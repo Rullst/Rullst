@@ -30,6 +30,15 @@ found in 13.0.0-rc.1:
   `rullst::config::project_environment()`
   ([#860](https://github.com/Rullst/Rullst/issues/860)).
 
+Upgrading the maintainer's applications to rc.1 also found three problems in
+the upgrade tooling and its guide, fixed here: a must-change false positive
+that stopped `cargo rullst upgrade`
+([#894](https://github.com/Rullst/Rullst/issues/894)),
+`V13-CSRF-STATIC-PREFIXES` ignoring the project's `Rullst.toml`
+([#895](https://github.com/Rullst/Rullst/issues/895)), and a checklist that
+never ran the rules rc.1 widened
+([#896](https://github.com/Rullst/Rullst/issues/896)).
+
 It also carries the Nexus AI setup text (provider keys go in the process
 environment, not `.env`), clearer upgrade and loopback-refusal messages
 reported by the applications upgraded to rc.1, tests for the mutants the
@@ -82,8 +91,8 @@ page; the items below are specific to this release.
   five alpha.6 rules that rc.1 widened (`V13-CSRF-TOKEN-COMPARED`,
   `V13-CSRF-COOKIE-IN-PAGE`, `V13-CSRF-STATIC-PREFIXES`,
   `V13-AUTH-SESSION-REGISTRY`, `V13-NON-EXHAUSTIVE-LITERAL`) run on it only
-  with `cargo rullst upgrade --dry-run --from 13.0.0-alpha.5`, which the
-  checklist does not mention. No rule locates the run-time changes listed
+  with `cargo rullst upgrade --dry-run --from 13.0.0-alpha.5`, which step 2
+  of the alpha.6 to rc.1 checklist runs since this release. No rule locates the run-time changes listed
   under Behaviour changes or under rc.1's Breaking. Code generated before
   rc.1 keeps its behaviour: a Turso starter still writes to the local file
   when `TURSO_DATABASE_URL` is empty, billing code still selects the local
@@ -284,6 +293,62 @@ page; the items below are specific to this release.
   generated Docker image, narrows what Topcoat lacks to user accounts,
   password handling and a built-in health endpoint, and updates the GitHub
   star counts.
+- `cargo rullst upgrade` reported `V13-CAPITAL-INVOICE-JIFF-DATE` (and
+  `V13-LOCALE-JIFF-DATES`) as must-change for code that passes a jiff value
+  read from a field followed by a call, such as
+  `charge.paid_at.unwrap_or_else(Timestamp::now)` where `Charge` is declared
+  in another file. A must-change finding cannot be marked reviewed, so the
+  false positive stopped the upgrade unless `--keep-on-failure` was passed. A
+  read of a field the file does not declare as chrono is now left alone also
+  when it is followed by `?`, `.clone()`, `.to_owned()`, `.cloned()`,
+  `.copied()`, `.unwrap()`, `.expect(..)`, `.unwrap_or_default()`, or an
+  `.unwrap_or(..)` or `.unwrap_or_else(..)` whose fallback is not chrono, as a
+  bare field read already was. A fallback is not chrono when it holds no
+  chrono value, names no chrono type and is not a function of the file that
+  returns one; a closure counts only when its body holds a jiff value (`||
+  Timestamp::now()`). A chrono fallback (`.unwrap_or_else(Utc::now)`,
+  `.unwrap_or_else(|| Local::now().date_naive())`, or
+  `.unwrap_or_else(now_utc)` when the file declares `fn now_utc() ->
+  DateTime<Utc>`), a chrono field of a struct the file declares and other
+  chrono values are still reported
+  ([#894](https://github.com/Rullst/Rullst/issues/894)).
+- `cargo rullst upgrade` reported `V13-CSRF-STATIC-PREFIXES` for routes and
+  file services that the project's `Rullst.toml` already exempts: it compared
+  their paths with Core's default `csrf_static_prefixes` and
+  `csrf_static_paths`, not with the `[security]` lists `Server` reads, so a
+  project that had followed the rule's own advice got a finding for each route
+  below its `/assets/` prefix or listed in `csrf_static_paths`. The rule now
+  reads both lists from `Rullst.toml` as `Server` does (a missing key keeps
+  its default, a list replaces it) and leaves out the paths they cover, a
+  `nest_service` only below a prefix (an exact path, even the mount point,
+  matches none of its files). Paths are compared as written, without the
+  prefix of an enclosing `.nest(..)`. Without a `Rullst.toml` it uses the
+  defaults, as before; a `Rullst.toml` that `Server` refuses to load (it does
+  not parse, or its `[security]` settings are invalid) keeps the defaults, and
+  each finding then says why. Its message no longer says that the router
+  serves files when the route's handler renders the response
+  ([#895](https://github.com/Rullst/Rullst/issues/895)).
+- The alpha.6 to rc.1 checklist of the migration guide ran `cargo rullst
+  upgrade --dry-run` with the project's version (or `--from 13.0.0-alpha.6`),
+  which applies only the three rules introduced in rc.1, so an application
+  that followed it never ran the wider checks of the five alpha.6 rules that
+  rc.1 widened (`V13-CSRF-TOKEN-COMPARED`, `V13-CSRF-COOKIE-IN-PAGE`,
+  `V13-CSRF-STATIC-PREFIXES`, `V13-AUTH-SESSION-REGISTRY`,
+  `V13-NON-EXHAUSTIVE-LITERAL`). Step 2 now also runs `cargo rullst upgrade
+  --dry-run --from 13.0.0-alpha.5`, names those rules and the two that rc.1
+  narrowed (`V13-LOCALE-JIFF-DATES`, `V13-CAPITAL-INVOICE-JIFF-DATE`), and
+  says how to mark findings the alpha.6 upgrade already handled with
+  `rullst-upgrade: reviewed <CODE>`; the rc.1 to rc.2 checklist tells an
+  application upgraded without it to run it. The warning that `cargo rullst
+  upgrade` prints for a project already on the target version now ends, for
+  13.0.0-rc.1 and later, by saying that these rules need `--from
+  13.0.0-alpha.5` or earlier. Both checklists' verification steps now say to
+  run `cargo rullst generate:ai-context` and its `--check`, because `cargo
+  rullst upgrade` leaves `.llms.txt` and `.rullst/context-map.json` at the
+  previous versions, and step 4 says that an unset `MAIL_HOST` still means
+  `127.0.0.1` with no configuration error, while an empty one is refused in
+  staging and production
+  ([#896](https://github.com/Rullst/Rullst/issues/896)).
 
 ## [13.0.0-rc.1] - 2026-11-24
 
