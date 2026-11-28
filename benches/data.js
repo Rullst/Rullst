@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795894958762,
+  "lastUpdate": 1795903890515,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -39821,6 +39821,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1485,
             "range": "± 17",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f603c725f167181336b632db0004c7c9b31bcfb5",
+          "message": "Merge pull request #900 from Rullst/docs/v13-rc2-upgrade-guidance\n\ndocs(upgrade): run the alpha.6 rules rc.1 widened in the upgrade checklists",
+          "timestamp": "2026-11-28T19:06:43-03:00",
+          "tree_id": "d4a403f9835b87e0fb844a1e0462655179749bd5",
+          "url": "https://github.com/Rullst/Rullst/commit/f603c725f167181336b632db0004c7c9b31bcfb5"
+        },
+        "date": 1795903886628,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 433,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 612,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 4,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 291,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1091,
+            "range": "± 8",
             "unit": "ns/iter"
           }
         ]
