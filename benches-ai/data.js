@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795895943101,
+  "lastUpdate": 1795904882549,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -23971,6 +23971,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 280,
             "range": "± 8",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f603c725f167181336b632db0004c7c9b31bcfb5",
+          "message": "Merge pull request #900 from Rullst/docs/v13-rc2-upgrade-guidance\n\ndocs(upgrade): run the alpha.6 rules rc.1 widened in the upgrade checklists",
+          "timestamp": "2026-11-28T19:06:43-03:00",
+          "tree_id": "d4a403f9835b87e0fb844a1e0462655179749bd5",
+          "url": "https://github.com/Rullst/Rullst/commit/f603c725f167181336b632db0004c7c9b31bcfb5"
+        },
+        "date": 1795904881978,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1143,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 231,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 277,
+            "range": "± 1",
             "unit": "ns/iter"
           }
         ]
