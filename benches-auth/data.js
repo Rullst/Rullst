@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795895659474,
+  "lastUpdate": 1795904577530,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -26803,6 +26803,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 3692,
             "range": "± 15",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f603c725f167181336b632db0004c7c9b31bcfb5",
+          "message": "Merge pull request #900 from Rullst/docs/v13-rc2-upgrade-guidance\n\ndocs(upgrade): run the alpha.6 rules rc.1 widened in the upgrade checklists",
+          "timestamp": "2026-11-28T19:06:43-03:00",
+          "tree_id": "d4a403f9835b87e0fb844a1e0462655179749bd5",
+          "url": "https://github.com/Rullst/Rullst/commit/f603c725f167181336b632db0004c7c9b31bcfb5"
+        },
+        "date": 1795904577006,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 716,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 550,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1278,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 2010,
+            "range": "± 11",
             "unit": "ns/iter"
           }
         ]
