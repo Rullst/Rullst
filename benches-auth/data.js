@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795904577530,
+  "lastUpdate": 1795906217873,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -26851,6 +26851,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 2010,
             "range": "± 11",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4ce9768050c74be83e9cd9c3f22b08686300e940",
+          "message": "Merge pull request #902 from Rullst/chore/v13-release-13.0.0-rc.2-refresh\n\nchore(release): fold the upgrade fixes into 13.0.0-rc.2",
+          "timestamp": "2026-11-28T19:36:23-03:00",
+          "tree_id": "ec8b0f714765a103cfb44fcfd25e313f312b85b4",
+          "url": "https://github.com/Rullst/Rullst/commit/4ce9768050c74be83e9cd9c3f22b08686300e940"
+        },
+        "date": 1795906217568,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 720,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 552,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1287,
+            "range": "± 18",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 1980,
+            "range": "± 12",
             "unit": "ns/iter"
           }
         ]
