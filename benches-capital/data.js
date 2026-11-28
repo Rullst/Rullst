@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795904925354,
+  "lastUpdate": 1795906387388,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -20659,6 +20659,48 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/Rullst/Rullst/commit/f603c725f167181336b632db0004c7c9b31bcfb5"
         },
         "date": 1795904924821,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 12,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 5,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4ce9768050c74be83e9cd9c3f22b08686300e940",
+          "message": "Merge pull request #902 from Rullst/chore/v13-release-13.0.0-rc.2-refresh\n\nchore(release): fold the upgrade fixes into 13.0.0-rc.2",
+          "timestamp": "2026-11-28T19:36:23-03:00",
+          "tree_id": "ec8b0f714765a103cfb44fcfd25e313f312b85b4",
+          "url": "https://github.com/Rullst/Rullst/commit/4ce9768050c74be83e9cd9c3f22b08686300e940"
+        },
+        "date": 1795906387095,
         "tool": "cargo",
         "benches": [
           {
