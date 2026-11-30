@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796000011388,
+  "lastUpdate": 1796001824573,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -40037,6 +40037,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1481,
             "range": "± 11",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5d71ae6e3910324843e0686b5d85fc8fd494d711",
+          "message": "Merge pull request #906 from Rullst/chore/v13-release-13.0.0-rc.2-refresh-2\n\nchore(release): fold curve25519-dalek security update and site copy into 13.0.0-rc.2",
+          "timestamp": "2026-11-29T22:21:08-03:00",
+          "tree_id": "b661c42c7ffe4db58e851f10ba59a00e2353b43c",
+          "url": "https://github.com/Rullst/Rullst/commit/5d71ae6e3910324843e0686b5d85fc8fd494d711"
+        },
+        "date": 1796001820662,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 411,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 577,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 4,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 291,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 986,
+            "range": "± 12",
             "unit": "ns/iter"
           }
         ]
