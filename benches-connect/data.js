@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796009540416,
+  "lastUpdate": 1796051995288,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -16771,6 +16771,34 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 547,
             "range": "± 37",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "@venelouis",
+            "username": "venelouis",
+            "email": "37526748+venelouis@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "77277a5af962b4e298a229262d97b198e67b1bce",
+          "message": "Merge pull request #908 from Rullst/docs/v13-rc2-curve25519-feature-names\n\ndocs(migration): name the exact facade features for curve25519-dalek update",
+          "timestamp": "2026-11-30T03:16:04Z",
+          "url": "https://github.com/Rullst/Rullst/commit/77277a5af962b4e298a229262d97b198e67b1bce"
+        },
+        "date": 1796051994138,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 387,
+            "range": "± 7",
             "unit": "ns/iter"
           }
         ]
