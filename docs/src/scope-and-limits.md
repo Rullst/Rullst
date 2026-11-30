@@ -227,8 +227,9 @@ The packages promoted to the Extension tier keep their documented scope
   getting started, tutorials 01, 02, 03, 05 and 11 and the REST API
   quickstart), without PostgreSQL or MySQL servers or external accounts.
   Other pages' commands are not run, and their Rust blocks marked
-  `rust,ignore` are not compiled. Only these pages, this one and
-  [How Rullst is verified](how-rullst-is-verified.md) are
+  `rust,ignore` are not compiled. Only these pages, this one,
+  [How Rullst is verified](how-rullst-is-verified.md) and the
+  [IoT classroom guide](iot-classroom.md) are
   translated into Brazilian Portuguese; CI checks that their code blocks
   equal the English ones byte for byte, but only prints a notice when the
   English prose changed after the commit a translation names, so a
