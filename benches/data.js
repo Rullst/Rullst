@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796006975161,
+  "lastUpdate": 1796008841188,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -40145,6 +40145,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 967,
             "range": "± 12",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "77277a5af962b4e298a229262d97b198e67b1bce",
+          "message": "Merge pull request #908 from Rullst/docs/v13-rc2-curve25519-feature-names\n\ndocs(migration): name the exact facade features for curve25519-dalek update",
+          "timestamp": "2026-11-30T00:16:04-03:00",
+          "tree_id": "82498ab5e3f73a2e163572ef14bfb1e6289b3e4f",
+          "url": "https://github.com/Rullst/Rullst/commit/77277a5af962b4e298a229262d97b198e67b1bce"
+        },
+        "date": 1796008836261,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 703,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 925,
+            "range": "± 16",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 7,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 417,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1930,
+            "range": "± 32",
             "unit": "ns/iter"
           }
         ]
