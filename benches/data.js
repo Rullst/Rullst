@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796001824573,
+  "lastUpdate": 1796006975161,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -40090,6 +40090,60 @@ window.BENCHMARK_DATA = {
           {
             "name": "waf_middleware_overhead",
             "value": 986,
+            "range": "± 12",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c042a4da0663b96021be11bb0d36ea1a16bf1dc5",
+          "message": "Merge pull request #907 from Rullst/chore/v13-release-13.0.0-rc.2-skeptic-fixes\n\nfix(core,docs): address 13.0.0-rc.2 skeptic review findings",
+          "timestamp": "2026-11-29T23:45:36-03:00",
+          "tree_id": "2ade357be73290fd64fd19a6b3f4e2de376cd8e0",
+          "url": "https://github.com/Rullst/Rullst/commit/c042a4da0663b96021be11bb0d36ea1a16bf1dc5"
+        },
+        "date": 1796006971438,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 379,
+            "range": "± 17",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 525,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 4,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 277,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 967,
             "range": "± 12",
             "unit": "ns/iter"
           }
