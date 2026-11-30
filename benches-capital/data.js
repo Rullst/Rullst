@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795999377555,
+  "lastUpdate": 1796000856070,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -20760,6 +20760,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/status_as_str",
             "value": 6,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e0c69c416c1c9b73e8e434ae1d7d1ba94bc1106a",
+          "message": "Merge pull request #904 from Rullst/docs/site-clearer-advantages\n\ndocs(site): clarify Rullst advantages in comparison and benchmark copy",
+          "timestamp": "2026-11-29T21:50:06-03:00",
+          "tree_id": "35aabc1b7d994fecc669d5f98074da801eb571b9",
+          "url": "https://github.com/Rullst/Rullst/commit/e0c69c416c1c9b73e8e434ae1d7d1ba94bc1106a"
+        },
+        "date": 1796000855523,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 13,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 15,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 5,
             "range": "± 0",
             "unit": "ns/iter"
           }
