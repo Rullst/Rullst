@@ -2005,9 +2005,10 @@ configuration structs. `cargo rullst upgrade` has no rule for rc.2.
    lists (`RULLST_CLI_VERSION` in CI, README badges, deployment
    documentation, embedded kits). The next `cargo build` moves the locked
    Rullst packages. If the project depends on `rullst-iot` or `rullst-connect`
-   (directly or through the `rullst` facade's `iot`, `iot-ingest`, `connect`
-   or `auth` features), also run `cargo update -p curve25519-dalek` so its
-   `Cargo.lock` moves from `5.0.0` to `5.1.0` (`RUSTSEC-2026-0620`).
+   (directly, through `rullst-auth`'s `oauth` feature, or through the `rullst`
+   facade's `iot`, `iot-ingest` or `oauth*` features), also run
+   `cargo update -p curve25519-dalek` so its `Cargo.lock` moves from `5.0.0`
+   to `5.1.0` (`RUSTSEC-2026-0620`).
 2. **The alpha.6 rules rc.1 widened.** If the project was upgraded from
    alpha.6 without `cargo rullst upgrade --dry-run --from 13.0.0-alpha.5`
    (the [alpha.6 to rc.1 checklist](#upgrading-an-alpha6-application-to-rc1)
