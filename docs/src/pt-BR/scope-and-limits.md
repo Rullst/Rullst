@@ -1,6 +1,6 @@
 # Escopo e limites
 
-> **Tradução** da página em inglês [`scope-and-limits.md`](../scope-and-limits.md), feita a partir do commit [`5d71ae6e3`](https://github.com/Rullst/Rullst/commit/5d71ae6e3910324843e0686b5d85fc8fd494d711). Se as duas versões divergirem, vale a versão em inglês.
+> **Tradução** da página em inglês [`scope-and-limits.md`](../scope-and-limits.md), feita a partir do commit [`c042a4da0`](https://github.com/Rullst/Rullst/commit/c042a4da0663b96021be11bb0d36ea1a16bf1dc5). Se as duas versões divergirem, vale a versão em inglês.
 
 Esta página lista o que o Rullst não faz por decisão de projeto e o que os
 testes do próprio Rullst não conseguem comprovar, porque depende de serviços
