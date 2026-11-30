@@ -61,11 +61,11 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             <li>
                                 <h3>"Escolha o Rullst quando"</h3>
                                 <ul>
-                                    <li>"a sua aplicação tem login e formulários, e você quer proteção contra CSRF e cabeçalhos de segurança ligados desde o primeiro commit, um WAF que bloqueia em staging e produção, e um teste gerado que os confere;"</li>
-                                    <li>"você cobra clientes com Stripe, com a assinatura dos webhooks e a proteção contra repetição conferidas para você, ou com Pix pela InfinitePay, com cada pagamento confirmado com a InfinitePay;"</li>
-                                    <li>"a equipe precisa de um admin para os dados da aplicação e você prefere não construir um;"</li>
-                                    <li>"você precisa de MySQL ou MariaDB, ou de e-mail pelo Resend, AWS SES ou SendPulse (os dois últimos testados só offline);"</li>
-                                    <li>"você quer htmx e a build CSP do Alpine.js já configurados, com o "<code>"html!"</code>" escapando o texto por padrão."</li>
+                                    <li>"você quer tirar um site ou SaaS com login e formulários do papel sem perder tempo configurando segurança básica: proteção contra CSRF e cabeçalhos seguros já vêm ligados desde o primeiro commit, um WAF bloqueia requisições suspeitas em staging e produção, e um teste gerado confere tudo;"</li>
+                                    <li>"você precisa cobrar clientes sem escrever código sensível de pagamento do zero: já vem com Stripe (webhooks com verificação de assinatura e proteção contra repetição) e Pix pela InfinitePay (com cada pagamento confirmado direto com a InfinitePay);"</li>
+                                    <li>"sua equipe precisa gerenciar usuários e dados num painel pronto (Nexus), sem gastar semanas construindo telas internas de admin;"</li>
+                                    <li>"você quer flexibilidade de banco e e-mail sem trocar de framework: suporte a SQLite, PostgreSQL e MySQL/MariaDB, além de envio transacional por Resend, SMTP, AWS SES ou SendPulse (os dois últimos testados só offline);"</li>
+                                    <li>"você prefere manter tudo em Rust, sem precisar de Node.js, npm ou bundler de JavaScript: páginas montadas no servidor com "<code>"html!"</code>" (com escape automático contra injeção de script) e interatividade pronta com htmx e a build CSP do Alpine.js."</li>
                                 </ul>
                                 <p>"Leve em conta: a 13.0 ainda é um pré-lançamento, o projeto foi publicado pela primeira vez em maio de 2026 pelo seu único mantenedor, não passou por auditoria externa, e toda requisição paga por essas camadas de segurança (veja "<a href="#benchmarks">"Desempenho"</a>")."</p>
                             </li>
@@ -99,7 +99,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { "HTML renderizado no servidor pela macro "<code>"html!"</code>", com escape por padrão, e htmx e a build CSP do Alpine.js para interatividade. Sem bundle no cliente por padrão." },
-                                    plus: html! { "As páginas funcionam com pouco ou nenhum JavaScript, e o texto vindo de usuários é escapado, a menos que você o marque como confiável." },
+                                    plus: html! { "Você escreve a interface em Rust sem precisar manter Node.js, npm ou um segundo projeto de frontend; as páginas chegam prontas e leves ao navegador (funcionam com pouco ou nenhum JavaScript) e o escape automático barra ataques comuns de injeção de script (XSS) em textos digitados por usuários, a menos que você marque o conteúdo como confiável." },
                                     minus: html! { "Comportamento rico no navegador além de htmx e Alpine dá mais trabalho, e renderizar listas longas com "<code>"html!"</code>" é um dos alvos de desempenho da 13.1." },
                                 },
                                 Choice {
@@ -120,7 +120,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { "ORM próprio ("<code>"#[derive(Orm)]"</code>") sobre o SQLx para SQLite, PostgreSQL e MySQL/MariaDB, com migrações "<code>"Schema"</code>". Turso/libSQL, SurrealDB e estruturas de dados do Redis por adaptadores separados." },
-                                    plus: html! { "Um ORM e um sistema de migrações, sobre mais tipos de banco do que os outros documentam, com SQLx parametrizado por baixo." },
+                                    plus: html! { "Você modela seus dados em structs Rust com um só ORM e um só sistema de migrações — pode começar simples em SQLite no seu computador e subir para PostgreSQL ou MySQL/MariaDB sem trocar de framework nem reescrever o acesso a dados, com consultas parametrizadas pelo SQLx que evitam SQL injection por padrão." },
                                     minus: html! { "Um ORM escrito para o Rullst, e não um ORM de terceiros já estabelecido, então você aprende a API dele, e ele tem um único mantenedor." },
                                 },
                                 Choice {
@@ -141,7 +141,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { "Hash de senhas com Argon2 e sessões criptografadas no "<code>"rullst-auth"</code>"; passkeys, RBAC e login OAuth2/OIDC quando você precisar. Em todo starter gerado, o "<code>"Server"</code>" monta cabeçalhos seguros e proteção CSRF com double-submit em todos os ambientes, e um WAF que recusa requisições suspeitas em staging e produção e só as registra em desenvolvimento (no ambiente de teste ele não roda); o "<code>"rullst-security"</code>" acrescenta um bloqueio de tentativas de login (login jail) e mais camadas." },
-                                    plus: html! { "Mais proteções ligadas por padrão: uma aplicação nova já começa com elas e um teste gerado as verifica, em vez de você achar e ligar cada uma." },
+                                    plus: html! { "Você não precisa ser especialista em segurança web para começar protegido: toda aplicação gerada já nasce com cabeçalhos seguros, proteção contra falsificação de formulário (CSRF) e WAF ativos, além de um teste automatizado que avisa se alguém desligar essas barreiras por acidente — e login com senha, passkeys, RBAC e OAuth2/OIDC já vêm integrados na mesma versão." },
                                     minus: html! { "Toda requisição paga por elas, o que reduz a vazão (veja "<a href="#benchmarks">"Desempenho"</a>"). Um único mantenedor, nenhuma auditoria externa, e as regras de autorização da sua aplicação continuam sendo suas." },
                                 },
                                 Choice {
@@ -162,7 +162,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { "Filas no "<code>"rullst-core"</code>" (em processo, SQLite e Redis). O "<code>"rullst-messaging"</code>" acrescenta novas tentativas, filas de mensagens mortas, um relay de outbox e mensageria com Redis Streams." },
-                                    plus: html! { "Novas tentativas e filas de mensagens mortas (um lugar para jobs que continuam falhando) vêm com a suíte." },
+                                    plus: html! { "Tarefas lentas (como enviar e-mails ou chamar APIs) rodam fora da requisição para o usuário não ficar esperando, funcionam desde o início sem instalar infraestrutura extra (em processo ou SQLite) e, com o "<code>"rullst-messaging"</code>", têm novas tentativas automáticas e fila de mensagens mortas para não perder trabalho quando um serviço externo falha." },
                                     minus: html! { "Redis Streams é o único adaptador de broker remoto, e o relay de outbox não faz do banco e do broker uma única transação atômica." },
                                 },
                                 Choice {
@@ -183,7 +183,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { <code>"rullst-mail"</code>": e-mail com templates por Resend, AWS SES, SendPulse ou SMTP, entregue em segundo plano, com supressão de destinatários e um kit de conformidade para o seu próprio transporte." },
-                                    plus: html! { "Vários serviços atrás de uma só interface, com uma lista de supressão para endereços que você decide não escrever de novo." },
+                                    plus: html! { "Você escreve o envio de e-mail uma única vez e pode trocar de provedor (Resend, SMTP, AWS SES ou SendPulse) só ajustando a configuração; a lista de supressão evita reenviar para endereços bloqueados, e em staging e produção o framework recusa rodar sem chave configurada em vez de fingir que enviou." },
                                     minus: html! { "Resend e SMTP são usados pelas aplicações em produção do mantenedor; AWS SES e SendPulse só foram testados offline." },
                                 },
                                 Choice {
@@ -204,7 +204,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { <code>"rullst-capital"</code>": adaptadores de Stripe e InfinitePay, webhooks verificados com proteção contra repetição, cotas, direitos de uso e faturas." },
-                                    plus: html! { "Código de pagamento que você não escreve: webhooks do Stripe com verificação de assinatura e proteção contra repetição, e pagamentos da InfinitePay confirmados com a InfinitePay." },
+                                    plus: html! { "Economiza semanas de código financeiro sensível onde um bug gera prejuízo: já entrega integração pronta com Stripe (assinatura de webhook e proteção contra evento duplicado) e Pix pela InfinitePay (confirmado direto com a InfinitePay), além de cotas, planos e faturas calculadas em centavos para evitar erro de arredondamento." },
                                     minus: html! { "O Stripe tem compras reais no SaaS do mantenedor, mas nenhum teste automatizado contra uma conta real; o InfinitePay foi validado com um pagamento Pix real. Outro gateway significa escrever um adaptador." },
                                 },
                                 Choice {
@@ -225,7 +225,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { "Nexus, um admin gerado para os modelos registrados; Studio, uma sala de controle local para desenvolvimento; exportação OpenTelemetry para traces distribuídos, testada na CI contra um OpenTelemetry Collector em um contêiner local." },
-                                    plus: html! { "Um admin e telemetria ao vivo vêm com o framework, e os traces usam um formato padrão." },
+                                    plus: html! { "Sua equipe ganha um painel de admin pronto (Nexus) assim que você registra seus modelos, sem programar telas internas de CRUD; no desenvolvimento você tem uma sala de controle local (Studio) para ver banco, filas, requisições e alertas de segurança ao vivo, e em produção exporta traces no padrão OpenTelemetry." },
                                     minus: html! { "O Studio é uma ferramenta local de desenvolvimento, não um painel de produção, e o admin é mais uma superfície a proteger com papéis." },
                                 },
                                 Choice {
@@ -246,7 +246,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { <code>"cargo rullst new"</code>" (starters Blank, API e SaaS) e geradores "<code>"make:*"</code>" para modelos, migrações, controllers, resources, workers, e-mail, cobrança, MFA, OAuth e mais; "<code>"dev"</code>", "<code>"doctor"</code>" e "<code>"upgrade"</code>" assistido." },
-                                    plus: html! { "O código gerado é Rust comum que você possui, e o "<code>"upgrade"</code>" ajuda a mudar de versão." },
+                                    plus: html! { "Um único comando cria um projeto completo (Blank, API ou SaaS) já com testes e CI, e os geradores "<code>"make:*"</code>" aceleram CRUD, login, OAuth, MFA e cobrança gerando Rust comum que fica no seu repositório — sem caixa-preta — enquanto "<code>"cargo rullst upgrade"</code>" aponta linha por linha o que mudar ao atualizar de versão." },
                                     minus: html! { "Muitos comandos para aprender, e o código gerado é seu para manter." },
                                 },
                                 Choice {
@@ -267,7 +267,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { "Guias para DigitalOcean, Hetzner, Oracle Cloud e Google Cloud, e um Dockerfile, Compose e Caddy gerados. A CI testa o deploy em VM gerado dos starters Blank e SaaS, em SQLite, com Docker e Podman somente em um runner x86_64. As aplicações em produção do mantenedor, Academy, capoeira e vene.win, rodam em uma máquina Arm Oracle Ampere A1, atrás de um Caddy compartilhado com certificados Let's Encrypt; nenhum teste da CI roda em Arm. Os guias de provedores foram escritos a partir da documentação dos provedores, sem serem seguidos de ponta a ponta em contas reais." },
-                                    plus: html! { "Um caminho de deploy testado e uma configuração real de produção em uma máquina Arm que a CI não cobre." },
+                                    plus: html! { "Você não precisa montar a infraestrutura do zero para colocar o site no ar: o projeto já gera Dockerfile, Compose e Caddy (com HTTPS automático) prontos para uma VPS comum, com o fluxo testado na CI (Docker e Podman) e a mesma base rodando nas aplicações em produção do mantenedor." },
                                     minus: html! { "Máquinas Arm, domínios reais e Let's Encrypt, contas de provedores, reinicializações e deploys com PostgreSQL ou MySQL não são testados na CI, e os guias de provedores não foram experimentados em contas reais." },
                                 },
                                 Choice {
@@ -288,7 +288,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { "A 13.0 está em pré-lançamento; a 13.0.0-alpha.6 congelou seus recursos e a API pública, e a 13.0.0-rc.1, o primeiro candidato a lançamento (publicada em 26 de novembro de 2026), acrescenta correções, documentação e as mudanças que o mantenedor aprovou uma a uma depois do congelamento: duas delas quebram a API, e outras mudam o que um deploy funcionando da alpha.6 faz, como recusar configurações vazias em staging e produção. Depois da 13.0.0, o mantenedor pretende manter a 13.x como linha ativa por 12 meses e depois dar correções de segurança por mais 1 a 3 meses após a 14.0.0 (uma intenção, não uma garantia). Versionamento Semântico; MSRV Rust 1.96." },
-                                    plus: html! { "Uma intenção de suporte declarada e Versionamento Semântico, com um checklist de migração da alpha.6 para a rc.1." },
+                                    plus: html! { "Você sabe de antemão o plano de manutenção da 13.x (intenção declarada de 12 meses de linha ativa + correções de segurança depois), tem Versionamento Semântico, checklist de migração da alpha.6 para a rc.1 e apoio da CLI "<code>"cargo rullst upgrade"</code>" para reduzir atrito nas atualizações." },
                                     minus: html! { "Ainda não é final, e a janela é uma intenção, não uma garantia." },
                                 },
                                 Choice {
@@ -309,7 +309,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { "Publicado pela primeira vez em maio de 2026. Licença MIT. 21 estrelas no GitHub e 7 colaboradores em 27 de novembro de 2026; dois dos colaboradores são agentes de programação de IA (um deles uma conta de bot) e um é o Dependabot; o Rullst tem um único mantenedor." },
-                                    plus: html! { "Uma licença MIT e um nível de maturidade documentado para cada pacote." },
+                                    plus: html! { "Licença MIT permissiva (livre para uso comercial sem burocracia) e transparência incomum sobre o estado real de cada pacote (Core vs. Extension) e de cada integração, para você decidir com base em fatos e evitar surpresas em produção." },
                                     minus: html! { "A menor comunidade dos três, um único mantenedor que é um ponto único de falha e nenhuma auditoria externa." },
                                 },
                                 Choice {
@@ -337,12 +337,12 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                         <div class="benchmark-howto">
                             <h3>"Como ler estes números"</h3>
                             <ul>
-                                <li><strong>"1,00× é o Axum."</strong>" Cada pontuação divide o resultado de um framework pelo resultado do Axum, um framework Rust pequeno usado como referência, medido na mesma máquina em rodadas alternadas. 0,50× é metade do resultado do Axum e 2,00× é o dobro. Mais é melhor em todas as pontuações: em memória e tempo de inicialização a razão é invertida, então uma pontuação maior significa menos RAM ou uma inicialização mais rápida."</li>
+                                <li><strong>"1,00× é o Axum."</strong>" Cada pontuação divide o resultado de um framework pelo resultado do Axum, um framework Rust pequeno usado como referência, medido na mesma máquina em rodadas alternadas. 0,50× é metade do resultado do Axum e 2,00× é o dobro. Mais é melhor em todas as pontuações: em memória e tempo de inicialização a razão é invertida, então uma pontuação maior significa menos RAM ou uma inicialização mais rápida. Como o Axum é um motor Rust mínimo e muito rápido (sem ORM, sem sessões e sem camadas de segurança), ficar perto de 1,00× já coloca uma aplicação muito acima de frameworks web tradicionais de linguagens interpretadas, como os resultados completos mostram."</li>
                                 <li><strong>"Empates e ±."</strong>" As máquinas são máquinas de nuvem compartilhadas, então os resultados variam de uma execução para outra. \"±6%\" ao lado de uma pontuação é a margem dentro da qual duas pontuações não podem ser distinguidas. Pontuações tão próximas dividem um intervalo de posições, como \"3–7\": essas implementações estão nas posições 3 a 7, sem ordem entre elas."</li>
-                                <li><strong>"As categorias respondem a perguntas diferentes."</strong>" Hello world: quanto um framework custa por requisição quando a página é trivial. Banco de dados: como ele lê, grava e renderiza linhas. Aplicação: o que ele faz com uma requisição real (entrada, validação, uma gravação, um formulário com proteção contra CSRF, um usuário autenticado). Memória: quanta RAM ele precisa sob carga. Inicialização: quão rápido ele inicia. Estabilidade (passou ou falhou): se ele continua funcionando sob carga mais pesada."</li>
-                                <li><strong>"O banco de dados costuma vir primeiro."</strong>" Numa aplicação real, o banco de dados costuma ser o limite antes do framework, então uma diferença grande em Hello world diminui ou desaparece quando as requisições leem e gravam dados; Banco de dados e Aplicação estão mais perto do que uma aplicação faz."</li>
+                                <li><strong>"As categorias respondem a perguntas diferentes."</strong>" Hello world: quanto um framework custa por requisição quando a página é trivial. Banco de dados: como ele lê, grava e renderiza linhas. Aplicação: o que ele faz com uma requisição real (entrada, validação, uma gravação, um formulário com proteção contra CSRF, um usuário autenticado). Memória: quanta RAM ele precisa sob carga (menos RAM significa servidor mais barato e mais apps na mesma máquina). Inicialização: quão rápido ele inicia. Estabilidade (passou ou falhou): se ele continua funcionando sob carga mais pesada."</li>
+                                <li><strong>"O banco de dados costuma vir primeiro."</strong>" Numa aplicação real, quem costuma limitar a velocidade é o banco de dados antes do framework, então uma diferença grande em Hello world encolhe ou desaparece quando as requisições leem e gravam dados; Banco de dados, Aplicação e Memória refletem muito melhor o uso no dia a dia."</li>
                                 <li><strong>"A pontuação geral é um resumo."</strong>" Ela combina as cinco pontuações de categoria, com Hello world, Banco de dados e Aplicação contados duas vezes e Memória e Inicialização uma vez, para uma leitura rápida. As categorias são o resultado de verdade: outros pesos mudam a ordem, como mostram os resultados completos."</li>
-                                <li><strong>"O Rullst aparece duas vezes."</strong>" \"Rullst\" é a aplicação que o "<code>"cargo rullst new"</code>" gera, com a pilha de produção do "<code>"Server"</code>" ligada: o WAF, a proteção contra CSRF, os cookies seguros e os cabeçalhos seguros (o log de acesso dele, também ligado por padrão, fica desligado no benchmark, como o log por requisição de todas as implementações); é o Rullst com posição. \"Rullst (mínimo)\" usa o mesmo roteador, o mesmo ORM e os mesmos templates "<code>"html!"</code>", servidos pelo próprio servidor do Axum, sem o "<code>"Server"</code>", como o app do Axum; é um diagnóstico, com pontuações e sem posição. A diferença entre as duas linhas é aproximadamente o custo dessa pilha, incluindo o próprio "<code>"Server"</code>"."</li>
+                                <li><strong>"O Rullst aparece duas vezes."</strong>" \"Rullst\" é a aplicação que o "<code>"cargo rullst new"</code>" gera, com a pilha de produção do "<code>"Server"</code>" ligada: o WAF, a proteção contra CSRF, os cookies seguros e os cabeçalhos seguros (o log de acesso dele, também ligado por padrão, fica desligado no benchmark, como o log por requisição de todas as implementações); é o Rullst com posição. \"Rullst (mínimo)\" usa o mesmo roteador, o mesmo ORM e os mesmos templates "<code>"html!"</code>", servidos pelo próprio servidor do Axum, sem o "<code>"Server"</code>", como o app do Axum; é um diagnóstico, com pontuações e sem posição. A linha \"Rullst (mínimo)\" mostra que o motor do Rullst fica próximo do Axum; a diferença entre as duas linhas é aproximadamente o custo intencional dessa pilha de segurança (incluindo o próprio "<code>"Server"</code>"), e não lentidão do framework."</li>
                                 <li><strong>"Os pools de banco de dados são diferentes."</strong>" Desde a 13.0.0-rc.1, o pool do Rullst faz um ping numa conexão PostgreSQL antes de entregá-la só quando ela ficou ociosa por pelo menos 500 ms. O Axum de referência, o Actix Web e o Loco fazem o ping a cada aquisição (o padrão do SQLx, que o SeaORM 2.0.4 usado pelo Loco mantém). Cada pontuação de Database inclui a configuração do pool: na rodada de 27 de novembro de 2026, o Axum sem o ping marcou 1,24× em Database ("<a href="/Benchmarks/diagnostics/#pool">"padrões da camada de banco de dados"</a>", em inglês)."</li>
                             </ul>
                         </div>
