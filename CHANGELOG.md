@@ -255,6 +255,11 @@ page; the items below are specific to this release.
   alpha.6 to rc.1 one.
 - The `V13-AUTH-SESSION-EPOCH-CALLS` upgrade finding now says that a `decrypt_session_claims` call reached only for cookies that are not registry cookies, the transition the migration guide recommends, fails nothing at run time and is removed once the epoch cookies have expired (30 days by default). The alpha.6 to rc.1 checklist and the upgrade section of the migration guide now tell the reader to search the repository for the previous version string and list the usual places (CI files that install `cargo-rullst`, README badges, deployment documentation, and kits or generated projects that embed a Rullst manifest and lockfile). The `StudioBuildError::LocalAccessRequiresDebugBuild` and `NexusBuildError::LocalAccessRequiresDebugBuild` messages now name both conditions, a debug build and a development or test environment, instead of blaming the build when the environment is the cause.
 - The website (rullst.win, English and Brazilian Portuguese) frames Rullst as an open-source Rust framework suite on its first screen, shows the live applications made with Rullst right after it, explains in plain words what the Performance numbers mean for a real application (including the throughput cost of the security layers that are on by default, where Rullst is behind Axum and what 13.1 targets), links the integration validation issue #801 and the Discord community from Integrations and the README, and links the comparison page from the landing. The comparison page takes the landing's design and states, for each topic, what Rullst, Loco and Topcoat chose with the advantage and the cost of each choice, checked against `loco-rs 1.3.1` and `topcoat 0.12.1` on 25 November 2026; its Deployment guidance now says that CI tests the generated deployment on x86_64 only while the maintainer's production applications run on an Arm machine.
+- The comparison pages (`/compare/`, `/pt-br/comparar/`) and the landing
+  page's Performance explanation now explain Rullst's practical advantages
+  and the Axum benchmark baseline in plain language across all eleven topics,
+  the "Choose Rullst when" card and the benchmark reading notes, while
+  keeping the same verified facts, versions and trade-offs.
 
 ### Fixed
 
@@ -349,6 +354,10 @@ page; the items below are specific to this release.
   `127.0.0.1` with no configuration error, while an empty one is refused in
   staging and production
   ([#896](https://github.com/Rullst/Rullst/issues/896)).
+
+### Security
+
+- Updated `curve25519-dalek` to `5.1.0` across the workspace, fuzz and IoT fixture lockfiles to address `RUSTSEC-2026-0620` ([#903](https://github.com/Rullst/Rullst/issues/903)).
 
 ## [13.0.0-rc.1] - 2026-11-24
 
