@@ -1,6 +1,6 @@
 # Escopo e limites
 
-> **Tradução** da página em inglês [`scope-and-limits.md`](../scope-and-limits.md), feita a partir do commit [`746e8b724`](https://github.com/Rullst/Rullst/commit/746e8b7245f60672ffd384c0ba6e82b486ef5ca0). Se as duas versões divergirem, vale a versão em inglês.
+> **Tradução** da página em inglês [`scope-and-limits.md`](../scope-and-limits.md), feita a partir do commit [`5d71ae6e3`](https://github.com/Rullst/Rullst/commit/5d71ae6e3910324843e0686b5d85fc8fd494d711). Se as duas versões divergirem, vale a versão em inglês.
 
 Esta página lista o que o Rullst não faz por decisão de projeto e o que os
 testes do próprio Rullst não conseguem comprovar, porque depende de serviços
@@ -245,8 +245,9 @@ Os pacotes promovidos ao nível Extension mantêm o escopo documentado
   rápido do README, os primeiros passos, os tutoriais 01, 02, 03, 05 e 11 e o
   guia rápido de API REST), sem servidores PostgreSQL ou MySQL nem contas
   externas. Os comandos das outras páginas não são executados, e seus blocos
-  Rust marcados `rust,ignore` não são compilados. Só essas páginas, esta e
-  [Como o Rullst é verificado](how-rullst-is-verified.md) estão
+  Rust marcados `rust,ignore` não são compilados. Só essas páginas, esta,
+  [Como o Rullst é verificado](how-rullst-is-verified.md) e o
+  [Guia de IoT para sala de aula](iot-classroom.md) estão
   traduzidas para o português do Brasil; a CI verifica se os blocos de
   código são idênticos, byte a byte, aos da versão em inglês, mas só mostra
   um aviso quando o texto em inglês mudou depois do commit indicado na
