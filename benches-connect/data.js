@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795906250934,
+  "lastUpdate": 1795999076754,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -16651,6 +16651,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 335,
             "range": "± 2",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4e747c2fd472732b97bd1002b601f7c3c13bf3dc",
+          "message": "Merge pull request #905 from Rullst/fix/v13-rc2-curve25519-dalek\n\nfix(deps): update curve25519-dalek to 5.1.0 for RUSTSEC-2026-0620",
+          "timestamp": "2026-11-29T21:21:57-03:00",
+          "tree_id": "39df9240e4ca3320df07174c44d4aa08419d9c1e",
+          "url": "https://github.com/Rullst/Rullst/commit/4e747c2fd472732b97bd1002b601f7c3c13bf3dc"
+        },
+        "date": 1795999076103,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 587,
+            "range": "± 4",
             "unit": "ns/iter"
           }
         ]
