@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796051331749,
+  "lastUpdate": 1796164747055,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -40251,6 +40251,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1452,
             "range": "± 14",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1ffc9e979b7f8645e56abfe8941451c92264f067",
+          "message": "Merge pull request #910 from Rullst/docs/infinitepay-credit-card\n\ndocs(site,capital): record InfinitePay credit card validation",
+          "timestamp": "2026-12-01T19:29:56-03:00",
+          "tree_id": "04f81b8b9e3dd5709127539d2c46d2eeec660541",
+          "url": "https://github.com/Rullst/Rullst/commit/1ffc9e979b7f8645e56abfe8941451c92264f067"
+        },
+        "date": 1796164741457,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 665,
+            "range": "± 18",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 896,
+            "range": "± 40",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 6,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 400,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1963,
+            "range": "± 24",
             "unit": "ns/iter"
           }
         ]
