@@ -162,7 +162,8 @@ Os pacotes promovidos ao nível Extension mantêm o escopo documentado
   contra um serviço S3, R2 ou MinIO real.
 - O adaptador InfinitePay cobre links de pagamento avulsos e notificações
   confirmadas na origem, validados com um pagamento Pix real na execução de
-  aceitação da 13.0.0-alpha.5. Assinaturas, o portal, cobrança por uso,
+  aceitação da 13.0.0-alpha.5 e um pagamento real no cartão de crédito em uma
+  aplicação de teste. Assinaturas, o portal, cobrança por uso,
   cupons e períodos de teste retornam `UnsupportedOperation`, e o lojista
   precisa antes ativar o checkout externo ("Checkout externo") no app da
   InfinitePay.

@@ -15,7 +15,7 @@ tax treatment, settlement time, pricing, or regulatory suitability.
 | Adapter | Status | Rullst contract |
 | :--- | :--- | :--- |
 | Stripe | Supported | Owner-bound customer and subscription checkout, bound portal, reconciliation reads, Payment Intents charges, Meter Events, coupons and trials; unsupported methods fail explicitly. |
-| InfinitePay | Supported (since 13.0.0-alpha.5) | One-off payment links on the public Checkout API (`POST /links`) from a server-side `OneOffCheckoutRequest` (BRL); each unsigned webhook is confirmed with `POST /payment_check` and the server-side amount. No subscriptions, portal or sandbox; an empty or `mock_*` handle runs offline fixtures. One real Pix payment validated in the 13.0.0-alpha.5 acceptance run. |
+| InfinitePay | Supported (since 13.0.0-alpha.5) | One-off payment links on the public Checkout API (`POST /links`) from a server-side `OneOffCheckoutRequest` (BRL); each unsigned webhook is confirmed with `POST /payment_check` and the server-side amount. No subscriptions, portal or sandbox; an empty or `mock_*` handle runs offline fixtures. Validated with a real Pix payment in the 13.0.0-alpha.5 acceptance run and a real credit card payment in a test application. |
 | Your own adapter | Extension point | Implement `BillingProvider` (and optionally `MeteredBillingProvider`) in the application; see [Writing your own payment provider](capital-custom-provider.md). |
 
 v13 removed the Paddle, Lemon Squeezy, Polar, Razorpay, Mercado Pago, Alipay,
