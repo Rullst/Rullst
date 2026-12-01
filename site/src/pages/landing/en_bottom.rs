@@ -61,7 +61,7 @@ pub fn integrations() -> Markup {
                     <h3>"Used with real accounts"</h3>
                     <ul>
                         <li><b>"Stripe"</b>" (real purchases in the maintainer's production SaaS, with no recorded acceptance run and no automated test against a live account)"</li>
-                        <li><b>"InfinitePay"</b>" (a real Pix payment in the 13.0.0-alpha.5 acceptance run)"</li>
+                        <li><b>"InfinitePay"</b>" (a real Pix payment in the 13.0.0-alpha.5 acceptance run and a real credit card payment in a test application)"</li>
                         <li><b>"Bunny Stream"</b>", "<b>"Resend"</b>", "<b>"SMTP"</b>" mail, "<b>"Google Gemini"</b>", "<b>"Google"</b>" sign-in and "<b>"GitHub"</b>" sign-in (used by the maintainer's production applications, with no automated test against a live account)"</li>
                         <li><b>"PostgreSQL"</b>" and "<b>"SQLite"</b>" (in production in the maintainer's applications, besides CI)"</li>
                         <li>"The OpenAI-compatible AI adapter (validated with "<b>"Groq"</b>", an OpenAI-compatible provider, not with OpenAI)"</li>

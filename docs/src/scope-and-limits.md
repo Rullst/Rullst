@@ -149,8 +149,9 @@ The packages promoted to the Extension tier keep their documented scope
   only in Bunny's own player. The S3/R2 adapter is tested offline only; no
   automated test runs against a live S3, R2 or MinIO service.
 - The InfinitePay adapter covers one-off payment links and source-confirmed
-  notifications, validated with one real Pix payment in the 13.0.0-alpha.5
-  acceptance run. Subscriptions, the portal, usage, coupons and trials return
+  notifications, validated with a real Pix payment in the 13.0.0-alpha.5
+  acceptance run and a real credit card payment in a test application.
+  Subscriptions, the portal, usage, coupons and trials return
   `UnsupportedOperation`, and the merchant must enable external checkout
   ("Checkout externo") in the InfinitePay app first.
 
