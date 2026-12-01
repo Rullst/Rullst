@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796052229642,
+  "lastUpdate": 1796165920524,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -20926,6 +20926,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/status_as_str",
             "value": 5,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1ffc9e979b7f8645e56abfe8941451c92264f067",
+          "message": "Merge pull request #910 from Rullst/docs/infinitepay-credit-card\n\ndocs(site,capital): record InfinitePay credit card validation",
+          "timestamp": "2026-12-01T19:29:56-03:00",
+          "tree_id": "04f81b8b9e3dd5709127539d2c46d2eeec660541",
+          "url": "https://github.com/Rullst/Rullst/commit/1ffc9e979b7f8645e56abfe8941451c92264f067"
+        },
+        "date": 1796165919673,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 17,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 18,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 6,
             "range": "± 0",
             "unit": "ns/iter"
           }
