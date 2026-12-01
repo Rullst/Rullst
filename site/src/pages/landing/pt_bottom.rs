@@ -61,7 +61,7 @@ pub fn integrations() -> Markup {
                     <h3>"Usadas com contas reais"</h3>
                     <ul>
                         <li><b>"Stripe"</b>" (compras reais no SaaS em produção do mantenedor, sem rodada de aceitação registrada e sem teste automatizado contra uma conta real)"</li>
-                        <li><b>"InfinitePay"</b>" (um pagamento Pix real na rodada de aceitação da 13.0.0-alpha.5)"</li>
+                        <li><b>"InfinitePay"</b>" (um pagamento Pix real na rodada de aceitação da 13.0.0-alpha.5 e um pagamento real no cartão de crédito em uma aplicação de teste)"</li>
                         <li><b>"Bunny Stream"</b>", "<b>"Resend"</b>", e-mail via "<b>"SMTP"</b>", "<b>"Google Gemini"</b>", login com "<b>"Google"</b>" e login com "<b>"GitHub"</b>" (usados pelas aplicações em produção do mantenedor, sem teste automatizado com uma conta real)"</li>
                         <li><b>"PostgreSQL"</b>" e "<b>"SQLite"</b>" (em produção nas aplicações do mantenedor, além da CI)"</li>
                         <li>"O adaptador de IA compatível com OpenAI (validado com o "<b>"Groq"</b>", um provedor compatível com OpenAI, e não com a própria OpenAI)"</li>
