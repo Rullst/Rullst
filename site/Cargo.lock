@@ -983,9 +983,9 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "rullst"
-version = "13.0.0-rc.1"
+version = "13.0.0-rc.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e77116d13e837fc1e5fdc491c334d5cada9cf38b6de387b6c09ced6bf1e1d723"
+checksum = "72fc2538beda34b742996f144a31cc9761c81a8a38f11c9517893d700ba5a158"
 dependencies = [
  "async-trait",
  "axum",
@@ -1011,9 +1011,9 @@ dependencies = [
 
 [[package]]
 name = "rullst-core"
-version = "13.0.0-rc.1"
+version = "13.0.0-rc.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b9a238e41ddf20b0fac6944f2ccb2429e3bcfb7de68ec972655230e1d99ac860"
+checksum = "bbc508ffa9510a5094804cff5ee6053e7c2e425c477ebc8d95198cd5b9257e05"
 dependencies = [
  "async-trait",
  "axum",
@@ -1051,9 +1051,9 @@ dependencies = [
 
 [[package]]
 name = "rullst-macros"
-version = "13.0.0-rc.1"
+version = "13.0.0-rc.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f432fe7a4979208445ac5b9db06885ff3e411d4b221cd07aa03a05ea075779e1"
+checksum = "fa57be9e10b66230ba63d14c95a59e4af8a315d3537e3aec0df70ce9a7a5b18c"
 dependencies = [
  "proc-macro2",
  "quote",

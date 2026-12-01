@@ -1,16 +1,22 @@
 # v13 delivery plan and evidence
 
-**13.0.0-rc.2 prepared on November 27, 2026, for a tag on November 29 or
-later** (the date of its changelog section). The release-preparation pull
-request sets all twenty packages to `13.0.0-rc.2`; the coordinator records
-the tag, the exact-SHA admission and the release run here after publication.
-It is the second release candidate for 13.0.0 and fixes two defects found in
-rc.1: a configuration read before `Server` starts no longer hides the
-`Rullst.toml` settings ([#858](https://github.com/Rullst/Rullst/issues/858)),
-and the build-time checks of the local Studio and a loopback Nexus resolve
-the environment as `Server` does
+**13.0.0-rc.2 published on December 1, 2026.** All twenty packages were
+published from tag `v13.0.0-rc.2` at `77277a5a`
+([release run 46725503968](https://github.com/Rullst/Rullst/actions/runs/46725503968))
+after the 23 required workflows passed on that exact commit; its changelog
+section keeps the date it was prepared for, November 29. It is the second
+release candidate for 13.0.0 and fixes two defects found in rc.1: a
+configuration read before `Server` starts no longer hides the `Rullst.toml`
+settings ([#858](https://github.com/Rullst/Rullst/issues/858)), and the
+build-time checks of the local Studio and a loopback Nexus resolve the
+environment as `Server` does
 ([#860](https://github.com/Rullst/Rullst/issues/860)), both in
-[#874](https://github.com/Rullst/Rullst/pull/874). Then comes 13.0.0.
+[#874](https://github.com/Rullst/Rullst/pull/874), plus three upgrade-tooling
+fixes ([#894](https://github.com/Rullst/Rullst/issues/894)–[#896](https://github.com/Rullst/Rullst/issues/896))
+and `RUSTSEC-2026-0620` (`curve25519-dalek` 5.1.0,
+[#905](https://github.com/Rullst/Rullst/pull/905)). The
+[changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1300-rc2---2026-11-29)
+lists every change and the known limitations. Then comes 13.0.0.
 
 **13.0.0-rc.1 published on November 26, 2026.** All twenty packages were
 published from tag `v13.0.0-rc.1` at `9ea50d98`
