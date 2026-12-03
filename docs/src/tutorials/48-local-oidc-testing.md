@@ -1,8 +1,7 @@
 # 48. Signed Local OIDC Testing
 
 > [!IMPORTANT]
-> Dependency examples pin the v13 prerelease `=13.0.0-rc.2` exactly: Cargo
-> never selects a prerelease on its own, and the v12 line reached end of life
+> Dependency examples target `13.0.0`; the v12 line reached end of life
 > on 16 October 2026 (see the [release record](../v12.md)). Commit Cargo.lock
 > for reproducible builds. Use path dependencies only when intentionally
 > testing checkout-local changes.
@@ -19,7 +18,7 @@ Enable the Axum feature in development:
 
 ```toml
 [dev-dependencies]
-rullst-connect = { version = "=13.0.0-rc.2", features = ["axum"] }
+rullst-connect = { version = "13.0.0", features = ["axum"] }
 ```
 
 A project that enables the `rullst` facade's `oauth` feature (as

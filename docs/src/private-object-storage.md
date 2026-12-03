@@ -17,11 +17,8 @@ below, also enable the facade's `security` feature.
 
 ```toml
 [dependencies]
-rullst = { version = "=13.0.0-rc.2", default-features = false, features = ["storage-s3", "security"] }
+rullst = { version = "13.0.0", default-features = false, features = ["storage-s3", "security"] }
 ```
-
-The version above is the 13.0.0-rc.2 prerelease, which `cargo add rullst`
-does not select; name it explicitly.
 
 ```rust,no_run
 # #[cfg(all(feature = "storage-s3", feature = "security"))]

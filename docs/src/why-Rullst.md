@@ -10,8 +10,8 @@ boundaries, first-party backend capabilities, offline development contracts,
 and one coordinated CLI and release train.
 
 > **Version status:** the Rullst v12 release line reached end of life on
-> 16 October 2026; v13 is in prerelease (`13.0.0-rc.2`, installed with an
-> exact version as [Getting Started](1-getting-started.md) shows). This page
+> 16 October 2026; v13 (`13.0.0`) is the active release line (see
+> [Getting Started](1-getting-started.md)). This page
 > lists implemented or explicitly bounded capabilities;
 > it is not a production-readiness certificate. The
 > [framework specification](spec.md) and
@@ -344,6 +344,6 @@ the more responsible decision.
 5. Pin an immutable release or commit for evaluation; do not deploy from a
    moving development branch.
 
-This page describes the v13 prerelease line (`13.0.0-rc.2`). It remains a
+This page describes the v13 release line (`13.0.0`). It remains a
 concise map of the strongest implemented ideas, not a substitute for the
 detailed contracts or application-specific validation.

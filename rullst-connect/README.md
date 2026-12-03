@@ -163,7 +163,7 @@ adapter treats its argument as an ID token and checks signature, issuer,
 audience and expiry but no nonce, so a captured Apple ID token for your client
 can be replayed until it expires.
 
-The v13 prerelease (13.0.0-alpha.1) adds that audience-bound entry point for
+v13 (since `13.0.0-alpha.1`) adds that audience-bound entry point for
 Google and `OidcProvider`: `verify_id_token(id_token, expected_nonce)` verifies
 the signature through the provider's rotating JWKS and requires the exact
 issuer, `aud` equal to your `client_id` (and, when present, an `azp` equal to
@@ -225,34 +225,33 @@ for Axum and Actix. Other hosts can deserialize the framework-neutral
 `AuthCallback`; the compatibility `leptos` feature adds no Leptos runtime or
 extractor.
 
-This README describes the v13 prerelease; Cargo never selects a
-prerelease on its own, so pin it exactly (the v12 line, `rullst-connect@12`, reached end of life on 16 October 2026):
+Add `rullst-connect` to your project (the v12 line, `rullst-connect@12`, reached end of life on 16 October 2026):
 ```bash
-cargo add rullst-connect@=13.0.0-rc.2
+cargo add rullst-connect
 ```
 
 With no feature, the crate has the providers and `begin_login`; `AuthCallback`
 and `finish_login` need one of the `axum`, `actix`, `leptos` or `rullst`
-features (for example `cargo add rullst-connect@=13.0.0-rc.2 --features axum`).
+features (for example `cargo add rullst-connect --features axum`).
 
 For the login challenge store in the application's database (`sqlite`,
 `postgres` or `mysql`; `axum` adds `finish_login` and the callback extractor):
 
 ```toml
-rullst-connect = { version = "=13.0.0-rc.2", features = ["axum", "postgres"] }
+rullst-connect = { version = "13.0.0", features = ["axum", "postgres"] }
 ```
 
 For the Axum flow with a `tower-sessions` store:
 
 ```toml
-rullst-connect = { version = "=13.0.0-rc.2", features = ["axum-session"] }
+rullst-connect = { version = "13.0.0", features = ["axum-session"] }
 tower-sessions = "0.15"
 ```
 
 Or manually add it to your `Cargo.toml`:
 ```toml
 [dependencies]
-rullst-connect = "=13.0.0-rc.2"
+rullst-connect = "13.0.0"
 tokio = { version = "1.52", features = ["full"] }
 ```
 
@@ -293,7 +292,7 @@ authentication bypass. Enable the feature only in development and test builds.
 
 ```toml
 [dev-dependencies]
-rullst-connect = { version = "=13.0.0-rc.2", features = ["mock"] }
+rullst-connect = { version = "13.0.0", features = ["mock"] }
 ```
 
 In mock mode the authorization URL is the configured `redirect_url` with the fixed
@@ -354,7 +353,7 @@ proxy constructors already apply the bounded retry policy.
 
 `OidcProvider::discover` fetches its metadata before `with_http_client` can
 apply, so pass the proxy client to `OidcProvider::discover_with_client` instead
-(v13 prerelease API); discovery, JWKS and token calls then share it.
+(v13 API); discovery, JWKS and token calls then share it.
 
 Proxy URLs are limited to an HTTP(S) scheme and authority, with no embedded
 credentials, path, query, or fragment. Authenticated non-loopback proxies must
@@ -524,7 +523,7 @@ otherwise rejected (for example it omits `expires_in`), the rotated refresh
 token is still kept and the generation advances, so persist the snapshot after
 that failure too; the next call refreshes with the rotation. If the grant
 succeeds but the follow-up profile or ID-token step fails, adapters return
-`ConnectError::RefreshIncomplete` (v13 prerelease API) with the issued tokens
+`ConnectError::RefreshIncomplete` (v13 API) with the issued tokens
 (`IssuedTokens`), and the session keeps the rotation the same way.
 
 Do not cancel `access_token()` while it refreshes. The provider call runs
@@ -565,7 +564,7 @@ does not provide a database transaction or distributed refresh lock. Enable
 `sqlite` for the bounded shared-local store:
 
 ```toml
-rullst-connect = { version = "=13.0.0-rc.2", features = ["sqlite"] }
+rullst-connect = { version = "13.0.0", features = ["sqlite"] }
 ```
 
 ```rust,no_run

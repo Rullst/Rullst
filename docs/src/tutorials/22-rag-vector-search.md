@@ -1,8 +1,7 @@
 # 22. RAG Systems & Vector Search
 
 > [!IMPORTANT]
-> Dependency examples pin the v13 prerelease `=13.0.0-rc.2` exactly: Cargo
-> never selects a prerelease on its own, and the v12 line reached end of life
+> Dependency examples target `13.0.0`; the v12 line reached end of life
 > on 16 October 2026 (see the [release record](../v12.md)). Commit Cargo.lock
 > for reproducible builds. Use path dependencies only when intentionally
 > testing checkout-local changes.
@@ -19,7 +18,7 @@ budgets, an embedding model, or a production RAG policy.
 
 ```toml
 [dependencies]
-rullst = { version = "=13.0.0-rc.2", default-features = false, features = ["ai"] }
+rullst = { version = "13.0.0", default-features = false, features = ["ai"] }
 serde_json = "1.0"
 ```
 
@@ -52,14 +51,14 @@ Enable the typed vector and concrete PostgreSQL paths:
 
 ```toml
 [dependencies]
-rullst = { version = "=13.0.0-rc.2", default-features = false, features = [
+rullst = { version = "13.0.0", default-features = false, features = [
   "orm-pgvector",
   "strict-postgres",
   "ai",
 ] }
 # `#[derive(Orm)]`, the model's `FromRow` included, expands to `rullst_orm::…`
 # paths, so a crate that derives models depends on it directly.
-rullst-orm = { version = "=13.0.0-rc.2", default-features = false, features = ["strict-postgres"] }
+rullst-orm = { version = "13.0.0", default-features = false, features = ["strict-postgres"] }
 ```
 
 Projects generated with `cargo rullst new --database postgres` already list

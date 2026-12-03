@@ -1,6 +1,6 @@
 # Community dependency helper and package roadmap
 
-Rullst (v12 and the v13 prerelease line) does **not** define a runtime
+Rullst (v12 and v13) does **not** define a runtime
 `RullstPackage` plugin ABI, execute third-party generators, discover a private
 package registry, or register routes automatically. Community integrations are
 ordinary Rust crates selected through Cargo and reviewed like any other
@@ -21,8 +21,8 @@ cargo check
 - accepts only ASCII Cargo names of at most 64 bytes beginning with `rullst-`
   or `rullst_` and ending in an alphanumeric character;
 - parses `Cargo.toml` as TOML and inserts the dependency into the real
-  `[dependencies]` table using the installed CLI's version (an exact `=`
-  requirement for a prerelease such as `=13.0.0-rc.2`); in a virtual
+  `[dependencies]` table using the installed CLI's version (and an exact `=`
+  requirement when the CLI itself is a prerelease such as `=13.0.0-rc.2`); in a virtual
   workspace manifest (`[workspace]` without `[package]`), which cannot declare
   `[dependencies]`, it uses `[workspace.dependencies]` instead, and members
   opt in with `rullst-auth = { workspace = true }`;
