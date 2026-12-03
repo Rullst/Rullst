@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796167864615,
+  "lastUpdate": 1796290263000,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -24401,6 +24401,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 212,
             "range": "± 6",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "47915058c424b5fddc4eb87f2f4493ff571cff95",
+          "message": "Merge pull request #912 from Rullst/chore/v13-release-13.0.0\n\nchore(release): prepare 13.0.0",
+          "timestamp": "2026-12-03T06:11:48-03:00",
+          "tree_id": "20b6dcc4d394e182964681cee7857dbfe815e8c6",
+          "url": "https://github.com/Rullst/Rullst/commit/47915058c424b5fddc4eb87f2f4493ff571cff95"
+        },
+        "date": 1796290261599,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 940,
+            "range": "± 24",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 171,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 191,
+            "range": "± 7",
             "unit": "ns/iter"
           }
         ]
