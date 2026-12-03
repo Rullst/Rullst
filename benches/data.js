@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796167049418,
+  "lastUpdate": 1796289381577,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -40359,6 +40359,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1151,
             "range": "± 28",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "47915058c424b5fddc4eb87f2f4493ff571cff95",
+          "message": "Merge pull request #912 from Rullst/chore/v13-release-13.0.0\n\nchore(release): prepare 13.0.0",
+          "timestamp": "2026-12-03T06:11:48-03:00",
+          "tree_id": "20b6dcc4d394e182964681cee7857dbfe815e8c6",
+          "url": "https://github.com/Rullst/Rullst/commit/47915058c424b5fddc4eb87f2f4493ff571cff95"
+        },
+        "date": 1796289377102,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 399,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 553,
+            "range": "± 55",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 4,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 278,
+            "range": "± 22",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 986,
+            "range": "± 118",
             "unit": "ns/iter"
           }
         ]
