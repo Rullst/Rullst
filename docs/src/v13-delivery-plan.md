@@ -1066,7 +1066,7 @@ work. Compatible additions can ship in 13.1, 13.2 and later minor releases;
 breaking changes belong in a future major under the
 [compatibility policy](compatibility-policy.md). The current major's concrete
 CLI/configuration change and the limits of its SemVer evidence are recorded in
-the [migration inventory](migration-v13.md#why-the-candidate-uses-a-new-major).
+the [migration inventory](migration-v13.md#why-v13-uses-a-new-major).
 The owner explicitly confirmed retaining the v13 release train on September 20.
 
 This queue deliberately builds on existing code instead of restarting those

@@ -2053,6 +2053,8 @@ removes, renames and changes nothing in runtime behaviour or public APIs.
    and `.rullst/context-map.json`, run `cargo rullst generate:ai-context` and
    verify `cargo rullst generate:ai-context --check`, then run `cargo test`.
 
+<a id="why-the-candidate-uses-a-new-major"></a>
+
 ## Why v13 uses a new major
 
 Adding optional privacy APIs, a new crate or more features does not by itself
