@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796289381577,
+  "lastUpdate": 1796341857430,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -40413,6 +40413,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 986,
             "range": "± 118",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e83c54f7c642e01667aa30b590f13241ef511c59",
+          "message": "Merge pull request #913 from Rullst/fix/v13-pin-project-lite-0-2-19\n\nfix(deps): update pin-project-lite to 0.2.19",
+          "timestamp": "2026-12-03T20:47:13-03:00",
+          "tree_id": "19612993ad509d60e10f1790948f3e89dc6d43fe",
+          "url": "https://github.com/Rullst/Rullst/commit/e83c54f7c642e01667aa30b590f13241ef511c59"
+        },
+        "date": 1796341853774,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 400,
+            "range": "± 17",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 562,
+            "range": "± 25",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 4,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 270,
+            "range": "± 26",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 959,
+            "range": "± 15",
             "unit": "ns/iter"
           }
         ]
