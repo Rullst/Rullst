@@ -201,11 +201,14 @@ def release_crates() -> list[str]:
 
 
 def check_command(tokens: list[str], version: str, crates: list[str]) -> None:
-    """The documented release crates must name this candidate's exact version.
+    """The documented release crates must target this release candidate.
 
-    Cargo never selects a prerelease by itself, so `cargo install cargo-rullst`
-    or `cargo add rullst` without the exact version installs the last 12.x.
+    Cargo never selects a prerelease by itself, so for a prerelease both
+    `cargo install cargo-rullst` and `cargo add <crate>` must name `=<version>`.
+    For a stable release, plain `cargo install cargo-rullst` and
+    `cargo add <crate>` (or explicit `<version>` / `=<version>`) are valid.
     """
+    is_prerelease = "-" in version
     if tokens[:2] == ["cargo", "install"]:
         named = [token for token in tokens[2:] if token in crates]
         if named and named != [CLI]:
@@ -213,15 +216,20 @@ def check_command(tokens: list[str], version: str, crates: list[str]) -> None:
         if named:
             requested = next((tokens[i + 1] for i, token in enumerate(tokens[:-1])
                               if token == "--version"), None)
-            if requested not in (f"={version}", version):
+            allowed = (f"={version}", version) if is_prerelease else (None, f"={version}", version)
+            if requested not in allowed:
+                hint = f"`--version ={version}`" if is_prerelease else "`--version` matching this release (or omit it)"
                 raise MarkerError(f"`{shlex.join(tokens)}` does not install {CLI} {version}: "
-                                  f"name it with `--version ={version}`")
+                                  f"use {hint}")
     if tokens[:2] == ["cargo", "add"]:
         for token in tokens[2:]:
             crate, _, requirement = token.partition("@")
-            if crate in crates and requirement != f"={version}":
-                raise MarkerError(f"`{shlex.join(tokens)}` does not add {crate} {version}: "
-                                  f"write `{crate}@={version}`")
+            if crate in crates:
+                allowed = (f"={version}",) if is_prerelease else ("", f"={version}", version)
+                if requirement not in allowed:
+                    hint = f"`{crate}@={version}`" if is_prerelease else f"`{crate}` or `{crate}@{version}`"
+                    raise MarkerError(f"`{shlex.join(tokens)}` does not add {crate} {version}: "
+                                      f"write {hint}")
 
 
 def load(root: Path = ROOT) -> dict[str, list[Block]]:

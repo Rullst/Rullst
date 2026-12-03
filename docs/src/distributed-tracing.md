@@ -1,6 +1,6 @@
 # Tracing operations across processes
 
-The v13 prerelease (13.0.0-alpha.1) extends Core/facade's optional `telemetry` feature
+v13 (since 13.0.0-alpha.1) extends Core/facade's optional `telemetry` feature
 with `telemetry::distributed`. It propagates an explicitly trusted parent and
 exports a minimized operation trace through the maintained OpenTelemetry SDK.
 The existing `SpanCollector` stays process-local; Studio's authenticated trace
@@ -13,13 +13,13 @@ standard OpenTelemetry Collector 0.161.0 over verified TLS. Hosted workspace/pla
 
 ```toml
 [dependencies]
-rullst = { version = "=13.0.0-rc.2", default-features = false, features = ["telemetry"] }
+rullst = { version = "13.0.0", default-features = false, features = ["telemetry"] }
 tracing = "0.1.44"
 tracing-subscriber = "0.3"
 ```
 
-This version is the 13.0.0-rc.2 prerelease, which `cargo add rullst` does not
-select; name it explicitly.
+The `rullst` facade crate has no default features, so declare `default-features = false`
+and enable only the features you need.
 
 ```rust,no_run
 # #[cfg(feature = "telemetry")]

@@ -8,7 +8,7 @@ upstream releases. It holds for every 13.x release until a release changes
 it, and that release's changelog says so. How the project is verified, and
 what that verification does not prove, is on
 [How Rullst is verified](how-rullst-is-verified.md). Limitations that belong to one
-release (upgrading from the previous prerelease, figures measured on that
+release (upgrading from an earlier release, figures measured on that
 release's source, work scheduled for the next one) are in that release's
 "Known limitations" in the [changelog](../../CHANGELOG.md).
 

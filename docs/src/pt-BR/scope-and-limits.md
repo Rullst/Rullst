@@ -8,7 +8,7 @@ externos, de hardware ou de versões de terceiros. Ela vale para toda versão
 13.x até que uma versão a altere, e o changelog dessa versão diz isso. Como o
 projeto é verificado, e o que essa verificação não comprova, está em
 [Como o Rullst é verificado](how-rullst-is-verified.md). As
-limitações próprias de uma versão (a atualização a partir do pré-lançamento
+limitações próprias de uma versão (a atualização a partir de uma versão
 anterior, números medidos no código dessa versão, trabalho previsto para a
 próxima) estão nas "Known limitations" dessa versão no
 [changelog](../../../CHANGELOG.md).

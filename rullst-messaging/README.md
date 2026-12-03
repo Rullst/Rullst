@@ -11,11 +11,8 @@ no hosted Redis service is tested.
 
 ## Installation
 
-This README describes the v13 prerelease; Cargo never selects a prerelease on
-its own, so pin it exactly:
-
 ```bash
-cargo add rullst-messaging@=13.0.0-rc.2
+cargo add rullst-messaging
 ```
 
 The in-memory broker needs no feature. The optional parts, each described
@@ -53,7 +50,7 @@ idempotency key, map broker-specific acknowledgements, or certify any named
 broker. Applications also own trace sampling, export, retention and
 tenant-aware correlation policy.
 
-## Optional Redis Streams candidate
+## Optional Redis Streams profile
 
 The optional remote profile is documented separately in the
 [Redis messaging contract](https://github.com/Rullst/Rullst/blob/main/docs/src/redis-messaging.md).
@@ -219,7 +216,7 @@ record, so retention policy must be chosen deliberately.
 See the [crate roadmap](https://github.com/Rullst/Rullst/blob/main/rullst-messaging/ROADMAP.md) and the
 [brokered messaging tutorial](https://github.com/Rullst/Rullst/blob/main/docs/src/tutorials/49-brokered-messaging.md).
 
-## v13 recurring-publication candidate
+## Recurring publications (v13)
 
 The optional `schedules-postgres` feature adds an encrypted PostgreSQL occurrence
 outbox, UTC calendar definitions, bounded catch-up/coalescing, fenced leases,
