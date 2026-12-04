@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796290316325,
+  "lastUpdate": 1796342799852,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -21047,6 +21047,48 @@ window.BENCHMARK_DATA = {
             "name": "capital_subscription/parse_status_past_due",
             "value": 10,
             "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 3,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e83c54f7c642e01667aa30b590f13241ef511c59",
+          "message": "Merge pull request #913 from Rullst/fix/v13-pin-project-lite-0-2-19\n\nfix(deps): update pin-project-lite to 0.2.19",
+          "timestamp": "2026-12-03T20:47:13-03:00",
+          "tree_id": "19612993ad509d60e10f1790948f3e89dc6d43fe",
+          "url": "https://github.com/Rullst/Rullst/commit/e83c54f7c642e01667aa30b590f13241ef511c59"
+        },
+        "date": 1796342798955,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 9,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 10,
+            "range": "± 1",
             "unit": "ns/iter"
           },
           {
