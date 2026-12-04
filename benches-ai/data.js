@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796290263000,
+  "lastUpdate": 1796342745000,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -24449,6 +24449,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 191,
             "range": "± 7",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e83c54f7c642e01667aa30b590f13241ef511c59",
+          "message": "Merge pull request #913 from Rullst/fix/v13-pin-project-lite-0-2-19\n\nfix(deps): update pin-project-lite to 0.2.19",
+          "timestamp": "2026-12-03T20:47:13-03:00",
+          "tree_id": "19612993ad509d60e10f1790948f3e89dc6d43fe",
+          "url": "https://github.com/Rullst/Rullst/commit/e83c54f7c642e01667aa30b590f13241ef511c59"
+        },
+        "date": 1796342744049,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 980,
+            "range": "± 219",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 171,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 208,
+            "range": "± 19",
             "unit": "ns/iter"
           }
         ]
