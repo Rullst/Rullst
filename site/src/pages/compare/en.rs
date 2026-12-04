@@ -67,7 +67,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                                     <li>"you want database and mail flexibility without switching frameworks: SQLite, PostgreSQL and MySQL/MariaDB, plus transactional mail through Resend, SMTP, AWS SES or SendPulse (the last two tested offline only);"</li>
                                     <li>"you prefer staying in Rust without maintaining a separate Node.js/npm client build: server-rendered pages with "<code>"html!"</code>" (auto-escaping text to help prevent script injection) and htmx plus the CSP build of Alpine.js already wired."</li>
                                 </ul>
-                                <p>"Keep in mind: 13.0 is still a prerelease, the project was first published in May 2026 by its sole maintainer, it has had no external audit, and every request pays for those security layers (see "<a href="#benchmarks">"Performance"</a>")."</p>
+                                <p>"Keep in mind: Rullst 13.0.0 was published in December 2026 (the project itself in May 2026) by its sole maintainer, it has had no external audit, and every request pays for those security layers (see "<a href="#benchmarks">"Performance"</a>")."</p>
                             </li>
                             <li>
                                 <h3>"Choose Loco when"</h3>
@@ -287,9 +287,9 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             html! { <strong>"In plain words: "</strong>"how much an upgrade may break your code, and for how long a version keeps receiving fixes." },
                             [
                                 Choice {
-                                    chose: html! { "13.0 is in prerelease; 13.0.0-alpha.6 froze its features and public API, and 13.0.0-rc.1, the first release candidate (published on 26 November 2026), adds fixes, documentation and the changes the maintainer approved one by one after the freeze: two of them break the API, and others change what a working alpha.6 deployment does, such as refusing empty settings in staging and production. After 13.0.0, the maintainer intends to keep 13.x the active line for 12 months, then give it security fixes for 1 to 3 more months after 14.0.0 (an intention, not a guarantee). Semantic Versioning; MSRV Rust 1.96." },
-                                    plus: html! { "You get a clear maintenance plan up front (stated 12-month active window for 13.x plus follow-on security fixes), Semantic Versioning, an explicit alpha.6-to-rc.1 migration checklist and "<code>"cargo rullst upgrade"</code>" to take the guesswork out of upgrading." },
-                                    minus: html! { "Not final yet, and the window is an intention, not a guarantee." },
+                                    chose: html! { "13.0.0 is stable (published on 4 December 2026), keeping the same Rust code as 13.0.0-rc.2 after the 13.0.0-alpha.6 freeze and two release candidates. The maintainer intends to keep 13.x the active line for 12 months, then give it security fixes for 1 to 3 more months after 14.0.0 (an intention, not a guarantee). Semantic Versioning; MSRV Rust 1.96." },
+                                    plus: html! { "You get a clear maintenance plan up front (stated 12-month active window for 13.x plus follow-on security fixes), Semantic Versioning, an explicit v12-to-v13 migration checklist and "<code>"cargo rullst upgrade"</code>" to take the guesswork out of upgrading." },
+                                    minus: html! { "First stable 13.0 release, and the support window is an intention, not a guarantee." },
                                 },
                                 Choice {
                                     chose: html! { "1.0.0 (July 2026) was its first stable release. Upgrade notes list breaking changes; a semver statement and a support window are not documented. MSRV Rust 1.94." },

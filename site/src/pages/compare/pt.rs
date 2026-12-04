@@ -67,7 +67,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                                     <li>"você quer flexibilidade de banco e e-mail sem trocar de framework: suporte a SQLite, PostgreSQL e MySQL/MariaDB, além de envio transacional por Resend, SMTP, AWS SES ou SendPulse (os dois últimos testados só offline);"</li>
                                     <li>"você prefere manter tudo em Rust, sem precisar de Node.js, npm ou bundler de JavaScript: páginas montadas no servidor com "<code>"html!"</code>" (com escape automático contra injeção de script) e interatividade pronta com htmx e a build CSP do Alpine.js."</li>
                                 </ul>
-                                <p>"Leve em conta: a 13.0 ainda é um pré-lançamento, o projeto foi publicado pela primeira vez em maio de 2026 pelo seu único mantenedor, não passou por auditoria externa, e toda requisição paga por essas camadas de segurança (veja "<a href="#benchmarks">"Desempenho"</a>")."</p>
+                                <p>"Leve em conta: a Rullst 13.0.0 foi publicada em dezembro de 2026 (o projeto em si, em maio de 2026) pelo seu único mantenedor, não passou por auditoria externa, e toda requisição paga por essas camadas de segurança (veja "<a href="#benchmarks">"Desempenho"</a>")."</p>
                             </li>
                             <li>
                                 <h3>"Escolha o Loco quando"</h3>
@@ -287,9 +287,9 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             html! { <strong>"Em palavras simples: "</strong>"o quanto uma atualização pode quebrar o seu código e por quanto tempo uma versão continua recebendo correções." },
                             [
                                 Choice {
-                                    chose: html! { "A 13.0 está em pré-lançamento; a 13.0.0-alpha.6 congelou seus recursos e a API pública, e a 13.0.0-rc.1, o primeiro candidato a lançamento (publicada em 26 de novembro de 2026), acrescenta correções, documentação e as mudanças que o mantenedor aprovou uma a uma depois do congelamento: duas delas quebram a API, e outras mudam o que um deploy funcionando da alpha.6 faz, como recusar configurações vazias em staging e produção. Depois da 13.0.0, o mantenedor pretende manter a 13.x como linha ativa por 12 meses e depois dar correções de segurança por mais 1 a 3 meses após a 14.0.0 (uma intenção, não uma garantia). Versionamento Semântico; MSRV Rust 1.96." },
-                                    plus: html! { "Você sabe de antemão o plano de manutenção da 13.x (intenção declarada de 12 meses de linha ativa + correções de segurança depois), tem Versionamento Semântico, checklist de migração da alpha.6 para a rc.1 e apoio da CLI "<code>"cargo rullst upgrade"</code>" para reduzir atrito nas atualizações." },
-                                    minus: html! { "Ainda não é final, e a janela é uma intenção, não uma garantia." },
+                                    chose: html! { "A 13.0.0 está estável (publicada em 4 de dezembro de 2026), mantendo o mesmo código Rust da 13.0.0-rc.2 depois do congelamento na 13.0.0-alpha.6 e de dois release candidates. O mantenedor pretende manter a 13.x como linha ativa por 12 meses e depois dar correções de segurança por mais 1 a 3 meses após a 14.0.0 (uma intenção, não uma garantia). Versionamento Semântico; MSRV Rust 1.96." },
+                                    plus: html! { "Você sabe de antemão o plano de manutenção da 13.x (intenção declarada de 12 meses de linha ativa + correções de segurança depois), tem Versionamento Semântico, checklist explícito de migração v12 → v13 e apoio da CLI "<code>"cargo rullst upgrade"</code>" para reduzir atrito nas atualizações." },
+                                    minus: html! { "Primeiro lançamento estável da linha 13.0, e a janela de suporte é uma intenção, não uma garantia." },
                                 },
                                 Choice {
                                     chose: html! { "A 1.0.0 (julho de 2026) foi a primeira versão estável. As notas de atualização listam as mudanças que quebram a compatibilidade; uma declaração de semver e uma janela de suporte não são documentadas. MSRV Rust 1.94." },

@@ -4,10 +4,8 @@
 
 `main` develops the v13 release line. The v12 line reached end of life on
 16 October 2026: the [`v12` branch](https://github.com/Rullst/Rullst/tree/v12)
-is frozen and no further 12.x release is planned. `13.0.0` is prepared on
-`main` (until it is on crates.io, `13.0.0-rc.2`, published on 1 December 2026,
-is the latest published release under
-[Security support for v13 prereleases](#security-support-for-v13-prereleases)).
+is frozen and no further 12.x release is planned. **`13.0.0`**, published on
+4 December 2026, is the current supported stable release.
 
 Rullst adopts Semantic Versioning for each published crate; crates.io remains
 authoritative for whether an exact package version has been published. Source
@@ -19,8 +17,8 @@ documents the end-of-life 12.x line.
 | Version | Supported | Status |
 | :--- | :---: | :--- |
 | **12.x** | :x: | End of life since 16 October 2026; 12.3.0 is the last release. crates.io yanked the `zip` releases its Studio needs, so new 12.x projects no longer resolve dependencies. Move to v13. |
-| **13.x (from 13.0.0)** | :white_check_mark: | `13.0.0` once published (until then, `13.0.0-rc.2`, published on 1 December 2026). Patch releases of the newest 13.x minor carry bug and security fixes. The maintainer intends to keep 13.x the active line for 12 months after 13.0.0 and to give it security fixes for 1 to 3 more months after 14.0.0 (the exact end date is announced with 14.0.0); this is an intention, not a guarantee, and any change will be announced in advance. See the [support window](docs/src/compatibility-policy.md#supported-release-window). |
-| **13.0.0 prereleases** | :x: | `13.0.0-alpha.1` through `13.0.0-rc.1` are not patched; `13.0.0-rc.2` stays supported until `13.0.0` is published on crates.io. |
+| **13.x (from 13.0.0)** | :white_check_mark: | `13.0.0` (published on 4 December 2026). Patch releases of the newest 13.x minor carry bug and security fixes. The maintainer intends to keep 13.x the active line for 12 months after 13.0.0 and to give it security fixes for 1 to 3 more months after 14.0.0 (the exact end date is announced with 14.0.0); this is an intention, not a guarantee, and any change will be announced in advance. See the [support window](docs/src/compatibility-policy.md#supported-release-window). |
+| **13.0.0 prereleases** | :x: | `13.0.0-alpha.1` through `13.0.0-rc.2` are superseded by `13.0.0` and are no longer supported. |
 | **12.0.0-rc.1** | :x: | Immutable evaluation prerelease of the end-of-life 12.x line; move to v13. |
 | **5.0.0** | :x: | Frozen legacy release; no routine maintenance. |
 | < 5.0.0 | :x: | End of life. |
@@ -45,7 +43,7 @@ that used public example keys must rotate those keys and renew sessions.
 
 ### Security support for v13 prereleases
 
-Until 13.0.0 is published, this policy applies:
+Historical prerelease policy superseded by `13.0.0` on 4 December 2026:
 
 - **Supported version.** Only the most recently published 13.0.0 prerelease
   is supported. A prerelease stops being supported when the next one is
