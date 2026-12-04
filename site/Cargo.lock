@@ -808,9 +808,9 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.18"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "portable-atomic"
@@ -983,9 +983,9 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "rullst"
-version = "13.0.0-rc.2"
+version = "13.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72fc2538beda34b742996f144a31cc9761c81a8a38f11c9517893d700ba5a158"
+checksum = "841feaca47eddb30aa312ed53fef73c187400f3363d99f75baa1d94048203525"
 dependencies = [
  "async-trait",
  "axum",
@@ -1011,9 +1011,9 @@ dependencies = [
 
 [[package]]
 name = "rullst-core"
-version = "13.0.0-rc.2"
+version = "13.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bbc508ffa9510a5094804cff5ee6053e7c2e425c477ebc8d95198cd5b9257e05"
+checksum = "3e661e39ae6b3e79ed6bda2798e8ffab85a188cf8e98d57e01a9768aef077c6a"
 dependencies = [
  "async-trait",
  "axum",
@@ -1051,9 +1051,9 @@ dependencies = [
 
 [[package]]
 name = "rullst-macros"
-version = "13.0.0-rc.2"
+version = "13.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa57be9e10b66230ba63d14c95a59e4af8a315d3537e3aec0df70ce9a7a5b18c"
+checksum = "8f47d1345d3d3b413aca4315e756af2836649cf9ad4e96907a4b999f812cb6f7"
 dependencies = [
  "proc-macro2",
  "quote",

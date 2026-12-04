@@ -7,15 +7,13 @@ limits of each capability, and [`CHANGELOG.md`](CHANGELOG.md) what shipped.
 
 ## In one minute
 
-- **Where v13 is (2 December 2026):** `13.0.0-alpha.1` to `alpha.6`,
+- **Where v13 is (4 December 2026):** `13.0.0-alpha.1` to `alpha.6`,
   `13.0.0-rc.1` and `13.0.0-rc.2` were published from 11 October to 1 December
-  2026; `13.0.0-alpha.6` is the 13.0 feature and public API freeze,
-  `13.0.0-rc.1` is the first release candidate, `13.0.0-rc.2` is the second
-  release candidate (evaluated across four applications and two repository
-  examples), and **`13.0.0`** is prepared for admission and publication.
-- **Next:** publish `13.0.0` once release admission completes and the maintainer
-  approves the tag, then [13.1](#next-131). v12 reached end of life on 16
-  October 2026 (12.3.0).
+  2026, and stable **`13.0.0`** was published on 4 December 2026 with the same
+  Rust code as `13.0.0-rc.2` (evaluated across four applications and two
+  repository examples).
+- **Next:** [13.1](#next-131). v12 reached end of life on 16 October 2026
+  (12.3.0).
 - **Rule:** additive work in 13.x minors, breaking changes avoided, no v14 by
   choice ([release rule](#release-rule)).
 - **Next twelve months (November 2026 – November 2027):** 13.0.0, 13.1, later
@@ -53,13 +51,12 @@ limits of each capability, and [`CHANGELOG.md`](CHANGELOG.md) what shipped.
    ([Merged into `main` for rc.2](#merged-into-main-for-rc2)); the fix is not
    trivial and adds a public function, so it is a new release candidate
    rather than 13.0.0.
-4. **13.0.0** is prepared on `main` (2 December 2026) with no Rust code
-   changes since `rc.2`, after four applications and two repository example
-   blueprints upgraded to `rc.2` with no runtime defects. It awaits full
-   release admission, an independent skeptic review and the maintainer's
-   explicit tag approval; the [maturity tiers](docs/src/maturity.md) and the
-   13.x support window apply from publication. Performance work does not hold
-   13.0.0; it goes to [13.1](#next-131).
+4. **13.0.0** was published on 4 December 2026 from tag `v13.0.0` at
+   `e83c54f7` ([release run 47252913047](https://github.com/Rullst/Rullst/actions/runs/47252913047)),
+   with no Rust code changes since `rc.2`, after four applications and two
+   repository example blueprints upgraded to `rc.2` with no runtime defects.
+   The [maturity tiers](docs/src/maturity.md) and the 13.x support window apply
+   from publication. Performance work goes to [13.1](#next-131).
 
 ### Planned after 13.0.0-alpha.6
 
@@ -392,7 +389,7 @@ after its tag.
 | **v12.1.1** | `[x] Published patch` | All sixteen packages were published from `d27db26c` on 24 September 2026 UTC; see the [publication record](docs/src/v12.md#1211-published-maintenance-release). |
 | **v12.1.2** | `[x] Published patch` | Tagged `v12.1.2` on 28 September 2026 UTC from the `v12` maintenance line; its publication evidence is kept in the [frozen v12 release record](https://github.com/Rullst/Rullst/blob/v12/docs/src/v12.md). |
 | **v12.2.0** | `[x] Published compatible minor` | Tagged `v12.2.0` at `565e222a` on 3 October 2026 from the `v12` maintenance line; see the [frozen v12 release record](https://github.com/Rullst/Rullst/blob/v12/docs/src/v12.md). |
-| **v12.3.0** | `[x] Latest published stable` | Tagged `v12.3.0` at `67b2d0e5` and published on 9 October 2026: hickory 0.26.3, fewer WAF/RASP false positives and deprecations of the Capital and Mail APIs that 13.0 removes. It is the last 12.x release: the `v12` line reached end of life on 16 October 2026 and no further patch will be published. |
+| **v12.3.0** | `[x] End of life` | Tagged `v12.3.0` at `67b2d0e5` and published on 9 October 2026: hickory 0.26.3, fewer WAF/RASP false positives and deprecations of the Capital and Mail APIs that 13.0 removes. It is the last 12.x release: the `v12` line reached end of life on 16 October 2026 and no further patch will be published. |
 | **v13.0.0-alpha.1** | `[x] Published prerelease` | Tag `v13.0.0-alpha.1` at `fc44bf76`; all twenty packages were published on 11 October 2026 for evaluation. See the [delivery plan](docs/src/v13-delivery-plan.md). |
 | **v13.0.0-alpha.2** | `[x] Published prerelease` | All twenty packages were published on 17 October 2026 from tag `v13.0.0-alpha.2` at `0daf4941` ([release run 39041726912](https://github.com/Rullst/Rullst/actions/runs/39041726912)): the fixes from the alpha.1 dogfooding report and the breaking `html!` → `Markup`, `Schema` date/time and Nexus changes. A first tag at `669befe6` failed release verification before publishing anything and was replaced. |
 | **v13.0.0-alpha.3** | `[x] Published prerelease` | All twenty packages were published on 24 October 2026 from tag `v13.0.0-alpha.3` at `be336833` ([release run 40129821475](https://github.com/Rullst/Rullst/actions/runs/40129821475)) after all 25 required workflows passed on that commit. See the [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1300-alpha3---2026-10-23). |
@@ -401,7 +398,7 @@ after its tag.
 | **v13.0.0-alpha.6** | `[x] Published prerelease` | All twenty packages were published on 20 November 2026 from tag `v13.0.0-alpha.6` at `58438b64` ([release run 44753380780](https://github.com/Rullst/Rullst/actions/runs/44753380780)) after all 23 required workflows passed on that commit. Admission of the first candidate, `ef28c0e0`, found two Miri scopes and the packaged distribution's email-login consumer failing; [#773](https://github.com/Rullst/Rullst/pull/773) fixed them before the tag. The 13.0 feature and public API freeze: every pending fix and improvement, the Rust 1.100 toolchain and current dependency majors, the removal of every API still deprecated (in 12.x or during the 13.0 prereleases), smaller dependency graphs and the `#[non_exhaustive]` public API audit. See [Delivered in 13.0.0-alpha.6](#delivered-in-1300-alpha6) and the [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1300-alpha6---2026-11-20). |
 | **v13.0.0-rc.1** | `[x] Published release candidate` | All twenty packages were published on 26 November 2026 from tag `v13.0.0-rc.1` at `9ea50d98` ([release run 45837583222](https://github.com/Rullst/Rullst/actions/runs/45837583222)) after all 23 required workflows passed on that commit; its changelog section keeps the date it was prepared for, 24 November. Admission of the first candidate, `1be0033f`, found a stale threat-model source path and `RUSTSEC-2026-0592` (`url`), fixed by [#862](https://github.com/Rullst/Rullst/pull/862); the fuzzing run of the second, `7ecad3bc`, was cancelled on GitHub's side, and `RUSTSEC-2026-0594` (`cookie`) appeared meanwhile, fixed by [#867](https://github.com/Rullst/Rullst/pull/867). The first release candidate for 13.0.0: fixes, documentation and the changes the maintainer approved after the alpha.6 feature and API freeze. See [Planned after 13.0.0-alpha.6](#planned-after-1300-alpha6) and the [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1300-rc1---2026-11-24). |
 | **v13.0.0-rc.2** | `[x] Published release candidate` | All twenty packages were published on 1 December 2026 from tag `v13.0.0-rc.2` at `77277a5a` ([release run 46725503968](https://github.com/Rullst/Rullst/actions/runs/46725503968)) after all 23 required workflows passed on that commit; its changelog section keeps the date it was prepared for, 29 November. It fixes [#858](https://github.com/Rullst/Rullst/issues/858) and [#860](https://github.com/Rullst/Rullst/issues/860), found in rc.1, three upgrade-tooling issues ([#894](https://github.com/Rullst/Rullst/issues/894)–[#896](https://github.com/Rullst/Rullst/issues/896)) and `RUSTSEC-2026-0620` (`curve25519-dalek` 5.1.0). See [Merged into `main` for rc.2](#merged-into-main-for-rc2) and the [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1300-rc2---2026-11-29). |
-| **v13.0.0** | `[ ] Release candidate` | Prepared on 2 December 2026 and not yet published; the coordinator records the tag, release run and publication here. Twenty packages; Rust code identical to `13.0.0-rc.2`; the [maturity tiers](docs/src/maturity.md) apply from publication. |
+| **v13.0.0** | `[x] Latest published stable` | All twenty packages were published on 4 December 2026 from tag `v13.0.0` at `e83c54f7` ([release run 47252913047](https://github.com/Rullst/Rullst/actions/runs/47252913047)) after all 23 required workflows passed on that commit (its changelog section keeps the date it was prepared for, 2 December); twenty packages, Rust code identical to `13.0.0-rc.2`. Admission of the first candidate, `47915058` ([#912](https://github.com/Rullst/Rullst/pull/912)), hit upstream yank of `pin-project-lite 0.2.17` in packaged offline resolution; [#913](https://github.com/Rullst/Rullst/pull/913) updated root `Cargo.lock` to `0.2.19` and reused the completed `fuzzing.yml` campaign. The [maturity tiers](docs/src/maturity.md) and 13.x support window apply from publication. See [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1300---2026-12-02). |
 | **v13.x** | `[ ] After 13.0.0` | Compatible minors after 13.0.0: 13.1 is planned under [Next: 13.1](#next-131) and later ideas under [Later](#later-13x-no-date); breaking changes are avoided ([release rule](#release-rule)). |
 
 ## History
