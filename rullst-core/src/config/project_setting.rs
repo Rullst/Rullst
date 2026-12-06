@@ -35,6 +35,21 @@ pub fn project_setting(name: &str) -> Result<Option<String>, ConfigError> {
     project_setting_in(Path::new("."), name)
 }
 
+/// Reads and parses `project_dir/.env`; a missing file yields no values.
+fn load_dotenv(project_dir: &Path) -> Result<HashMap<String, String>, ConfigError> {
+    let content = match std::fs::read_to_string(project_dir.join(".env")) {
+        Ok(content) => content,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(HashMap::new()),
+        Err(error) => {
+            return Err(ConfigError::Read(format!(
+                ".env could not be read: {}",
+                error.kind()
+            )));
+        }
+    };
+    parse_dotenv_entries(&content).map_err(ConfigError::Parse)
+}
+
 /// [`project_setting`] for the project in `project_dir`.
 pub(crate) fn project_setting_in(
     project_dir: &Path,
@@ -43,19 +58,7 @@ pub(crate) fn project_setting_in(
     if let Some(value) = read_environment_variable(name)? {
         return Ok(Some(value));
     }
-    let content = match std::fs::read_to_string(project_dir.join(".env")) {
-        Ok(content) => content,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(error) => {
-            return Err(ConfigError::Read(format!(
-                ".env could not be read: {}",
-                error.kind()
-            )));
-        }
-    };
-    Ok(parse_dotenv_entries(&content)
-        .map_err(ConfigError::Parse)?
-        .remove(name))
+    Ok(load_dotenv(project_dir)?.remove(name))
 }
 
 /// Resolves the runtime environment of the application in the current working
@@ -67,7 +70,7 @@ pub(crate) fn project_setting_in(
 /// Use it where a decision depends on the environment before a `Server`
 /// exists, such as when a router is built. [`Environment::detect`] reads the
 /// process variables only and so misses an environment set in `.env` or
-/// `Rullst.toml`. Added in 13.0.0.
+/// `Rullst.toml`. Added in 13.0.0-rc.2.
 ///
 /// # Errors
 /// [`ConfigError::InvalidEnvironment`] for an unknown name,
@@ -86,17 +89,22 @@ pub fn project_environment() -> Result<Environment, ConfigError> {
 
 /// [`project_environment`] for the project in `project_dir`.
 pub(crate) fn project_environment_in(project_dir: &Path) -> Result<Environment, ConfigError> {
-    let dotenv = match project_setting_in(project_dir, "RULLST_ENV")? {
-        Some(value) => Some(value),
-        None => project_setting_in(project_dir, "APP_ENV")?,
-    };
-    let configured = match dotenv {
-        Some(value) => Some(value),
-        None => configured_environment(project_dir)?,
-    };
-    // The process variables come first, as in `Server`; `project_setting_in`
-    // returned a process value above only when it also wins here.
-    Environment::detect(configured.as_deref())
+    let rullst_env = read_environment_variable("RULLST_ENV")?;
+    let app_env = read_environment_variable("APP_ENV")?;
+    if rullst_env.is_some() || app_env.is_some() {
+        return Environment::resolve(rullst_env.as_deref(), app_env.as_deref(), None);
+    }
+    let mut dotenv = load_dotenv(project_dir)?;
+    if let Some(value) = dotenv
+        .remove("RULLST_ENV")
+        .or_else(|| dotenv.remove("APP_ENV"))
+    {
+        return value
+            .parse::<Environment>()
+            .map_err(|_| ConfigError::InvalidEnvironment("value from .env".to_string()));
+    }
+    let configured = configured_environment(project_dir)?;
+    Environment::resolve(None, None, configured.as_deref())
 }
 
 /// `env` under `[app]` in `Rullst.toml`; a missing file sets none.
@@ -236,10 +244,20 @@ mod tests {
         assert_eq!(resolve().unwrap(), Environment::Staging);
         write(".env", "APP_ENV=production\n");
         assert_eq!(resolve().unwrap(), Environment::Production);
+        // A `.env` environment skips `Rullst.toml` completely.
+        write("Rullst.toml", "[app]\nenv = [\n");
+        assert_eq!(resolve().unwrap(), Environment::Production);
         write(".env", "APP_ENV=test\nRULLST_ENV=production\n");
         assert_eq!(resolve().unwrap(), Environment::Production);
+
+        // Either process variable skips both `.env` and `Rullst.toml` even when malformed.
+        write(".env", "BROKEN='unterminated\n");
         unsafe { std::env::set_var("APP_ENV", "development") };
         assert_eq!(resolve().unwrap(), Environment::Development);
+        unsafe { std::env::remove_var("APP_ENV") };
+        unsafe { std::env::set_var("RULLST_ENV", "staging") };
+        assert_eq!(resolve().unwrap(), Environment::Staging);
+        unsafe { std::env::set_var("APP_ENV", "development") };
         unsafe { std::env::set_var("RULLST_ENV", "production") };
         assert_eq!(resolve().unwrap(), Environment::Production);
         // The working-directory form reads the same process variable first.
@@ -251,11 +269,30 @@ mod tests {
         let _lock = crate::server::TEST_ENV_LOCK.lock().await;
         let _cleared = Cleared::new(&["RULLST_ENV", "APP_ENV"]);
         let directory = tempfile::tempdir().unwrap();
-        std::fs::write(directory.path().join(".env"), "RULLST_ENV=nonsense\n").unwrap();
-        assert!(matches!(
-            project_environment_in(directory.path()),
-            Err(ConfigError::InvalidEnvironment(_))
-        ));
+        std::fs::write(
+            directory.path().join(".env"),
+            "RULLST_ENV=SECRET_ENV_VALUE\n",
+        )
+        .unwrap();
+        let error = project_environment_in(directory.path()).unwrap_err();
+        assert_eq!(
+            error,
+            ConfigError::InvalidEnvironment("value from .env".to_string())
+        );
+        assert!(!error.to_string().contains("SECRET_ENV_VALUE"));
+
+        std::fs::write(
+            directory.path().join(".env"),
+            "APP_ENV=SECRET_APP_ENV_VALUE\n",
+        )
+        .unwrap();
+        let error = project_environment_in(directory.path()).unwrap_err();
+        assert_eq!(
+            error,
+            ConfigError::InvalidEnvironment("value from .env".to_string())
+        );
+        assert!(!error.to_string().contains("SECRET_APP_ENV_VALUE"));
+
         std::fs::write(directory.path().join(".env"), "").unwrap();
         std::fs::write(
             directory.path().join("Rullst.toml"),

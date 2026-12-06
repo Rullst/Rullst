@@ -14,7 +14,7 @@ tutoriais, está em inglês.
 Com o Rust instalado ([rustup.rs](https://rustup.rs/)):
 
 ```bash
-cargo install cargo-rullst --version =13.0.0-rc.1 --locked
+cargo install cargo-rullst --locked
 cargo rullst new my_app    # choose the Blank, API or SaaS starter
 cd my_app
 cargo rullst dev           # rebuilds and restarts every time you save
@@ -24,9 +24,8 @@ Pronto: uma aplicação rodando, gerada como Rust legível que você pode altera
 sem mágica escondida em tempo de execução. A primeira compilação compila as
 dependências do framework e pode levar alguns minutos; as recompilações
 seguintes são bem mais rápidas
-([tempos de compilação](../build-times.md)). A versão é informada porque a
-13.0 ainda é um pré-lançamento
-([por quê](https://github.com/Rullst/Rullst/blob/main/README.md#versions)).
+([tempos de compilação](../build-times.md))
+([versões](https://github.com/Rullst/Rullst/blob/main/README.md#versions)).
 Quer um ponto de partida maior? Copie uma aplicação de
 [`examples/`](https://github.com/Rullst/Rullst/tree/main/examples): um LMS
 completo ou a vitrine do blog

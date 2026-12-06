@@ -303,8 +303,7 @@ in the same pull request.
 
 ## Supported release window
 
-Until 13.0.0 is published, only the most recent 13.0.0 prerelease is supported
-and fixes ship in a new prerelease. From 13.0.0:
+On the `13.x` active line (from `13.0.0` onward):
 
 - **Patch releases** (13.0.x, later the patches of the newest 13.x minor) carry
   bug and security fixes, at any time.

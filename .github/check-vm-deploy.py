@@ -199,8 +199,9 @@ def create_project(starter: str, env: dict[str, str], version: str,
     dependencies = tomllib.loads((project / MANIFEST).read_text())["dependencies"]
     expect(not any(isinstance(spec, dict) and "path" in spec for spec in dependencies.values()),
            "the generated manifest uses registry dependencies only")
-    expect(dependencies["rullst"]["version"] == f"={version}",
-           f"the generated manifest pins rullst ={version}")
+    expected_requirement = f"={version}" if "-" in version else version
+    expect(dependencies["rullst"]["version"] == expected_requirement,
+           f"the generated manifest uses rullst {expected_requirement}")
 
     deploy = run(["cargo", "rullst", "deploy"], cwd=project, env=env, capture=True, timeout=120)
     log(deploy.stdout)

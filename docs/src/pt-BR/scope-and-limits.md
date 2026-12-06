@@ -1,6 +1,6 @@
 # Escopo e limites
 
-> **Tradução** da página em inglês [`scope-and-limits.md`](../scope-and-limits.md), feita a partir do commit [`746e8b724`](https://github.com/Rullst/Rullst/commit/746e8b7245f60672ffd384c0ba6e82b486ef5ca0). Se as duas versões divergirem, vale a versão em inglês.
+> **Tradução** da página em inglês [`scope-and-limits.md`](../scope-and-limits.md), feita a partir do commit [`c042a4da0`](https://github.com/Rullst/Rullst/commit/c042a4da0663b96021be11bb0d36ea1a16bf1dc5). Se as duas versões divergirem, vale a versão em inglês.
 
 Esta página lista o que o Rullst não faz por decisão de projeto e o que os
 testes do próprio Rullst não conseguem comprovar, porque depende de serviços
@@ -8,7 +8,7 @@ externos, de hardware ou de versões de terceiros. Ela vale para toda versão
 13.x até que uma versão a altere, e o changelog dessa versão diz isso. Como o
 projeto é verificado, e o que essa verificação não comprova, está em
 [Como o Rullst é verificado](how-rullst-is-verified.md). As
-limitações próprias de uma versão (a atualização a partir do pré-lançamento
+limitações próprias de uma versão (a atualização a partir de uma versão
 anterior, números medidos no código dessa versão, trabalho previsto para a
 próxima) estão nas "Known limitations" dessa versão no
 [changelog](../../../CHANGELOG.md).
@@ -162,7 +162,8 @@ Os pacotes promovidos ao nível Extension mantêm o escopo documentado
   contra um serviço S3, R2 ou MinIO real.
 - O adaptador InfinitePay cobre links de pagamento avulsos e notificações
   confirmadas na origem, validados com um pagamento Pix real na execução de
-  aceitação da 13.0.0-alpha.5. Assinaturas, o portal, cobrança por uso,
+  aceitação da 13.0.0-alpha.5 e um pagamento real no cartão de crédito em uma
+  aplicação de teste. Assinaturas, o portal, cobrança por uso,
   cupons e períodos de teste retornam `UnsupportedOperation`, e o lojista
   precisa antes ativar o checkout externo ("Checkout externo") no app da
   InfinitePay.
@@ -245,8 +246,9 @@ Os pacotes promovidos ao nível Extension mantêm o escopo documentado
   rápido do README, os primeiros passos, os tutoriais 01, 02, 03, 05 e 11 e o
   guia rápido de API REST), sem servidores PostgreSQL ou MySQL nem contas
   externas. Os comandos das outras páginas não são executados, e seus blocos
-  Rust marcados `rust,ignore` não são compilados. Só essas páginas, esta e
-  [Como o Rullst é verificado](how-rullst-is-verified.md) estão
+  Rust marcados `rust,ignore` não são compilados. Só essas páginas, esta,
+  [Como o Rullst é verificado](how-rullst-is-verified.md) e o
+  [Guia de IoT para sala de aula](iot-classroom.md) estão
   traduzidas para o português do Brasil; a CI verifica se os blocos de
   código são idênticos, byte a byte, aos da versão em inglês, mas só mostra
   um aviso quando o texto em inglês mudou depois do commit indicado na

@@ -100,15 +100,15 @@ homologated.
 | M30 | Tonic/gRPC and Protobuf support | ⏳ Not implemented — the `make:grpc` generator was removed in 13.0.0-alpha.4; applications use their own `tonic` setup |
 | M31 | Aerospace/autonomous/defence systems | ⏳ Separate safety-critical programme; outside the general framework suite |
 | M32 | Axum/Tower escape hatches and proc-macro diagnostics | ✅ Implemented — bounded |
-| M33 | Server-side declarative SaaS entitlements | 🟡 v13 prerelease foundation — typed current-state plan authorization with an authenticated SaaS consumer; the declarative `#[rullst::gate]`/`GateGuard` model remains open |
-| M34 | Schema-driven TypeScript/React/Dart/Swift SDKs | 🟡 v13 prerelease foundation — one bounded OpenAPI 3.1 profile generates Rust codecs and a strict TypeScript client; React, Dart and Swift remain open |
+| M33 | Server-side declarative SaaS entitlements | 🟡 v13 foundation — typed current-state plan authorization with an authenticated SaaS consumer; the declarative `#[rullst::gate]`/`GateGuard` model remains open |
+| M34 | Schema-driven TypeScript/React/Dart/Swift SDKs | 🟡 v13 foundation — one bounded OpenAPI 3.1 profile generates Rust codecs and a strict TypeScript client; React, Dart and Swift remain open |
 | M35 | Distributed OpenTelemetry waterfall in Studio | 🟡 Still to implement — partial |
 | M36 | Read-only explainable natural-language SQL assistant | ⏳ Still to implement — not started |
-| M37 | Reviewable one-click error-console patch workflow | 🟡 v13 prerelease preview — the error page records a bounded panic context, makes no network request and hands the error to the developer's own assistant through a copyable prompt and the recorded-context path (`cargo rullst ai fix` was removed in 13.0.0-alpha.4); a one-click flow and recording in the hot-reload mode remain open |
+| M37 | Reviewable one-click error-console patch workflow | 🟡 v13 preview — the error page records a bounded panic context, makes no network request and hands the error to the developer's own assistant through a copyable prompt and the recorded-context path (`cargo rullst ai fix` was removed in 13.0.0-alpha.4); a one-click flow and recording in the hot-reload mode remain open |
 | M38 | Vendor-specific SQLite replica/synchronization profile | ⏳ Still to implement — not started |
 | M39 | Optional self-hosted `rullst-gateway` load balancer | ⏳ Not implemented — abandoned on 8 October 2026 in favour of generated Caddy/nginx configuration; kept in the not-started count |
-| M40 | `rullst-labs` contracts with a bring-your-own runner | 🟡 v13 prerelease foundation — trusted job/lease/grading contracts and a documented runner contract; the `rullst-labs-runner` candidate was removed from 13.0, so execution is application-owned; full offensive CTF arenas require external isolated infrastructure |
-| M41 | Privacy controls and proportional age assurance | 🟡 v13 prerelease foundation — policy, signed evidence, asynchronous replay, SQLite and PostgreSQL adapters; combined hosted acceptance, consumer journeys and broader privacy work remain open |
+| M40 | `rullst-labs` contracts with a bring-your-own runner | 🟡 v13 foundation — trusted job/lease/grading contracts and a documented runner contract; the `rullst-labs-runner` candidate was removed from 13.0, so execution is application-owned; full offensive CTF arenas require external isolated infrastructure |
+| M41 | Privacy controls and proportional age assurance | 🟡 v13 foundation — policy, signed evidence, asynchronous replay, SQLite and PostgreSQL adapters; combined hosted acceptance, consumer journeys and broader privacy work remain open |
 
 The labels match the milestone rows of the root roadmap: **5 implemented,
 25 partial, and 10 not started** inside the 40-milestone framework programme. M31 is excluded

@@ -219,7 +219,7 @@ try {
     assert.deepEqual(language, { lang: expectedLanguage, current: [expectedLanguage], labels: ["English", "Português"], flags: true, visible: true },
       `Language switcher at ${width}px on ${route}`);
     assert(await evaluate("[...document.images].filter(i => i.loading !== 'lazy').every(i => i.complete && i.naturalWidth > 0)"), "Hero image failed");
-    assert(await evaluate(`document.body.innerText.includes(${JSON.stringify(route === "/pt-br/" ? "Pré-lançamento do Rullst v13" : "Rullst v13 prerelease")})`));
+    assert(await evaluate(`document.body.innerText.includes("Rullst 13.0.0")`));
     assert.equal(await evaluate("window.__oldSiteScript === true"), false, "A cached old script must not run with new HTML");
     assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.proof-card'), element => {
       const style = getComputedStyle(element);
@@ -372,7 +372,7 @@ try {
         legend: document.querySelectorAll('.benchmark-legend li').length,
         reading: document.querySelectorAll('.benchmark-reading code').length,
       }))()`);
-      assert.deepEqual(page, { overflow: false, howto: 6, pending: 0, tables: [true, true], rows: ["Actix Web", "Topcoat", "Loco", "Rullst", "Gin", minimal], legend: 5, reading: 1 }, `Rendered comparison ${route} at ${width}px`);
+      assert.deepEqual(page, { overflow: false, howto: 7, pending: 0, tables: [true, true], rows: ["Actix Web", "Topcoat", "Loco", "Rullst", "FastAPI", "Gin", minimal], legend: 5, reading: 1 }, `Rendered comparison ${route} at ${width}px`);
       if (output) {
         const clip = await evaluate(`(() => { const box = document.querySelector('#benchmarks').getBoundingClientRect(); return { x: 0, y: box.top + scrollY, width: innerWidth, height: box.height, scale: 1 }; })()`);
         const { data } = await send("Page.captureScreenshot", { format: "png", clip, captureBeyondViewport: true });

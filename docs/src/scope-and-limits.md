@@ -8,7 +8,7 @@ upstream releases. It holds for every 13.x release until a release changes
 it, and that release's changelog says so. How the project is verified, and
 what that verification does not prove, is on
 [How Rullst is verified](how-rullst-is-verified.md). Limitations that belong to one
-release (upgrading from the previous prerelease, figures measured on that
+release (upgrading from an earlier release, figures measured on that
 release's source, work scheduled for the next one) are in that release's
 "Known limitations" in the [changelog](../../CHANGELOG.md).
 
@@ -149,8 +149,9 @@ The packages promoted to the Extension tier keep their documented scope
   only in Bunny's own player. The S3/R2 adapter is tested offline only; no
   automated test runs against a live S3, R2 or MinIO service.
 - The InfinitePay adapter covers one-off payment links and source-confirmed
-  notifications, validated with one real Pix payment in the 13.0.0-alpha.5
-  acceptance run. Subscriptions, the portal, usage, coupons and trials return
+  notifications, validated with a real Pix payment in the 13.0.0-alpha.5
+  acceptance run and a real credit card payment in a test application.
+  Subscriptions, the portal, usage, coupons and trials return
   `UnsupportedOperation`, and the merchant must enable external checkout
   ("Checkout externo") in the InfinitePay app first.
 
@@ -227,8 +228,9 @@ The packages promoted to the Extension tier keep their documented scope
   getting started, tutorials 01, 02, 03, 05 and 11 and the REST API
   quickstart), without PostgreSQL or MySQL servers or external accounts.
   Other pages' commands are not run, and their Rust blocks marked
-  `rust,ignore` are not compiled. Only these pages, this one and
-  [How Rullst is verified](how-rullst-is-verified.md) are
+  `rust,ignore` are not compiled. Only these pages, this one,
+  [How Rullst is verified](how-rullst-is-verified.md) and the
+  [IoT classroom guide](iot-classroom.md) are
   translated into Brazilian Portuguese; CI checks that their code blocks
   equal the English ones byte for byte, but only prints a notice when the
   English prose changed after the commit a translation names, so a
