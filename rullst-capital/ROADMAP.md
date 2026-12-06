@@ -54,7 +54,7 @@ Rullst Capital simplifies the billing and subscription complexities of building 
   real Pix payment was confirmed through link creation, the webhook and
   `payment_check`, forged webhooks and a wrong amount were refused, and
   replays were idempotent; the experimental label was removed in the same
-  release.
+  release. A real credit card payment was also completed in a test application.
 - [~] **Payment-Bound Invoicing**: Integer minor-unit invoices (13.0.0-alpha.5)
   with English, Brazilian Portuguese and Spanish ("Recibo") or custom labels;
   renders escaped HTML and opt-in bounded native PDF, and binds a

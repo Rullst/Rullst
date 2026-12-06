@@ -9,7 +9,7 @@ to guess about application data or security policy.
 > moves to v13 with the v13 CLI. The v13 source rules and the rule
 > classification are described in
 > [v12 to v13: source findings](#v12-to-v13-source-findings) and belong to
-> the `13.0.0-rc.1` prerelease. Install the exact release and complete
+> `13.0.0`. Install `cargo-rullst` and complete
 > the application-specific validation below before any production rollout.
 
 ## What the command can guarantee
@@ -43,12 +43,10 @@ Create a branch, make the worktree reviewable, record the old test result, and
 back up every database. Prove the database backup can be restored before
 changing the framework.
 
-Install the exact CLI from the same release train as the target framework.
-For a v12 application, that is the v13 prerelease (Cargo never selects a
-prerelease on its own):
+Install the CLI from the same release train as the target framework:
 
 ```bash
-cargo install cargo-rullst --version =13.0.0-rc.1 --locked --force
+cargo install cargo-rullst --locked --force
 ```
 
 The framework command does not update its own executable. This matters for v5:
@@ -86,7 +84,7 @@ ignore keys they do not know.
 Use an explicit target to make the selected published version visible:
 
 ```bash
-cargo rullst upgrade --to 13.0.0-rc.1 --dry-run
+cargo rullst upgrade --to 13.0.0 --dry-run
 ```
 
 Other targets must exist in the registry and belong to the installed CLI's
@@ -389,11 +387,23 @@ cargo rullst upgrade --dry-run --from 13.0.0-alpha.5
 
 The plan then names both versions (`Rules: introduced after
 13.0.0-alpha.5, passed with --from (this project uses 13.0.0-alpha.6); …`)
-and links the checklist for the `--from` version. `--from` cannot be newer
+and links the checklist for the `--from` version (only that one: with
+`--from 13.0.0-alpha.5 --to 13.0.0-rc.1`, follow the alpha.6 to rc.1
+checklist after the alpha.5 to alpha.6 one). `--from` cannot be newer
 than the project's version, which would skip rules the project was never
 checked against, and cannot be combined with `--all-rules`. It is refused
 when the project's version cannot be read from its manifests or
 `Cargo.lock`, because every rule applies then.
+
+A rule that a later release widens keeps the release that introduced it, so
+`--from` with the version a project upgraded from does not rerun it.
+13.0.0-rc.1 widened five alpha.6 rules; an application upgraded from alpha.6
+runs them with `--from 13.0.0-alpha.5`, as step 2 of the
+[alpha.6 to rc.1 checklist](../migration-v13.md#upgrading-an-alpha6-application-to-rc1)
+describes. Since the 13.0.0-rc.2 CLI, the warning for a project already on
+13.0.0-rc.1 or later ends with this: "a rule keeps the release that
+introduced it when a later release widens it, so the five alpha.6 rules that
+13.0.0-rc.1 widened need `--from 13.0.0-alpha.5` or earlier".
 
 ### JSON plan fields
 
@@ -777,7 +787,7 @@ totals, which every new row or rule would change.
 | Multipart CSRF refusal | (c) none | — | Only the refusal text changes; tests that compare it are not located |
 | Secure cookies over HTTPS | (c) none | — | Runtime behaviour; not detectable in source |
 | CSRF cookie on cacheable responses | (c) none | — | `Cache-Control` values set by handlers are not located |
-| CSRF static files by path | (b) review | `V13-CSRF-STATIC-PREFIXES` | `.nest_service("/path", ..)` and `.route_service("/path", ..)` with a literal path that Core's default `csrf_static_prefixes` and `csrf_static_paths` do not cover, in a file that names `ServeDir` or `ServeFile`, and, since the 13.0.0-rc.1 CLI, `GET` routes at such a literal path that serve files: `.route("/path", get_service(..))` whose service names `ServeDir` or `ServeFile`, and `.route("/path", get(..))` or a `routes!` `get("/path" => ..)` whose path ends in an extension that 13.0.0-alpha.5 treated as static (`.txt`, `.xml`, `.ico`, `.json`, `.css`, `.js`, `.png`, `.jpg`, `.jpeg`, `.svg`, `.webp`, `.wasm`), outside test code, at every location; dynamic pages that now get a token need no change and are not located; introduced in 13.0.0-alpha.6 |
+| CSRF static files by path | (b) review | `V13-CSRF-STATIC-PREFIXES` | `.nest_service("/path", ..)` and `.route_service("/path", ..)` with a literal path that `csrf_static_prefixes` and `csrf_static_paths` do not cover (since the 13.0.0-rc.2 CLI those of the project's `Rullst.toml`, read as `Server` reads them, with Core's defaults for a missing key or file; a `Rullst.toml` that `Server` refuses keeps the defaults and each finding says why; a `nest_service` is covered only below a prefix, and a path is compared as written, without the prefix of an enclosing `.nest(..)`), in a file that names `ServeDir` or `ServeFile`, and, since the 13.0.0-rc.1 CLI, `GET` routes at such a literal path that serve files: `.route("/path", get_service(..))` whose service names `ServeDir` or `ServeFile`, and `.route("/path", get(..))` or a `routes!` `get("/path" => ..)` whose path ends in an extension that 13.0.0-alpha.5 treated as static (`.txt`, `.xml`, `.ico`, `.json`, `.css`, `.js`, `.png`, `.jpg`, `.jpeg`, `.svg`, `.webp`, `.wasm`), outside test code, at every location; dynamic pages that now get a token need no change and are not located; introduced in 13.0.0-alpha.6 |
 | CSRF token masked per response | (b) review | `V13-CSRF-COOKIE-IN-PAGE`, `V13-CSRF-TOKEN-COMPARED` | the string `"rullst_csrf"` or `"rullst_csrf="`, which reads the cookie by name (the `.strip_prefix("rullst_csrf=")` of the `get_csrf_token` helper generated before 13.0.0-alpha.6, and, since the 13.0.0-rc.1 CLI, an application's own `cookie(headers, "rullst_csrf")`, `jar.get("rullst_csrf")`, `c.name() == "rullst_csrf"` or a constant holding the name; a string that only contains the name, such as `format!("rullst_csrf={token}")`, is not a read), outside test code (a `tests` directory, `tests.rs`, `*_tests.rs`, `*_test.rs`, and `#[cfg(test)]` modules and test functions of other files) in a file that does not call `mask_csrf_token`, at every location; `V13-CSRF-TOKEN-COMPARED`, in code and tests: an `==`, `assert_eq!`, `debug_assert_eq!`, `.eq(..)` or `.ct_eq(..)` whose operands are a cookie value (an identifier containing `cookie`, or the literal `rullst_csrf=`) and another token (`token` or `csrf` without `cookie`), and a `.contains(..)` of a cookie value on something else that `!` does not negate, where the operands or the file name CSRF, at every location; and, in JavaScript, TypeScript and Python files that mention CSRF (`.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts`, `.tsx` and `.py`, such as browser and smoke tests, up to five directories deep, outside `target`, `node_modules`, `vendor`, `dist`, `.git`, `.rullst` and Python virtual environments, minified `.min.*` files excluded), a line that expects a cookie value and a token to be equal: an `==` or `===` between them, a `!=` or `!==` in the condition of an `if`, an equality assertion (`assert.equal`, `assert.strictEqual`, `assert.deepEqual`, `expect(..).toBe`, `toEqual`, `toStrictEqual` or `toHaveValue` without `.not`, `assertEqual`), or a check that something other than a cookie contains the cookie's value (`.includes(..)`, `toContain`, `assertIn`, Python's `in`); a name assigned from a cookie read counts as the cookie, and sending the cookie's value as `_token` or `X-CSRF-Token` is not reported; comparisons through helpers and length checks (`32`) are not located; introduced in 13.0.0-alpha.6 |
 | Compressed pages in the generated Caddyfile | (b) review | `V13-DEPLOY-CADDY-ENCODE` | A root `Caddyfile` with `reverse_proxy app:3000` and no `encode` line, reported at the proxy line; introduced in 13.0.0-alpha.6 |
 | Connect mock credentials | (c) none | — | Credentials come from configuration and are not located |
@@ -858,12 +868,14 @@ totals, which every new row or rule would change.
 | Distributed tracing layer type | (a) must-change | `V13-TELEMETRY-LAYER-TYPE` | `OpenTelemetryLayer`, or one of its own builder methods called on `.layer()`, in a file that names `DistributedTelemetry` or `telemetry::distributed`, so an application's own OpenTelemetry pipeline is left alone; the `Send + Sync` bound on the subscriber has no rule; introduced in 13.0.0-alpha.6 |
 | Validation field errors | (a) must-change | `V13-VALIDATION-FIELD-ERRORS` | A `ValidationError::ValidationError { .. }` pattern or value that names its `errors` field, in a file that names `rullst`; introduced in 13.0.0-alpha.6 |
 | Studio OpenAPI documents | (a) must-change | `V13-STUDIO-OPENAPI-INFERRED` | `with_openapi(..)` or `api_playground::router(..)` whose argument is `Default::default()`, a `from_str`, `from_slice`, `from_value` or `from_reader` call without a turbofish, or ends in `.into()`; introduced in 13.0.0-alpha.6 |
-| `chrono` replaced by `jiff` | (a) must-change | `V13-ORM-CHRONO-TYPES`, `V13-LOCALE-JIFF-DATES`, `V13-MAIL-JIFF-TIMESTAMPS`, `V13-CAPITAL-INVOICE-JIFF-DATE` | `V13-ORM-CHRONO-TYPES`: a field of a `#[derive(Orm)]` or `#[derive(Nexus)]` struct, unless `#[sqlx(skip)]`, typed with chrono's `DateTime<Tz>`, `NaiveDateTime`, `NaiveDate` or `NaiveTime` (under any path, inside `Option` or another generic, or through a type alias or `use … as` rename of the same file); `rullst::orm::chrono`, `rullst::db::chrono` and `rullst_orm::chrono` paths, also in `use` trees; `sqlx::types::chrono` when no manifest enables SQLx's `chrono` feature, and a bare `chrono::` path when no manifest declares `chrono` either; `RullstValue::DateTime`, `NaiveDateTime`, `Date` and `Time`; a chrono value (an expression that starts with a chrono path, a `let` binding, parameter or chrono-typed struct field of the file, or a call of a function of the file that returns one, and that no `.to_string()`, `.format(..)` or similar turns into another type) given to `RullstValue::from`, a `where_…` or `or_where…` method, `bind`, `on_eq` or the `…_raw_bindings` methods, where SQLx's own `bind` is left alone while a manifest enables SQLx's `chrono` feature; and, while none does, SQLx reads that decode a chrono type (`query_scalar`/`query_as` assigned to a chrono-typed `let`, a chrono turbofish on `query_scalar`, `query_as`, `get` or `try_get`) and chrono fields of a `#[derive(FromRow)]` struct. `V13-LOCALE-JIFF-DATES`: `format_date`, `format_time` and `format_datetime` calls given a `DateStyle` or `TimeStyle`, unless the value is a jiff one (since the 13.0.0-rc.1 CLI; see below). `V13-MAIL-JIFF-TIMESTAMPS`: `send_at` calls and reads and `with_scheduled_at` calls in a file that names `rullst_mail` or `mail::`, and `PasswordResetAt` or `EmailLoginAt` patterns or values that name `expires_at`. `V13-CAPITAL-INVOICE-JIFF-DATE`: `Invoice::new` with four arguments in a file that names `rullst_capital` or `capital::`, unless the date is a jiff value. A jiff value, which both rules leave alone since the 13.0.0-rc.1 CLI, is an expression that holds no chrono value and starts with a path through `jiff`, `civil`, `Zoned` or `Timestamp` or through Rullst's ORM types (`rullst::orm::Timestamp::now()`, `rullst_orm::Date`), a parameter, `let` binding or struct field of the file whose type is one of those or `Date`, `Time` or `DateTime` without a type argument, or a call of a function of the file that returns one, or that goes through a method only jiff has (`.in_tz(..)`, `.to_zoned(..)`). A read of a field that the file does not declare as chrono (`payment.paid_at`) is left alone too: a model's chrono field is reported where the model is declared (`V13-ORM-CHRONO-TYPES`), but a chrono field of a struct in another file that is not a model is reported by no rule, and the compiler reports the call. Any other value whose type the file does not show is still reported. Each at every location; an application's own chrono code is left alone; introduced in 13.0.0-alpha.6 |
+| `chrono` replaced by `jiff` | (a) must-change | `V13-ORM-CHRONO-TYPES`, `V13-LOCALE-JIFF-DATES`, `V13-MAIL-JIFF-TIMESTAMPS`, `V13-CAPITAL-INVOICE-JIFF-DATE` | `V13-ORM-CHRONO-TYPES`: a field of a `#[derive(Orm)]` or `#[derive(Nexus)]` struct, unless `#[sqlx(skip)]`, typed with chrono's `DateTime<Tz>`, `NaiveDateTime`, `NaiveDate` or `NaiveTime` (under any path, inside `Option` or another generic, or through a type alias or `use … as` rename of the same file); `rullst::orm::chrono`, `rullst::db::chrono` and `rullst_orm::chrono` paths, also in `use` trees; `sqlx::types::chrono` when no manifest enables SQLx's `chrono` feature, and a bare `chrono::` path when no manifest declares `chrono` either; `RullstValue::DateTime`, `NaiveDateTime`, `Date` and `Time`; a chrono value (an expression that starts with a chrono path, a `let` binding, parameter or chrono-typed struct field of the file, or a call of a function of the file that returns one, and that no `.to_string()`, `.format(..)` or similar turns into another type) given to `RullstValue::from`, a `where_…` or `or_where…` method, `bind`, `on_eq` or the `…_raw_bindings` methods, where SQLx's own `bind` is left alone while a manifest enables SQLx's `chrono` feature; and, while none does, SQLx reads that decode a chrono type (`query_scalar`/`query_as` assigned to a chrono-typed `let`, a chrono turbofish on `query_scalar`, `query_as`, `get` or `try_get`) and chrono fields of a `#[derive(FromRow)]` struct. `V13-LOCALE-JIFF-DATES`: `format_date`, `format_time` and `format_datetime` calls given a `DateStyle` or `TimeStyle`, unless the value is a jiff one (since the 13.0.0-rc.1 CLI; see below). `V13-MAIL-JIFF-TIMESTAMPS`: `send_at` calls and reads and `with_scheduled_at` calls in a file that names `rullst_mail` or `mail::`, and `PasswordResetAt` or `EmailLoginAt` patterns or values that name `expires_at`. `V13-CAPITAL-INVOICE-JIFF-DATE`: `Invoice::new` with four arguments in a file that names `rullst_capital` or `capital::`, unless the date is a jiff value. A jiff value, which both rules leave alone since the 13.0.0-rc.1 CLI, is an expression that holds no chrono value and starts with a path through `jiff`, `civil`, `Zoned` or `Timestamp` or through Rullst's ORM types (`rullst::orm::Timestamp::now()`, `rullst_orm::Date`), a parameter, `let` binding or struct field of the file whose type is one of those or `Date`, `Time` or `DateTime` without a type argument, or a call of a function of the file that returns one, or that goes through a method only jiff has (`.in_tz(..)`, `.to_zoned(..)`). A read of a field that the file does not declare as chrono (`payment.paid_at`) is left alone too, and since the 13.0.0-rc.2 CLI so is one followed by `?`, `.clone()`, `.to_owned()`, `.cloned()`, `.copied()`, `.unwrap()`, `.expect(..)`, `.unwrap_or_default()`, or an `.unwrap_or(..)` or `.unwrap_or_else(..)` whose fallback is not chrono (`payment.paid_at.unwrap_or_else(Timestamp::now)`): a model's chrono field is reported where the model is declared (`V13-ORM-CHRONO-TYPES`), but a chrono field of a struct in another file that is not a model is reported by no rule, and the compiler reports the call. A fallback is not chrono when it holds no chrono value, names no chrono type and is not a function of the file that returns one; a closure counts only when its body holds a jiff value (`\|\| Timestamp::now()`). Any other value whose type the file does not show is still reported. Each at every location; an application's own chrono code is left alone; introduced in 13.0.0-alpha.6 |
 | Messaging schedules use the scheduler's cron syntax | (a) must-change | `V13-MESSAGING-CRON-POSIX` | Each `RecurringDefinition::new` call in a file that names `rullst_messaging` or `messaging::`, except one whose expression is a string literal that means the same under both syntaxes (no weekday number, not both day fields restricted, accepted by Core's evaluator); a literal's finding carries a note with its POSIX form for a schedule not yet stored (weekday numbers moved down by one) or why there is none (both day fields restricted, a field joined with its neighbour or split, a form Core refuses); must-change because the call needs a review, and a schedule already stored keeps its expression; introduced in 13.0.0-alpha.6 |
 | Labs pinned-runner names | (a) must-change | `V13-LABS-VARIANTS-RENAMED` | The identifier `LinuxExperimental` (in a path, a pattern, a `use` item or bare after a glob import) and `ResultEvidence::Experimental` paths, also in `use` trees, at every location; string literals are left alone, because a configuration keeps the stored `"LinuxExperimental"` name; introduced in 13.0.0-rc.1 |
 | IoT simulator fixtures removed | (a) must-change | `V13-IOT-SIMULATORS-REMOVED` | `experimental-simulators` on each `rullst-iot` dependency that enables it (also renamed, in a dependency table or in `[workspace.dependencies]`) and at the first `[features]` entry that does (`rullst-iot/…` or `rullst-iot?/…`); `SimulatedHsmDevice`, `SimulatedHsmProfile`, `SimulatedPqcFixture` and `SimulatedMqttPayloadFormatter` in Rust code, at every location; introduced in 13.0.0-rc.1 |
 | Empty settings in staging and production | (c) none | — | Only a staging or production deployment with a missing setting changes, and the setting is deployment configuration, not application source |
+| Early configuration read | (c) none | — | An early `RullstConfig::global()` read keeps compiling; `Server` now replaces the defaults it returned and logs a warning, and a reference taken earlier still holds them |
 | Nexus AI setup text | (c) none | — | Only the text Nexus shows changes; where the provider keys are read from is unchanged |
+| Loopback environment at build time | (c) none | — | Only a debug build whose `.env` or `Rullst.toml` names staging or production changes, and that environment is deployment configuration, not application source |
 
 ## Planned simpler update experience
 
@@ -909,7 +921,7 @@ File recovery does not replace database backups or application acceptance
 tests, and updating the CLI alone never updates a deployed application.
 
 The 12.1.0 update mechanism does not implement v13 migrations. The
-v13 CLI (13.0.0-rc.1 prerelease) carries its own rule catalog
+v13 CLI (`13.0.0`) carries its own rule catalog
 ([v12 to v13: source findings](#v12-to-v13-source-findings)); `update guided`
 offers a project update only within the installed CLI's major.
 

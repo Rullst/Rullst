@@ -143,8 +143,7 @@ O executor de migrações do SQLx **não** envolve o lote inteiro em uma única
 transação de banco de dados. Por padrão, ele executa cada `up()`/`down()` e
 depois o registra na tabela `migrations` em instruções separadas, então uma
 queda ou uma conexão perdida no meio deixa uma alteração aplicada mas não
-registrada. Uma migração que retorna `true` em `within_transaction()` (API do
-pré-lançamento v13) executa o `up()`/`down()` e o registro dentro de uma única
+registrada. Uma migração que retorna `true` de `within_transaction()` (API da v13) executa o `up()`/`down()` e o registro dentro de uma única
 `Orm::transaction`. O template gravado pelo próprio comando artisan
 `make:migration` do ORM ativa isso; adicione você mesmo o método às migrações
 geradas pelo `cargo rullst make:migration`:

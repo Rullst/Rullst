@@ -59,7 +59,8 @@ const API_BASE: &str = "https://api.checkout.infinitepay.io";
 /// Fees, settlement schedules, instalment terms and merchant eligibility belong
 /// to the merchant's InfinitePay account. The adapter is supported since
 /// 13.0.0-alpha.5 for this scope: a real Pix payment was confirmed through it,
-/// and forged notifications and a wrong amount were refused.
+/// forged notifications and a wrong amount were refused, and a real credit card
+/// payment was also completed in a test application.
 pub struct InfinitePayProvider {
     /// `None` for the legacy [`Self::new`] constructor.
     handle: Option<String>,

@@ -10,7 +10,7 @@ you will be able to point to the handler that produced the page in your browser.
 [Next: CLI generators](02-cli-generators.md)
 
 This tutorial takes a new developer from installing Rust to a running Rullst
-web application. It targets the v13 prerelease `13.0.0-rc.1`. The v12 line
+web application. It targets Rullst `13.0.0`. The v12 line
 reached end of life on 16 October 2026 (see the [release record](../v12.md));
 existing v12 applications follow the [v13 migration guide](../migration-v13.md).
 
@@ -52,13 +52,11 @@ Every command below must run in this directory, where `Cargo.toml` lives.
 
 ## 3. Add Rullst
 
-Add the v13 prerelease from crates.io. Name its exact version: Cargo never
-selects a prerelease on its own, and the v12 line reached end of life on
-16 October 2026, so a plain `cargo add rullst` would pick an unmaintained 12.x:
+Add Rullst from crates.io:
 
 <!-- first-hour: add -->
 ```bash
-cargo add rullst@=13.0.0-rc.1
+cargo add rullst
 cargo add tokio --features full
 ```
 
@@ -125,17 +123,16 @@ diagnostic.
 
 ## 6. Continue with the CLI
 
-The CLI can generate complete starters and project modules. Install the v13
-prerelease from crates.io (name the exact version; Cargo never picks a
-prerelease on its own):
+The CLI can generate complete starters and project modules. Install it from
+crates.io:
 
 <!-- first-hour: cli -->
 ```bash
-cargo install cargo-rullst --version =13.0.0-rc.1 --locked
+cargo install cargo-rullst --locked
 cargo rullst --version
 ```
 
-The second command prints `rullst 13.0.0-rc.1`. [Tutorial 02](02-cli-generators.md)
+The second command prints `rullst 13.0.0`. [Tutorial 02](02-cli-generators.md)
 creates a project with it; the hand-written `my_first_app` is not needed there.
 
 The CLI's `new` generator targets the CLI's own framework version. A CLI built
@@ -158,5 +155,5 @@ boundary.
   application-defined error that converts the relevant typed framework/domain
   errors; server startup propagates `ServerError` with `?`.
 - The moving `main` branch is an integration source, not an immutable release
-  artifact. For a reproducible application, pin the exact crates.io version
-  (`=13.0.0-rc.1`) and commit `Cargo.lock`.
+  artifact. For a reproducible application, pin the crates.io version (for
+  example `13.0.0`) and commit `Cargo.lock`.

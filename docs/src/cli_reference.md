@@ -4,13 +4,11 @@ The Command Line Interface (`cargo-rullst`) scaffolds projects, invokes build
 tools, and provides bounded static-analysis and deployment helpers.
 
 The CLI's `--help` output is authoritative for the installed version. This page
-documents the principal commands of the version 13 prerelease CLI and their
-security boundaries. Cargo never installs a prerelease unless you name it, so
-`cargo install cargo-rullst` installs the end-of-life 12.x CLI; install this one
-with an exact version:
+documents the principal commands of the version 13 CLI and their
+security boundaries (the v12 line reached end of life on 16 October 2026):
 
 ```bash
-cargo install cargo-rullst --version =13.0.0-rc.1 --locked
+cargo install cargo-rullst --locked
 ```
 
 `cargo-rullst` is a Core package. Three commands carry their own **Maturity**
@@ -1153,8 +1151,9 @@ disclosed billing policy, and reconciling payment. The generated build path
 runs the mandatory pre-flight and rejects dangerous links.
 
 <a id="cargo-rullst-makeage-gate-unpublished-v13-preview"></a>
+<a id="cargo-rullst-makeage-gate-v13-prerelease-preview"></a>
 
-### `cargo rullst make:age-gate` (v13 prerelease preview)
+### `cargo rullst make:age-gate`
 
 Adds an explicit first-party declaration before each visit to the recognized
 SaaS starter's `/dashboard`. Generation requires a server-owned policy version,
@@ -1181,9 +1180,9 @@ run `cargo run --bin age-init` once in a deployment step, with
 `RULLST_AGE_REPLAY_DATABASE` exported, to create the replay schema that
 application startup only connects to (`default-run` keeps `cargo run` on the
 application). The
-candidate defaults to the registry version matching this CLI. The source
-override shown above is required for development before that version is published,
-unless an explicit archive-only patch is configured. Generation refuses unknown
+command defaults to the registry version matching this CLI; pass
+`--privacy-source` (as shown above for a local checkout) or an archive patch
+when testing unreleased changes. Generation refuses unknown
 privacy dependencies or unrecognized authentication/route shapes before writing.
 It composes with `make:privacy` when both use the same registry/local source;
 both consumers' explicit dependency features are preserved.
@@ -1196,8 +1195,9 @@ Academy scaffold. The tenant is compiled into the generated configuration; no
 query parameter, header or form field is read to select it.
 
 <a id="cargo-rullst-makeprivacy-unpublished-v13-preview"></a>
+<a id="cargo-rullst-makeprivacy-v13-prerelease-preview"></a>
 
-### `cargo rullst make:privacy` (v13 prerelease preview)
+### `cargo rullst make:privacy`
 
 Adds authenticated preferences at `/privacy`, an optional personalized greeting
 at `/privacy/personalization`, and a private own-account JSON download at
@@ -1224,8 +1224,8 @@ compiled into the generated configuration. The privacy routes take no query
 string: a request carrying one, or an `x-school-id` header, is refused rather
 than allowed to select another tenant or account.
 The generated consumer composes with `make:age-gate` in either installation order.
-Omitting `--privacy-source` selects this CLI's matching registry version; before
-publication use the explicit local override shown above or a reviewed archive patch.
+Omitting `--privacy-source` selects this CLI's matching registry version; pass
+`--privacy-source` (as shown above) when targeting a local checkout override.
 Unknown authentication, dependencies, routes or existing output files require
 manual integration rather than overwriting application code.
 
@@ -1616,7 +1616,7 @@ ends the account's other sessions through its session epoch
 
 Wiring: in a `cargo rullst auth` or SaaS project the command adds the second
 step to `login_submit` of `src/controllers/auth_controller.rs`; it adds it to
-the shared flow of [`make:oauth`](#cargo-rullst-makeoauth-v13-prerelease-preview)
+the shared flow of [`make:oauth`](#cargo-rullst-makeoauth-provider)
 in either installation order. In the SaaS starter it also mounts the routes
 after the password login route and links the page from the dashboard. When
 `main` is async, declares `controllers` and calls `rullst::artisan!`, the
@@ -1691,7 +1691,7 @@ declaration, which an application's own pages do not have.
 
 <a id="cargo-rullst-makeoauth-v13-prerelease-preview"></a>
 
-### `cargo rullst make:oauth <provider>` (v13 prerelease preview)
+### `cargo rullst make:oauth <provider>`
 
 Adds sign-in with Google, GitHub, Microsoft or Apple to the account model of
 `cargo rullst auth` or of the SaaS starter (and of applications generated from
@@ -1860,8 +1860,7 @@ authentication, authorization, and TLS boundary.
 
 `cargo rullst studio --remote [--port PORT]` needs no project: it starts the
 installed standalone `rullst-studio` binary
-(`cargo install rullst-studio --version =13.0.0-rc.1 --no-default-features --features remote --locked`;
-Cargo installs a prerelease only when its version is named),
+(`cargo install rullst-studio --no-default-features --features remote --locked`),
 which serves Studio's remote-projects mode on `127.0.0.1:5556` (or `PORT`;
 open the `…/studio?key=…` address it prints, whose key changes at every start)
 and reads the [production monitoring endpoint](production-monitoring.md#watch-your-projects-from-studio)
@@ -1892,7 +1891,7 @@ browser, or for a cross-origin `baseUrl`, pass
 Review the output before use; route scanning does not establish DTO shapes,
 serialization or authorization.
 
-### `cargo rullst generate:api` (v13 candidate)
+### `cargo rullst generate:api`
 Consumes one explicit bounded OpenAPI 3.1 profile and generates Rust DTOs/codecs,
 a typed TypeScript HTTP client and a canonical schema copy. Requires `--schema`
 and `--output`; `--check` verifies freshness without writes. Unsupported shapes
@@ -1930,7 +1929,7 @@ gets `#[orm(full_row_save)]` with a comment instead.
   * `--output`: Where to save the generated structs (Default: `src/models`).
 
 ### `cargo rullst generate:ai-context [--check]`
-The v13 candidate writes a bounded `.llms.txt` and `.rullst/context-map.json`
+Writes a bounded `.llms.txt` and `.rullst/context-map.json`
 with dependency metadata, configuration key names and source paths. It creates
 `AGENTS.md` only when absent and preserves existing project instructions.
 `--check` detects missing, altered or stale inventory without writing files.
@@ -1970,7 +1969,7 @@ sessions, authentication and authorization are not included.
   * `--force`: Replaces `src/main.rs` with the template after copying the original to `src/main.rs.rullst-backup` (an existing backup stops the command). Application routes are not carried over.
   * `--output <path>`: Specifies a custom output path below `src/` for the ejected file.
 
-### `cargo rullst deploy:doctor` (v13 candidate)
+### `cargo rullst deploy:doctor`
 
 Read-only inspection of a local deployment configuration snapshot:
 
