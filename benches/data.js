@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796585750520,
+  "lastUpdate": 1796593208828,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -40575,6 +40575,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1541,
             "range": "± 12",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0e90b7107c01e55ef59e36724b378ef8e864ea8d",
+          "message": "Merge pull request #883 from Rullst/perf/v13-1-vary-in-baseline\n\nperf(core): add Vary: HX-Request inside the security baseline",
+          "timestamp": "2026-12-06T18:35:20-03:00",
+          "tree_id": "714c19b7fedd0ff82dcd240270169778e5f39b01",
+          "url": "https://github.com/Rullst/Rullst/commit/0e90b7107c01e55ef59e36724b378ef8e864ea8d"
+        },
+        "date": 1796593203091,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 682,
+            "range": "± 24",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 922,
+            "range": "± 22",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 7,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 418,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1977,
+            "range": "± 56",
             "unit": "ns/iter"
           }
         ]
