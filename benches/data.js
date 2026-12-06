@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796378058798,
+  "lastUpdate": 1796585750520,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -40521,6 +40521,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1518,
             "range": "± 19",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1ee6909c511ee8b7e448c64f1df23f49cb23bf7c",
+          "message": "Merge pull request #919 from Rullst/chore/rust-toolchain-1-100-1\n\nbuild(toolchain): move the stable pin to Rust 1.100.1",
+          "timestamp": "2026-12-06T16:31:18-03:00",
+          "tree_id": "19e60fbce4428ff564ce3425202b5fd9dc7974cc",
+          "url": "https://github.com/Rullst/Rullst/commit/1ee6909c511ee8b7e448c64f1df23f49cb23bf7c"
+        },
+        "date": 1796585745321,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 545,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 721,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 5,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 321,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1541,
+            "range": "± 12",
             "unit": "ns/iter"
           }
         ]
