@@ -153,9 +153,21 @@ class Session:
 
     def cargo_add(self, tokens: list[str]) -> Result:
         """`cargo add` as written; an unpublished release crate gets the line it writes."""
-        result = self.run(tokens, check=False)
         crate, _, requirement = (tokens[2] if len(tokens) == 3 else "").partition("@")
-        if (result.returncode != 0 and crate in self.crates and requirement == f"={self.version}"
+        is_prerelease = "-" in self.version
+        if crate in self.crates and len(tokens) == 3 and not is_prerelease and requirement == "":
+            manifest = self.cwd / "Cargo.toml"
+            text = manifest.read_text()
+            if "\n[dependencies]\n" not in text:
+                raise Failure(f"{manifest} has no [dependencies] table")
+            manifest.write_text(text.replace("\n[dependencies]\n",
+                                             f'\n[dependencies]\n{crate} = "{self.version}"\n', 1))
+            log(f"note: {crate} {self.version} is patched from archives, so the "
+                f'check wrote `{crate} = "{self.version}"` instead of resolving crates.io')
+            return Result(0, "")
+        result = self.run(tokens, check=False)
+        allowed_req = (f"={self.version}",) if is_prerelease else (f"={self.version}", self.version)
+        if (result.returncode != 0 and crate in self.crates and requirement in allowed_req
                 and "could not be found in registry index" in result.output):
             manifest = self.cwd / "Cargo.toml"
             text = manifest.read_text()

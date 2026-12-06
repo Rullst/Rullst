@@ -11,11 +11,8 @@ owner's account or production data.
 
 ```toml
 [dependencies]
-rullst = { version = "=13.0.0-rc.2", default-features = false, features = ["messaging-redis"] }
+rullst = { version = "13.0.0", default-features = false, features = ["messaging-redis"] }
 ```
-
-This version is the 13.0.0-rc.2 prerelease, which `cargo add rullst` does not
-select; name it explicitly.
 
 ```rust,no_run
 # #[cfg(feature = "messaging-redis")]

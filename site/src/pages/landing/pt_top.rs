@@ -14,7 +14,7 @@ pub fn page(cx: &Context, proof: Markup, summary: Markup) -> Markup {
             <head>
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1" />
-                <meta name="description" content="O Rullst é uma suíte de frameworks Rust full-stack, open source: aplicações web sobre Axum e SQLx com os starters Blank, API e SaaS, mais pacotes opcionais para IA, pagamentos, e-mail, mensageria, dispositivos IoT, plataformas de aprendizagem e privacidade. A v13 está em pré-lançamento (13.0.0-rc.1, o primeiro release candidate): veja o desempenho medido, as proteções padrão e o que ele inclui, cada um com a sua fonte." />
+                <meta name="description" content="O Rullst é uma suíte de frameworks Rust full-stack, open source: aplicações web sobre Axum e SQLx com os starters Blank, API e SaaS, mais pacotes opcionais para IA, pagamentos, e-mail, mensageria, dispositivos IoT, plataformas de aprendizagem e privacidade. A v13 (13.0.0, publicada em 4 de dezembro de 2026) é a versão estável atual: veja o desempenho medido, as proteções padrão e o que ele inclui, cada um com a sua fonte." />
                 <meta name="theme-color" content="#070b15" />
                 <meta name="referrer" content="no-referrer" />
                 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
@@ -36,7 +36,7 @@ pub fn page(cx: &Context, proof: Markup, summary: Markup) -> Markup {
             <body data-ui-copied="Comando copiado." data-ui-copied-button="Copiado" data-ui-copy-failed="Área de transferência indisponível. Selecione e copie o comando exibido." data-ui-copy-failed-button="Selecione o texto" data-ui-replay-intro="Repetir introdução" data-ui-stop-intro="Parar introdução" data-ui-say-hello="Dizer olá ↗" data-ui-stop-waving="Parar de acenar">
                 <a class="skip-link" href="#main">"Pular para o conteúdo"</a>" "
                 <div class="ambient-scene" aria-hidden="true"><span></span><span></span><span></span></div>
-                <aside class="release-banner" aria-label="Status de lançamento do Rullst"><span class="status-dot" aria-hidden="true"></span>" "<strong>"Pré-lançamento do Rullst v13"</strong>" "<span>"13.0.0-rc.1, publicada em 26 de novembro de 2026, é o primeiro release candidate, depois do congelamento de funcionalidades da 13.0 na 13.0.0-alpha.6; depois vem a 13.0.0, então instale a versão exata. A v12 chegou ao fim da vida útil em 16 de outubro de 2026."</span>" "<a href="/Rullst/book/compatibility-policy.html#source-branches">"Status de lançamento ↗"</a></aside>
+                <aside class="release-banner" aria-label="Status de lançamento do Rullst"><span class="status-dot" aria-hidden="true"></span>" "<strong>"Rullst 13.0.0"</strong>" "<span>"13.0.0, publicada em 4 de dezembro de 2026, é a versão estável da v13; a 13.x é a linha ativa e a 13.1 vem a seguir. A v12 chegou ao fim da vida útil em 16 de outubro de 2026."</span>" "<a href="/Rullst/book/compatibility-policy.html#source-branches">"Status de lançamento ↗"</a></aside>
                 {nav()}
                 <main id="main">
                     {hero(proof)}
@@ -80,7 +80,7 @@ fn hero(proof: Markup) -> Markup {
                 <p class="eyebrow"><span class="short-line" aria-hidden="true"></span>" A suíte de frameworks Rust open source"</p>
                 <h1 class="hero-wordmark">"Rullst"<span class="wordmark-period">"."</span></h1>
                 <p class="hero-lede"><strong lang="en">"Because With Rullst, We Rule!"</strong>" Uma suíte de frameworks Rust full-stack: aplicações web sobre "<strong>"Axum"</strong>" e "<strong>"SQLx"</strong>" com os starters "<strong>"Blank"</strong>", "<strong>"API"</strong>" e "<strong>"SaaS"</strong>", mais pacotes opcionais para "<a href="/Rullst/book/crates/ai.html">"IA"</a>", "<a href="/Rullst/book/crates/capital.html">"pagamentos"</a>", "<a href="/Rullst/book/crates/mail.html">"e-mail"</a>", "<a href="/Rullst/book/crates/messaging.html">"mensageria"</a>", "<a href="/Rullst/book/crates/iot.html">"dispositivos IoT"</a>", "<a href="/Rullst/book/labs-runner-contract.html">"plataformas de aprendizagem"</a>" e "<a href="https://github.com/Rullst/Rullst/tree/main/rullst-privacy">"privacidade"</a>"."</p>
-                <p class="hero-why"><strong>"Feito para aplicações com login e pagamentos."</strong>" Proteção contra CSRF e cabeçalhos de segurança vêm ligados desde o primeiro commit, com um WAF que bloqueia em staging e produção e só registra em desenvolvimento; pacotes opcionais, lançados na mesma versão, acrescentam login, pagamentos com Stripe, Pix pela InfinitePay, e-mail e um admin para os seus dados. "<a href="/pt-br/comparar/">"Quando ele faz sentido e quando o Loco ou o Topcoat faz mais sentido"</a>"."</p>
+                <p class="hero-why"><strong>"Feito para aplicações com login e pagamentos."</strong>" Proteção contra CSRF e cabeçalhos de segurança vêm ligados desde o primeiro commit, com um WAF que bloqueia em staging e produção e só registra em desenvolvimento; pacotes opcionais, lançados na mesma versão, acrescentam login, pagamentos com Stripe, Pix e cartão de crédito pela InfinitePay, e-mail e um admin para os seus dados. "<a href="/pt-br/comparar/">"Quando ele faz sentido e quando o Loco ou o Topcoat faz mais sentido"</a>"."</p>
                 <p class="hero-slogan">"Inteligente. Consciente da segurança."<br />"Feito para uma "<span>"produtividade sem esforço."</span></p>
                 <div class="hero-actions"><a class="button button-primary" href="/Rullst/book/start-here.html">"Comece a construir "<span aria-hidden="true">"↗"</span></a>" "<a class="button button-secondary" href="/pt-br/comparar/">"Compare com Loco e Topcoat "<span aria-hidden="true">"↗"</span></a></div>
                 <div class="hero-tags" aria-label="Fatos do projeto"><span>"20 pacotes, uma versão"</span><span>"HTML no servidor + htmx"</span><span>"Licença MIT"</span></div>
@@ -115,11 +115,11 @@ fn hero(proof: Markup) -> Markup {
                 </div>
             </div>
             <div class="hero-install">
-                <p class="install-label"><span class="status-dot" aria-hidden="true"></span>" INSTALE O PRÉ-LANÇAMENTO ATUAL"</p>
-                <div class="terminal" aria-label="Comandos de instalação do pré-lançamento atual">
+                <p class="install-label"><span class="status-dot" aria-hidden="true"></span>" INSTALE O RULLST 13.0.0"</p>
+                <div class="terminal" aria-label="Comandos de instalação do Rullst 13.0.0">
                     <div class="terminal-bar"><span class="terminal-dots" aria-hidden="true"><span></span><span></span><span></span></span>" "<span>"~/sua-proxima-ideia"</span><span class="terminal-mode">"Rust 1.96+"</span></div>
                     <div class="terminal-body">
-                        <p class="terminal-comment">"# A 13.0 é um pré-lançamento, então informe a versão"</p>
+                        <p class="terminal-comment">"# Instale a CLI 13.0.0 atual (ou omita --version para a última estável)"</p>
                         <div class="command-row"><code><span class="prompt">"$"</span>" "<span id="install-command">"cargo install cargo-rullst --version ="{INSTALL_VERSION}" --locked"</span></code><button class="copy-command" type="button" data-copy-command="install-command" aria-label="Copiar o comando de instalação da CLI">"Copiar"</button></div>
                         <p class="terminal-comment">"# Depois escolha o starter Blank, API ou SaaS"</p>
                         <div class="command-row"><code><span class="prompt">"$"</span>" "<span id="new-command">"cargo rullst new my_app"</span></code><button class="copy-command" type="button" data-copy-command="new-command" aria-label="Copiar o comando de criação do projeto">"Copiar"</button></div>

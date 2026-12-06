@@ -88,12 +88,11 @@ or a parent/child tracing model.
 
 The legacy initializer below uses the OTLP transport repaired in v13. Prefer
 the owned profile linked above when you need explicit metadata policy and
-flush/shutdown. Enable the feature with the exact prerelease version (Cargo
-never selects a prerelease on its own):
+flush/shutdown. Enable the `telemetry` feature:
 
 ```toml
 [dependencies]
-rullst-core = { version = "=13.0.0-rc.2", features = ["telemetry"] }
+rullst-core = { version = "13.0.0", features = ["telemetry"] }
 ```
 
 ```env

@@ -547,11 +547,9 @@ defects to compatible v12.1 maintenance and v13 contracts; it is not fix evidenc
 
 ### v13 source-train and adoption preparation
 
-The development train uses one version, currently `13.0.0-rc.2`, for every
-publishable package, and exact (`=13.0.0-rc.2`) internal requirements, so
-Cargo cannot pair packages from different prereleases. This prepares the CLI's
-actual major-version behavior; it is not a publication or stable-release claim.
-The privacy package joins the candidate inventory with explicit optional facade
+The v13 release train uses one version, `13.0.0`, for every
+publishable package, and exact (`=13.0.0`) internal requirements.
+`rullst-privacy` joins the v13 package inventory with explicit optional facade
 features; it was first published in the 13.0.0-alpha.1 prerelease on
 October 11, 2026.
 

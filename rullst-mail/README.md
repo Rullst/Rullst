@@ -58,15 +58,14 @@ See [Provider conformance kits](https://github.com/Rullst/Rullst/blob/main/docs/
 
 ## Installation and Cargo features
 
-This README describes the v13 prerelease. Cargo never selects a prerelease on
-its own, so pin it exactly (the v12 line, `rullst-mail@12`, reached end of life
-on 16 October 2026):
+Add `rullst-mail` to your `Cargo.toml` (the v12 line, `rullst-mail@12`, reached end
+of life on 16 October 2026):
 
 ```toml
 [dependencies]
-rullst-mail = "=13.0.0-rc.2"
+rullst-mail = "13.0.0"
 # With SMTP delivery:
-# rullst-mail = { version = "=13.0.0-rc.2", features = ["mail-smtp"] }
+# rullst-mail = { version = "13.0.0", features = ["mail-smtp"] }
 ```
 
 The default build has no optional feature and includes the `Mail` facade, the
@@ -84,7 +83,7 @@ umbrella `rullst` crate, whose `mail` feature exposes this crate as
 | `postgres` | `mail-postgres` | `PostgresSuppressionStore`, the shared suppression store |
 | `capital-invoice` | `capital-mail` | `PaidInvoiceDelivery` for Capital's payment-bound invoices |
 
-## Shared suppression candidate (v13)
+## Shared suppression (v13)
 
 Optional `postgres` adds `PostgresSuppressionStore` to the existing guard and
 event contracts. Independent instances share authoritative recipient suppression
@@ -508,7 +507,7 @@ version pin):
 
 ```toml
 [dependencies]
-rullst-mail = { version = "=13.0.0-rc.2", features = ["aws-ses"] }
+rullst-mail = { version = "13.0.0", features = ["aws-ses"] }
 aws-config = "1.11"
 ```
 

@@ -24,21 +24,19 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 **For Windows:**
 Download and run `rustup-init.exe` from the website.
 
-Next, install the **Rullst CLI** from the same release train as the
-framework. This book is built from `main`, where v13 is in development. The
-v12 line reached end of life on 16 October 2026 (12.3.0 was its last release,
-and a new 12.x project no longer resolves its dependencies after crates.io
-yanked the `zip` releases its Studio needs), so install the v13 prerelease. Name its exact version: Cargo never selects a
-prerelease on its own, so neither a plain `cargo install cargo-rullst` nor
-`^13` installs it:
+Next, install the **Rullst CLI** from crates.io (the v12 line reached end of
+life on 16 October 2026; 12.3.0 was its last release, and a new 12.x project
+no longer resolves its dependencies after crates.io yanked the `zip` releases
+its Studio needs):
 
 <!-- first-hour: install -->
 ```bash
-cargo install cargo-rullst --version =13.0.0-rc.2 --locked
+cargo install cargo-rullst --locked
 ```
 
-Pin the framework the same way in `Cargo.toml` (`"=13.0.0-rc.2"`); the
-[v13 migration guide](migration-v13.md) explains why and what changed.
+This installs the `13.0.0` CLI (use `--version =<prerelease>` when testing a
+prerelease). The [v13 migration guide](migration-v13.md) explains what changed
+from v12.
 
 Source reviewers who intentionally need checkout-local changes can instead
 clone this repository and install the CLI from that exact checkout. On `main`
@@ -56,7 +54,7 @@ from which it was compiled, even when project creation is invoked from another
 directory, provided that checkout has not been moved or deleted. Generated
 manifests therefore contain absolute path dependencies and are not portable.
 Running from the repository root remains an explicit fallback. Prefer the
-published prerelease and its matching registry packages for ordinary
+published release and its matching registry packages for ordinary
 applications.
 
 Cargo installs the `cargo-rullst` and `rullst` executables into

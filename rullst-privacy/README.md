@@ -10,8 +10,8 @@ since 13.0.0-alpha.5: optional, and supported for the scope documented here.
 Live age providers and verified guardianship are not part of it.
 
 Enable `age-assurance` for age checks or `consent` for independent purpose-bound
-choices. No feature is enabled by default. Pin the prerelease exactly, for
-example `rullst-privacy = { version = "=13.0.0-rc.2", features = ["consent-sqlite"] }`,
+choices. No feature is enabled by default. For example, enable
+`rullst-privacy = { version = "13.0.0", features = ["consent-sqlite"] }`,
 or use the umbrella features below. Broader rights-request, retention and regional-policy support
 is tracked in the [privacy roadmap](https://github.com/Rullst/Rullst/blob/main/docs/src/privacy-age-assurance-roadmap.md).
 
@@ -36,15 +36,14 @@ The standalone package remains independent of Core and the umbrella.
 ## Optional-processing consent
 
 The v13 CLI's explicit
-[`make:privacy` consumer](https://github.com/Rullst/Rullst/blob/main/docs/src/cli_reference.md#cargo-rullst-makeprivacy-v13-prerelease-preview)
+[`make:privacy` consumer](https://github.com/Rullst/Rullst/blob/main/docs/src/cli_reference.md#cargo-rullst-makeprivacy)
 composes these controls with the recognized SaaS authentication and a
 server-owned tenant fixed at generation by the required `--tenant-ref`. It
 supplies preferences, an optional personalized greeting,
 and an independent direct JSON export of only the current account's ID, name
 and email. The CLI selects its matching registry version unless an explicit
-`--privacy-source` selects local development source. Before publication, use that
-override or a reviewed archive patch. The generated `PRIVACY.md` specifies setup
-and remaining application duties.
+`--privacy-source` selects a local development override. The generated
+`PRIVACY.md` specifies setup and remaining application duties.
 
 The independent `consent` feature provides typed purpose/notice versions,
 authenticated subject/tenant bindings, explicit grant/refusal/withdrawal and a
@@ -339,13 +338,14 @@ form with authentication, CSRF, TLS, request limits and no-store responses, and
 keep tokens out of URLs and logs. A changed policy or session invalidates the
 old challenge. No external age provider is required for this transport.
 
-The v13 CLI preview supplies an optional
-[`make:age-gate` SaaS consumer](https://github.com/Rullst/Rullst/blob/main/docs/src/cli_reference.md#cargo-rullst-makeage-gate-v13-prerelease-preview).
+The v13 CLI supplies an optional
+[`make:age-gate` SaaS consumer](https://github.com/Rullst/Rullst/blob/main/docs/src/cli_reference.md#cargo-rullst-makeage-gate).
 It mounts a declaration before the existing authenticated dashboard rendering,
 with explicit server policy, CSRF and durable one-use consumption in the SQLite
 or PostgreSQL replay store selected by the required `--replay-store`. The
-required `--tenant-ref` fixes the server-owned tenant at generation. Before
-registry publication, use the matching local source override or archive patch.
+required `--tenant-ref` fixes the server-owned tenant at generation. The CLI
+defaults to its matching registry version unless `--privacy-source` selects a
+local development override.
 A declaration changes no guardian or subject-age record.
 Other app actions and stronger
 assurance methods retain their own authorization/integration requirements.

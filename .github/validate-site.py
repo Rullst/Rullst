@@ -356,7 +356,7 @@ def validate_workflow_references(readme: str) -> int:
 
 LANGUAGES = {
     "en": {"home": HOME, "privacy": PRIVACY, "url": SITE_URL, "locale": "en_US",
-           "dedication": "All glory and honor to God", "status": "Rullst v13 prerelease",
+           "dedication": "All glory and honor to God", "status": "Rullst 13.0.0",
            "slogan": "Intelligent, Security-Conscious, and Designed for Effortless Productivity",
            "performance": "measures each new Rullst release",
            "lede": "<strong>Because With Rullst, We Rule!</strong> A full-stack Rust framework suite: web apps on <strong>Axum</strong> and <strong>SQLx</strong>",
@@ -372,7 +372,7 @@ LANGUAGES = {
            "banned": ("blazing", "revolutionary", "best-in-class", "the best", "no other framework", "the only framework",
                       "unique", "more secure", "experimental", "world-class")},
     "pt-BR": {"home": HOME_PT_BR, "privacy": PRIVACY_PT_BR, "url": SITE_URL + "pt-br/", "locale": "pt_BR",
-              "dedication": "Toda glória e honra a Deus", "status": "Pré-lançamento do Rullst v13",
+              "dedication": "Toda glória e honra a Deus", "status": "Rullst 13.0.0",
               "slogan": "Inteligente, consciente da segurança e feito para uma produtividade sem esforço",
               "performance": "mede cada nova versão do Rullst",
               "lede": "<strong lang=\"en\">Because With Rullst, We Rule!</strong> Uma suíte de frameworks Rust full-stack: aplicações web sobre <strong>Axum</strong> e <strong>SQLx</strong>",
@@ -422,7 +422,7 @@ def validate_landing(lang: str) -> tuple[Document, str]:
     validate_language_links(path, source, "", lang)
     assert home.has_main and home.has_nav and home.has_footer, f"{path.name}: needs nav, main and footer"
     assert source.count(facts["dedication"]) == 1, f"{path.name}: needs the footer dedication"
-    assert facts["status"] in source, f"{path.name}: must identify the v13 prerelease line"
+    assert facts["status"] in source, f"{path.name}: must identify the v13 stable release"
     assert facts["slogan"] in source, f"{path.name}: must preserve the project slogan"
     assert "Rullst v12 stable" not in source, f"{path.name}: still presents end-of-life v12 as current"
     assert "evaluate before stable v12" not in source, f"{path.name}: retains obsolete RC copy"
@@ -1021,7 +1021,7 @@ def validate_footprint_rendering() -> None:
             line = made_with_line(footer)
             assert 'class="built-with"' in footer, f"{page}: the footer carries the Made with Rullst badge"
             assert LANGUAGES[lang]["page_weight"] in line and '<time datetime="2026-11-22">' in line, f"{page}: page weight {line!r}"
-            assert "footprint 13.0.0-rc.1</a>" in line, f"{page}: the page weight names the CLI version"
+            assert "footprint 13.0.0</a>" in line, f"{page}: the page weight names the CLI version"
             for detail in details[lang]:
                 assert detail in line, f"{page}: the page weight needs {detail!r}: {line!r}"
         # A page without a report has no weight line; the others keep theirs.

@@ -46,7 +46,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                                     <tr><th scope="row">"Cabeçalhos de segurança"</th><td>"Ligados em todo starter gerado"</td><td>"Disponíveis, desligados por padrão"</td><td>"Não documentados"</td></tr>
                                     <tr><th scope="row">"Filtro de requisições hostis (WAF)"</th><td>"Ligado: recusa requisições suspeitas em staging e produção, só as registra em desenvolvimento e não roda nos testes"</td><td>"Não documentado"</td><td>"Não documentado"</td></tr>
                                     <tr><th scope="row">"Contas de usuário e senhas"</th><td>"Argon2 e sessões criptografadas; passkeys e OAuth2/OIDC opcionais"</td><td>"JWT e Argon2id; sessões e OAuth2 opcionais"</td><td>"Sessões com armazenamento que você fornece; autenticação está no roadmap dele, hash de senha não é documentado"</td></tr>
-                                    <tr><th scope="row">"Pagamentos e seus webhooks"</th><td>"Stripe (webhooks assinados, proteção contra repetição) e InfinitePay para Pix (cada notificação confirmada com a InfinitePay)"</td><td>"Não documentados"</td><td>"Não documentados"</td></tr>
+                                    <tr><th scope="row">"Pagamentos e seus webhooks"</th><td>"Stripe (webhooks assinados, proteção contra repetição) e InfinitePay para Pix e cartão de crédito (cada notificação confirmada com a InfinitePay)"</td><td>"Não documentados"</td><td>"Não documentados"</td></tr>
                                     <tr><th scope="row">"Admin para os seus dados"</th><td>"Gerado para os modelos que você registra (Nexus)"</td><td>"Não documentado"</td><td>"Não incluído (existe um app de demonstração de admin)"</td></tr>
                                     <tr><th scope="row">"Jobs em segundo plano"</th><td>"Filas em processo, SQLite ou Redis e um agendador cron; novas tentativas e filas de mensagens mortas no rullst-messaging"</td><td>"Em processo, Redis, PostgreSQL ou SQLite, com agendador"</td><td>"No roadmap dele"</td></tr>
                                     <tr><th scope="row">"Serviços de e-mail"</th><td>"Resend, AWS SES, SendPulse, SMTP"</td><td>"SMTP"</td><td>"SMTP"</td></tr>
@@ -62,12 +62,12 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                                 <h3>"Escolha o Rullst quando"</h3>
                                 <ul>
                                     <li>"você quer tirar um site ou SaaS com login e formulários do papel sem perder tempo configurando segurança básica: proteção contra CSRF e cabeçalhos seguros já vêm ligados desde o primeiro commit, um WAF bloqueia requisições suspeitas em staging e produção, e um teste gerado confere tudo;"</li>
-                                    <li>"você precisa cobrar clientes sem escrever código sensível de pagamento do zero: já vem com Stripe (webhooks com verificação de assinatura e proteção contra repetição) e Pix pela InfinitePay (com cada pagamento confirmado direto com a InfinitePay);"</li>
+                                    <li>"você precisa cobrar clientes sem escrever código sensível de pagamento do zero: já vem com Stripe (webhooks com verificação de assinatura e proteção contra repetição) e Pix e cartão de crédito pela InfinitePay (com cada pagamento confirmado direto com a InfinitePay);"</li>
                                     <li>"sua equipe precisa gerenciar usuários e dados num painel pronto (Nexus), sem gastar semanas construindo telas internas de admin;"</li>
                                     <li>"você quer flexibilidade de banco e e-mail sem trocar de framework: suporte a SQLite, PostgreSQL e MySQL/MariaDB, além de envio transacional por Resend, SMTP, AWS SES ou SendPulse (os dois últimos testados só offline);"</li>
                                     <li>"você prefere manter tudo em Rust, sem precisar de Node.js, npm ou bundler de JavaScript: páginas montadas no servidor com "<code>"html!"</code>" (com escape automático contra injeção de script) e interatividade pronta com htmx e a build CSP do Alpine.js."</li>
                                 </ul>
-                                <p>"Leve em conta: a 13.0 ainda é um pré-lançamento, o projeto foi publicado pela primeira vez em maio de 2026 pelo seu único mantenedor, não passou por auditoria externa, e toda requisição paga por essas camadas de segurança (veja "<a href="#benchmarks">"Desempenho"</a>")."</p>
+                                <p>"Leve em conta: a Rullst 13.0.0 foi publicada em dezembro de 2026 (o projeto em si, em maio de 2026) pelo seu único mantenedor, não passou por auditoria externa, e toda requisição paga por essas camadas de segurança (veja "<a href="#benchmarks">"Desempenho"</a>")."</p>
                             </li>
                             <li>
                                 <h3>"Escolha o Loco quando"</h3>
@@ -204,8 +204,8 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { <code>"rullst-capital"</code>": adaptadores de Stripe e InfinitePay, webhooks verificados com proteção contra repetição, cotas, direitos de uso e faturas." },
-                                    plus: html! { "Economiza semanas de código financeiro sensível onde um bug gera prejuízo: já entrega integração pronta com Stripe (assinatura de webhook e proteção contra evento duplicado) e Pix pela InfinitePay (confirmado direto com a InfinitePay), além de cotas, planos e faturas calculadas em centavos para evitar erro de arredondamento." },
-                                    minus: html! { "O Stripe tem compras reais no SaaS do mantenedor, mas nenhum teste automatizado contra uma conta real; o InfinitePay foi validado com um pagamento Pix real. Outro gateway significa escrever um adaptador." },
+                                    plus: html! { "Economiza semanas de código financeiro sensível onde um bug gera prejuízo: já entrega integração pronta com Stripe (assinatura de webhook e proteção contra evento duplicado) e Pix e cartão de crédito pela InfinitePay (confirmado direto com a InfinitePay), além de cotas, planos e faturas calculadas em centavos para evitar erro de arredondamento." },
+                                    minus: html! { "O Stripe tem compras reais no SaaS do mantenedor, mas nenhum teste automatizado contra uma conta real; o InfinitePay foi validado com um pagamento Pix real e um pagamento real no cartão de crédito. Outro gateway significa escrever um adaptador." },
                                 },
                                 Choice {
                                     chose: html! { "Não documentado." },
@@ -287,9 +287,9 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             html! { <strong>"Em palavras simples: "</strong>"o quanto uma atualização pode quebrar o seu código e por quanto tempo uma versão continua recebendo correções." },
                             [
                                 Choice {
-                                    chose: html! { "A 13.0 está em pré-lançamento; a 13.0.0-alpha.6 congelou seus recursos e a API pública, e a 13.0.0-rc.1, o primeiro candidato a lançamento (publicada em 26 de novembro de 2026), acrescenta correções, documentação e as mudanças que o mantenedor aprovou uma a uma depois do congelamento: duas delas quebram a API, e outras mudam o que um deploy funcionando da alpha.6 faz, como recusar configurações vazias em staging e produção. Depois da 13.0.0, o mantenedor pretende manter a 13.x como linha ativa por 12 meses e depois dar correções de segurança por mais 1 a 3 meses após a 14.0.0 (uma intenção, não uma garantia). Versionamento Semântico; MSRV Rust 1.96." },
-                                    plus: html! { "Você sabe de antemão o plano de manutenção da 13.x (intenção declarada de 12 meses de linha ativa + correções de segurança depois), tem Versionamento Semântico, checklist de migração da alpha.6 para a rc.1 e apoio da CLI "<code>"cargo rullst upgrade"</code>" para reduzir atrito nas atualizações." },
-                                    minus: html! { "Ainda não é final, e a janela é uma intenção, não uma garantia." },
+                                    chose: html! { "A 13.0.0 está estável (publicada em 4 de dezembro de 2026), mantendo o mesmo código Rust da 13.0.0-rc.2 depois do congelamento na 13.0.0-alpha.6 e de dois release candidates. O mantenedor pretende manter a 13.x como linha ativa por 12 meses e depois dar correções de segurança por mais 1 a 3 meses após a 14.0.0 (uma intenção, não uma garantia). Versionamento Semântico; MSRV Rust 1.96." },
+                                    plus: html! { "Você sabe de antemão o plano de manutenção da 13.x (intenção declarada de 12 meses de linha ativa + correções de segurança depois), tem Versionamento Semântico, checklist explícito de migração v12 → v13 e apoio da CLI "<code>"cargo rullst upgrade"</code>" para reduzir atrito nas atualizações." },
+                                    minus: html! { "Primeiro lançamento estável da linha 13.0, e a janela de suporte é uma intenção, não uma garantia." },
                                 },
                                 Choice {
                                     chose: html! { "A 1.0.0 (julho de 2026) foi a primeira versão estável. As notas de atualização listam as mudanças que quebram a compatibilidade; uma declaração de semver e uma janela de suporte não são documentadas. MSRV Rust 1.94." },

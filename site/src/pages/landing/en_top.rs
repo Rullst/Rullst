@@ -14,7 +14,7 @@ pub fn page(cx: &Context, proof: Markup, summary: Markup) -> Markup {
             <head>
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1" />
-                <meta name="description" content="Rullst is an open-source full-stack Rust framework suite: web apps on Axum and SQLx with Blank, API and SaaS starters, plus optional packages for AI, payments, mail, messaging, IoT devices, learning platforms and privacy. v13 is in prerelease (13.0.0-rc.1, the first release candidate): see its measured performance, its security defaults and what it includes, each with its source." />
+                <meta name="description" content="Rullst is an open-source full-stack Rust framework suite: web apps on Axum and SQLx with Blank, API and SaaS starters, plus optional packages for AI, payments, mail, messaging, IoT devices, learning platforms and privacy. v13 (13.0.0, published on 4 December 2026) is the current stable release: see its measured performance, its security defaults and what it includes, each with its source." />
                 <meta name="theme-color" content="#070b15" />
                 <meta name="referrer" content="no-referrer" />
                 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
@@ -36,7 +36,7 @@ pub fn page(cx: &Context, proof: Markup, summary: Markup) -> Markup {
             <body>
                 <a class="skip-link" href="#main">"Skip to content"</a>" "
                 <div class="ambient-scene" aria-hidden="true"><span></span><span></span><span></span></div>
-                <aside class="release-banner" aria-label="Rullst release status"><span class="status-dot" aria-hidden="true"></span>" "<strong>"Rullst v13 prerelease"</strong>" "<span>"13.0.0-rc.1, published on 26 November 2026, is the first release candidate, after the 13.0 feature freeze in 13.0.0-alpha.6; 13.0.0 follows, so install the exact version. v12 reached end of life on 16 October 2026."</span>" "<a href="/Rullst/book/compatibility-policy.html#source-branches">"Release status ↗"</a></aside>
+                <aside class="release-banner" aria-label="Rullst release status"><span class="status-dot" aria-hidden="true"></span>" "<strong>"Rullst 13.0.0"</strong>" "<span>"13.0.0, published on 4 December 2026, is the stable v13 release; 13.x is the active line and 13.1 is next. v12 reached end of life on 16 October 2026."</span>" "<a href="/Rullst/book/compatibility-policy.html#source-branches">"Release status ↗"</a></aside>
                 {nav()}
                 <main id="main">
                     {hero(proof)}
@@ -80,7 +80,7 @@ fn hero(proof: Markup) -> Markup {
                 <p class="eyebrow"><span class="short-line" aria-hidden="true"></span>" The open-source Rust framework suite"</p>
                 <h1 class="hero-wordmark">"Rullst"<span class="wordmark-period">"."</span></h1>
                 <p class="hero-lede"><strong>"Because With Rullst, We Rule!"</strong>" A full-stack Rust framework suite: web apps on "<strong>"Axum"</strong>" and "<strong>"SQLx"</strong>" with "<strong>"Blank"</strong>", "<strong>"API"</strong>" and "<strong>"SaaS"</strong>" starters, plus optional packages for "<a href="/Rullst/book/crates/ai.html">"AI"</a>", "<a href="/Rullst/book/crates/capital.html">"payments"</a>", "<a href="/Rullst/book/crates/mail.html">"mail"</a>", "<a href="/Rullst/book/crates/messaging.html">"messaging"</a>", "<a href="/Rullst/book/crates/iot.html">"IoT devices"</a>", "<a href="/Rullst/book/labs-runner-contract.html">"learning platforms"</a>" and "<a href="https://github.com/Rullst/Rullst/tree/main/rullst-privacy">"privacy"</a>"."</p>
-                <p class="hero-why"><strong>"Made for applications with sign-in and payments."</strong>" CSRF protection and secure headers are on from the first commit, with a WAF that blocks in staging and production and logs in development; optional packages in the same release add sign-in, Stripe payments, Pix through InfinitePay, mail and an admin for your data. "<a href="/compare/">"When it fits, and when Loco or Topcoat fits better"</a>"."</p>
+                <p class="hero-why"><strong>"Made for applications with sign-in and payments."</strong>" CSRF protection and secure headers are on from the first commit, with a WAF that blocks in staging and production and logs in development; optional packages in the same release add sign-in, Stripe payments, Pix and credit card through InfinitePay, mail and an admin for your data. "<a href="/compare/">"When it fits, and when Loco or Topcoat fits better"</a>"."</p>
                 <p class="hero-slogan">"Intelligent. Security-Conscious."<br />"Designed for "<span>"Effortless Productivity."</span></p>
                 <div class="hero-actions"><a class="button button-primary" href="/Rullst/book/start-here.html">"Start building "<span aria-hidden="true">"↗"</span></a>" "<a class="button button-secondary" href="/compare/">"Compare with Loco and Topcoat "<span aria-hidden="true">"↗"</span></a></div>
                 <div class="hero-tags" aria-label="Project facts"><span>"20 packages, one version"</span><span>"Server-rendered HTML + htmx"</span><span>"MIT licensed"</span></div>" "
@@ -114,11 +114,11 @@ fn hero(proof: Markup) -> Markup {
                 </div>
             </div>
             <div class="hero-install">
-                <p class="install-label"><span class="status-dot" aria-hidden="true"></span>" INSTALL THE CURRENT PRERELEASE"</p>
-                <div class="terminal" aria-label="Install commands for the current prerelease">
+                <p class="install-label"><span class="status-dot" aria-hidden="true"></span>" INSTALL RULLST 13.0.0"</p>
+                <div class="terminal" aria-label="Install commands for Rullst 13.0.0">
                     <div class="terminal-bar"><span class="terminal-dots" aria-hidden="true"><span></span><span></span><span></span></span>" "<span>"~/your-next-idea"</span><span class="terminal-mode">"Rust 1.96+"</span></div>
                     <div class="terminal-body">
-                        <p class="terminal-comment">"# 13.0 is a prerelease, so name the version"</p>
+                        <p class="terminal-comment">"# Install the 13.0.0 CLI (or omit --version for latest stable)"</p>
                         <div class="command-row"><code><span class="prompt">"$"</span>" "<span id="install-command">"cargo install cargo-rullst --version ="{INSTALL_VERSION}" --locked"</span></code><button class="copy-command" type="button" data-copy-command="install-command" aria-label="Copy CLI install command">"Copy"</button></div>
                         <p class="terminal-comment">"# Then choose the Blank, API or SaaS starter"</p>
                         <div class="command-row"><code><span class="prompt">"$"</span>" "<span id="new-command">"cargo rullst new my_app"</span></code><button class="copy-command" type="button" data-copy-command="new-command" aria-label="Copy project creation command">"Copy"</button></div>
