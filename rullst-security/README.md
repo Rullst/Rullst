@@ -227,13 +227,12 @@ how, its known limits and what you must still do.
 
 ## 📦 Installation
 
-Add `rullst-security` to your `Cargo.toml`. This README describes the v13
-prerelease; Cargo never selects a prerelease on its own, so pin it exactly
-(the v12 line, `rullst-security@12`, reached end of life on 16 October 2026):
+Add `rullst-security` to your `Cargo.toml` (the v12 line, `rullst-security@12`,
+reached end of life on 16 October 2026):
 
 ```toml
 [dependencies]
-rullst-security = "=13.0.0-rc.1"
+rullst-security = "13.0.0"
 ```
 
 The shared Redis limiter needs the `redis-rate-limit` feature. In a Rullst
@@ -324,7 +323,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 A new chain starts at sequence 1 from the genesis predecessor. After a
 restart, continue the persisted trail with `AuditChain::try_resume(secret,
-logger, &tip)` (v13 prerelease), where `tip` is the newest persisted record
+logger, &tip)` (added in v13), where `tip` is the newest persisted record
 and must verify with the key; otherwise `verify_sequence` rejects the retained
 trail. One writer must own each persisted chain.
 

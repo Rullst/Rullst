@@ -93,7 +93,7 @@
 - [Axum/SQLx Interoperability](axum-sqlx-migration.md)
 - [GitHub CLI Installation & Safe Login](gh-install.md)
 
-# 🚀 v13 Preview (in development)
+# 🚀 v13 Guides
 
 - [Preparing Applications for v13](migration-v13.md)
 - [Generated Project Instructions & Context](project-context.md)

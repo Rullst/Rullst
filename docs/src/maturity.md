@@ -17,15 +17,14 @@ There is no third tier. Until 19 November 2026 Rullst also had an
 Experimental tier; it was dropped, and the documentation states facts instead
 of the label ([why](#no-experimental-tier-since-19-november-2026)).
 
-> **Prerelease note.** Until stable `13.0.0` is published, every v13 package is
-> a prerelease and may change in any prerelease. `13.0.0-alpha.6` is the
-> 13.0 feature freeze: `13.0.0-rc.1` then carries fixes and documentation,
-> and the changes the maintainer approved one by one after the freeze (the
-> removal of the `rullst-iot` simulator fixtures and new names for two
-> `rullst-labs` variants, both breaking, and fewer connection pings in ORM
-> pools). The
-> promises below begin with `13.0.0`. [`SECURITY.md`](../../SECURITY.md) lists
-> which published versions receive security fixes.
+> **Version applicability.** The maturity tiers below apply to the `13.0` release
+> line (`13.0.0` onward). In the `13.0` development line, `13.0.0-alpha.6`
+> marked the feature freeze, followed by `13.0.0-rc.1` and `13.0.0-rc.2` with
+> fixes, documentation, and maintainer-approved post-freeze changes (removing
+> the `rullst-iot` simulator fixtures, renaming two `rullst-labs` variants,
+> both breaking, and fewer connection pings in ORM pools).
+> [`SECURITY.md`](../../SECURITY.md) lists which published versions receive
+> security fixes.
 
 ## What "supported" promises
 
@@ -116,8 +115,7 @@ report security vulnerabilities privately as
 
 `cargo-rullst` is a Core package, and commands without a label here have the
 CLI's Core tier, within the boundaries described for each command in the
-[CLI reference](cli_reference.md). A command that the reference marks as a v13
-preview or candidate is not yet in a stable release. A generator that adds an
+[CLI reference](cli_reference.md). A generator that adds an
 Extension crate to your application cannot promise more than that crate. For
 example, `make:privacy` and `make:age-gate` generate consumers of
 `rullst-privacy`, an Extension.

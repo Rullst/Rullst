@@ -77,7 +77,7 @@ Server-Sent Events, i18n and process telemetry. The `rullst` facade re-exports i
   `HOST`/`RULLST_HOST` is set, serves every path including `/`, and rejects a
   body over 2 MiB with `413` (or an unreadable one with `400`) instead of
   passing the handler an empty body. The raw query string reaches the handler
-  in `EdgeRequest::query` (v13 prerelease field). It applies no security
+  in `EdgeRequest::query` (added in v13). It applies no security
   baseline.
 - **Durable Scheduled Queues:** SQLite and Redis persist bounded `dispatch_at`
   timestamps and never claim a job before its millisecond due time. Delivery is
@@ -109,7 +109,7 @@ Server-Sent Events, i18n and process telemetry. The `rullst` facade re-exports i
   retained up to 10,000 entries (configurable with
   `RedisDriver::try_with_failure_retention`), evicting the oldest atomically.
   Redis also implements bounded `list_all_jobs`, `retry_failed_job` and
-  `purge_failed_jobs`. SQLite and Redis implement the v13 prerelease
+  `purge_failed_jobs`. SQLite and Redis implement v13's
   `list_job_previews`, which cuts each payload and error to a byte budget in
   SQL or Lua.
 - **Swappable HTMX Validation Errors:** `ValidatedForm`/`ValidatedJson` send
@@ -182,13 +182,11 @@ Server-Sent Events, i18n and process telemetry. The `rullst` facade re-exports i
 ## 🚀 Usage
 
 Most applications depend on the `rullst` crate, which re-exports
-`rullst-core`. A plugin or middleware crate can depend on Core directly. This
-README describes the v13 prerelease; Cargo never selects a prerelease on its
-own, so pin it exactly (the v12 line, `rullst-core@12`, reached end of life on
-16 October 2026):
+`rullst-core`. A plugin or middleware crate can depend on Core directly (the
+v12 line, `rullst-core@12`, reached end of life on 16 October 2026):
 
 ```bash
-cargo add rullst-core@=13.0.0-rc.1
+cargo add rullst-core
 ```
 
 Core is runtime-only by default. Add just the database capabilities the
@@ -196,7 +194,7 @@ application needs:
 
 ```toml
 [dependencies]
-rullst-core = { version = "=13.0.0-rc.1", features = ["orm", "queue-sqlite"] }
+rullst-core = { version = "13.0.0", features = ["orm", "queue-sqlite"] }
 ```
 
 Enable `orm`, `queue-sqlite`, `queue-redis`, `cache-redis` (or `redis` for
