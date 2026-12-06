@@ -31,7 +31,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # stable
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
 
       # The toolchain is part of the key, so a toolchain change (whose Cargo
       # may also lay out target/ differently) starts from an empty target/.
