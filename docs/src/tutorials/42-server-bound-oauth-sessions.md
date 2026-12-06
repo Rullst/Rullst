@@ -37,7 +37,7 @@ like the password login. A provider email links or creates an account only
 when the provider verified it; an email that already belongs to an account is
 refused by default, because registration does not prove that the person who
 registered it owns the address. See
-[`cargo rullst make:oauth`](../cli_reference.md#cargo-rullst-makeoauth-v13-prerelease-preview)
+[`cargo rullst make:oauth`](../cli_reference.md#cargo-rullst-makeoauth-provider)
 for the settings and the linking policy.
 
 An application with its own sign-in, without those account files, writes
@@ -232,12 +232,12 @@ The rest of this tutorial covers the `axum-session` feature.
 
 ## Enable the session feature
 
-Pin the v13 prerelease exactly (Cargo never selects a prerelease on its own;
-the v12 line reached end of life, see the [release record](../v12.md)):
+Use `rullst-connect` `13.0.0` (the v12 line reached end of life; see the
+[release record](../v12.md)):
 
 ```toml
 [dependencies]
-rullst-connect = { version = "=13.0.0-rc.1", features = ["axum-session"] }
+rullst-connect = { version = "13.0.0", features = ["axum-session"] }
 tower-sessions = "0.15"
 ```
 

@@ -8,14 +8,11 @@ for the scope documented here.
 
 ## Installation
 
-This README describes the v13 prerelease. Cargo never selects a prerelease on its own, so pin
-it exactly:
-
 ```toml
 [dependencies]
-rullst-ai = "=13.0.0-rc.1"
+rullst-ai = "13.0.0"
 # With durable SQL chat memory (SqlChatMemory):
-# rullst-ai = { version = "=13.0.0-rc.1", features = ["sql-memory"] }
+# rullst-ai = { version = "13.0.0", features = ["sql-memory"] }
 ```
 
 Through the umbrella crate, enable the `ai` feature (and `ai-sql-memory` for `SqlChatMemory`)

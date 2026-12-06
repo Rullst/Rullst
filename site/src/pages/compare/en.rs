@@ -30,26 +30,62 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                     <p class="eyebrow"><span class="short-line" aria-hidden="true"></span>" Three Rust web frameworks. Checked facts."</p>
                     <h1>"Rullst, Loco and Topcoat,"<br /><span class="accent-green">"what each one chose and what it costs."</span></h1>
                     <p class="compare-lede">"All three build web applications in Rust on Tokio, and each one is the better fit for some projects. For every topic this page says in plain words what it is, then what each framework chose, the advantage of that choice and its cost. The choice comes from each project's own documentation; where a project does not document something, the page says so instead of guessing. The advantage and the cost are the author's reading of that choice, not a measurement."</p>
-                    <p class="compare-checked" id="checked">"Checked on "<time datetime="2026-11-25">"25 November 2026"</time>" against Rullst "<code>"13.0.0-rc.1"</code>" (the source on "<code>"main"</code>"), Loco "<code>"loco-rs 1.3.1"</code>" and Topcoat "<code>"topcoat 0.12.1"</code>", the latest release of each that day. Loco's documentation website still showed its 1.2.0 pages that day, so what concerns cookie sessions, OAuth and notifications comes from the 1.3.1 sources in its repository. Rullst's maintainer wrote this page. If a fact is wrong or out of date, please "<a href="https://github.com/Rullst/Rullst/issues">"open an issue"</a>"."</p>
+                    <p class="compare-checked" id="checked">"Checked on "<time datetime="2026-11-27">"27 November 2026"</time>" against Rullst "<code>"13.0.0-rc.1"</code>" (the source on "<code>"main"</code>"), Loco "<code>"loco-rs 1.3.1"</code>" and Topcoat "<code>"topcoat 0.12.1"</code>", the latest release of each that day. Loco's documentation website still showed its 1.2.0 pages that day, so what concerns sessions, OAuth and notifications comes from the 1.3.1 sources in its repository. Rullst's maintainer wrote this page. If a fact is wrong or out of date, please "<a href="https://github.com/Rullst/Rullst/issues">"open an issue"</a>"."</p>
                     <ul class="compare-jump" aria-label="Topics">
                         <li><a href="#fit">"Where each fits"</a></li><li><a href="#topic-rendering">"Rendering"</a></li><li><a href="#topic-database">"Database"</a></li><li><a href="#topic-security">"Security"</a></li><li><a href="#topic-jobs">"Jobs"</a></li><li><a href="#topic-mail">"Mail"</a></li><li><a href="#topic-billing">"Payments"</a></li><li><a href="#topic-admin">"Admin"</a></li><li><a href="#topic-cli">"CLI"</a></li><li><a href="#topic-deployment">"Deployment"</a></li><li><a href="#topic-stability">"Stability"</a></li><li><a href="#topic-maturity">"Community"</a></li><li><a href="#benchmarks">"Performance"</a></li>
                     </ul>
                     <section id="fit" aria-labelledby="fit-heading">
                         <h2 id="fit-heading">"Where each one fits"</h2>
+                        <p>"The table sums up what the topics below document, and the cards say when each framework is the better choice. Not documented means the project's documentation does not describe it; you can still add it yourself."</p>
+                        <p class="compare-glance-caption" id="glance-caption">"At a glance: what each framework documents, checked on 27 November 2026."</p>
+                        <div class="compare-glance" role="region" aria-labelledby="glance-caption" tabindex="0">
+                            <table aria-labelledby="glance-caption">
+                                <thead><tr><th scope="col">"You need"</th><th scope="col">"Rullst"</th><th scope="col">"Loco"</th><th scope="col">"Topcoat"</th></tr></thead>
+                                <tbody>
+                                    <tr><th scope="row">"CSRF protection"</th><td>"On in every generated starter"</td><td>"Not documented"</td><td>"An origin check, on by default; CSRF tokens are not documented"</td></tr>
+                                    <tr><th scope="row">"Secure headers"</th><td>"On in every generated starter"</td><td>"Available, off by default"</td><td>"Not documented"</td></tr>
+                                    <tr><th scope="row">"Filter for hostile requests (WAF)"</th><td>"On: refuses them in staging and production, only logs them in development, off in tests"</td><td>"Not documented"</td><td>"Not documented"</td></tr>
+                                    <tr><th scope="row">"User accounts and passwords"</th><td>"Argon2 and encrypted sessions; opt-in passkeys and OAuth2/OIDC"</td><td>"JWT and Argon2id; opt-in sessions and OAuth2"</td><td>"Sessions with storage you provide; authentication is on its roadmap, password hashing is not documented"</td></tr>
+                                    <tr><th scope="row">"Payments and their webhooks"</th><td>"Stripe (signed webhooks, replay checks) and InfinitePay for Pix and credit card (each notification confirmed with InfinitePay)"</td><td>"Not documented"</td><td>"Not documented"</td></tr>
+                                    <tr><th scope="row">"Admin for your data"</th><td>"Generated for the models you register (Nexus)"</td><td>"Not documented"</td><td>"Not built in (an admin demo app exists)"</td></tr>
+                                    <tr><th scope="row">"Background jobs"</th><td>"In-process, SQLite or Redis queues and a cron scheduler; retries and dead-letter queues in rullst-messaging"</td><td>"In-process, Redis, PostgreSQL or SQLite, with a scheduler"</td><td>"On its roadmap"</td></tr>
+                                    <tr><th scope="row">"Mail services"</th><td>"Resend, AWS SES, SendPulse, SMTP"</td><td>"SMTP"</td><td>"SMTP"</td></tr>
+                                    <tr><th scope="row">"Databases"</th><td>"SQLite, PostgreSQL, MySQL/MariaDB"</td><td>"SQLite, PostgreSQL"</td><td>"SQLite, through Toasty"</td></tr>
+                                    <tr><th scope="row">"Browser behaviour written in Rust"</th><td>"No: htmx and Alpine.js"</td><td>"No: Tera templates, or a React SPA"</td><td>"Yes: "<code>"$(...)"</code>" expressions become JavaScript"</td></tr>
+                                    <tr><th scope="row">"Stable release"</th><td>"Not yet: 13.0 is in release candidates"</td><td>"Yes: 1.x since July 2026"</td><td>"No: 0.x, which its README calls experimental"</td></tr>
+                                    <tr><th scope="row">"Community"</th><td>"The smallest of the three; one maintainer"</td><td>"The largest of the three"</td><td>"Growing, in the tokio-rs organization"</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
                         <ul class="compare-fit">
                             <li>
-                                <h3>"Rullst"</h3>
-                                <p>"A good fit when you want one coordinated suite on Axum and SQLx that already includes sessions and passkeys, CSRF protection, billing (Stripe and InfinitePay), transactional mail, a model admin and a local developer control room, with server-rendered HTML."</p>
-                                <p>"Keep in mind: 13.0 is still a prerelease, and the project was first published in May 2026 by its sole maintainer."</p>
+                                <h3>"Choose Rullst when"</h3>
+                                <ul>
+                                    <li>"you want to ship an app with sign-in and forms without spending days wiring baseline security: CSRF protection and secure headers are on from the first commit, a WAF blocks suspicious requests in staging and production, and a generated test verifies them;"</li>
+                                    <li>"you need to charge customers without writing sensitive payment plumbing from scratch: Stripe (signed webhooks and replay checks) and Pix and credit card through InfinitePay (each payment confirmed with InfinitePay) are built in;"</li>
+                                    <li>"staff need a ready-made admin panel over your application's data (Nexus) instead of spending weeks building internal screens;"</li>
+                                    <li>"you want database and mail flexibility without switching frameworks: SQLite, PostgreSQL and MySQL/MariaDB, plus transactional mail through Resend, SMTP, AWS SES or SendPulse (the last two tested offline only);"</li>
+                                    <li>"you prefer staying in Rust without maintaining a separate Node.js/npm client build: server-rendered pages with "<code>"html!"</code>" (auto-escaping text to help prevent script injection) and htmx plus the CSP build of Alpine.js already wired."</li>
+                                </ul>
+                                <p>"Keep in mind: Rullst 13.0.0 was published in December 2026 (the project itself in May 2026) by its sole maintainer, it has had no external audit, and every request pays for those security layers (see "<a href="#benchmarks">"Performance"</a>")."</p>
                             </li>
                             <li>
-                                <h3>"Loco"</h3>
-                                <p>"A good fit when you want a stable 1.x release with Rails-style conventions, Sea-ORM, JWT or cookie authentication, job queues on Redis, PostgreSQL or SQLite, and generators for models, scaffolds and workers. It has the largest community of the three."</p>
-                                <p>"Keep in mind: payments and an admin UI are not part of its documentation."</p>
+                                <h3>"Choose Loco when"</h3>
+                                <ul>
+                                    <li>"you need a stable 1.x release today;"</li>
+                                    <li>"you want Rails-style conventions and generators for models, scaffolds, workers and deployment files;"</li>
+                                    <li>"you prefer Sea-ORM, or JWT authentication for API clients;"</li>
+                                    <li>"you want job queues on PostgreSQL as well as Redis or SQLite, and the largest community of the three."</li>
+                                </ul>
+                                <p>"Keep in mind: payments, an admin UI and CSRF protection are not part of its documentation, and its secure headers stay off until you enable them."</p>
                             </li>
                             <li>
-                                <h3>"Topcoat"</h3>
-                                <p>"A good fit when you want server-rendered components whose "<code>"$(...)"</code>" expressions also run in the browser as generated JavaScript, with no Wasm bundle and no client build step."</p>
+                                <h3>"Choose Topcoat when"</h3>
+                                <ul>
+                                    <li>"you want browser behaviour written in Rust: its "<code>"$(...)"</code>" expressions run in the browser as generated JavaScript, with no Wasm bundle and no client build step;"</li>
+                                    <li>"you want strict session cookies and a cross-origin check on by default, or OpenAPI generation for your API;"</li>
+                                    <li>"you want a small framework maintained in the tokio-rs organization."</li>
+                                </ul>
                                 <p>"Keep in mind: its README calls it early-stage and experimental; authentication and background jobs are on its roadmap, and so are its deployment docs."</p>
                             </li>
                         </ul>
@@ -63,7 +99,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { "Server-rendered HTML from the "<code>"html!"</code>" macro, escaped by default, with htmx and the CSP build of Alpine.js for interactivity. No client bundle by default." },
-                                    plus: html! { "Pages work with little or no JavaScript, and text from users is escaped unless you mark it as trusted." },
+                                    plus: html! { "You build the interface in Rust without maintaining Node.js, npm or a separate frontend build; pages arrive lightweight and ready to render (working with little or no JavaScript), and automatic escaping blocks common script-injection (XSS) attacks on user input unless you explicitly mark content as trusted." },
                                     minus: html! { "Rich in-browser behaviour beyond htmx and Alpine is more work, and rendering long lists with "<code>"html!"</code>" is one of the 13.1 performance targets." },
                                 },
                                 Choice {
@@ -84,7 +120,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { "Its own ORM ("<code>"#[derive(Orm)]"</code>") on SQLx for SQLite, PostgreSQL and MySQL/MariaDB, with "<code>"Schema"</code>" migrations. Turso/libSQL, SurrealDB and Redis data structures through separate adapters." },
-                                    plus: html! { "One ORM and one migration system, over more database types than the others document, with parameterized SQLx underneath." },
+                                    plus: html! { "You model data as Rust structs with one ORM and one migration system — start simple on SQLite locally and move to PostgreSQL or MySQL/MariaDB without switching frameworks, backed by parameterized SQLx queries that prevent SQL injection by default." },
                                     minus: html! { "An ORM written for Rullst rather than an established third-party one, so you learn its API, and it has one maintainer." },
                                 },
                                 Choice {
@@ -105,18 +141,18 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { "Argon2 password hashing and encrypted sessions in "<code>"rullst-auth"</code>"; passkeys, RBAC and OAuth2/OIDC sign-in when you need them. In every generated starter, "<code>"Server"</code>" mounts secure headers and double-submit CSRF protection in every environment, and a WAF that refuses suspicious requests in staging and production and only logs them in development (it does not run in the test environment); "<code>"rullst-security"</code>" adds a login jail and more layers." },
-                                    plus: html! { "More protections on by default: a new application starts with them and a generated test checks them, instead of you finding and enabling each one." },
+                                    plus: html! { "You do not have to assemble baseline web security by hand: every generated app starts with secure headers, CSRF protection and a WAF wired in, plus a generated test that catches accidental regressions — and password login, passkeys, RBAC and OAuth2/OIDC ship in the same coordinated release." },
                                     minus: html! { "Every request pays for them, which lowers throughput (see "<a href="#benchmarks">"Performance"</a>"). One maintainer, no external audit, and the authorization rules of your application stay yours." },
                                 },
                                 Choice {
-                                    chose: html! { "JWT by default, with Argon2id hashing and API keys. Opt-in signed or encrypted cookie sessions, and OAuth2 with GitHub and Google presets. Secure-headers middleware (presets such as "<code>"github"</code>" and "<code>"owasp"</code>") exists but is disabled by default; CSRF middleware is not documented. On by default: a payload limit, panic catching, ETag, request ids and logging." },
+                                    chose: html! { "JWT by default, with Argon2id hashing and API keys. Opt-in sessions, kept in a signed or encrypted cookie or, since 1.3.0, in a database or Redis store with remember-me, and OAuth2 with GitHub and Google presets. Secure-headers middleware (presets such as "<code>"github"</code>" and "<code>"owasp"</code>") exists but is disabled by default; CSRF middleware is not documented. On by default: a payload limit, panic catching, ETag, request ids, logging, an "<code>"X-Powered-By"</code>" header and, outside production, a fallback page." },
                                     plus: html! { "Stateless tokens suit API clients, and secure headers have ready presets you can switch on." },
                                     minus: html! { "Secure headers stay off until you enable them, and no CSRF protection or WAF is documented, so an application that uses cookie sessions adds its own." },
                                 },
                                 Choice {
-                                    chose: html! { "Session tokens with storage you provide, in "<code>"__Host-"</code>", Secure, HttpOnly, SameSite=Lax cookies. A default origin policy rejects cross-origin state-changing requests. Authentication is on the roadmap; password hashing, secure headers and CSRF tokens are not documented." },
+                                    chose: html! { "Session tokens with storage you provide (sign-in and sign-out, sliding expiration and token rotation), in "<code>"__Host-"</code>", Secure, HttpOnly, SameSite=Lax cookies. A default origin policy rejects cross-origin state-changing requests. Authentication is on the roadmap; password hashing, secure headers and CSRF tokens are not documented." },
                                     plus: html! { "Strict cookie settings and an origin check that is on by default, in a small surface." },
-                                    minus: html! { "No built-in authentication yet: you bring the storage, the password handling and the headers. The origin policy does not protect a state-changing GET request." },
+                                    minus: html! { "No user accounts or password handling yet: you bring the session storage, the password handling and the headers. The origin policy does not protect a state-changing GET request." },
                                 },
                             ])}
                         {blocks::topic(Lang::En,
@@ -126,7 +162,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { "Queues in "<code>"rullst-core"</code>" (in-process, SQLite and Redis). "<code>"rullst-messaging"</code>" adds retries, dead-letter queues, an outbox relay and Redis Streams messaging." },
-                                    plus: html! { "Retries and dead-letter queues (a place for jobs that keep failing) come with the suite." },
+                                    plus: html! { "Slow work (like sending email or calling external APIs) runs off the request path so visitors do not wait, works right away with no extra infrastructure (in-process or SQLite), and with "<code>"rullst-messaging"</code>" adds automatic retries and dead-letter queues so failing jobs are preserved for inspection instead of disappearing." },
                                     minus: html! { "Redis Streams is the only remote broker adapter, and the outbox relay does not make the database and the broker one atomic transaction." },
                                 },
                                 Choice {
@@ -147,7 +183,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { <code>"rullst-mail"</code>": templated mail through Resend, AWS SES, SendPulse or SMTP, delivered in the background, with recipient suppression and a conformance kit for your own transport." },
-                                    plus: html! { "Several services behind one interface, with a suppression list for addresses you choose not to mail again." },
+                                    plus: html! { "You integrate email once and can switch providers (Resend, SMTP, AWS SES or SendPulse) through configuration instead of rewriting code; recipient suppression stops repeat sends to blocked or opted-out addresses, and staging/production fail closed if a provider key is missing instead of silently faking delivery." },
                                     minus: html! { "Resend and SMTP are used by the maintainer's production applications; AWS SES and SendPulse have only been tested offline." },
                                 },
                                 Choice {
@@ -168,8 +204,8 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { <code>"rullst-capital"</code>": Stripe and InfinitePay adapters, verified webhooks with replay protection, quotas, entitlements and invoices." },
-                                    plus: html! { "Payment code you do not write yourself, with webhook signature checks and replay protection." },
-                                    minus: html! { "Stripe has real purchases in the maintainer's SaaS but no automated test against a live account; InfinitePay was validated with one real Pix payment. Another gateway means writing an adapter." },
+                                    plus: html! { "Saves weeks of sensitive billing code where bugs cost money: Stripe integration (verified webhook signatures and replay protection) and Pix and credit card via InfinitePay (confirmed directly with InfinitePay) come ready to use, alongside quotas, entitlements and minor-unit invoices that avoid rounding errors." },
+                                    minus: html! { "Stripe has real purchases in the maintainer's SaaS but no automated test against a live account; InfinitePay was validated with a real Pix payment and a real credit card payment. Another gateway means writing an adapter." },
                                 },
                                 Choice {
                                     chose: html! { "Not documented." },
@@ -189,7 +225,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { "Nexus, an admin generated for registered models; Studio, a local developer control room; OpenTelemetry export for distributed traces, tested in CI against an OpenTelemetry Collector in a local container." },
-                                    plus: html! { "An admin and live telemetry come with the framework, and the traces use a standard format." },
+                                    plus: html! { "Staff get a working admin panel (Nexus) as soon as you register your models, without hand-building internal CRUD screens; locally you get a live developer control room (Studio) for inspecting tables, queues, requests and security events, and production traces export in the standard OpenTelemetry format." },
                                     minus: html! { "Studio is a local development tool, not a production dashboard, and the admin is one more surface to protect with roles." },
                                 },
                                 Choice {
@@ -198,9 +234,9 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                                     minus: html! { "No admin UI: you build or add one." },
                                 },
                                 Choice {
-                                    chose: html! { "No admin framework (an admin demo app exists). Logging and health endpoints are not documented; OpenAPI generation arrived in 0.12.1." },
+                                    chose: html! { "No admin framework (an admin demo app exists). Logging and a built-in health endpoint are not documented (its examples write a "<code>"/api/health"</code>" route by hand); OpenAPI generation arrived in 0.12.1." },
                                     plus: html! { "It can generate an OpenAPI description of your API." },
-                                    minus: html! { "No admin, logging guidance or health endpoints are documented." },
+                                    minus: html! { "No admin, logging guidance or built-in health endpoint is documented." },
                                 },
                             ])}
                         {blocks::topic(Lang::En,
@@ -210,13 +246,13 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { <code>"cargo rullst new"</code>" (Blank, API and SaaS starters) and "<code>"make:*"</code>" generators for models, migrations, controllers, resources, workers, mail, billing, MFA, OAuth and more; "<code>"dev"</code>", "<code>"doctor"</code>" and assisted "<code>"upgrade"</code>"." },
-                                    plus: html! { "Generated code is ordinary Rust you own, and "<code>"upgrade"</code>" helps you move between versions." },
+                                    plus: html! { "One command scaffolds a working Blank, API or SaaS app with tests and CI already wired, and "<code>"make:*"</code>" generators speed up CRUD, login, OAuth, MFA and billing as plain Rust you own in your repo — no black box — while "<code>"cargo rullst upgrade"</code>" guides version updates line by line." },
                                     minus: html! { "Many commands to learn, and the generated code is yours to maintain." },
                                 },
                                 Choice {
                                     chose: html! { <code>"loco new"</code>" (server-rendered and client-rendered SaaS, REST API, lightweight and advanced templates) and "<code>"cargo loco generate"</code>" for models, migrations, scaffolds, controllers, tasks, workers, mailers and deployment files." },
                                     plus: html! { "Rails-style generators for most pieces, deployment files included." },
-                                    minus: html! { "Generators run only in debug builds, and the template is chosen interactively." },
+                                    minus: html! { "Generators run only in debug builds, and "<code>"loco new"</code>" has no template flag: it asks for one unless "<code>"--db"</code>", "<code>"--bg"</code>" and "<code>"--assets"</code>" are all given." },
                                 },
                                 Choice {
                                     chose: html! { <code>"topcoat new"</code>", "<code>"dev"</code>", "<code>"fmt"</code>", "<code>"ui"</code>" (copies components into the project), "<code>"asset bundle"</code>" and "<code>"l10n check"</code>". Model or controller generators are not documented." },
@@ -231,13 +267,13 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             [
                                 Choice {
                                     chose: html! { "Guides for DigitalOcean, Hetzner, Oracle Cloud and Google Cloud, and a generated Dockerfile, Compose and Caddy setup. CI tests the generated VM deployment of the Blank and SaaS starters, on SQLite, with Docker and Podman on an x86_64 runner only. The maintainer's production applications, Academy, capoeira and vene.win, run on one Oracle Ampere A1 Arm machine behind a shared Caddy with Let's Encrypt certificates; no CI test runs on Arm. The provider guides were written from the providers' documentation, not followed end to end on real accounts." },
-                                    plus: html! { "A tested deployment path, and a real production setup on an Arm machine that CI does not cover." },
+                                    plus: html! { "You do not have to build deployment plumbing from scratch to go live: projects generate a Dockerfile, Compose and Caddy setup (automatic HTTPS) suited to an ordinary VPS, with a CI-tested container flow (Docker and Podman) and the same setup running the maintainer's production apps." },
                                     minus: html! { "Arm machines, real domains and Let's Encrypt, provider accounts, reboots and PostgreSQL or MySQL deployments are not tested in CI, and the provider guides have not been tried on real accounts." },
                                 },
                                 Choice {
                                     chose: html! { "A release binary, plus generated Docker, nginx or AWS Lambda setups, and "<code>"loco doctor"</code>" before going live." },
                                     plus: html! { "Generated deployment files, and a command that checks the setup." },
-                                    minus: html! { "I did not find which hosts those generated files were tested on." },
+                                    minus: html! { "Its CI builds the generated Docker image every night for a new SQLite application; none of its workflows runs that image or deploys the nginx or Lambda setups." },
                                 },
                                 Choice {
                                     chose: html! { "Deployment docs are on the roadmap. A Cloudflare Workers example, and custom hosting through "<code>"serve()"</code>" or "<code>"Router::handle"</code>"." },
@@ -251,9 +287,9 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             html! { <strong>"In plain words: "</strong>"how much an upgrade may break your code, and for how long a version keeps receiving fixes." },
                             [
                                 Choice {
-                                    chose: html! { "13.0 is in prerelease; 13.0.0-alpha.6 froze its features and public API, and 13.0.0-rc.1, the first release candidate, adds fixes, documentation and the changes the maintainer approved one by one after the freeze: two of them break the API, and others change what a working alpha.6 deployment does, such as refusing empty settings in staging and production. After 13.0.0, the maintainer intends to keep 13.x the active line for 12 months, then give it security fixes for 1 to 3 more months after 14.0.0 (an intention, not a guarantee). Semantic Versioning; MSRV Rust 1.96." },
-                                    plus: html! { "A stated support intention and Semantic Versioning, with a migration checklist from alpha.6 to rc.1." },
-                                    minus: html! { "Not final yet, and the window is an intention, not a guarantee." },
+                                    chose: html! { "13.0.0 is stable (published on 4 December 2026), keeping the same Rust code as 13.0.0-rc.2 after the 13.0.0-alpha.6 freeze and two release candidates. The maintainer intends to keep 13.x the active line for 12 months, then give it security fixes for 1 to 3 more months after 14.0.0 (an intention, not a guarantee). Semantic Versioning; MSRV Rust 1.96." },
+                                    plus: html! { "You get a clear maintenance plan up front (stated 12-month active window for 13.x plus follow-on security fixes), Semantic Versioning, an explicit v12-to-v13 migration checklist and "<code>"cargo rullst upgrade"</code>" to take the guesswork out of upgrading." },
+                                    minus: html! { "First stable 13.0 release, and the support window is an intention, not a guarantee." },
                                 },
                                 Choice {
                                     chose: html! { "1.0.0 (July 2026) was its first stable release. Upgrade notes list breaking changes; a semver statement and a support window are not documented. MSRV Rust 1.94." },
@@ -272,17 +308,17 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                             html! { <strong>"In plain words: "</strong>"a bigger community means more answers, examples and people fixing bugs; a smaller one means you may be on your own." },
                             [
                                 Choice {
-                                    chose: html! { "First published in May 2026. MIT license. 21 GitHub stars and 7 contributors on 25 November 2026; two of the contributors are bots and one is an AI coding agent's account; Rullst has one maintainer." },
-                                    plus: html! { "An MIT license and a maturity tier documented for every package." },
+                                    chose: html! { "First published in May 2026. MIT license. 21 GitHub stars and 7 contributors on 27 November 2026; two of the contributors are AI coding agents (one of them a bot account) and one is Dependabot; Rullst has one maintainer." },
+                                    plus: html! { "Permissive MIT license (straightforward commercial use) and uncommon transparency about every package's maturity tier (Core vs. Extension) and test evidence, so you adopt based on facts instead of hidden surprises." },
                                     minus: html! { "The smallest community of the three, one maintainer who is a single point of failure, and no external audit." },
                                 },
                                 Choice {
-                                    chose: html! { "First release in November 2023. Apache-2.0 license. 9,667 GitHub stars and 157 contributors on 25 November 2026." },
+                                    chose: html! { "First release in November 2023. Apache-2.0 license. 9,675 GitHub stars and 157 contributors on 27 November 2026." },
                                     plus: html! { "The largest community of the three and the longest release history." },
                                     minus: html! { "Its documentation website lagged its newest release when checked (1.2.0 pages while 1.3.1 was out), so some features are documented only in the repository." },
                                 },
                                 Choice {
-                                    chose: html! { "Repository created in April 2026, first functional release in July 2026, in the tokio-rs GitHub organization. MIT license. 7,317 GitHub stars and 41 contributors on 25 November 2026." },
+                                    chose: html! { "Repository created in April 2026, first functional release in July 2026, in the tokio-rs GitHub organization. MIT license. 7,331 GitHub stars and 41 contributors on 27 November 2026." },
                                     plus: html! { "Maintained inside the tokio-rs organization, with a growing contributor base." },
                                     minus: html! { "A young 0.x project." },
                                 },
@@ -290,23 +326,24 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                     </section>
                     <section id="ui-frameworks" aria-labelledby="ui-frameworks-heading">
                         <h2 id="ui-frameworks-heading">"Why not Leptos or Dioxus?"</h2>
-                        <p class="compare-checked" id="checked-ui">"Checked on "<time datetime="2026-11-19">"19 November 2026"</time>" against Leptos "<code>"leptos 0.8.23"</code>" and Dioxus "<code>"dioxus 0.7.10"</code>"."</p>
+                        <p class="compare-checked" id="checked-ui">"Checked on "<time datetime="2026-11-27">"27 November 2026"</time>" against Leptos "<code>"leptos 0.8.23"</code>" and Dioxus "<code>"dioxus 0.7.10"</code>", their latest stable releases that day."</p>
                         <p>"Leptos and Dioxus are full-stack in a different sense: they are UI frameworks. The same Rust components can render HTML on the server and then run in the browser as WebAssembly, which hydrates that HTML, and server functions let the browser call Rust code that runs only on the server. Dioxus also targets desktop and mobile."</p>
                         <p>"As UI frameworks, neither ships an ORM, migrations or authentication, and neither documents mail, background jobs or an admin panel. The Leptos book says Leptos itself provides neither the HTTP server nor the database; the Dioxus documentation says Dioxus does not provide a built-in way of managing authentication, and its database tutorial uses "<code>"rusqlite"</code>" and names SQLx and SeaORM among the alternatives. Applications assemble these parts from other crates: the Leptos authentication example and the Dioxus authentication guide both use "<code>"axum_session_auth"</code>" with SQLx."</p>
                         <p>"They are not in the Performance section because it measures equivalent applications serving HTTP requests. The server side of a Leptos application runs on Actix Web or Axum through Leptos's integrations, and Dioxus Fullstack is built on Axum, which is already the benchmark's baseline; an equivalent application would also need its ORM and authentication assembled by hand. The approaches are complementary: a Leptos or Dioxus interface can call a Rullst HTTP API."</p>
                     </section>
                     <section id="benchmarks" aria-labelledby="benchmarks-heading">
                         <h2 id="benchmarks-heading">"Performance"</h2>
-                        <p>"These numbers are not written by hand: each daily build of this site inserts the latest results of the "<a href="/Benchmarks/">"Rullst/Benchmarks"</a>" suite for the three frameworks, Actix Web and Gin, plus a minimal Rullst configuration. Rullst's maintainer also maintains that benchmark and wrote every implementation in it. Its results page says whether these results pass the benchmark's own publication gate."</p>
+                        <p>"These numbers are not written by hand. The benchmark measures each new Rullst release once, and each daily build of this site inserts its latest results from the "<a href="/Benchmarks/">"Rullst/Benchmarks"</a>" suite for the three frameworks, Actix Web, Gin and the frameworks of other languages it measures (Phoenix, ASP.NET Core, Spring Boot, Ruby on Rails, Laravel, Django, FastAPI, NestJS and Fastify), plus a minimal Rullst configuration. Rullst's maintainer also maintains that benchmark and wrote every implementation in it, in each framework's documented production setup; read each score with that in mind. Its results page says whether these results pass the benchmark's own publication gate."</p>
                         <div class="benchmark-howto">
                             <h3>"How to read these numbers"</h3>
                             <ul>
-                                <li><strong>"1.00× is Axum."</strong>" Every score divides a framework's result by the result of Axum, a small Rust framework used as the reference, measured on the same machine in alternating rounds. 0.50× is half of Axum's result and 2.00× twice. Higher is better in every score: for memory and start-up time the ratio is turned around, so a higher score means less RAM or a faster start."</li>
+                                <li><strong>"1.00× is Axum."</strong>" Every score divides a framework's result by the result of Axum, a small Rust framework used as the reference, measured on the same machine in alternating rounds. 0.50× is half of Axum's result and 2.00× twice. Higher is better in every score: for memory and start-up time the ratio is turned around, so a higher score means less RAM or a faster start. Because Axum is a bare, very fast Rust engine (no ORM, no sessions and no security layers), scoring close to 1.00× already puts an application well ahead of traditional interpreted-language web frameworks, as the full results show."</li>
                                 <li><strong>"Ties and ±."</strong>" The machines are shared cloud machines, so results vary from run to run. \"±6%\" next to a score is the margin within which two scores cannot be told apart. Scores that close share a range of positions, such as \"3–7\": those implementations are in positions 3 to 7 in no particular order."</li>
-                                <li><strong>"The categories answer different questions."</strong>" Hello world: what a framework costs per request when the page is trivial. Database: how it reads, writes and renders rows. Application: what it does with a real request (input, validation, a write, a form with CSRF protection, a signed-in user). Memory: how much RAM it needs under load. Startup: how fast it starts. Stability (pass or fail): whether it keeps working under heavier load."</li>
-                                <li><strong>"The database usually comes first."</strong>" In a real application the database is usually the limit before the framework is, so a large gap in Hello world shrinks or disappears once requests read and write data; Database and Application are closer to what an application does."</li>
+                                <li><strong>"The categories answer different questions."</strong>" Hello world: what a framework costs per request when the page is trivial. Database: how it reads, writes and renders rows. Application: what it does with a real request (input, validation, a write, a form with CSRF protection, a signed-in user). Memory: how much RAM it needs under load (less RAM means cheaper hosting and more apps on the same server). Startup: how fast it starts. Stability (pass or fail): whether it keeps working under heavier load."</li>
+                                <li><strong>"The database usually comes first."</strong>" In a real application the database is usually the limit before the framework is, so a large gap in Hello world shrinks or disappears once requests read and write data; Database, Application and Memory reflect everyday use far better than a trivial Hello world page."</li>
                                 <li><strong>"The overall score is a summary."</strong>" It combines the five category scores, with Hello world, Database and Application counted twice and Memory and Startup once, for quick reading. The categories are the real result: other weights change the order, as the full results show."</li>
-                                <li><strong>"Rullst appears twice."</strong>" \"Rullst\" is the application that "<code>"cargo rullst new"</code>" generates, with the production middleware it turns on: WAF, CSRF protection, secure cookies, security headers and an access log; it is the Rullst with a position. \"Rullst (minimal)\" is the same router, ORM and "<code>"html!"</code>" templates without those layers, served like the Axum app; it is a diagnostic, with scores and without a position. The gap between the two rows is what those layers cost."</li>
+                                <li><strong>"Rullst appears twice."</strong>" \"Rullst\" is the application that "<code>"cargo rullst new"</code>" generates, with "<code>"Server"</code>"'s production stack on: the WAF, CSRF protection, secure cookies and secure headers (its access log, also on by default, is off in the benchmark, as per-request logging is for every implementation); it is the Rullst with a position. \"Rullst (minimal)\" is the same router, ORM and "<code>"html!"</code>" templates served by Axum's own server, without "<code>"Server"</code>", like the Axum app; it is a diagnostic, with scores and without a position. The \"Rullst (minimal)\" row shows Rullst's core engine tracks close to Axum; the gap between the two rows is roughly the intentional cost of that security stack ("<code>"Server"</code>" itself included), not a slow framework."</li>
+                                <li><strong>"Database pools differ."</strong>" Since 13.0.0-rc.1, Rullst's pool pings a PostgreSQL connection before handing it out only when it has been idle for at least 500 ms. The Axum reference, Actix Web and Loco ping on every acquisition (SQLx's default, which SeaORM 2.0.4 under Loco keeps). Each Database score includes its pool setting: in the 27 November 2026 run, Axum without the ping scored 1.24× in Database ("<a href="/Benchmarks/diagnostics/#pool">"database-layer defaults"</a>")."</li>
                             </ul>
                         </div>
                         <div class="benchmark-results" data-benchmark-results>
@@ -324,7 +361,7 @@ pub fn page(cx: &Context, results: Markup) -> Markup {
                         </ul>
                     </section>
                 </main>
-                <footer class="shell footer-bottom"><a href="/">"Rullst home"</a>{made_with::short(Lang::En)}<a href="mailto:officialrullst@gmail.com">"Contact the team"</a></footer>
+                {made_with::page_footer(cx, Lang::En, "/compare/", ("/", "Rullst home"), "Contact the team")}
             </body>
         </html>
     }

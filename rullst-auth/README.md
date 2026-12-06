@@ -8,11 +8,8 @@ an opt-in application JWT policy.
 
 ## Installation
 
-This README describes the v13 prerelease; Cargo never selects a prerelease on
-its own, so pin it exactly:
-
 ```bash
-cargo add rullst-auth@=13.0.0-rc.1
+cargo add rullst-auth
 ```
 
 Passwords, cookie sessions, RBAC and policies need no feature. The optional
@@ -298,8 +295,9 @@ an optional authenticator user handle, and atomically persists current credentia
 ownership/revocation/counter state before granting a session. The existing
 SQLite registry and the shared ceremony adapter are not one distributed
 transaction. See the [shared ceremony contract](https://github.com/Rullst/Rullst/blob/main/docs/src/shared-passkey-ceremonies.md)
-for its evidence; hosted and archive acceptance passed in PR #223, while the
-final release campaign remains separate. Neither adapter
+for its evidence; hosted and archive acceptance passed in PR #223, and final
+13.0.0 release admission gates this contract alongside the rest of the workspace.
+Neither adapter
 establishes normative WebAuthn conformance, manages replication/failover, or
 replaces application identity and device-ownership policy.
 
