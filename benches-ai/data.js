@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796379020162,
+  "lastUpdate": 1796586745251,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -24545,6 +24545,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 279,
             "range": "± 2",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1ee6909c511ee8b7e448c64f1df23f49cb23bf7c",
+          "message": "Merge pull request #919 from Rullst/chore/rust-toolchain-1-100-1\n\nbuild(toolchain): move the stable pin to Rust 1.100.1",
+          "timestamp": "2026-12-06T16:31:18-03:00",
+          "tree_id": "19e60fbce4428ff564ce3425202b5fd9dc7974cc",
+          "url": "https://github.com/Rullst/Rullst/commit/1ee6909c511ee8b7e448c64f1df23f49cb23bf7c"
+        },
+        "date": 1796586744214,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1420,
+            "range": "± 43",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 268,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 277,
+            "range": "± 4",
             "unit": "ns/iter"
           }
         ]
