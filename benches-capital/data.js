@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796379061219,
+  "lastUpdate": 1796586786755,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -21124,6 +21124,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/parse_status_active",
             "value": 12,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 5,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1ee6909c511ee8b7e448c64f1df23f49cb23bf7c",
+          "message": "Merge pull request #919 from Rullst/chore/rust-toolchain-1-100-1\n\nbuild(toolchain): move the stable pin to Rust 1.100.1",
+          "timestamp": "2026-12-06T16:31:18-03:00",
+          "tree_id": "19e60fbce4428ff564ce3425202b5fd9dc7974cc",
+          "url": "https://github.com/Rullst/Rullst/commit/1ee6909c511ee8b7e448c64f1df23f49cb23bf7c"
+        },
+        "date": 1796586785764,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 13,
             "range": "± 0",
             "unit": "ns/iter"
           },
