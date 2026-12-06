@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796586745251,
+  "lastUpdate": 1796594299195,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -24593,6 +24593,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 277,
             "range": "± 4",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0e90b7107c01e55ef59e36724b378ef8e864ea8d",
+          "message": "Merge pull request #883 from Rullst/perf/v13-1-vary-in-baseline\n\nperf(core): add Vary: HX-Request inside the security baseline",
+          "timestamp": "2026-12-06T18:35:20-03:00",
+          "tree_id": "714c19b7fedd0ff82dcd240270169778e5f39b01",
+          "url": "https://github.com/Rullst/Rullst/commit/0e90b7107c01e55ef59e36724b378ef8e864ea8d"
+        },
+        "date": 1796594298404,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1651,
+            "range": "± 60",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 343,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 3,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 400,
+            "range": "± 7",
             "unit": "ns/iter"
           }
         ]
