@@ -1243,6 +1243,7 @@ impl rullst_orm::polyglot::TursoConfig
 pub fn rullst_orm::polyglot::TursoConfig::allow_insecure_loopback(self) -> Self
 pub fn rullst_orm::polyglot::TursoConfig::new(url: impl core::convert::Into<alloc::string::String>, auth_token: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst_orm::polyglot::TursoConfig::with_offline_path(self, path: impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<Self, rullst_orm::PolyglotError>
+pub fn rullst_orm::polyglot::TursoConfig::with_secure_defaults(self, requires_secure_defaults: bool) -> Self
 impl core::clone::Clone for rullst_orm::polyglot::TursoConfig
 impl core::fmt::Debug for rullst_orm::polyglot::TursoConfig
 impl core::marker::Send for rullst_orm::polyglot::TursoConfig
@@ -1303,6 +1304,7 @@ pub struct rullst_orm::polyglot::TursoOrm;
 impl rullst_orm::polyglot::TursoOrm
 pub async fn rullst_orm::polyglot::TursoOrm::init(config: rullst_orm::polyglot::TursoConfig) -> core::result::Result<(), rullst_orm::PolyglotError>
 pub async fn rullst_orm::polyglot::TursoOrm::init_from_env() -> core::result::Result<(), rullst_orm::PolyglotError>
+pub async fn rullst_orm::polyglot::TursoOrm::init_from_env_with_secure_defaults(requires_secure_defaults: bool) -> core::result::Result<(), rullst_orm::PolyglotError>
 pub async fn rullst_orm::polyglot::TursoOrm::migrate(migrations: alloc::vec::Vec<rullst_orm::polyglot::TursoMigration>) -> core::result::Result<rullst_orm::polyglot::TursoMigrationReport, rullst_orm::PolyglotError>
 pub async fn rullst_orm::polyglot::TursoOrm::migration_status() -> core::result::Result<alloc::vec::Vec<alloc::string::String>, rullst_orm::PolyglotError>
 pub async fn rullst_orm::polyglot::TursoOrm::rollback_last(migrations: alloc::vec::Vec<rullst_orm::polyglot::TursoMigration>) -> core::result::Result<rullst_orm::polyglot::TursoRollbackReport, rullst_orm::PolyglotError>

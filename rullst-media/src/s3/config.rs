@@ -52,20 +52,36 @@ impl S3Credentials {
 
     /// Reads `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and the optional
     /// `AWS_SESSION_TOKEN`. When both keys are unset the offline mock is used,
-    /// which the `sqlite` feature's `StoreConfig::production` rejects. This
-    /// crate does not read the runtime environment, so a host that does not
-    /// open its store with `StoreConfig::production` checks [`Self::mode`]
-    /// before serving staging or production traffic.
+    /// which the `sqlite` feature's `StoreConfig::production` rejects.
+    ///
+    /// Applications should prefer
+    /// [`Self::from_env_with_secure_defaults`] with
+    /// `rullst::config::project_environment()?.requires_secure_defaults()` so
+    /// staging and production refuse unset or empty keys even without
+    /// `StoreConfig::production`.
     pub fn from_env() -> Result<Self, Error> {
+        Self::from_env_with_secure_defaults(false)
+    }
+
+    /// Reads `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and the optional
+    /// `AWS_SESSION_TOKEN`, refusing unset or empty keys when
+    /// `requires_secure_defaults` is `true` (staging and production).
+    ///
+    /// Pass `rullst::config::project_environment()?.requires_secure_defaults()`.
+    /// Explicit `mock_*` keys still select the offline mock on purpose (which
+    /// `StoreConfig::production` still rejects).
+    pub fn from_env_with_secure_defaults(requires_secure_defaults: bool) -> Result<Self, Error> {
         let read = |name: &str| match std::env::var(name) {
             Ok(value) => Ok(Some(value)),
             Err(std::env::VarError::NotPresent) => Ok(None),
             Err(std::env::VarError::NotUnicode(_)) => Err(Error::Configuration),
         };
-        let credentials = Self::new(
-            read("AWS_ACCESS_KEY_ID")?.unwrap_or_default(),
-            read("AWS_SECRET_ACCESS_KEY")?.unwrap_or_default(),
-        )?;
+        let access_key = read("AWS_ACCESS_KEY_ID")?.unwrap_or_default();
+        let secret_key = read("AWS_SECRET_ACCESS_KEY")?.unwrap_or_default();
+        if requires_secure_defaults && access_key.is_empty() {
+            return Err(Error::Configuration);
+        }
+        let credentials = Self::new(access_key, secret_key)?;
         match read("AWS_SESSION_TOKEN")? {
             Some(token) if !token.is_empty() => credentials.with_session_token(token),
             _ => Ok(credentials),

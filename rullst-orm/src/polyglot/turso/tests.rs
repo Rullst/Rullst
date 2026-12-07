@@ -161,7 +161,7 @@ fn remote_configuration_is_bare_secure_and_authenticated() {
     );
     assert_eq!(
         format!("{:?}", TursoConfig::new("libsql://db.turso.io", "token")),
-        "TursoConfig { url: \"[CONFIGURED]\", auth_token: \"[REDACTED]\", allow_insecure_loopback: false, offline_path: None }"
+        "TursoConfig { url: \"[CONFIGURED]\", auth_token: \"[REDACTED]\", allow_insecure_loopback: false, offline_path: None, require_secure_defaults: false }"
     );
 }
 
@@ -196,4 +196,56 @@ async fn transactions_are_bounded_and_remote_stores_are_online() {
     assert!(store.transaction(at_limit).await.is_ok());
     let over = vec![insert(8 * mib - sql), insert(8 * mib - sql + 1)];
     assert!(store.transaction(over).await.is_err());
+}
+
+#[tokio::test]
+async fn secure_defaults_refuse_empty_url_without_creating_offline_file() {
+    let path = std::env::temp_dir().join(format!(
+        "rullst-turso-secure-defaults-{}-{}.db",
+        std::process::id(),
+        rand::random::<u64>()
+    ));
+    let _ = std::fs::remove_file(&path);
+
+    for empty in ["", "   "] {
+        let config = TursoConfig::new(empty, "")
+            .with_offline_path(&path)
+            .unwrap()
+            .with_secure_defaults(true);
+        assert!(matches!(
+            TursoStore::connect(config).await,
+            Err(PolyglotError::InvalidConfiguration {
+                backend: "Turso",
+                ..
+            })
+        ));
+        assert!(!path.exists());
+    }
+
+    let debug = format!(
+        "{:?}",
+        TursoConfig::new("mock_local", "secret").with_secure_defaults(true)
+    );
+    assert!(debug.contains("require_secure_defaults: true"), "{debug}");
+    assert!(!debug.contains("secret"), "{debug}");
+
+    for explicit_mock in ["mock_local", "mock://local"] {
+        let store =
+            TursoStore::connect(TursoConfig::new(explicit_mock, "").with_secure_defaults(true))
+                .await
+                .unwrap();
+        assert!(store.is_offline(), "{explicit_mock}");
+    }
+
+    let dev_store = TursoStore::connect(
+        TursoConfig::new("", "")
+            .with_offline_path(&path)
+            .unwrap()
+            .with_secure_defaults(false),
+    )
+    .await
+    .unwrap();
+    assert!(dev_store.is_offline());
+    assert!(path.exists());
+    let _ = std::fs::remove_file(&path);
 }
