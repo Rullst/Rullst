@@ -689,6 +689,11 @@ jobs:
           RULLST_TEST_REDIS_URL: redis://127.0.0.1:6379
         run: cargo test -p rullst-security --features redis-rate-limit --test redis_rate_limit_live
 
+      - name: Prove independent clients share one atomic login jail
+        env:
+          RULLST_TEST_REDIS_URL: redis://127.0.0.1:6379
+        run: cargo test -p rullst-security --features redis-rate-limit --test redis_login_guard_live
+
       - name: Prove Redis messaging leases, TLS, outbox replay and AOF restart
         run: python3 .github/check-messaging-redis.py
 

@@ -638,6 +638,12 @@
       "reason": "Explicit mock type; it refuses credentials that are neither empty nor mock_"
     },
     {
+      "path": "rullst-security/src/login_guard/redis.rs",
+      "anchor": "RedisLoginGuard::with_policy",
+      "classification": "caller-provided-values",
+      "reason": "Redis URL comes from the caller; require_distributed refuses the offline mock"
+    },
+    {
       "path": "rullst-security/src/rate_limit/redis.rs",
       "anchor": "RedisRateLimiter::new",
       "classification": "caller-provided-values",

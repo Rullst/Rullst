@@ -1,4 +1,5 @@
-//! Shared Redis connection for [`super::RedisRateLimiter`].
+//! Shared Redis connection for [`super::RedisRateLimiter`] and
+//! [`crate::login_guard::RedisLoginGuard`].
 //!
 //! A limiter and its clones keep one lazily established
 //! [`MultiplexedConnection`] and clone it for every check instead of opening
@@ -10,8 +11,8 @@ use redis::aio::MultiplexedConnection;
 use redis::{RedisError, RedisResult};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-/// Lazily connected, reusable multiplexed connection owned by one limiter.
-pub(super) struct SharedConnection {
+/// Lazily connected, reusable multiplexed connection owned by one Redis guard.
+pub(crate) struct SharedConnection {
     client: redis::Client,
     cached: Mutex<CachedConnection>,
 }
@@ -24,14 +25,14 @@ struct CachedConnection {
 
 /// Clone of the shared connection used for one check, tagged with the
 /// generation it belongs to.
-pub(super) struct ConnectionHandle {
-    pub(super) generation: u64,
-    pub(super) connection: MultiplexedConnection,
+pub(crate) struct ConnectionHandle {
+    pub(crate) generation: u64,
+    pub(crate) connection: MultiplexedConnection,
 }
 
 impl SharedConnection {
     /// Wraps a client without opening a network connection.
-    pub(super) fn new(client: redis::Client) -> Self {
+    pub(crate) fn new(client: redis::Client) -> Self {
         Self {
             client,
             cached: Mutex::new(CachedConnection::default()),
@@ -45,7 +46,7 @@ impl SharedConnection {
     /// fails every waiting check within the client's connection timeout
     /// instead of serializing them. If several checks connect at once, the
     /// first stored connection wins and the others are dropped.
-    pub(super) async fn connection(&self) -> RedisResult<ConnectionHandle> {
+    pub(crate) async fn connection(&self) -> RedisResult<ConnectionHandle> {
         if let Some(handle) = self.cached_handle() {
             return Ok(handle);
         }
@@ -76,7 +77,7 @@ impl SharedConnection {
 
     /// Discards the connection a failed command used, unless it was already
     /// replaced, when the error means the connection cannot be reused.
-    pub(super) fn discard_if_broken(&self, generation: u64, error: &RedisError) {
+    pub(crate) fn discard_if_broken(&self, generation: u64, error: &RedisError) {
         if !(error.is_unrecoverable_error() || error.is_connection_dropped()) {
             return;
         }

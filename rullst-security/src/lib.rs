@@ -18,9 +18,9 @@
 //!   management: [`FieldEncryptor`], [`AuditChain`], [`AuthenticatedSiemSpool`],
 //!   TOTP and recovery codes, SRI hashes and the `zero_trust` fingerprint.
 //! - Local abuse controls keep bounded in-process state: [`RateLimiter`],
-//!   [`LoginGuard`], [`HoneypotState`] and the proof-of-work gate. Use
-//!   `RedisRateLimiter` (feature `redis-rate-limit`) for a budget shared by
-//!   several instances.
+//!   [`LoginGuard`], [`HoneypotState`] and the proof-of-work gate. Enable
+//!   feature `redis-rate-limit` for [`RedisRateLimiter`] and
+//!   [`RedisLoginGuard`] when instances must share budgets or login jails.
 //!
 //! Nothing here replaces parameterized SQL, server-side authorization on every
 //! object, TLS, secret management or an independent security review. The
@@ -91,6 +91,8 @@ pub use honey::{
 };
 pub use log_redactor::redact_secrets;
 pub use login_guard::LoginGuard;
+#[cfg(feature = "redis-rate-limit")]
+pub use login_guard::{LoginGuardError, LoginGuardFailure, RedisLoginGuard, RedisLoginGuardMode};
 pub use mfa::{
     MIN_TOTP_SECRET_BYTES, build_mfa_qr_svg, build_otpauth_uri, decode_base32, generate_mfa_secret,
     generate_totp_code, try_generate_mfa_secret, verify_totp_code, verify_totp_step,

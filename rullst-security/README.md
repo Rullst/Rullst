@@ -82,10 +82,10 @@ how, its known limits and what you must still do.
   while full, refuses every new one: a client with a /50 or larger IPv6
   allocation (a /48 holds 65,536 /64s) can fill it, and new clients are then
   refused until entries expire.
-- **Shared Redis limiter:** The opt-in `redis-rate-limit` feature adds
-  `RedisRateLimiter`, an atomic fixed-window Lua counter with hashed client
-  keys. Empty or `mock_*` URLs select a bounded process-local test mode; call
-  `require_distributed()` at production startup.
+- **Shared Redis limiter and login jail:** The opt-in `redis-rate-limit` feature adds
+  `RedisRateLimiter` and `RedisLoginGuard`, using atomic Redis Lua scripts with hashed
+  identities and client keys. Empty or `mock_*` URLs select a bounded process-local
+  test mode; call `require_distributed()` at production startup.
 
 ### 🔎 7. Bounded Payload, Log & Asset Guards
 

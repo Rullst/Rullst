@@ -306,6 +306,36 @@ impl core::marker::Sync for rullst_security::LoginGuard
 impl core::marker::Unpin for rullst_security::LoginGuard
 impl core::panic::unwind_safe::RefUnwindSafe for rullst_security::LoginGuard
 impl core::panic::unwind_safe::UnwindSafe for rullst_security::LoginGuard
+#[non_exhaustive] pub enum rullst_security::LoginGuardError
+pub rullst_security::LoginGuardError::InvalidConfiguration(&'static str)
+pub rullst_security::LoginGuardError::Backend(alloc::string::String)
+pub rullst_security::LoginGuardError::InvalidBackendResponse
+pub rullst_security::LoginGuardError::OfflineMockIsNotDistributed
+impl core::clone::Clone for rullst_security::LoginGuardError
+impl core::cmp::Eq for rullst_security::LoginGuardError
+impl core::cmp::PartialEq for rullst_security::LoginGuardError
+impl core::error::Error for rullst_security::LoginGuardError
+impl core::fmt::Debug for rullst_security::LoginGuardError
+impl core::fmt::Display for rullst_security::LoginGuardError
+impl core::marker::Send for rullst_security::LoginGuardError
+impl core::marker::Sync for rullst_security::LoginGuardError
+impl core::marker::Unpin for rullst_security::LoginGuardError
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_security::LoginGuardError
+impl core::panic::unwind_safe::UnwindSafe for rullst_security::LoginGuardError
+#[non_exhaustive] pub struct rullst_security::LoginGuardFailure
+pub rullst_security::LoginGuardFailure::delay: core::time::Duration
+pub rullst_security::LoginGuardFailure::jailed: bool
+pub rullst_security::LoginGuardFailure::remaining_jail: core::option::Option<core::time::Duration>
+impl core::clone::Clone for rullst_security::LoginGuardFailure
+impl core::cmp::Eq for rullst_security::LoginGuardFailure
+impl core::cmp::PartialEq for rullst_security::LoginGuardFailure
+impl core::fmt::Debug for rullst_security::LoginGuardFailure
+impl core::marker::Copy for rullst_security::LoginGuardFailure
+impl core::marker::Send for rullst_security::LoginGuardFailure
+impl core::marker::Sync for rullst_security::LoginGuardFailure
+impl core::marker::Unpin for rullst_security::LoginGuardFailure
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_security::LoginGuardFailure
+impl core::panic::unwind_safe::UnwindSafe for rullst_security::LoginGuardFailure
 pub const rullst_security::MAX_DECEPTION_TRAPS: usize
 pub const rullst_security::MAX_HONEYPOT_TRAP_PATHS: usize
 pub const rullst_security::MAX_SIEM_INTEGRITY_KEYS: usize
@@ -524,6 +554,36 @@ impl core::marker::Sync for rullst_security::RecoveryCodeVerifier
 impl core::marker::Unpin for rullst_security::RecoveryCodeVerifier
 impl core::panic::unwind_safe::RefUnwindSafe for rullst_security::RecoveryCodeVerifier
 impl core::panic::unwind_safe::UnwindSafe for rullst_security::RecoveryCodeVerifier
+pub struct rullst_security::RedisLoginGuard
+impl rullst_security::RedisLoginGuard
+pub async fn rullst_security::RedisLoginGuard::is_jailed(&self, identity: &str) -> core::result::Result<bool, rullst_security::LoginGuardError>
+pub async fn rullst_security::RedisLoginGuard::record_login_failure(&self, identity: &str) -> core::result::Result<rullst_security::LoginGuardFailure, rullst_security::LoginGuardError>
+pub async fn rullst_security::RedisLoginGuard::record_login_failure_and_wait(&self, identity: &str) -> core::result::Result<rullst_security::LoginGuardFailure, rullst_security::LoginGuardError>
+pub async fn rullst_security::RedisLoginGuard::record_login_success(&self, identity: &str) -> core::result::Result<(), rullst_security::LoginGuardError>
+pub async fn rullst_security::RedisLoginGuard::remaining_jail_time(&self, identity: &str) -> core::result::Result<core::option::Option<core::time::Duration>, rullst_security::LoginGuardError>
+pub fn rullst_security::RedisLoginGuard::mode(&self) -> rullst_security::RedisLoginGuardMode
+pub fn rullst_security::RedisLoginGuard::new(redis_url: impl core::convert::Into<alloc::string::String>, key_prefix: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_security::LoginGuardError>
+pub fn rullst_security::RedisLoginGuard::require_distributed(&self) -> core::result::Result<(), rullst_security::LoginGuardError>
+pub fn rullst_security::RedisLoginGuard::with_policy(redis_url: impl core::convert::Into<alloc::string::String>, key_prefix: impl core::convert::Into<alloc::string::String>, max_failures: u32, window_duration: core::time::Duration, jail_duration: core::time::Duration) -> core::result::Result<Self, rullst_security::LoginGuardError>
+impl core::clone::Clone for rullst_security::RedisLoginGuard
+impl core::marker::Send for rullst_security::RedisLoginGuard
+impl core::marker::Sync for rullst_security::RedisLoginGuard
+impl core::marker::Unpin for rullst_security::RedisLoginGuard
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_security::RedisLoginGuard
+impl core::panic::unwind_safe::UnwindSafe for rullst_security::RedisLoginGuard
+#[non_exhaustive] pub enum rullst_security::RedisLoginGuardMode
+pub rullst_security::RedisLoginGuardMode::Distributed
+pub rullst_security::RedisLoginGuardMode::OfflineMock
+impl core::clone::Clone for rullst_security::RedisLoginGuardMode
+impl core::cmp::Eq for rullst_security::RedisLoginGuardMode
+impl core::cmp::PartialEq for rullst_security::RedisLoginGuardMode
+impl core::fmt::Debug for rullst_security::RedisLoginGuardMode
+impl core::marker::Copy for rullst_security::RedisLoginGuardMode
+impl core::marker::Send for rullst_security::RedisLoginGuardMode
+impl core::marker::Sync for rullst_security::RedisLoginGuardMode
+impl core::marker::Unpin for rullst_security::RedisLoginGuardMode
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_security::RedisLoginGuardMode
+impl core::panic::unwind_safe::UnwindSafe for rullst_security::RedisLoginGuardMode
 #[non_exhaustive] pub enum rullst_security::RedisRateLimitMode
 pub rullst_security::RedisRateLimitMode::Distributed
 pub rullst_security::RedisRateLimitMode::OfflineMock
@@ -1088,6 +1148,10 @@ pub mod rullst_security::log_redactor
 pub use rullst_security::log_redactor::redact_secrets = function rullst_security::redact_secrets
 pub mod rullst_security::login_guard
 pub use rullst_security::login_guard::LoginGuard = struct rullst_security::LoginGuard
+pub use rullst_security::login_guard::LoginGuardError = enum rullst_security::LoginGuardError
+pub use rullst_security::login_guard::LoginGuardFailure = struct rullst_security::LoginGuardFailure
+pub use rullst_security::login_guard::RedisLoginGuard = struct rullst_security::RedisLoginGuard
+pub use rullst_security::login_guard::RedisLoginGuardMode = enum rullst_security::RedisLoginGuardMode
 pub fn rullst_security::mask_response_payload(input: &[u8]) -> (alloc::vec::Vec<u8>, bool)
 pub mod rullst_security::mfa
 pub use rullst_security::mfa::MIN_TOTP_SECRET_BYTES = constant rullst_security::MIN_TOTP_SECRET_BYTES
