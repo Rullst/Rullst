@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796615041693,
+  "lastUpdate": 1796616766524,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -24785,6 +24785,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 291,
             "range": "± 1",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a092b0a10ac7838a72f73629ab88aa6b23e81a1a",
+          "message": "Merge pull request #922 from Rullst/docs/v13-1-axum-sqlx-boundary-study\n\ndocs(roadmap): add Axum and SQLx public-boundary design study",
+          "timestamp": "2026-12-07T00:54:24-03:00",
+          "tree_id": "1cf8f555e9efcb11c32a5a98af0c5b7199a78e62",
+          "url": "https://github.com/Rullst/Rullst/commit/a092b0a10ac7838a72f73629ab88aa6b23e81a1a"
+        },
+        "date": 1796616765618,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1443,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 282,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 284,
+            "range": "± 4",
             "unit": "ns/iter"
           }
         ]
