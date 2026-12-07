@@ -5,6 +5,22 @@ on:
     branches: [main, v12, v13]
   pull_request:
     branches: [main, v12, v13]
+    paths-ignore:
+      - docs/**
+      - site/**
+      - changelog.d/**
+      - ROADMAP.md
+      - README.md
+      - CHANGELOG.md
+      - AGENTS.md
+      - MAINTAINING.md
+      - cargo-rullst/**
+      - rullst-iot/**
+      - rullst-labs/**
+      - rullst-media/**
+      - rullst-privacy/**
+      - rullst-supervision/**
+      - rullst-messaging/**
   workflow_dispatch:
 
 concurrency:

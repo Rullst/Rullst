@@ -9,6 +9,10 @@ fi
 shard=$1
 profile_args=()
 
+use_nextest() {
+  [[ "${RULLST_USE_NEXTEST:-0}" == "1" ]] && command -v cargo-nextest >/dev/null 2>&1
+}
+
 case "${2:-}" in
   "")
     ;;
@@ -38,8 +42,15 @@ case "$shard" in
     python3 examples/saas/run.py
     ;;
   workspace)
-    cargo test --workspace --exclude cargo-rullst \
-      --all-features --no-fail-fast "${profile_args[@]}"
+    if use_nextest; then
+      cargo nextest run --profile ci --workspace --exclude cargo-rullst \
+        --all-features --no-fail-fast "${profile_args[@]}"
+      cargo test --workspace --exclude cargo-rullst \
+        --all-features --no-fail-fast "${profile_args[@]}" --doc
+    else
+      cargo test --workspace --exclude cargo-rullst \
+        --all-features --no-fail-fast "${profile_args[@]}"
+    fi
     ;;
   cli-updates)
     # A bounded native diagnostic; cli-standard still owns every CLI assertion
@@ -65,10 +76,20 @@ case "$shard" in
     # Selecting Core as well preserves the all-workspace feature unification
     # seen by cargo-rullst's only local framework dependency. Core's library
     # assertions may repeat here; no CLI assertion is weakened or omitted.
-    cargo test -p cargo-rullst -p rullst-core --all-features --no-fail-fast \
-      "${profile_args[@]}" "${test_targets[@]}"
-    cargo test -p cargo-rullst -p rullst-core --all-features \
-      "${profile_args[@]}" --doc
+    if use_nextest; then
+      # Selecting Core preserves all-workspace feature unification while the
+      # filterset avoids re-running Core tests already covered by `workspace`.
+      cargo nextest run --profile ci -p cargo-rullst -p rullst-core \
+        --all-features --no-fail-fast "${profile_args[@]}" "${test_targets[@]}" \
+        -E 'package(cargo-rullst)'
+      cargo test -p cargo-rullst --all-features \
+        "${profile_args[@]}" --doc
+    else
+      cargo test -p cargo-rullst -p rullst-core --all-features --no-fail-fast \
+        "${profile_args[@]}" "${test_targets[@]}"
+      cargo test -p cargo-rullst -p rullst-core --all-features \
+        "${profile_args[@]}" --doc
+    fi
     ;;
   cli-profiles-basic)
     RULLST_CI_PROFILE_GROUP=basic \
