@@ -399,7 +399,7 @@ jobs:
           toolchain: 1.100.1
 
       - name: Install cargo-mutants
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-mutants@27.1.0
 
@@ -496,7 +496,7 @@ jobs:
           toolchain: 1.100.1
 
       - name: Install cargo-mutants
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-mutants@27.1.0
 
@@ -608,7 +608,7 @@ jobs:
           toolchain: 1.100.1
 
       - name: Install cargo-mutants
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         with:
           tool: cargo-mutants@27.1.0
 
