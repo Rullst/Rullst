@@ -20,3 +20,17 @@ generated-cargo = { max-threads = 2 }
 filter = 'binary_id(/^cargo-rullst::(privacy_scaffold_cli|age_gate_scaffold_cli|billing_scaffold_cli|chat_scaffold_cli|generated_cli_profiles|generated_saas_check|iot_scaffold_cli|mail_scaffold_cli|polyglot_scaffold_cli|upgrade_cli)$/)'
 test-group = "generated-cargo"
 slow-timeout = "60s"
+
+[profile.ci]
+inherits = "default"
+retries = 0
+flaky-result = "fail"
+fail-fast = false
+status-level = "fail"
+final-status-level = "slow"
+slow-timeout = { period = "120s" }
+
+[[profile.ci.overrides]]
+filter = 'binary_id(/^cargo-rullst::(privacy_scaffold_cli|age_gate_scaffold_cli|billing_scaffold_cli|chat_scaffold_cli|generated_cli_profiles|generated_saas_check|iot_scaffold_cli|mail_scaffold_cli|polyglot_scaffold_cli|upgrade_cli)$/)'
+test-group = "generated-cargo"
+slow-timeout = { period = "120s" }

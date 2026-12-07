@@ -5,6 +5,19 @@ on:
     branches: [main, v12, v13]
   pull_request:
     branches: [main, v12, v13]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - rullst-iot/**
+      - rullst/**
+      - rullst-core/**
+      - rullst-orm/**
+      - rullst-orm-macros/**
+      - rullst-macros/**
+      - examples/iot-gateway/**
+      - .github/fixtures/iot-microbit-v2/**
+      - .github/workflows/iot-integration.yml
   workflow_dispatch:
 
 concurrency:
