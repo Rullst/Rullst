@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796651355660,
+  "lastUpdate": 1796655627630,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -41007,6 +41007,58 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1471,
             "range": "± 14",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "@venelouis",
+            "username": "venelouis",
+            "email": "37526748+venelouis@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "dde7185e8ae68ddef177eea193520002904872aa",
+          "message": "Merge pull request #925 from Rullst/feat/v13-1-bug-report-and-roadmap\n\nfeat(cli): add cargo rullst bug-report and document 13.1/13.2 roadmap",
+          "timestamp": "2026-12-07T13:44:19Z",
+          "url": "https://github.com/Rullst/Rullst/commit/dde7185e8ae68ddef177eea193520002904872aa"
+        },
+        "date": 1796655622030,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 536,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 702,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 199,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1467,
+            "range": "± 12",
             "unit": "ns/iter"
           }
         ]
