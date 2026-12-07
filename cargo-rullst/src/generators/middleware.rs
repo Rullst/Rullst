@@ -39,7 +39,7 @@ pub fn create_new_middleware(name: &str) -> Result<(), Box<dyn std::error::Error
         .bold()
     );
     println!("{}", "How to map in your routes using Axum layers:".cyan());
-    println!("{}", "  1. Use: 'use rullst::server::from_fn;'".cyan());
+    println!("{}", "  1. Use: 'use rullst::middleware::from_fn;'".cyan());
     println!(
         "{}",
         format!(
@@ -118,24 +118,30 @@ fn create_middleware_file(
             .yellow()
         );
     } else {
-        let template = format!(
-            r#"use rullst::server::{{Request, Next, Response}};
-
-pub async fn {}(req: Request, next: Next) -> Response {{
-    // Pre-request logic here
-    
-    let response = next.run(req).await;
-    
-    // Post-request logic here
-    
-    response
-}}
-"#,
-            snake_name
-        );
+        let template = render_middleware_source(&snake_name);
         fs::write(&middleware_path, template)?;
     }
     Ok(())
+}
+
+/// Renders the middleware module emitted by `make:middleware`.
+fn render_middleware_source(snake_name: &str) -> String {
+    format!(
+        r#"use rullst::extract::Request;
+use rullst::middleware::Next;
+use rullst::response::Response;
+
+pub async fn {snake_name}(req: Request, next: Next) -> Response {{
+    // Pre-request logic here
+
+    let response = next.run(req).await;
+
+    // Post-request logic here
+
+    response
+}}
+"#
+    )
 }
 
 fn inject_middleware_module_in_main() -> Result<(), Box<dyn std::error::Error>> {
@@ -180,5 +186,17 @@ mod tests {
         for invalid in ["Bad.Name", "../escape", "a/b", "9Lives", " "] {
             assert!(check(invalid).is_err(), "{invalid} must be rejected");
         }
+    }
+
+    #[test]
+    fn generated_middleware_uses_canonical_boundary_imports() {
+        let source = render_middleware_source("request_audit");
+        assert!(source.contains("use rullst::extract::Request;"), "{source}");
+        assert!(source.contains("use rullst::middleware::Next;"), "{source}");
+        assert!(
+            source.contains("use rullst::response::Response;"),
+            "{source}"
+        );
+        syn::parse_file(&source).expect("generated middleware should parse");
     }
 }

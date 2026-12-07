@@ -100,7 +100,7 @@ async fn report_inner(config: &BillingConfig, identity: &BillingIdentity, gatewa
         _ => UNAVAILABLE,
     })?;
     let report = store.report.into_inner().ok_or(UNAVAILABLE)?;
-    Ok(protected(rullst::server::Json(report).into_response()))
+    Ok(protected(rullst::extract::Json(report).into_response()))
 }
 
 fn protected(mut response: Response) -> Response {
