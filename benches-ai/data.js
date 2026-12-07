@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796611356110,
+  "lastUpdate": 1796613856588,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -24689,6 +24689,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 331,
             "range": "± 3",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b8ca5f595e55aacec5c5339c5d5dadec6ad70ac3",
+          "message": "Merge pull request #889 from Rullst/perf/v13-1-save-autocommit\n\nperf(orm): save() of one statement without a transaction",
+          "timestamp": "2026-12-07T00:06:23-03:00",
+          "tree_id": "f0739fddd8eb8fb60342fd8af4964b5388238a81",
+          "url": "https://github.com/Rullst/Rullst/commit/b8ca5f595e55aacec5c5339c5d5dadec6ad70ac3"
+        },
+        "date": 1796613856259,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1161,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 236,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 291,
+            "range": "± 1",
             "unit": "ns/iter"
           }
         ]
