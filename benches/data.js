@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796664073443,
+  "lastUpdate": 1796666498484,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -41167,6 +41167,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1981,
             "range": "± 38",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dc71435148b67b69e72e0133fb2a631580b9a7a3",
+          "message": "Merge pull request #933 from Rullst/chore/ci-faster-shards-and-pr-paths\n\nchore(ci): run PR test shards with cargo-nextest and scope non-required PR workflows",
+          "timestamp": "2026-12-07T14:53:03-03:00",
+          "tree_id": "1b6cb31b3823ced84252b0901aea66b73366ff28",
+          "url": "https://github.com/Rullst/Rullst/commit/dc71435148b67b69e72e0133fb2a631580b9a7a3"
+        },
+        "date": 1796666494705,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 425,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 602,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 172,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1090,
+            "range": "± 12",
             "unit": "ns/iter"
           }
         ]
