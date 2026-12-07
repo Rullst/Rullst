@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796614175180,
+  "lastUpdate": 1796615861647,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -40791,6 +40791,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1103,
             "range": "± 12",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a092b0a10ac7838a72f73629ab88aa6b23e81a1a",
+          "message": "Merge pull request #922 from Rullst/docs/v13-1-axum-sqlx-boundary-study\n\ndocs(roadmap): add Axum and SQLx public-boundary design study",
+          "timestamp": "2026-12-07T00:54:24-03:00",
+          "tree_id": "1cf8f555e9efcb11c32a5a98af0c5b7199a78e62",
+          "url": "https://github.com/Rullst/Rullst/commit/a092b0a10ac7838a72f73629ab88aa6b23e81a1a"
+        },
+        "date": 1796615856664,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 531,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 722,
+            "range": "± 16",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 219,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1504,
+            "range": "± 26",
             "unit": "ns/iter"
           }
         ]
