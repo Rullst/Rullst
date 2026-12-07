@@ -16,12 +16,14 @@ fn controller_names_must_produce_rust_identifiers() {
 #[test]
 fn api_controllers_extract_json_bodies() {
     let source = render_controller_source("ProductController", true);
+    assert!(source.contains("use rullst::extract::{Json, Path};"));
     assert!(source.contains("pub async fn store(Json(_payload): Json<CreateDto>)"));
     assert!(source.contains("Json(_payload): Json<UpdateDto>"));
     assert!(!source.contains("Form"));
     syn::parse_file(&source).expect("generated API controller should parse");
 
     let html = render_controller_source("ProductController", false);
+    assert!(html.contains("use rullst::extract::{Extension, Form, Path};"));
     assert!(html.contains("Form(_payload): Form<CreateDto>"));
 }
 

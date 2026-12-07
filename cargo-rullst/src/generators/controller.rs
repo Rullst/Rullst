@@ -154,7 +154,8 @@ pub fn render_controller_source(camel_name: &str, api: bool) -> String {
 //! routes only through `machine_endpoints()` in `src/main.rs` (bearer API
 //! token); otherwise the browser CSRF check refuses them.
 
-use rullst::server::{{IntoResponse, Json, Path}};
+use rullst::extract::{{Json, Path}};
+use rullst::response::IntoResponse;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -212,7 +213,9 @@ pub async fn delete(Path(id): Path<i32>) -> impl IntoResponse {{
     } else {
         format!(
             r#"use rullst::security::CspNonce;
-use rullst::{{html, server::{{Extension, Form, Html, IntoResponse, Path}}}};
+use rullst::extract::{{Extension, Form, Path}};
+use rullst::html;
+use rullst::response::{{Html, IntoResponse}};
 use serde::Deserialize;
 
 #[derive(Deserialize)]

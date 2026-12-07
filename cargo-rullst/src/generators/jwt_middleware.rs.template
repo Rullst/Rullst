@@ -1,5 +1,8 @@
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, encode};
-use rullst::server::{IntoResponse, Next, Request, Response, StatusCode, header};
+use rullst::extract::Request;
+use rullst::http::{StatusCode, header};
+use rullst::middleware::Next;
+use rullst::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fmt;

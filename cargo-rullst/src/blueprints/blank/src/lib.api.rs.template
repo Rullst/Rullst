@@ -14,7 +14,7 @@ struct HomeResponse {
 pub async fn home() -> impl IntoResponse {
     let name = "Rullst";
 __DB_STATUS_CODE__
-    rullst::server::Json(HomeResponse {
+    rullst::extract::Json(HomeResponse {
         message: format!("Welcome to Rullst REST API: {}", name),
         database_status: db_status,
     })
