@@ -64,6 +64,30 @@ class RustCachePolicyTests(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIn("review the cache policy by hand", errors[0])
 
+    def test_composite_action_respects_cache_policy(self) -> None:
+        safe = (
+            "name: Setup\n"
+            "runs:\n"
+            "  using: composite\n"
+            "  steps:\n"
+            f"    - uses: actions-rust-lang/setup-rust-toolchain@{PIN} # v2.0.1\n"
+            "      with:\n"
+            "        cache: false\n"
+        )
+        self.assertEqual(POLICY.check_text("action.yml", safe), [])
+        unsafe = (
+            "name: Setup\n"
+            "runs:\n"
+            "  using: composite\n"
+            "  steps:\n"
+            f"    - uses: actions-rust-lang/setup-rust-toolchain@{PIN} # v2.0.1\n"
+            "      with:\n"
+            "        cache: true\n"
+        )
+        errors = POLICY.check_text("action.yml", unsafe)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("cache-on-failure: false", errors[0])
+
     def test_repository_workflows_hold(self) -> None:
         output = StringIO()
         with redirect_stdout(output):

@@ -170,19 +170,10 @@ jobs:
       - name: Checkout Monorepo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up content-addressed compiler cache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - name: Set up Rust CI toolchain and sccache
+        uses: ./.github/actions/setup-rust-ci
         with:
-          version: v0.17.0
-          disable_annotations: true
-
-      - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        with:
-          rustflags: "-D warnings"
-          build-warnings: ""
           components: rustfmt, clippy
-          cache: false
 
       - name: Check formatting (Workspace)
         run: cargo fmt --all -- --check
@@ -253,26 +244,10 @@ jobs:
       - name: Checkout Monorepo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up content-addressed compiler cache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - name: Set up Rust CI toolchain and sccache
+        uses: ./.github/actions/setup-rust-ci
         with:
-          # Cargo 1.100 passes one `-L dependency=` path per dependency, so a
-          # large crate's rustc command exceeds Windows' 32,767-character limit
-          # and Cargo hands it over in an argument file. sccache 0.17 to 0.19
-          # expand that file and start rustc with the whole command line
-          # (os error 206, mozilla/sccache#2787, fixed upstream after 0.19);
-          # 0.16 passes the file to rustc unchanged.
-          version: ${{ matrix.os == 'windows-latest' && 'v0.16.0' || 'v0.17.0' }}
-
-      - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        with:
-          rustflags: "-D warnings"
-          build-warnings: ""
-          # CLI integration tests intentionally create and remove nested Cargo
-          # targets. Caching the whole workspace target races the cache cleanup,
-          # emits false ENOENT annotations and uploads multi-gigabyte archives.
-          cache: false
+          disable-sccache-annotations: "false"
 
       - name: Set up Node for browser and typed API regressions
         if: env.RULLST_UI_BROWSER_TESTS == '1' || env.RULLST_BILLING_BROWSER_TESTS == '1' || env.RULLST_API_CONTRACT_TESTS == '1'
@@ -412,18 +387,8 @@ jobs:
       - name: Checkout Monorepo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up content-addressed compiler cache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.17.0
-          disable_annotations: true
-
-      - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        with:
-          rustflags: "-D warnings"
-          build-warnings: ""
-          cache: false
+      - name: Set up Rust CI toolchain and sccache
+        uses: ./.github/actions/setup-rust-ci
 
       - name: Set up Node for the shared passkey browser contract
         if: matrix.feature == 'strict-postgres'
@@ -573,20 +538,9 @@ jobs:
             echo "No ORM change; pushes, the nightly run and release runs cover this job."
           fi
 
-      - name: Set up content-addressed compiler cache
+      - name: Set up Rust CI toolchain and sccache
         if: steps.selection.outputs.run == 'true'
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.17.0
-          disable_annotations: true
-
-      - name: Set up Rust toolchain
-        if: steps.selection.outputs.run == 'true'
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        with:
-          rustflags: "-D warnings"
-          build-warnings: ""
-          cache: false
+        uses: ./.github/actions/setup-rust-ci
 
       - name: Record the SQLite reference transcript (twice, identical)
         id: reference
@@ -635,17 +589,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Set up content-addressed compiler cache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.17.0
-          disable_annotations: true
-      - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        with:
-          rustflags: "-D warnings"
-          build-warnings: ""
-          cache: false
+      - name: Set up Rust CI toolchain and sccache
+        uses: ./.github/actions/setup-rust-ci
       - name: Prove private object access, signature rejection and restart persistence
         run: bash .github/test-storage-s3-live.sh
 
@@ -671,18 +616,8 @@ jobs:
       - name: Checkout Monorepo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up content-addressed compiler cache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.17.0
-          disable_annotations: true
-
-      - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        with:
-          rustflags: "-D warnings"
-          build-warnings: ""
-          cache: false
+      - name: Set up Rust CI toolchain and sccache
+        uses: ./.github/actions/setup-rust-ci
 
       - name: Prove independent clients share one atomic budget
         env:
@@ -737,18 +672,8 @@ jobs:
       - name: Checkout Monorepo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up content-addressed compiler cache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.17.0
-          disable_annotations: true
-
-      - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        with:
-          rustflags: "-D warnings"
-          build-warnings: ""
-          cache: false
+      - name: Set up Rust CI toolchain and sccache
+        uses: ./.github/actions/setup-rust-ci
 
       - name: Compile all public minimal and isolated feature boundaries
         run: bash .github/check-feature-boundaries.sh --shard "${{ matrix.shard }}/4"
@@ -775,18 +700,8 @@ jobs:
       - name: Checkout Monorepo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up content-addressed compiler cache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.17.0
-          disable_annotations: true
-
-      - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        with:
-          rustflags: "-D warnings"
-          build-warnings: ""
-          cache: false
+      - name: Set up Rust CI toolchain and sccache
+        uses: ./.github/actions/setup-rust-ci
 
       - name: Run the explicit threat-model release-negative minimum
         shell: bash
@@ -822,18 +737,8 @@ jobs:
       - name: Checkout Monorepo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up content-addressed compiler cache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.17.0
-          disable_annotations: true
-
-      - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        with:
-          rustflags: "-D warnings"
-          build-warnings: ""
-          cache: false
+      - name: Set up Rust CI toolchain and sccache
+        uses: ./.github/actions/setup-rust-ci
 
       - name: Validate and run the versioned offline eval suite
         run: bash .github/check-ai-evals.sh
@@ -850,18 +755,8 @@ jobs:
       - name: Checkout Monorepo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up content-addressed compiler cache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.17.0
-          disable_annotations: true
-
-      - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        with:
-          rustflags: "-D warnings"
-          build-warnings: ""
-          cache: false
+      - name: Set up Rust CI toolchain and sccache
+        uses: ./.github/actions/setup-rust-ci
 
       - name: Prove Nexus never selects credential-free release access
         run: cargo test --release -p rullst-nexus ergonomic_policy_never_selects_loopback_in_release_builds
@@ -881,18 +776,8 @@ jobs:
       - name: Checkout Monorepo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up content-addressed compiler cache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.17.0
-          disable_annotations: true
-
-      - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        with:
-          rustflags: "-D warnings"
-          build-warnings: ""
-          cache: false
+      - name: Set up Rust CI toolchain and sccache
+        uses: ./.github/actions/setup-rust-ci
 
       - name: Prove cross-domain restart and corruption isolation
         run: bash .github/check-facade-composition.sh
@@ -958,18 +843,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up content-addressed compiler cache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.17.0
-          disable_annotations: true
-
-      - name: Set up Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        with:
-          rustflags: "-D warnings"
-          build-warnings: ""
-          cache: false
+      - name: Set up Rust CI toolchain and sccache
+        uses: ./.github/actions/setup-rust-ci
 
       - name: Validate versions and topological package inventory
         id: inventory
@@ -1054,20 +929,9 @@ jobs:
             echo "No deployment generator change; the nightly and release runs cover this job."
           fi
 
-      - name: Set up content-addressed compiler cache
+      - name: Set up Rust CI toolchain and sccache
         if: steps.selection.outputs.run == 'true'
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.17.0
-          disable_annotations: true
-
-      - name: Set up Rust toolchain
-        if: steps.selection.outputs.run == 'true'
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        with:
-          rustflags: "-D warnings"
-          build-warnings: ""
-          cache: false
+        uses: ./.github/actions/setup-rust-ci
 
       - name: Install podman-compose and allow rootless ports 80 and 443 as the VM guide does
         if: steps.selection.outputs.run == 'true' && matrix.engine == 'podman'
@@ -1136,22 +1000,14 @@ jobs:
             echo "No first-hour page or CLI change; the nightly and release runs cover this job."
           fi
 
-      - name: Set up content-addressed compiler cache
+      - name: Set up Rust CI toolchain and sccache
         if: steps.selection.outputs.run == 'true'
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.17.0
-          disable_annotations: true
-
-      - name: Set up Rust toolchain
-        if: steps.selection.outputs.run == 'true'
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        uses: ./.github/actions/setup-rust-ci
         with:
           # Newcomers build without denied warnings; so do the documented
           # projects (warnings still show as annotations).
           rustflags: ""
           build-warnings: ""
-          cache: false
 
       - name: Package the release archives without publication
         if: steps.selection.outputs.run == 'true'
@@ -1218,22 +1074,14 @@ jobs:
             echo "No starter template, html!, Core page/header/CSRF/Scalar or check change; the nightly and release runs cover this job."
           fi
 
-      - name: Set up content-addressed compiler cache
+      - name: Set up Rust CI toolchain and sccache
         if: steps.selection.outputs.run == 'true'
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.17.0
-          disable_annotations: true
-
-      - name: Set up Rust toolchain
-        if: steps.selection.outputs.run == 'true'
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        uses: ./.github/actions/setup-rust-ci
         with:
           # The starters build as a newcomer builds them; warnings in generated
           # code are the CLI shards' concern.
           rustflags: ""
           build-warnings: ""
-          cache: false
 
       - name: Set up Node for the pinned Playwright and axe-core
         if: steps.selection.outputs.run == 'true'
@@ -1336,21 +1184,13 @@ jobs:
             echo "No framework crate, lockfile, toolchain, starter template or check change; the nightly and release runs cover this job."
           fi
 
-      - name: Set up content-addressed compiler cache
+      - name: Set up Rust CI toolchain and sccache
         if: steps.selection.outputs.run == 'true'
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.17.0
-          disable_annotations: true
-
-      - name: Set up Rust toolchain
-        if: steps.selection.outputs.run == 'true'
-        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        uses: ./.github/actions/setup-rust-ci
         with:
           # The starters build as a newcomer builds them.
           rustflags: ""
           build-warnings: ""
-          cache: false
 
       - name: Build the CLI from this checkout
         if: steps.selection.outputs.run == 'true'

@@ -84,6 +84,7 @@ jobs:
           python3 .github/test-release-verification-coverage.py
           python3 .github/test-check-admitted-archives.py
           python3 .github/test-check-fuzz-locks.py
+          python3 .github/test-sync-dependency-locks.py
           python3 .github/test-upgrade-package-inventory.py
           python3 .github/test-package-release.py
           python3 .github/test-check-package-reproducibility.py
@@ -96,6 +97,7 @@ jobs:
         run: |
           python3 .github/test-validate-action-pins.py
           python3 .github/validate-action-pins.py
+          python3 .github/validate-action-pins.py .github/actions
           # Workflows that `cargo rullst new` and `add browser-tests` write.
           python3 .github/validate-action-pins.py cargo-rullst/src/generators/project/ci/.github/workflows/ci.yml
           python3 .github/validate-action-pins.py cargo-rullst/src/generators/browser_tests/assets/browser-tests.yml
