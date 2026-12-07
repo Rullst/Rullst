@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796661743967,
+  "lastUpdate": 1796664073443,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -41113,6 +41113,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1992,
             "range": "± 34",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "60338ad07d651cf82f7d5e5ca95c4539cf6b094d",
+          "message": "Merge pull request #926 from Rullst/feat/v13-1-axum-sqlx-reexports\n\nfeat(core,orm): add rullst::extract, rullst::middleware, and ORM SQLx aliases",
+          "timestamp": "2026-12-07T14:16:01-03:00",
+          "tree_id": "a84274ce3287797b516ce7267c9e9767fb4cca52",
+          "url": "https://github.com/Rullst/Rullst/commit/60338ad07d651cf82f7d5e5ca95c4539cf6b094d"
+        },
+        "date": 1796664066840,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 691,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 893,
+            "range": "± 36",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 242,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1981,
+            "range": "± 38",
             "unit": "ns/iter"
           }
         ]
