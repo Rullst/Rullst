@@ -1,0 +1,258 @@
+use super::*;
+use crate::{Storage, StorageError};
+use axum::{
+    Router,
+    body::Bytes,
+    extract::State,
+    http::{HeaderMap, StatusCode},
+    routing::any,
+};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tokio::net::TcpListener;
+
+#[test]
+fn bunny_configuration_validates_zone_region_and_credentials() {
+    assert_eq!(
+        CloudCredentials::access_key("bad secret").unwrap_err(),
+        CloudError::Configuration
+    );
+    assert_eq!(
+        CloudCredentials::access_key("k".repeat(257)).unwrap_err(),
+        CloudError::Configuration
+    );
+    let mock = CloudCredentials::access_key("mock_bunny_key").unwrap();
+    assert_eq!(
+        CloudStorageConfig::new(mock)
+            .require_production()
+            .unwrap_err(),
+        CloudError::Configuration
+    );
+
+    let live = CloudCredentials::access_key("bunny-zone-write-password-123").unwrap();
+    for bad_zone in ["", "-zone", "zone-", "BAD", "bad.zone", &"a".repeat(65)] {
+        assert_eq!(
+            Storage::bunny_storage(bad_zone, None::<&str>)
+                .with_cloud_config(CloudStorageConfig::new(live.clone()))
+                .unwrap_err(),
+            StorageError::Cloud(CloudError::Configuration),
+            "zone={bad_zone}"
+        );
+    }
+    for bad_region in ["d", "DE", "de1", "toolongregion"] {
+        assert_eq!(
+            Storage::bunny_storage("app-backups", Some(bad_region))
+                .with_cloud_config(CloudStorageConfig::new(live.clone()))
+                .unwrap_err(),
+            StorageError::Cloud(CloudError::Configuration),
+            "region={bad_region}"
+        );
+    }
+
+    let ok_default = Storage::bunny_storage("app_backups-1", None::<&str>)
+        .with_cloud_config(
+            CloudStorageConfig::new(live.clone())
+                .require_production()
+                .unwrap(),
+        )
+        .unwrap();
+    assert!(!ok_default.is_cloud_mock());
+    let ok_ny = Storage::bunny_storage("app-backups", Some("ny"))
+        .with_cloud_config(CloudStorageConfig::new(live).require_production().unwrap())
+        .unwrap();
+    assert!(!ok_ny.is_cloud_mock());
+}
+
+#[test]
+fn bunny_rejects_session_tokens_signed_urls_and_multipart() {
+    let s3_creds = CloudCredentials::new("ACCESSKEY", "SECRETKEY")
+        .unwrap()
+        .with_session_token("temp-token", SystemTime::now() + Duration::from_secs(3600))
+        .unwrap();
+    assert_eq!(
+        Storage::bunny_storage("app-backups", None::<&str>)
+            .with_cloud_config(CloudStorageConfig::new(s3_creds))
+            .unwrap_err(),
+        StorageError::Cloud(CloudError::Configuration)
+    );
+
+    let storage = Storage::bunny_storage("app-backups", Some("ny"))
+        .with_cloud_config(CloudStorageConfig::new(
+            CloudCredentials::access_key("mock_bunny").unwrap(),
+        ))
+        .unwrap();
+    assert!(storage.is_cloud_mock());
+    assert_eq!(
+        storage
+            .signed_download("backups/latest.db", Duration::from_secs(60))
+            .unwrap_err(),
+        StorageError::Cloud(CloudError::Configuration)
+    );
+    assert!(matches!(
+        storage.url("../escape"),
+        Err(StorageError::Unsupported(_))
+    ));
+    assert!(matches!(
+        Storage::bunny_storage("app-backups", None::<&str>).url("../escape"),
+        Err(StorageError::PathTraversal(_))
+    ));
+    #[cfg(feature = "storage-multipart")]
+    {
+        let limits = super::multipart::MultipartLimits::new(
+            10 * 1024 * 1024,
+            5 * 1024 * 1024,
+            Duration::from_secs(600),
+        )
+        .unwrap();
+        let key = super::multipart::MultipartKey::new([7u8; 32]);
+        assert!(matches!(
+            storage.multipart("backups/latest.db", key, limits),
+            Err(StorageError::Unsupported(_))
+        ));
+    }
+}
+
+#[tokio::test]
+async fn bunny_offline_mock_roundtrips_put_metadata_get_and_delete() {
+    let storage = Storage::bunny_storage("app-backups", None::<&str>)
+        .with_cloud_config(CloudStorageConfig::new(
+            CloudCredentials::access_key("").unwrap(),
+        ))
+        .unwrap();
+    assert!(storage.is_cloud_mock());
+
+    storage.put("db/snap.db", b"sqlite-bytes").await.unwrap();
+    let meta = storage.metadata("db/snap.db").await.unwrap();
+    assert_eq!(meta.size_bytes, 12);
+    assert_eq!(storage.get("db/snap.db").await.unwrap(), b"sqlite-bytes");
+    storage.delete("db/snap.db").await.unwrap();
+    assert!(matches!(
+        storage.get("db/snap.db").await,
+        Err(StorageError::NotFound(_))
+    ));
+}
+
+#[derive(Clone, Default)]
+struct BunnyFixtureState {
+    expected_key: String,
+    objects: Arc<Mutex<BTreeMap<String, Vec<u8>>>>,
+}
+
+async fn handle_bunny_fixture(
+    State(state): State<BunnyFixtureState>,
+    method: axum::http::Method,
+    uri: axum::http::Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> (StatusCode, HeaderMap, Vec<u8>) {
+    let mut out_headers = HeaderMap::new();
+    let supplied = headers
+        .get("accesskey")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    if supplied != state.expected_key {
+        return (StatusCode::UNAUTHORIZED, out_headers, Vec::new());
+    }
+    let path = uri.path().to_string();
+    match method {
+        axum::http::Method::PUT => {
+            state.objects.lock().unwrap().insert(path, body.to_vec());
+            (StatusCode::CREATED, out_headers, Vec::new())
+        }
+        axum::http::Method::GET => {
+            let guard = state.objects.lock().unwrap();
+            let Some(bytes) = guard.get(&path) else {
+                return (StatusCode::NOT_FOUND, out_headers, Vec::new());
+            };
+            out_headers.insert(
+                axum::http::header::CONTENT_LENGTH,
+                bytes.len().to_string().parse().unwrap(),
+            );
+            (StatusCode::OK, out_headers, bytes.clone())
+        }
+        axum::http::Method::HEAD => {
+            let guard = state.objects.lock().unwrap();
+            let Some(bytes) = guard.get(&path) else {
+                return (StatusCode::NOT_FOUND, out_headers, Vec::new());
+            };
+            out_headers.insert(
+                axum::http::header::CONTENT_LENGTH,
+                bytes.len().to_string().parse().unwrap(),
+            );
+            (StatusCode::OK, out_headers, Vec::new())
+        }
+        axum::http::Method::DELETE => {
+            let removed = state.objects.lock().unwrap().remove(&path);
+            if removed.is_some() {
+                (StatusCode::OK, out_headers, Vec::new())
+            } else {
+                (StatusCode::NOT_FOUND, out_headers, Vec::new())
+            }
+        }
+        _ => (StatusCode::METHOD_NOT_ALLOWED, out_headers, Vec::new()),
+    }
+}
+
+#[tokio::test]
+async fn bunny_loopback_protocol_put_201_get_head_delete_200_and_auth_failures() {
+    let state = BunnyFixtureState {
+        expected_key: "bunny-test-access-key".to_string(),
+        objects: Arc::default(),
+    };
+    let app = Router::new()
+        .route("/{*path}", any(handle_bunny_fixture))
+        .with_state(state.clone());
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let storage = Storage::bunny_storage("my-zone", Some("de"))
+        .with_cloud_config(
+            CloudStorageConfig::new(CloudCredentials::access_key("bunny-test-access-key").unwrap())
+                .with_loopback_test_endpoint(format!("http://{addr}"))
+                .unwrap(),
+        )
+        .unwrap();
+
+    storage
+        .put("backups/app.db", b"SQLite format 3\0")
+        .await
+        .unwrap();
+    assert!(
+        state
+            .objects
+            .lock()
+            .unwrap()
+            .contains_key("/my-zone/backups/app.db")
+    );
+    let meta = storage.metadata("backups/app.db").await.unwrap();
+    assert_eq!(meta.size_bytes, 16);
+    assert_eq!(
+        storage.get("backups/app.db").await.unwrap(),
+        b"SQLite format 3\0"
+    );
+    storage.delete("backups/app.db").await.unwrap();
+    assert!(matches!(
+        storage.get("backups/app.db").await,
+        Err(StorageError::NotFound(_))
+    ));
+
+    let unauthorized = Storage::bunny_storage("my-zone", Some("de"))
+        .with_cloud_config(
+            CloudStorageConfig::new(CloudCredentials::access_key("wrong-key").unwrap())
+                .with_loopback_test_endpoint(format!("http://{addr}"))
+                .unwrap(),
+        )
+        .unwrap();
+    assert_eq!(
+        unauthorized.put("backups/app.db", b"x").await.unwrap_err(),
+        StorageError::Cloud(CloudError::Rejected(401))
+    );
+
+    server.abort();
+}

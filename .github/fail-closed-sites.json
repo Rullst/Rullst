@@ -380,6 +380,12 @@
       "reason": "Keys come from the caller; mixed empty and mock_ keys are refused"
     },
     {
+      "path": "rullst-core/src/storage/cloud/config.rs",
+      "anchor": "CloudCredentials::access_key",
+      "classification": "caller-provided-values",
+      "reason": "Single access key comes from the caller; empty or mock_ selects offline mock and require_production refuses it"
+    },
+    {
       "path": "rullst-core/src/telemetry/distributed/config.rs",
       "anchor": "TelemetryConfig::build",
       "classification": "caller-provided-values",

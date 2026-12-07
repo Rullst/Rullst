@@ -1,5 +1,8 @@
 //! Optional, explicit private AWS S3 and Cloudflare R2 storage.
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod bunny_tests;
 mod client;
 mod config;
 mod mock;

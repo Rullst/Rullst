@@ -104,6 +104,11 @@ impl Storage {
         let client = self.cloud.clone().ok_or_else(|| {
             StorageError::Unsupported("multipart requires configured cloud storage".into())
         })?;
+        if client.is_bunny() {
+            return Err(StorageError::Unsupported(
+                "multipart uploads are supported only on S3 and R2".into(),
+            ));
+        }
         let binding = client.multipart_binding(&object, &limits);
         Ok(MultipartStorage {
             client,

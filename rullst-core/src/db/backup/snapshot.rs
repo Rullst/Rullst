@@ -1,0 +1,187 @@
+use super::{SqliteBackupError, SqliteBackupManager, SqliteBackupRecord};
+use crate::storage::StorageError;
+use sha2::Digest;
+use std::path::PathBuf;
+
+pub(super) const SQLITE_MAGIC: &[u8; 16] = b"SQLite format 3\0";
+pub(super) const METADATA_SUFFIX: &str = ".meta.json";
+const INDEX_FILE: &str = "index.json";
+const MAX_INDEX_BYTES: usize = 256 * 1024;
+
+struct TempFileGuard(PathBuf);
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn validate_relative_key(value: &str, max_len: usize, kind: &str) -> Result<(), SqliteBackupError> {
+    if value.is_empty()
+        || value.len() > max_len
+        || value.contains('\\')
+        || value.chars().any(char::is_control)
+        || value.split('/').any(|part| matches!(part, "" | "." | ".."))
+    {
+        return Err(SqliteBackupError::InvalidConfiguration(format!(
+            "{kind} must be a non-empty relative slash-separated storage key without `..` or leading/trailing slashes"
+        )));
+    }
+    Ok(())
+}
+
+pub(super) fn validate_prefix(prefix: &str) -> Result<(), SqliteBackupError> {
+    validate_relative_key(prefix, 256, "prefix")
+}
+
+pub(super) fn validate_object_key(key: &str) -> Result<(), SqliteBackupError> {
+    validate_relative_key(key, 1024, "backup object key")
+}
+
+pub(super) fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = sha2::Sha256::digest(bytes);
+    let mut out = String::with_capacity(64);
+    for byte in digest {
+        use std::fmt::Write;
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+fn index_key(prefix: &str) -> String {
+    format!("{prefix}/{INDEX_FILE}")
+}
+
+pub(super) fn metadata_key(object_key: &str) -> String {
+    format!("{object_key}{METADATA_SUFFIX}")
+}
+
+pub(super) async fn list_backups(
+    manager: &SqliteBackupManager,
+) -> Result<Vec<SqliteBackupRecord>, SqliteBackupError> {
+    let key = index_key(&manager.config.prefix);
+    let bytes = match manager.storage.get(&key).await {
+        Ok(bytes) => bytes,
+        Err(StorageError::NotFound(_)) => return Ok(Vec::new()),
+        Err(error) => return Err(SqliteBackupError::Storage(error)),
+    };
+    if bytes.len() > MAX_INDEX_BYTES {
+        return Err(SqliteBackupError::IntegrityCheckFailed(
+            "backup index exceeds 256 KiB limit".to_string(),
+        ));
+    }
+    serde_json::from_slice(&bytes).map_err(|error| {
+        SqliteBackupError::IntegrityCheckFailed(format!("invalid backup index: {error}"))
+    })
+}
+
+pub(super) async fn backup_pool(
+    manager: &SqliteBackupManager,
+    pool: &rullst_orm::RullstPool,
+    driver: &str,
+) -> Result<SqliteBackupRecord, SqliteBackupError> {
+    if !driver.eq_ignore_ascii_case("sqlite") {
+        return Err(SqliteBackupError::UnsupportedDriver(driver.to_string()));
+    }
+
+    let staging_dir = match &manager.config.staging_dir {
+        Some(dir) => dir.clone(),
+        None => std::env::temp_dir(),
+    };
+    tokio::fs::create_dir_all(&staging_dir)
+        .await
+        .map_err(|error| SqliteBackupError::Io(format!("create staging directory: {error}")))?;
+
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let temp_path = staging_dir.join(format!("rullst-sqlite-backup-{id}.db"));
+    let guard = TempFileGuard(temp_path.clone());
+    let temp_path_str = temp_path
+        .to_str()
+        .ok_or_else(|| SqliteBackupError::Io("staging path is not valid UTF-8".to_string()))?
+        .to_string();
+
+    sqlx::query("VACUUM INTO ?")
+        .bind(&temp_path_str)
+        .execute(pool)
+        .await
+        .map_err(|error| SqliteBackupError::Database(error.to_string()))?;
+
+    let bytes = tokio::fs::read(&guard.0)
+        .await
+        .map_err(|error| SqliteBackupError::Io(format!("read snapshot file: {error}")))?;
+
+    if bytes.len() > manager.config.max_backup_bytes {
+        return Err(SqliteBackupError::SizeLimit {
+            actual_bytes: bytes.len() as u64,
+            max_bytes: manager.config.max_backup_bytes,
+        });
+    }
+    if !bytes.starts_with(SQLITE_MAGIC) {
+        return Err(SqliteBackupError::IntegrityCheckFailed(
+            "VACUUM INTO output does not begin with SQLite format 3 header".to_string(),
+        ));
+    }
+
+    let now = jiff::Timestamp::now();
+    let created_at_utc = now.to_string();
+    let compact_stamp = compact_utc_stamp(now);
+    let short_id = id.get(..8).unwrap_or(&id);
+    let object_key = format!("{}/{compact_stamp}-{short_id}.db", manager.config.prefix);
+    let record = SqliteBackupRecord {
+        object_key: object_key.clone(),
+        sha256: sha256_hex(&bytes),
+        size_bytes: bytes.len() as u64,
+        created_at_utc,
+    };
+
+    manager.storage.put(&object_key, &bytes).await?;
+    let meta_json = serde_json::to_vec(&record)
+        .map_err(|error| SqliteBackupError::Io(format!("serialize backup metadata: {error}")))?;
+    manager
+        .storage
+        .put(&metadata_key(&object_key), &meta_json)
+        .await?;
+
+    let mut index = list_backups(manager).await?;
+    index.insert(0, record.clone());
+    if let Some(retention) = manager.config.retention_count
+        && index.len() > retention
+    {
+        let evicted = index.split_off(retention);
+        for old in evicted {
+            if let Err(error) = manager.storage.delete(&old.object_key).await
+                && !matches!(error, StorageError::NotFound(_))
+            {
+                tracing::warn!(object_key = %old.object_key, error = %error, "failed to prune old SQLite backup");
+            }
+            let meta = metadata_key(&old.object_key);
+            if let Err(error) = manager.storage.delete(&meta).await
+                && !matches!(error, StorageError::NotFound(_))
+            {
+                tracing::warn!(object_key = %meta, error = %error, "failed to prune old SQLite backup metadata");
+            }
+        }
+    }
+
+    let index_json = serde_json::to_vec(&index)
+        .map_err(|error| SqliteBackupError::Io(format!("serialize backup index: {error}")))?;
+    manager
+        .storage
+        .put(&index_key(&manager.config.prefix), &index_json)
+        .await?;
+
+    Ok(record)
+}
+
+fn compact_utc_stamp(ts: jiff::Timestamp) -> String {
+    let dt = ts.to_zoned(jiff::tz::TimeZone::UTC).datetime();
+    format!(
+        "{:04}{:02}{:02}T{:02}{:02}{:02}Z",
+        dt.year(),
+        dt.month(),
+        dt.day(),
+        dt.hour(),
+        dt.minute(),
+        dt.second(),
+    )
+}

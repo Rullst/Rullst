@@ -31,7 +31,7 @@ default = []
 tls = ["dep:rustls"]
 orm = ["dep:rullst-orm", "dep:sqlx"]
 queue-sqlite = ["dep:sqlx", "sqlx/sqlite"]
-drivers-all = ["orm", "tls", "rullst-orm/drivers-all"]
+drivers-all = ["orm", "tls", "rullst-orm/drivers-all", "sqlx/sqlite"]
 studio = []
 redis = ["queue-redis", "cache-redis"]
 queue-redis = ["dep:redis"]
@@ -46,7 +46,7 @@ storage-multipart = ["storage-s3", "dep:aes-gcm", "dep:roxmltree", "dep:zeroize"
 telemetry = ["dep:tracing-opentelemetry", "dep:opentelemetry", "dep:opentelemetry-otlp", "dep:opentelemetry_sdk", "dep:opentelemetry-http", "dep:opentelemetry-proto", "dep:prost", "dep:reqwest", "reqwest/blocking", "tls"]
 strict-postgres = ["orm", "tls", "rullst-orm/strict-postgres"]
 strict-mysql = ["orm", "tls", "rullst-orm/strict-mysql"]
-strict-sqlite = ["orm", "rullst-orm/strict-sqlite"]
+strict-sqlite = ["orm", "rullst-orm/strict-sqlite", "sqlx/sqlite"]
 
 [dependencies]
 serde = { workspace = true }

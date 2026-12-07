@@ -424,3 +424,112 @@ async fn ai_is_configured_only_by_a_non_blank_provider_key() {
     assert!(!blank_key);
     assert!(with_key);
 }
+
+#[test]
+fn translate_artisan_args_forwards_db_backup_and_restore() {
+    assert_eq!(
+        translate_artisan_args(&["app".into(), "db:backup".into()]),
+        Some(vec!["app".into(), "db:backup".into()])
+    );
+    assert_eq!(
+        translate_artisan_args(&[
+            "app".into(),
+            "db:restore".into(),
+            "--latest".into(),
+            "--force".into(),
+        ]),
+        Some(vec![
+            "app".into(),
+            "db:restore".into(),
+            "--latest".into(),
+            "--force".into(),
+        ])
+    );
+}
+
+#[cfg(any(
+    feature = "strict-sqlite",
+    feature = "drivers-all",
+    feature = "queue-sqlite"
+))]
+#[tokio::test]
+async fn artisan_db_backup_and_restore_roundtrip_without_registry() {
+    let dir = project(None, None);
+    let db_path = dir.path().join("app.db");
+    let backup_dir = dir.path().join("backups");
+    let db_str = db_path.to_string_lossy().replace('\\', "/");
+    let backup_str = backup_dir.to_string_lossy().replace('\\', "/");
+    let dotenv = format!(
+        "DATABASE_URL=sqlite://{db_str}?mode=rwc\nRULLST_BACKUP_DRIVER=local\nRULLST_BACKUP_LOCAL_DIR={backup_str}\n",
+    );
+    std::fs::write(dir.path().join(".env"), dotenv).unwrap();
+
+    // Seed a SQLite DB with a table & row
+    #[cfg(not(any(
+        feature = "strict-postgres",
+        feature = "strict-mysql",
+        feature = "strict-sqlite"
+    )))]
+    sqlx::any::install_default_drivers();
+    let seed_url = format!("sqlite://{}?mode=rwc", db_path.to_string_lossy());
+    let pool = rullst_orm::RullstPoolOptions::new()
+        .max_connections(1)
+        .connect(&seed_url)
+        .await
+        .unwrap();
+    sqlx::query("CREATE TABLE widgets (name TEXT NOT NULL)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO widgets (name) VALUES ('gear')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    pool.close().await;
+
+    let backup_args = translate_artisan_args(&["app".into(), "db:backup".into()]).unwrap();
+    run_artisan_command(
+        "db:backup",
+        &backup_args,
+        None,
+        None,
+        dir.path(),
+        environment(None),
+    )
+    .await
+    .unwrap();
+
+    // Overwrite live database file with different data, then restore --latest --force
+    std::fs::remove_file(&db_path).unwrap();
+    let restore_args = translate_artisan_args(&[
+        "app".into(),
+        "db:restore".into(),
+        "--latest".into(),
+        "--force".into(),
+    ])
+    .unwrap();
+    run_artisan_command(
+        "db:restore",
+        &restore_args,
+        None,
+        None,
+        dir.path(),
+        environment(None),
+    )
+    .await
+    .unwrap();
+
+    use sqlx::Connection as _;
+    let mut conn = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(&db_path)
+        .read_only(true)
+        .connect()
+        .await
+        .unwrap();
+    let name: String = sqlx::query_scalar("SELECT name FROM widgets")
+        .fetch_one(&mut conn)
+        .await
+        .unwrap();
+    let _ = conn.close().await;
+    assert_eq!(name, "gear");
+}

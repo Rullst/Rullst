@@ -19,6 +19,8 @@ pub(crate) fn translate_artisan_args(args: &[String]) -> Option<Vec<String>> {
         || command == "db:rollback"
         || command == "db:status"
         || command == "db:seed"
+        || command == "db:backup"
+        || command == "db:restore"
         || command == "studio"
     {
         let mut translated_args = vec![args[0].clone()];
@@ -148,6 +150,19 @@ pub(crate) async fn run_artisan_command(
     project_dir: &Path,
     environment: impl Fn(&str) -> Result<Option<String>, ServerError>,
 ) -> Result<(), ArtisanError> {
+    if command == "db:backup" {
+        return super::backup::run_db_backup(project_dir, explicit_db_url, environment).await;
+    }
+    if command == "db:restore" {
+        return super::backup::run_db_restore(
+            translated_args,
+            project_dir,
+            explicit_db_url,
+            environment,
+        )
+        .await;
+    }
+
     if registry.is_none() && command != "studio" {
         return Err(ArtisanError::RegistryMissing(command.to_string()));
     }

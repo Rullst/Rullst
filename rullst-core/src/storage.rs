@@ -89,6 +89,13 @@ pub enum StorageDriver {
         /// Cloudflare Account ID
         account_id: String,
     },
+    /// Bunny Edge Storage zone
+    BunnyStorage {
+        /// Storage zone name
+        zone: String,
+        /// Optional primary region code (for example `de`, `ny`, `la`, `sg`, `syd`)
+        region: Option<String>,
+    },
 }
 
 /// Unified Storage Engine Client
@@ -135,6 +142,18 @@ impl Storage {
         }
     }
 
+    /// Initialize Bunny Edge Storage provider
+    pub fn bunny_storage(zone: impl Into<String>, region: Option<impl Into<String>>) -> Self {
+        Self {
+            driver: StorageDriver::BunnyStorage {
+                zone: zone.into(),
+                region: region.map(Into::into),
+            },
+            #[cfg(feature = "storage-s3")]
+            cloud: None,
+        }
+    }
+
     /// Put binary payload to target path
     pub async fn put(&self, relative_path: &str, bytes: &[u8]) -> Result<(), StorageError> {
         #[cfg(feature = "storage-s3")]
@@ -154,6 +173,9 @@ impl Storage {
             StorageDriver::R2 { .. } => Err(StorageError::Unsupported(
                 "Cloudflare R2 uploads require an installed R2 backend".to_string(),
             )),
+            StorageDriver::BunnyStorage { .. } => Err(StorageError::Unsupported(
+                "Bunny Storage uploads require an installed cloud backend".to_string(),
+            )),
         }
     }
 
@@ -172,6 +194,9 @@ impl Storage {
             )),
             StorageDriver::R2 { .. } => Err(StorageError::Unsupported(
                 "Cloudflare R2 downloads require an installed R2 backend".to_string(),
+            )),
+            StorageDriver::BunnyStorage { .. } => Err(StorageError::Unsupported(
+                "Bunny Storage downloads require an installed cloud backend".to_string(),
             )),
         }
     }
@@ -208,6 +233,11 @@ impl Storage {
             StorageDriver::R2 { .. } => Err(StorageError::Unsupported(
                 "Cloudflare R2 serves public objects only from an r2.dev or custom domain; \
                  build that URL in the application or use a signed download"
+                    .to_string(),
+            )),
+            StorageDriver::BunnyStorage { .. } => Err(StorageError::Unsupported(
+                "Bunny Storage zones serve public files only through a Pull Zone; \
+                 build that URL in the application or use Storage::get"
                     .to_string(),
             )),
         }
@@ -411,6 +441,7 @@ mod tests {
         let local = Storage::local("storage");
         let s3 = Storage::s3("bucket", "sa-east-1");
         let r2 = Storage::r2("bucket", "account");
+        let bunny = Storage::bunny_storage("zone", None::<&str>);
 
         assert_eq!(
             local.url("courses/1/lesson.txt").unwrap(),
@@ -420,9 +451,13 @@ mod tests {
             s3.url("courses/1/lesson.txt").unwrap(),
             "https://bucket.s3.sa-east-1.amazonaws.com/courses/1/lesson.txt"
         );
-        // R2's S3 API endpoint never serves anonymous reads.
+        // R2's S3 API endpoint and Bunny Storage never serve anonymous reads directly.
         assert!(matches!(
             r2.url("courses/1/lesson.txt"),
+            Err(StorageError::Unsupported(_))
+        ));
+        assert!(matches!(
+            bunny.url("courses/1/lesson.txt"),
             Err(StorageError::Unsupported(_))
         ));
     }
@@ -431,6 +466,7 @@ mod tests {
     async fn cloud_backends_never_report_false_success() {
         let s3 = Storage::s3("bucket", "sa-east-1");
         let r2 = Storage::r2("bucket", "account");
+        let bunny = Storage::bunny_storage("zone", Some("ny"));
 
         assert!(matches!(
             s3.put("file.txt", b"payload").await,
@@ -438,6 +474,14 @@ mod tests {
         ));
         assert!(matches!(
             r2.get("file.txt").await,
+            Err(StorageError::Unsupported(_))
+        ));
+        assert!(matches!(
+            bunny.put("file.txt", b"payload").await,
+            Err(StorageError::Unsupported(_))
+        ));
+        assert!(matches!(
+            bunny.get("file.txt").await,
             Err(StorageError::Unsupported(_))
         ));
     }

@@ -1,0 +1,155 @@
+use super::ArtisanError;
+use crate::db::backup::{SqliteBackupManager, SqliteRestoreOptions, sqlite_path_from_url};
+use crate::server::ServerError;
+use crate::server::database_url::resolve_project_database;
+use std::path::Path;
+
+pub(crate) async fn run_db_backup(
+    project_dir: &Path,
+    explicit_db_url: Option<&str>,
+    environment: impl Fn(&str) -> Result<Option<String>, ServerError>,
+) -> Result<(), ArtisanError> {
+    let manager = SqliteBackupManager::from_project_dir(project_dir)
+        .map_err(|error| ArtisanError::Command(error.to_string()))?;
+
+    let record = if let (Ok(pool), Ok(driver)) =
+        (rullst_orm::Orm::try_pool(), rullst_orm::Orm::try_driver())
+    {
+        manager
+            .backup_pool(pool, driver)
+            .await
+            .map_err(|error| ArtisanError::Command(error.to_string()))?
+    } else {
+        let (database_url, _orm_config) =
+            resolve_project_database(project_dir, explicit_db_url, environment).await?;
+        let Some(url) = database_url else {
+            return Err(ArtisanError::DatabaseNotConfigured("db:backup".to_string()));
+        };
+        let _sqlite_path =
+            sqlite_path_from_url(&url).map_err(|error| ArtisanError::Command(error.to_string()))?;
+
+        #[cfg(not(any(
+            feature = "strict-postgres",
+            feature = "strict-mysql",
+            feature = "strict-sqlite"
+        )))]
+        sqlx::any::install_default_drivers();
+
+        let pool = rullst_orm::RullstPoolOptions::new()
+            .max_connections(1)
+            .connect(&url)
+            .await
+            .map_err(|error| ArtisanError::Database(error.to_string()))?;
+
+        let result = manager.backup_pool(&pool, "sqlite").await;
+        pool.close().await;
+        result.map_err(|error| ArtisanError::Command(error.to_string()))?
+    };
+
+    println!(
+        "SQLite backup complete: key={} size={} sha256={}",
+        record.object_key, record.size_bytes, record.sha256
+    );
+    Ok(())
+}
+
+pub(crate) async fn run_db_restore(
+    translated_args: &[String],
+    project_dir: &Path,
+    explicit_db_url: Option<&str>,
+    environment: impl Fn(&str) -> Result<Option<String>, ServerError>,
+) -> Result<(), ArtisanError> {
+    let (database_url, _orm_config) =
+        resolve_project_database(project_dir, explicit_db_url, environment).await?;
+    let Some(url) = database_url else {
+        return Err(ArtisanError::DatabaseNotConfigured(
+            "db:restore".to_string(),
+        ));
+    };
+    let target_path =
+        sqlite_path_from_url(&url).map_err(|error| ArtisanError::Command(error.to_string()))?;
+    let manager = SqliteBackupManager::from_project_dir(project_dir)
+        .map_err(|error| ArtisanError::Command(error.to_string()))?;
+
+    let (target, options) = parse_restore_args(translated_args.get(2..).unwrap_or(&[]))?;
+    let report = match target {
+        RestoreTarget::Latest => manager
+            .restore_latest(&target_path, &options)
+            .await
+            .map_err(|error| ArtisanError::Command(error.to_string()))?,
+        RestoreTarget::Key(key) => manager
+            .restore_key(&key, &target_path, &options)
+            .await
+            .map_err(|error| ArtisanError::Command(error.to_string()))?,
+    };
+
+    println!(
+        "SQLite restore complete: key={} -> {} size={} sha256={}",
+        report.object_key,
+        report.target_path.display(),
+        report.size_bytes,
+        report.sha256
+    );
+    Ok(())
+}
+
+enum RestoreTarget {
+    Latest,
+    Key(String),
+}
+
+fn parse_restore_args(
+    args: &[String],
+) -> Result<(RestoreTarget, SqliteRestoreOptions), ArtisanError> {
+    let mut latest = false;
+    let mut key: Option<String> = None;
+    let mut options = SqliteRestoreOptions::new();
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--latest" => latest = true,
+            "--force" => options.overwrite_existing = true,
+            "--no-previous-backup" => options.keep_previous_backup = false,
+            "--sha256" => {
+                i += 1;
+                let Some(hex) = args.get(i) else {
+                    return Err(ArtisanError::Command(
+                        "--sha256 requires a 64-character hex digest argument".to_string(),
+                    ));
+                };
+                options.expected_sha256 = Some(hex.clone());
+            }
+            arg if arg.starts_with("--") => {
+                return Err(ArtisanError::Command(format!(
+                    "unknown db:restore flag `{arg}`"
+                )));
+            }
+            positional => {
+                if key.is_some() {
+                    return Err(ArtisanError::Command(
+                        "db:restore accepts at most one backup object key".to_string(),
+                    ));
+                }
+                key = Some(positional.to_string());
+            }
+        }
+        i += 1;
+    }
+
+    let target = match (latest, key) {
+        (true, Some(_)) => {
+            return Err(ArtisanError::Command(
+                "pass either --latest or an explicit object key, not both".to_string(),
+            ));
+        }
+        (true, None) => RestoreTarget::Latest,
+        (false, Some(key)) => RestoreTarget::Key(key),
+        (false, None) => {
+            return Err(ArtisanError::Command(
+                "db:restore requires --latest or an explicit backup object key".to_string(),
+            ));
+        }
+    };
+    Ok((target, options))
+}

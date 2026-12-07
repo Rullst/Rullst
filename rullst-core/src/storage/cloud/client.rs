@@ -2,17 +2,27 @@ use super::{
     CloudError, CloudStorageConfig, ObjectMetadata, SignedDownload, mock::MockStore, signing,
 };
 use crate::storage::StorageDriver;
-use reqwest::{Method, Response, Url, header};
+use reqwest::{
+    Method, Response, Url,
+    header::{self, HeaderMap, HeaderName, HeaderValue},
+};
 use std::{
     fmt,
     time::{Duration, SystemTime},
 };
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum AuthMode {
+    SigV4,
+    BunnyAccessKey,
+}
 
 pub(crate) struct CloudClient {
     pub(super) config: CloudStorageConfig,
     pub(super) endpoint: Url,
     pub(super) bucket: String,
     pub(super) region: String,
+    pub(super) auth: AuthMode,
     pub(super) backend: Backend,
 }
 
@@ -34,7 +44,7 @@ impl CloudClient {
         driver: &StorageDriver,
         config: CloudStorageConfig,
     ) -> Result<Self, CloudError> {
-        let (bucket, region, endpoint) = match driver {
+        let (bucket, region, endpoint, auth) = match driver {
             StorageDriver::S3 { bucket, region } => {
                 if region.len() < 3
                     || region.len() > 64
@@ -49,10 +59,12 @@ impl CloudClient {
                 } else {
                     "amazonaws.com"
                 };
+                validate_bucket(bucket)?;
                 (
                     bucket.clone(),
                     region.clone(),
                     format!("https://s3.{region}.{suffix}/"),
+                    AuthMode::SigV4,
                 )
             }
             StorageDriver::R2 { bucket, account_id } => {
@@ -63,15 +75,43 @@ impl CloudClient {
                 {
                     return Err(CloudError::Configuration);
                 }
+                validate_bucket(bucket)?;
                 (
                     bucket.clone(),
                     "auto".into(),
                     format!("https://{account_id}.r2.cloudflarestorage.com/"),
+                    AuthMode::SigV4,
+                )
+            }
+            StorageDriver::BunnyStorage { zone, region } => {
+                validate_bunny_zone(zone)?;
+                if config.credentials.credentials.session_token().is_some() {
+                    return Err(CloudError::Configuration);
+                }
+                let region_code = match region.as_deref() {
+                    None => "de",
+                    Some(code)
+                        if (2..=8).contains(&code.len())
+                            && code.bytes().all(|c| c.is_ascii_lowercase()) =>
+                    {
+                        code
+                    }
+                    Some(_) => return Err(CloudError::Configuration),
+                };
+                let endpoint = if region_code == "de" {
+                    "https://storage.bunnycdn.com/".to_string()
+                } else {
+                    format!("https://{region_code}.storage.bunnycdn.com/")
+                };
+                (
+                    zone.clone(),
+                    region_code.to_string(),
+                    endpoint,
+                    AuthMode::BunnyAccessKey,
                 )
             }
             StorageDriver::Local { .. } => return Err(CloudError::Configuration),
         };
-        validate_bucket(&bucket)?;
         let endpoint = match &config.loopback_endpoint {
             Some(endpoint) => endpoint.clone(),
             None => Url::parse(&endpoint).map_err(|_| CloudError::Configuration)?,
@@ -98,12 +138,17 @@ impl CloudClient {
             endpoint,
             bucket,
             region,
+            auth,
             backend,
         })
     }
 
     pub(crate) fn is_mock(&self) -> bool {
         matches!(self.backend, Backend::Mock(_))
+    }
+
+    pub(crate) fn is_bunny(&self) -> bool {
+        self.auth == AuthMode::BunnyAccessKey
     }
 
     pub(crate) async fn put(&self, key: &str, bytes: &[u8]) -> Result<(), CloudError> {
@@ -115,7 +160,10 @@ impl CloudClient {
             return store.put(key, bytes);
         }
         let response = self.request(Method::PUT, key, bytes).await?;
-        status(&response, 200)?;
+        match self.auth {
+            AuthMode::SigV4 => status(&response, 200)?,
+            AuthMode::BunnyAccessKey => status_any(&response, &[200, 201])?,
+        }
         Ok(())
     }
 
@@ -175,7 +223,10 @@ impl CloudClient {
             return store.delete(key);
         }
         let response = self.request(Method::DELETE, key, &[]).await?;
-        status(&response, 204)
+        match self.auth {
+            AuthMode::SigV4 => status(&response, 204),
+            AuthMode::BunnyAccessKey => status_any(&response, &[200, 204]),
+        }
     }
 
     pub(crate) fn signed_download(
@@ -183,6 +234,9 @@ impl CloudClient {
         key: &str,
         lifetime: Duration,
     ) -> Result<SignedDownload, CloudError> {
+        if self.is_bunny() {
+            return Err(CloudError::Configuration);
+        }
         let url = signing::object_url(&self.endpoint, &self.bucket, key)?;
         if self.is_mock() {
             return Err(CloudError::MockGrantUnsupported);
@@ -200,20 +254,55 @@ impl CloudClient {
             return Err(CloudError::MockUnavailable);
         };
         let url = signing::object_url(&self.endpoint, &self.bucket, key)?;
-        let headers = signing::headers(
-            &self.config,
-            &self.region,
-            &method,
-            &url,
-            body,
-            SystemTime::now(),
-        )?;
+        let headers = match self.auth {
+            AuthMode::SigV4 => signing::headers(
+                &self.config,
+                &self.region,
+                &method,
+                &url,
+                body,
+                SystemTime::now(),
+            )?,
+            AuthMode::BunnyAccessKey => {
+                let mut headers = HeaderMap::new();
+                let key_value =
+                    HeaderValue::from_str(self.config.credentials.credentials.secret_access_key())
+                        .map_err(|_| CloudError::Configuration)?;
+                headers.insert(HeaderName::from_static("accesskey"), key_value);
+                if method == Method::PUT {
+                    headers.insert(
+                        header::CONTENT_TYPE,
+                        HeaderValue::from_static("application/octet-stream"),
+                    );
+                }
+                headers
+            }
+        };
         let mut request = client.request(method.clone(), url).headers(headers);
         if method == Method::PUT {
             request = request.body(body.to_vec());
         }
         request.send().await.map_err(transport)
     }
+}
+
+fn validate_bunny_zone(zone: &str) -> Result<(), CloudError> {
+    if !(1..=64).contains(&zone.len())
+        || !zone
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b'_'))
+        || !zone
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphanumeric)
+        || !zone
+            .as_bytes()
+            .last()
+            .is_some_and(u8::is_ascii_alphanumeric)
+    {
+        return Err(CloudError::Configuration);
+    }
+    Ok(())
 }
 
 fn validate_bucket(bucket: &str) -> Result<(), CloudError> {
@@ -240,8 +329,12 @@ fn validate_bucket(bucket: &str) -> Result<(), CloudError> {
 }
 
 fn status(response: &Response, expected: u16) -> Result<(), CloudError> {
+    status_any(response, &[expected])
+}
+
+fn status_any(response: &Response, expected: &[u16]) -> Result<(), CloudError> {
     match response.status().as_u16() {
-        actual if actual == expected => Ok(()),
+        actual if expected.contains(&actual) => Ok(()),
         404 => Err(CloudError::NotFound),
         other => Err(CloudError::Rejected(other)),
     }
