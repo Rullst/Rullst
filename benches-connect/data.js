@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796613691538,
+  "lastUpdate": 1796614846427,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -17069,6 +17069,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 331,
             "range": "± 2",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "22a0ab7b8b2ac4cac3183093e03fe4f7af22b372",
+          "message": "Merge pull request #921 from Rullst/feat/v13-1-fail-closed-orm-media\n\nfeat(orm,media): add fail-closed secure-defaults APIs for Turso and S3",
+          "timestamp": "2026-12-07T00:25:09-03:00",
+          "tree_id": "338db517bd8879ebe3466ba616777aba6019af40",
+          "url": "https://github.com/Rullst/Rullst/commit/22a0ab7b8b2ac4cac3183093e03fe4f7af22b372"
+        },
+        "date": 1796614845838,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 330,
+            "range": "± 4",
             "unit": "ns/iter"
           }
         ]
