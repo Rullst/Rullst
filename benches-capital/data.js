@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796615077422,
+  "lastUpdate": 1796616818096,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -21346,6 +21346,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/status_as_str",
             "value": 5,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a092b0a10ac7838a72f73629ab88aa6b23e81a1a",
+          "message": "Merge pull request #922 from Rullst/docs/v13-1-axum-sqlx-boundary-study\n\ndocs(roadmap): add Axum and SQLx public-boundary design study",
+          "timestamp": "2026-12-07T00:54:24-03:00",
+          "tree_id": "1cf8f555e9efcb11c32a5a98af0c5b7199a78e62",
+          "url": "https://github.com/Rullst/Rullst/commit/a092b0a10ac7838a72f73629ab88aa6b23e81a1a"
+        },
+        "date": 1796616817159,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 13,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 6,
             "range": "± 0",
             "unit": "ns/iter"
           }
