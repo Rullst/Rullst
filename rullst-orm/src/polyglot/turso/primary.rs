@@ -34,16 +34,31 @@ impl TursoOrm {
     /// Initializes from the generated Turso environment contract.
     ///
     /// Empty or `mock_*` endpoints select the deterministic fallback persisted
-    /// at `TURSO_OFFLINE_PATH` (default: `turso-development.db`). This crate
-    /// does not read the runtime environment, so an empty or unset
-    /// `TURSO_DATABASE_URL` writes that local file in staging and production
-    /// too; refuse it there before calling, as the generated starter does
-    /// with `rullst::config::Environment`.
+    /// at `TURSO_OFFLINE_PATH` (default: `turso-development.db`) regardless of
+    /// environment. Applications should prefer
+    /// [`Self::init_from_env_with_secure_defaults`] with
+    /// `rullst::config::project_environment()?.requires_secure_defaults()` so
+    /// staging and production fail closed on an empty `TURSO_DATABASE_URL`.
     pub async fn init_from_env() -> Result<(), PolyglotError> {
+        Self::init_from_env_with_secure_defaults(false).await
+    }
+
+    /// Initializes from the generated Turso environment contract, refusing an
+    /// empty or unset `TURSO_DATABASE_URL` when `requires_secure_defaults` is
+    /// `true` (staging and production).
+    ///
+    /// Pass `rullst::config::project_environment()?.requires_secure_defaults()`.
+    /// Explicit `mock_`/`mock://` values still select the offline file at
+    /// `TURSO_OFFLINE_PATH` (default: `turso-development.db`) on purpose.
+    pub async fn init_from_env_with_secure_defaults(
+        requires_secure_defaults: bool,
+    ) -> Result<(), PolyglotError> {
         let url = std::env::var("TURSO_DATABASE_URL").unwrap_or_default();
         let token = std::env::var("TURSO_AUTH_TOKEN").unwrap_or_default();
-        let mut config = TursoConfig::new(&url, token);
-        if url.is_empty() || url.starts_with("mock_") || url.starts_with("mock://") {
+        let mut config =
+            TursoConfig::new(&url, token).with_secure_defaults(requires_secure_defaults);
+        let trimmed = url.trim();
+        if trimmed.is_empty() || trimmed.starts_with("mock_") || trimmed.starts_with("mock://") {
             let path = std::env::var("TURSO_OFFLINE_PATH")
                 .unwrap_or_else(|_| "turso-development.db".to_owned());
             config = config.with_offline_path(path)?;

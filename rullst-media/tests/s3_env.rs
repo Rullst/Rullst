@@ -41,6 +41,32 @@ fn only_a_non_empty_session_token_is_applied() {
         S3Credentials::from_env().unwrap().mode(),
         ProviderMode::Offline
     );
+    assert_eq!(
+        S3Credentials::from_env_with_secure_defaults(false)
+            .unwrap()
+            .mode(),
+        ProviderMode::Offline
+    );
+    assert_eq!(
+        S3Credentials::from_env_with_secure_defaults(true).unwrap_err(),
+        MediaError::Configuration
+    );
+    set("AWS_ACCESS_KEY_ID", Some(""));
+    set("AWS_SECRET_ACCESS_KEY", Some(""));
+    assert_eq!(
+        S3Credentials::from_env_with_secure_defaults(true).unwrap_err(),
+        MediaError::Configuration
+    );
+    set("AWS_ACCESS_KEY_ID", Some("mock_access"));
+    set("AWS_SECRET_ACCESS_KEY", Some("mock_secret"));
+    assert_eq!(
+        S3Credentials::from_env_with_secure_defaults(true)
+            .unwrap()
+            .mode(),
+        ProviderMode::Offline
+    );
+    set("AWS_ACCESS_KEY_ID", None);
+    set("AWS_SECRET_ACCESS_KEY", None);
     // The offline mock refuses temporary credentials.
     set("AWS_SESSION_TOKEN", Some("session-token"));
     assert_eq!(
@@ -56,6 +82,12 @@ fn only_a_non_empty_session_token_is_applied() {
     assert_eq!(credentials.mode(), ProviderMode::RemoteUnvalidated);
     assert_eq!(
         security_token(credentials).as_deref(),
+        Some("session-token")
+    );
+    let secure_credentials = S3Credentials::from_env_with_secure_defaults(true).unwrap();
+    assert_eq!(secure_credentials.mode(), ProviderMode::RemoteUnvalidated);
+    assert_eq!(
+        security_token(secure_credentials).as_deref(),
         Some("session-token")
     );
     set("AWS_SESSION_TOKEN", Some(""));

@@ -74,12 +74,15 @@ release's source, work scheduled for the next one) are in that release's
   `PolyglotError::CrossOriginEndpoint` and the insert is not committed.
   An empty or `mock_` URL makes `TursoStore::connect` and
   `TursoOrm::init_from_env` use a local SQLite file (`TURSO_OFFLINE_PATH`, by
-  default `turso-development.db`) in every environment, production included,
-  because `rullst-orm` does not read the runtime environment: an application
-  that calls them directly must refuse an empty URL in production itself.
-  Since 13.0.0-rc.1 the generated starter does: in staging and production it
-  stops at start-up when `TURSO_DATABASE_URL` is empty or unset, and only an
-  explicit `mock_` value selects the local file.
+  default `turso-development.db`) for 13.0 compatibility, because `rullst-orm`
+  does not read the runtime environment itself. Since 13.1, pass
+  `rullst::config::project_environment()?.requires_secure_defaults()` to
+  `TursoOrm::init_from_env_with_secure_defaults` or
+  `TursoConfig::with_secure_defaults` so staging and production refuse an
+  empty URL before creating that file (and `S3Credentials::from_env_with_secure_defaults`
+  does the same for `rullst-media`). The generated starter has refused an empty
+  URL in staging and production since 13.0.0-rc.1, while an explicit `mock_`
+  value still selects the local file on purpose.
 - `save()` writes only the changed columns for a model with a `RowSnapshot`
   field. A model with `#[orm(full_row_save)]`, and every Turso model, writes
   every column, so two requests that change different columns of one row can

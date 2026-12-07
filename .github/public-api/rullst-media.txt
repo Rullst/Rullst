@@ -552,6 +552,7 @@ impl core::panic::unwind_safe::UnwindSafe for rullst_media::s3::S3Config
 pub struct rullst_media::s3::S3Credentials
 impl rullst_media::s3::S3Credentials
 pub fn rullst_media::s3::S3Credentials::from_env() -> core::result::Result<Self, rullst_media::MediaError>
+pub fn rullst_media::s3::S3Credentials::from_env_with_secure_defaults(requires_secure_defaults: bool) -> core::result::Result<Self, rullst_media::MediaError>
 pub fn rullst_media::s3::S3Credentials::mode(&self) -> rullst_media::ProviderMode
 pub fn rullst_media::s3::S3Credentials::new(access_key: impl core::convert::Into<alloc::string::String>, secret_key: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_media::MediaError>
 pub fn rullst_media::s3::S3Credentials::with_session_token(self, token: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_media::MediaError>

@@ -487,15 +487,10 @@
     },
     {
       "path": "rullst-media/src/s3/config.rs",
-      "anchor": "S3Credentials::from_env",
-      "classification": "documented-exception",
-      "docs": [
-        "ROADMAP.md",
-        "docs/src/spec.md",
-        "docs/src/managed-video.md",
-        "docs/src/migration-v13.md"
-      ],
-      "reason": "rullst-media cannot see the runtime environment, so unset keys select the offline mock everywhere; 13.1 item 2 of the ROADMAP"
+      "anchor": "S3Credentials::from_env_with_secure_defaults",
+      "classification": "refuses-in-secure-environments",
+      "refusal": "requires_secure_defaults",
+      "reason": "Refuses unset or empty AWS keys when requires_secure_defaults is true; S3Credentials::from_env keeps the 13.0 offline fallback"
     },
     {
       "path": "rullst-media/src/s3/config.rs",
@@ -565,15 +560,10 @@
     },
     {
       "path": "rullst-orm/src/polyglot/turso/primary.rs",
-      "anchor": "TursoOrm::init_from_env",
-      "classification": "documented-exception",
-      "docs": [
-        "ROADMAP.md",
-        "docs/src/spec.md",
-        "docs/src/scope-and-limits.md",
-        "docs/src/polyglot-persistence.md"
-      ],
-      "reason": "Reads TURSO_DATABASE_URL without the environment; the application (the generated starter) refuses an empty URL; 13.1 item 2"
+      "anchor": "TursoOrm::init_from_env_with_secure_defaults",
+      "classification": "refuses-in-secure-environments",
+      "refusal": "requires_secure_defaults",
+      "reason": "Refuses unset or empty TURSO_DATABASE_URL when requires_secure_defaults is true; TursoOrm::init_from_env keeps the 13.0 offline fallback"
     },
     {
       "path": "rullst-orm/src/redis_data/config.rs",

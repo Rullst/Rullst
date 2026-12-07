@@ -140,8 +140,13 @@ for work that never reached the service. This applies to the `Mail` facade,
 and billing). Constructors that take the values from the caller, such as
 `StripeProvider::new` or `TursoStore::connect`, keep the empty-value
 convention, and `rullst-orm` and `rullst-media` do not read the runtime
-environment, so `TursoOrm::init_from_env` and `S3Credentials::from_env` leave
-that check to the application (see [scope and limits](scope-and-limits.md)).
+environment themselves: `TursoOrm::init_from_env` and `S3Credentials::from_env`
+keep their 13.0 fallback for compatibility, while
+`TursoConfig::with_secure_defaults(bool)`,
+`TursoOrm::init_from_env_with_secure_defaults(bool)` and
+`S3Credentials::from_env_with_secure_defaults(bool)` (from 13.1) refuse an empty
+or unset value when passed `Environment::requires_secure_defaults()` (see
+[scope and limits](scope-and-limits.md)).
 
 ### v13 roadmap package boundaries
 

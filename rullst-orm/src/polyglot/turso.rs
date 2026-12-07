@@ -142,20 +142,23 @@ pub struct TursoConfig {
     auth_token: String,
     allow_insecure_loopback: bool,
     offline_path: Option<PathBuf>,
+    require_secure_defaults: bool,
 }
 
 impl TursoConfig {
     /// Creates a remote or deterministic mock configuration.
     ///
     /// Empty and `mock_*` URLs select the SQLite-compatible in-memory fallback
-    /// in every environment: this crate does not read the runtime environment,
-    /// so the application refuses an empty URL in staging and production.
+    /// unless [`Self::with_secure_defaults`] is enabled (`true` in staging and
+    /// production). Explicit `mock_`/`mock://` URLs still select the offline
+    /// fallback on purpose.
     pub fn new(url: impl Into<String>, auth_token: impl Into<String>) -> Self {
         Self {
             url: url.into().trim().to_owned(),
             auth_token: auth_token.into(),
             allow_insecure_loopback: false,
             offline_path: None,
+            require_secure_defaults: false,
         }
     }
 
@@ -181,11 +184,29 @@ impl TursoConfig {
         self
     }
 
+    /// Controls whether an empty endpoint URL is refused instead of selecting
+    /// the deterministic offline fallback.
+    ///
+    /// Pass `environment.requires_secure_defaults()` (from
+    /// `rullst::config::Environment`) so staging and production fail closed on
+    /// an unset or empty URL while explicit `mock_`/`mock://` values still
+    /// select the offline fallback on purpose.
+    pub fn with_secure_defaults(mut self, requires_secure_defaults: bool) -> Self {
+        self.require_secure_defaults = requires_secure_defaults;
+        self
+    }
+
     fn is_mock(&self) -> bool {
         self.url.is_empty() || self.url.starts_with("mock_") || self.url.starts_with("mock://")
     }
 
     fn validate(&self) -> Result<(), PolyglotError> {
+        if self.require_secure_defaults && self.url.is_empty() {
+            return Err(PolyglotError::InvalidConfiguration {
+                backend: "Turso",
+                reason: "TURSO_DATABASE_URL is empty while secure defaults are required; set a remote URL or an explicit mock_ value",
+            });
+        }
         if self.is_mock() {
             return Ok(());
         }
@@ -243,6 +264,7 @@ impl fmt::Debug for TursoConfig {
                 "offline_path",
                 &self.offline_path.as_ref().map(|_| "[CONFIGURED]"),
             )
+            .field("require_secure_defaults", &self.require_secure_defaults)
             .finish()
     }
 }
