@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796656209645,
+  "lastUpdate": 1796662479064,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -27855,6 +27855,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 3716,
             "range": "± 12",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4f1b677e66a85c7b92ea81ef74a21199b4e656b3",
+          "message": "Merge pull request #932 from Rullst/fix/deps-serde-json-1-0-157\n\nfix(deps): update serde_json to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650)",
+          "timestamp": "2026-12-07T13:37:31-03:00",
+          "tree_id": "563ae0bd3bd420e93262fb1460fc235a063df3e6",
+          "url": "https://github.com/Rullst/Rullst/commit/4f1b677e66a85c7b92ea81ef74a21199b4e656b3"
+        },
+        "date": 1796662478349,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 1009,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 741,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1786,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 4420,
+            "range": "± 83",
             "unit": "ns/iter"
           }
         ]
