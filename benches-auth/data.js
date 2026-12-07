@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796593991236,
+  "lastUpdate": 1796611035661,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -27473,6 +27473,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 4156,
             "range": "± 21",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3bb14eab2ee38cff8e3621d0464f3cbbcc0ff649",
+          "message": "Merge pull request #888 from Rullst/perf/v13-1-html-single-buffer\n\nperf(macros): write html! into one buffer and format values into it",
+          "timestamp": "2026-12-06T23:20:09-03:00",
+          "tree_id": "0bc347fe6c562f2109d2a13eee9ad99f34912e14",
+          "url": "https://github.com/Rullst/Rullst/commit/3bb14eab2ee38cff8e3621d0464f3cbbcc0ff649"
+        },
+        "date": 1796611034728,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 889,
+            "range": "± 25",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 679,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1580,
+            "range": "± 30",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 2460,
+            "range": "± 55",
             "unit": "ns/iter"
           }
         ]
