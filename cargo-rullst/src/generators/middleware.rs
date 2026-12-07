@@ -118,7 +118,7 @@ fn create_middleware_file(
             .yellow()
         );
     } else {
-        let template = render_middleware_source(&snake_name);
+        let template = render_middleware_source(snake_name);
         fs::write(&middleware_path, template)?;
     }
     Ok(())
