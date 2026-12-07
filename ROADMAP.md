@@ -184,7 +184,7 @@ In this order (decided 21 November 2026), with no new crate:
    projects get the newest safer defaults, existing projects keep theirs
    until they opt in, and `cargo rullst upgrade` shows what changes. A first
    use: refusing to start in a release build without `RULLST_ENV`.
-5. **Security and CLI additions closing `13.1`:**
+5. **Full `13.1` feature, security, and tooling scope** (no new crate):
    - **Distributed `RedisLoginGuard`** (merged in
      [#923](https://github.com/Rullst/Rullst/pull/923)): atomic Redis failure
      window and login jail behind `redis-rate-limit` (`rullst/security-redis`),
@@ -193,40 +193,38 @@ In this order (decided 21 November 2026), with no new crate:
      replacement).
    - **`cargo rullst bug-report`:** collects the Rullst version, enabled features
      and platform, and opens a prefilled issue without sending code.
+   - **Axum & SQLx boundary Phase 1** (from
+     [the design study](docs/src/axum-sqlx-boundary-study.md)): additive
+     `rullst::` re-exports (`rullst::extract`, `rullst::middleware`, and ORM
+     `Row`/`SqlxError`/`Transaction` aliases) without deprecating or breaking
+     existing `13.0` paths.
+   - **Automatic SQLite backup (M38, reframed):** scheduled online backup to S3,
+     R2 or Bunny Storage, and a restore command, instead of read replicas; today
+     the [VM guide](docs/src/vm-deployment.md#8-back-up-the-database-volume)
+     documents a manual `sqlite3 ".backup"`.
+   - **`make:chat`:** person-to-person chat on Core realtime (`BroadcastManager`,
+     `PresenceTracker`, `RealtimeSse`/WebSockets) and the ORM: rooms, history,
+     presence, moderation and reporting, rate limits and tenant isolation. It is
+     distinct from `make:chat-session`, which is AI conversation memory.
+   - **Outgoing webhooks in Nexus:** delivery status of `rullst-messaging`
+     `webhooks` and one-click retry of dead letters.
+   - **Read-only natural-language-to-SQL in Studio (M36):** built on the Nexus
+     AI assistant; a query runs only after the developer approves it.
 
-### Planned: 13.2
+### Planned: 13.2+ (external hardware, secrets, or user demand)
 
-Focused additive minor release to start immediately after `13.1.0` ships:
-
-- **Automatic SQLite backup (M38, reframed):** scheduled online backup to S3,
-  R2 or Bunny Storage, and a restore command, instead of read replicas; today
-  the [VM guide](docs/src/vm-deployment.md#8-back-up-the-database-volume)
-  documents a manual `sqlite3 ".backup"`.
-- **Axum & SQLx boundary Phase 1** (from
-  [the design study](docs/src/axum-sqlx-boundary-study.md)): additive
-  `rullst::` re-exports (`rullst::http`, `rullst::routing`, `rullst::extract`,
-  `rullst::db::sqlx`, etc.) and `cargo rullst upgrade` rules so applications
-  can migrate off direct `axum::`/`sqlx::` imports inside `13.x`.
-- **`make:chat`:** person-to-person chat on Core realtime (`BroadcastManager`,
-  `PresenceTracker`, `RealtimeSse`/WebSockets) and the ORM: rooms, history,
-  presence, moderation and reporting, rate limits and tenant isolation. It is
-  distinct from `make:chat-session`, which is AI conversation memory.
-- **Opt-in `[app] behavior = "13.2"`** rules as new safer defaults are added.
-
-### Planned: 13.3+
-
-Scheduled by maintainer availability, test hardware/secrets, and user demand:
+Scheduled once external test hardware/secrets are wired, or by user demand:
 
 - **Nightly provider sandbox tests** against Stripe test mode and a Bunny
   Stream test library, with maintainer-owned GitHub secrets: they cover the 29
   Capital [mutants](docs/src/mutation-testing.md#campaign-status) that only a
   live Stripe response reaches, and Media, which has no live test today.
-- **Outgoing webhooks in Nexus:** delivery status of `rullst-messaging`
-  `webhooks` and one-click retry of dead letters.
-- **Read-only natural-language-to-SQL in Studio (M36):** built on the Nexus
-  AI assistant; a query runs only after the developer approves it.
-- **Async embedded IoT with Embassy (M25):** validated on an ESP32-C3
-  ([#637](https://github.com/Rullst/Rullst/issues/637)).
+- **Async embedded IoT with Embassy (M25):** validated on physical ESP32-C3
+  hardware ([#637](https://github.com/Rullst/Rullst/issues/637)).
+- **Axum & SQLx boundary Phase 2** (from
+  [the design study](docs/src/axum-sqlx-boundary-study.md)): automated
+  `cargo rullst upgrade` rewrite rules off direct `axum::`/`sqlx::` imports
+  plus additive Tier C crate-owned wrappers.
 - **Lenient date text forms,** if users ask: a space before the offset and a
   `UTC` suffix, which no longer decode since the ORM
   [moved off `chrono`](docs/src/migration-v13.md#moving-off-chrono).
