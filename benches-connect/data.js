@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796664927849,
+  "lastUpdate": 1796667168357,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -17307,6 +17307,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 532,
             "range": "± 2",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dc71435148b67b69e72e0133fb2a631580b9a7a3",
+          "message": "Merge pull request #933 from Rullst/chore/ci-faster-shards-and-pr-paths\n\nchore(ci): run PR test shards with cargo-nextest and scope non-required PR workflows",
+          "timestamp": "2026-12-07T14:53:03-03:00",
+          "tree_id": "1b6cb31b3823ced84252b0901aea66b73366ff28",
+          "url": "https://github.com/Rullst/Rullst/commit/dc71435148b67b69e72e0133fb2a631580b9a7a3"
+        },
+        "date": 1796667168009,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 332,
+            "range": "± 3",
             "unit": "ns/iter"
           }
         ]
