@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796613856588,
+  "lastUpdate": 1796615041693,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -24725,6 +24725,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_message_context/message_json_serialization",
             "value": 236,
             "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 291,
+            "range": "± 1",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "22a0ab7b8b2ac4cac3183093e03fe4f7af22b372",
+          "message": "Merge pull request #921 from Rullst/feat/v13-1-fail-closed-orm-media\n\nfeat(orm,media): add fail-closed secure-defaults APIs for Turso and S3",
+          "timestamp": "2026-12-07T00:25:09-03:00",
+          "tree_id": "338db517bd8879ebe3466ba616777aba6019af40",
+          "url": "https://github.com/Rullst/Rullst/commit/22a0ab7b8b2ac4cac3183093e03fe4f7af22b372"
+        },
+        "date": 1796615041104,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1144,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 239,
+            "range": "± 2",
             "unit": "ns/iter"
           },
           {
