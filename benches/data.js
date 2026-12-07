@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796666498484,
+  "lastUpdate": 1796669198408,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -41221,6 +41221,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1090,
             "range": "± 12",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c778ef38505c752abb7b9224c261c2e731dafe6a",
+          "message": "Merge pull request #935 from Rullst/chore/ci-composite-action-and-dependabot-sync\n\nchore(ci): extract setup-rust-ci action and add PR maintenance sync workflow",
+          "timestamp": "2026-12-07T15:43:07-03:00",
+          "tree_id": "8edd99cbc22b1b23bbf9af796f6cf4d6bdf0ff23",
+          "url": "https://github.com/Rullst/Rullst/commit/c778ef38505c752abb7b9224c261c2e731dafe6a"
+        },
+        "date": 1796669192537,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 693,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 924,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 262,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1963,
+            "range": "± 28",
             "unit": "ns/iter"
           }
         ]
