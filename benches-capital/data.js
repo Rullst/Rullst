@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796611400195,
+  "lastUpdate": 1796613897498,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -21262,6 +21262,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/status_as_str",
             "value": 6,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b8ca5f595e55aacec5c5339c5d5dadec6ad70ac3",
+          "message": "Merge pull request #889 from Rullst/perf/v13-1-save-autocommit\n\nperf(orm): save() of one statement without a transaction",
+          "timestamp": "2026-12-07T00:06:23-03:00",
+          "tree_id": "f0739fddd8eb8fb60342fd8af4964b5388238a81",
+          "url": "https://github.com/Rullst/Rullst/commit/b8ca5f595e55aacec5c5339c5d5dadec6ad70ac3"
+        },
+        "date": 1796613897190,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 11,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 13,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 5,
             "range": "± 0",
             "unit": "ns/iter"
           }
