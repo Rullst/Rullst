@@ -40,8 +40,8 @@ impl From<rullst::orm::Error> for AccountError {
     }
 }
 
-impl From<rullst::db::sqlx::Error> for AccountError {
-    fn from(error: rullst::db::sqlx::Error) -> Self {
+impl From<rullst::orm::SqlxError> for AccountError {
+    fn from(error: rullst::orm::SqlxError) -> Self {
         Self::Storage(error.into())
     }
 }
