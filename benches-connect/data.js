@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796616560576,
+  "lastUpdate": 1796618927559,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -17129,6 +17129,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 381,
             "range": "± 7",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b438a535a50fcb0d886e20b6b3aaad001d31550d",
+          "message": "Merge pull request #923 from Rullst/feat/v13-1-redis-login-guard\n\nfeat(security): add distributed RedisLoginGuard",
+          "timestamp": "2026-12-07T01:33:14-03:00",
+          "tree_id": "c34202d91de6e87fc4688c764a2093deefb72a9a",
+          "url": "https://github.com/Rullst/Rullst/commit/b438a535a50fcb0d886e20b6b3aaad001d31550d"
+        },
+        "date": 1796618926056,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 269,
+            "range": "± 6",
             "unit": "ns/iter"
           }
         ]
