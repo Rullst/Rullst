@@ -5,6 +5,14 @@ on:
     branches: [main, v12, v13]
   pull_request:
     branches: [main, v12, v13]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - rullst/**
+      - rullst-core/**
+      - rullst-macros/**
+      - .github/workflows/wasm-matrix.yml
   workflow_dispatch:
 
 concurrency:

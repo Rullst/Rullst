@@ -5,6 +5,12 @@ on:
     branches: [main, v12, v13]
   pull_request:
     branches: [main, v12, v13]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - rullst-iot/**
+      - .github/workflows/no_std-build.yml
   workflow_dispatch:
 
 concurrency:

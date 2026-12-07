@@ -274,6 +274,12 @@ jobs:
           # emits false ENOENT annotations and uploads multi-gigabyte archives.
           cache: false
 
+      - name: Install cargo-nextest for parallel test execution
+        if: matrix.shard == 'workspace' || matrix.shard == 'cli-standard'
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-nextest@0.9.137
+
       - name: Set up Node for browser and typed API regressions
         if: env.RULLST_UI_BROWSER_TESTS == '1' || env.RULLST_BILLING_BROWSER_TESTS == '1' || env.RULLST_API_CONTRACT_TESTS == '1'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -291,6 +297,7 @@ jobs:
         shell: bash
         env:
           CI_SHARD: ${{ matrix.shard }}
+          RULLST_USE_NEXTEST: ${{ (matrix.shard == 'workspace' || matrix.shard == 'cli-standard') && '1' || '0' }}
         run: |
           set +e
           (
@@ -300,7 +307,7 @@ jobs:
           test_status="${PIPESTATUS[0]}"
           set -e
           if [ "$test_status" -ne 0 ]; then
-            grep -E '^test .* \.\.\. FAILED$|^    [^[:space:]].* - should panic \.\.\. FAILED$' \
+            grep -E '^test .* \.\.\. FAILED$|^    [^[:space:]].* - should panic \.\.\. FAILED$|^[[:space:]]*FAIL \[' \
               "workspace-tests-$CI_SHARD.log" |
               while IFS= read -r failure; do
                 echo "::error title=Workspace test failure::${failure}"
