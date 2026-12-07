@@ -12,10 +12,8 @@
 </div>
 
 > [!IMPORTANT]
-> This page describes the v13 prerelease source, and its dependency examples
-> pin the published `13.0.0-rc.1` exactly: Cargo never selects a prerelease
-> on its own, and a plain `"13.0.0-rc.1"` would also accept later prereleases
-> (see the [v13 migration guide](../migration-v13.md)). The v12 line
+> This page describes Rullst v13 (`13.0.0`), and its dependency examples target
+> `13.0.0` (see the [v13 migration guide](../migration-v13.md)). The v12 line
 > (`rullst-orm@12`) reached end of life on 16 October 2026; see the
 > [release record](../v12.md). Use a path dependency only for checkout-local
 > review.
@@ -176,10 +174,10 @@ and the side stores have their own APIs, as
 
 ### Installation
 
-Install the v13 prerelease with an exact pin:
+Install `rullst-orm`:
 
 ```bash
-cargo add rullst-orm@=13.0.0-rc.1 -F strict-sqlite
+cargo add rullst-orm -F strict-sqlite
 cargo add tokio -F full
 ```
 
@@ -624,7 +622,7 @@ native enums specifically require `strict-postgres`, because SQLx's dynamic
 `Any` driver cannot decode custom PostgreSQL types:
 
 ```toml
-rullst-orm = { version = "=13.0.0-rc.1", features = ["strict-postgres"] }
+rullst-orm = { version = "13.0.0", features = ["strict-postgres"] }
 ```
 
 Derive one label contract and use it in schema code:

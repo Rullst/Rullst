@@ -51,7 +51,10 @@ class RepositoryTests(unittest.TestCase):
                     if tokens[:3] == ["cargo", "install", "cargo-rullst"]]
         self.assertGreaterEqual(len(installs), 3)
         for tokens in installs:
-            self.assertIn(f"={VERSION}", tokens)
+            if "-" in VERSION:
+                self.assertIn(f"={VERSION}", tokens)
+            else:
+                docs.check_command(tokens, VERSION, CRATES)
 
     def test_shop_edits_apply_to_the_generated_starter(self):
         main = (BLANK / "src/main.rs.template").read_text()
@@ -127,16 +130,36 @@ class ParserTests(unittest.TestCase):
                 docs.parse_page("p.md", text)
 
     def test_release_crates_need_the_exact_candidate(self):
-        good = [["cargo", "install", "cargo-rullst", "--version", f"={VERSION}", "--locked"],
-                ["cargo", "add", f"rullst@={VERSION}"], ["cargo", "add", "tokio", "--features", "full"]]
-        for tokens in good:
-            docs.check_command(tokens, VERSION, CRATES)
-        bad = [["cargo", "install", "cargo-rullst"], ["cargo", "install", "cargo-rullst", "--version", "^13"],
-               ["cargo", "add", "rullst"], ["cargo", "add", f"rullst@{VERSION}"],
-               ["cargo", "install", "rullst-studio", "--version", f"={VERSION}"]]
-        for tokens in bad:
-            with self.subTest(tokens), self.assertRaises(MarkerError):
-                docs.check_command(tokens, VERSION, CRATES)
+        prerelease = "13.0.0-rc.2"
+        good_pre = [["cargo", "install", "cargo-rullst", "--version", f"={prerelease}", "--locked"],
+                    ["cargo", "add", f"rullst@={prerelease}"], ["cargo", "add", "tokio", "--features", "full"]]
+        for tokens in good_pre:
+            docs.check_command(tokens, prerelease, CRATES)
+        bad_pre = [["cargo", "install", "cargo-rullst"], ["cargo", "install", "cargo-rullst", "--version", "^13"],
+                   ["cargo", "add", "rullst"], ["cargo", "add", f"rullst@{prerelease}"],
+                   ["cargo", "install", "rullst-studio", "--version", f"={prerelease}"]]
+        for tokens in bad_pre:
+            with self.subTest(("pre", tokens)), self.assertRaises(MarkerError):
+                docs.check_command(tokens, prerelease, CRATES)
+
+        stable = "13.0.0"
+        good_stable = [["cargo", "install", "cargo-rullst", "--locked"],
+                       ["cargo", "install", "cargo-rullst", "--version", stable, "--locked"],
+                       ["cargo", "install", "cargo-rullst", "--version", f"={stable}", "--locked"],
+                       ["cargo", "add", "rullst"],
+                       ["cargo", "add", f"rullst@{stable}"],
+                       ["cargo", "add", f"rullst@={stable}"],
+                       ["cargo", "add", "tokio", "--features", "full"]]
+        for tokens in good_stable:
+            docs.check_command(tokens, stable, CRATES)
+        bad_stable = [["cargo", "install", "cargo-rullst", "--version", "^12"],
+                      ["cargo", "install", "cargo-rullst", "--version", f"={prerelease}"],
+                      ["cargo", "add", f"rullst@={prerelease}"],
+                      ["cargo", "add", "rullst@12.3.0"],
+                      ["cargo", "install", "rullst-studio", "--locked"]]
+        for tokens in bad_stable:
+            with self.subTest(("stable", tokens)), self.assertRaises(MarkerError):
+                docs.check_command(tokens, stable, CRATES)
 
     def test_edits_fail_when_their_anchor_is_gone(self):
         marked = docs.parse_page("p.md", page(

@@ -11,7 +11,7 @@
 
     const title = document.createElement("strong");
     title.className = "rullst-release-status__title";
-    title.textContent = "Rullst v13 — prerelease";
+    title.textContent = "Rullst v13";
 
     const v12Link = document.createElement("a");
     v12Link.href = "https://github.com/Rullst/Rullst/tree/v12";
@@ -23,8 +23,8 @@
 
     const message = document.createElement("span");
     message.append(
-      "v13 development on ", mainLink,
-      "; 13.0.0-rc.1 is the active prerelease. The v12 line reached end of life on 16 October 2026 and the ",
+      "v13 (13.0.0) on ", mainLink,
+      ". The v12 line reached end of life on 16 October 2026 and the ",
       v12Link, " branch is frozen."
     );
 

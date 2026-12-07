@@ -89,7 +89,6 @@ FLAG_SIGNS = ("*", "†", "‡", "≈")
 LLMS_INDEX_LIMIT = 128 * 1024
 LLMS_FULL_LIMIT = 8 * 1024 * 1024
 SUMMARY_PAGE = re.compile(r"\[[^\]]+\]\(([^)]+\.md)\)")
-CLI_VERSION = re.compile(r'^version = "([^"]+)"$', re.MULTILINE)
 INSTALL_PIN = re.compile(r"cargo install cargo-rullst --version =(\S+) --locked")
 
 
@@ -276,8 +275,8 @@ def local_home_target(reference: str) -> Path | None:
     if parsed.scheme or parsed.netloc or reference.startswith("mailto:"):
         return None
     path = parsed.path
-    if not path or path == "/" or path == "/Benchmarks/" or path.startswith("/Rullst/benches/"):
-        # The root landing itself, the separate Rullst/Benchmarks site and the
+    if not path or path == "/" or path.startswith("/Benchmarks/") or path.startswith("/Rullst/benches/"):
+        # The root landing itself, the separate Rullst/Benchmarks site (any of its pages) and the
         # dashboards assembled from gh-pages data are checked elsewhere.
         return None
     if path == "/Rullst/":
@@ -357,7 +356,7 @@ def validate_workflow_references(readme: str) -> int:
 
 LANGUAGES = {
     "en": {"home": HOME, "privacy": PRIVACY, "url": SITE_URL, "locale": "en_US",
-           "dedication": "All glory and honor to God", "status": "Rullst v13 prerelease",
+           "dedication": "All glory and honor to God", "status": "Rullst 13.0.0",
            "slogan": "Intelligent, Security-Conscious, and Designed for Effortless Productivity",
            "performance": "measures each new Rullst release",
            "lede": "<strong>Because With Rullst, We Rule!</strong> A full-stack Rust framework suite: web apps on <strong>Axum</strong> and <strong>SQLx</strong>",
@@ -373,7 +372,7 @@ LANGUAGES = {
            "banned": ("blazing", "revolutionary", "best-in-class", "the best", "no other framework", "the only framework",
                       "unique", "more secure", "experimental", "world-class")},
     "pt-BR": {"home": HOME_PT_BR, "privacy": PRIVACY_PT_BR, "url": SITE_URL + "pt-br/", "locale": "pt_BR",
-              "dedication": "Toda glória e honra a Deus", "status": "Pré-lançamento do Rullst v13",
+              "dedication": "Toda glória e honra a Deus", "status": "Rullst 13.0.0",
               "slogan": "Inteligente, consciente da segurança e feito para uma produtividade sem esforço",
               "performance": "mede cada nova versão do Rullst",
               "lede": "<strong lang=\"en\">Because With Rullst, We Rule!</strong> Uma suíte de frameworks Rust full-stack: aplicações web sobre <strong>Axum</strong> e <strong>SQLx</strong>",
@@ -423,16 +422,18 @@ def validate_landing(lang: str) -> tuple[Document, str]:
     validate_language_links(path, source, "", lang)
     assert home.has_main and home.has_nav and home.has_footer, f"{path.name}: needs nav, main and footer"
     assert source.count(facts["dedication"]) == 1, f"{path.name}: needs the footer dedication"
-    assert facts["status"] in source, f"{path.name}: must identify the v13 prerelease line"
+    assert facts["status"] in source, f"{path.name}: must identify the v13 stable release"
     assert facts["slogan"] in source, f"{path.name}: must preserve the project slogan"
     assert "Rullst v12 stable" not in source, f"{path.name}: still presents end-of-life v12 as current"
     assert "evaluate before stable v12" not in source, f"{path.name}: retains obsolete RC copy"
     assert "/Rullst/book/v12.html" not in home.links, f"{path.name}: release-status links must not point to the v12 record"
-    cli_version = CLI_VERSION.search((ROOT / "cargo-rullst" / "Cargo.toml").read_text(encoding="utf-8"))
-    assert cli_version, "cannot read the cargo-rullst version"
+    # The published release the site is built with (site/Cargo.lock takes it from crates.io),
+    # not cargo-rullst/Cargo.toml: after a release preparation merges, main names a version
+    # that is not on crates.io yet, and an install command pinning it fails.
+    published = site_rullst_version()
     pins = INSTALL_PIN.findall(source)
-    assert pins and set(pins) == {cli_version[1]}, (
-        f"{path.name}: install command must pin the current CLI version ={cli_version[1]}: {pins}"
+    assert pins and set(pins) == {published}, (
+        f"{path.name}: install command must pin the published version the site is built with ={published}: {pins}"
     )
     assert "Content-Security-Policy" in source, f"{path.name}: must declare a CSP"
     assert f'<link rel="canonical" href="{facts["url"]}" />' in source, f"{path.name}: canonical must be {facts['url']}"
@@ -615,11 +616,11 @@ def validate_comparison(home: Document, home_pt: Document) -> None:
         assert text.count(RESULTS_BLOCK[0]) == 1 and 'class="benchmark-pending"' in text, (
             f"{name}: needs the benchmark-results block with its pending text"
         )
-    # "How to read these numbers": the same six points in both languages, naming
+    # "How to read these numbers": the same seven points in both languages, naming
     # the minimal row as the generator labels it, before the results block.
     for text, name, lang in ((source, COMPARE.name, "en"), (source_pt, COMPARE_PT_BR.name, "pt-BR")):
         howto = re.search(r'<div class="benchmark-howto">(.*?)</div>', text, re.DOTALL)
-        assert howto and len(re.findall(r"<li>", howto[1])) == 6, f"{name}: needs the six-point benchmark-howto block"
+        assert howto and len(re.findall(r"<li>", howto[1])) == 7, f"{name}: needs the seven-point benchmark-howto block"
         assert text.index('class="benchmark-howto"') < text.index(RESULTS_BLOCK[0]), f"{name}: benchmark-howto goes before the results"
         minimal = MINIMAL_NAMES[lang]
         assert f'"{minimal}"' in howto[1] and "cargo rullst new" in howto[1], f"{name}: benchmark-howto must explain {minimal}"
@@ -676,7 +677,8 @@ LANDING_RENDERING = {
         '<span class="landing-bench-value">0.90×* ‡</span>',
         "RAM: 12 MiB at the high-water mark under load (Axum: 17 MiB); 470 MiB after the 125 logins",
         "Stability under heavier load: pass.",
-        "scores Hello world 1.00×* ≈, Database 0.87×*, Application 0.98×* ‡ ≈; the gap between the two rows is what those layers cost.",
+        "scores Hello world 1.00×* ≈, Database 0.87×*, Application 0.98×* ‡ ≈; the gap between the two rows is roughly what <code>Server</code>'s production stack costs, <code>Server</code> itself included.",
+        "secure headers of Server&#x27;s production stack, on by default (its access log, also on by default, is off in the benchmark).",
         "<strong>12 MiB</strong> of RAM at its high-water mark under load and 470 MiB after 125 logins; Axum: 17 and 927 MiB",
         "MiB on the same runners (the RAM after the logins is in no score). Its Memory score is 1.00×: a tie with Axum. Its lowest speed score",
         "Its lowest speed score is Hello world: 0.48× Axum's.",
@@ -723,7 +725,16 @@ def table_rows(results: str) -> list[str]:
 
 # The files the generator reads from its working directory, by fixed name.
 BENCHMARK_INPUT = "benchmarks.json"
-FOOTPRINT_INPUTS = ("footprint.json", "footprint-pt-br.json")
+# The report of each weighed page (site/src/footprint.rs FILES) and the page it describes.
+FOOTPRINT_PAGES = {
+    "footprint.json": ("/", "index.html", "en"),
+    "footprint-pt-br.json": ("/pt-br/", "pt-br/index.html", "pt-BR"),
+    "footprint-compare.json": ("/compare/", "compare/index.html", "en"),
+    "footprint-pt-br-compare.json": ("/pt-br/comparar/", "pt-br/comparar/index.html", "pt-BR"),
+    "footprint-privacy.json": ("/privacy.html", "privacy.html", "en"),
+    "footprint-pt-br-privacy.json": ("/pt-br/privacy.html", "pt-br/privacy.html", "pt-BR"),
+}
+FOOTPRINT_INPUTS = tuple(FOOTPRINT_PAGES)
 
 
 def write_input(path: Path, text: str) -> None:
@@ -803,12 +814,11 @@ def validate_benchmark_rendering() -> None:
             missing = [text for text in expected if text not in rendered]
             assert not missing, f"{page}: unexpected benchmark rendering, missing {missing}"
             results = results_block(rendered)
-            # The fixture's FastAPI row is not one the page shows.
-            assert "FastAPI" not in results, f"{page}: renders a framework outside the comparison"
-            # By overall position (Loco before Rullst in their shared 3–4 by score),
-            # the row without an overall position after them, the diagnostic last.
+            # By overall position (Loco before Rullst in their shared 3–4 by score; the fixture's
+            # FastAPI, a framework of another language, at its 11–12), the row without an overall
+            # position after them, the diagnostic last.
             rows = table_rows(results)
-            assert rows == ["Actix Web", "Topcoat", "Loco", "Rullst", "Gin", MINIMAL_NAMES[lang]], f"{page}: benchmark rows {rows}"
+            assert rows == ["Actix Web", "Topcoat", "Loco", "Rullst", "FastAPI", "Gin", MINIMAL_NAMES[lang]], f"{page}: benchmark rows {rows}"
             legend = re.search(r'<ul class="benchmark-legend">(.*?)</ul>', results, re.DOTALL)
             assert legend and all(sign in legend[1] for sign in FLAG_SIGNS), f"{page}: the legend must explain every sign shown"
         for page, (lang, expected) in LANDING_RENDERING.items():
@@ -860,7 +870,7 @@ def validate_benchmark_rendering() -> None:
         site, _warnings = generate(Path(temp) / "no-minimal", fixture_variant(
             lambda d: d.update(rows=[r for r in d["rows"] if r["slug"] not in ("rullst-minimal", "gin")])), FIXTURE_DAY.isoformat())
         results = results_block((site / COMPARE_PAGE).read_text(encoding="utf-8"))
-        assert table_rows(results) == ["Actix Web", "Topcoat", "Loco", "Rullst", "Gin"], f"rows without the minimal one: {table_rows(results)}"
+        assert table_rows(results) == ["Actix Web", "Topcoat", "Loco", "Rullst", "FastAPI", "Gin"], f"rows without the minimal one: {table_rows(results)}"
         assert '<td colspan="7">Not in this measurement run.</td>' in results, "a missing framework must say it is not in this run"
         # Without a published overall score the page has no Overall column and says so.
         site, _warnings = generate(Path(temp) / "no-overall", fixture_variant(lambda d: d.update(overall_published=False, weights={})),
@@ -997,17 +1007,29 @@ def footprint_variant(change=None, path: str = "/") -> str:
 
 
 def validate_footprint_rendering() -> None:
-    """The landing's page weight from a report of the published site, and the reports it must not show."""
-    reports = {"footprint.json": footprint_variant(), "footprint-pt-br.json": footprint_variant(path="/pt-br/")}
+    """Each page's weight from a report of the published site, and the reports it must not show."""
+    reports = {name: footprint_variant(path=path) for name, (path, _page, _lang) in FOOTPRINT_PAGES.items()}
+    details = {"en": ("0 kB on a repeat visit (7 of 7 answered by the browser cache)", "no request to another site",
+                      "bodies compressed with gzip and zstd"),
+               "pt-BR": ("0 kB numa nova visita (7 de 7 respostas vindas do cache do navegador)",
+                         "nenhuma requisição a outro site", "corpos compactados com gzip e zstd")}
     with tempfile.TemporaryDirectory(prefix="rullst-root-site-") as temp:
         site, warnings = generate(Path(temp) / "measured", today=FOOTPRINT_DAY, footprint=reports)
         assert not warnings, f"the footprint fixture must be shown: {warnings!r}"
-        for lang, page in (("en", "index.html"), ("pt-BR", "pt-br/index.html")):
-            line = made_with_line((site / page).read_text(encoding="utf-8").split("<footer", 1)[1])
+        for _path, page, lang in FOOTPRINT_PAGES.values():
+            footer = (site / page).read_text(encoding="utf-8").split("<footer", 1)[1]
+            line = made_with_line(footer)
+            assert 'class="built-with"' in footer, f"{page}: the footer carries the Made with Rullst badge"
             assert LANGUAGES[lang]["page_weight"] in line and '<time datetime="2026-11-22">' in line, f"{page}: page weight {line!r}"
-            assert "footprint 13.0.0-rc.1</a>" in line, f"{page}: the page weight names the CLI version"
+            assert "footprint 13.0.0</a>" in line, f"{page}: the page weight names the CLI version"
+            for detail in details[lang]:
+                assert detail in line, f"{page}: the page weight needs {detail!r}: {line!r}"
+        # A page without a report has no weight line; the others keep theirs.
+        site, _warnings = generate(Path(temp) / "landing-only", today=FOOTPRINT_DAY,
+                                   footprint={"footprint.json": reports["footprint.json"]})
+        assert "This page:" in (site / "index.html").read_text(encoding="utf-8"), "the landing keeps its weight"
         for page in ("compare/index.html", "privacy.html"):
-            assert "This page:" not in (site / page).read_text(encoding="utf-8"), f"{page}: only the landing is weighed"
+            assert "This page:" not in (site / page).read_text(encoding="utf-8"), f"{page}: no report, no weight line"
         # A day later the report is still shown; two days later it is not.
         later = date.fromordinal(date.fromisoformat(FOOTPRINT_DAY).toordinal() + 2).isoformat()
         rejected = (

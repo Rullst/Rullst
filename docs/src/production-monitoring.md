@@ -207,7 +207,7 @@ route, and the endpoint's own requests are not counted in its statistics.
   "schema": "rullst.monitor.v1",
   "generated_at": 1792648800,
   "application": { "name": "shop", "version": "1.4.0" },
-  "framework": { "name": "rullst", "version": "13.0.0-rc.1" },
+  "framework": { "name": "rullst", "version": "13.0.0" },
   "uptime_seconds": 86400,
   "process": {
     "memory_rss_mb": 48.2,
@@ -295,7 +295,10 @@ route, and the endpoint's own requests are not counted in its statistics.
   recently seen replaced first). It needs the framework's tracing subscriber
   (`Server` installs it) and a `RUST_LOG` that keeps `rullst_orm` at `info`;
   otherwise it reports `{"state": "unavailable", "reason":
-  "subscriber_not_installed"}` or `"orm_spans_filtered"`.
+  "subscriber_not_installed"}` or `"orm_spans_filtered"`. That subscriber
+  creates the ORM spans only once the monitor (or the development dashboard)
+  is mounted (since 13.1.0), so a process without either does not pay for
+  them.
 - **Queues**: `pending` is read from the queue store (all workers, with a
   250 ms limit per queue; `timeout` or `driver_error` otherwise, never the
   driver's message). The other counters cover this process's workers since
@@ -376,7 +379,7 @@ radar, with a project switcher in the header. It only connects outwards to your 
 new is collected or stored on the servers.
 
 ```bash
-cargo install rullst-studio --version =13.0.0-rc.1 --no-default-features --features remote --locked
+cargo install rullst-studio --no-default-features --features remote --locked
 rullst-studio                  # prints http://127.0.0.1:5556/studio?key=…
 # or, with the CLI installed:
 cargo rullst studio --remote   # --port 7000 for another port

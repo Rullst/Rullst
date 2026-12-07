@@ -47,7 +47,7 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # stable
         with:
-          toolchain: 1.100.0
+          toolchain: 1.100.1
 
       - name: Test signed OTA and the IoT encoders
         run: cargo test -p rullst-iot --all-features -- --nocapture
@@ -56,7 +56,7 @@ jobs:
         run: cargo test -p rullst-security vault -- --nocapture
 
       - name: Install cargo-audit
-        uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-audit
 

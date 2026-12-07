@@ -101,7 +101,7 @@ Updating Capital does not rewrite existing controllers or apply new migrations.
 | Provider | Status | Current boundary |
 | :--- | :--- | :--- |
 | **Stripe** | Supported | Typed customer/subscription checkout, customer-ID portal, current-state reads and signed events; generated durable SQLx integration. Immediate Payment Intent charge is separate. |
-| **InfinitePay** | Supported (since 13.0.0-alpha.5) | One-off payment links on the public Checkout API (`POST /links`), priced from a server-side `OneOffCheckoutRequest` in BRL; the unsigned webhook is confirmed with `POST /payment_check` and the server-side amount ([below](#infinitepay)). No subscriptions, portal or sandbox. In the 13.0.0-alpha.5 acceptance run a real Pix payment was confirmed, forged webhooks and a wrong amount were refused, and replays were idempotent. |
+| **InfinitePay** | Supported (since 13.0.0-alpha.5) | One-off payment links on the public Checkout API (`POST /links`), priced from a server-side `OneOffCheckoutRequest` in BRL; the unsigned webhook is confirmed with `POST /payment_check` and the server-side amount ([below](#infinitepay)). No subscriptions, portal or sandbox. In the 13.0.0-alpha.5 acceptance run a real Pix payment was confirmed, forged webhooks and a wrong amount were refused, and replays were idempotent; a real credit card payment was also completed in a test application. |
 
 The shared `create_customer_portal(email, return_url)` methods do not have a
 reviewed live provider-session contract and return `UnsupportedOperation` for
@@ -266,7 +266,8 @@ async fn link() -> Result<(), rullst_capital::CapitalError> {
 The adapter is **supported** since 13.0.0-alpha.5. Its requests and responses
 are pinned by local fixtures, and in the 13.0.0-alpha.5 acceptance run a real
 Pix payment was confirmed through it, forged webhooks and a wrong amount were
-refused, and replayed notifications were idempotent.
+refused, and replayed notifications were idempotent. A real credit card payment
+was also completed through it in a test application.
 
 ### HTTP rules for application-owned adapters
 
@@ -311,7 +312,7 @@ another amount, currency or order, offline determinism and typed errors, and
 returns a `ConformanceReport`:
 
 ```rust,ignore
-// [dev-dependencies] rullst-capital = { version = "=13.0.0-rc.1", features = ["conformance"] }
+// [dev-dependencies] rullst-capital = { version = "13.0.0", features = ["conformance"] }
 let report = rullst_capital::conformance::check_billing_provider(&provider, &harness).await;
 report.assert_passed(); // or inspect report.cases()
 ```
@@ -585,13 +586,12 @@ explicit reviewed configuration boundary is future work.
 
 ## 🚀 Quickstart
 
-Add `rullst-capital` to your `Cargo.toml`. This README describes the v13
-prerelease; Cargo never selects a prerelease on its own, so pin it exactly
-(the v12 line, `rullst-capital@12`, reached end of life on 16 October 2026):
+Add `rullst-capital` to your `Cargo.toml` (the v12 line, `rullst-capital@12`,
+reached end of life on 16 October 2026):
 
 ```toml
 [dependencies]
-rullst-capital = "=13.0.0-rc.1"
+rullst-capital = "13.0.0"
 ```
 
 The default `axum` feature provides the Axum webhook middleware; everything
@@ -610,8 +610,8 @@ else is opt-in, directly or through the umbrella `rullst` crate, whose
 For example:
 
 ```toml
-rullst = { version = "=13.0.0-rc.1", features = ["capital-quota-sql"] }
-# Or directly: rullst-capital = { version = "=13.0.0-rc.1", features = ["quota-sql"] }
+rullst = { version = "13.0.0", features = ["capital-quota-sql"] }
+# Or directly: rullst-capital = { version = "13.0.0", features = ["quota-sql"] }
 ```
 
 Applications using the umbrella crate (feature `capital`) can derive the bounded billing facade on

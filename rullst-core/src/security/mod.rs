@@ -28,6 +28,9 @@ mod tests;
 mod headers_tests;
 
 #[cfg(test)]
+mod header_plan_tests;
+
+#[cfg(test)]
 mod csp_nonce_tests;
 
 #[cfg(test)]
@@ -73,6 +76,7 @@ where
 pub use baseline::{
     SecurityBaselineError, apply_security_baseline, apply_security_baseline_with_machine_endpoints,
 };
+pub(crate) use baseline::{apply_server_baseline, masks_pii};
 pub use csrf::{CsrfToken, csrf_middleware, generate_csrf_token};
 pub use csrf_mask::mask_csrf_token;
 pub(crate) use csrf_multipart::{

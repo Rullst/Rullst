@@ -24,21 +24,18 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 **No Windows:**
 Baixe e execute o `rustup-init.exe` do site.
 
-Em seguida, instale a **CLI do Rullst** da mesma linha de versões do
-framework. Este livro é gerado a partir da `main`, onde a v13 está em
-desenvolvimento. A linha v12 chegou ao fim da vida útil em 16 de outubro de
-2026 (a 12.3.0 foi sua última versão, e um projeto 12.x novo já não resolve
-suas dependências depois que o crates.io retirou (yank) as versões do `zip`
-de que o Studio dela precisa), então instale o pré-lançamento da v13. Informe
-a versão exata: o Cargo nunca escolhe um pré-lançamento sozinho, então nem um
-`cargo install cargo-rullst` simples nem `^13` o instalam:
+Em seguida, instale a **CLI do Rullst** a partir do crates.io (a linha v12
+chegou ao fim da vida útil em 16 de outubro de 2026; a 12.3.0 foi sua última
+versão, e um projeto 12.x novo já não resolve suas dependências depois que o
+crates.io retirou (yank) as versões do `zip` de que o Studio dela precisa):
 
 ```bash
-cargo install cargo-rullst --version =13.0.0-rc.1 --locked
+cargo install cargo-rullst --locked
 ```
 
-Fixe o framework da mesma forma no `Cargo.toml` (`"=13.0.0-rc.1"`); o
-[guia de migração para a v13](../migration-v13.md) explica por quê e o que mudou.
+Isso instala a CLI `13.0.0` (use `--version =<pré-lançamento>` ao testar um
+pré-lançamento). O [guia de migração para a v13](../migration-v13.md) explica
+o que mudou desde a v12.
 
 Quem revisa o código-fonte e precisa de alterações locais do checkout pode,
 em vez disso, clonar este repositório e instalar a CLI a partir desse checkout
@@ -56,8 +53,8 @@ foi compilada, mesmo quando a criação do projeto é feita a partir de outro
 diretório, desde que esse checkout não tenha sido movido nem apagado. Por
 isso, os manifestos gerados contêm dependências por caminho absoluto e não são
 portáveis. Executar a partir da raiz do repositório continua sendo uma
-alternativa explícita. Para aplicações comuns, prefira o pré-lançamento
-publicado e os pacotes correspondentes do registro.
+alternativa explícita. Para aplicações comuns, prefira a versão publicada e os
+pacotes correspondentes do registro.
 
 O Cargo instala os executáveis `cargo-rullst` e `rullst` em
 `$CARGO_HOME/bin` (`~/.cargo/bin` por padrão). Para instalar em outro lugar,

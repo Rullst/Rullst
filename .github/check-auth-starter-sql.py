@@ -207,7 +207,7 @@ def package_name(project: Path) -> str:
 
 
 def check_checkout_dependencies(project: Path) -> None:
-    """The prerelease CLI must point the starter at this checkout."""
+    """The checkout CLI must point the starter at this checkout."""
     dependencies = tomllib.loads((project / "Cargo.toml").read_text())["dependencies"]
     path = dependencies.get("rullst", {}).get("path", "") if isinstance(dependencies.get("rullst"), dict) else ""
     expect(path != "" and Path(path).resolve() == (ROOT / "rullst").resolve(),
@@ -241,7 +241,7 @@ def check_server(server: Server, starter: str, work: Path, env: dict[str, str], 
         with step(f"{label}: start the server and generate the starter"):
             url = database.start()
             run(["cargo", "rullst", "new", str(project), "--default", "--blueprint", starter,
-                 "--database", server.name, "--skip-initial-migration"], cwd=work, env=env)
+                 "--database", server.name, "--skip-initial-migration"], cwd=ROOT, env=env)
             check_checkout_dependencies(project)
             shutil.copy(ROOT / "Cargo.lock", project / "Cargo.lock")
             env_file = project / ".env"

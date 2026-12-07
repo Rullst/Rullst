@@ -14,7 +14,7 @@ pub fn page(cx: &Context, proof: Markup, summary: Markup) -> Markup {
             <head>
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1" />
-                <meta name="description" content="Rullst is an open-source full-stack Rust framework suite: web apps on Axum and SQLx with Blank, API and SaaS starters, plus optional packages for AI, payments, mail, messaging, IoT devices, learning platforms and privacy. v13 is in prerelease (13.0.0-rc.1, the first release candidate): see its measured performance, its security defaults and what it includes, each with its source." />
+                <meta name="description" content="Rullst is an open-source full-stack Rust framework suite: web apps on Axum and SQLx with Blank, API and SaaS starters, plus optional packages for AI, payments, mail, messaging, IoT devices, learning platforms and privacy. v13 (13.0.0, published on 4 December 2026) is the current stable release: see its measured performance, its security defaults and what it includes, each with its source." />
                 <meta name="theme-color" content="#070b15" />
                 <meta name="referrer" content="no-referrer" />
                 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
@@ -36,7 +36,7 @@ pub fn page(cx: &Context, proof: Markup, summary: Markup) -> Markup {
             <body>
                 <a class="skip-link" href="#main">"Skip to content"</a>" "
                 <div class="ambient-scene" aria-hidden="true"><span></span><span></span><span></span></div>
-                <aside class="release-banner" aria-label="Rullst release status"><span class="status-dot" aria-hidden="true"></span>" "<strong>"Rullst v13 prerelease"</strong>" "<span>"13.0.0-rc.1 is the first release candidate, after the 13.0 feature freeze in 13.0.0-alpha.6; 13.0.0 follows, so install the exact version. v12 reached end of life on 16 October 2026."</span>" "<a href="/Rullst/book/compatibility-policy.html#source-branches">"Release status ↗"</a></aside>
+                <aside class="release-banner" aria-label="Rullst release status"><span class="status-dot" aria-hidden="true"></span>" "<strong>"Rullst 13.0.0"</strong>" "<span>"13.0.0, published on 4 December 2026, is the stable v13 release; 13.x is the active line and 13.1 is next. v12 reached end of life on 16 October 2026."</span>" "<a href="/Rullst/book/compatibility-policy.html#source-branches">"Release status ↗"</a></aside>
                 {nav()}
                 <main id="main">
                     {hero(proof)}
@@ -80,6 +80,7 @@ fn hero(proof: Markup) -> Markup {
                 <p class="eyebrow"><span class="short-line" aria-hidden="true"></span>" The open-source Rust framework suite"</p>
                 <h1 class="hero-wordmark">"Rullst"<span class="wordmark-period">"."</span></h1>
                 <p class="hero-lede"><strong>"Because With Rullst, We Rule!"</strong>" A full-stack Rust framework suite: web apps on "<strong>"Axum"</strong>" and "<strong>"SQLx"</strong>" with "<strong>"Blank"</strong>", "<strong>"API"</strong>" and "<strong>"SaaS"</strong>" starters, plus optional packages for "<a href="/Rullst/book/crates/ai.html">"AI"</a>", "<a href="/Rullst/book/crates/capital.html">"payments"</a>", "<a href="/Rullst/book/crates/mail.html">"mail"</a>", "<a href="/Rullst/book/crates/messaging.html">"messaging"</a>", "<a href="/Rullst/book/crates/iot.html">"IoT devices"</a>", "<a href="/Rullst/book/labs-runner-contract.html">"learning platforms"</a>" and "<a href="https://github.com/Rullst/Rullst/tree/main/rullst-privacy">"privacy"</a>"."</p>
+                <p class="hero-why"><strong>"Made for applications with sign-in and payments."</strong>" CSRF protection and secure headers are on from the first commit, with a WAF that blocks in staging and production and logs in development; optional packages in the same release add sign-in, Stripe payments, Pix and credit card through InfinitePay, mail and an admin for your data. "<a href="/compare/">"When it fits, and when Loco or Topcoat fits better"</a>"."</p>
                 <p class="hero-slogan">"Intelligent. Security-Conscious."<br />"Designed for "<span>"Effortless Productivity."</span></p>
                 <div class="hero-actions"><a class="button button-primary" href="/Rullst/book/start-here.html">"Start building "<span aria-hidden="true">"↗"</span></a>" "<a class="button button-secondary" href="/compare/">"Compare with Loco and Topcoat "<span aria-hidden="true">"↗"</span></a></div>
                 <div class="hero-tags" aria-label="Project facts"><span>"20 packages, one version"</span><span>"Server-rendered HTML + htmx"</span><span>"MIT licensed"</span></div>" "
@@ -113,11 +114,11 @@ fn hero(proof: Markup) -> Markup {
                 </div>
             </div>
             <div class="hero-install">
-                <p class="install-label"><span class="status-dot" aria-hidden="true"></span>" INSTALL THE CURRENT PRERELEASE"</p>
-                <div class="terminal" aria-label="Install commands for the current prerelease">
+                <p class="install-label"><span class="status-dot" aria-hidden="true"></span>" INSTALL RULLST 13.0.0"</p>
+                <div class="terminal" aria-label="Install commands for Rullst 13.0.0">
                     <div class="terminal-bar"><span class="terminal-dots" aria-hidden="true"><span></span><span></span><span></span></span>" "<span>"~/your-next-idea"</span><span class="terminal-mode">"Rust 1.96+"</span></div>
                     <div class="terminal-body">
-                        <p class="terminal-comment">"# 13.0 is a prerelease, so name the version"</p>
+                        <p class="terminal-comment">"# Install the 13.0.0 CLI (or omit --version for latest stable)"</p>
                         <div class="command-row"><code><span class="prompt">"$"</span>" "<span id="install-command">"cargo install cargo-rullst --version ="{INSTALL_VERSION}" --locked"</span></code><button class="copy-command" type="button" data-copy-command="install-command" aria-label="Copy CLI install command">"Copy"</button></div>
                         <p class="terminal-comment">"# Then choose the Blank, API or SaaS starter"</p>
                         <div class="command-row"><code><span class="prompt">"$"</span>" "<span id="new-command">"cargo rullst new my_app"</span></code><button class="copy-command" type="button" data-copy-command="new-command" aria-label="Copy project creation command">"Copy"</button></div>
@@ -173,10 +174,11 @@ fn performance(summary: Markup) -> Markup {
             </div>
             <div class="landing-explain">
                 <h3>"What the numbers mean for a real application"</h3>
-                <p>"Axum is the reference: a small, fast Rust web framework with no database layer, no sessions and no security middleware. A score of 1.00× means the same result as Axum and 0.50× means half of it; for memory and start-up the ratio is turned around, so higher always means better. Rullst is Axum plus an ORM, "<code>"html!"</code>" templates, sessions and the security layers a generated application turns on, so some cost against bare Axum is expected. The question is where it shows."</p>
+                <p>"Axum is the reference: a small, fast Rust web framework with no database layer, no sessions and no security middleware. A score of 1.00× means the same result as Axum and 0.50× means half of it; for memory and start-up the ratio is turned around, so higher always means better. Because Axum is a bare Rust engine, staying level with or close to it in database, memory and start-up means full-stack convenience (ORM, "<code>"html!"</code>" templates, sessions and security layers) at Rust-level efficiency — well ahead of traditional interpreted stacks in the full results. Some cost against bare Axum on trivial pages is expected; the question is where it shows and what you get in return."</p>
                 <ul>
-                    <li><strong>"Where to look first: "</strong>"memory and start-up, which matter when you pay for a small machine or restart often. How Rullst did on both in the current results, and its memory once users are signed in (a figure in no score), is in the plain-words list below, rebuilt with every run."</li>
-                    <li><strong>"The trade-off: "</strong>"throughput. The WAF, CSRF check, secure headers and access log are on in every generated application, and each request pays for them. That is why the benchmark has a second Rullst row, without those layers: the gap between the two rows measures what they cost."</li>
+                    <li><strong>"Where to look first: "</strong>"memory and start-up, which affect your hosting bill directly — lower RAM lets you run one or more live apps on a small VPS and restart quickly. How Rullst did on both in the current results, and its memory once users are signed in (a figure in no score), is in the plain-words list below, rebuilt with every run."</li>
+                    <li><strong>"The trade-off: "</strong>"throughput on trivial pages. "<code>"Server"</code>"'s production stack (the WAF, CSRF protection, secure cookies and secure headers) is on in every generated application, so every request pays for those protections. That is why the benchmark has a second Rullst row, served without "<code>"Server"</code>": it shows the core engine itself stays close to Axum, and the gap between the two rows is roughly the intentional cost of that security stack ("<code>"Server"</code>" itself included). The access log, also on by default, is off in the benchmark, as per-request logging is for every implementation, so its cost is not in that gap."</li>
+                    <li><strong>"The database pool: "</strong>"since 13.0.0-rc.1, Rullst's pool pings a PostgreSQL connection before handing it out only when it has been idle for at least 500 ms, while the Axum reference pings on every acquisition (SQLx's default). Rullst's Database score against Axum includes that difference: in the 27 November 2026 run, Axum without the ping scored 1.24× in Database ("<a href="/Benchmarks/diagnostics/#pool">"database-layer defaults"</a>")."</li>
                     <li><strong>"What 13.1 works on: "</strong>"raw requests per second on trivial pages, rendering long lists with "<code>"html!"</code>" and writes that open one transaction per row, where earlier runs measured Rullst behind. The 13.1 performance work must show before-and-after numbers and may not weaken a security layer: "<a href="https://github.com/Rullst/Rullst/issues/832">"issue #832"</a>"."</li>
                 </ul>
             </div>
@@ -208,7 +210,7 @@ fn security() -> Markup {
                         <li><b>"CSRF protection"</b>" (a double-submit token) on write routes, in every environment."</li>
                         <li>"A "<b>"WAF"</b>" that refuses suspicious requests in staging and production and only logs them in development. The generated Dockerfile, Compose and Kubernetes files set "<code>"RULLST_ENV=production"</code>"."</li>
                         <li><b>"Security tests"</b>": each project's "<code>"src/security_tests.rs"</code>" checks the headers, CSRF and the WAF under the production baseline with "<code>"cargo test"</code>"."</li>
-                        <li><b>"Production checks"</b>": the API starter does not start without "<code>"API_TOKEN"</code>", and the generated billing code refuses an empty payment key in production. In 13.0.0-rc.1 (not yet released), mail, AI and the Turso starters also refuse empty settings in staging and production instead of using an offline mock, and CI fails on an unreviewed fallback that matches its known patterns."</li>
+                        <li><b>"Production checks"</b>": the API starter does not start without "<code>"API_TOKEN"</code>", and the generated billing code refuses an empty payment key in production. Since 13.0.0-rc.1, the "<code>"Mail"</code>" facade and "<code>"AiClient::auto()"</code>" refuse an empty setting in staging and production instead of using an offline mock, newly generated Turso starters refuse an empty "<code>"TURSO_DATABASE_URL"</code>" there, and newly generated billing code also refuses empty keys in staging (code generated before rc.1 keeps its behaviour), and CI fails on an unreviewed fallback that matches its known patterns."</li>
                     </ul>" "
                     <a href="/Rullst/book/security-layers.html#what-generated-applications-already-have">"What each starter mounts "<span aria-hidden="true">"↗"</span></a>
                 </article>
@@ -239,7 +241,7 @@ fn security() -> Markup {
                     <a href="https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md">"All 36 workflows and their exact scope "<span aria-hidden="true">"↗"</span></a>
                 </article>
             </div>
-            <p class="security-compare" id="checked-security">"How the defaults compare: Loco ("<code>"loco-rs 1.3.1"</code>") documents secure-headers middleware that is disabled by default and no CSRF middleware; Topcoat ("<code>"topcoat 0.12.1"</code>") rejects cross-origin state-changing requests by default and documents no secure headers or CSRF tokens. Checked on "<time datetime="2026-11-21">"21 November 2026"</time>"; "<a href="/compare/#topic-security">"see them side by side"</a>"."</p>
+            <p class="security-compare" id="checked-security">"How the defaults compare: Loco ("<code>"loco-rs 1.3.1"</code>") documents secure-headers middleware that is disabled by default and no CSRF middleware; Topcoat ("<code>"topcoat 0.12.1"</code>") rejects cross-origin state-changing requests by default and documents no secure headers or CSRF tokens. Checked on "<time datetime="2026-11-27">"27 November 2026"</time>"; "<a href="/compare/#topic-security">"see them side by side"</a>"."</p>
             <p class="security-review"><strong>"Review."</strong>" Rullst has one maintainer, and pull requests need no second reviewer. AI-assisted review and automated checks are not independent human review, and no external audit has been completed. "<a href="/Rullst/book/assurance-case.html">"Security assurance case "<span aria-hidden="true">"↗"</span></a>" "<a href="/Rullst/book/external-audit-kit.html">"External audit kit, for reviewers "<span aria-hidden="true">"↗"</span></a>" "<a href="https://github.com/Rullst/Rullst/security/policy">"Report a vulnerability "<span aria-hidden="true">"↗"</span></a></p>
         </section>
     }
