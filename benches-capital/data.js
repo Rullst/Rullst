@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796652383463,
+  "lastUpdate": 1796656427990,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -21497,6 +21497,46 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/Rullst/Rullst/commit/dde7185e8ae68ddef177eea193520002904872aa"
         },
         "date": 1796652382451,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 13,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 5,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "@venelouis",
+            "username": "venelouis",
+            "email": "37526748+venelouis@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "dde7185e8ae68ddef177eea193520002904872aa",
+          "message": "Merge pull request #925 from Rullst/feat/v13-1-bug-report-and-roadmap\n\nfeat(cli): add cargo rullst bug-report and document 13.1/13.2 roadmap",
+          "timestamp": "2026-12-07T13:44:19Z",
+          "url": "https://github.com/Rullst/Rullst/commit/dde7185e8ae68ddef177eea193520002904872aa"
+        },
+        "date": 1796656427168,
         "tool": "cargo",
         "benches": [
           {
