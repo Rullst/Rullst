@@ -65,12 +65,16 @@ pub async fn read_project_setting(name: &str) -> Result<Option<String>, ServerEr
     ProjectSettings::load(Path::new(".")).await?.get(name)
 }
 
-/// The `Server` environment precedence over an already loaded `.env`. An
-/// invalid name is reported without echoing it, since it may come from `.env`.
-pub(super) fn resolve_environment(
-    dotenv: &HashMap<String, String>,
-    configured: Option<&str>,
-) -> Result<Environment, ServerError> {
+struct EnvironmentSources<'a> {
+    rullst_env: Option<String>,
+    app_env: Option<String>,
+    fallback: Option<&'a str>,
+}
+
+fn environment_sources<'a>(
+    dotenv: &'a HashMap<String, String>,
+    configured: Option<&'a str>,
+) -> Result<EnvironmentSources<'a>, ServerError> {
     let rullst_env = read_optional_environment_variable("RULLST_ENV")?;
     let app_env = read_optional_environment_variable("APP_ENV")?;
     let fallback = dotenv
@@ -78,7 +82,19 @@ pub(super) fn resolve_environment(
         .or_else(|| dotenv.get("APP_ENV"))
         .map(String::as_str)
         .or(configured);
-    Environment::resolve(rullst_env.as_deref(), app_env.as_deref(), fallback).map_err(|error| {
+    Ok(EnvironmentSources {
+        rullst_env,
+        app_env,
+        fallback,
+    })
+}
+
+fn resolve_environment_values(
+    rullst_env: Option<&str>,
+    app_env: Option<&str>,
+    fallback: Option<&str>,
+) -> Result<Environment, ServerError> {
+    Environment::resolve(rullst_env, app_env, fallback).map_err(|error| {
         ServerError::Configuration(match error {
             ConfigError::InvalidEnvironment(_) => {
                 "RULLST_ENV, APP_ENV or [app].env is not a valid Rullst environment".to_string()
@@ -86,6 +102,44 @@ pub(super) fn resolve_environment(
             other => other.to_string(),
         })
     })
+}
+
+/// The `Server` environment precedence over an already loaded `.env`. An
+/// invalid name is reported without echoing it, since it may come from `.env`.
+pub(super) fn resolve_environment(
+    dotenv: &HashMap<String, String>,
+    configured: Option<&str>,
+) -> Result<Environment, ServerError> {
+    let sources = environment_sources(dotenv, configured)?;
+    resolve_environment_values(
+        sources.rullst_env.as_deref(),
+        sources.app_env.as_deref(),
+        sources.fallback,
+    )
+}
+
+/// Resolves the runtime environment for `Server` start-up, refusing an unset
+/// environment in release builds when `[app] behavior` opts into 13.1 defaults.
+pub(super) fn resolve_environment_for_startup(
+    dotenv: &HashMap<String, String>,
+    configured: Option<&str>,
+    behavior: crate::config::BehaviorVersion,
+    debug_build: bool,
+) -> Result<Environment, ServerError> {
+    let sources = environment_sources(dotenv, configured)?;
+    let has_explicit =
+        sources.rullst_env.is_some() || sources.app_env.is_some() || sources.fallback.is_some();
+    if !debug_build && behavior.requires_explicit_env_in_release() && !has_explicit {
+        return Err(ServerError::Configuration(
+            "release build requires RULLST_ENV (or APP_ENV / [app].env) when [app] behavior = \"13.1\"; set RULLST_ENV=production (or staging, development, or test)"
+                .to_string(),
+        ));
+    }
+    resolve_environment_values(
+        sources.rullst_env.as_deref(),
+        sources.app_env.as_deref(),
+        sources.fallback,
+    )
 }
 
 #[cfg(test)]
@@ -229,5 +283,61 @@ mod tests {
         let error = invalid.environment(None).unwrap_err().to_string();
         assert!(error.contains("not a valid Rullst environment"));
         assert!(!error.contains("private-marker"));
+    }
+
+    #[tokio::test]
+    async fn behavior_13_1_requires_an_explicit_environment_only_in_release_builds() {
+        use crate::config::BehaviorVersion;
+
+        let _lock = crate::server::TEST_ENV_LOCK.lock().await;
+        let variables = VariableGuard::clear(&["RULLST_ENV", "APP_ENV"]);
+        let empty = HashMap::new();
+
+        // In release builds (`debug_build = false`), `13.1` refuses an unset environment.
+        let error = resolve_environment_for_startup(&empty, None, BehaviorVersion::V13_1, false)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("RULLST_ENV"));
+        assert!(error.contains("13.1"));
+
+        // `13.0` and debug builds still fall back to Development.
+        assert_eq!(
+            resolve_environment_for_startup(&empty, None, BehaviorVersion::V13_0, false).unwrap(),
+            Environment::Development
+        );
+        assert_eq!(
+            resolve_environment_for_startup(&empty, None, BehaviorVersion::V13_1, true).unwrap(),
+            Environment::Development
+        );
+
+        // Any explicit source satisfies `13.1` in release builds.
+        assert_eq!(
+            resolve_environment_for_startup(&empty, Some("staging"), BehaviorVersion::V13_1, false)
+                .unwrap(),
+            Environment::Staging
+        );
+        let dotenv_app = HashMap::from([("APP_ENV".to_string(), "test".to_string())]);
+        assert_eq!(
+            resolve_environment_for_startup(&dotenv_app, None, BehaviorVersion::V13_1, false)
+                .unwrap(),
+            Environment::Test
+        );
+        let dotenv_rullst = HashMap::from([("RULLST_ENV".to_string(), "production".to_string())]);
+        assert_eq!(
+            resolve_environment_for_startup(&dotenv_rullst, None, BehaviorVersion::V13_1, false)
+                .unwrap(),
+            Environment::Production
+        );
+        variables.set("APP_ENV", "staging");
+        assert_eq!(
+            resolve_environment_for_startup(&empty, None, BehaviorVersion::V13_1, false).unwrap(),
+            Environment::Staging
+        );
+        variables.remove("APP_ENV");
+        variables.set("RULLST_ENV", "production");
+        assert_eq!(
+            resolve_environment_for_startup(&empty, None, BehaviorVersion::V13_1, false).unwrap(),
+            Environment::Production
+        );
     }
 }

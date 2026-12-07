@@ -290,15 +290,13 @@ fn turso_primary_scaffold_compiles_and_runs_its_real_migration() {
         dotenv.replace("RULLST_ENV=development\n", ""),
     )
     .expect("remove the environment from .env");
-    // The Turso starter writes no `Rullst.toml`, so it has no `[app]` yet.
-    fs::write(
-        &config_path,
-        format!(
-            "[app]\nenv = \"production\"\n\n{}",
-            config.as_deref().unwrap_or_default()
-        ),
-    )
-    .expect("select production in Rullst.toml");
+    let existing = config.as_deref().unwrap_or_default();
+    let updated_config = if let Some(rest) = existing.strip_prefix("[app]\n") {
+        format!("[app]\nenv = \"production\"\n{rest}")
+    } else {
+        format!("[app]\nenv = \"production\"\n\n{existing}")
+    };
+    fs::write(&config_path, updated_config).expect("select production in Rullst.toml");
     from_project_files("production");
     fs::write(project.join(".env"), &dotenv).expect("restore .env");
     match &config {
