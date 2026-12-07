@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796662549589,
+  "lastUpdate": 1796664927849,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -17277,6 +17277,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 541,
             "range": "± 5",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "60338ad07d651cf82f7d5e5ca95c4539cf6b094d",
+          "message": "Merge pull request #926 from Rullst/feat/v13-1-axum-sqlx-reexports\n\nfeat(core,orm): add rullst::extract, rullst::middleware, and ORM SQLx aliases",
+          "timestamp": "2026-12-07T14:16:01-03:00",
+          "tree_id": "a84274ce3287797b516ce7267c9e9767fb4cca52",
+          "url": "https://github.com/Rullst/Rullst/commit/60338ad07d651cf82f7d5e5ca95c4539cf6b094d"
+        },
+        "date": 1796664927041,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 532,
+            "range": "± 2",
             "unit": "ns/iter"
           }
         ]
