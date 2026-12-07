@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796667381453,
+  "lastUpdate": 1796670283198,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -25167,6 +25167,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 316,
             "range": "± 7",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c778ef38505c752abb7b9224c261c2e731dafe6a",
+          "message": "Merge pull request #935 from Rullst/chore/ci-composite-action-and-dependabot-sync\n\nchore(ci): extract setup-rust-ci action and add PR maintenance sync workflow",
+          "timestamp": "2026-12-07T15:43:07-03:00",
+          "tree_id": "8edd99cbc22b1b23bbf9af796f6cf4d6bdf0ff23",
+          "url": "https://github.com/Rullst/Rullst/commit/c778ef38505c752abb7b9224c261c2e731dafe6a"
+        },
+        "date": 1796670282365,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1663,
+            "range": "± 58",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 386,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 3,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 401,
+            "range": "± 3",
             "unit": "ns/iter"
           }
         ]
