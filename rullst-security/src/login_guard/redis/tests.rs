@@ -198,6 +198,37 @@ async fn offline_mode_enforces_tarpit_jail_clones_and_success_reset() {
     assert!(!restarted.jailed);
 }
 
+#[tokio::test]
+async fn offline_with_policy_forwards_custom_thresholds() {
+    let guard = RedisLoginGuard::with_policy(
+        "mock_custom",
+        "rullst:auth",
+        2,
+        Duration::from_secs(45),
+        Duration::from_secs(30),
+    )
+    .expect("custom offline policy guard");
+    let Backend::OfflineMock(local) = &guard.backend else {
+        panic!("expected OfflineMock backend");
+    };
+    assert_eq!(local.max_failures, 2);
+    assert_eq!(local.window_duration, Duration::from_secs(45));
+    assert_eq!(local.jail_duration, Duration::from_secs(30));
+
+    let first = guard.record_login_failure("custom-user").await.unwrap();
+    assert_eq!(first.delay, Duration::ZERO);
+    assert!(!first.jailed);
+
+    let second = guard.record_login_failure("custom-user").await.unwrap();
+    assert_eq!(second.delay, Duration::from_secs(5));
+    assert!(second.jailed);
+    assert!(
+        second
+            .remaining_jail
+            .is_some_and(|ttl| ttl <= Duration::from_secs(30))
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn async_failure_api_waits_for_progressive_delay() {
     let guard = RedisLoginGuard::new("", "rullst:auth").expect("empty URL selects offline mock");

@@ -566,11 +566,11 @@ pub fn rullst_security::RedisLoginGuard::new(redis_url: impl core::convert::Into
 pub fn rullst_security::RedisLoginGuard::require_distributed(&self) -> core::result::Result<(), rullst_security::LoginGuardError>
 pub fn rullst_security::RedisLoginGuard::with_policy(redis_url: impl core::convert::Into<alloc::string::String>, key_prefix: impl core::convert::Into<alloc::string::String>, max_failures: u32, window_duration: core::time::Duration, jail_duration: core::time::Duration) -> core::result::Result<Self, rullst_security::LoginGuardError>
 impl core::clone::Clone for rullst_security::RedisLoginGuard
-impl !core::panic::unwind_safe::RefUnwindSafe for rullst_security::RedisLoginGuard
-impl !core::panic::unwind_safe::UnwindSafe for rullst_security::RedisLoginGuard
 impl core::marker::Send for rullst_security::RedisLoginGuard
 impl core::marker::Sync for rullst_security::RedisLoginGuard
 impl core::marker::Unpin for rullst_security::RedisLoginGuard
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_security::RedisLoginGuard
+impl core::panic::unwind_safe::UnwindSafe for rullst_security::RedisLoginGuard
 #[non_exhaustive] pub enum rullst_security::RedisLoginGuardMode
 pub rullst_security::RedisLoginGuardMode::Distributed
 pub rullst_security::RedisLoginGuardMode::OfflineMock
