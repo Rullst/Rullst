@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796652059018,
+  "lastUpdate": 1796656209645,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -27809,6 +27809,52 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 3720,
             "range": "± 20",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "@venelouis",
+            "username": "venelouis",
+            "email": "37526748+venelouis@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "dde7185e8ae68ddef177eea193520002904872aa",
+          "message": "Merge pull request #925 from Rullst/feat/v13-1-bug-report-and-roadmap\n\nfeat(cli): add cargo rullst bug-report and document 13.1/13.2 roadmap",
+          "timestamp": "2026-12-07T13:44:19Z",
+          "url": "https://github.com/Rullst/Rullst/commit/dde7185e8ae68ddef177eea193520002904872aa"
+        },
+        "date": 1796656208391,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 873,
+            "range": "± 23",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 677,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1550,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 3716,
+            "range": "± 12",
             "unit": "ns/iter"
           }
         ]
