@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796670348140,
+  "lastUpdate": 1796679536576,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -21722,6 +21722,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/status_as_str",
             "value": 6,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2773915d4f49b0d085b3925d8a963f22edd8da21",
+          "message": "Merge pull request #937 from Rullst/chore/deps-qrcode-0-15-0\n\nchore(security): update qrcode to 0.15.0",
+          "timestamp": "2026-12-07T18:16:27-03:00",
+          "tree_id": "b0b26f383f0b57056996c5dd8c85ddb42d559ee4",
+          "url": "https://github.com/Rullst/Rullst/commit/2773915d4f49b0d085b3925d8a963f22edd8da21"
+        },
+        "date": 1796679535413,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 13,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 5,
             "range": "± 0",
             "unit": "ns/iter"
           }
