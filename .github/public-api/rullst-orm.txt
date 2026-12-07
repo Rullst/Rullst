@@ -530,7 +530,7 @@ impl core::panic::unwind_safe::UnwindSafe for rullst_orm::ModelOperation
 pub use rullst_orm::Nexus = proc_derive rullst_orm_macros::Nexus
 pub struct rullst_orm::Orm;
 impl rullst_orm::Orm
-pub async fn rullst_orm::Orm::begin_transaction() -> core::result::Result<rullst_orm::db::Transaction<'static>, rullst_orm::Error>
+pub async fn rullst_orm::Orm::begin_transaction() -> core::result::Result<rullst_orm::Transaction<'static>, rullst_orm::Error>
 pub async fn rullst_orm::Orm::init(database_url: &str) -> core::result::Result<(), rullst_orm::Error>
 pub async fn rullst_orm::Orm::init_redis(redis_url: &str) -> core::result::Result<(), rullst_orm::Error>
 pub async fn rullst_orm::Orm::init_redis_with_namespace(redis_url: &str, cache_namespace: impl core::convert::Into<alloc::string::String>) -> core::result::Result<(), rullst_orm::Error>
@@ -538,7 +538,7 @@ pub async fn rullst_orm::Orm::init_with_config(database_url: &str, config: rulls
 pub async fn rullst_orm::Orm::init_with_options(database_url: &str, max_connections: u32, acquire_timeout_secs: u64) -> core::result::Result<(), rullst_orm::Error>
 pub async fn rullst_orm::Orm::init_with_replicas(primary_url: &str, replica_urls: alloc::vec::Vec<&str>) -> core::result::Result<(), rullst_orm::Error>
 pub async fn rullst_orm::Orm::seed(seeders: alloc::vec::Vec<alloc::boxed::Box<dyn rullst_orm::Seeder>>) -> core::result::Result<(), rullst_orm::Error>
-pub async fn rullst_orm::Orm::transaction<F, R, E>(f: F) -> core::result::Result<R, E> where F: core::ops::function::FnOnce(alloc::sync::Arc<tokio::sync::mutex::Mutex<core::option::Option<rullst_orm::db::Transaction<'static>>>>) -> core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = core::result::Result<R, E>> + core::marker::Send>> + core::marker::Send, E: core::convert::From<rullst_orm::Error> + core::fmt::Display
+pub async fn rullst_orm::Orm::transaction<F, R, E>(f: F) -> core::result::Result<R, E> where F: core::ops::function::FnOnce(alloc::sync::Arc<tokio::sync::mutex::Mutex<core::option::Option<rullst_orm::Transaction<'static>>>>) -> core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = core::result::Result<R, E>> + core::marker::Send>> + core::marker::Send, E: core::convert::From<rullst_orm::Error> + core::fmt::Display
 pub fn rullst_orm::Orm::disable_query_log()
 pub fn rullst_orm::Orm::driver() -> core::result::Result<&'static str, rullst_orm::Error>
 pub fn rullst_orm::Orm::enable_query_log()
@@ -577,7 +577,7 @@ impl rullst_orm::Outbox
 pub async fn rullst_orm::Outbox::acknowledge(id: i64, claim_key: impl core::convert::Into<alloc::string::String>) -> core::result::Result<bool, rullst_orm::Error>
 pub async fn rullst_orm::Outbox::claim_next(stream: impl core::convert::Into<alloc::string::String>, worker_id: impl core::convert::Into<alloc::string::String>, lease_seconds: i64, max_attempts: i32) -> core::result::Result<core::option::Option<rullst_orm::ClaimedOutboxEvent>, rullst_orm::Error>
 pub async fn rullst_orm::Outbox::enqueue(stream: impl core::convert::Into<alloc::string::String>, event_key: impl core::convert::Into<alloc::string::String>, event_kind: impl core::convert::Into<alloc::string::String>, payload: &serde_json::value::Value) -> core::result::Result<rullst_orm::EnqueuedOutboxEvent, rullst_orm::Error>
-pub async fn rullst_orm::Outbox::enqueue_with_tx(transaction: &mut rullst_orm::db::Transaction<'_>, stream: impl core::convert::Into<alloc::string::String>, event_key: impl core::convert::Into<alloc::string::String>, event_kind: impl core::convert::Into<alloc::string::String>, payload: &serde_json::value::Value) -> core::result::Result<rullst_orm::EnqueuedOutboxEvent, rullst_orm::Error>
+pub async fn rullst_orm::Outbox::enqueue_with_tx(transaction: &mut rullst_orm::Transaction<'_>, stream: impl core::convert::Into<alloc::string::String>, event_key: impl core::convert::Into<alloc::string::String>, event_kind: impl core::convert::Into<alloc::string::String>, payload: &serde_json::value::Value) -> core::result::Result<rullst_orm::EnqueuedOutboxEvent, rullst_orm::Error>
 pub async fn rullst_orm::Outbox::fail(id: i64, claim_key: impl core::convert::Into<alloc::string::String>, error: impl core::convert::Into<alloc::string::String>, max_attempts: i32, retry_delay_seconds: i64) -> core::result::Result<bool, rullst_orm::Error>
 pub async fn rullst_orm::Outbox::install() -> core::result::Result<(), rullst_orm::Error>
 impl core::marker::Send for rullst_orm::Outbox
@@ -808,6 +808,7 @@ impl<'a, T> core::marker::Sync for rullst_orm::ResourceCollection<'a, T> where T
 impl<'a, T> core::marker::Unpin for rullst_orm::ResourceCollection<'a, T>
 impl<'a, T> core::panic::unwind_safe::RefUnwindSafe for rullst_orm::ResourceCollection<'a, T> where T: core::panic::unwind_safe::RefUnwindSafe
 impl<'a, T> core::panic::unwind_safe::UnwindSafe for rullst_orm::ResourceCollection<'a, T> where T: core::panic::unwind_safe::RefUnwindSafe
+pub use rullst_orm::Row = trait sqlx_core::row::Row
 pub struct rullst_orm::RowSnapshot
 impl rullst_orm::RowSnapshot
 pub fn rullst_orm::RowSnapshot::is_tracked(&self) -> bool
@@ -911,6 +912,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for rullst_orm::SecretString
 impl core::panic::unwind_safe::UnwindSafe for rullst_orm::SecretString
 pub trait rullst_orm::Seeder: core::marker::Send + core::marker::Sync
 pub fn rullst_orm::Seeder::run<'life0, 'async_trait>(&'life0 self) -> core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = core::result::Result<(), rullst_orm::Error>> + core::marker::Send + 'async_trait>> where Self: 'async_trait, 'life0: 'async_trait
+pub use rullst_orm::SqlxError = enum sqlx_core::error::Error
 #[non_exhaustive] pub enum rullst_orm::SqliteJournalMode
 pub rullst_orm::SqliteJournalMode::Delete
 pub rullst_orm::SqliteJournalMode::Wal
@@ -1010,6 +1012,7 @@ impl core::marker::Sync for rullst_orm::Timestamp
 impl core::marker::Unpin for rullst_orm::Timestamp
 impl core::panic::unwind_safe::RefUnwindSafe for rullst_orm::Timestamp
 impl core::panic::unwind_safe::UnwindSafe for rullst_orm::Timestamp
+pub type rullst_orm::Transaction<'a> = sqlx_core::transaction::Transaction<'a, rullst_orm::RullstDatabase>
 pub use rullst_orm::TursoModel = proc_derive rullst_orm_macros::TursoModel
 pub use rullst_orm::Vector = struct pgvector::vector::Vector
 pub mod rullst_orm::admin
@@ -1081,8 +1084,8 @@ pub async fn rullst_orm::audit::create_audit_table() -> core::result::Result<(),
 pub fn rullst_orm::audit::current_audit_context() -> core::option::Option<rullst_orm::audit::AuditContext>
 pub async fn rullst_orm::audit::log_audit(model_type: &str, model_id: i32, event: &str, old_values: core::option::Option<alloc::string::String>, new_values: core::option::Option<alloc::string::String>) -> core::result::Result<(), rullst_orm::Error>
 pub async fn rullst_orm::audit::log_audit_diff(model_type: &str, model_id: i32, event: &str, old_json: &str, new_json: &str) -> core::result::Result<(), rullst_orm::Error>
-pub async fn rullst_orm::audit::log_audit_diff_with_tx(tx: &mut rullst_orm::db::Transaction<'_>, model_type: &str, model_id: i32, event: &str, old_json: &str, new_json: &str) -> core::result::Result<(), rullst_orm::Error>
-pub async fn rullst_orm::audit::log_audit_with_tx(tx: &mut rullst_orm::db::Transaction<'_>, model_type: &str, model_id: i32, event: &str, old_values: core::option::Option<alloc::string::String>, new_values: core::option::Option<alloc::string::String>) -> core::result::Result<(), rullst_orm::Error>
+pub async fn rullst_orm::audit::log_audit_diff_with_tx(tx: &mut rullst_orm::Transaction<'_>, model_type: &str, model_id: i32, event: &str, old_json: &str, new_json: &str) -> core::result::Result<(), rullst_orm::Error>
+pub async fn rullst_orm::audit::log_audit_with_tx(tx: &mut rullst_orm::Transaction<'_>, model_type: &str, model_id: i32, event: &str, old_values: core::option::Option<alloc::string::String>, new_values: core::option::Option<alloc::string::String>) -> core::result::Result<(), rullst_orm::Error>
 pub async fn rullst_orm::audit::with_audit_context<F, R>(context: rullst_orm::audit::AuditContext, future: F) -> R where F: core::future::future::Future<Output = R>
 pub mod rullst_orm::auto_healing
 pub struct rullst_orm::auto_healing::SchemaErrorInterceptor;
@@ -1120,7 +1123,7 @@ impl rullst_orm::database::QueryResultExt for sqlx_core::any::query_result::AnyQ
 pub use rullst_orm::database::RullstDatabase = type_alias rullst_orm::RullstDatabase
 pub mod rullst_orm::db
 pub type rullst_orm::db::Pool = sqlx_core::any::AnyPool
-pub type rullst_orm::db::Transaction<'a> = sqlx_core::transaction::Transaction<'a, rullst_orm::RullstDatabase>
+pub use rullst_orm::db::Transaction = type_alias rullst_orm::Transaction
 pub macro rullst_orm::dispatch_executor!
 pub mod rullst_orm::error
 pub use rullst_orm::error::RullstError = enum rullst_orm::Error

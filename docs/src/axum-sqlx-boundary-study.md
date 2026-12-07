@@ -1,6 +1,6 @@
 # Axum and SQLx Public Boundary Study (13.1)
 
-*Status: design study completed on 6 December 2026 (Item 3 of `ROADMAP.md` under `Next: 13.1`, before any code changes).*
+*Status: design study completed on 6 December 2026 (Item 3 of `ROADMAP.md` under `Next: 13.1`); additive Phase 1 `rullst::extract`, `rullst::middleware`, and `rullst::orm` aliases added in `13.1`.*
 
 ## 1. Purpose and Scope
 
@@ -82,9 +82,9 @@ Because Tier A types from `axum 0.8` and `sqlx 0.9` appear in public trait bound
 
 ## 5. Phased Execution Plan (No Code in This Study)
 
-1. **Phase 1 (`13.1` / `13.2`, additive):**
-   - Add missing `rullst::` re-exports (`rullst::extract::*`, `rullst::middleware::*`, and `rullst::orm` transaction/row aliases) without deprecating or altering any existing `13.0` path.
-   - Update `cargo-rullst` starter and scaffold generators (`new`, `make:controller`, `make:auth`, etc.) to emit `rullst::` imports instead of raw `axum::` / `sqlx::`.
+1. **Phase 1 (`13.1`, additive):**
+   - `rullst::extract` (`State`, `Path`, `Query`, `Json`, `Form`, `Extension`, `ConnectInfo`, `WebSocketUpgrade`, `Request`, `FromRequest`, `FromRequestParts`), `rullst::middleware` (`Next`, `from_fn`, `from_fn_with_state`), and `rullst::orm::{Row, SqlxError, Transaction}` added without deprecating or altering any existing `13.0` path.
+   - Next inside this phase/follow-up PR: update `cargo-rullst` starter and scaffold generators (`new`, `make:controller`, `make:auth`, etc.) to emit `rullst::` imports instead of raw `axum::` / `sqlx::`.
 2. **Phase 2 (`13.2`, additive):**
    - Add `cargo rullst upgrade` rules that rewrite direct `axum::` / `sqlx::` imports in application crates to the canonical `rullst::` re-exports.
    - Add crate-owned error/pool wrappers for Tier C leaks (`rullst-connect`, `rullst-auth`, `rullst-studio`) while keeping existing `13.0` signatures intact.

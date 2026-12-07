@@ -30,7 +30,11 @@ mod tests {
 
     #[test]
     fn test_db_types_exported() {
+        fn assert_row<R: crate::Row>() {}
         let _ = std::any::type_name::<Transaction>();
+        let _ = std::any::type_name::<crate::Transaction>();
+        let _ = std::any::type_name::<crate::SqlxError>();
         let _ = std::any::type_name::<Pool>();
+        let _ = assert_row::<<crate::RullstDatabase as sqlx::Database>::Row>;
     }
 }
