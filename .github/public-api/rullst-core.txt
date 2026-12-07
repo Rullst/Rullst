@@ -1621,7 +1621,9 @@ pub mod rullst_core::extract
 pub use rullst_core::extract::ConnectInfo = struct axum::extract::connect_info::ConnectInfo
 pub use rullst_core::extract::Extension = struct axum::extension::Extension
 pub use rullst_core::extract::Form = struct axum::form::Form
+pub use rullst_core::extract::FromRequest = proc_derive axum_macros::FromRequest
 pub use rullst_core::extract::FromRequest = trait axum_core::extract::FromRequest
+pub use rullst_core::extract::FromRequestParts = proc_derive axum_macros::FromRequestParts
 pub use rullst_core::extract::FromRequestParts = trait axum_core::extract::FromRequestParts
 pub use rullst_core::extract::Json = struct axum::json::Json
 pub use rullst_core::extract::Path = struct axum::extract::path::Path

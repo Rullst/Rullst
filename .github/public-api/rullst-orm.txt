@@ -912,7 +912,6 @@ impl core::panic::unwind_safe::RefUnwindSafe for rullst_orm::SecretString
 impl core::panic::unwind_safe::UnwindSafe for rullst_orm::SecretString
 pub trait rullst_orm::Seeder: core::marker::Send + core::marker::Sync
 pub fn rullst_orm::Seeder::run<'life0, 'async_trait>(&'life0 self) -> core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = core::result::Result<(), rullst_orm::Error>> + core::marker::Send + 'async_trait>> where Self: 'async_trait, 'life0: 'async_trait
-pub use rullst_orm::SqlxError = enum sqlx_core::error::Error
 #[non_exhaustive] pub enum rullst_orm::SqliteJournalMode
 pub rullst_orm::SqliteJournalMode::Delete
 pub rullst_orm::SqliteJournalMode::Wal
@@ -930,6 +929,7 @@ impl core::marker::Sync for rullst_orm::SqliteJournalMode
 impl core::marker::Unpin for rullst_orm::SqliteJournalMode
 impl core::panic::unwind_safe::RefUnwindSafe for rullst_orm::SqliteJournalMode
 impl core::panic::unwind_safe::UnwindSafe for rullst_orm::SqliteJournalMode
+pub use rullst_orm::SqlxError = enum sqlx_core::error::Error
 pub trait rullst_orm::SubqueryBuilder
 pub fn rullst_orm::SubqueryBuilder::bindings(&self) -> &alloc::vec::Vec<rullst_orm::RullstValue>
 pub fn rullst_orm::SubqueryBuilder::ordered_bindings(&self) -> alloc::vec::Vec<rullst_orm::RullstValue>

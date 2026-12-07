@@ -328,7 +328,8 @@ mod boundary_reexports_tests {
             next.run(req).await
         }
 
-        let _ = crate::middleware::from_fn(noop_mw);
-        let _ = crate::middleware::from_fn_with_state((), noop_state_mw);
+        let _router: axum::Router = axum::Router::new()
+            .layer(crate::middleware::from_fn(noop_mw))
+            .layer(crate::middleware::from_fn_with_state((), noop_state_mw));
     }
 }
