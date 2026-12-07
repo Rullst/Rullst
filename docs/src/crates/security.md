@@ -120,6 +120,11 @@ if guard.is_jailed("account:alice") {
 }
 ```
 
+For multi-instance deployments that need shared failure counters and jails,
+enable the `redis-rate-limit` feature (or `security-redis` on the `rullst`
+facade) and use `RedisLoginGuard`, calling `require_distributed()` at
+production startup.
+
 ---
 
 ## 📱 4. Multi-Factor Authentication (TOTP MFA)

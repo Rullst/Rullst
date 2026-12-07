@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-mod connection;
+pub(crate) mod connection;
 
 const MAX_WINDOW: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_CLIENT_KEY_BYTES: usize = 1024;

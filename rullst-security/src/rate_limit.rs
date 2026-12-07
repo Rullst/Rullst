@@ -12,6 +12,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 #[cfg(feature = "redis-rate-limit")]
+pub(crate) use redis::connection::SharedConnection;
+#[cfg(feature = "redis-rate-limit")]
 mod redis;
 #[cfg(feature = "redis-rate-limit")]
 pub use redis::{RateLimitDecision, RedisRateLimitMode, RedisRateLimiter};

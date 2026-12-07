@@ -12,6 +12,11 @@
 
 mod state;
 
+#[cfg(feature = "redis-rate-limit")]
+mod redis;
+#[cfg(feature = "redis-rate-limit")]
+pub use redis::{LoginGuardError, LoginGuardFailure, RedisLoginGuard, RedisLoginGuardMode};
+
 #[cfg(test)]
 mod capacity_tests;
 
