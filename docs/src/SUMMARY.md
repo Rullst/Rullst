@@ -138,6 +138,7 @@
 - [💻 CLI Reference](cli_reference.md)
 - [Cargo Feature Matrix](feature-matrix.md)
 - [🔁 Compatibility, MSRV & Support Policy](compatibility-policy.md)
+- [Axum & SQLx Public Boundary Study](axum-sqlx-boundary-study.md)
 - [🧭 Capability Status & Vision Decisions](capability-ledger.md)
 - [🚦 Rullst v12 Stable Release Record](v12.md)
 - [Migrating Applications to v12](migration-v12.md)

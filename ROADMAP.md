@@ -167,7 +167,7 @@ In this order (decided 21 November 2026), with no new crate:
    in staging and production as the other providers do since 13.0.0-rc.1
    (today the documentation asks the application to check).
 3. **A design study, before any code, of Axum and SQLx at the public
-   boundary.** Their types appear in Rullst's public API listings (117 Axum
+   boundary** (completed: [design study](docs/src/axum-sqlx-boundary-study.md)). Their types appear in Rullst's public API listings (117 Axum
    and 87 SQLx mentions), and both are before 1.0. Handlers and extractors
    are Axum by design, so the goal is not to hide Axum: applications should
    name `rullst::` paths, and a `cargo rullst upgrade` rule should carry an
