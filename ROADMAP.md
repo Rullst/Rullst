@@ -146,9 +146,14 @@ After rc.1 was published on 26 November 2026:
 
 In this order (decided 21 November 2026), with no new crate:
 
-1. **Performance measured by Benchmarks v3,** with before-and-after numbers
-   and no public API change: `save()` without a transaction per row, the cost
-   of the generated middleware stack, `html!` loops and the pools built
+1. **Performance measured by Benchmarks v3** (Phase 2 merged in
+   [#883](https://github.com/Rullst/Rullst/pull/883),
+   [#884](https://github.com/Rullst/Rullst/pull/884),
+   [#887](https://github.com/Rullst/Rullst/pull/887),
+   [#888](https://github.com/Rullst/Rullst/pull/888) and
+   [#889](https://github.com/Rullst/Rullst/pull/889)), with before-and-after
+   numbers and no public API change: `save()` without a transaction per row,
+   the cost of the generated middleware stack, `html!` loops and the pools built
    outside `Orm`. Deep tests find the causes first (decided 19 November 2026;
    they start after 13.0.0-rc.1 is published, and their fixes ship in 13.1):
    - **Rullst only:** CPU flame graphs and allocation profiles of the
@@ -161,45 +166,67 @@ In this order (decided 21 November 2026), with no new crate:
    - The results are published in the documentation with the before-and-after
      numbers, with no change made only for a benchmark and no security layer
      weakened.
-2. **Fail closed where settings are read in `rullst-orm` and `rullst-media`:**
+2. **Fail closed where settings are read in `rullst-orm` and `rullst-media`**
+   (merged in [#921](https://github.com/Rullst/Rullst/pull/921)):
    an API that takes the environment, so that `TursoOrm::init_from_env`,
    `TursoStore::connect` and `S3Credentials::from_env` refuse an empty value
    in staging and production as the other providers do since 13.0.0-rc.1
    (today the documentation asks the application to check).
 3. **A design study, before any code, of Axum and SQLx at the public
-   boundary** (completed: [design study](docs/src/axum-sqlx-boundary-study.md)). Their types appear in Rullst's public API listings (117 Axum
-   and 87 SQLx mentions), and both are before 1.0. Handlers and extractors
-   are Axum by design, so the goal is not to hide Axum: applications should
-   name `rullst::` paths, and a `cargo rullst upgrade` rule should carry an
-   Axum or SQLx move, so that it can stay inside 13.x.
-4. **A behavior version** (for example `[app] behavior = "13.2"`): new
+   boundary** (completed in [#922](https://github.com/Rullst/Rullst/pull/922):
+   [design study](docs/src/axum-sqlx-boundary-study.md)). Their types appear in
+   Rullst's public API listings (172 Axum and 104 SQLx mentions), and both are
+   before 1.0. Handlers and extractors are Axum by design, so the goal is not to
+   hide Axum: applications should name `rullst::` paths, and a `cargo rullst upgrade`
+   rule should carry an Axum or SQLx move, so that it can stay inside 13.x.
+4. **A behavior version** (`[app] behavior = "13.1"`, in
+   [#924](https://github.com/Rullst/Rullst/pull/924)): new
    projects get the newest safer defaults, existing projects keep theirs
    until they opt in, and `cargo rullst upgrade` shows what changes. A first
    use: refusing to start in a release build without `RULLST_ENV`.
-5. **The additions decided on 19 November 2026,** below.
+5. **Security and CLI additions closing `13.1`:**
+   - **Distributed `RedisLoginGuard`** (merged in
+     [#923](https://github.com/Rullst/Rullst/pull/923)): atomic Redis failure
+     window and login jail behind `redis-rate-limit` (`rullst/security-redis`),
+     sharing `SharedConnection` with `RedisRateLimiter`.
+   - **`qrcode 0.15.0`** update in `rullst-security` ([#865](https://github.com/Rullst/Rullst/pull/865)
+     replacement).
+   - **`cargo rullst bug-report`:** collects the Rullst version, enabled features
+     and platform, and opens a prefilled issue without sending code.
 
-Additive, decided with the maintainer on 19 November 2026:
+### Planned: 13.2
 
-- **`cargo rullst bug-report`:** collects the Rullst version, enabled features
-  and platform, and opens a prefilled issue without sending code.
-- **Nightly provider sandbox tests** against Stripe test mode and a Bunny
-  Stream test library, with maintainer-owned GitHub secrets: they cover the 29
-  Capital [mutants](docs/src/mutation-testing.md#campaign-status) that only a
-  live Stripe response reaches, and Media, which has no live test today.
+Focused additive minor release to start immediately after `13.1.0` ships:
+
 - **Automatic SQLite backup (M38, reframed):** scheduled online backup to S3,
   R2 or Bunny Storage, and a restore command, instead of read replicas; today
   the [VM guide](docs/src/vm-deployment.md#8-back-up-the-database-volume)
   documents a manual `sqlite3 ".backup"`.
+- **Axum & SQLx boundary Phase 1** (from
+  [the design study](docs/src/axum-sqlx-boundary-study.md)): additive
+  `rullst::` re-exports (`rullst::http`, `rullst::routing`, `rullst::extract`,
+  `rullst::db::sqlx`, etc.) and `cargo rullst upgrade` rules so applications
+  can migrate off direct `axum::`/`sqlx::` imports inside `13.x`.
 - **`make:chat`:** person-to-person chat on Core realtime (`BroadcastManager`,
   `PresenceTracker`, `RealtimeSse`/WebSockets) and the ORM: rooms, history,
   presence, moderation and reporting, rate limits and tenant isolation. It is
   distinct from `make:chat-session`, which is AI conversation memory.
+- **Opt-in `[app] behavior = "13.2"`** rules as new safer defaults are added.
+
+### Planned: 13.3+
+
+Scheduled by maintainer availability, test hardware/secrets, and user demand:
+
+- **Nightly provider sandbox tests** against Stripe test mode and a Bunny
+  Stream test library, with maintainer-owned GitHub secrets: they cover the 29
+  Capital [mutants](docs/src/mutation-testing.md#campaign-status) that only a
+  live Stripe response reaches, and Media, which has no live test today.
 - **Outgoing webhooks in Nexus:** delivery status of `rullst-messaging`
   `webhooks` and one-click retry of dead letters.
-- **Async embedded IoT with Embassy (M25):** validated on an ESP32-C3
-  ([#637](https://github.com/Rullst/Rullst/issues/637)).
 - **Read-only natural-language-to-SQL in Studio (M36):** built on the Nexus
   AI assistant; a query runs only after the developer approves it.
+- **Async embedded IoT with Embassy (M25):** validated on an ESP32-C3
+  ([#637](https://github.com/Rullst/Rullst/issues/637)).
 - **Lenient date text forms,** if users ask: a space before the offset and a
   `UTC` suffix, which no longer decode since the ORM
   [moved off `chrono`](docs/src/migration-v13.md#moving-off-chrono).
