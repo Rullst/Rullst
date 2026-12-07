@@ -1,0 +1,2 @@
+### Added
+- **core, orm**: Add canonical facade re-exports `rullst::extract` (`State`, `Path`, `Query`, `Json`, `Form`, `Extension`, `ConnectInfo`, `WebSocketUpgrade`, `Request`, `FromRequest`, `FromRequestParts`), `rullst::middleware` (`Next`, `from_fn`, `from_fn_with_state`), and root `rullst::orm` aliases (`Row`, `SqlxError`, `Transaction`) so application code can import HTTP and ORM primitives through `rullst::` paths while keeping all existing `13.0` paths intact.

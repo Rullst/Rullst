@@ -188,6 +188,21 @@ pub mod response {
     pub use axum::response::{Html, IntoResponse, Redirect, Response};
 }
 
+/// Standard HTTP request extractors for route handlers.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod extract {
+    pub use axum::extract::{
+        ConnectInfo, Extension, Form, FromRequest, FromRequestParts, Json, Path, Query, Request,
+        State, WebSocketUpgrade,
+    };
+}
+
+/// Standard HTTP middleware helpers for route and server layers.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod middleware {
+    pub use axum::middleware::{Next, from_fn, from_fn_with_state};
+}
+
 // Re-export HTMX primitives for convenience
 /// The escaped HTML type returned by `html!`.
 #[cfg(not(target_arch = "wasm32"))]
@@ -280,4 +295,41 @@ pub mod web {
 pub mod async_runtime {
     #[cfg(not(target_arch = "wasm32"))]
     pub use tokio;
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod boundary_reexports_tests {
+    #[test]
+    fn extract_and_middleware_reexports_resolve() {
+        fn assert_from_request<T: crate::extract::FromRequest<()>>() {}
+        fn assert_from_request_parts<T: crate::extract::FromRequestParts<()>>() {}
+
+        assert_from_request::<crate::extract::Request>();
+        assert_from_request::<crate::extract::Form<()>>();
+        assert_from_request::<crate::extract::Json<()>>();
+        assert_from_request_parts::<crate::extract::ConnectInfo<std::net::SocketAddr>>();
+        assert_from_request_parts::<crate::extract::Extension<()>>();
+        assert_from_request_parts::<crate::extract::Path<String>>();
+        assert_from_request_parts::<crate::extract::Query<()>>();
+        assert_from_request_parts::<crate::extract::State<()>>();
+        assert_from_request_parts::<crate::extract::WebSocketUpgrade>();
+
+        async fn noop_mw(
+            req: crate::extract::Request,
+            next: crate::middleware::Next,
+        ) -> crate::response::Response {
+            next.run(req).await
+        }
+        async fn noop_state_mw(
+            _state: crate::extract::State<()>,
+            req: crate::extract::Request,
+            next: crate::middleware::Next,
+        ) -> crate::response::Response {
+            next.run(req).await
+        }
+
+        let _router: axum::Router = axum::Router::new()
+            .layer(crate::middleware::from_fn(noop_mw))
+            .layer(crate::middleware::from_fn_with_state((), noop_state_mw));
+    }
 }

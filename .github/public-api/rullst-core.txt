@@ -1641,6 +1641,20 @@ pub use rullst_core::error_console::parser::StackFrame = struct rullst_core::err
 pub use rullst_core::error_console::parser::extract_source_context = function rullst_core::error_console::extract_source_context
 pub use rullst_core::error_console::parser::find_source_location = function rullst_core::error_console::find_source_location
 pub mod rullst_core::error_console::renderer
+pub mod rullst_core::extract
+pub use rullst_core::extract::ConnectInfo = struct axum::extract::connect_info::ConnectInfo
+pub use rullst_core::extract::Extension = struct axum::extension::Extension
+pub use rullst_core::extract::Form = struct axum::form::Form
+pub use rullst_core::extract::FromRequest = proc_derive axum_macros::FromRequest
+pub use rullst_core::extract::FromRequest = trait axum_core::extract::FromRequest
+pub use rullst_core::extract::FromRequestParts = proc_derive axum_macros::FromRequestParts
+pub use rullst_core::extract::FromRequestParts = trait axum_core::extract::FromRequestParts
+pub use rullst_core::extract::Json = struct axum::json::Json
+pub use rullst_core::extract::Path = struct axum::extract::path::Path
+pub use rullst_core::extract::Query = struct axum::extract::query::Query
+pub use rullst_core::extract::Request = type_alias axum_core::extract::Request
+pub use rullst_core::extract::State = struct axum::extract::state::State
+pub use rullst_core::extract::WebSocketUpgrade = struct axum::extract::ws::WebSocketUpgrade
 pub mod rullst_core::feature
 pub use rullst_core::feature::DbFeatureDriver = struct rullst_core::DbFeatureDriver
 pub use rullst_core::feature::EnvFeatureDriver = struct rullst_core::EnvFeatureDriver
@@ -2023,6 +2037,10 @@ pub use rullst_core::lifecycle::ApplicationPhase = enum rullst_core::Application
 pub use rullst_core::lifecycle::ReadinessSnapshot = struct rullst_core::ReadinessSnapshot
 pub use rullst_core::lifecycle::apply_lifecycle = function rullst_core::apply_lifecycle
 pub use rullst_core::memoize = proc_attribute rullst_macros::memoize
+pub mod rullst_core::middleware
+pub use rullst_core::middleware::Next = struct axum::middleware::from_fn::Next
+pub use rullst_core::middleware::from_fn = function axum::middleware::from_fn::from_fn
+pub use rullst_core::middleware::from_fn_with_state = function axum::middleware::from_fn::from_fn_with_state
 pub mod rullst_core::monitor
 pub const rullst_core::monitor::MAX_MONITOR_QUEUES: usize
 pub const rullst_core::monitor::MAX_MONITOR_TOKENS: usize

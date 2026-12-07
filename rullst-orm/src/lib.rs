@@ -156,15 +156,21 @@ pub mod value;
 mod tests;
 
 // Re-exports
+/// SQLx's database error type exposed for `#[derive(Orm)]` and raw queries.
+pub use _sqlx::Error as SqlxError;
 /// SQLx's row-decoding trait, which `#[derive(Orm)]` implements for each
 /// model. This crate does not enable SQLx's derive macros; a struct that is
 /// not a model can implement it by hand, or derive it with `sqlx::FromRow`
 /// after enabling SQLx's `derive` feature in the application's manifest.
 pub use _sqlx::FromRow;
+/// SQLx's row trait for reading columns from raw database queries.
+pub use _sqlx::Row;
 pub use admin::dashboard_html;
 pub use async_trait::async_trait;
 pub use collection::RullstCollection;
 pub use database::RullstDatabase;
+/// Active SQLx transaction bound to [`RullstDatabase`].
+pub use db::Transaction;
 pub use error::RullstError as Error;
 pub use intent::IntentAnalyzer;
 pub use outbox::{ClaimedOutboxEvent, EnqueuedOutboxEvent, Outbox, OutboxMigration};
