@@ -12,7 +12,9 @@ pub use access_log::AccessLogPaths;
 pub use behavior::BehaviorVersion;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use project_setting::parse_dotenv_entries;
+pub(crate) use project_setting::{
+    parse_dotenv_entries, project_environment_in, project_setting_in,
+};
 #[cfg(not(target_arch = "wasm32"))]
 pub use project_setting::{project_environment, project_setting};
 

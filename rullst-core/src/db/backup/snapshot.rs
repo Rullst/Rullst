@@ -123,8 +123,8 @@ pub(super) async fn backup_pool(
     }
 
     let now = jiff::Timestamp::now();
-    let created_at_utc = now.to_string();
-    let compact_stamp = compact_utc_stamp(now);
+    let created_at_utc = crate::rfc3339::format_utc(now, crate::rfc3339::Fraction::Millis);
+    let compact_stamp = compact_utc_stamp(&created_at_utc);
     let short_id = id.get(..8).unwrap_or(&id);
     let object_key = format!("{}/{compact_stamp}-{short_id}.db", manager.config.prefix);
     let record = SqliteBackupRecord {
@@ -173,15 +173,12 @@ pub(super) async fn backup_pool(
     Ok(record)
 }
 
-fn compact_utc_stamp(ts: jiff::Timestamp) -> String {
-    let dt = ts.to_zoned(jiff::tz::TimeZone::UTC).datetime();
-    format!(
-        "{:04}{:02}{:02}T{:02}{:02}{:02}Z",
-        dt.year(),
-        dt.month(),
-        dt.day(),
-        dt.hour(),
-        dt.minute(),
-        dt.second(),
-    )
+fn compact_utc_stamp(created_at_utc: &str) -> String {
+    let secs = created_at_utc.split('.').next().unwrap_or(created_at_utc);
+    let digits: String = secs
+        .trim_end_matches('Z')
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
+    format!("{digits}Z")
 }
