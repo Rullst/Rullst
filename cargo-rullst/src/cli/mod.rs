@@ -7,6 +7,7 @@
 
 use clap::Parser;
 
+pub(crate) mod bug_report;
 mod choices;
 mod commands;
 pub(crate) mod completions;
