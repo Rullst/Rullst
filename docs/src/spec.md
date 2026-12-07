@@ -2036,7 +2036,12 @@ the same server-authoritative controls.
   (a `404`, or a path under a nested service) writes its path cut to 128
   bytes, ending in `…` when cut, with bytes outside visible ASCII written as
   `%XX`; the health-probe and development-poll rules below still look at the
-  request path. An unknown value fails `Rullst.toml` parsing. Since 13.0.0-alpha.3, in
+  request path. An unknown value fails `Rullst.toml` parsing. Since 13.1.0,
+  `config::BehaviorVersion` (`[app] behavior` in `Rullst.toml`) selects `"13.0"`
+  (the default when omitted, keeping 13.0 startup defaults) or `"13.1"` (the
+  default written by `cargo rullst new`, under which release builds refuse to
+  start unless `RULLST_ENV`, `APP_ENV`, or `[app].env` is set; `cargo rullst upgrade`
+  reports available opt-in behavior versions). Since 13.0.0-alpha.3, in
   Staging and Production a `/health` or `/ready` request with a status below
   400 is not printed (a failing probe still is); `RULLST_LOG_HEALTH_PROBES`
   (`true`/`false`, also `1`/`0`, `yes`/`no`, `on`/`off`, from the process

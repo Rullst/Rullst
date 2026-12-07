@@ -170,6 +170,11 @@ fn an_unknown_sqlite_journal_mode_is_rejected_like_invalid_toml() {
     assert!(!ok(load_config()));
     fs::write(&config, "[database]\nsqlite_journal_mode = 'wall'\n").unwrap();
     assert_eq!(file_error(load_config()), "input_toml");
+
+    fs::write(&config, "[app]\nbehavior = '13.1'\n").unwrap();
+    assert!(!ok(load_config()));
+    fs::write(&config, "[app]\nbehavior = '13.99'\n").unwrap();
+    assert_eq!(file_error(load_config()), "input_toml");
 }
 
 /// Loads `--process-env` in a child test process with its own environment.

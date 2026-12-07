@@ -242,6 +242,19 @@ pub(super) fn plan_text(
     if !scan.findings.is_empty() {
         lines.push(format!("Migration guide: {}", guide_url(&scan.selection)));
     }
+    if let Some(behavior) = super::behavior::summary(root, target) {
+        lines.push(format!(
+            "Behavior defaults ([app] behavior): project uses {}; target {target} offers {} (opt-in)",
+            behavior.current, behavior.latest
+        ));
+        for (version, summary) in behavior.opt_in_changes {
+            lines.push(format!("  - {version}: {summary}"));
+        }
+        lines.push(format!(
+            "  Opt in by setting `behavior = \"{}\"` under `[app]` in `Rullst.toml` after verifying production sets `RULLST_ENV`.",
+            behavior.latest
+        ));
+    }
     lines.join("\n")
 }
 
@@ -331,6 +344,19 @@ pub(super) fn render_report(
             relative_report_path(root, path)
         ));
     }
+    if let Some(behavior) = super::behavior::summary(root, target) {
+        report.push_str(&format!(
+            "\n## Behavior defaults\n\nProject `[app] behavior`: `{}` (target `{target}` offers `{}` as opt-in):\n\n",
+            behavior.current, behavior.latest
+        ));
+        for (version, summary) in behavior.opt_in_changes {
+            report.push_str(&format!("- `{version}`: {summary}\n"));
+        }
+        report.push_str(&format!(
+            "\nOpt in by setting `behavior = \"{}\"` under `[app]` in `Rullst.toml` after verifying deployment environments set `RULLST_ENV`.\n",
+            behavior.latest
+        ));
+    }
     report.push_str(
         "\n## Mandatory manual gates\n\n- Review every diff and the migration guide for the target major.\n- Restore a database backup into a disposable environment and rehearse migrations and rollback.\n- Run formatting, Clippy, the complete application tests, authorization negatives and a production-profile smoke test.\n- Revalidate Nexus, Studio, providers, proxy trust, CSRF/CORS and secrets.\n",
     );
@@ -407,6 +433,20 @@ pub(super) fn render_json_report(
             "target_rules_skipped": at_target_warning(target, &scan.selection).is_some(),
         },
         "unscanned_sources": unscanned,
+        "behavior_version": super::behavior::summary(root, target).map(|behavior| {
+            serde_json::json!({
+                "current": behavior.current.as_str(),
+                "latest": behavior.latest.as_str(),
+                "opt_in_changes": behavior
+                    .opt_in_changes
+                    .into_iter()
+                    .map(|(version, summary)| serde_json::json!({
+                        "version": version,
+                        "summary": summary,
+                    }))
+                    .collect::<Vec<_>>(),
+            })
+        }),
         "migration_guide": guide_url(&scan.selection),
         "automatic_scope": [
             "workspace dependency manifests",

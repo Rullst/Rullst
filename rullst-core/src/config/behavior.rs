@@ -1,0 +1,90 @@
+//! `[app] behavior`: opt-in compatibility version for framework defaults.
+
+use serde::Deserialize;
+use std::fmt;
+
+/// Framework default behavior version selected under `[app] behavior` in
+/// `Rullst.toml`.
+///
+/// Omitting `[app] behavior` selects [`BehaviorVersion::V13_0`], so existing
+/// 13.0 applications keep their defaults on minor upgrades. New projects set
+/// `"13.1"`, which requires release builds to specify `RULLST_ENV` (or
+/// `APP_ENV` / `[app].env`) explicitly instead of defaulting to development.
+///
+/// Added in 13.1.0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Deserialize)]
+#[non_exhaustive]
+pub enum BehaviorVersion {
+    /// Defaults shipped in Rullst `13.0.0`.
+    #[default]
+    #[serde(rename = "13.0")]
+    V13_0,
+    /// Opt-in safer defaults introduced in Rullst `13.1.0`: release builds
+    /// refuse to start unless `RULLST_ENV`, `APP_ENV`, or `[app].env` is set.
+    #[serde(rename = "13.1")]
+    V13_1,
+}
+
+impl BehaviorVersion {
+    /// Returns the newest behavior version offered by this Rullst release.
+    pub const fn latest() -> Self {
+        Self::V13_1
+    }
+
+    /// Returns the `Rullst.toml` string identifier for this behavior version.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::V13_0 => "13.0",
+            Self::V13_1 => "13.1",
+        }
+    }
+
+    /// Whether release builds refuse to start without an explicit environment.
+    pub const fn requires_explicit_env_in_release(self) -> bool {
+        matches!(self, Self::V13_1)
+    }
+}
+
+impl fmt::Display for BehaviorVersion {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn behavior_versions_order_and_require_explicit_env_in_13_1() {
+        assert_eq!(BehaviorVersion::default(), BehaviorVersion::V13_0);
+        assert_eq!(BehaviorVersion::latest(), BehaviorVersion::V13_1);
+        assert!(BehaviorVersion::V13_0 < BehaviorVersion::V13_1);
+
+        assert_eq!(BehaviorVersion::V13_0.as_str(), "13.0");
+        assert_eq!(BehaviorVersion::V13_0.to_string(), "13.0");
+        assert!(!BehaviorVersion::V13_0.requires_explicit_env_in_release());
+
+        assert_eq!(BehaviorVersion::V13_1.as_str(), "13.1");
+        assert_eq!(BehaviorVersion::V13_1.to_string(), "13.1");
+        assert!(BehaviorVersion::V13_1.requires_explicit_env_in_release());
+    }
+
+    #[test]
+    fn rullst_toml_selects_behavior_version_by_name() {
+        let parse = |toml: &str| crate::config::RullstConfig::from_toml(toml);
+        assert_eq!(parse("").unwrap().app.behavior, BehaviorVersion::V13_0);
+        for (name, version) in [
+            ("13.0", BehaviorVersion::V13_0),
+            ("13.1", BehaviorVersion::V13_1),
+        ] {
+            let config = parse(&format!("[app]\nbehavior = \"{name}\"\n")).unwrap();
+            assert_eq!(config.app.behavior, version, "{name}");
+        }
+        assert!(matches!(
+            parse("[app]\nbehavior = \"13.99\"\n"),
+            Err(crate::config::ConfigError::Parse(_))
+        ));
+    }
+}

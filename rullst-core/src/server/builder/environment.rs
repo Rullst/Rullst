@@ -101,7 +101,12 @@ pub(super) fn resolve_environment(
     config: &crate::config::RullstConfig,
     dotenv: &HashMap<String, String>,
 ) -> Result<crate::config::Environment, ServerError> {
-    crate::server::project_settings::resolve_environment(dotenv, config.app.env.as_deref())
+    crate::server::project_settings::resolve_environment_for_startup(
+        dotenv,
+        config.app.env.as_deref(),
+        config.app.behavior,
+        cfg!(debug_assertions),
+    )
 }
 
 /// Parses dotenv content with errors that never contain file content: dotenvy's
