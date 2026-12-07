@@ -109,8 +109,7 @@ def step_items(lines: Lines, steps_key: int) -> Lines:
     return lines[steps_key + 1:end]
 
 
-def job_steps(lines: Lines) -> list[dict]:
-    keys = [index for index, (_, line) in enumerate(lines) if line.strip() == "steps:"]
+def steps_below(lines: Lines, keys: list[int]) -> list[dict]:
     items = step_items(lines, keys[0]) if keys else []
     if not items or not items[0][1].lstrip().startswith("- "):
         return []
@@ -118,6 +117,20 @@ def job_steps(lines: Lines) -> list[dict]:
     starts = [position for position, (_, text) in enumerate(items)
               if indentation(text) == dash and text.lstrip().startswith("- ")]
     return [parse_step(items[start:stop]) for start, stop in zip(starts, [*starts[1:], len(items)])]
+
+
+def job_steps(lines: Lines) -> list[dict]:
+    keys = [index for index, (_, line) in enumerate(lines) if line.strip() == "steps:"]
+    return steps_below(lines, keys)
+
+
+def composite_steps(lines: Lines) -> list[dict]:
+    starts = [index for index, (_, line) in enumerate(lines) if line == "runs:"]
+    if not starts:
+        return []
+    body = lines[starts[0] + 1:block_end(lines, starts[0] + 1, 0)]
+    keys = [index for index, (_, line) in enumerate(body) if line.strip() == "steps:"]
+    return steps_below(body, keys)
 
 
 def jobs(lines: Lines) -> list[tuple[str, Lines]]:
@@ -150,15 +163,22 @@ def check_text(name: str, text: str) -> list[str]:
             if step["uses"].startswith(TOOLCHAIN):
                 found += 1
                 errors += check_toolchain(name, job, step)
+    for step in composite_steps(lines):
+        if step["uses"].startswith(TOOLCHAIN):
+            found += 1
+            errors += check_toolchain(name, "runs", step)
     expected = sum(1 for _, line in lines if USES.match(line) and TOOLCHAIN in line)
     if found != expected:
         errors.append(f"{name}: {expected - found} setup-rust-toolchain step(s) outside a "
-                      "readable job `steps:` list; review the cache policy by hand")
+                      "readable job or composite `steps:` list; review the cache policy by hand")
     return errors
 
 
 def main() -> int:
     paths = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+    actions_dir = ROOT / ".github" / "actions"
+    if actions_dir.is_dir():
+        paths.extend(sorted(actions_dir.glob("**/action.yml")))
     # The CI workflow `cargo rullst new` writes for applications follows the
     # same cache rule.
     paths.append(ROOT / "cargo-rullst/src/generators/project/ci/.github/workflows/ci.yml")

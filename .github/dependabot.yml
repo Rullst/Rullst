@@ -67,6 +67,7 @@ updates:
     # them in the same pull request (MAINTAINING.md, section 3).
     directories:
       - "/"
+      - "/.github/actions/setup-rust-ci"
     target-branch: "main"
     schedule:
       interval: "weekly"

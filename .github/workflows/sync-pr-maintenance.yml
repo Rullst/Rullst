@@ -1,0 +1,122 @@
+name: Sync PR Maintenance (Locks & Action Pins)
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Target pull-request branch to update
+        required: true
+        type: string
+      package:
+        description: Optional crate name to update across matching Cargo.lock files
+        required: false
+        default: ""
+        type: string
+      sync_fuzz_locks:
+        description: Refresh fuzz Cargo.lock metadata against workspace changes
+        required: false
+        default: true
+        type: boolean
+      sync_action_pins:
+        description: Sync CLI template workflow action pins with .github/workflows
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.branch }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  sync:
+    name: Sync dependency locks and template pins
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Validate maintenance inputs
+        env:
+          TARGET_BRANCH: ${{ inputs.branch }}
+          PACKAGE_NAME: ${{ inputs.package }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TARGET_BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] ||
+             [[ "$TARGET_BRANCH" == -* || "$TARGET_BRANCH" == /* || "$TARGET_BRANCH" == */ ]] ||
+             [[ "$TARGET_BRANCH" == *".."* || "$TARGET_BRANCH" == *"//"* ]]; then
+            echo "::error::Invalid target branch name: $TARGET_BRANCH"
+            exit 1
+          fi
+          case "$TARGET_BRANCH" in
+            main|v12|v13)
+              echo "::error::Refusing direct maintenance push to protected branch $TARGET_BRANCH"
+              exit 1
+              ;;
+          esac
+          if [[ -n "$PACKAGE_NAME" && ! "$PACKAGE_NAME" =~ ^[A-Za-z0-9_-]+$ ]]; then
+            echo "::error::Invalid package name: $PACKAGE_NAME"
+            exit 1
+          fi
+
+      - name: Checkout target branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.branch }}
+          fetch-depth: 1
+
+      - name: Set up Rust CI toolchain and sccache
+        uses: ./.github/actions/setup-rust-ci
+
+      - name: Synchronize lockfiles and template action pins
+        env:
+          PACKAGE_NAME: ${{ inputs.package }}
+          SYNC_FUZZ: ${{ inputs.sync_fuzz_locks }}
+          SYNC_PINS: ${{ inputs.sync_action_pins }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ -n "$PACKAGE_NAME" ]]; then
+            args+=(--package "$PACKAGE_NAME")
+          fi
+          if [[ "$SYNC_FUZZ" == "true" ]]; then
+            args+=(--sync-fuzz)
+          fi
+          if [[ "$SYNC_PINS" == "true" ]]; then
+            args+=(--sync-action-pins)
+          fi
+          python3 .github/sync-dependency-locks.py "${args[@]}"
+
+      - name: Verify fuzz locks and template pins
+        env:
+          SYNC_FUZZ: ${{ inputs.sync_fuzz_locks }}
+          SYNC_PINS: ${{ inputs.sync_action_pins }}
+        run: |
+          set -euo pipefail
+          if [[ "$SYNC_FUZZ" == "true" ]]; then
+            bash .github/check-fuzz-locks.sh
+          fi
+          if [[ "$SYNC_PINS" == "true" ]]; then
+            python3 .github/sync-template-action-pins.py --check
+          fi
+
+      - name: Commit and push maintenance updates
+        env:
+          TARGET_BRANCH: ${{ inputs.branch }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$(git status --porcelain)" ]]; then
+            echo "Branch $TARGET_BRANCH is already synchronized."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore(deps): sync dependency locks and workflow pins"
+          git push origin "HEAD:$TARGET_BRANCH"
