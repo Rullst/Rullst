@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796655627630,
+  "lastUpdate": 1796661743967,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -41059,6 +41059,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1467,
             "range": "± 12",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4f1b677e66a85c7b92ea81ef74a21199b4e656b3",
+          "message": "Merge pull request #932 from Rullst/fix/deps-serde-json-1-0-157\n\nfix(deps): update serde_json to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650)",
+          "timestamp": "2026-12-07T13:37:31-03:00",
+          "tree_id": "563ae0bd3bd420e93262fb1460fc235a063df3e6",
+          "url": "https://github.com/Rullst/Rullst/commit/4f1b677e66a85c7b92ea81ef74a21199b4e656b3"
+        },
+        "date": 1796661738628,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 674,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 912,
+            "range": "± 42",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 253,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1992,
+            "range": "± 34",
             "unit": "ns/iter"
           }
         ]
