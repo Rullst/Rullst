@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796618927559,
+  "lastUpdate": 1796621713931,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -17159,6 +17159,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 269,
             "range": "± 6",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c6c59c58baa6e20cc440a64859243cbecd6161ee",
+          "message": "Merge pull request #924 from Rullst/feat/v13-1-behavior-version\n\nfeat(core): add [app] behavior version with release env guard",
+          "timestamp": "2026-12-07T02:18:27-03:00",
+          "tree_id": "99e03f0634a2ee0ef171f45ec6a3deb168db0db2",
+          "url": "https://github.com/Rullst/Rullst/commit/c6c59c58baa6e20cc440a64859243cbecd6161ee"
+        },
+        "date": 1796621713144,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 378,
+            "range": "± 2",
             "unit": "ns/iter"
           }
         ]
