@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796613018427,
+  "lastUpdate": 1796614175180,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -40737,6 +40737,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1121,
             "range": "± 9",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "22a0ab7b8b2ac4cac3183093e03fe4f7af22b372",
+          "message": "Merge pull request #921 from Rullst/feat/v13-1-fail-closed-orm-media\n\nfeat(orm,media): add fail-closed secure-defaults APIs for Turso and S3",
+          "timestamp": "2026-12-07T00:25:09-03:00",
+          "tree_id": "338db517bd8879ebe3466ba616777aba6019af40",
+          "url": "https://github.com/Rullst/Rullst/commit/22a0ab7b8b2ac4cac3183093e03fe4f7af22b372"
+        },
+        "date": 1796614170794,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 436,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 622,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 178,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1103,
+            "range": "± 12",
             "unit": "ns/iter"
           }
         ]
