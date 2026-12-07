@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796667122156,
+  "lastUpdate": 1796669946760,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -27999,6 +27999,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 1966,
             "range": "± 10",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c778ef38505c752abb7b9224c261c2e731dafe6a",
+          "message": "Merge pull request #935 from Rullst/chore/ci-composite-action-and-dependabot-sync\n\nchore(ci): extract setup-rust-ci action and add PR maintenance sync workflow",
+          "timestamp": "2026-12-07T15:43:07-03:00",
+          "tree_id": "8edd99cbc22b1b23bbf9af796f6cf4d6bdf0ff23",
+          "url": "https://github.com/Rullst/Rullst/commit/c778ef38505c752abb7b9224c261c2e731dafe6a"
+        },
+        "date": 1796669945862,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 1029,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 738,
+            "range": "± 24",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1801,
+            "range": "± 29",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 4272,
+            "range": "± 18",
             "unit": "ns/iter"
           }
         ]
