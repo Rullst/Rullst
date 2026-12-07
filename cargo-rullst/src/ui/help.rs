@@ -33,6 +33,10 @@ pub fn get_help_groups() -> Vec<(&'static str, Vec<(&'static str, &'static str)>
                     "CLI version, toolchain and detected project",
                 ),
                 (
+                    "cargo rullst bug-report [--no-open] [--json]",
+                    "Collect Rullst versions, features and platform for a bug report",
+                ),
+                (
                     "cargo rullst completions <shell>",
                     "Shell completions (bash, zsh, fish, powershell, elvish)",
                 ),

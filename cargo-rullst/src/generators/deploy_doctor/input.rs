@@ -184,7 +184,7 @@ fn env_file(contents: &str) -> Result<BTreeMap<String, String>, InputError> {
 
 fn has_unknown_config(value: &toml::Table) -> bool {
     let known: &[(&str, &[&str])] = &[
-        ("app", &["env", "port"]),
+        ("app", &["env", "port", "access_log_paths", "behavior"]),
         ("database", &["url", "sqlite_journal_mode"]),
         ("storage", &["root"]),
         (

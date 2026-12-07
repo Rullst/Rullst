@@ -2,12 +2,14 @@ use serde::Deserialize;
 use std::{fmt, str::FromStr};
 
 mod access_log;
+mod behavior;
 mod csrf_static;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod project_setting;
 mod security_validation;
 
 pub use access_log::AccessLogPaths;
+pub use behavior::BehaviorVersion;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use project_setting::parse_dotenv_entries;
@@ -162,6 +164,11 @@ pub struct AppConfig {
     /// `"full"` or `"auto"`, the default). Added in 13.0.0-alpha.5.
     #[serde(default)]
     pub access_log_paths: AccessLogPaths,
+    /// Opt-in framework default behavior version (`behavior = "13.0"` or
+    /// `"13.1"`). Omitting the key keeps `13.0` defaults so existing
+    /// applications do not change behavior on minor upgrades. Added in 13.1.0.
+    #[serde(default)]
+    pub behavior: BehaviorVersion,
 }
 
 #[derive(Clone, PartialEq, Deserialize, Default)]

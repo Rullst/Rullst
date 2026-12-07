@@ -29,6 +29,7 @@ pub(crate) fn extend(command: Command) -> Command {
                 .action(ArgAction::Count)
                 .help("Show the underlying causes when a command fails"),
         )
+        .subcommand(super::bug_report::command())
         .subcommand(super::completions::command())
         .subcommand(super::info::command())
         .mut_subcommand("doctor", |doctor| {
@@ -224,6 +225,7 @@ pub(crate) fn unicode_arguments(
 /// command belongs to the regular dispatch.
 pub(crate) fn run_extension(matches: &ArgMatches) -> Result<bool, Box<dyn Error>> {
     match matches.subcommand() {
+        Some(("bug-report", sub)) => super::bug_report::run(sub)?,
         Some(("completions", sub)) => super::completions::run(sub)?,
         Some(("info", sub)) => super::info::run(sub)?,
         Some(("doctor", sub)) => {
@@ -320,6 +322,7 @@ mod tests {
         let command = crate::command();
         command.clone().debug_assert();
         for name in [
+            "bug-report",
             "completions",
             "info",
             "version",

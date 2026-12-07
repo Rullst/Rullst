@@ -4,6 +4,7 @@
 pub rullst_core::AppConfig::env: core::option::Option<alloc::string::String>
 pub rullst_core::AppConfig::port: core::option::Option<u16>
 pub rullst_core::AppConfig::access_log_paths: rullst_core::config::AccessLogPaths
+pub rullst_core::AppConfig::behavior: rullst_core::config::BehaviorVersion
 impl core::clone::Clone for rullst_core::AppConfig
 impl core::cmp::PartialEq for rullst_core::AppConfig
 impl core::default::Default for rullst_core::AppConfig
@@ -1383,6 +1384,29 @@ impl core::marker::Unpin for rullst_core::config::AccessLogPaths
 impl core::panic::unwind_safe::RefUnwindSafe for rullst_core::config::AccessLogPaths
 impl core::panic::unwind_safe::UnwindSafe for rullst_core::config::AccessLogPaths
 pub use rullst_core::config::AppConfig = struct rullst_core::AppConfig
+#[non_exhaustive] pub enum rullst_core::config::BehaviorVersion
+pub rullst_core::config::BehaviorVersion::V13_0
+pub rullst_core::config::BehaviorVersion::V13_1
+impl rullst_core::config::BehaviorVersion
+pub const fn rullst_core::config::BehaviorVersion::as_str(self) -> &'static str
+pub const fn rullst_core::config::BehaviorVersion::latest() -> Self
+pub const fn rullst_core::config::BehaviorVersion::requires_explicit_env_in_release(self) -> bool
+impl core::clone::Clone for rullst_core::config::BehaviorVersion
+impl core::cmp::Eq for rullst_core::config::BehaviorVersion
+impl core::cmp::Ord for rullst_core::config::BehaviorVersion
+impl core::cmp::PartialEq for rullst_core::config::BehaviorVersion
+impl core::cmp::PartialOrd for rullst_core::config::BehaviorVersion
+impl core::default::Default for rullst_core::config::BehaviorVersion
+impl core::fmt::Debug for rullst_core::config::BehaviorVersion
+impl core::fmt::Display for rullst_core::config::BehaviorVersion
+impl core::hash::Hash for rullst_core::config::BehaviorVersion
+impl core::marker::Copy for rullst_core::config::BehaviorVersion
+impl<'de> serde_core::de::Deserialize<'de> for rullst_core::config::BehaviorVersion
+impl core::marker::Send for rullst_core::config::BehaviorVersion
+impl core::marker::Sync for rullst_core::config::BehaviorVersion
+impl core::marker::Unpin for rullst_core::config::BehaviorVersion
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_core::config::BehaviorVersion
+impl core::panic::unwind_safe::UnwindSafe for rullst_core::config::BehaviorVersion
 #[non_exhaustive] pub enum rullst_core::config::ConfigError
 pub rullst_core::config::ConfigError::InvalidEnvironment(alloc::string::String)
 pub rullst_core::config::ConfigError::NonUnicodeEnvironmentVariable(alloc::string::String)

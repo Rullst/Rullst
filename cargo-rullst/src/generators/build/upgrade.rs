@@ -1,6 +1,7 @@
 // src/generators/build/upgrade.rs — Transactional, reviewable project upgrades.
 
 mod backup;
+mod behavior;
 mod current;
 mod isolated;
 mod manifest;

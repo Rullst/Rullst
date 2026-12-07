@@ -68,7 +68,9 @@ pub fn generate_env_and_configs(
 
     fs::write(cargo_dir.join("config.toml"), config_toml)?;
 
-    let mut rullst_toml = String::new();
+    let mut rullst_toml = String::from(
+        "[app]\n# Opt in to Rullst 13.1 safer defaults (release builds require RULLST_ENV).\nbehavior = \"13.1\"\n",
+    );
     if db_needed && db_provider != "Turso" {
         let (db_url, journal) = match db_provider {
             "Postgres" => ("postgres://user:password@localhost:5432/db", ""),
@@ -76,7 +78,8 @@ pub fn generate_env_and_configs(
             _ => ("sqlite://db.sqlite", SQLITE_WAL_SETTING),
         };
         rullst_toml.push_str(&format!(
-            r#"[database]
+            r#"
+[database]
 url = "{db_url}"
 {journal}"#
         ));
@@ -100,9 +103,7 @@ csp = "{billing_csp}"
 "#,
         ));
     }
-    if !rullst_toml.is_empty() {
-        fs::write(path.join("Rullst.toml"), rullst_toml)?;
-    }
+    fs::write(path.join("Rullst.toml"), rullst_toml)?;
 
     let gitignore_content = format!(
         r#"# Rust build artifacts

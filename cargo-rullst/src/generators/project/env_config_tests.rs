@@ -105,7 +105,14 @@ fn turso_primary_has_no_fictitious_sqlx_database_url() {
     );
     assert!(development.contains("TURSO_DATABASE_URL=mock_local"));
     assert!(development.contains("TURSO_OFFLINE_PATH=turso-development.db"));
-    assert!(!root.join("Rullst.toml").exists());
+    let rullst_toml = fs::read_to_string(root.join("Rullst.toml")).expect("Rullst.toml");
+    assert!(!rullst_toml.contains("[database]"));
+    let parsed = rullst_core::config::RullstConfig::from_toml(&rullst_toml).expect("valid TOML");
+    assert_eq!(
+        parsed.app.behavior,
+        rullst_core::config::BehaviorVersion::V13_1
+    );
+    assert!(parsed.database.url.is_none());
 
     fs::remove_dir_all(root).expect("temporary project cleanup");
 }
@@ -437,4 +444,31 @@ fn the_linker_comes_from_the_programs_found_on_the_machine() {
     assert_eq!(linker_with(&["mold", "lld", "lld-link"]), ["mold"]);
     assert_eq!(linker_with(&["lld"]), ["lld"]);
     assert_eq!(linker_with(&["lld-link"]), ["lld"]);
+}
+
+#[test]
+fn new_projects_set_app_behavior_13_1_in_rullst_toml() {
+    for (db_needed, db_provider, blueprint) in [
+        (false, "Sqlite", BLANK_BLUEPRINT_ID),
+        (true, "Sqlite", BLANK_BLUEPRINT_ID),
+        (true, "Postgres", crate::blueprints::SAAS_BLUEPRINT_ID),
+    ] {
+        let root = tempfile::tempdir().expect("temporary project");
+        generate_env_and_configs(
+            root.path(),
+            db_needed,
+            db_provider,
+            &[],
+            blueprint,
+            "0123456789abcdef0123456789abcdef",
+        )
+        .expect("environment scaffold");
+        let text = fs::read_to_string(root.path().join("Rullst.toml")).expect("Rullst.toml");
+        let parsed =
+            rullst_core::config::RullstConfig::from_toml(&text).expect("valid Rullst.toml");
+        assert_eq!(
+            parsed.app.behavior,
+            rullst_core::config::BehaviorVersion::V13_1
+        );
+    }
 }
