@@ -65,10 +65,16 @@ pub async fn read_project_setting(name: &str) -> Result<Option<String>, ServerEr
     ProjectSettings::load(Path::new(".")).await?.get(name)
 }
 
+struct EnvironmentSources<'a> {
+    rullst_env: Option<String>,
+    app_env: Option<String>,
+    fallback: Option<&'a str>,
+}
+
 fn environment_sources<'a>(
     dotenv: &'a HashMap<String, String>,
     configured: Option<&'a str>,
-) -> Result<(Option<String>, Option<String>, Option<&'a str>), ServerError> {
+) -> Result<EnvironmentSources<'a>, ServerError> {
     let rullst_env = read_optional_environment_variable("RULLST_ENV")?;
     let app_env = read_optional_environment_variable("APP_ENV")?;
     let fallback = dotenv
@@ -76,7 +82,11 @@ fn environment_sources<'a>(
         .or_else(|| dotenv.get("APP_ENV"))
         .map(String::as_str)
         .or(configured);
-    Ok((rullst_env, app_env, fallback))
+    Ok(EnvironmentSources {
+        rullst_env,
+        app_env,
+        fallback,
+    })
 }
 
 fn resolve_environment_values(
@@ -100,8 +110,12 @@ pub(super) fn resolve_environment(
     dotenv: &HashMap<String, String>,
     configured: Option<&str>,
 ) -> Result<Environment, ServerError> {
-    let (rullst_env, app_env, fallback) = environment_sources(dotenv, configured)?;
-    resolve_environment_values(rullst_env.as_deref(), app_env.as_deref(), fallback)
+    let sources = environment_sources(dotenv, configured)?;
+    resolve_environment_values(
+        sources.rullst_env.as_deref(),
+        sources.app_env.as_deref(),
+        sources.fallback,
+    )
 }
 
 /// Resolves the runtime environment for `Server` start-up, refusing an unset
@@ -112,15 +126,20 @@ pub(super) fn resolve_environment_for_startup(
     behavior: crate::config::BehaviorVersion,
     debug_build: bool,
 ) -> Result<Environment, ServerError> {
-    let (rullst_env, app_env, fallback) = environment_sources(dotenv, configured)?;
-    let has_explicit = rullst_env.is_some() || app_env.is_some() || fallback.is_some();
+    let sources = environment_sources(dotenv, configured)?;
+    let has_explicit =
+        sources.rullst_env.is_some() || sources.app_env.is_some() || sources.fallback.is_some();
     if !debug_build && behavior.requires_explicit_env_in_release() && !has_explicit {
         return Err(ServerError::Configuration(
             "release build requires RULLST_ENV (or APP_ENV / [app].env) when [app] behavior = \"13.1\"; set RULLST_ENV=production (or staging, development, or test)"
                 .to_string(),
         ));
     }
-    resolve_environment_values(rullst_env.as_deref(), app_env.as_deref(), fallback)
+    resolve_environment_values(
+        sources.rullst_env.as_deref(),
+        sources.app_env.as_deref(),
+        sources.fallback,
+    )
 }
 
 #[cfg(test)]
