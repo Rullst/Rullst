@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796670283198,
+  "lastUpdate": 1796679494830,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -25215,6 +25215,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 401,
             "range": "± 3",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2773915d4f49b0d085b3925d8a963f22edd8da21",
+          "message": "Merge pull request #937 from Rullst/chore/deps-qrcode-0-15-0\n\nchore(security): update qrcode to 0.15.0",
+          "timestamp": "2026-12-07T18:16:27-03:00",
+          "tree_id": "b0b26f383f0b57056996c5dd8c85ddb42d559ee4",
+          "url": "https://github.com/Rullst/Rullst/commit/2773915d4f49b0d085b3925d8a963f22edd8da21"
+        },
+        "date": 1796679493790,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1420,
+            "range": "± 28",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 254,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 284,
+            "range": "± 1",
             "unit": "ns/iter"
           }
         ]
