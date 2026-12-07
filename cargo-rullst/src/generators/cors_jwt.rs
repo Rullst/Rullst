@@ -365,10 +365,11 @@ pub fn create_jwt_middleware() -> Result<(), Box<dyn std::error::Error>> {
     );
     println!(
         "{}",
-        "     .layer(rullst::server::from_fn(middlewares::jwt_middleware::jwt_middleware))".cyan()
+        "     .layer(rullst::middleware::from_fn(middlewares::jwt_middleware::jwt_middleware))"
+            .cyan()
     );
     println!("{}", "  2. Read the claims in a handler:".cyan());
-    println!("{}", "     pub async fn my_endpoint(rullst::server::Extension(claims): rullst::server::Extension<Claims>) -> impl IntoResponse".cyan());
+    println!("{}", "     pub async fn my_endpoint(rullst::extract::Extension(claims): rullst::extract::Extension<Claims>) -> impl IntoResponse".cyan());
 
     Ok(())
 }

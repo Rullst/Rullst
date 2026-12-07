@@ -1,5 +1,5 @@
 use super::*;
-use rullst::server::Request;
+use rullst::extract::Request;
 use std::collections::HashMap;
 
 pub(super) struct Notice {

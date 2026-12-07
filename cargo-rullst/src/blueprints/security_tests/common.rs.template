@@ -5,9 +5,9 @@
 use rullst::config::{Environment, RullstConfig, SecurityConfig};
 use rullst::web::axum::Router;
 use rullst::web::axum::body::Body;
-use rullst::web::axum::extract::ConnectInfo;
+use rullst::extract::ConnectInfo;
 use rullst::web::axum::http::{Request, StatusCode, header};
-use rullst::web::axum::response::Response;
+use rullst::response::Response;
 use rullst::web::tower::ServiceExt;
 
 /// The `[security]` table of `Rullst.toml`, or the defaults without one.

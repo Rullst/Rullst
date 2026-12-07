@@ -1,7 +1,7 @@
 use rullst::{routes, Router, Server, response::IntoResponse};
 use rullst::http::{Method, StatusCode};
 use rullst::security::{MachineEndpoint, MachineEndpointError, MachineEndpointPolicy};
-use rullst::server::Json;
+use rullst::extract::Json;
 use serde::{Deserialize, Serialize};
 
 __MIGRATIONS_MOD_DECLARATION__
