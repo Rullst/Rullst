@@ -16,7 +16,7 @@ cortex-m-rt = "=0.7.7"
 microbit-v2 = "=0.16.0"
 embedded-alloc = { version = "=0.7.0", default-features = false, features = ["llff"] }
 critical-section = "=1.2.0"
-serde_json = { version = "=1.0.154", default-features = false, features = ["alloc"] }
+serde_json = { version = "=1.0.157", default-features = false, features = ["alloc"] }
 # `--features ed25519-fast` measures curve25519-dalek's precomputed tables:
 # Cargo feature unification turns them on for rullst-iot's ed25519-dalek.
 ed25519-dalek = { version = "=3.0.0", default-features = false, features = ["fast"], optional = true }
