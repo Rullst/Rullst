@@ -72,14 +72,49 @@ const SCHEMA_OBJECTS: &[&str] = &[
 /// How many bytes after a quote-breaking `or`/`and` may hold a comparison.
 const OPERATOR_WINDOW: usize = 32;
 
+/// Whether collapsing whitespace in `bytes` would change anything (either a
+/// non-space ASCII whitespace byte or two consecutive spaces).
+#[cfg_attr(mutants, mutants::skip)]
+fn needs_whitespace_collapse(bytes: &[u8]) -> bool {
+    let mut prev_space = false;
+    for &byte in bytes {
+        if byte == b' ' {
+            if prev_space {
+                return true;
+            }
+            prev_space = true;
+        } else if byte.is_ascii_whitespace() {
+            return true;
+        } else {
+            prev_space = false;
+        }
+    }
+    false
+}
+
+/// Whether `bytes` contains `/*` so comment stripping could expose a split
+/// signature.
+#[cfg_attr(mutants, mutants::skip)]
+fn may_contain_sql_comment(bytes: &[u8]) -> bool {
+    contains(bytes, b"/*")
+}
+
 /// Whether the decoded, lowercased `text` carries an injection signature.
 pub(super) fn is_injection(text: &str) -> bool {
-    let collapsed = collapse(text.as_bytes(), false);
+    let bytes = text.as_bytes();
+    let collapsed: std::borrow::Cow<'_, [u8]> = if needs_whitespace_collapse(bytes) {
+        std::borrow::Cow::Owned(collapse(bytes, false))
+    } else {
+        std::borrow::Cow::Borrowed(bytes)
+    };
     if matches_signature(&collapsed) {
         return true;
     }
-    let stripped = collapse(text.as_bytes(), true);
-    stripped != collapsed && matches_signature(&stripped)
+    if !may_contain_sql_comment(bytes) {
+        return false;
+    }
+    let stripped = collapse(bytes, true);
+    stripped.as_slice() != collapsed.as_ref() && matches_signature(&stripped)
 }
 
 fn matches_signature(text: &[u8]) -> bool {

@@ -8,7 +8,7 @@ use serde::Serialize;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use tower::ServiceExt;
+use tower::{Service, ServiceExt};
 
 struct CountingAlloc;
 
@@ -91,7 +91,7 @@ fn extract_csrf_cookie(headers: &axum::http::HeaderMap) -> Option<String> {
 }
 
 async fn send_once(
-    app: &axum::Router,
+    app: &mut axum::Router,
     path: &str,
     cookie: Option<&str>,
 ) -> Result<(axum::http::StatusCode, Option<String>), Box<dyn std::error::Error>> {
@@ -99,8 +99,9 @@ async fn send_once(
     if let Some(cookie_value) = cookie {
         builder = builder.header(axum::http::header::COOKIE, cookie_value);
     }
-    let req = builder.body(axum::body::Body::empty())?;
-    let resp = app.clone().oneshot(req).await?;
+    let req: axum::http::Request<axum::body::Body> = builder.body(axum::body::Body::empty())?;
+    let ready = ServiceExt::<axum::http::Request<axum::body::Body>>::ready(app).await?;
+    let resp = Service::call(ready, req).await?;
     let status = resp.status();
     let minted = extract_csrf_cookie(resp.headers());
     let _body = axum::body::to_bytes(resp.into_body(), 1024 * 1024).await?;
@@ -113,9 +114,9 @@ async fn measure_pair(
     endpoint: &str,
     with_cookie: bool,
 ) -> Result<(f64, f64, f64, f64), Box<dyn std::error::Error>> {
-    let app = build_stack_router(router_name)?;
+    let mut app = build_stack_router(router_name)?;
     let cookie = if with_cookie {
-        let (status, minted) = send_once(&app, endpoint, None).await?;
+        let (status, minted) = send_once(&mut app, endpoint, None).await?;
         if status != axum::http::StatusCode::OK {
             return Err(format!("{stack_label} {endpoint} cookie seed status {status}").into());
         }
@@ -125,7 +126,7 @@ async fn measure_pair(
     };
 
     for _ in 0..WARMUP {
-        let (status, _) = send_once(&app, endpoint, cookie.as_deref()).await?;
+        let (status, _) = send_once(&mut app, endpoint, cookie.as_deref()).await?;
         if status != axum::http::StatusCode::OK {
             return Err(format!("{stack_label} {endpoint} returned status {status}").into());
         }
@@ -134,7 +135,7 @@ async fn measure_pair(
     reset_counters();
     MEASURING.store(true, Ordering::SeqCst);
     for _ in 0..ITERS {
-        let _ = send_once(&app, endpoint, cookie.as_deref()).await?;
+        let _ = send_once(&mut app, endpoint, cookie.as_deref()).await?;
     }
     MEASURING.store(false, Ordering::SeqCst);
 

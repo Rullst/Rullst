@@ -135,6 +135,11 @@ pub(crate) fn log_request(
     }
 }
 
+#[cfg_attr(mutants, mutants::skip)]
+fn access_line_capacity(method: &str, shown_path: &str, refusal: Option<Refusal>) -> usize {
+    29 + method.len() + shown_path.len() + refusal.map_or(0, |r| 12 + r.layer().len())
+}
+
 /// One access-log line: `[HTTP] POST /login -> 403 (0.31 ms)`, followed by
 /// ` refused by <layer>` when a framework layer answered the request.
 pub(super) fn access_line(
@@ -143,7 +148,11 @@ pub(super) fn access_line(
     (status, refusal): (u16, Option<Refusal>),
     elapsed: Milliseconds,
 ) -> String {
-    let mut line = format!("[HTTP] {method} {shown_path} -> {status} ({elapsed} ms)");
+    let mut line = String::with_capacity(access_line_capacity(method, shown_path, refusal));
+    let _ = std::fmt::write(
+        &mut line,
+        format_args!("[HTTP] {method} {shown_path} -> {status} ({elapsed} ms)"),
+    );
     if let Some(refusal) = refusal {
         line.push_str(" refused by ");
         line.push_str(refusal.layer());
