@@ -399,7 +399,7 @@ These results are evidence for their stated scope, not a security certification
 of every application built with Rullst.
 
 <details>
-<summary><strong>🛡️ Open the verification dashboard (37 workflows)</strong></summary>
+<summary><strong>🛡️ Open the verification dashboard (38 workflows)</strong></summary>
 
 <p align="center">
   Badges are pinned to the <code>main</code> branch; they report the latest matching run, not a certification or deployment guarantee.
@@ -437,6 +437,7 @@ green main gates:
 | Deep evidence | Trigger and enforcement |
 | :--- | :--- |
 | [Benchmark regression](https://github.com/Rullst/Rullst/actions/workflows/bench.yml) | Weekly, `main` push, or manual; eight published groups backed by nine Criterion benchmark binaries emit non-blocking alerts at a 20% regression, and the generated application's production stack must keep its throughput ratio to the same routes without layers. |
+| [Deep performance diagnostics](https://github.com/Rullst/Rullst/actions/workflows/perf-profile.yml) | Manual (`workflow_dispatch`); measures middleware layers one at a time, counts per-request heap allocations deterministically, and captures `perf` CPU hotspots under `bombardier` load (`docs/src/performance-diagnostics.md`). |
 | [Property testing](https://github.com/Rullst/Rullst/actions/workflows/proptest.yml) | Weekly/manual release-mode invariant testing with `PROPTEST_CASES=10000`; properties that set their own count (some ORM ones run 512 or 2,048 cases) keep it. |
 | [TSan and ASan](https://github.com/Rullst/Rullst/actions/workflows/sanitizers.yml) | Daily/manual package matrices on a pinned verifier-only nightly. |
 | [MSRV tests](https://github.com/Rullst/Rullst/actions/workflows/msrv-tests.yml) | Daily/manual informational run of the Core, ORM (SQLite), Security, Auth, macro and facade tests on Rust 1.96.0. |
@@ -453,13 +454,13 @@ green main gates:
 Scheduled events use the repository's default branch, so scheduled and
 continuous development evidence refer to `main`; the frozen v12 line has its own branch.
 The branch-protection profiles and the exact scope of all
-37 workflow definitions in this source branch are documented in
+38 workflow definitions in this source branch are documented in
 [WORKFLOWS.md](https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md).
 
 </details>
 
 - 📖 **[CI/CD and security workflows](https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md)**:
-  the exact scope of all 37 workflow definitions and the branch-protection profiles.
+  the exact scope of all 38 workflow definitions and the branch-protection profiles.
 - 🧰 **[How the repository is maintained](https://github.com/Rullst/Rullst/blob/main/MAINTAINING.md)**:
   workstation rules, CI gates, fuzzing evidence and release admission.
 - 📋 [Capability status](https://rullst.github.io/Rullst/book/capability-status.html)

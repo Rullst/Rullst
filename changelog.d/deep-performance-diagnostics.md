@@ -1,0 +1,2 @@
+### Added
+- Deep internal performance & reliability diagnostics: middleware layer-by-layer throughput isolation (`check-stack-throughput.py --layers`), deterministic per-request heap allocation profiler (`alloc_profile`), ORM vs plain SQLx statement count parity regression tests (`orm_vs_sqlx_statements_test`), concurrent SSE/WebSocket load & backpressure tests (`realtime_load_test`), and on-demand `perf-profile.yml` profiling workflow.
