@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796725254501,
+  "lastUpdate": 1796751542431,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -25358,6 +25358,54 @@ window.BENCHMARK_DATA = {
           {
             "name": "ai_pii_masking/mask_pii",
             "value": 400,
+            "range": "± 2",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2736cd2ef6175e4099a8470e23a168712dfbf332",
+          "message": "Merge pull request #940 from Rullst/fix/perf-profile-lockfile\n\nfix(ci): resolve stack-throughput lockfile offline and sanitize layer artifact names",
+          "timestamp": "2026-12-08T14:18:10-03:00",
+          "tree_id": "9eb716af4eb6148733f73f8d60a24907526745f5",
+          "url": "https://github.com/Rullst/Rullst/commit/2736cd2ef6175e4099a8470e23a168712dfbf332"
+        },
+        "date": 1796751541482,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1255,
+            "range": "± 22",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 238,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 279,
             "range": "± 2",
             "unit": "ns/iter"
           }
