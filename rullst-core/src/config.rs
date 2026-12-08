@@ -12,11 +12,11 @@ pub use access_log::AccessLogPaths;
 pub use behavior::BehaviorVersion;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use project_setting::{
-    parse_dotenv_entries, project_environment_in, project_setting_in,
-};
+pub(crate) use project_setting::parse_dotenv_entries;
 #[cfg(not(target_arch = "wasm32"))]
 pub use project_setting::{project_environment, project_setting};
+#[cfg(all(not(target_arch = "wasm32"), feature = "orm"))]
+pub(crate) use project_setting::{project_environment_in, project_setting_in};
 
 /// Validated runtime environment shared by every Rullst subsystem.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]

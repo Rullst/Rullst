@@ -519,7 +519,7 @@ async fn artisan_db_backup_and_restore_roundtrip_without_registry() {
     .await
     .unwrap();
 
-    use sqlx::Connection as _;
+    use sqlx::{ConnectOptions as _, Connection as _};
     let mut conn = sqlx::sqlite::SqliteConnectOptions::new()
         .filename(&db_path)
         .read_only(true)

@@ -1,6 +1,7 @@
 use super::*;
+use crate::config::Environment;
 use crate::scheduler::Scheduler;
-use sqlx::{Connection as _, Row as _, sqlite::SqliteConnectOptions};
+use sqlx::{ConnectOptions as _, Connection as _, Row as _, sqlite::SqliteConnectOptions};
 use std::collections::HashMap;
 use std::path::Path;
 

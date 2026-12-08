@@ -823,6 +823,7 @@ pub async fn rullst_core::Storage::delete(&self, key: &str) -> core::result::Res
 pub async fn rullst_core::Storage::get(&self, relative_path: &str) -> core::result::Result<alloc::vec::Vec<u8>, rullst_core::StorageError>
 pub async fn rullst_core::Storage::metadata(&self, key: &str) -> core::result::Result<rullst_core::ObjectMetadata, rullst_core::StorageError>
 pub async fn rullst_core::Storage::put(&self, relative_path: &str, bytes: &[u8]) -> core::result::Result<(), rullst_core::StorageError>
+pub fn rullst_core::Storage::bunny_storage(zone: impl core::convert::Into<alloc::string::String>, region: core::option::Option<impl core::convert::Into<alloc::string::String>>) -> Self
 pub fn rullst_core::Storage::is_cloud_mock(&self) -> bool
 pub fn rullst_core::Storage::local<S: core::convert::Into<alloc::string::String>>(base_path: S) -> Self
 pub fn rullst_core::Storage::multipart(&self, object: impl core::convert::Into<alloc::string::String>, key: rullst_core::storage::cloud::multipart::MultipartKey, limits: rullst_core::storage::cloud::multipart::MultipartLimits) -> core::result::Result<rullst_core::storage::cloud::multipart::MultipartStorage, rullst_core::StorageError>
@@ -848,6 +849,9 @@ pub rullst_core::StorageDriver::S3::region: alloc::string::String
 pub rullst_core::StorageDriver::R2 { .. }
 pub rullst_core::StorageDriver::R2::bucket: alloc::string::String
 pub rullst_core::StorageDriver::R2::account_id: alloc::string::String
+pub rullst_core::StorageDriver::BunnyStorage { .. }
+pub rullst_core::StorageDriver::BunnyStorage::zone: alloc::string::String
+pub rullst_core::StorageDriver::BunnyStorage::region: core::option::Option<alloc::string::String>
 impl core::clone::Clone for rullst_core::StorageDriver
 impl core::fmt::Debug for rullst_core::StorageDriver
 impl core::marker::Send for rullst_core::StorageDriver
@@ -866,6 +870,7 @@ impl core::clone::Clone for rullst_core::StorageError
 impl core::cmp::Eq for rullst_core::StorageError
 impl core::cmp::PartialEq for rullst_core::StorageError
 impl core::convert::From<core::io::error::Error> for rullst_core::StorageError
+impl core::convert::From<rullst_core::StorageError> for rullst_core::db::backup::SqliteBackupError
 impl core::convert::From<rullst_core::storage::cloud::CloudError> for rullst_core::StorageError
 impl core::error::Error for rullst_core::StorageError
 impl core::fmt::Debug for rullst_core::StorageError
@@ -1512,6 +1517,127 @@ impl core::panic::unwind_safe::UnwindSafe for rullst_core::db::ReplicationManage
 pub use rullst_core::db::RullstModel = trait rullst_orm::pool::RullstModel
 pub use rullst_core::db::RullstPool = type_alias sqlx_core::any::AnyPool
 pub use rullst_core::db::async_trait = proc_attribute async_trait::async_trait
+pub mod rullst_core::db::backup
+#[non_exhaustive] pub struct rullst_core::db::backup::SqliteBackupConfig
+impl rullst_core::db::backup::SqliteBackupConfig
+pub fn rullst_core::db::backup::SqliteBackupConfig::max_backup_bytes(&self) -> usize
+pub fn rullst_core::db::backup::SqliteBackupConfig::new() -> Self
+pub fn rullst_core::db::backup::SqliteBackupConfig::prefix(&self) -> &str
+pub fn rullst_core::db::backup::SqliteBackupConfig::retention_count(&self) -> core::option::Option<usize>
+pub fn rullst_core::db::backup::SqliteBackupConfig::staging_dir(&self) -> core::option::Option<&std::path::Path>
+pub fn rullst_core::db::backup::SqliteBackupConfig::validate(&self) -> core::result::Result<(), rullst_core::db::backup::SqliteBackupError>
+pub fn rullst_core::db::backup::SqliteBackupConfig::with_max_backup_bytes(self, max_bytes: usize) -> Self
+pub fn rullst_core::db::backup::SqliteBackupConfig::with_prefix(self, prefix: impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rullst_core::db::backup::SqliteBackupConfig::with_retention_count(self, count: core::option::Option<usize>) -> Self
+pub fn rullst_core::db::backup::SqliteBackupConfig::with_staging_dir(self, dir: impl core::convert::Into<std::path::PathBuf>) -> Self
+impl core::clone::Clone for rullst_core::db::backup::SqliteBackupConfig
+impl core::cmp::Eq for rullst_core::db::backup::SqliteBackupConfig
+impl core::cmp::PartialEq for rullst_core::db::backup::SqliteBackupConfig
+impl core::default::Default for rullst_core::db::backup::SqliteBackupConfig
+impl core::fmt::Debug for rullst_core::db::backup::SqliteBackupConfig
+impl core::marker::Send for rullst_core::db::backup::SqliteBackupConfig
+impl core::marker::Sync for rullst_core::db::backup::SqliteBackupConfig
+impl core::marker::Unpin for rullst_core::db::backup::SqliteBackupConfig
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_core::db::backup::SqliteBackupConfig
+impl core::panic::unwind_safe::UnwindSafe for rullst_core::db::backup::SqliteBackupConfig
+#[non_exhaustive] pub enum rullst_core::db::backup::SqliteBackupError
+pub rullst_core::db::backup::SqliteBackupError::UnsupportedDriver(alloc::string::String)
+pub rullst_core::db::backup::SqliteBackupError::InvalidConfiguration(alloc::string::String)
+pub rullst_core::db::backup::SqliteBackupError::Database(alloc::string::String)
+pub rullst_core::db::backup::SqliteBackupError::Storage(rullst_core::StorageError)
+pub rullst_core::db::backup::SqliteBackupError::Io(alloc::string::String)
+pub rullst_core::db::backup::SqliteBackupError::IntegrityCheckFailed(alloc::string::String)
+pub rullst_core::db::backup::SqliteBackupError::SizeLimit { .. }
+pub rullst_core::db::backup::SqliteBackupError::SizeLimit::actual_bytes: u64
+pub rullst_core::db::backup::SqliteBackupError::SizeLimit::max_bytes: usize
+pub rullst_core::db::backup::SqliteBackupError::TargetExists(alloc::string::String)
+pub rullst_core::db::backup::SqliteBackupError::NoBackupsFound
+impl core::clone::Clone for rullst_core::db::backup::SqliteBackupError
+impl core::cmp::Eq for rullst_core::db::backup::SqliteBackupError
+impl core::cmp::PartialEq for rullst_core::db::backup::SqliteBackupError
+impl core::convert::From<rullst_core::StorageError> for rullst_core::db::backup::SqliteBackupError
+impl core::error::Error for rullst_core::db::backup::SqliteBackupError
+impl core::fmt::Debug for rullst_core::db::backup::SqliteBackupError
+impl core::fmt::Display for rullst_core::db::backup::SqliteBackupError
+impl core::marker::Send for rullst_core::db::backup::SqliteBackupError
+impl core::marker::Sync for rullst_core::db::backup::SqliteBackupError
+impl core::marker::Unpin for rullst_core::db::backup::SqliteBackupError
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_core::db::backup::SqliteBackupError
+impl core::panic::unwind_safe::UnwindSafe for rullst_core::db::backup::SqliteBackupError
+pub struct rullst_core::db::backup::SqliteBackupManager
+impl rullst_core::db::backup::SqliteBackupManager
+pub async fn rullst_core::db::backup::SqliteBackupManager::backup_orm(&self) -> core::result::Result<rullst_core::db::backup::SqliteBackupRecord, rullst_core::db::backup::SqliteBackupError>
+pub async fn rullst_core::db::backup::SqliteBackupManager::backup_pool(&self, pool: &sqlx_core::any::AnyPool, driver: &str) -> core::result::Result<rullst_core::db::backup::SqliteBackupRecord, rullst_core::db::backup::SqliteBackupError>
+pub async fn rullst_core::db::backup::SqliteBackupManager::list_backups(&self) -> core::result::Result<alloc::vec::Vec<rullst_core::db::backup::SqliteBackupRecord>, rullst_core::db::backup::SqliteBackupError>
+pub async fn rullst_core::db::backup::SqliteBackupManager::restore_key(&self, object_key: &str, target_path: impl core::convert::AsRef<std::path::Path>, options: &rullst_core::db::backup::SqliteRestoreOptions) -> core::result::Result<rullst_core::db::backup::SqliteRestoreReport, rullst_core::db::backup::SqliteBackupError>
+pub async fn rullst_core::db::backup::SqliteBackupManager::restore_latest(&self, target_path: impl core::convert::AsRef<std::path::Path>, options: &rullst_core::db::backup::SqliteRestoreOptions) -> core::result::Result<rullst_core::db::backup::SqliteRestoreReport, rullst_core::db::backup::SqliteBackupError>
+pub fn rullst_core::db::backup::SqliteBackupManager::config(&self) -> &rullst_core::db::backup::SqliteBackupConfig
+pub fn rullst_core::db::backup::SqliteBackupManager::from_project_dir(project_dir: impl core::convert::AsRef<std::path::Path>) -> core::result::Result<Self, rullst_core::db::backup::SqliteBackupError>
+pub fn rullst_core::db::backup::SqliteBackupManager::new(storage: rullst_core::Storage, config: rullst_core::db::backup::SqliteBackupConfig) -> core::result::Result<Self, rullst_core::db::backup::SqliteBackupError>
+pub fn rullst_core::db::backup::SqliteBackupManager::schedule_on(&self, scheduler: rullst_core::Scheduler, cron_expr: &str) -> core::result::Result<rullst_core::Scheduler, rullst_core::SchedulerError>
+pub fn rullst_core::db::backup::SqliteBackupManager::storage(&self) -> &rullst_core::Storage
+impl core::clone::Clone for rullst_core::db::backup::SqliteBackupManager
+impl core::fmt::Debug for rullst_core::db::backup::SqliteBackupManager
+impl !core::panic::unwind_safe::RefUnwindSafe for rullst_core::db::backup::SqliteBackupManager
+impl !core::panic::unwind_safe::UnwindSafe for rullst_core::db::backup::SqliteBackupManager
+impl core::marker::Send for rullst_core::db::backup::SqliteBackupManager
+impl core::marker::Sync for rullst_core::db::backup::SqliteBackupManager
+impl core::marker::Unpin for rullst_core::db::backup::SqliteBackupManager
+#[non_exhaustive] pub struct rullst_core::db::backup::SqliteBackupRecord
+pub rullst_core::db::backup::SqliteBackupRecord::object_key: alloc::string::String
+pub rullst_core::db::backup::SqliteBackupRecord::sha256: alloc::string::String
+pub rullst_core::db::backup::SqliteBackupRecord::size_bytes: u64
+pub rullst_core::db::backup::SqliteBackupRecord::created_at_utc: alloc::string::String
+impl rullst_core::db::backup::SqliteBackupRecord
+pub fn rullst_core::db::backup::SqliteBackupRecord::new(object_key: impl core::convert::Into<alloc::string::String>, sha256: impl core::convert::Into<alloc::string::String>, size_bytes: u64, created_at_utc: impl core::convert::Into<alloc::string::String>) -> Self
+impl core::clone::Clone for rullst_core::db::backup::SqliteBackupRecord
+impl core::cmp::Eq for rullst_core::db::backup::SqliteBackupRecord
+impl core::cmp::PartialEq for rullst_core::db::backup::SqliteBackupRecord
+impl core::fmt::Debug for rullst_core::db::backup::SqliteBackupRecord
+impl serde_core::ser::Serialize for rullst_core::db::backup::SqliteBackupRecord
+impl<'de> serde_core::de::Deserialize<'de> for rullst_core::db::backup::SqliteBackupRecord
+impl core::marker::Send for rullst_core::db::backup::SqliteBackupRecord
+impl core::marker::Sync for rullst_core::db::backup::SqliteBackupRecord
+impl core::marker::Unpin for rullst_core::db::backup::SqliteBackupRecord
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_core::db::backup::SqliteBackupRecord
+impl core::panic::unwind_safe::UnwindSafe for rullst_core::db::backup::SqliteBackupRecord
+#[non_exhaustive] pub struct rullst_core::db::backup::SqliteRestoreOptions
+pub rullst_core::db::backup::SqliteRestoreOptions::overwrite_existing: bool
+pub rullst_core::db::backup::SqliteRestoreOptions::expected_sha256: core::option::Option<alloc::string::String>
+pub rullst_core::db::backup::SqliteRestoreOptions::require_checksum: bool
+pub rullst_core::db::backup::SqliteRestoreOptions::keep_previous_backup: bool
+impl rullst_core::db::backup::SqliteRestoreOptions
+pub fn rullst_core::db::backup::SqliteRestoreOptions::new() -> Self
+pub fn rullst_core::db::backup::SqliteRestoreOptions::with_expected_sha256(self, sha256: impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rullst_core::db::backup::SqliteRestoreOptions::with_keep_previous_backup(self, keep: bool) -> Self
+pub fn rullst_core::db::backup::SqliteRestoreOptions::with_overwrite_existing(self, overwrite: bool) -> Self
+pub fn rullst_core::db::backup::SqliteRestoreOptions::with_require_checksum(self, require: bool) -> Self
+impl core::clone::Clone for rullst_core::db::backup::SqliteRestoreOptions
+impl core::cmp::Eq for rullst_core::db::backup::SqliteRestoreOptions
+impl core::cmp::PartialEq for rullst_core::db::backup::SqliteRestoreOptions
+impl core::default::Default for rullst_core::db::backup::SqliteRestoreOptions
+impl core::fmt::Debug for rullst_core::db::backup::SqliteRestoreOptions
+impl core::marker::Send for rullst_core::db::backup::SqliteRestoreOptions
+impl core::marker::Sync for rullst_core::db::backup::SqliteRestoreOptions
+impl core::marker::Unpin for rullst_core::db::backup::SqliteRestoreOptions
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_core::db::backup::SqliteRestoreOptions
+impl core::panic::unwind_safe::UnwindSafe for rullst_core::db::backup::SqliteRestoreOptions
+#[non_exhaustive] pub struct rullst_core::db::backup::SqliteRestoreReport
+pub rullst_core::db::backup::SqliteRestoreReport::object_key: alloc::string::String
+pub rullst_core::db::backup::SqliteRestoreReport::target_path: std::path::PathBuf
+pub rullst_core::db::backup::SqliteRestoreReport::sha256: alloc::string::String
+pub rullst_core::db::backup::SqliteRestoreReport::size_bytes: u64
+pub rullst_core::db::backup::SqliteRestoreReport::previous_backup_path: core::option::Option<std::path::PathBuf>
+impl core::clone::Clone for rullst_core::db::backup::SqliteRestoreReport
+impl core::cmp::Eq for rullst_core::db::backup::SqliteRestoreReport
+impl core::cmp::PartialEq for rullst_core::db::backup::SqliteRestoreReport
+impl core::fmt::Debug for rullst_core::db::backup::SqliteRestoreReport
+impl core::marker::Send for rullst_core::db::backup::SqliteRestoreReport
+impl core::marker::Sync for rullst_core::db::backup::SqliteRestoreReport
+impl core::marker::Unpin for rullst_core::db::backup::SqliteRestoreReport
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_core::db::backup::SqliteRestoreReport
+impl core::panic::unwind_safe::UnwindSafe for rullst_core::db::backup::SqliteRestoreReport
+pub fn rullst_core::db::backup::sqlite_path_from_url(database_url: &str) -> core::result::Result<std::path::PathBuf, rullst_core::db::backup::SqliteBackupError>
 pub fn rullst_core::db::safe_driver() -> core::option::Option<&'static str>
 pub fn rullst_core::db::safe_pool() -> core::option::Option<&'static sqlx_core::any::AnyPool>
 pub use rullst_core::db::schema = module rullst_orm::schema
@@ -3108,6 +3234,7 @@ pub use rullst_core::storage::TenantStorage = struct rullst_core::TenantStorage
 pub mod rullst_core::storage::cloud
 pub struct rullst_core::storage::cloud::CloudCredentials
 impl rullst_core::storage::cloud::CloudCredentials
+pub fn rullst_core::storage::cloud::CloudCredentials::access_key(access_key: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_core::storage::cloud::CloudError>
 pub fn rullst_core::storage::cloud::CloudCredentials::new(access_key: impl core::convert::Into<alloc::string::String>, secret_key: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_core::storage::cloud::CloudError>
 pub fn rullst_core::storage::cloud::CloudCredentials::with_session_token(self, token: impl core::convert::Into<alloc::string::String>, expires_at: std::time::SystemTime) -> core::result::Result<Self, rullst_core::storage::cloud::CloudError>
 impl core::clone::Clone for rullst_core::storage::cloud::CloudCredentials

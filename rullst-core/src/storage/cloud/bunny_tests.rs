@@ -107,7 +107,9 @@ fn bunny_rejects_session_tokens_signed_urls_and_multipart() {
             Duration::from_secs(600),
         )
         .unwrap();
-        let key = super::multipart::MultipartKey::new([7u8; 32]);
+        use base64::Engine as _;
+        let encoded = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([7u8; 32]);
+        let key = super::multipart::MultipartKey::new(encoded).unwrap();
         assert!(matches!(
             storage.multipart("backups/latest.db", key, limits),
             Err(StorageError::Unsupported(_))
