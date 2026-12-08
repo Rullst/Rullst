@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796721343606,
+  "lastUpdate": 1796725092764,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -17427,6 +17427,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 283,
             "range": "± 10",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1bf5cf00f0b15289ad6986d02a71a31a48f25036",
+          "message": "Merge pull request #939 from Rullst/feat/v13-1-deep-perf-tests\n\ntest(perf): add middleware layer isolation, alloc profiler, sql parity, and realtime load tests",
+          "timestamp": "2026-12-08T07:00:57-03:00",
+          "tree_id": "1cbac42af27c351ef8d969732bffe8ae686bb54b",
+          "url": "https://github.com/Rullst/Rullst/commit/1bf5cf00f0b15289ad6986d02a71a31a48f25036"
+        },
+        "date": 1796725092302,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 557,
+            "range": "± 12",
             "unit": "ns/iter"
           }
         ]
