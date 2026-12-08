@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796679536576,
+  "lastUpdate": 1796721612750,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -21764,6 +21764,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/status_as_str",
             "value": 5,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eff68ab15fe6c92362d77732550680a9a3ae5b53",
+          "message": "Merge pull request #938 from Rullst/feat/v13-1-sqlite-backup\n\nfeat(core): add Bunny Storage and automatic online SQLite backup (M38)",
+          "timestamp": "2026-12-08T06:00:00-03:00",
+          "tree_id": "f22c17db1dbde90b46c0008c2c0cff058470cf34",
+          "url": "https://github.com/Rullst/Rullst/commit/eff68ab15fe6c92362d77732550680a9a3ae5b53"
+        },
+        "date": 1796721611553,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 9,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 10,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 3,
             "range": "± 0",
             "unit": "ns/iter"
           }
