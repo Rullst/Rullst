@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796751542431,
+  "lastUpdate": 1796756801519,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -25407,6 +25407,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 279,
             "range": "± 2",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c4f848bfed2f93323eab36e1f16f675396e2e4a2",
+          "message": "Merge pull request #941 from Rullst/perf/v13-1-waf-fast-path\n\nperf(core): eliminate hot-path WAF allocations on cookies and refine alloc_profile",
+          "timestamp": "2026-12-08T15:40:03-03:00",
+          "tree_id": "8d97677019f61b3dba9629975195d2d60bb60919",
+          "url": "https://github.com/Rullst/Rullst/commit/c4f848bfed2f93323eab36e1f16f675396e2e4a2"
+        },
+        "date": 1796756800565,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1838,
+            "range": "± 39",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 343,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 2,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 428,
+            "range": "± 11",
             "unit": "ns/iter"
           }
         ]
