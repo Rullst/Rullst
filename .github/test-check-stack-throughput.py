@@ -103,6 +103,30 @@ class StackThroughputTest(unittest.TestCase):
             self.assertGreater(limit, 0)
             self.assertLess(limit, 1)
 
+    def test_extract_csrf_cookie_and_layer_summary(self):
+        self.assertEqual(
+            CHECK.extract_csrf_cookie({"Set-Cookie": "rullst_csrf=tok123; Path=/; HttpOnly"}),
+            "rullst_csrf=tok123",
+        )
+        self.assertIsNone(CHECK.extract_csrf_cookie({"Set-Cookie": "other=1"}))
+        measured = [
+            {
+                "minimal": CHECK.figures(result(ok=100_000, taken=10.0), 10.0),
+                "layer:headers": CHECK.figures(result(ok=80_000, taken=10.0), 12.0),
+                "layer:baseline": CHECK.figures(result(ok=50_000, taken=10.0), 15.0),
+            }
+        ]
+        metrics = CHECK.layer_metrics(measured, stacks=("minimal", "layer:headers", "layer:baseline"))
+        self.assertEqual(len(metrics), 3)
+        self.assertAlmostEqual(metrics[1]["ratio_vs_minimal"], 0.8)
+        self.assertAlmostEqual(metrics[1]["delta_cpu_us"], 50.0)
+        text = CHECK.layer_summary(measured, [], cpu="Test CPU", stacks=("minimal", "layer:headers", "layer:baseline"))
+        self.assertIn("## Middleware Layer-by-Layer Isolation", text)
+        self.assertIn("`layer:headers`", text)
+        self.assertIn("+50.00", text)
+        self.assertIn("layer:headers", CHECK.LAYER_STACKS)
+        self.assertIn("generated-cookie", CHECK.LAYER_STACKS)
+
 
 if __name__ == "__main__":
     unittest.main()

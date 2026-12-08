@@ -1,0 +1,86 @@
+# Deep Performance & Reliability Diagnostics
+
+Beyond the cross-framework [Benchmarks](https://github.com/Rullst/Benchmarks)
+suite and the blocking PR/main ratio guard in
+[`.github/check-stack-throughput.py`](https://github.com/Rullst/Rullst/blob/main/.github/check-stack-throughput.py),
+Rullst maintains four reproducible internal diagnostic suites inside `Rullst/Rullst`
+to isolate middleware cost, verify heap allocation overhead, guard ORM query
+efficiency, and stress realtime backpressure without relaxing security layers.
+
+## 1. Middleware Layer-by-Layer Isolation
+
+`.github/stack-throughput` builds both the minimal Axum router (`/text`,
+`/json`, `/html`) and isolated layer stacks using Rullst's production defaults:
+
+| Stack identifier | Active layers |
+| :--- | :--- |
+| `minimal` | Raw Axum routes only |
+| `layer:headers` | `headers_middleware` (CSP, HSTS, X-Frame-Options, Referrer-Policy, COOP) |
+| `layer:waf` | `waf_middleware` only |
+| `layer:csrf` | `csrf_middleware` only (cookieless token mint + HMAC sign) |
+| `layer:baseline` | Full `apply_security_baseline` (headers + CORS + cookies + WAF + CSRF) |
+| `generated-no-log` | Full `Server` stack with `RULLST_ACCESS_LOG=off` and `/static` mount |
+| `generated` | Full `cargo rullst new` `Server` stack (cookieless `/json`) |
+| `generated-cookie` | Full `Server` stack sending a pre-minted `rullst_csrf` cookie |
+
+Run all eight stacks with `bombardier` 2.0.2 pinned across separate CPU pairs:
+
+```bash
+python3 .github/check-stack-throughput.py --layers --report-only \
+  --bombardier /path/to/bombardier \
+  --work target/stack-layers \
+  --out target/stack-layers-results
+```
+
+## 2. Deterministic Per-Request Heap Allocation Profiler
+
+Hosted CI runner CPUs vary across models; heap allocation counts do not. The
+`alloc_profile` binary inside `.github/stack-throughput` installs a counting
+`GlobalAlloc` wrapper and drives `minimal`, each individual `layer:*`, and
+`layer:baseline` (with and without `rullst_csrf`) through `tower::ServiceExt::oneshot`
+on a single-threaded Tokio runtime over `/text`, `/json`, and `/html`:
+
+```bash
+cp Cargo.lock .github/stack-throughput/Cargo.lock
+cargo run --release --manifest-path .github/stack-throughput/Cargo.toml \
+  --bin alloc_profile -- --json target/alloc-profile.json
+```
+
+## 3. ORM vs Plain SQLx Statement Count Parity
+
+[`rullst-orm/tests/orm_vs_sqlx_statements_test.rs`](https://github.com/Rullst/Rullst/blob/main/rullst-orm/tests/orm_vs_sqlx_statements_test.rs)
+records every `sqlx::query` event and `rullst.orm.transaction.begin` span
+sent to SQLite and fails CI if common ORM operations emit hidden extra queries
+or per-row transactions compared to equivalent plain SQLx queries:
+
+- `save()` insert (`1` statement, `0` transactions when timeout = `0`)
+- `find(id)`, `all()`, filtered/ordered/limit-offset `get()`, and `count()` (`1` statement, `0` transactions)
+- `paginate()` (`2` statements: `COUNT(*)` + `SELECT LIMIT/OFFSET`, `0` transactions)
+- Tracked single-column dirty `save()` (`1` `UPDATE ... RETURNING *`, zero hidden `SELECT`)
+- Full-row model `save()` update (`1` `UPDATE`, `0` transactions)
+- `update_partial()` (`1` reload `SELECT` + `1` `UPDATE`, `1` transaction)
+- `delete()` (`1` `DELETE`, `1` transaction)
+- Batched updates inside `Orm::transaction` (`1` transaction total across N writes)
+
+## 4. Realtime SSE & WebSocket Load and Backpressure
+
+[`rullst-core/tests/realtime_load_test.rs`](https://github.com/Rullst/Rullst/blob/main/rullst-core/tests/realtime_load_test.rs)
+exercises `BroadcastManager`, `TenantRealtime`, `PresenceTracker`, `RealtimeSse`,
+and `rullst_core::ws::WebSocket` under concurrent load:
+
+- High-fanout SSE (24 streams) where 1 intentionally stalled consumer lags past
+  the 100-message ring buffer and disconnects cleanly without stalling the 23 fast consumers.
+- Concurrent 12-tenant SSE isolation on identical logical room names, verifying
+  zero cross-tenant leakage and zero leaked permits (`open_connections() == 0`).
+- Concurrent 24-worker `PresenceTracker` multi-connection churn across 4 rooms.
+- Loopback Axum + `tokio_tungstenite` WebSocket fanout (12 concurrent clients)
+  with 2 abrupt mid-stream drops verifying server task cleanup and zero stalled broadcasts.
+
+## 5. On-Demand CPU Hotspot & Profiling Workflow (`perf-profile.yml`)
+
+Manual-only workflow [`.github/workflows/perf-profile.yml`](https://github.com/Rullst/Rullst/blob/main/.github/workflows/perf-profile.yml)
+combines `--layers`, `alloc_profile`, and `perf record` / `perf report` into one
+artifact bundle (`perf-profile-results-<sha>`). Per `MAINTAINING.md`, heavy
+diagnostic and profiling runs may be dispatched on a synced maintainer fork
+(such as `venelouis/rullst-ci`) to preserve organization runner headroom, while
+recording the exact commit SHA and run URL for any resulting optimization.

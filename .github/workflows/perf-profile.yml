@@ -1,0 +1,169 @@
+name: Deep Performance Diagnostics
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_layers:
+        description: Measure generated stack throughput layer by layer
+        type: boolean
+        default: true
+      run_allocs:
+        description: Count deterministic per-request heap allocations
+        type: boolean
+        default: true
+      run_flamegraph:
+        description: Collect Linux perf CPU hotspots under load (if permitted by runner kernel)
+        type: boolean
+        default: true
+      flamegraph_stack:
+        description: Stack profile to sample for CPU hotspots
+        type: choice
+        default: generated
+        options:
+          - generated
+          - generated-cookie
+          - minimal
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  CARGO_INCREMENTAL: "0"
+  RUSTC_WRAPPER: ""
+  RULLST_DISABLE_UPDATE_CHECK: "true"
+
+jobs:
+  profile:
+    name: Rullst Performance & Allocation Profile
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout Rullst
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          rustflags: ""
+          build-warnings: ""
+          cache: false
+
+      - name: Prepare stack-throughput lockfile and results directory
+        run: |
+          set -euo pipefail
+          cp Cargo.lock .github/stack-throughput/Cargo.lock
+          mkdir -p perf-profile-results/layers
+
+      - name: Install bombardier 2.0.2 (load generator matching Rullst/Benchmarks)
+        if: inputs.run_layers || inputs.run_flamegraph
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 -o "$RUNNER_TEMP/bombardier" \
+            https://github.com/codesenberg/bombardier/releases/download/v2.0.2/bombardier-linux-amd64
+          echo "d3dc4a9ecec3f8bd43f8c196ad533cb4b79ca55b11fc74c3184231e00a95bc0b  $RUNNER_TEMP/bombardier" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/bombardier"
+
+      - name: Run deterministic per-request heap allocation profiler
+        if: inputs.run_allocs
+        run: |
+          set -euo pipefail
+          cargo run --release --manifest-path .github/stack-throughput/Cargo.toml \
+            --target-dir target/stack-throughput --bin alloc_profile -- \
+            --json perf-profile-results/alloc-profile.json | tee perf-profile-results/alloc-profile.md
+          {
+            echo ""
+            cat perf-profile-results/alloc-profile.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run middleware layer-by-layer throughput isolation
+        if: inputs.run_layers
+        run: |
+          set -euo pipefail
+          python3 .github/check-stack-throughput.py --layers --report-only \
+            --bombardier "$RUNNER_TEMP/bombardier" \
+            --work "$RUNNER_TEMP/stack-layers" \
+            --out perf-profile-results/layers
+
+      - name: Collect CPU hotspots under load (perf report)
+        if: inputs.run_flamegraph
+        env:
+          FLAMEGRAPH_STACK: ${{ inputs.flamegraph_stack }}
+        run: |
+          set -euo pipefail
+          CARGO_PROFILE_RELEASE_DEBUG=2 CARGO_PROFILE_RELEASE_STRIP=none cargo build --release \
+            --manifest-path .github/stack-throughput/Cargo.toml \
+            --target-dir target/stack-throughput-prof --bin rullst-stack-throughput
+          work_dir="$RUNNER_TEMP/prof-work"
+          mkdir -p "$work_dir/static"
+          printf 'body { margin: 0; }\n' > "$work_dir/static/app.css"
+          if ! command -v perf >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq linux-tools-common linux-tools-generic "linux-tools-$(uname -r)" || true
+          fi
+          report_file="perf-profile-results/cpu-hotspots.txt"
+          perf_data="$RUNNER_TEMP/perf.data"
+          port=18089
+          RULLST_ENV=production HOST=127.0.0.1 PORT="$port" STACK="$FLAMEGRAPH_STACK" \
+            "$PWD/target/stack-throughput-prof/release/rullst-stack-throughput" \
+            >/dev/null 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" >/dev/null 2>&1 || true; wait "$server_pid" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 50); do
+            if curl -fsS "http://127.0.0.1:${port}/json" >/dev/null 2>&1; then
+              break
+            fi
+            sleep 0.1
+          done
+          extra_headers=()
+          if [ "$FLAMEGRAPH_STACK" = "generated-cookie" ]; then
+            csrf_cookie="$(curl -sSD - -o /dev/null "http://127.0.0.1:${port}/json" \
+              | sed -nE 's/^[Ss]et-[Cc]ookie:[[:space:]]*(rullst_csrf=[^;]+).*/\1/p' | head -n 1)"
+            if [ -n "$csrf_cookie" ]; then
+              extra_headers=(-H "Cookie: $csrf_cookie")
+            fi
+          fi
+          "$RUNNER_TEMP/bombardier" --fasthttp -c 64 -d 2s -t 5s "${extra_headers[@]}" \
+            "http://127.0.0.1:${port}/json" >/dev/null
+          if command -v perf >/dev/null 2>&1 && perf record -F 999 -g -p "$server_pid" -o "$perf_data" -- sleep 10 >/dev/null 2>&1 &
+          then
+            rec_pid=$!
+            "$RUNNER_TEMP/bombardier" --fasthttp -c 125 -d 10s -t 5s "${extra_headers[@]}" \
+              "http://127.0.0.1:${port}/json" >/dev/null
+            wait "$rec_pid" || true
+            if [ -s "$perf_data" ]; then
+              perf report -i "$perf_data" --stdio --no-children --percent-limit 0.5 > "$report_file" || true
+            else
+              echo "perf recorded an empty sample file on this runner kernel." > "$report_file"
+            fi
+          else
+            paranoid="$(cat /proc/sys/kernel/perf_event_paranoid 2>/dev/null || echo unknown)"
+            {
+              echo "CPU profiling via perf was unavailable or restricted by kernel (perf_event_paranoid=$paranoid)."
+              echo "Reproduce locally on Linux with perf_event_paranoid <= 1 or CAP_PERFMON."
+            } > "$report_file"
+          fi
+          {
+            echo ""
+            echo "## CPU Hotspots (\`$FLAMEGRAPH_STACK\` -> \`/json\`)"
+            echo ""
+            echo '```text'
+            head -n 45 "$report_file"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload performance diagnostic artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-profile-results-${{ github.sha }}
+          path: perf-profile-results
+          if-no-files-found: ignore
+          retention-days: 14
