@@ -8,7 +8,7 @@ use serde::Serialize;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use tower::Service;
+use tower::{Service, ServiceExt};
 
 struct CountingAlloc;
 
