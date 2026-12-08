@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796724370009,
+  "lastUpdate": 1796750546803,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -41437,6 +41437,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1982,
             "range": "± 40",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2736cd2ef6175e4099a8470e23a168712dfbf332",
+          "message": "Merge pull request #940 from Rullst/fix/perf-profile-lockfile\n\nfix(ci): resolve stack-throughput lockfile offline and sanitize layer artifact names",
+          "timestamp": "2026-12-08T14:18:10-03:00",
+          "tree_id": "9eb716af4eb6148733f73f8d60a24907526745f5",
+          "url": "https://github.com/Rullst/Rullst/commit/2736cd2ef6175e4099a8470e23a168712dfbf332"
+        },
+        "date": 1796750541388,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 494,
+            "range": "± 33",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 703,
+            "range": "± 25",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 198,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1347,
+            "range": "± 16",
             "unit": "ns/iter"
           }
         ]
