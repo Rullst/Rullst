@@ -500,7 +500,8 @@ def measure(stack: str, bombardier: str, server_cpus: str, client_cpus: str, out
         used = cpu_seconds(served.process.pid) - before
     finally:
         served.stop()
-    (out / f"{stack}-{index}.json").write_text(json.dumps(result, indent=2))
+    safe_stack = stack.replace(":", "-")
+    (out / f"{safe_stack}-{index}.json").write_text(json.dumps(result, indent=2))
     return figures(result, used)
 
 
@@ -537,6 +538,7 @@ def main() -> int:
             metrics = layer_metrics(rounds, stacks=LAYER_STACKS)
             (args.out / "layers-summary.json").write_text(json.dumps({"cpu": cpu_name, "layers": metrics}, indent=2))
             text = layer_summary(rounds, problems, cpu=cpu_name, stacks=LAYER_STACKS)
+            (args.out / "layers-summary.md").write_text(text, encoding="utf-8")
         else:
             text = summary(rounds, min_ratios, problems, cpu_name)
     except (Failure, DAST.Failure, OSError) as failure:

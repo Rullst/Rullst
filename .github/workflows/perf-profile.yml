@@ -59,7 +59,9 @@ jobs:
       - name: Prepare stack-throughput lockfile and results directory
         run: |
           set -euo pipefail
+          cargo fetch --locked
           cp Cargo.lock .github/stack-throughput/Cargo.lock
+          cargo metadata --offline --manifest-path .github/stack-throughput/Cargo.toml --format-version 1 >/dev/null
           mkdir -p perf-profile-results/layers
 
       - name: Install bombardier 2.0.2 (load generator matching Rullst/Benchmarks)
@@ -76,7 +78,7 @@ jobs:
         if: inputs.run_allocs
         run: |
           set -euo pipefail
-          cargo run --locked --release --manifest-path .github/stack-throughput/Cargo.toml \
+          cargo run --locked --offline --release --manifest-path .github/stack-throughput/Cargo.toml \
             --target-dir target/stack-throughput --bin alloc_profile -- \
             --json perf-profile-results/alloc-profile.json | tee perf-profile-results/alloc-profile.md
           {
@@ -99,7 +101,7 @@ jobs:
           FLAMEGRAPH_STACK: ${{ inputs.flamegraph_stack }}
         run: |
           set -euo pipefail
-          CARGO_PROFILE_RELEASE_DEBUG=2 CARGO_PROFILE_RELEASE_STRIP=none cargo build --locked --release \
+          CARGO_PROFILE_RELEASE_DEBUG=2 CARGO_PROFILE_RELEASE_STRIP=none cargo build --locked --offline --release \
             --manifest-path .github/stack-throughput/Cargo.toml \
             --target-dir target/stack-throughput-prof --bin rullst-stack-throughput
           work_dir="$RUNNER_TEMP/prof-work"
@@ -111,9 +113,10 @@ jobs:
           fi
           report_file="perf-profile-results/cpu-hotspots.txt"
           perf_data="$RUNNER_TEMP/perf.data"
+          perf_err="$RUNNER_TEMP/perf.err"
           port=18089
-          RULLST_ENV=production HOST=127.0.0.1 PORT="$port" STACK="$FLAMEGRAPH_STACK" \
-            "$PWD/target/stack-throughput-prof/release/rullst-stack-throughput" \
+          bin_path="$PWD/target/stack-throughput-prof/release/rullst-stack-throughput"
+          (cd "$work_dir" && RULLST_ENV=production HOST=127.0.0.1 PORT="$port" STACK="$FLAMEGRAPH_STACK" exec "$bin_path") \
             >/dev/null 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" >/dev/null 2>&1 || true; wait "$server_pid" 2>/dev/null || true' EXIT
@@ -133,7 +136,7 @@ jobs:
           fi
           "$RUNNER_TEMP/bombardier" --fasthttp -c 64 -d 2s -t 5s "${extra_headers[@]}" \
             "http://127.0.0.1:${port}/json" >/dev/null
-          if command -v perf >/dev/null 2>&1 && perf record -F 999 -g -p "$server_pid" -o "$perf_data" -- sleep 10 >/dev/null 2>&1 &
+          if command -v perf >/dev/null 2>&1 && perf record -F 999 -g -p "$server_pid" -o "$perf_data" -- sleep 10 > /dev/null 2> "$perf_err" &
           then
             rec_pid=$!
             "$RUNNER_TEMP/bombardier" --fasthttp -c 125 -d 10s -t 5s "${extra_headers[@]}" \
@@ -142,7 +145,14 @@ jobs:
             if [ -s "$perf_data" ]; then
               perf report -i "$perf_data" --stdio --no-children --percent-limit 0.5 > "$report_file" || true
             else
-              echo "perf recorded an empty sample file on this runner kernel." > "$report_file"
+              paranoid="$(cat /proc/sys/kernel/perf_event_paranoid 2>/dev/null || echo unknown)"
+              {
+                echo "perf recorded an empty sample file on this runner kernel (perf_event_paranoid=$paranoid)."
+                if [ -s "$perf_err" ]; then
+                  echo ""
+                  head -n 20 "$perf_err"
+                fi
+              } > "$report_file"
             fi
           else
             paranoid="$(cat /proc/sys/kernel/perf_event_paranoid 2>/dev/null || echo unknown)"
