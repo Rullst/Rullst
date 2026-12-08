@@ -203,7 +203,7 @@ async fn verify_update_and_delete_parity(recorder: &Recorder, pool: &rullst_orm:
         .expect("load item")
         .expect("item 1 exists");
 
-    // 1. Tracked partial dirty update emits 1 UPDATE ... RETURNING * without hidden SELECTs.
+    // 1. Tracked partial dirty update emits 1 UPDATE ... RETURNING * without hidden SELECT queries.
     item.score = 99;
     let (saved, orm_dirty) = record(recorder, item.save()).await;
     saved.expect("dirty save");

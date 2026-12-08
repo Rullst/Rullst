@@ -66,7 +66,8 @@ jobs:
         if: inputs.run_layers || inputs.run_flamegraph
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --location --retry 3 -o "$RUNNER_TEMP/bombardier" \
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location --retry 3 \
+            -o "$RUNNER_TEMP/bombardier" \
             https://github.com/codesenberg/bombardier/releases/download/v2.0.2/bombardier-linux-amd64
           echo "d3dc4a9ecec3f8bd43f8c196ad533cb4b79ca55b11fc74c3184231e00a95bc0b  $RUNNER_TEMP/bombardier" | sha256sum --check
           chmod +x "$RUNNER_TEMP/bombardier"
@@ -75,7 +76,7 @@ jobs:
         if: inputs.run_allocs
         run: |
           set -euo pipefail
-          cargo run --release --manifest-path .github/stack-throughput/Cargo.toml \
+          cargo run --locked --release --manifest-path .github/stack-throughput/Cargo.toml \
             --target-dir target/stack-throughput --bin alloc_profile -- \
             --json perf-profile-results/alloc-profile.json | tee perf-profile-results/alloc-profile.md
           {
@@ -98,7 +99,7 @@ jobs:
           FLAMEGRAPH_STACK: ${{ inputs.flamegraph_stack }}
         run: |
           set -euo pipefail
-          CARGO_PROFILE_RELEASE_DEBUG=2 CARGO_PROFILE_RELEASE_STRIP=none cargo build --release \
+          CARGO_PROFILE_RELEASE_DEBUG=2 CARGO_PROFILE_RELEASE_STRIP=none cargo build --locked --release \
             --manifest-path .github/stack-throughput/Cargo.toml \
             --target-dir target/stack-throughput-prof --bin rullst-stack-throughput
           work_dir="$RUNNER_TEMP/prof-work"

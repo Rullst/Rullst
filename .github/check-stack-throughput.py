@@ -70,12 +70,14 @@ DURATION_S = 10
 MARGIN = 0.15
 # The stacks of a round, in order, and what each one serves.
 STACKS = ("minimal", "generated", "saas")
+LAYER_BASELINE = "layer:baseline"
+UNKNOWN_CPU = "unknown CPU"
 LAYER_STACKS = (
     "minimal",
     "layer:headers",
     "layer:waf",
     "layer:csrf",
-    "layer:baseline",
+    LAYER_BASELINE,
     "generated-no-log",
     "generated",
     "generated-cookie",
@@ -188,11 +190,11 @@ def cpu_model(cpuinfo: str) -> str:
         name, _, value = line.partition(":")
         if name.strip() == "model name":
             return value.strip()
-    return "unknown CPU"
+    return UNKNOWN_CPU
 
 
 def summary(rounds: list[dict], min_ratios: dict[str, float] | None, problems: list[str],
-            cpu: str = "unknown CPU") -> str:
+            cpu: str = UNKNOWN_CPU) -> str:
     """The job summary in Markdown."""
     lines = [f"## {TITLE}", "", f"CPU: {cpu}", ""]
     lines.append("| Round | Stack | Requests/s | p99 (ms) | Server CPU µs/request | Server CPUs |")
@@ -241,7 +243,7 @@ def layer_metrics(rounds: list[dict], stacks: tuple[str, ...] = LAYER_STACKS) ->
     return rows
 
 
-def layer_summary(rounds: list[dict], problems: list[str], cpu: str = "unknown CPU",
+def layer_summary(rounds: list[dict], problems: list[str], cpu: str = UNKNOWN_CPU,
                   stacks: tuple[str, ...] = LAYER_STACKS) -> str:
     """Markdown table breaking down middleware cost one layer at a time."""
     lines = ["## Middleware Layer-by-Layer Isolation", "", f"CPU: {cpu}", ""]
@@ -438,42 +440,60 @@ def blank_directory(work: Path) -> Path:
     return directory
 
 
+def verify_generated_stack(stack: str) -> str | None:
+    """Checks `/json` and `/static/app.css` for generated stacks; returns CSRF cookie if needed."""
+    status, headers, _ = get("/json")
+    if status != 200:
+        raise Failure(f"the {stack} stack's /json answered {status}")
+    missing = missing_security(headers)
+    if missing:
+        raise Failure(f"the {stack} stack's /json lacks " + ", ".join(missing))
+    if get("/static/app.css")[0] != 200:
+        raise Failure(f"the {stack} stack does not serve its static/ folder")
+    if stack != "generated-cookie":
+        return None
+    cookie = extract_csrf_cookie(headers)
+    if not cookie:
+        raise Failure("the generated-cookie stack's /json did not set rullst_csrf")
+    return cookie
+
+
+def verify_layer_stack(stack: str) -> None:
+    """Checks status and expected headers/cookie on an isolated `layer:*` stack."""
+    status, headers, _ = get("/json")
+    if status != 200:
+        raise Failure(f"the {stack} stack's /json answered {status}")
+    names = {name.lower() for name in headers}
+    if stack in ("layer:headers", LAYER_BASELINE):
+        missing_hdrs = [name for name in SECURITY_HEADERS if name not in names]
+        if missing_hdrs:
+            raise Failure(f"the {stack} stack lacks " + ", ".join(missing_hdrs))
+    if stack in ("layer:csrf", LAYER_BASELINE) and not extract_csrf_cookie(headers):
+        raise Failure(f"the {stack} stack did not set rullst_csrf")
+
+
+def prepare_request(stack: str, saas: Saas | None) -> tuple[str, str | None]:
+    """Validates `stack` before load generation and returns `(path, cookie)`."""
+    if stack in ("generated", "generated-no-log", "generated-cookie"):
+        return "/json", verify_generated_stack(stack)
+    if stack.startswith("layer:"):
+        verify_layer_stack(stack)
+        return "/json", None
+    if stack == "saas" and saas is not None:
+        if saas.cookie is None:
+            saas.cookie = sign_up()
+        problems = dashboard_problems(*get(DASHBOARD, saas.cookie))
+        if problems:
+            raise Failure("the signed-in SaaS dashboard lacks " + ", ".join(problems))
+        return DASHBOARD, saas.cookie
+    return "/json", None
+
+
 def measure(stack: str, bombardier: str, server_cpus: str, client_cpus: str, out: Path, index: int,
             saas: Saas | None = None, blank: Path = APP) -> dict:
     served = Served(stack, server_cpus, blank, None if saas is None else (saas.project, saas.binary, saas.settings))
-    path, cookie = "/json", None
     try:
-        if stack in ("generated", "generated-no-log", "generated-cookie"):
-            status, headers, _ = get("/json")
-            if status != 200:
-                raise Failure(f"the {stack} stack's /json answered {status}")
-            missing = missing_security(headers)
-            if missing:
-                raise Failure(f"the {stack} stack's /json lacks " + ", ".join(missing))
-            if get("/static/app.css")[0] != 200:
-                raise Failure(f"the {stack} stack does not serve its static/ folder")
-            if stack == "generated-cookie":
-                cookie = extract_csrf_cookie(headers)
-                if not cookie:
-                    raise Failure("the generated-cookie stack's /json did not set rullst_csrf")
-        elif stack.startswith("layer:"):
-            status, headers, _ = get("/json")
-            if status != 200:
-                raise Failure(f"the {stack} stack's /json answered {status}")
-            names = {name.lower() for name in headers}
-            if stack in ("layer:headers", "layer:baseline"):
-                missing_hdrs = [name for name in SECURITY_HEADERS if name not in names]
-                if missing_hdrs:
-                    raise Failure(f"the {stack} stack lacks " + ", ".join(missing_hdrs))
-            if stack in ("layer:csrf", "layer:baseline") and not extract_csrf_cookie(headers):
-                raise Failure(f"the {stack} stack did not set rullst_csrf")
-        elif stack == "saas" and saas is not None:
-            if saas.cookie is None:
-                saas.cookie = sign_up()
-            path, cookie = DASHBOARD, saas.cookie
-            problems = dashboard_problems(*get(DASHBOARD, cookie))
-            if problems:
-                raise Failure("the signed-in SaaS dashboard lacks " + ", ".join(problems))
+        path, cookie = prepare_request(stack, saas)
         load(bombardier, client_cpus, WARMUP_S, path, cookie)
         before = cpu_seconds(served.process.pid)
         result = load(bombardier, client_cpus, DURATION_S, path, cookie)

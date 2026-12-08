@@ -149,16 +149,15 @@ async fn measure_pair(
 
 fn parse_json_out() -> Result<Option<PathBuf>, Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
-    while let Some(arg) = args.next() {
-        if arg == "--json" {
-            let path = args
-                .next()
-                .ok_or("--json requires an output file path argument")?;
-            return Ok(Some(PathBuf::from(path)));
+    match (args.next().as_deref(), args.next(), args.next()) {
+        (None, _, _) => Ok(None),
+        (Some("--json"), Some(path), None) => Ok(Some(PathBuf::from(path))),
+        (Some("--json"), None, _) => Err("--json requires an output file path argument".into()),
+        (Some("--json"), Some(_), Some(extra)) => {
+            Err(format!("unexpected argument `{extra}`").into())
         }
-        return Err(format!("unknown flag `{arg}`").into());
+        (Some(flag), _, _) => Err(format!("unknown flag `{flag}`").into()),
     }
-    Ok(None)
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -213,9 +212,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(parent) = path.parent()
             && !parent.as_os_str().is_empty()
         {
-            std::fs::create_dir_all(parent)?;
+            tokio::fs::create_dir_all(parent).await?;
         }
-        std::fs::write(path, serde_json::to_vec_pretty(&rows)?)?;
+        tokio::fs::write(path, serde_json::to_vec_pretty(&rows)?).await?;
     }
     Ok(())
 }
