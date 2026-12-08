@@ -197,13 +197,49 @@ fn url_decode(s: &str) -> String {
     String::from_utf8_lossy(&decoded_bytes).into_owned()
 }
 
-fn contains_malicious_pattern(payload: &str) -> bool {
-    let payload_decoded = url_decode(payload);
-    let payload_lower = payload_decoded.to_lowercase();
+/// Stack-buffer size for lowercasing short plain-ASCII WAF inputs without a
+/// heap allocation.
+const STACK_LOWERCASE_LIMIT: usize = 256;
+
+fn check_lowered_payload(payload_lower: &str) -> bool {
     PATH_TRAVERSAL_PATTERNS
         .iter()
         .any(|pattern| payload_lower.contains(pattern))
-        || detect::is_injection(&payload_lower)
+        || detect::is_injection(payload_lower)
+}
+
+/// Fast path for plain-ASCII values without `%` or `+`: avoids allocating a
+/// URL-decoded buffer and stack-lowercases inputs up to
+/// [`STACK_LOWERCASE_LIMIT`] bytes. Only chooses an equivalent path to
+/// [`contains_malicious_pattern`].
+#[cfg_attr(mutants, mutants::skip)]
+fn contains_malicious_pattern_ascii_fast(payload: &str) -> Option<bool> {
+    if !is_plain_ascii(payload) {
+        return None;
+    }
+    if !payload.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        return Some(check_lowered_payload(payload));
+    }
+    if payload.len() <= STACK_LOWERCASE_LIMIT {
+        let mut buf = [0_u8; STACK_LOWERCASE_LIMIT];
+        let slice = &mut buf[..payload.len()];
+        slice.copy_from_slice(payload.as_bytes());
+        slice.make_ascii_lowercase();
+        if let Ok(lower) = std::str::from_utf8(slice) {
+            return Some(check_lowered_payload(lower));
+        }
+    }
+    let lower = payload.to_ascii_lowercase();
+    Some(check_lowered_payload(&lower))
+}
+
+fn contains_malicious_pattern(payload: &str) -> bool {
+    if let Some(matched) = contains_malicious_pattern_ascii_fast(payload) {
+        return matched;
+    }
+    let payload_decoded = url_decode(payload);
+    let payload_lower = payload_decoded.to_lowercase();
+    check_lowered_payload(&payload_lower)
 }
 
 /// Inspects every key and string of a JSON document on its own, so JSON

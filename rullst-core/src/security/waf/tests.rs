@@ -353,3 +353,43 @@ fn ascii_case_insensitive_containment() {
     assert!(user_agent_is_blocked("ÉTÉ GPTBOT", &["gptbot".to_string()]));
     assert!(!user_agent_is_blocked("ÉTÉ", &["gptbot".to_string()]));
 }
+
+#[test]
+fn fast_path_matches_reference_malicious_pattern_detection() {
+    fn reference_malicious_pattern(payload: &str) -> bool {
+        let decoded = url_decode(payload);
+        let lower = decoded.to_lowercase();
+        PATH_TRAVERSAL_PATTERNS
+            .iter()
+            .any(|pattern| lower.contains(pattern))
+            || detect::is_injection(&lower)
+    }
+
+    let clean_long = format!("session={}", "AbCdEf0123".repeat(32));
+    let dirty_long = format!("{}<ScRiPt>alert(1)</ScRiPt>", "A".repeat(300));
+    let cases = [
+        ("", false),
+        ("rullst_csrf=abcdefghijklmnopqrstuvwxyz012345", false),
+        ("rullst_csrf=AbCdEf0123456789GhIjKlMnOpQrStUv", false),
+        (clean_long.as_str(), false),
+        (dirty_long.as_str(), true),
+        ("1  UNION\tSELECT\n1", true),
+        ("1/**/uNiOn/**/sElEcT 1", true),
+        ("/* unclosed comment without signature", false),
+        ("..%2fetc%2fpasswd", true),
+        ("a+union+select+1", true),
+        ("café=latte", false),
+        ("q=\u{212a}ript", false),
+        ("q=<scRiPt>", true),
+    ];
+
+    for (input, expected) in cases {
+        let ref_result = reference_malicious_pattern(input);
+        assert_eq!(ref_result, expected, "reference mismatch for `{input}`");
+        assert_eq!(
+            contains_malicious_pattern(input),
+            ref_result,
+            "fast path diverged from reference for `{input}`"
+        );
+    }
+}
