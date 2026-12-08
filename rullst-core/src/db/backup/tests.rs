@@ -1,11 +1,21 @@
 use super::*;
 use crate::config::Environment;
 use crate::scheduler::Scheduler;
+#[cfg(any(
+    feature = "strict-sqlite",
+    feature = "drivers-all",
+    feature = "queue-sqlite"
+))]
 use sqlx::{ConnectOptions as _, Connection as _, Row as _, sqlite::SqliteConnectOptions};
 use std::collections::HashMap;
+#[cfg(any(
+    feature = "strict-sqlite",
+    feature = "drivers-all",
+    feature = "queue-sqlite"
+))]
 use std::path::Path;
 
-fn temp_dir(label: &str) -> PathBuf {
+pub(super) fn temp_dir(label: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("rullst-backup-{label}-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -16,7 +26,7 @@ fn temp_dir(label: &str) -> PathBuf {
     feature = "drivers-all",
     feature = "queue-sqlite"
 ))]
-async fn init_sqlite_pool_at(db_path: &Path) -> sqlx::SqlitePool {
+pub(super) async fn init_sqlite_pool_at(db_path: &Path) -> sqlx::SqlitePool {
     let options = SqliteConnectOptions::new()
         .filename(db_path)
         .create_if_missing(true);

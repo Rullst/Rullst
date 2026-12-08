@@ -429,7 +429,10 @@ fn url_percent_decoding_and_settings_variants() {
             map(&[
                 ("RULLST_BACKUP_DRIVER", "r2"),
                 ("RULLST_BACKUP_BUCKET", "my-r2-backups"),
-                ("RULLST_BACKUP_ACCOUNT_ID", "acct-123"),
+                (
+                    "RULLST_BACKUP_ACCOUNT_ID",
+                    "1234567890abcdef1234567890abcdef",
+                ),
                 ("RULLST_BACKUP_ACCESS_KEY_ID", "R2KEYVALID123"),
                 ("RULLST_BACKUP_SECRET_ACCESS_KEY", "r2-secret-123"),
             ]),
@@ -455,7 +458,10 @@ fn url_percent_decoding_and_settings_variants() {
                 map(&[
                     ("RULLST_BACKUP_DRIVER", "r2"),
                     ("RULLST_BACKUP_BUCKET", "dev-r2"),
-                    ("RULLST_BACKUP_ACCOUNT_ID", "dev-acct"),
+                    (
+                        "RULLST_BACKUP_ACCOUNT_ID",
+                        "1234567890abcdef1234567890abcdef"
+                    ),
                 ])
             )
             .unwrap()

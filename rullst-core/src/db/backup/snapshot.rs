@@ -126,7 +126,7 @@ pub(crate) async fn backup_sqlite_file(
     manager: &SqliteBackupManager,
     db_path: &std::path::Path,
 ) -> Result<SqliteBackupRecord, SqliteBackupError> {
-    use sqlx::{ConnectOptions as _, Connection as _};
+    use sqlx::Connection as _;
 
     let (guard, temp_path_str, id) = prepare_staging_file(manager).await?;
     let options = sqlx::sqlite::SqliteConnectOptions::new().filename(db_path);
