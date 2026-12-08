@@ -157,11 +157,13 @@ async fn bunny_offline_mock_roundtrips_put_metadata_get_and_delete() {
     ));
 }
 
+type RecordedContentTypes = Arc<Mutex<Vec<(String, Option<String>)>>>;
+
 #[derive(Clone, Default)]
 struct BunnyFixtureState {
     expected_key: String,
     objects: Arc<Mutex<BTreeMap<String, Vec<u8>>>>,
-    content_types: Arc<Mutex<Vec<(String, Option<String>)>>>,
+    content_types: RecordedContentTypes,
 }
 
 async fn handle_bunny_fixture(

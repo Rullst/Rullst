@@ -218,9 +218,18 @@ async fn restore_checksum_variants_exact_size_boundary_and_sidecar_errors() {
             .await,
         Err(SqliteBackupError::InvalidConfiguration(_))
     ));
+    let exact_max_key = format!(
+        "{}/{}/{}/{}/{}",
+        "a".repeat(200),
+        "b".repeat(200),
+        "c".repeat(200),
+        "d".repeat(200),
+        "e".repeat(220)
+    );
+    assert_eq!(exact_max_key.len(), 1024);
     assert!(matches!(
         manager
-            .restore_key(&"a".repeat(1024), &target_db, &SqliteRestoreOptions::new())
+            .restore_key(&exact_max_key, &target_db, &SqliteRestoreOptions::new())
             .await,
         Err(SqliteBackupError::Storage(StorageError::NotFound(_)))
     ));
