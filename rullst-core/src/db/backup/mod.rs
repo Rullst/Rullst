@@ -15,6 +15,9 @@ mod snapshot;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
+mod edge_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests;
 
 use crate::scheduler::{Scheduler, SchedulerError};
@@ -25,13 +28,13 @@ use std::path::{Path, PathBuf};
 pub use settings::sqlite_path_from_url;
 
 /// Default maximum SQLite backup payload size (64 MiB).
-const DEFAULT_MAX_BACKUP_BYTES: usize = 64 * 1024 * 1024;
+pub(super) const DEFAULT_MAX_BACKUP_BYTES: usize = 64 * 1024 * 1024;
 /// Upper bound enforced on configured backup payloads (256 MiB, aligned with CloudStorageConfig).
-const MAX_ALLOWED_BACKUP_BYTES: usize = 256 * 1024 * 1024;
+pub(super) const MAX_ALLOWED_BACKUP_BYTES: usize = 256 * 1024 * 1024;
 /// Default retention count when none is overridden.
 const DEFAULT_RETENTION_COUNT: usize = 14;
 /// Maximum retained snapshots tracked in a single backup index.
-const MAX_RETENTION_COUNT: usize = 256;
+pub(super) const MAX_RETENTION_COUNT: usize = 256;
 
 /// Strongly-typed errors returned by SQLite backup and restore operations.
 #[derive(Debug, thiserror::Error, Clone, PartialEq, Eq)]
@@ -304,6 +307,19 @@ impl SqliteBackupManager {
         driver: &str,
     ) -> Result<SqliteBackupRecord, SqliteBackupError> {
         snapshot::backup_pool(self, pool, driver).await
+    }
+
+    /// Captures a consistent online snapshot directly from a SQLite database file path.
+    #[cfg(any(
+        feature = "drivers-all",
+        feature = "strict-sqlite",
+        feature = "queue-sqlite"
+    ))]
+    pub(crate) async fn backup_sqlite_file(
+        &self,
+        db_path: &Path,
+    ) -> Result<SqliteBackupRecord, SqliteBackupError> {
+        snapshot::backup_sqlite_file(self, db_path).await
     }
 
     /// Captures an online snapshot using the globally initialized [`rullst_orm::Orm`] pool.

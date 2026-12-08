@@ -6,9 +6,9 @@ use std::path::PathBuf;
 pub(super) const SQLITE_MAGIC: &[u8; 16] = b"SQLite format 3\0";
 pub(super) const METADATA_SUFFIX: &str = ".meta.json";
 const INDEX_FILE: &str = "index.json";
-const MAX_INDEX_BYTES: usize = 256 * 1024;
+pub(super) const MAX_INDEX_BYTES: usize = 256 * 1024;
 
-struct TempFileGuard(PathBuf);
+pub(super) struct TempFileGuard(pub(super) PathBuf);
 
 impl Drop for TempFileGuard {
     fn drop(&mut self) {
@@ -75,15 +75,9 @@ pub(super) async fn list_backups(
     })
 }
 
-pub(super) async fn backup_pool(
+async fn prepare_staging_file(
     manager: &SqliteBackupManager,
-    pool: &rullst_orm::RullstPool,
-    driver: &str,
-) -> Result<SqliteBackupRecord, SqliteBackupError> {
-    if !driver.eq_ignore_ascii_case("sqlite") {
-        return Err(SqliteBackupError::UnsupportedDriver(driver.to_string()));
-    }
-
+) -> Result<(TempFileGuard, String, String), SqliteBackupError> {
     let staging_dir = match &manager.config.staging_dir {
         Some(dir) => dir.clone(),
         None => std::env::temp_dir(),
@@ -100,13 +94,62 @@ pub(super) async fn backup_pool(
         .ok_or_else(|| SqliteBackupError::Io("staging path is not valid UTF-8".to_string()))?
         .to_string();
 
+    Ok((guard, temp_path_str, id))
+}
+
+pub(super) async fn backup_pool(
+    manager: &SqliteBackupManager,
+    pool: &rullst_orm::RullstPool,
+    driver: &str,
+) -> Result<SqliteBackupRecord, SqliteBackupError> {
+    if !driver.eq_ignore_ascii_case("sqlite") {
+        return Err(SqliteBackupError::UnsupportedDriver(driver.to_string()));
+    }
+
+    let (guard, temp_path_str, id) = prepare_staging_file(manager).await?;
+
     sqlx::query("VACUUM INTO ?")
         .bind(&temp_path_str)
         .execute(pool)
         .await
         .map_err(|error| SqliteBackupError::Database(error.to_string()))?;
 
-    let bytes = tokio::fs::read(&guard.0)
+    finalize_snapshot(manager, &guard.0, &id).await
+}
+
+#[cfg(any(
+    feature = "drivers-all",
+    feature = "strict-sqlite",
+    feature = "queue-sqlite"
+))]
+pub(crate) async fn backup_sqlite_file(
+    manager: &SqliteBackupManager,
+    db_path: &std::path::Path,
+) -> Result<SqliteBackupRecord, SqliteBackupError> {
+    use sqlx::{ConnectOptions as _, Connection as _};
+
+    let (guard, temp_path_str, id) = prepare_staging_file(manager).await?;
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(db_path);
+    let mut conn = sqlx::sqlite::SqliteConnection::connect_with(&options)
+        .await
+        .map_err(|error| SqliteBackupError::Database(error.to_string()))?;
+
+    let vacuum_result = sqlx::query("VACUUM INTO ?")
+        .bind(&temp_path_str)
+        .execute(&mut conn)
+        .await;
+    let _ = conn.close().await;
+    vacuum_result.map_err(|error| SqliteBackupError::Database(error.to_string()))?;
+
+    finalize_snapshot(manager, &guard.0, &id).await
+}
+
+pub(super) async fn finalize_snapshot(
+    manager: &SqliteBackupManager,
+    staged_path: &std::path::Path,
+    id: &str,
+) -> Result<SqliteBackupRecord, SqliteBackupError> {
+    let bytes = tokio::fs::read(staged_path)
         .await
         .map_err(|error| SqliteBackupError::Io(format!("read snapshot file: {error}")))?;
 
@@ -125,7 +168,7 @@ pub(super) async fn backup_pool(
     let now = jiff::Timestamp::now();
     let created_at_utc = crate::rfc3339::format_utc(now, crate::rfc3339::Fraction::Millis);
     let compact_stamp = compact_utc_stamp(&created_at_utc);
-    let short_id = id.get(..8).unwrap_or(&id);
+    let short_id = id.get(..8).unwrap_or(id);
     let object_key = format!("{}/{compact_stamp}-{short_id}.db", manager.config.prefix);
     let record = SqliteBackupRecord {
         object_key: object_key.clone(),
@@ -144,24 +187,13 @@ pub(super) async fn backup_pool(
 
     let mut index = list_backups(manager).await?;
     index.insert(0, record.clone());
-    if let Some(retention) = manager.config.retention_count
+    let evicted = if let Some(retention) = manager.config.retention_count
         && index.len() > retention
     {
-        let evicted = index.split_off(retention);
-        for old in evicted {
-            if let Err(error) = manager.storage.delete(&old.object_key).await
-                && !matches!(error, StorageError::NotFound(_))
-            {
-                tracing::warn!(object_key = %old.object_key, error = %error, "failed to prune old SQLite backup");
-            }
-            let meta = metadata_key(&old.object_key);
-            if let Err(error) = manager.storage.delete(&meta).await
-                && !matches!(error, StorageError::NotFound(_))
-            {
-                tracing::warn!(object_key = %meta, error = %error, "failed to prune old SQLite backup metadata");
-            }
-        }
-    }
+        index.split_off(retention)
+    } else {
+        Vec::new()
+    };
 
     let index_json = serde_json::to_vec(&index)
         .map_err(|error| SqliteBackupError::Io(format!("serialize backup index: {error}")))?;
@@ -170,10 +202,15 @@ pub(super) async fn backup_pool(
         .put(&index_key(&manager.config.prefix), &index_json)
         .await?;
 
+    for old in evicted {
+        let _ = manager.storage.delete(&old.object_key).await;
+        let _ = manager.storage.delete(&metadata_key(&old.object_key)).await;
+    }
+
     Ok(record)
 }
 
-fn compact_utc_stamp(created_at_utc: &str) -> String {
+pub(super) fn compact_utc_stamp(created_at_utc: &str) -> String {
     let secs = created_at_utc.split('.').next().unwrap_or(created_at_utc);
     let digits: String = secs
         .trim_end_matches('Z')

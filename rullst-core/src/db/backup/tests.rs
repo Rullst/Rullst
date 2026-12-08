@@ -16,18 +16,13 @@ fn temp_dir(label: &str) -> PathBuf {
     feature = "drivers-all",
     feature = "queue-sqlite"
 ))]
-async fn init_sqlite_pool_at(db_path: &Path) -> rullst_orm::RullstPool {
-    #[cfg(not(any(
-        feature = "strict-postgres",
-        feature = "strict-mysql",
-        feature = "strict-sqlite"
-    )))]
-    sqlx::any::install_default_drivers();
-
-    let url = format!("sqlite://{}?mode=rwc", db_path.to_string_lossy());
-    rullst_orm::RullstPoolOptions::new()
+async fn init_sqlite_pool_at(db_path: &Path) -> sqlx::SqlitePool {
+    let options = SqliteConnectOptions::new()
+        .filename(db_path)
+        .create_if_missing(true);
+    sqlx::sqlite::SqlitePoolOptions::new()
         .max_connections(2)
-        .connect(&url)
+        .connect_with(options)
         .await
         .unwrap()
 }
@@ -42,7 +37,8 @@ async fn online_vacuum_into_backup_captures_wal_and_restores_cleanly() {
     let root = temp_dir("online-wal");
     let db_path = root.join("app.db");
     let backup_dir = root.join("backups");
-    let restored_path = root.join("restored.db");
+    let staging_dir = root.join("staging");
+    let restored_path = root.join("nested/sub/restored.db");
 
     let pool = init_sqlite_pool_at(&db_path).await;
     sqlx::query("PRAGMA journal_mode = WAL")
@@ -62,15 +58,22 @@ async fn online_vacuum_into_backup_captures_wal_and_restores_cleanly() {
         Storage::local(backup_dir.to_string_lossy()),
         SqliteBackupConfig::new()
             .with_prefix("prod/db")
-            .with_staging_dir(root.join("staging")),
+            .with_staging_dir(&staging_dir),
     )
     .unwrap();
 
-    let record = manager.backup_pool(&pool, "sqlite").await.unwrap();
+    let record = manager.backup_sqlite_file(&db_path).await.unwrap();
     assert!(record.object_key.starts_with("prod/db/"));
     assert_eq!(record.sha256.len(), 64);
     assert!(record.size_bytes >= 16);
     assert!(record.created_at_utc.ends_with('Z'));
+    assert_eq!(std::fs::read_dir(&staging_dir).unwrap().count(), 0);
+    assert!(backup_dir.join("prod/db/index.json").exists());
+    assert!(
+        backup_dir
+            .join(format!("{}.meta.json", record.object_key))
+            .exists()
+    );
 
     // Listed newest-first
     let listed = manager.list_backups().await.unwrap();
@@ -84,6 +87,7 @@ async fn online_vacuum_into_backup_captures_wal_and_restores_cleanly() {
         .unwrap();
     assert_eq!(report.object_key, record.object_key);
     assert_eq!(report.sha256, record.sha256);
+    assert_eq!(report.size_bytes, record.size_bytes);
     assert_eq!(report.previous_backup_path, None);
 
     // Query the restored DB independently
@@ -133,15 +137,17 @@ async fn restore_respects_overwrite_guard_removes_stale_wal_and_preserves_previo
         SqliteBackupConfig::new().with_staging_dir(root.join("staging")),
     )
     .unwrap();
-    let record = manager.backup_pool(&pool, "sqlite").await.unwrap();
+    let record = manager.backup_sqlite_file(&src_db).await.unwrap();
     pool.close().await;
 
-    // Seed existing target DB + stale WAL/SHM files
+    // Seed existing target DB + stale WAL/SHM/journal files
     std::fs::write(&target_db, b"SQLite format 3\0old-db-content").unwrap();
     let wal_path = root.join("target.db-wal");
     let shm_path = root.join("target.db-shm");
+    let journal_path = root.join("target.db-journal");
     std::fs::write(&wal_path, b"stale-wal").unwrap();
     std::fs::write(&shm_path, b"stale-shm").unwrap();
+    std::fs::write(&journal_path, b"stale-journal").unwrap();
 
     // Refuse overwrite by default
     assert!(matches!(
@@ -172,6 +178,22 @@ async fn restore_respects_overwrite_guard_removes_stale_wal_and_preserves_previo
     );
     assert!(!wal_path.exists());
     assert!(!shm_path.exists());
+    assert!(!journal_path.exists());
+
+    // Keep previous disabled leaves no .pre-restore.bak
+    let _ = std::fs::remove_file(&prev);
+    let report_no_bak = manager
+        .restore_key(
+            &record.object_key,
+            &target_db,
+            &SqliteRestoreOptions::new()
+                .with_overwrite_existing(true)
+                .with_keep_previous_backup(false),
+        )
+        .await
+        .unwrap();
+    assert_eq!(report_no_bak.previous_backup_path, None);
+    assert!(!prev.exists());
 
     let mut conn = SqliteConnectOptions::new()
         .filename(&target_db)
@@ -211,7 +233,7 @@ async fn restore_rejects_corrupt_sqlite_checksum_mismatch_and_oversized_payloads
         SqliteBackupConfig::new().with_staging_dir(root.join("staging")),
     )
     .unwrap();
-    let record = manager.backup_pool(&pool, "sqlite").await.unwrap();
+    let record = manager.backup_sqlite_file(&src_db).await.unwrap();
     pool.close().await;
 
     // 1. Checksum mismatch
@@ -263,6 +285,15 @@ async fn restore_rejects_corrupt_sqlite_checksum_mismatch_and_oversized_payloads
         Err(SqliteBackupError::IntegrityCheckFailed(_))
     ));
     assert!(!target_db.exists());
+    assert!(
+        !std::fs::read_dir(&root)
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|e| e
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".rullst-restore-"))
+    );
 
     // 4. Missing checksum refused when require_checksum = true
     storage
@@ -322,9 +353,14 @@ async fn retention_prunes_oldest_backups_beyond_limit() {
     )
     .unwrap();
 
-    let r1 = manager.backup_pool(&pool, "sqlite").await.unwrap();
-    let r2 = manager.backup_pool(&pool, "sqlite").await.unwrap();
-    let r3 = manager.backup_pool(&pool, "sqlite").await.unwrap();
+    let r1 = manager.backup_sqlite_file(&src_db).await.unwrap();
+    let r2 = manager.backup_sqlite_file(&src_db).await.unwrap();
+    // At limit (2), neither snapshot should be evicted yet.
+    assert_eq!(manager.list_backups().await.unwrap().len(), 2);
+    assert!(storage.get(&r1.object_key).await.is_ok());
+    assert!(storage.get(&r2.object_key).await.is_ok());
+
+    let r3 = manager.backup_sqlite_file(&src_db).await.unwrap();
     pool.close().await;
 
     let listed = manager.list_backups().await.unwrap();
@@ -357,7 +393,9 @@ async fn non_sqlite_driver_is_rejected_and_scheduler_validates_cron() {
             .schedule_on(Scheduler::new(), "invalid cron")
             .is_err()
     );
-    assert!(manager.schedule_on(Scheduler::new(), "0 3 * * *").is_ok());
+    let scheduled = manager.schedule_on(Scheduler::new(), "0 3 * * *").unwrap();
+    let handle = scheduled.start().unwrap();
+    assert!(handle.shutdown().await.is_ok());
     assert!(matches!(
         manager
             .restore_latest(root.join("out.db"), &SqliteRestoreOptions::new())
@@ -367,16 +405,27 @@ async fn non_sqlite_driver_is_rejected_and_scheduler_validates_cron() {
     let _ = std::fs::remove_dir_all(root);
 }
 
-#[cfg(any(
-    feature = "strict-sqlite",
-    feature = "drivers-all",
-    feature = "queue-sqlite"
-))]
 #[tokio::test]
 async fn backup_pool_rejects_postgres_driver_and_size_limit() {
     let root = temp_dir("pg-guard");
-    let src_db = root.join("src.db");
-    let pool = init_sqlite_pool_at(&src_db).await;
+    #[cfg(not(any(
+        feature = "strict-postgres",
+        feature = "strict-mysql",
+        feature = "strict-sqlite"
+    )))]
+    sqlx::any::install_default_drivers();
+
+    #[cfg(feature = "strict-postgres")]
+    let lazy_url = "postgres://127.0.0.1:1/unused";
+    #[cfg(all(feature = "strict-mysql", not(feature = "strict-postgres")))]
+    let lazy_url = "mysql://127.0.0.1:1/unused";
+    #[cfg(not(any(feature = "strict-postgres", feature = "strict-mysql")))]
+    let lazy_url = "sqlite::memory:";
+
+    let lazy_pool = rullst_orm::RullstPoolOptions::new()
+        .acquire_timeout(std::time::Duration::from_millis(100))
+        .connect_lazy(lazy_url)
+        .unwrap();
 
     let manager = SqliteBackupManager::new(
         Storage::local(root.to_string_lossy()),
@@ -384,14 +433,64 @@ async fn backup_pool_rejects_postgres_driver_and_size_limit() {
     )
     .unwrap();
     assert!(matches!(
-        manager.backup_pool(&pool, "postgres").await,
-        Err(SqliteBackupError::UnsupportedDriver(_))
+        manager.backup_pool(&lazy_pool, "postgres").await,
+        Err(SqliteBackupError::UnsupportedDriver(ref driver)) if driver == "postgres"
     ));
-    assert!(matches!(
-        manager.backup_pool(&pool, "sqlite").await,
-        Err(SqliteBackupError::SizeLimit { .. })
-    ));
+    lazy_pool.close().await;
 
+    #[cfg(any(
+        feature = "strict-sqlite",
+        feature = "drivers-all",
+        feature = "queue-sqlite"
+    ))]
+    {
+        let src_db = root.join("src.db");
+        let pool = init_sqlite_pool_at(&src_db).await;
+        sqlx::query("CREATE TABLE tiny (x INTEGER)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
+        assert!(matches!(
+            manager.backup_sqlite_file(&src_db).await,
+            Err(SqliteBackupError::SizeLimit { .. })
+        ));
+    }
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[cfg(all(
+    any(
+        feature = "strict-sqlite",
+        feature = "drivers-all",
+        feature = "queue-sqlite"
+    ),
+    not(any(feature = "strict-postgres", feature = "strict-mysql"))
+))]
+#[tokio::test]
+async fn backup_pool_executes_vacuum_into_on_sqlite_rullst_pool() {
+    let root = temp_dir("rullst-pool");
+    let src_db = root.join("src.db");
+    #[cfg(not(feature = "strict-sqlite"))]
+    sqlx::any::install_default_drivers();
+    let url = format!("sqlite://{}?mode=rwc", src_db.to_string_lossy());
+    let pool = rullst_orm::RullstPoolOptions::new()
+        .max_connections(1)
+        .connect(&url)
+        .await
+        .unwrap();
+    sqlx::query("CREATE TABLE p (v INTEGER)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let manager = SqliteBackupManager::new(
+        Storage::local(root.to_string_lossy()),
+        SqliteBackupConfig::new(),
+    )
+    .unwrap();
+    let record = manager.backup_pool(&pool, "sqlite").await.unwrap();
+    assert!(record.size_bytes >= 16);
     pool.close().await;
     let _ = std::fs::remove_dir_all(root);
 }

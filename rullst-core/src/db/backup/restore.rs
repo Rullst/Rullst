@@ -47,11 +47,8 @@ pub(super) async fn restore_key(
     let actual_sha256 = sha256_hex(&bytes);
     verify_checksum(manager, object_key, &bytes, &actual_sha256, options).await?;
 
-    let parent = match target_path.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
-        _ => PathBuf::from("."),
-    };
-    tokio::fs::create_dir_all(&parent)
+    let parent = restore_parent_dir(target_path);
+    tokio::fs::create_dir_all(parent)
         .await
         .map_err(|error| SqliteBackupError::Io(format!("create target directory: {error}")))?;
 
@@ -86,6 +83,13 @@ pub(super) async fn restore_key(
         size_bytes: bytes.len() as u64,
         previous_backup_path,
     })
+}
+
+pub(super) fn restore_parent_dir(target_path: &Path) -> &Path {
+    match target_path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    }
 }
 
 fn validate_target_path(target_path: &Path) -> Result<(), SqliteBackupError> {

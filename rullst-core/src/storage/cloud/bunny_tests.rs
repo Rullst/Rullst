@@ -16,14 +16,19 @@ use tokio::net::TcpListener;
 
 #[test]
 fn bunny_configuration_validates_zone_region_and_credentials() {
-    assert_eq!(
-        CloudCredentials::access_key("bad secret").unwrap_err(),
-        CloudError::Configuration
-    );
-    assert_eq!(
-        CloudCredentials::access_key("k".repeat(257)).unwrap_err(),
-        CloudError::Configuration
-    );
+    let bad_access_keys = [
+        "bad secret".to_string(),
+        "bad\nsecret".to_string(),
+        "k".repeat(257),
+    ];
+    for key in bad_access_keys {
+        assert_eq!(
+            CloudCredentials::access_key(key).unwrap_err(),
+            CloudError::Configuration
+        );
+    }
+    assert!(CloudCredentials::access_key("k".repeat(256)).is_ok());
+
     let mock = CloudCredentials::access_key("mock_bunny_key").unwrap();
     assert_eq!(
         CloudStorageConfig::new(mock)
@@ -33,7 +38,17 @@ fn bunny_configuration_validates_zone_region_and_credentials() {
     );
 
     let live = CloudCredentials::access_key("bunny-zone-write-password-123").unwrap();
-    for bad_zone in ["", "-zone", "zone-", "BAD", "bad.zone", &"a".repeat(65)] {
+    for bad_zone in [
+        "",
+        "-zone",
+        "zone-",
+        "_zone",
+        "zone_",
+        "BAD",
+        "bad.zone",
+        "bad/zone",
+        &"a".repeat(65),
+    ] {
         assert_eq!(
             Storage::bunny_storage(bad_zone, None::<&str>)
                 .with_cloud_config(CloudStorageConfig::new(live.clone()))
@@ -42,6 +57,11 @@ fn bunny_configuration_validates_zone_region_and_credentials() {
             "zone={bad_zone}"
         );
     }
+    assert!(
+        Storage::bunny_storage("a".repeat(64), None::<&str>)
+            .with_cloud_config(CloudStorageConfig::new(live.clone()))
+            .is_ok()
+    );
     for bad_region in ["d", "DE", "de1", "toolongregion"] {
         assert_eq!(
             Storage::bunny_storage("app-backups", Some(bad_region))
@@ -141,6 +161,7 @@ async fn bunny_offline_mock_roundtrips_put_metadata_get_and_delete() {
 struct BunnyFixtureState {
     expected_key: String,
     objects: Arc<Mutex<BTreeMap<String, Vec<u8>>>>,
+    content_types: Arc<Mutex<Vec<(String, Option<String>)>>>,
 }
 
 async fn handle_bunny_fixture(
@@ -158,7 +179,20 @@ async fn handle_bunny_fixture(
     if supplied != state.expected_key {
         return (StatusCode::UNAUTHORIZED, out_headers, Vec::new());
     }
+    let ct = headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(ToString::to_string);
+    state
+        .content_types
+        .lock()
+        .unwrap()
+        .push((method.to_string(), ct));
+
     let path = uri.path().to_string();
+    if path.ends_with("/forbidden") {
+        return (StatusCode::FORBIDDEN, out_headers, Vec::new());
+    }
     match method {
         axum::http::Method::PUT => {
             state.objects.lock().unwrap().insert(path, body.to_vec());
@@ -189,7 +223,12 @@ async fn handle_bunny_fixture(
         axum::http::Method::DELETE => {
             let removed = state.objects.lock().unwrap().remove(&path);
             if removed.is_some() {
-                (StatusCode::OK, out_headers, Vec::new())
+                let status = if path.ends_with("no-content.db") {
+                    StatusCode::NO_CONTENT
+                } else {
+                    StatusCode::OK
+                };
+                (status, out_headers, Vec::new())
             } else {
                 (StatusCode::NOT_FOUND, out_headers, Vec::new())
             }
@@ -203,6 +242,7 @@ async fn bunny_loopback_protocol_put_201_get_head_delete_200_and_auth_failures()
     let state = BunnyFixtureState {
         expected_key: "bunny-test-access-key".to_string(),
         objects: Arc::default(),
+        content_types: Arc::default(),
     };
     let app = Router::new()
         .route("/{*path}", any(handle_bunny_fixture))
@@ -243,6 +283,34 @@ async fn bunny_loopback_protocol_put_201_get_head_delete_200_and_auth_failures()
         storage.get("backups/app.db").await,
         Err(StorageError::NotFound(_))
     ));
+    assert!(matches!(
+        storage.delete("backups/app.db").await,
+        Err(StorageError::NotFound(_))
+    ));
+
+    // Verify PUT sent application/octet-stream while GET/HEAD/DELETE omitted content-type
+    {
+        let recorded = state.content_types.lock().unwrap();
+        assert!(
+            recorded
+                .iter()
+                .any(|(m, ct)| m == "PUT" && ct.as_deref() == Some("application/octet-stream"))
+        );
+        assert!(
+            recorded
+                .iter()
+                .filter(|(m, _)| m != "PUT")
+                .all(|(_, ct)| ct.is_none())
+        );
+    }
+
+    // Verify 204 DELETE acceptance and non-2xx/non-404 status rejection (403)
+    storage.put("backups/no-content.db", b"x").await.unwrap();
+    storage.delete("backups/no-content.db").await.unwrap();
+    assert_eq!(
+        storage.put("backups/forbidden", b"x").await.unwrap_err(),
+        StorageError::Cloud(CloudError::Rejected(403))
+    );
 
     let unauthorized = Storage::bunny_storage("my-zone", Some("de"))
         .with_cloud_config(

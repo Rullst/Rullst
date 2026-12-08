@@ -25,25 +25,31 @@ pub(crate) async fn run_db_backup(
         let Some(url) = database_url else {
             return Err(ArtisanError::DatabaseNotConfigured("db:backup".to_string()));
         };
-        let _sqlite_path =
+        let sqlite_path =
             sqlite_path_from_url(&url).map_err(|error| ArtisanError::Command(error.to_string()))?;
 
+        #[cfg(any(
+            feature = "drivers-all",
+            feature = "strict-sqlite",
+            feature = "queue-sqlite"
+        ))]
+        {
+            manager
+                .backup_sqlite_file(&sqlite_path)
+                .await
+                .map_err(|error| ArtisanError::Command(error.to_string()))?
+        }
         #[cfg(not(any(
-            feature = "strict-postgres",
-            feature = "strict-mysql",
-            feature = "strict-sqlite"
+            feature = "drivers-all",
+            feature = "strict-sqlite",
+            feature = "queue-sqlite"
         )))]
-        sqlx::any::install_default_drivers();
-
-        let pool = rullst_orm::RullstPoolOptions::new()
-            .max_connections(1)
-            .connect(&url)
-            .await
-            .map_err(|error| ArtisanError::Database(error.to_string()))?;
-
-        let result = manager.backup_pool(&pool, "sqlite").await;
-        pool.close().await;
-        result.map_err(|error| ArtisanError::Command(error.to_string()))?
+        {
+            let _ = sqlite_path;
+            return Err(ArtisanError::Command(
+                "sqlite driver is not enabled in this build".to_string(),
+            ));
+        }
     };
 
     println!(
@@ -93,12 +99,13 @@ pub(crate) async fn run_db_restore(
     Ok(())
 }
 
-enum RestoreTarget {
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum RestoreTarget {
     Latest,
     Key(String),
 }
 
-fn parse_restore_args(
+pub(super) fn parse_restore_args(
     args: &[String],
 ) -> Result<(RestoreTarget, SqliteRestoreOptions), ArtisanError> {
     let mut latest = false;
