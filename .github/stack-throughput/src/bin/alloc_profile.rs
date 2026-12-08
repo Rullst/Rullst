@@ -99,8 +99,9 @@ async fn send_once(
     if let Some(cookie_value) = cookie {
         builder = builder.header(axum::http::header::COOKIE, cookie_value);
     }
-    let req = builder.body(axum::body::Body::empty())?;
-    let resp = app.ready().await?.call(req).await?;
+    let req: axum::http::Request<axum::body::Body> = builder.body(axum::body::Body::empty())?;
+    let ready = ServiceExt::<axum::http::Request<axum::body::Body>>::ready(app).await?;
+    let resp = Service::call(ready, req).await?;
     let status = resp.status();
     let minted = extract_csrf_cookie(resp.headers());
     let _body = axum::body::to_bytes(resp.into_body(), 1024 * 1024).await?;
