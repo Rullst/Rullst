@@ -105,6 +105,8 @@ impl ReplicationManager {
 #[cfg(all(not(target_arch = "wasm32"), feature = "orm"))]
 pub use rullst_orm::{Orm, RullstModel, RullstPool, async_trait, schema};
 #[cfg(all(not(target_arch = "wasm32"), feature = "orm"))]
+pub mod backup;
+#[cfg(all(not(target_arch = "wasm32"), feature = "orm"))]
 pub use sqlx;
 #[cfg(all(not(target_arch = "wasm32"), feature = "orm"))]
 pub use sqlx::FromRow;

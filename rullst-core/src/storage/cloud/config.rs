@@ -57,6 +57,20 @@ impl CloudCredentials {
         })
     }
 
+    /// Empty or `mock_*` access keys select deterministic offline mode for
+    /// single-secret cloud storage backends such as Bunny Edge Storage.
+    pub fn access_key(access_key: impl Into<String>) -> Result<Self, CloudError> {
+        let access_key = access_key.into();
+        let mock = access_key.is_empty() || access_key.starts_with("mock_");
+        if access_key.len() > 256 || !access_key.bytes().all(|b| b.is_ascii_graphic()) {
+            return Err(CloudError::Configuration);
+        }
+        Ok(Self {
+            credentials: Credentials::new("", access_key, None, None, "rullst-storage"),
+            mock,
+        })
+    }
+
     /// Attaches an explicit session token and its known expiry; no STS lookup occurs.
     pub fn with_session_token(
         self,

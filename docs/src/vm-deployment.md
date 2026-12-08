@@ -289,7 +289,36 @@ Docker. Podman has `--log-opt max-size=...` for the same purpose.
 
 A backup that has never been restored is only a hope. Do both steps once.
 
-**SQLite.** Projects generated since 13.0.0-alpha.6 run SQLite in WAL mode
+**Built-in automatic SQLite backup (`13.1+`).** Rullst applications with the
+`orm` feature (and `storage-s3` for cloud destinations) can capture consistent
+online snapshots via SQLite's `VACUUM INTO`, upload them with SHA-256 metadata
+and bounded retention to local disk, AWS S3, Cloudflare R2, or Bunny Edge
+Storage, and restore them with `PRAGMA integrity_check`:
+
+- **Scheduled online backups:** configure `rullst::db::backup::SqliteBackupManager`
+  and attach it to [`Scheduler`](crates/core.md) with
+  `manager.schedule_on(scheduler, "0 3 * * *")?` (or construct from environment
+  with `SqliteBackupManager::from_project_dir(".")`, reading
+  `RULLST_BACKUP_DRIVER` = `local` | `s3` | `r2` | `bunny`, `RULLST_BACKUP_*`,
+  and failing closed in staging/production when cloud credentials are empty or
+  `mock_*`).
+- **Artisan CLI commands in the runtime binary:** trigger an immediate online
+  snapshot or an offline integrity-checked restore directly from the compiled
+  binary (no external `sqlite3` CLI required inside the container):
+
+```bash
+docker compose exec app /app/<binary-name> db:backup
+
+docker compose stop app
+docker compose run --rm app /app/<binary-name> db:restore --latest --force
+docker compose start app
+```
+
+S3, R2, and Bunny Edge Storage uploads, metadata checks, and deletions are
+verified in CI against deterministic offline mocks and loopback HTTP protocol
+fixtures (no live cloud account).
+
+**Manual SQLite container fallback.** Projects generated since 13.0.0-alpha.6 run SQLite in WAL mode
 (`sqlite_journal_mode = "wal"` in `Rullst.toml`), so the volume holds
 `rullst.db-wal` and `rullst.db-shm` next to `rullst.db` while the app runs,
 and recent transactions can be only in `rullst.db-wal`. Copying `rullst.db`

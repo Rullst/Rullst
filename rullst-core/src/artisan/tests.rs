@@ -424,3 +424,144 @@ async fn ai_is_configured_only_by_a_non_blank_provider_key() {
     assert!(!blank_key);
     assert!(with_key);
 }
+
+#[test]
+fn translate_artisan_args_forwards_db_backup_and_restore() {
+    assert_eq!(
+        translate_artisan_args(&["app".into(), "db:backup".into()]),
+        Some(vec!["app".into(), "db:backup".into()])
+    );
+    assert_eq!(
+        translate_artisan_args(&[
+            "app".into(),
+            "db:restore".into(),
+            "--latest".into(),
+            "--force".into(),
+        ]),
+        Some(vec![
+            "app".into(),
+            "db:restore".into(),
+            "--latest".into(),
+            "--force".into(),
+        ])
+    );
+}
+
+#[cfg(any(
+    feature = "strict-sqlite",
+    feature = "drivers-all",
+    feature = "queue-sqlite"
+))]
+#[tokio::test]
+async fn artisan_db_backup_and_restore_roundtrip_without_registry() {
+    use sqlx::{ConnectOptions as _, Connection as _};
+
+    let dir = project(None, None);
+    let db_path = dir.path().join("app.db");
+    let backup_dir = dir.path().join("backups");
+    let db_str = db_path.to_string_lossy().replace('\\', "/");
+    let backup_str = backup_dir.to_string_lossy().replace('\\', "/");
+    let dotenv = format!(
+        "DATABASE_URL=sqlite://{db_str}?mode=rwc\nRULLST_BACKUP_DRIVER=local\nRULLST_BACKUP_LOCAL_DIR={backup_str}\n",
+    );
+    std::fs::write(dir.path().join(".env"), dotenv).unwrap();
+
+    // Seed a SQLite DB with a table & row using SqliteConnection directly
+    // (safe even when `strict-postgres` is also enabled under `--all-features`).
+    let opts = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(&db_path)
+        .create_if_missing(true);
+    let mut conn = sqlx::sqlite::SqliteConnection::connect_with(&opts)
+        .await
+        .unwrap();
+    sqlx::query("CREATE TABLE widgets (name TEXT NOT NULL)")
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO widgets (name) VALUES ('gear')")
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    conn.close().await.unwrap();
+
+    let backup_args = translate_artisan_args(&["app".into(), "db:backup".into()]).unwrap();
+    run_artisan_command(
+        "db:backup",
+        &backup_args,
+        None,
+        None,
+        dir.path(),
+        environment(None),
+    )
+    .await
+    .unwrap();
+    assert!(backup_dir.join("backups/sqlite/index.json").exists());
+
+    // Overwrite live database file, then restore --latest --force
+    std::fs::write(&db_path, b"SQLite format 3\0overwritten").unwrap();
+    let restore_args = translate_artisan_args(&[
+        "app".into(),
+        "db:restore".into(),
+        "--latest".into(),
+        "--force".into(),
+    ])
+    .unwrap();
+    run_artisan_command(
+        "db:restore",
+        &restore_args,
+        None,
+        None,
+        dir.path(),
+        environment(None),
+    )
+    .await
+    .unwrap();
+
+    let mut conn = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(&db_path)
+        .read_only(true)
+        .connect()
+        .await
+        .unwrap();
+    let name: String = sqlx::query_scalar("SELECT name FROM widgets")
+        .fetch_one(&mut conn)
+        .await
+        .unwrap();
+    let _ = conn.close().await;
+    assert_eq!(name, "gear");
+}
+
+#[test]
+fn artisan_parse_restore_args_covers_flags_keys_and_errors() {
+    use super::backup::{RestoreTarget, parse_restore_args};
+
+    let hex = "a".repeat(64);
+    let (target, opts) = parse_restore_args(&[
+        "--force".into(),
+        "--sha256".into(),
+        hex.clone(),
+        "--no-previous-backup".into(),
+        "--latest".into(),
+    ])
+    .unwrap();
+    assert_eq!(target, RestoreTarget::Latest);
+    assert!(opts.overwrite_existing);
+    assert!(!opts.keep_previous_backup);
+    assert_eq!(opts.expected_sha256.as_deref(), Some(hex.as_str()));
+
+    let (target, opts) = parse_restore_args(&["backups/sqlite/snap.db".into()]).unwrap();
+    assert_eq!(
+        target,
+        RestoreTarget::Key("backups/sqlite/snap.db".to_string())
+    );
+    assert!(!opts.overwrite_existing);
+    assert!(opts.keep_previous_backup);
+    assert_eq!(opts.expected_sha256, None);
+
+    assert!(parse_restore_args(&[]).is_err());
+    assert!(parse_restore_args(&["--unknown".into()]).is_err());
+    assert!(parse_restore_args(&["--unknown".into(), "--latest".into()]).is_err());
+    assert!(parse_restore_args(&["--sha256".into()]).is_err());
+    assert!(parse_restore_args(&["--latest".into(), "key.db".into()]).is_err());
+    assert!(parse_restore_args(&["a.db".into(), "b.db".into()]).is_err());
+}
