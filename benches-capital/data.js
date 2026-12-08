@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796725301585,
+  "lastUpdate": 1796751587590,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -21848,6 +21848,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/status_as_str",
             "value": 6,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2736cd2ef6175e4099a8470e23a168712dfbf332",
+          "message": "Merge pull request #940 from Rullst/fix/perf-profile-lockfile\n\nfix(ci): resolve stack-throughput lockfile offline and sanitize layer artifact names",
+          "timestamp": "2026-12-08T14:18:10-03:00",
+          "tree_id": "9eb716af4eb6148733f73f8d60a24907526745f5",
+          "url": "https://github.com/Rullst/Rullst/commit/2736cd2ef6175e4099a8470e23a168712dfbf332"
+        },
+        "date": 1796751586353,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 16,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 5,
             "range": "± 0",
             "unit": "ns/iter"
           }
