@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796751587590,
+  "lastUpdate": 1796756853792,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -21890,6 +21890,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/status_as_str",
             "value": 5,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c4f848bfed2f93323eab36e1f16f675396e2e4a2",
+          "message": "Merge pull request #941 from Rullst/perf/v13-1-waf-fast-path\n\nperf(core): eliminate hot-path WAF allocations on cookies and refine alloc_profile",
+          "timestamp": "2026-12-08T15:40:03-03:00",
+          "tree_id": "8d97677019f61b3dba9629975195d2d60bb60919",
+          "url": "https://github.com/Rullst/Rullst/commit/c4f848bfed2f93323eab36e1f16f675396e2e4a2"
+        },
+        "date": 1796756852876,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 20,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 21,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 9,
             "range": "± 0",
             "unit": "ns/iter"
           }
