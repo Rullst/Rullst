@@ -559,6 +559,7 @@ fn artisan_parse_restore_args_covers_flags_keys_and_errors() {
     assert_eq!(opts.expected_sha256, None);
 
     assert!(parse_restore_args(&[]).is_err());
+    assert!(parse_restore_args(&["--unknown".into()]).is_err());
     assert!(parse_restore_args(&["--unknown".into(), "--latest".into()]).is_err());
     assert!(parse_restore_args(&["--sha256".into()]).is_err());
     assert!(parse_restore_args(&["--latest".into(), "key.db".into()]).is_err());

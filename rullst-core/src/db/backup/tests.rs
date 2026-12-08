@@ -306,8 +306,9 @@ async fn restore_rejects_corrupt_sqlite_checksum_mismatch_and_oversized_payloads
     );
 
     // 4. Missing checksum refused when require_checksum = true
+    let valid_bytes = storage.get(&record.object_key).await.unwrap();
     storage
-        .put("backups/sqlite/no-meta.db", &corrupt)
+        .put("backups/sqlite/no-meta.db", &valid_bytes)
         .await
         .unwrap();
     assert!(matches!(

@@ -187,13 +187,11 @@ pub(super) async fn finalize_snapshot(
 
     let mut index = list_backups(manager).await?;
     index.insert(0, record.clone());
-    let evicted = if let Some(retention) = manager.config.retention_count
-        && index.len() > retention
-    {
-        index.split_off(retention)
-    } else {
-        Vec::new()
-    };
+    let evicted: Vec<SqliteBackupRecord> = manager
+        .config
+        .retention_count
+        .map(|retention| index.drain(retention.min(index.len())..).collect())
+        .unwrap_or_default();
 
     let index_json = serde_json::to_vec(&index)
         .map_err(|error| SqliteBackupError::Io(format!("serialize backup index: {error}")))?;

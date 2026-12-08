@@ -112,24 +112,23 @@ pub(super) fn parse_restore_args(
     let mut key: Option<String> = None;
     let mut options = SqliteRestoreOptions::new();
 
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
             "--latest" => latest = true,
             "--force" => options.overwrite_existing = true,
             "--no-previous-backup" => options.keep_previous_backup = false,
             "--sha256" => {
-                i += 1;
-                let Some(hex) = args.get(i) else {
+                let Some(hex) = iter.next() else {
                     return Err(ArtisanError::Command(
                         "--sha256 requires a 64-character hex digest argument".to_string(),
                     ));
                 };
                 options.expected_sha256 = Some(hex.clone());
             }
-            arg if arg.starts_with("--") => {
+            flag if flag.starts_with("--") => {
                 return Err(ArtisanError::Command(format!(
-                    "unknown db:restore flag `{arg}`"
+                    "unknown db:restore flag `{flag}`"
                 )));
             }
             positional => {
@@ -141,7 +140,6 @@ pub(super) fn parse_restore_args(
                 key = Some(positional.to_string());
             }
         }
-        i += 1;
     }
 
     let target = match (latest, key) {

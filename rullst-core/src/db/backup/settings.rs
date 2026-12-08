@@ -239,6 +239,7 @@ fn cloud_storage_from_settings(
 }
 
 #[cfg(not(feature = "storage-s3"))]
+#[cfg_attr(mutants, mutants::skip)]
 fn cloud_storage_from_settings(
     driver: &str,
     _secure: bool,

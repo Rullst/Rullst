@@ -5,8 +5,9 @@ use std::path::Path;
 
 #[test]
 fn config_constants_builders_getters_and_exact_bounds() {
-    assert_eq!(DEFAULT_MAX_BACKUP_BYTES, 64 * 1024 * 1024);
-    assert_eq!(MAX_ALLOWED_BACKUP_BYTES, 256 * 1024 * 1024);
+    assert_eq!(DEFAULT_MAX_BACKUP_BYTES, 67_108_864);
+    assert_eq!(MAX_ALLOWED_BACKUP_BYTES, 268_435_456);
+    assert_eq!(snapshot::MAX_INDEX_BYTES, 262_144);
     assert_eq!(MAX_RETENTION_COUNT, 256);
 
     let staging = Path::new("/tmp/custom-staging");
@@ -409,8 +410,26 @@ fn url_percent_decoding_and_settings_variants() {
         );
     }
 
+    assert!(matches!(
+        settings::manager_from_settings(
+            Environment::Production,
+            map(&[("RULLST_BACKUP_LOCAL_DIR", "/var/backups/rullst")])
+        ),
+        Err(SqliteBackupError::InvalidConfiguration(ref msg)) if msg.contains("RULLST_BACKUP_DRIVER")
+    ));
+
     #[cfg(feature = "storage-s3")]
     {
+        assert!(matches!(
+            settings::manager_from_settings(
+                Environment::Production,
+                map(&[
+                    ("RULLST_BACKUP_DRIVER", "bunny"),
+                    ("RULLST_BACKUP_BUNNY_ZONE", "app-zone"),
+                ])
+            ),
+            Err(SqliteBackupError::InvalidConfiguration(ref msg)) if msg.contains("RULLST_BACKUP_BUNNY_ACCESS_KEY")
+        ));
         for driver in ["s3", "r2", "bunny"] {
             assert!(
                 settings::manager_from_settings(
