@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796679494830,
+  "lastUpdate": 1796721557557,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -25263,6 +25263,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 284,
             "range": "± 1",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eff68ab15fe6c92362d77732550680a9a3ae5b53",
+          "message": "Merge pull request #938 from Rullst/feat/v13-1-sqlite-backup\n\nfeat(core): add Bunny Storage and automatic online SQLite backup (M38)",
+          "timestamp": "2026-12-08T06:00:00-03:00",
+          "tree_id": "f22c17db1dbde90b46c0008c2c0cff058470cf34",
+          "url": "https://github.com/Rullst/Rullst/commit/eff68ab15fe6c92362d77732550680a9a3ae5b53"
+        },
+        "date": 1796721556506,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 975,
+            "range": "± 23",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 173,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 0,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 189,
+            "range": "± 3",
             "unit": "ns/iter"
           }
         ]
