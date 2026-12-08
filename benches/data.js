@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796678512627,
+  "lastUpdate": 1796720648941,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -41329,6 +41329,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1493,
             "range": "± 10",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eff68ab15fe6c92362d77732550680a9a3ae5b53",
+          "message": "Merge pull request #938 from Rullst/feat/v13-1-sqlite-backup\n\nfeat(core): add Bunny Storage and automatic online SQLite backup (M38)",
+          "timestamp": "2026-12-08T06:00:00-03:00",
+          "tree_id": "f22c17db1dbde90b46c0008c2c0cff058470cf34",
+          "url": "https://github.com/Rullst/Rullst/commit/eff68ab15fe6c92362d77732550680a9a3ae5b53"
+        },
+        "date": 1796720644585,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 403,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 565,
+            "range": "± 22",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 147,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1027,
+            "range": "± 101",
             "unit": "ns/iter"
           }
         ]
