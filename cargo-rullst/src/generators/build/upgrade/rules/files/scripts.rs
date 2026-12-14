@@ -173,7 +173,7 @@ fn has_literal_version_value(raw: &str) -> bool {
         .trim()
         .trim_matches(['"', '\''])
         .trim_start_matches(['=', '^', '~']);
-    !trimmed.is_empty() && !trimmed.starts_with('$') && trimmed.as_bytes()[0].is_ascii_digit()
+    trimmed.as_bytes().first().is_some_and(u8::is_ascii_digit)
 }
 
 /// Whether a workflow line assigns or passes a pinned `cargo-rullst` version:

@@ -658,6 +658,10 @@ fn workflow_cli_pins_report_literals_and_respect_reviewed_markers() {
             "cargo install cargo-rullst --version =13.0.0 --locked\n",
         )
         .write(
+            ".github/workflows/helper.sh",
+            "RULLST_CLI_VERSION=13.0.0\n",
+        )
+        .write(
             "Makefile",
             "RULLST_CLI_VERSION=13.0.0\n",
         );
