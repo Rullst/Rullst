@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797258574840,
+  "lastUpdate": 1797270877059,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -29222,6 +29222,60 @@ window.BENCHMARK_DATA = {
           {
             "name": "rbac_guard/authorize_role",
             "value": 7,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 3,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 9,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ff7e2b85aa862e74f5df0a0eefbbcf4e7399c0d0",
+          "message": "Merge pull request #955 from Rullst/perf/v13-1-idle-ping-pools\n\nperf(db): apply idle-ping and disable SQLite acquire pings on non-ORM pools",
+          "timestamp": "2026-12-14T14:36:13-03:00",
+          "tree_id": "61103470bc335640fa06ebf027127be624c1751d",
+          "url": "https://github.com/Rullst/Rullst/commit/ff7e2b85aa862e74f5df0a0eefbbcf4e7399c0d0"
+        },
+        "date": 1797270875548,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 3296,
+            "range": "± 111",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 370,
+            "range": "± 19",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 6,
             "range": "± 1",
             "unit": "ns/iter"
           },
