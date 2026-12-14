@@ -7,7 +7,7 @@ use crate::ai::{
     AiError, AiGuardrails, AiProvider, ChatCompletion, JsonCapability, Message,
     ProviderCapabilities, StructuredOutputSchema, TokenUsage,
     guardrails::prepare_messages,
-    mock::{self, ProviderMode},
+    mock::{self, ProviderMode, reject_mock_credential},
 };
 use async_trait::async_trait;
 use base64::Engine;
@@ -36,6 +36,14 @@ impl OpenAiProvider {
             mode,
             request_timeout: DEFAULT_REQUEST_TIMEOUT,
         }
+    }
+
+    /// Creates a live OpenAI provider, refusing empty and `mock_*` credentials
+    /// with [`AiError::ConfigError`]. Use this for end-user-supplied keys.
+    pub fn try_live(api_key: impl Into<String>) -> Result<Self, AiError> {
+        let api_key = api_key.into();
+        reject_mock_credential("OpenAI", &api_key)?;
+        Ok(Self::new(api_key))
     }
 
     /// Sets a custom generation model name.
@@ -327,5 +335,21 @@ mod tests {
 
         assert!(matches!(error, AiError::RequestError(error) if error.is_timeout()));
         assert!(server.join().expect("test server should finish"));
+    }
+
+    #[test]
+    fn try_live_rejects_mock_credentials_and_keeps_live_keys_online() {
+        for rejected in ["", "   ", "mock_user_secret", " mock_padded "] {
+            let err = match OpenAiProvider::try_live(rejected) {
+                Ok(_) => panic!("expected mock credential {rejected:?} to fail"),
+                Err(err) => err,
+            };
+            assert!(
+                matches!(&err, AiError::ConfigError(msg) if msg.contains("OpenAI") && !msg.contains("mock_user_secret") && !msg.contains("mock_padded")),
+                "unexpected error for {rejected:?}: {err:?}"
+            );
+        }
+        let live = OpenAiProvider::try_live("sk-live-example").expect("live key");
+        assert!(!live.mode.is_mock());
     }
 }

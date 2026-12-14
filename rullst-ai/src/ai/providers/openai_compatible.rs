@@ -6,7 +6,7 @@ use crate::ai::{
     AiError, AiGuardrails, AiProvider, ChatCompletion, Message, ProviderCapabilities,
     StructuredOutputSchema, TokenUsage,
     guardrails::prepare_messages,
-    mock::{self, ProviderMode},
+    mock::{self, ProviderMode, reject_mock_credential},
 };
 use async_trait::async_trait;
 use base64::Engine;
@@ -99,6 +99,19 @@ impl OpenAiCompatibleProvider {
         )
     }
 
+    /// Creates a live Bearer-authenticated provider for an exact loopback
+    /// endpoint, refusing empty and `mock_*` credentials with
+    /// [`AiError::ConfigError`].
+    pub fn try_local_with_bearer_live(
+        base_url: impl Into<String>,
+        api_key: impl Into<String>,
+        model: impl Into<String>,
+    ) -> Result<Self, AiError> {
+        let api_key = api_key.into();
+        reject_mock_credential("OpenAI-compatible", &api_key)?;
+        Self::try_local_with_bearer(base_url, api_key, model)
+    }
+
     /// Creates a cloud provider using HTTPS and Bearer authentication.
     ///
     /// Empty and `mock_*` API keys select deterministic offline mode without
@@ -118,6 +131,18 @@ impl OpenAiCompatibleProvider {
             mode,
             EndpointScope::Cloud,
         )
+    }
+
+    /// Creates a live cloud provider using HTTPS and Bearer authentication,
+    /// refusing empty and `mock_*` credentials with [`AiError::ConfigError`].
+    pub fn try_cloud_live(
+        base_url: impl Into<String>,
+        api_key: impl Into<String>,
+        model: impl Into<String>,
+    ) -> Result<Self, AiError> {
+        let api_key = api_key.into();
+        reject_mock_credential("OpenAI-compatible", &api_key)?;
+        Self::try_cloud(base_url, api_key, model)
     }
 
     /// Creates an explicit deterministic offline fixture.

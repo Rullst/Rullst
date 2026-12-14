@@ -22,6 +22,9 @@ static RATE_LIMIT_STORE: OnceLock<DashMap<String, (Instant, AtomicU64)>> = OnceL
 static RATE_LIMIT_ADMISSION: OnceLock<Mutex<AdmissionState>> = OnceLock::new();
 const MAX_RATE_LIMIT_IDENTITIES: usize = 16_384;
 const MAX_RATE_LIMIT_KEY_BYTES: usize = 256;
+const DEFAULT_PEER_MAX_REQUESTS: u64 = 120;
+const DEFAULT_IPV6_48_MAX_REQUESTS: u64 = 480;
+const DEFAULT_RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
 
 #[derive(Debug)]
 struct AdmissionState {
@@ -280,18 +283,69 @@ fn peer_rate_limit_key(ip: IpAddr) -> String {
     }
 }
 
+/// Aggregate /48 prefix key for canonical IPv6 peers.
+///
+/// Checking this before inserting per-/64 keys prevents a single /48 allocation
+/// (up to 65,536 /64s) from filling the bounded identity table and evicting or
+/// blocking unrelated peers.
+fn ipv6_48_prefix_key(ip: IpAddr) -> Option<String> {
+    match ip.to_canonical() {
+        IpAddr::V4(_) => None,
+        IpAddr::V6(address) => {
+            let [a, b, c, ..] = address.segments();
+            Some(format!("{a:x}:{b:x}:{c:x}::/48"))
+        }
+    }
+}
+
+struct PeerRateLimiter {
+    per_peer: RateLimiter,
+    per_ipv6_48: RateLimiter,
+}
+
+impl Default for PeerRateLimiter {
+    fn default() -> Self {
+        Self::new(
+            DEFAULT_PEER_MAX_REQUESTS,
+            DEFAULT_IPV6_48_MAX_REQUESTS,
+            DEFAULT_RATE_LIMIT_WINDOW,
+        )
+    }
+}
+
+impl PeerRateLimiter {
+    fn new(per_peer_max: u64, per_ipv6_48_max: u64, window: Duration) -> Self {
+        Self {
+            per_peer: RateLimiter::new(per_peer_max, window),
+            per_ipv6_48: RateLimiter::new(per_ipv6_48_max, window),
+        }
+    }
+
+    fn check_peer(&self, ip: IpAddr) -> bool {
+        if let Some(aggregate_key) = ipv6_48_prefix_key(ip)
+            && self.per_ipv6_48.check(&aggregate_key)
+        {
+            return true;
+        }
+        let peer_key = peer_rate_limit_key(ip);
+        self.per_peer.check(&peer_key)
+    }
+}
+
 /// Axum middleware enforcing a fixed window rate limit: by default 120
 /// requests per minute for each IPv4 address or IPv6 /64 prefix of the
-/// verified socket peer.
+/// verified socket peer, plus an aggregate ceiling of 480 requests per minute
+/// per IPv6 /48 allocation so rotating /64s within one /48 cannot exhaust the
+/// 16,384-entry identity table.
 ///
-/// The process-wide table tracks at most 16,384 peer keys; while it is full of
-/// unexpired windows, requests from a key it does not hold fail closed.
+/// While either bounded table is full of unexpired windows, requests from a key
+/// it does not hold fail closed.
 pub async fn rate_limit_middleware(req: Request, next: Next) -> Response {
-    static LIMITER: OnceLock<RateLimiter> = OnceLock::new();
-    let Some(client_ip) = req
+    static LIMITER: OnceLock<PeerRateLimiter> = OnceLock::new();
+    let Some(peer_ip) = req
         .extensions()
         .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-        .map(|connect_info| peer_rate_limit_key(connect_info.0.ip()))
+        .map(|connect_info| connect_info.0.ip())
     else {
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -300,7 +354,10 @@ pub async fn rate_limit_middleware(req: Request, next: Next) -> Response {
             .into_response();
     };
 
-    if LIMITER.get_or_init(RateLimiter::default).check(&client_ip) {
+    if LIMITER
+        .get_or_init(PeerRateLimiter::default)
+        .check_peer(peer_ip)
+    {
         return (
             StatusCode::TOO_MANY_REQUESTS,
             "Rate limit exceeded. Please try again later.",

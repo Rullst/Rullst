@@ -9,7 +9,7 @@
 //! takes a `json_schema`.
 
 use super::{OpenAiCompatibleCapabilities, OpenAiCompatibleProvider, Preset};
-use crate::ai::{AiError, StructuredOutputSchema};
+use crate::ai::{AiError, StructuredOutputSchema, mock::reject_mock_credential};
 
 const BASE_URL: &str = "https://api.deepseek.com";
 const DEFAULT_MODEL: &str = "deepseek-flash";
@@ -38,6 +38,15 @@ impl OpenAiCompatibleProvider {
             );
         provider.preset = Preset::DeepSeek;
         Ok(provider)
+    }
+
+    /// DeepSeek's API in live mode only, refusing empty and `mock_*`
+    /// credentials with [`AiError::ConfigError`]. Use this for
+    /// end-user-supplied keys.
+    pub fn deepseek_live(api_key: impl Into<String>) -> Result<Self, AiError> {
+        let api_key = api_key.into();
+        reject_mock_credential("DeepSeek", &api_key)?;
+        Self::deepseek(api_key)
     }
 }
 

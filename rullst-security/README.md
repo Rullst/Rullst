@@ -76,12 +76,12 @@ how, its known limits and what you must still do.
   `RateLimiter` per policy. The legacy global `is_rate_limited` helper keeps a
   separate budget per `(key, max_requests, window)`, so policies on the same
   key neither share a count nor reset each other, but they share its capacity.
-  `rate_limit_middleware` keys the verified socket peer per IPv4 address and
-  per IPv6 /64 (IPv4-mapped IPv6 counts as IPv4), so rotating addresses inside
-  one /64 shares a budget. The table holds at most 16,384 identities and,
-  while full, refuses every new one: a client with a /50 or larger IPv6
-  allocation (a /48 holds 65,536 /64s) can fill it, and new clients are then
-  refused until entries expire.
+  `rate_limit_middleware` enforces a two-level limit on the verified socket peer:
+  120 requests per minute per IPv4 address or IPv6 /64 (IPv4-mapped IPv6
+  counts as IPv4), plus an aggregate cap of 480 requests per minute per IPv6 /48
+  allocation so rotating /64s within one /48 cannot exhaust the 16,384-entry
+  identity table. Each table tracks at most 16,384 identities and, while full,
+  refuses every new one.
 - **Shared Redis limiter and login jail:** The opt-in `redis-rate-limit` feature adds
   `RedisRateLimiter` and `RedisLoginGuard`, using atomic Redis Lua scripts with hashed
   identities and client keys. Empty or `mock_*` URLs select a bounded process-local

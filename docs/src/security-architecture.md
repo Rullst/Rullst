@@ -155,7 +155,8 @@ unless a trusted-proxy policy explicitly accepts forwarded metadata. Core's
 addresses inside one delegated prefix shares a bucket. Its process-local map
 tracks at most 100,000 keys: fully refilled buckets are dropped and, beyond the
 cap, the least recently used buckets are evicted and restart with a full burst.
-Security's `rate_limit_middleware` groups peers the same way; its table tracks at
+Security's `rate_limit_middleware` pairs the same per-peer IPv4 / IPv6 /64 key
+with an aggregate IPv6 /48 cap (480 requests per minute); each table tracks at
 most 16,384 keys and fails closed for new keys while it is full. Never trust
 `X-Forwarded-For`, tenant headers, or role headers directly from an arbitrary
 client. Tenant membership and roles must come from an authenticated session or a

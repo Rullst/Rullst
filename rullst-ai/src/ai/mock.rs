@@ -31,6 +31,27 @@ impl ProviderMode {
     }
 }
 
+/// Returns `true` when `credential` would select deterministic offline mock
+/// mode in the built-in AI providers (empty, whitespace-only, or trimmed
+/// `mock_*` prefix).
+///
+/// Applications that accept end-user-supplied API keys or Ollama hosts should
+/// reject credentials where `is_mock_key` returns `true`, or construct
+/// providers with their `try_live` / `*_live` constructors so a user typing
+/// `mock_...` cannot trigger deterministic mock output in production.
+pub fn is_mock_key(credential: &str) -> bool {
+    ProviderMode::from_credential(credential).is_mock()
+}
+
+pub(crate) fn reject_mock_credential(provider: &str, credential: &str) -> Result<(), AiError> {
+    if is_mock_key(credential) {
+        return Err(AiError::ConfigError(format!(
+            "{provider} requires a live credential; empty or mock_* values are refused"
+        )));
+    }
+    Ok(())
+}
+
 pub(crate) fn chat_response(provider: &str, model: &str, messages: &[Message]) -> String {
     let last_user = messages
         .iter()
@@ -346,6 +367,24 @@ mod tests {
                 fixture(nested(17)),
                 Err(AiError::InvalidSchema(message)) if message == "mock schema nesting exceeds 16 levels"
             ));
+        }
+    }
+
+    #[test]
+    fn is_mock_key_matches_provider_offline_prefix_and_empty_inputs() {
+        for mock_value in [
+            "", "   ", "\t\n", "mock_", "mock_key", " mock_x ", "\tmock_z",
+        ] {
+            assert!(is_mock_key(mock_value), "{mock_value:?}");
+        }
+        for live_value in [
+            "sk-live",
+            "AIzaSyLive",
+            "MOCK_UPPER",
+            "not_mock_key",
+            "127.0.0.1:11434",
+        ] {
+            assert!(!is_mock_key(live_value), "{live_value:?}");
         }
     }
 }

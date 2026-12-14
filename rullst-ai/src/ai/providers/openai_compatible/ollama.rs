@@ -8,7 +8,10 @@ use super::{
     CompatibleAuthentication, EndpointScope, OFFLINE_BASE_URL, OpenAiCompatibleCapabilities,
     OpenAiCompatibleProvider, Preset,
 };
-use crate::ai::{AiError, mock::ProviderMode};
+use crate::ai::{
+    AiError,
+    mock::{ProviderMode, reject_mock_credential},
+};
 
 /// Port Ollama listens on when a scheme-less host names none.
 const DEFAULT_PORT: u16 = 11434;
@@ -55,6 +58,14 @@ impl OpenAiCompatibleProvider {
         DEFAULT_EMBEDDING_MODEL.clone_into(&mut provider.embedding_model);
         provider.preset = Preset::Ollama;
         Ok(provider)
+    }
+
+    /// An Ollama server in live mode only, refusing empty and `mock_*` hosts
+    /// with [`AiError::ConfigError`].
+    pub fn ollama_live(host: impl Into<String>, model: impl Into<String>) -> Result<Self, AiError> {
+        let host = host.into();
+        reject_mock_credential("Ollama", &host)?;
+        Self::ollama(host, model)
     }
 }
 

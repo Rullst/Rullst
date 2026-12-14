@@ -55,6 +55,7 @@ pub use memory::{
 };
 #[cfg(feature = "sql-memory")]
 pub use memory::{SqlChatBackend, SqlChatMemory};
+pub use mock::is_mock_key;
 pub use streaming::{
     AiCancellation, AiStreamSink, StreamLimits, StreamSummary, StreamingAiClient,
     StreamingAiProvider,

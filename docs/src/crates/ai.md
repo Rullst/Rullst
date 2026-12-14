@@ -275,7 +275,11 @@ OpenAI, Gemini, Anthropic, the DeepSeek preset, and compatible cloud endpoints u
 deterministic offline mode when their API key is empty or begins with `mock_`.
 The Ollama preset uses an empty or `mock_*` host; the compatible adapter also exposes an
 explicit `mock` constructor. Plain `try_local` is deliberately live because no
-credential is its valid loopback configuration. Offline branches return before
+credential is its valid loopback configuration. When credentials come from
+end users rather than operator configuration, check `rullst_ai::is_mock_key` or
+use the live-only constructors (`try_live`, `deepseek_live`, `ollama_live`,
+`try_cloud_live`, `try_local_with_bearer_live`) so an empty or `mock_*` input
+returns `AiError::ConfigError` instead of offline fixture text. Offline branches return before
 HTTP dispatch and cover each capability the provider declares. Unsupported
 capabilities remain typed errors in offline mode.
 

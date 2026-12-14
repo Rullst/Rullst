@@ -6,7 +6,7 @@ use crate::ai::{
     AiError, AiGuardrails, AiProvider, ChatCompletion, JsonCapability, Message,
     ProviderCapabilities, StructuredOutputSchema, TokenUsage,
     guardrails::prepare_messages,
-    mock::{self, ProviderMode},
+    mock::{self, ProviderMode, reject_mock_credential},
 };
 use async_trait::async_trait;
 use base64::Engine;
@@ -52,6 +52,14 @@ impl GeminiProvider {
             mode,
             request_timeout: DEFAULT_REQUEST_TIMEOUT,
         }
+    }
+
+    /// Creates a live Gemini provider, refusing empty and `mock_*` credentials
+    /// with [`AiError::ConfigError`]. Use this for end-user-supplied keys.
+    pub fn try_live(api_key: impl Into<String>) -> Result<Self, AiError> {
+        let api_key = api_key.into();
+        reject_mock_credential("Gemini", &api_key)?;
+        Ok(Self::new(api_key))
     }
 
     /// Sets a custom generation model name.
@@ -373,5 +381,21 @@ mod tests {
             provider.embed("alice@example.com").await.unwrap(),
             provider.embed("a****@example.com").await.unwrap()
         );
+    }
+
+    #[test]
+    fn try_live_rejects_mock_credentials_and_keeps_live_keys_online() {
+        for rejected in ["", "   ", "mock_user_secret", " mock_padded "] {
+            let err = match GeminiProvider::try_live(rejected) {
+                Ok(_) => panic!("expected mock credential {rejected:?} to fail"),
+                Err(err) => err,
+            };
+            assert!(
+                matches!(&err, AiError::ConfigError(msg) if msg.contains("Gemini") && !msg.contains("mock_user_secret") && !msg.contains("mock_padded")),
+                "unexpected error for {rejected:?}: {err:?}"
+            );
+        }
+        let live = GeminiProvider::try_live("AIzaSyLiveExample").expect("live key");
+        assert!(!live.mode.is_mock());
     }
 }
