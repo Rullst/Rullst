@@ -18,7 +18,7 @@ pub struct GeminiProvider {
     model: String,
     embedding_model: String,
     base_url: String,
-    mode: ProviderMode,
+    pub(super) mode: ProviderMode,
     request_timeout: Duration,
 }
 
@@ -380,16 +380,6 @@ mod tests {
         assert_eq!(
             provider.embed("alice@example.com").await.unwrap(),
             provider.embed("a****@example.com").await.unwrap()
-        );
-    }
-
-    #[test]
-    fn try_live_rejects_mock_credentials_and_keeps_live_keys_online() {
-        super::super::support::assert_try_live_provider(
-            "Gemini",
-            |key| GeminiProvider::try_live(key),
-            |provider| provider.mode.is_mock(),
-            "AIzaSyLiveExample",
         );
     }
 }

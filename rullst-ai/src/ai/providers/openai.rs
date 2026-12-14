@@ -19,7 +19,7 @@ pub struct OpenAiProvider {
     model: String,
     embedding_model: String,
     base_url: String,
-    mode: ProviderMode,
+    pub(super) mode: ProviderMode,
     request_timeout: Duration,
 }
 
@@ -335,15 +335,5 @@ mod tests {
 
         assert!(matches!(error, AiError::RequestError(error) if error.is_timeout()));
         assert!(server.join().expect("test server should finish"));
-    }
-
-    #[test]
-    fn try_live_rejects_mock_credentials_and_keeps_live_keys_online() {
-        super::super::support::assert_try_live_provider(
-            "OpenAI",
-            |key| OpenAiProvider::try_live(key),
-            |provider| provider.mode.is_mock(),
-            "sk-live-example",
-        );
     }
 }

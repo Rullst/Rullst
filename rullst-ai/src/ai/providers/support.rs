@@ -138,34 +138,6 @@ pub(super) fn image_mime_type(image_bytes: &[u8]) -> Result<&'static str, AiErro
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used, clippy::panic)]
-pub(super) fn assert_try_live_provider<T>(
-    provider_name: &str,
-    build: fn(&str) -> Result<T, AiError>,
-    is_mock: fn(&T) -> bool,
-    live_key: &str,
-) {
-    for rejected in ["", "   ", "mock_user_secret", " mock_padded "] {
-        let err = match build(rejected) {
-            Ok(_) => panic!("expected mock credential {rejected:?} to fail"),
-            Err(err) => err,
-        };
-        assert!(
-            matches!(
-                &err,
-                AiError::ConfigError(msg)
-                    if msg.contains(provider_name)
-                        && !msg.contains("mock_user_secret")
-                        && !msg.contains("mock_padded")
-            ),
-            "unexpected error for {rejected:?}: {err:?}"
-        );
-    }
-    let live = build(live_key).expect("live key should succeed");
-    assert!(!is_mock(&live));
-}
-
-#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
@@ -239,5 +211,57 @@ mod tests {
         assert_eq!(image_mime_type(b"GIF89a").unwrap(), "image/gif");
         assert!(image_mime_type(b"RIFF\x04\x00\x00\x00WAVE").is_err());
         assert!(image_mime_type(&[0x00, 0x01, 0x02]).is_err());
+    }
+
+    #[test]
+    fn native_try_live_constructors_reject_mock_credentials() {
+        use super::super::anthropic::AnthropicProvider;
+        use super::super::gemini::GeminiProvider;
+        use super::super::openai::OpenAiProvider;
+
+        fn assert_live_only<T>(
+            provider_name: &str,
+            build: fn(&str) -> Result<T, AiError>,
+            is_mock: fn(&T) -> bool,
+            live_key: &str,
+        ) {
+            for rejected in ["", "   ", "mock_user_secret", " mock_padded "] {
+                let err = match build(rejected) {
+                    Ok(_) => panic!("expected mock credential {rejected:?} to fail"),
+                    Err(err) => err,
+                };
+                assert!(
+                    matches!(
+                        &err,
+                        AiError::ConfigError(msg)
+                            if msg.contains(provider_name)
+                                && !msg.contains("mock_user_secret")
+                                && !msg.contains("mock_padded")
+                    ),
+                    "unexpected error for {rejected:?}: {err:?}"
+                );
+            }
+            let live = build(live_key).expect("live key should succeed");
+            assert!(!is_mock(&live));
+        }
+
+        assert_live_only(
+            "OpenAI",
+            |k| OpenAiProvider::try_live(k),
+            |p| p.mode.is_mock(),
+            "sk-live-example",
+        );
+        assert_live_only(
+            "Gemini",
+            |k| GeminiProvider::try_live(k),
+            |p| p.mode.is_mock(),
+            "AIzaSyLiveExample",
+        );
+        assert_live_only(
+            "Anthropic",
+            |k| AnthropicProvider::try_live(k),
+            |p| p.mode.is_mock(),
+            "sk-ant-live",
+        );
     }
 }
