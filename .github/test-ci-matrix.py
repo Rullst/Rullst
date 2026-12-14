@@ -220,6 +220,11 @@ def call(name: str, arguments: list):
         if isinstance(search, list):
             return any(loose_equal(element, item) for element in search)
         return str(item if item is not None else "").lower() in str(search if search is not None else "").lower()
+    if name == "startsWith":
+        haystack, needle = arguments
+        return str(haystack if haystack is not None else "").lower().startswith(
+            str(needle if needle is not None else "").lower()
+        )
     if name == "format":
         template, *values = arguments
         rendered = re.sub(r"\{(\d+)\}", lambda match: str(values[int(match.group(1))]),
@@ -271,8 +276,9 @@ def field(body: str, name: str, indent: int = 4) -> str | None:
 
 
 def context(event: str, *, base: str | None = None, labels: tuple[str, ...] = (), draft: bool = False,
-            ref: str | None = None, platform: str | None = None, shard: str | None = None,
-            label: str | None = None, number_: int = 7, live_draft: bool | None = None) -> dict:
+            ref: str | None = None, head_ref: str | None = None, platform: str | None = None,
+            shard: str | None = None, label: str | None = None, number_: int = 7,
+            live_draft: bool | None = None) -> dict:
     """`draft` is the event payload's; `live_draft` what the scope job read (default: the same)."""
     payload: dict = {}
     if event == "pull_request":
@@ -282,7 +288,8 @@ def context(event: str, *, base: str | None = None, labels: tuple[str, ...] = ()
         if label:
             payload["label"] = {"name": label}
     github = {"event_name": event, "workflow": "Rust CI", "event": payload,
-              "base_ref": base or "", "ref": ref or (f"refs/pull/{number_}/merge" if base else "refs/heads/main")}
+              "base_ref": base or "", "head_ref": head_ref or "",
+              "ref": ref or (f"refs/pull/{number_}/merge" if base else "refs/heads/main")}
     inputs = {"platform": platform, "shard": shard} if event == "workflow_dispatch" else {}
     live = draft if live_draft is None else live_draft
     pr_draft = ("true" if live else "false") if event == "pull_request" else "false"
@@ -433,6 +440,25 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(evaluate(group, context("schedule", ref="refs/heads/main")), "Rust CI-refs/heads/main-nightly")
         self.assertRegex(text, r"(?m)^  pull_request:\n    branches: \[main, v12, v13\]\n(?:    #.*\n)*"
                                r"    types: \[[^\]]*\blabeled\b[^\]]*\]")
+
+    def test_packaged_distribution_runs_on_ready_release_prep_and_labeled_prs(self):
+        job = "Packaged distribution and installed CLI"
+        ready_release = reported_contexts(context("pull_request", base="main", head_ref="chore/v13-release-13.1.0"))
+        draft_release = reported_contexts(
+            context("pull_request", base="main", head_ref="chore/v13-release-13.1.0", live_draft=True)
+        )
+        ready_labeled = reported_contexts(
+            context("pull_request", base="main", labels=("packaged-distribution",), label="packaged-distribution")
+        )
+        draft_labeled = reported_contexts(
+            context("pull_request", base="main", labels=("packaged-distribution",), live_draft=True)
+        )
+        normal = reported_contexts(context("pull_request", base="main", head_ref="feat/something"))
+        self.assertIn(job, ready_release)
+        self.assertNotIn(job, draft_release)
+        self.assertIn(job, ready_labeled)
+        self.assertNotIn(job, draft_labeled)
+        self.assertNotIn(job, normal)
 
     def test_evaluator_follows_github_semantics(self):
         ctx = {"github": {"event": {"pull_request": {"labels": [{"name": "Full-Matrix"}]}}}}

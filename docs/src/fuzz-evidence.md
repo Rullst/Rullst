@@ -183,6 +183,26 @@ production consumer changes shared source and invalidates all targets.
 Package/readme audits, browser checks and doctests still validate the changed
 candidate; this exception only concerns the bounded fuzz campaign.
 
+### Prerelease-to-stable version-only promotions
+
+When a prerelease promotes along the same `X.Y.Z` base (`13.1.0-rc.1` to
+`13.1.0-rc.2` or `13.1.0`) with no `.rs` source edits and no external dependency
+changes, `.github/fuzz_version_promotion.py` strips only `-(alpha|beta|rc).N`
+from:
+
+- workspace path-dependency entries (`version = "=X.Y.Z-…"`, `path = "…"`) in
+  root `Cargo.toml`;
+- `[package].version` and inline path-dependency entries in single-level
+  `<crate>/Cargo.toml` manifests (including `rullst-mail/Cargo.toml`);
+- unsourced path packages (and exact `"<name> <version>"` dependency entries
+  pointing to them) in `*/fuzz/Cargo.lock`.
+
+Normalization preserves formatting and re-parses the resulting TOML before and
+after rewriting, returning the original bytes on any anomaly. Comments, features,
+profiles, external registry dependencies (even prerelease ones), base `X.Y.Z`
+version bumps, `.rs` changes, and unreviewed crate `README.md` edits all keep
+invalidating the affected fuzz packages as usual.
+
 ## Which results qualify
 
 The planner examines at most 30 recent runs and credits only original jobs:
