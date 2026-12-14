@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797258710997,
+  "lastUpdate": 1797271011804,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -22184,6 +22184,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/status_as_str",
             "value": 5,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ff7e2b85aa862e74f5df0a0eefbbcf4e7399c0d0",
+          "message": "Merge pull request #955 from Rullst/perf/v13-1-idle-ping-pools\n\nperf(db): apply idle-ping and disable SQLite acquire pings on non-ORM pools",
+          "timestamp": "2026-12-14T14:36:13-03:00",
+          "tree_id": "61103470bc335640fa06ebf027127be624c1751d",
+          "url": "https://github.com/Rullst/Rullst/commit/ff7e2b85aa862e74f5df0a0eefbbcf4e7399c0d0"
+        },
+        "date": 1797271010292,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 12,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 13,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 4,
             "range": "± 0",
             "unit": "ns/iter"
           }
