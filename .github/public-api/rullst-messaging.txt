@@ -868,6 +868,62 @@ impl core::marker::Sync for rullst_messaging::webhooks::WebhookConfig
 impl core::marker::Unpin for rullst_messaging::webhooks::WebhookConfig
 impl core::panic::unwind_safe::RefUnwindSafe for rullst_messaging::webhooks::WebhookConfig
 impl core::panic::unwind_safe::UnwindSafe for rullst_messaging::webhooks::WebhookConfig
+#[non_exhaustive] pub struct rullst_messaging::webhooks::WebhookDeliveryRecord
+impl rullst_messaging::webhooks::WebhookDeliveryRecord
+pub const fn rullst_messaging::webhooks::WebhookDeliveryRecord::attempts(&self) -> u32
+pub const fn rullst_messaging::webhooks::WebhookDeliveryRecord::can_retry(&self) -> bool
+pub const fn rullst_messaging::webhooks::WebhookDeliveryRecord::failed_at_ms(&self) -> core::option::Option<i64>
+pub const fn rullst_messaging::webhooks::WebhookDeliveryRecord::published_at_ms(&self) -> i64
+pub const fn rullst_messaging::webhooks::WebhookDeliveryRecord::state(&self) -> rullst_messaging::webhooks::WebhookDeliveryState
+pub fn rullst_messaging::webhooks::WebhookDeliveryRecord::delivery_id(&self) -> &str
+pub fn rullst_messaging::webhooks::WebhookDeliveryRecord::event_kind(&self) -> &str
+pub fn rullst_messaging::webhooks::WebhookDeliveryRecord::failure_code(&self) -> core::option::Option<&str>
+impl core::clone::Clone for rullst_messaging::webhooks::WebhookDeliveryRecord
+impl core::cmp::Eq for rullst_messaging::webhooks::WebhookDeliveryRecord
+impl core::cmp::PartialEq for rullst_messaging::webhooks::WebhookDeliveryRecord
+impl core::fmt::Debug for rullst_messaging::webhooks::WebhookDeliveryRecord
+impl core::marker::Send for rullst_messaging::webhooks::WebhookDeliveryRecord
+impl core::marker::Sync for rullst_messaging::webhooks::WebhookDeliveryRecord
+impl core::marker::Unpin for rullst_messaging::webhooks::WebhookDeliveryRecord
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_messaging::webhooks::WebhookDeliveryRecord
+impl core::panic::unwind_safe::UnwindSafe for rullst_messaging::webhooks::WebhookDeliveryRecord
+#[non_exhaustive] pub enum rullst_messaging::webhooks::WebhookDeliveryState
+pub rullst_messaging::webhooks::WebhookDeliveryState::Pending
+pub rullst_messaging::webhooks::WebhookDeliveryState::InFlight
+pub rullst_messaging::webhooks::WebhookDeliveryState::Delivered
+pub rullst_messaging::webhooks::WebhookDeliveryState::DeadLettered
+pub rullst_messaging::webhooks::WebhookDeliveryState::Cancelled
+impl rullst_messaging::webhooks::WebhookDeliveryState
+pub const fn rullst_messaging::webhooks::WebhookDeliveryState::as_str(self) -> &'static str
+impl core::clone::Clone for rullst_messaging::webhooks::WebhookDeliveryState
+impl core::cmp::Eq for rullst_messaging::webhooks::WebhookDeliveryState
+impl core::cmp::PartialEq for rullst_messaging::webhooks::WebhookDeliveryState
+impl core::fmt::Debug for rullst_messaging::webhooks::WebhookDeliveryState
+impl core::marker::Copy for rullst_messaging::webhooks::WebhookDeliveryState
+impl core::marker::Send for rullst_messaging::webhooks::WebhookDeliveryState
+impl core::marker::Sync for rullst_messaging::webhooks::WebhookDeliveryState
+impl core::marker::Unpin for rullst_messaging::webhooks::WebhookDeliveryState
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_messaging::webhooks::WebhookDeliveryState
+impl core::panic::unwind_safe::UnwindSafe for rullst_messaging::webhooks::WebhookDeliveryState
+#[non_exhaustive] pub struct rullst_messaging::webhooks::WebhookDeliverySummary
+impl rullst_messaging::webhooks::WebhookDeliverySummary
+pub const fn rullst_messaging::webhooks::WebhookDeliverySummary::cancelled(&self) -> u64
+pub const fn rullst_messaging::webhooks::WebhookDeliverySummary::dead_lettered(&self) -> u64
+pub const fn rullst_messaging::webhooks::WebhookDeliverySummary::delivered(&self) -> u64
+pub const fn rullst_messaging::webhooks::WebhookDeliverySummary::in_flight(&self) -> u64
+pub const fn rullst_messaging::webhooks::WebhookDeliverySummary::pending(&self) -> u64
+pub const fn rullst_messaging::webhooks::WebhookDeliverySummary::total(&self) -> u64
+impl core::clone::Clone for rullst_messaging::webhooks::WebhookDeliverySummary
+impl core::cmp::Eq for rullst_messaging::webhooks::WebhookDeliverySummary
+impl core::cmp::PartialEq for rullst_messaging::webhooks::WebhookDeliverySummary
+impl core::default::Default for rullst_messaging::webhooks::WebhookDeliverySummary
+impl core::fmt::Debug for rullst_messaging::webhooks::WebhookDeliverySummary
+impl core::marker::Copy for rullst_messaging::webhooks::WebhookDeliverySummary
+impl core::marker::Send for rullst_messaging::webhooks::WebhookDeliverySummary
+impl core::marker::Sync for rullst_messaging::webhooks::WebhookDeliverySummary
+impl core::marker::Unpin for rullst_messaging::webhooks::WebhookDeliverySummary
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_messaging::webhooks::WebhookDeliverySummary
+impl core::panic::unwind_safe::UnwindSafe for rullst_messaging::webhooks::WebhookDeliverySummary
 pub struct rullst_messaging::webhooks::WebhookDestination
 impl rullst_messaging::webhooks::WebhookDestination
 pub fn rullst_messaging::webhooks::WebhookDestination::approved_https(value: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_messaging::webhooks::WebhookError>
@@ -949,12 +1005,15 @@ pub struct rullst_messaging::webhooks::WebhookOutbox<C = rullst_messaging::Syste
 impl<C: rullst_messaging::Clock> rullst_messaging::webhooks::WebhookOutbox<C>
 pub async fn rullst_messaging::webhooks::WebhookOutbox::cancel(&self, delivery_id: impl core::convert::Into<alloc::string::String>) -> core::result::Result<(), rullst_messaging::webhooks::WebhookError>
 pub async fn rullst_messaging::webhooks::WebhookOutbox::close(self)
+pub async fn rullst_messaging::webhooks::WebhookOutbox::delivery_summary(&self) -> core::result::Result<rullst_messaging::webhooks::WebhookDeliverySummary, rullst_messaging::webhooks::WebhookError>
 pub async fn rullst_messaging::webhooks::WebhookOutbox::dispatch_next(&self, worker: impl core::convert::Into<alloc::string::String>) -> core::result::Result<rullst_messaging::webhooks::WebhookDispatch, rullst_messaging::webhooks::WebhookError>
 pub async fn rullst_messaging::webhooks::WebhookOutbox::enqueue(&self, event_key: impl core::convert::Into<alloc::string::String>, kind: impl core::convert::Into<alloc::string::String>, body: impl core::convert::Into<alloc::vec::Vec<u8>>) -> core::result::Result<rullst_messaging::PublishReceipt, rullst_messaging::webhooks::WebhookError>
 pub async fn rullst_messaging::webhooks::WebhookOutbox::failed(&self, limit: usize) -> core::result::Result<alloc::vec::Vec<rullst_messaging::webhooks::WebhookFailure>, rullst_messaging::webhooks::WebhookError>
 pub async fn rullst_messaging::webhooks::WebhookOutbox::open(database_url: impl core::convert::Into<alloc::string::String>, config: rullst_messaging::webhooks::WebhookConfig, key: rullst_messaging::webhooks::WebhookSigningKey, storage: rullst_messaging::MessagingKeyring, clock: C) -> core::result::Result<Self, rullst_messaging::webhooks::WebhookError>
 pub async fn rullst_messaging::webhooks::WebhookOutbox::purge_terminal(&self, created_before_ms: i64, limit: usize) -> core::result::Result<u64, rullst_messaging::webhooks::WebhookError>
+pub async fn rullst_messaging::webhooks::WebhookOutbox::recent_deliveries(&self, limit: usize) -> core::result::Result<alloc::vec::Vec<rullst_messaging::webhooks::WebhookDeliveryRecord>, rullst_messaging::webhooks::WebhookError>
 pub async fn rullst_messaging::webhooks::WebhookOutbox::retry_failed(&self, delivery_id: impl core::convert::Into<alloc::string::String>) -> core::result::Result<(), rullst_messaging::webhooks::WebhookError>
+pub fn rullst_messaging::webhooks::WebhookOutbox::namespace(&self) -> &str
 impl<C: core::clone::Clone> core::clone::Clone for rullst_messaging::webhooks::WebhookOutbox<C>
 impl<C> core::fmt::Debug for rullst_messaging::webhooks::WebhookOutbox<C>
 impl<C = rullst_messaging::SystemClock> !core::panic::unwind_safe::RefUnwindSafe for rullst_messaging::webhooks::WebhookOutbox<C>

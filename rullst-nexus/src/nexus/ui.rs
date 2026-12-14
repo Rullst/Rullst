@@ -67,6 +67,11 @@ pub fn render_sidebar(state: &NexusState, active_table: Option<&str>) -> String 
     } else {
         ""
     };
+    let wh_active = if active_table == Some("webhooks") {
+        " nexus-nav-active"
+    } else {
+        ""
+    };
     // The assistant link only where the `ai` feature serves the assistant.
     if crate::nexus::ai_chat::AI_ASSISTANT {
         let _ = std::fmt::Write::write_fmt(
@@ -75,6 +80,16 @@ pub fn render_sidebar(state: &NexusState, active_table: Option<&str>) -> String 
                 "<a href=\"/nexus/chat\" class=\"nexus-nav-link nexus-nav-ai{ai_active}\" \
                  hx-get=\"/nexus/chat\" hx-target=\"#nexus-content\" hx-push-url=\"true\">\
                  <span class=\"nexus-nav-icon\">&#129302;</span><span>AI Assistant</span></a>"
+            ),
+        );
+    }
+    if crate::nexus::webhooks::WEBHOOKS_ENABLED {
+        let _ = std::fmt::Write::write_fmt(
+            &mut out,
+            format_args!(
+                "<a href=\"/nexus/webhooks\" class=\"nexus-nav-link nexus-nav-webhooks{wh_active}\" \
+                 hx-get=\"/nexus/webhooks\" hx-target=\"#nexus-content\" hx-push-url=\"true\">\
+                 <span class=\"nexus-nav-icon\">&#128228;</span><span>Outgoing Webhooks</span></a>"
             ),
         );
     }

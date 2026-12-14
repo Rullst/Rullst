@@ -3,10 +3,13 @@
 `rullst-nexus` is a server-rendered administrative panel for models that
 implement `NexusModel`, either manually or through `#[derive(Nexus)]`. The
 derive infers primitive widgets and accepts explicit semantic metadata such as
-`kind = "textarea"` and `kind = "enum", options = "draft, published"`. Nexus
-provides registered-model CRUD, search, pagination, semantically validated form
+`kind = "textarea"` and `kind = "enum", options = "draft, published"`. Nexus provides registered-model CRUD, search, pagination, semantically validated form
 widgets, bounded selected-record delete/deactivate actions, telemetry, a
-security view and an optional AI query page (the `ai` feature of
+security view, an optional outgoing webhooks delivery panel (the `webhooks`
+feature of `rullst-nexus`, `nexus-webhooks` on the `rullst` facade: live
+delivery counts and one-click dead-letter retry for registered
+`rullst_messaging::webhooks::WebhookOutbox` instances without exposing
+payloads, URLs or signing keys) and an optional AI query page (the `ai` feature of
 `rullst-nexus`, `nexus-ai` on the `rullst` facade; see
 [AI assistant](../4-rullst-nexus.md#ai-assistant)). The current interface uses
 server-side HTML and HTMX; client-side components,

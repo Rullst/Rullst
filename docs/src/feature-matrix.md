@@ -109,6 +109,7 @@ the drivers.
 | `nexus` | no | The generated Nexus administration interface, without the AI assistant (since 13.0.0-alpha.4) |
 | `nexus-ai` | no | v13: `nexus` plus the AI assistant at `/nexus/chat` (`rullst-nexus/ai`), which adds `rullst-ai`; without it `/nexus/chat` answers 404 with a notice naming this feature |
 | `nexus-tz` | no | v13: `nexus` plus `NexusTimeZone::named`, so `DateTimeUtc` form values are shown and read in a named IANA time zone with its daylight-saving rules; enables the time zone database of `jiff` (always a dependency since 13.0.0-alpha.6): the system zoneinfo, with a bundled fallback |
+| `nexus-webhooks` | no | v13.1: `nexus` and `messaging-webhooks` plus the outgoing webhooks delivery panel and one-click dead-letter retry at `/nexus/webhooks` (`rullst-nexus/webhooks`); without it `/nexus/webhooks` answers 404 with a notice naming this feature |
 | `studio` | no | Studio plus Core's Studio integration marker |
 | `auth` | no | Authentication, sessions and RBAC helpers from `rullst-auth`; without passkeys since 13.0.0-alpha.6 |
 | `auth-passkeys` | no | v13 (13.0.0-alpha.6): `auth` plus WebAuthn passkeys (`rullst::auth::passkey`, Auth `passkeys`), which adds aws-lc-rs to `rullst-auth`; `auth-sqlite` and `auth-passkey-postgres` include it |

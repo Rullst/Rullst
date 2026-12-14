@@ -17,7 +17,7 @@ categories = ["web-programming", "gui"]
 # assistant, also listed so the page keeps it if the defaults change) plus
 # `tz`; the `strict-*` profiles select one ORM backend instead of `drivers-all`.
 [package.metadata.docs.rs]
-features = ["tz", "ai"]
+features = ["tz", "ai", "webhooks"]
 rustdoc-args = ["--cfg", "docsrs"]
 targets = ["x86_64-unknown-linux-gnu"]
 
@@ -40,12 +40,18 @@ tz = ["jiff/tzdb-zoneinfo", "jiff/tzdb-bundle-always"]
 # depend on `rullst-ai`, hides the assistant link and answers `/nexus/chat`
 # and `/nexus/chat/query` with 404 and a notice naming this feature.
 ai = ["dep:rullst-ai", "dep:ammonia"]
+# Outgoing webhook delivery status and one-click dead-letter retry at
+# `/nexus/webhooks` backed by `rullst-messaging`'s `webhooks` outbox.
+# Without it, Nexus does not link `rullst-messaging`, hides the sidebar link,
+# and answers `/nexus/webhooks` with 404 naming this feature.
+webhooks = ["dep:rullst-messaging"]
 
 [dependencies]
 rullst-core = { workspace = true, features = ["orm"] }
 rullst-orm = { workspace = true }
 rullst-auth = { workspace = true }
 rullst-ai = { workspace = true, optional = true }
+rullst-messaging = { workspace = true, features = ["webhooks"], optional = true }
 axum = { workspace = true }
 # Sanitizes the assistant's answers (`ai`).
 ammonia = { version = "4.2.5", optional = true }

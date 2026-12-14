@@ -30,6 +30,7 @@
     { "from": "rullst-nexus", "to": "rullst-ai", "optional": true },
     { "from": "rullst-nexus", "to": "rullst-auth", "optional": false },
     { "from": "rullst-nexus", "to": "rullst-core", "optional": false },
+    { "from": "rullst-nexus", "to": "rullst-messaging", "optional": true },
     { "from": "rullst-nexus", "to": "rullst-orm", "optional": false },
     { "from": "rullst-orm", "to": "rullst-orm-macros", "optional": false },
     { "from": "rullst-security", "to": "rullst-core", "optional": false },

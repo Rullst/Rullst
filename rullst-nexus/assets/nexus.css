@@ -240,6 +240,13 @@ html, body { height: 100%; }
 .nexus-badge-ai-offline { background: rgba(148,163,184,0.2); color: #94a3b8; border: 1px solid rgba(148,163,184,0.4); }
 .nexus-badge-verified { background: rgba(52,211,153,0.15); color: #34d399; }
 .nexus-badge-unsigned { background: rgba(148,163,184,0.15); color: #94a3b8; }
+.nexus-badge-dead { background: #3b0d17; color: #fecdd3; border: 1px solid #9f1239; }
+.nexus-badge-pending { background: #332100; color: #fde68a; border: 1px solid #92400e; }
+.nexus-badge-cancelled { background: #1e293b; color: #e2e8f0; border: 1px solid #475569; }
+.nexus-inline-form { display: inline; margin: 0; }
+.nexus-btn-sm { padding: 4px 10px; font-size: 12px; }
+.nexus-alert-ok { background: #062c22; border: 1px solid #047857; color: #a7f3d0; padding: 12px 16px; border-radius: 8px; font-size: 13px; }
+.nexus-alert-err { background: #3b0d17; border: 1px solid #9f1239; color: #fecdd3; padding: 12px 16px; border-radius: 8px; font-size: 13px; }
 .nexus-tone-amber { --tone: #fbbf24; color: var(--tone); }
 .nexus-tone-orange { --tone: #f59e0b; color: var(--tone); }
 .nexus-tone-rose { --tone: #f43f5e; color: var(--tone); }

@@ -13,7 +13,10 @@ use crate::{Clock, SystemClock};
 pub use config::{WebhookConfig, WebhookDestination};
 pub use dispatch::WebhookDispatch;
 pub use error::WebhookError;
-pub use outbox::{WebhookFailure, WebhookOutbox};
+pub use outbox::{
+    WebhookDeliveryRecord, WebhookDeliveryState, WebhookDeliverySummary, WebhookFailure,
+    WebhookOutbox,
+};
 pub use signature::{VerifiedWebhook, WebhookSignature, WebhookSigningKey};
 use std::{sync::Arc, time::Duration};
 

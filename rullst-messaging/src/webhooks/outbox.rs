@@ -161,6 +161,33 @@ impl<C: Clock> WebhookOutbox<C> {
         })
         .await
     }
+    /// Returns the immutable namespace bound to this outbox.
+    pub fn namespace(&self) -> &str {
+        self.config.namespace()
+    }
+    /// Summarizes delivery counts by state without reading bodies, URLs or secrets.
+    pub async fn delivery_summary(&self) -> Result<WebhookDeliverySummary> {
+        bounded(async {
+            self.broker
+                .webhook_delivery_summary(EVENTS, GROUP)
+                .await
+                .map_err(map)
+        })
+        .await
+    }
+    /// Inspects at most 100 most recent deliveries without returning bodies, URLs or secrets.
+    pub async fn recent_deliveries(&self, limit: usize) -> Result<Vec<WebhookDeliveryRecord>> {
+        if !(1..=100).contains(&limit) {
+            return Err(WebhookError::InvalidInput("delivery limit"));
+        }
+        bounded(async {
+            self.broker
+                .recent_webhook_deliveries(EVENTS, GROUP, limit as i64)
+                .await
+                .map_err(map)
+        })
+        .await
+    }
     /// Inspect at most 100 terminal failures without returning bodies, URLs or secrets.
     pub async fn failed(&self, limit: usize) -> Result<Vec<WebhookFailure>> {
         let query = DeadLetterQuery::try_new(EVENTS, GROUP, limit).map_err(map)?;
@@ -257,5 +284,162 @@ impl WebhookFailure {
     }
     pub fn failed_at_ms(&self) -> i64 {
         self.at
+    }
+}
+
+/// Lifecycle state of an outgoing webhook delivery.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum WebhookDeliveryState {
+    /// Queued and waiting for its next dispatch window.
+    Pending,
+    /// Currently leased by a dispatch worker.
+    InFlight,
+    /// Acknowledged by the destination endpoint.
+    Delivered,
+    /// Exhausted its attempt budget and eligible for explicit operator retry
+    /// within the original delivery window.
+    DeadLettered,
+    /// Permanently cancelled by an operator; never retried.
+    Cancelled,
+}
+
+impl WebhookDeliveryState {
+    /// Canonical lowercase label for UI badges and telemetry.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::InFlight => "in_flight",
+            Self::Delivered => "delivered",
+            Self::DeadLettered => "dead_lettered",
+            Self::Cancelled => "cancelled",
+        }
+    }
+}
+
+/// Counts of outgoing webhook deliveries grouped by lifecycle state.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct WebhookDeliverySummary {
+    pending: u64,
+    in_flight: u64,
+    delivered: u64,
+    dead_lettered: u64,
+    cancelled: u64,
+}
+
+impl WebhookDeliverySummary {
+    pub(crate) const fn new(
+        pending: u64,
+        in_flight: u64,
+        delivered: u64,
+        dead_lettered: u64,
+        cancelled: u64,
+    ) -> Self {
+        Self {
+            pending,
+            in_flight,
+            delivered,
+            dead_lettered,
+            cancelled,
+        }
+    }
+
+    pub const fn pending(&self) -> u64 {
+        self.pending
+    }
+
+    pub const fn in_flight(&self) -> u64 {
+        self.in_flight
+    }
+
+    pub const fn delivered(&self) -> u64 {
+        self.delivered
+    }
+
+    pub const fn dead_lettered(&self) -> u64 {
+        self.dead_lettered
+    }
+
+    pub const fn cancelled(&self) -> u64 {
+        self.cancelled
+    }
+
+    pub const fn total(&self) -> u64 {
+        self.pending
+            .saturating_add(self.in_flight)
+            .saturating_add(self.delivered)
+            .saturating_add(self.dead_lettered)
+            .saturating_add(self.cancelled)
+    }
+}
+
+/// Minimized metadata for one outgoing webhook delivery (never includes
+/// payload bytes, destination URLs, or signing credentials).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct WebhookDeliveryRecord {
+    delivery_id: String,
+    event_kind: String,
+    state: WebhookDeliveryState,
+    attempts: u32,
+    published_at_ms: i64,
+    failure_code: Option<String>,
+    failed_at_ms: Option<i64>,
+}
+
+impl WebhookDeliveryRecord {
+    pub(crate) fn new(
+        delivery_id: String,
+        event_kind: String,
+        state: WebhookDeliveryState,
+        attempts: u32,
+        published_at_ms: i64,
+        failure_code: Option<String>,
+        failed_at_ms: Option<i64>,
+    ) -> Self {
+        Self {
+            delivery_id,
+            event_kind,
+            state,
+            attempts,
+            published_at_ms,
+            failure_code,
+            failed_at_ms,
+        }
+    }
+
+    pub fn delivery_id(&self) -> &str {
+        &self.delivery_id
+    }
+
+    pub fn event_kind(&self) -> &str {
+        &self.event_kind
+    }
+
+    pub const fn state(&self) -> WebhookDeliveryState {
+        self.state
+    }
+
+    pub const fn attempts(&self) -> u32 {
+        self.attempts
+    }
+
+    pub const fn published_at_ms(&self) -> i64 {
+        self.published_at_ms
+    }
+
+    pub fn failure_code(&self) -> Option<&str> {
+        self.failure_code.as_deref()
+    }
+
+    pub const fn failed_at_ms(&self) -> Option<i64> {
+        self.failed_at_ms
+    }
+
+    /// Whether an operator may trigger [`WebhookOutbox::retry_failed`] for this
+    /// delivery (dead-lettered and not permanently cancelled).
+    pub const fn can_retry(&self) -> bool {
+        matches!(self.state, WebhookDeliveryState::DeadLettered)
     }
 }
