@@ -105,8 +105,8 @@ pub fn router(hub: ChatHub) -> Router {
         .route("/chat/rooms/{room_id}/events", get(room_events))
         // rullst-access: owner — verifies unmuted/unbanned membership and per-member rate limit.
         .route("/chat/rooms/{room_id}/messages", post(post_message))
-        // rullst-access: owner — verifies room membership before filing a message report.
         .route(
+            // rullst-access: owner — verifies room membership before filing a message report.
             "/chat/rooms/{room_id}/messages/{message_id}/report",
             post(report_message),
         )
