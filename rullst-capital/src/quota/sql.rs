@@ -60,6 +60,7 @@ impl SqlQuotaStore {
         let backend = backend_from_url(&database_url)?;
         rullst_orm::sqlx::any::install_default_drivers();
         let options = AnyPoolOptions::new().acquire_timeout(Duration::from_secs(10));
+        let options = crate::sql_pool::apply_liveness(options, pings_idle_connections(backend));
         let options = if database_url.contains(":memory:") || database_url.contains("mode=memory") {
             // A replacement connection would open a fresh empty database, so
             // keep the single connection instead of retiring it when idle or old.
@@ -435,6 +436,22 @@ fn read_u64(row: &rullst_orm::sqlx::any::AnyRow, column: &str) -> Result<u64, Qu
     u64::try_from(value).map_err(|_| QuotaError::CorruptState)
 }
 
+fn pings_idle_connections(backend: SqlQuotaBackend) -> bool {
+    !matches!(backend, SqlQuotaBackend::Sqlite)
+}
+
 fn to_i64(value: u64) -> Result<i64, QuotaError> {
     i64::try_from(value).map_err(|_| QuotaError::InvalidRequest("quota quantity overflow".into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn idle_pings_apply_only_to_remote_quota_backends() {
+        assert!(pings_idle_connections(SqlQuotaBackend::Postgres));
+        assert!(pings_idle_connections(SqlQuotaBackend::Mysql));
+        assert!(!pings_idle_connections(SqlQuotaBackend::Sqlite));
+    }
 }

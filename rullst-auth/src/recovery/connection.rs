@@ -51,7 +51,7 @@ pub(super) async fn open(
     let options = AnyConnectOptions::from_str(url.as_str())
         .map_err(|_| RecoveryError::Configuration)?
         .disable_statement_logging();
-    let pool = sqlx::any::AnyPoolOptions::new()
+    let pool = crate::pool_liveness::idle_ping_options(sqlx::any::AnyPoolOptions::new(), postgres)
         .max_connections(if postgres { 4 } else { 1 })
         .acquire_timeout(Duration::from_secs(5))
         .after_connect(move |connection, _| {

@@ -58,6 +58,8 @@ pub(super) async fn open(value: &str) -> Result<PgPool, SuppressionError> {
     PgPoolOptions::new()
         .max_connections(4)
         .acquire_timeout(Duration::from_secs(5))
+        .test_before_acquire(false)
+        .before_acquire(ping_when_idle)
         .after_connect(|connection, _| {
             Box::pin(async move {
                 for statement in [
@@ -133,5 +135,16 @@ mod tests {
                 "{value}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn non_orm_postgres_pool_skips_per_acquire_ping() {
+        assert!(keep_if_healthy(Duration::from_millis(499), async { false }).await);
+        assert!(!keep_if_healthy(Duration::from_millis(500), async { false }).await);
+        assert!(keep_if_healthy(Duration::from_millis(500), async { true }).await);
+        let pool = PgPoolOptions::new()
+            .test_before_acquire(false)
+            .before_acquire(ping_when_idle);
+        assert!(!pool.get_test_before_acquire());
     }
 }

@@ -1,10 +1,34 @@
 //! Shared private PostgreSQL transport policy for privacy stores.
 
 use sqlx::{
-    ConnectOptions,
-    postgres::{PgConnectOptions, PgSslMode},
+    ConnectOptions, Connection,
+    postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
 };
-use std::{net::IpAddr, str::FromStr};
+use std::{net::IpAddr, str::FromStr, time::Duration};
+
+async fn keep_if_healthy(
+    idle_for: Duration,
+    ping: impl std::future::Future<Output = bool>,
+) -> bool {
+    if idle_for < Duration::from_millis(500) {
+        true
+    } else {
+        ping.await
+    }
+}
+
+pub(crate) fn idle_ping_options(options: PgPoolOptions) -> PgPoolOptions {
+    options
+        .test_before_acquire(false)
+        .before_acquire(|connection, metadata| {
+            Box::pin(async move {
+                Ok(keep_if_healthy(metadata.idle_for, async {
+                    Connection::ping(connection).await.is_ok()
+                })
+                .await)
+            })
+        })
+}
 
 #[derive(Debug)]
 pub(crate) enum PgOptionsError {
@@ -89,5 +113,14 @@ mod tests {
         let remote =
             connection_options("postgres://db.example.test/replay?sslmode=disable").unwrap();
         assert!(matches!(remote.get_ssl_mode(), PgSslMode::VerifyFull));
+    }
+
+    #[tokio::test]
+    async fn non_orm_postgres_pool_pings_only_after_500ms_idle() {
+        assert!(keep_if_healthy(Duration::from_millis(499), async { false }).await);
+        assert!(!keep_if_healthy(Duration::from_millis(500), async { false }).await);
+        assert!(keep_if_healthy(Duration::from_millis(500), async { true }).await);
+        let pool = idle_ping_options(PgPoolOptions::new());
+        assert!(!pool.get_test_before_acquire());
     }
 }

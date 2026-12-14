@@ -5,6 +5,31 @@ use sqlx::{
 };
 use std::{str::FromStr, time::Duration};
 
+async fn keep_if_healthy(
+    idle_for: Duration,
+    ping: impl std::future::Future<Output = bool>,
+) -> bool {
+    if idle_for < Duration::from_millis(500) {
+        true
+    } else {
+        ping.await
+    }
+}
+
+fn ping_idle_connection(
+    conn: &mut sqlx::PgConnection,
+    meta: sqlx::pool::PoolConnectionMetadata,
+) -> std::pin::Pin<
+    Box<dyn std::future::Future<Output = std::result::Result<bool, sqlx::Error>> + Send + '_>,
+> {
+    Box::pin(async move {
+        Ok(keep_if_healthy(meta.idle_for, async {
+            sqlx::Connection::ping(conn).await.is_ok()
+        })
+        .await)
+    })
+}
+
 fn options(value: &str) -> Result<PgConnectOptions> {
     let invalid = || RecurringError::InvalidInput("database URL");
     if value.len() > 8192
@@ -58,6 +83,8 @@ pub(super) async fn open(value: &str) -> Result<PgPool> {
     PgPoolOptions::new()
         .max_connections(4)
         .acquire_timeout(Duration::from_secs(5))
+        .test_before_acquire(false)
+        .before_acquire(ping_idle_connection)
         .after_connect(|connection, _| {
             Box::pin(async move {
                 for statement in [
@@ -134,5 +161,16 @@ mod tests {
             options(&format!("{longest}d")),
             Err(RecurringError::InvalidInput("database URL"))
         ));
+    }
+
+    #[tokio::test]
+    async fn non_orm_postgres_pool_skips_per_acquire_ping() {
+        assert!(keep_if_healthy(Duration::from_millis(499), async { false }).await);
+        assert!(!keep_if_healthy(Duration::from_millis(500), async { false }).await);
+        assert!(keep_if_healthy(Duration::from_millis(500), async { true }).await);
+        let pool = PgPoolOptions::new()
+            .test_before_acquire(false)
+            .before_acquire(ping_idle_connection);
+        assert!(!pool.get_test_before_acquire());
     }
 }

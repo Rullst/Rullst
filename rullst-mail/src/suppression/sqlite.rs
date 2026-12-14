@@ -58,6 +58,7 @@ impl SqliteSuppressionStore {
         reject_existing_unsafe_target(options.get_filename())?;
         let pool = SqlitePoolOptions::new()
             .max_connections(4)
+            .test_before_acquire(false)
             .connect_with(options)
             .await
             .map_err(|_| unavailable("connect database"))?;

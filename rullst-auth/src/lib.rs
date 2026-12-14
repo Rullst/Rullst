@@ -60,6 +60,12 @@ pub mod jwt;
 #[cfg(feature = "jwt")]
 pub use jwt::*;
 
+#[cfg(any(
+    feature = "recovery-sqlite",
+    feature = "recovery-postgres",
+    feature = "passkey-postgres"
+))]
+mod pool_liveness;
 /// Durable opt-in password recovery, revocable sessions and encrypted notices.
 #[cfg(any(feature = "recovery-sqlite", feature = "recovery-postgres"))]
 pub mod recovery;

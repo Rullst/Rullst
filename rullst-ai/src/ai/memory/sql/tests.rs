@@ -169,3 +169,20 @@ async fn an_odd_or_negative_revision_is_refused_before_any_update() {
         );
     }
 }
+
+#[tokio::test]
+async fn non_orm_pools_skip_acquire_pings_and_ping_idle_remote_connections() {
+    assert!(keep_if_healthy(Duration::from_millis(499), async { false }).await);
+    assert!(!keep_if_healthy(Duration::from_millis(500), async { false }).await);
+    assert!(keep_if_healthy(Duration::from_millis(500), async { true }).await);
+
+    assert!(pings_idle_connections(SqlChatBackend::Postgres));
+    assert!(pings_idle_connections(SqlChatBackend::Mysql));
+    assert!(!pings_idle_connections(SqlChatBackend::Sqlite));
+
+    let local = apply_liveness(AnyPoolOptions::new(), false);
+    assert!(!local.get_test_before_acquire());
+
+    let remote = apply_liveness(AnyPoolOptions::new(), true);
+    assert!(!remote.get_test_before_acquire());
+}

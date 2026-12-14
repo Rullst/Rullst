@@ -434,3 +434,10 @@ async fn non_positive_stored_profile_is_corrupt_not_drift() {
         store.close().await;
     }
 }
+
+#[test]
+fn idle_pings_apply_only_to_remote_webhook_backends() {
+    assert!(pings_idle_connections(SqlWebhookBackend::Postgres));
+    assert!(pings_idle_connections(SqlWebhookBackend::Mysql));
+    assert!(!pings_idle_connections(SqlWebhookBackend::Sqlite));
+}
