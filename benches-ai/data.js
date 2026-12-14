@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797273003869,
+  "lastUpdate": 1797277986833,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -25838,6 +25838,54 @@ window.BENCHMARK_DATA = {
           {
             "name": "ai_pii_masking/mask_pii",
             "value": 274,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8f424d229a9ee8387a06ecb9cd43dd93072bee0b",
+          "message": "Merge pull request #960 from Rullst/fix/v13-1-waf-mysql-comments-xss-decode\n\nfix(security): harden Core WAF MySQL comment unwrap, XSS handlers/entities, and double decoding",
+          "timestamp": "2026-12-14T16:31:55-03:00",
+          "tree_id": "1c0b39cef5bbf3dc05fa74c9f51620910a350d2c",
+          "url": "https://github.com/Rullst/Rullst/commit/8f424d229a9ee8387a06ecb9cd43dd93072bee0b"
+        },
+        "date": 1797277986223,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1255,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 231,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 271,
             "range": "± 0",
             "unit": "ns/iter"
           }
