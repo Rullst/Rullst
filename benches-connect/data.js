@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797241040997,
+  "lastUpdate": 1797243654391,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -17547,6 +17547,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 480,
             "range": "± 3",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c7f6251f53995c5f478ad8469810eb1b3ccf140a",
+          "message": "Merge pull request #945 from Rullst/pr/v13-1-837-webhook-release-claim\n\nfeat(capital): opt-in release of a webhook's replay claim after a 5xx answer",
+          "timestamp": "2026-12-14T07:05:36-03:00",
+          "tree_id": "cf545594f1cae3153c1c96d338e87447e00f3f8b",
+          "url": "https://github.com/Rullst/Rullst/commit/c7f6251f53995c5f478ad8469810eb1b3ccf140a"
+        },
+        "date": 1797243653481,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 280,
+            "range": "± 7",
             "unit": "ns/iter"
           }
         ]
