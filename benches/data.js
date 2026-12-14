@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797280960694,
+  "lastUpdate": 1797281615964,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -42299,6 +42299,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1350,
             "range": "± 21",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f30d083f86d928c3186396f74f43225252083f16",
+          "message": "Merge pull request #967 from Rullst/docs/v13-1-scope-and-v13-2-plan\n\ndocs(roadmap): record completed 13.1 scope and 13.2 security/verification/DX plan",
+          "timestamp": "2026-12-14T17:49:12-03:00",
+          "tree_id": "319ee0013e0a06689eacbd90cb1bd27c78c4de52",
+          "url": "https://github.com/Rullst/Rullst/commit/f30d083f86d928c3186396f74f43225252083f16"
+        },
+        "date": 1797281609768,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 534,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 710,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 198,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1329,
+            "range": "± 11",
             "unit": "ns/iter"
           }
         ]
