@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797251901362,
+  "lastUpdate": 1797254017780,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -25647,6 +25647,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 295,
             "range": "± 6",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "428949b537d55721c3b9a0b67e48323bff5d527e",
+          "message": "Merge pull request #928 from Rullst/dependabot/cargo/main/notify-9.0.0\n\nchore(deps): Bump notify from 8.2.2 to 9.0.0",
+          "timestamp": "2026-12-14T09:52:57-03:00",
+          "tree_id": "5c368ec4a5c4d64bca34311169b0f86dfb6e9eb4",
+          "url": "https://github.com/Rullst/Rullst/commit/428949b537d55721c3b9a0b67e48323bff5d527e"
+        },
+        "date": 1797254017207,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1156,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 235,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 272,
+            "range": "± 1",
             "unit": "ns/iter"
           }
         ]
