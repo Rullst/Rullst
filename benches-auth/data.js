@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796756439457,
+  "lastUpdate": 1797240972504,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -28287,6 +28287,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 5396,
             "range": "± 51",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bcab6231804f9a888ee72d4325f3c754ae48a683",
+          "message": "Merge pull request #946 from Rullst/fix/v13-1-lettre-0-11-26\n\nfix(deps): update lettre to 0.11.26 (RUSTSEC-2026-0665..0669)",
+          "timestamp": "2026-12-14T06:19:17-03:00",
+          "tree_id": "43b3372adbaea1a64f1c2713e610b3203162313f",
+          "url": "https://github.com/Rullst/Rullst/commit/bcab6231804f9a888ee72d4325f3c754ae48a683"
+        },
+        "date": 1797240971786,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 999,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 736,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1726,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 4623,
+            "range": "± 26",
             "unit": "ns/iter"
           }
         ]
