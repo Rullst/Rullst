@@ -1,0 +1,200 @@
+//! HTTP handlers for `/nexus/webhooks` and `/nexus/webhooks/{name}/retry`.
+
+use axum::{
+    Extension, Form,
+    extract::{Path, State},
+    http::{HeaderMap, StatusCode},
+    response::Html,
+};
+use rullst_core::security::CsrfToken;
+use rullst_messaging::webhooks::WebhookError;
+use serde::Deserialize;
+use std::sync::Arc;
+
+use super::WebhookRegistry;
+use super::views::{OutboxSnapshot, RetryFeedback, render_webhooks_page};
+use crate::nexus::{
+    NexusAuditPolicy, NexusPrincipal,
+    audit::{
+        MutationAudit, append_mutation, auditable_record_key, correlation_id,
+        verify_nexus_audit_table,
+    },
+    types::NexusState,
+};
+
+const MAX_RECENT_DELIVERIES: usize = 50;
+const MAX_DELIVERY_ID_BYTES: usize = 128;
+
+#[derive(Deserialize)]
+pub(crate) struct RetryWebhookForm {
+    pub(crate) delivery_id: String,
+    #[serde(default, rename = "_token")]
+    pub(crate) _token: Option<String>,
+}
+
+pub(crate) fn valid_delivery_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= MAX_DELIVERY_ID_BYTES
+        && id
+            .bytes()
+            .all(|byte| !byte.is_ascii_control() && !byte.is_ascii_whitespace())
+}
+
+pub(crate) fn retry_error_response(error: &WebhookError) -> (StatusCode, &'static str) {
+    match error {
+        WebhookError::InvalidInput(_) => (StatusCode::BAD_REQUEST, "Invalid delivery identifier."),
+        WebhookError::InvalidLease => (
+            StatusCode::CONFLICT,
+            "Delivery cannot be retried (not dead-lettered, already cancelled, or past its delivery window).",
+        ),
+        WebhookError::Timeout => (
+            StatusCode::GATEWAY_TIMEOUT,
+            "Outbox storage timed out while queuing the retry; try again.",
+        ),
+        _ => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Could not re-queue the delivery; check outbox storage health.",
+        ),
+    }
+}
+
+async fn collect_snapshots(registry: &WebhookRegistry) -> Vec<OutboxSnapshot> {
+    let mut snapshots = Vec::with_capacity(registry.len());
+    for entry in registry.iter() {
+        let state = match (
+            entry.outbox.delivery_summary().await,
+            entry.outbox.recent_deliveries(MAX_RECENT_DELIVERIES).await,
+        ) {
+            (Ok(summary), Ok(records)) => Ok((summary, records)),
+            _ => Err("Outbox storage is currently unavailable."),
+        };
+        snapshots.push(OutboxSnapshot {
+            name: entry.name.clone(),
+            namespace: entry.outbox.namespace().to_string(),
+            state,
+        });
+    }
+    snapshots
+}
+
+/// `GET /nexus/webhooks` — renders live delivery counts and recent records.
+pub(crate) async fn nexus_webhooks_page(
+    State(state): State<Arc<NexusState>>,
+    Extension(registry): Extension<WebhookRegistry>,
+    csrf: Option<Extension<CsrfToken>>,
+    headers: HeaderMap,
+) -> Html<String> {
+    let snapshots = collect_snapshots(&registry).await;
+    let html = render_webhooks_page(
+        &state,
+        &headers,
+        &snapshots,
+        csrf.as_ref().map(|token| token.0.as_str()),
+        None,
+    );
+    Html(html)
+}
+
+/// `POST /nexus/webhooks/{name}/retry` — re-queues one dead-lettered delivery.
+pub(crate) async fn nexus_webhook_retry(
+    State(state): State<Arc<NexusState>>,
+    Extension(registry): Extension<WebhookRegistry>,
+    Path(name): Path<String>,
+    principal: Option<Extension<NexusPrincipal>>,
+    csrf: Option<Extension<CsrfToken>>,
+    headers: HeaderMap,
+    Form(form): Form<RetryWebhookForm>,
+) -> (StatusCode, Html<String>) {
+    let csrf_str = csrf.as_ref().map(|token| token.0.as_str());
+
+    let Some(entry) = registry.get(&name) else {
+        let snapshots = collect_snapshots(&registry).await;
+        let feedback = RetryFeedback::Err("Unknown webhook outbox.".to_string());
+        let html = render_webhooks_page(&state, &headers, &snapshots, csrf_str, Some(&feedback));
+        return (StatusCode::NOT_FOUND, Html(html));
+    };
+
+    let delivery_id = form.delivery_id.trim();
+    if !valid_delivery_id(delivery_id) {
+        let snapshots = collect_snapshots(&registry).await;
+        let feedback = RetryFeedback::Err("Invalid delivery identifier.".to_string());
+        let html = render_webhooks_page(&state, &headers, &snapshots, csrf_str, Some(&feedback));
+        return (StatusCode::BAD_REQUEST, Html(html));
+    }
+
+    if state.audit_policy == NexusAuditPolicy::Required {
+        let Some(Extension(ref actor)) = principal else {
+            let snapshots = collect_snapshots(&registry).await;
+            let feedback =
+                RetryFeedback::Err("Authenticated Nexus principal required for audit.".to_string());
+            let html =
+                render_webhooks_page(&state, &headers, &snapshots, csrf_str, Some(&feedback));
+            return (StatusCode::FORBIDDEN, Html(html));
+        };
+        if verify_nexus_audit_table().await.is_err() {
+            let snapshots = collect_snapshots(&registry).await;
+            let feedback = RetryFeedback::Err(
+                "Required Nexus audit table is unavailable; retry was not queued.".to_string(),
+            );
+            let html =
+                render_webhooks_page(&state, &headers, &snapshots, csrf_str, Some(&feedback));
+            return (StatusCode::SERVICE_UNAVAILABLE, Html(html));
+        }
+        let _ = actor;
+    }
+
+    let (status, feedback) = match entry.outbox.retry_failed(delivery_id).await {
+        Ok(()) => {
+            let corr = correlation_id(&headers);
+            tracing::info!(
+                outbox = %entry.name,
+                namespace = %entry.outbox.namespace(),
+                delivery_id = %delivery_id,
+                actor = principal.as_ref().map(|p| p.0.actor_id()).unwrap_or("unknown"),
+                correlation_id = corr.as_deref().unwrap_or(""),
+                "nexus operator queued dead-letter webhook delivery for retry"
+            );
+            if state.audit_policy == NexusAuditPolicy::Required
+                && let Some(Extension(actor)) = principal.as_ref()
+            {
+                let _ = record_retry_audit(actor, delivery_id, corr.as_deref()).await;
+            }
+            (
+                StatusCode::OK,
+                RetryFeedback::Ok(format!(
+                    "Queued delivery {delivery_id} for retry in outbox {}.",
+                    entry.name
+                )),
+            )
+        }
+        Err(error) => {
+            let (code, msg) = retry_error_response(&error);
+            (code, RetryFeedback::Err(msg.to_string()))
+        }
+    };
+
+    let snapshots = collect_snapshots(&registry).await;
+    let html = render_webhooks_page(&state, &headers, &snapshots, csrf_str, Some(&feedback));
+    (status, Html(html))
+}
+
+async fn record_retry_audit(
+    principal: &NexusPrincipal,
+    delivery_id: &str,
+    correlation: Option<&str>,
+) -> Result<(), rullst_orm::Error> {
+    let pool = rullst_orm::Orm::try_pool()?;
+    let mut tx = pool.begin().await?;
+    let audit = MutationAudit {
+        principal,
+        tenant_id: None,
+        table_name: "rullst_webhooks",
+        action: "webhook_retry",
+        record_key: auditable_record_key(delivery_id),
+        record_count: 1,
+        correlation_id: correlation,
+    };
+    append_mutation(&mut tx, &audit).await?;
+    tx.commit().await?;
+    Ok(())
+}

@@ -5990,6 +5990,7 @@ dependencies = [
  "rullst-ai",
  "rullst-auth",
  "rullst-core",
+ "rullst-messaging",
  "rullst-orm",
  "rullst-security",
  "serde",

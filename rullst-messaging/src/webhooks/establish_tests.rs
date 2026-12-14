@@ -109,3 +109,37 @@ async fn open_times_out_when_the_lock_outlives_every_attempt() {
     assert_eq!(retries() - before, 2);
     cleanup(&path);
 }
+
+#[tokio::test]
+async fn outbox_inspection_reports_namespace_summary_and_enforces_limit_bounds() {
+    let (path, url) = fixture();
+    let outbox = open(&url, super::DEADLINE).await.unwrap();
+    assert!(!outbox.namespace().is_empty());
+    let empty = outbox.delivery_summary().await.unwrap();
+    assert_eq!(empty.total(), 0);
+
+    let receipt = outbox
+        .enqueue("evt-inspect", "order.created", br#"{"ok":true}"#.to_vec())
+        .await
+        .unwrap();
+    let summary = outbox.delivery_summary().await.unwrap();
+    assert_eq!(summary.pending(), 1);
+    assert_eq!(summary.total(), 1);
+
+    assert_eq!(
+        outbox.recent_deliveries(0).await,
+        Err(WebhookError::InvalidInput("delivery limit"))
+    );
+    assert_eq!(
+        outbox.recent_deliveries(101).await,
+        Err(WebhookError::InvalidInput("delivery limit"))
+    );
+    let one = outbox.recent_deliveries(1).await.unwrap();
+    assert_eq!(one.len(), 1);
+    assert_eq!(one[0].delivery_id(), receipt.id().as_str());
+    let max = outbox.recent_deliveries(100).await.unwrap();
+    assert_eq!(max.len(), 1);
+
+    outbox.close().await;
+    cleanup(&path);
+}

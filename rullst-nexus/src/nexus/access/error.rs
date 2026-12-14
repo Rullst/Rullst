@@ -48,6 +48,10 @@ pub enum NexusBuildError {
     /// Added in 13.1.0; earlier releases returned
     /// [`Self::LocalAccessRequiresDebugBuild`] for this case too.
     LocalAccessRequiresDevelopmentEnvironment,
+    /// A webhook outbox registered with `Nexus::with_webhook_outbox` has an
+    /// invalid or duplicate name, or more than 16 outboxes were registered.
+    /// Added in 13.1.0.
+    InvalidWebhookOutbox,
 }
 
 impl fmt::Display for NexusBuildError {
@@ -101,6 +105,9 @@ impl fmt::Display for NexusBuildError {
             ),
             Self::LocalAccessRequiresDevelopmentEnvironment => formatter.write_str(
                 "Nexus loopback-only access is refused: the environment (RULLST_ENV, APP_ENV, .env or [app] env in Rullst.toml) is staging, production or invalid, or a file it is read from is unreadable; it runs only in development or test, so configure an authenticated policy for shared environments",
+            ),
+            Self::InvalidWebhookOutbox => formatter.write_str(
+                "a Nexus webhook outbox name must be 1 to 64 lowercase ASCII letters, digits, '-' or '_', starting with a letter or digit, unique across registered outboxes, and at most 16 outboxes may be registered",
             ),
         }
     }

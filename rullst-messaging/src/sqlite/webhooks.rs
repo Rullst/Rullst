@@ -202,6 +202,121 @@ impl<C: Clock> SqliteBroker<C> {
         }.await;
         finish(tx, result, "finish webhook retention").await
     }
+
+    pub(crate) async fn webhook_delivery_summary(
+        &self,
+        topic: &str,
+        group: &str,
+    ) -> Result<crate::webhooks::WebhookDeliverySummary> {
+        let rows: Vec<(String, i64, i64)> = sqlx::query_as(
+            "SELECT state,
+                    CASE WHEN failure_code = 'webhook.cancelled' THEN 1 ELSE 0 END AS is_cancelled,
+                    COUNT(*)
+             FROM rullst_messaging_deliveries
+             WHERE namespace = ? AND topic = ? AND group_name = ?
+             GROUP BY state, is_cancelled",
+        )
+        .bind(self.config.namespace().as_str())
+        .bind(topic)
+        .bind(group)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|_| storage_error("summarize webhook deliveries"))?;
+        let (mut pending, mut in_flight, mut delivered, mut dead_lettered, mut cancelled) =
+            (0_u64, 0_u64, 0_u64, 0_u64, 0_u64);
+        for (state, is_cancelled, count) in rows {
+            let count = u64::try_from(count).map_err(|_| MessagingError::CorruptStorage {
+                context: "webhook summary count",
+            })?;
+            match (state.as_str(), is_cancelled != 0) {
+                ("pending", _) => pending = pending.saturating_add(count),
+                ("in_flight", _) => in_flight = in_flight.saturating_add(count),
+                ("acked", _) => delivered = delivered.saturating_add(count),
+                ("dead", true) => cancelled = cancelled.saturating_add(count),
+                ("dead", false) => dead_lettered = dead_lettered.saturating_add(count),
+                _ => {
+                    return Err(MessagingError::CorruptStorage {
+                        context: "webhook summary state",
+                    });
+                }
+            }
+        }
+        Ok(crate::webhooks::WebhookDeliverySummary::new(
+            pending,
+            in_flight,
+            delivered,
+            dead_lettered,
+            cancelled,
+        ))
+    }
+
+    pub(crate) async fn recent_webhook_deliveries(
+        &self,
+        topic: &str,
+        group: &str,
+        limit: i64,
+    ) -> Result<Vec<crate::webhooks::WebhookDeliveryRecord>> {
+        type Row = (
+            String,
+            String,
+            String,
+            i64,
+            i64,
+            Option<String>,
+            Option<i64>,
+        );
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT m.message_id, m.event_kind, d.state, d.attempt, m.published_at_ms,
+                    d.failure_code, d.dead_lettered_at_ms
+             FROM rullst_messaging_messages m
+             JOIN rullst_messaging_deliveries d
+               ON d.namespace = m.namespace AND d.topic = m.topic AND d.sequence = m.sequence
+             WHERE m.namespace = ? AND m.topic = ? AND d.group_name = ?
+             ORDER BY m.sequence DESC
+             LIMIT ?",
+        )
+        .bind(self.config.namespace().as_str())
+        .bind(topic)
+        .bind(group)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|_| storage_error("list webhook deliveries"))?;
+        let mut records = Vec::with_capacity(rows.len());
+        for (id, kind, state, attempt, published_at_ms, failure_code, failed_at_ms) in rows {
+            let parsed_state = parse_delivery_state(state.as_str(), failure_code.as_deref())?;
+            let attempts = u32::try_from(attempt).map_err(|_| MessagingError::CorruptStorage {
+                context: "webhook delivery attempts",
+            })?;
+            records.push(crate::webhooks::WebhookDeliveryRecord::new(
+                id,
+                kind,
+                parsed_state,
+                attempts,
+                published_at_ms,
+                failure_code,
+                failed_at_ms,
+            ));
+        }
+        Ok(records)
+    }
+}
+
+fn parse_delivery_state(
+    state: &str,
+    failure_code: Option<&str>,
+) -> Result<crate::webhooks::WebhookDeliveryState> {
+    use crate::webhooks::WebhookDeliveryState;
+    match state {
+        "pending" => Ok(WebhookDeliveryState::Pending),
+        "in_flight" => Ok(WebhookDeliveryState::InFlight),
+        "acked" => Ok(WebhookDeliveryState::Delivered),
+        "dead" if failure_code == Some("webhook.cancelled") => Ok(WebhookDeliveryState::Cancelled),
+        "dead" => Ok(WebhookDeliveryState::DeadLettered),
+        _ => Err(MessagingError::CorruptStorage {
+            context: "webhook delivery state",
+        }),
+    }
 }
 
 #[cfg(test)]

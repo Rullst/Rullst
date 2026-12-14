@@ -12,6 +12,7 @@ pub mod telemetry;
 mod time_zone;
 pub mod types;
 pub mod ui;
+mod webhooks;
 
 pub use access::*;
 pub use ai_chat::*;
@@ -38,6 +39,8 @@ pub struct Nexus {
     audit_policy: NexusAuditPolicy,
     time_zone: NexusTimeZone,
     stylesheets: Vec<String>,
+    #[cfg(feature = "webhooks")]
+    webhook_outboxes: Vec<(String, rullst_messaging::webhooks::WebhookOutbox)>,
 }
 
 enum PendingAuthPolicy {
@@ -60,6 +63,8 @@ impl Nexus {
             audit_policy: NexusAuditPolicy::Disabled,
             time_zone: NexusTimeZone::utc(),
             stylesheets: Vec::new(),
+            #[cfg(feature = "webhooks")]
+            webhook_outboxes: Vec::new(),
         }
     }
 
@@ -139,6 +144,25 @@ impl Nexus {
         self.with_auth_policy(NexusAuthPolicy::loopback_only(access))
     }
 
+    /// Registers an outgoing [`rullst_messaging::webhooks::WebhookOutbox`] for
+    /// delivery-status monitoring and one-click dead-letter retry under
+    /// `/nexus/webhooks` (feature `webhooks`, facade `nexus-webhooks`).
+    ///
+    /// `name` must be 1 to 64 lowercase ASCII letters, digits, `-` or `_`,
+    /// starting with a letter or digit, and unique across registered outboxes
+    /// (at most 16). Nexus renders minimized delivery metadata only and never
+    /// displays payload bytes, destination URLs, or signing credentials.
+    /// Added in 13.1.0.
+    #[cfg(feature = "webhooks")]
+    pub fn with_webhook_outbox(
+        mut self,
+        name: impl Into<String>,
+        outbox: rullst_messaging::webhooks::WebhookOutbox,
+    ) -> Self {
+        self.webhook_outboxes.push((name.into(), outbox));
+        self
+    }
+
     /// Builds the Nexus router only after validating an explicit access policy.
     ///
     /// Without the `ai` feature, `/chat` and `/chat/query` answer 404 with a
@@ -153,6 +177,8 @@ impl Nexus {
         };
         metadata::validate_registry(&self.registry)?;
         stylesheet::validate(&self.stylesheets)?;
+        #[cfg(feature = "webhooks")]
+        let webhook_registry = webhooks::WebhookRegistry::try_new(self.webhook_outboxes)?;
 
         let state = Arc::new(NexusState {
             registry: Arc::new(self.registry),
@@ -193,6 +219,10 @@ impl Nexus {
                     .delete(nexus_delete_record),
             )
             .merge(chat_routes())
+            .merge(webhook_routes(
+                #[cfg(feature = "webhooks")]
+                webhook_registry,
+            ))
             .route("/security", get(nexus_security_page))
             .route("/telemetry", get(nexus_telemetry_page))
             // rullst-access: admin — same-origin shell assets behind the same policy.
@@ -231,6 +261,18 @@ fn chat_routes() -> AxumRouter<Arc<NexusState>> {
             .route("/chat", get(ai_chat::disabled::page))
             .route("/chat/query", post(ai_chat::disabled::query))
     }
+}
+
+/// The outgoing webhooks routes: delivery status and retry with the `webhooks`
+/// feature, otherwise a 404 notice naming the feature on the same paths.
+#[cfg(feature = "webhooks")]
+fn webhook_routes(registry: webhooks::WebhookRegistry) -> AxumRouter<Arc<NexusState>> {
+    webhooks::routes(registry)
+}
+
+#[cfg(not(feature = "webhooks"))]
+fn webhook_routes() -> AxumRouter<Arc<NexusState>> {
+    webhooks::routes()
 }
 
 #[cfg(test)]
