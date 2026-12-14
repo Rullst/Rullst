@@ -108,6 +108,13 @@ What this does not cover:
 
 `fuzzing.yml` runs libFuzzer on 42 declared targets in eleven fuzz workspaces
 ([Fuzzing and OSS-Fuzz](https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md#fuzzing-and-oss-fuzz)).
+Since 13.1, the four security-boundary targets (`security_waf`, `fuzz_rasp`,
+`html_escape`, and `fuzz_sanitizer`) assert explicit bypass and invariant
+oracles in addition to panic-freedom (case/whitespace/MySQL-comment/entity and
+double-encoding WAF blocking, RASP case/encoding/JSON consistency, zero raw
+HTML delimiters in `escape_str`/`sanitize_text`, and `HtmlSanitizer::sanitize`
+idempotence plus tag-level allowlist enforcement). The remaining targets check
+panic-freedom and bounded execution.
 The workflow is started by hand for a release; it is not a pull-request
 check. A release needs a successful run on the release commit. For 13.0.0-rc.1 that
 is [run 45693088611](https://github.com/Rullst/Rullst/actions/runs/45693088611)
