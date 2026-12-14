@@ -190,31 +190,77 @@ In this order (decided 21 November 2026), with no new crate:
      window and login jail behind `redis-rate-limit` (`rullst/security-redis`),
      sharing `SharedConnection` with `RedisRateLimiter`.
    - **`qrcode 0.15.0`** update in `rullst-security` ([#865](https://github.com/Rullst/Rullst/pull/865)
-     replacement).
-   - **`cargo rullst bug-report`:** collects the Rullst version, enabled features
-     and platform, and opens a prefilled issue without sending code.
-   - **Axum & SQLx boundary Phase 1** (from
-     [the design study](docs/src/axum-sqlx-boundary-study.md)): additive
+     replacement, merged in [#951](https://github.com/Rullst/Rullst/pull/951)).
+   - **Internal dependency hygiene** (merged in [#952](https://github.com/Rullst/Rullst/pull/952)):
+     `jsonschema 0.65.0`, `printpdf 0.13.1`, `windows-sys 0.101.0`, CI action pins.
+   - **`cargo rullst bug-report`** (merged in [#953](https://github.com/Rullst/Rullst/pull/953)):
+     collects the Rullst version, enabled features and platform, and opens a
+     prefilled issue without sending code.
+   - **Axum & SQLx boundary Phase 1** (merged in [#954](https://github.com/Rullst/Rullst/pull/954),
+     from [the design study](docs/src/axum-sqlx-boundary-study.md)): additive
      `rullst::` re-exports (`rullst::extract`, `rullst::middleware`, and ORM
      `Row`/`SqlxError`/`Transaction` aliases) without deprecating or breaking
      existing `13.0` paths.
-   - **Automatic SQLite backup (M38, reframed):** scheduled online backup to S3,
-     R2 or Bunny Storage, and a restore command, instead of read replicas; today
-     the [VM guide](docs/src/vm-deployment.md#8-back-up-the-database-volume)
-     documents a manual `sqlite3 ".backup"`.
-   - **`make:chat`:** person-to-person chat on Core realtime (`BroadcastManager`,
-     `PresenceTracker`, `RealtimeSse`/WebSockets) and the ORM: rooms, history,
-     presence, moderation and reporting, rate limits and tenant isolation. It is
-     distinct from `make:chat-session`, which is AI conversation memory.
-   - **Outgoing webhooks in Nexus:** delivery status of `rullst-messaging`
-     `webhooks` and one-click retry of dead letters.
-   - **Read-only natural-language-to-SQL in Studio (M36):** built on the Nexus
-     AI assistant; a query runs only after the developer approves it.
+   - **Automatic SQLite backup (M38, reframed)** (merged in [#955](https://github.com/Rullst/Rullst/pull/955)):
+     scheduled online backup to S3, R2 or Bunny Storage, and a restore command,
+     instead of read replicas; complements the manual `sqlite3 ".backup"` in the
+     [VM guide](docs/src/vm-deployment.md#8-back-up-the-database-volume).
+   - **ORM temporal comparison rationale** (merged in [#956](https://github.com/Rullst/Rullst/pull/956),
+     closing [#839](https://github.com/Rullst/Rullst/issues/839)): documents why
+     cross-type `PartialEq`/`PartialOrd` with `jiff` stays explicit in `13.x`.
+   - **`html!` unsafe raw-context guards** (merged in [#957](https://github.com/Rullst/Rullst/pull/957),
+     closing [#836](https://github.com/Rullst/Rullst/issues/836)): guards
+     dynamic `hx-vals`/`hx-headers`/`data-hx-*` JSON attributes and emits
+     deprecation probes on dynamic `srcdoc`, `<script>`, and `<style>` bodies.
+   - **Shared `Arc<SecurityConfig>` under `behavior = "13.1"` & CSRF/nonce allocation cuts**
+     (merged in [#958](https://github.com/Rullst/Rullst/pull/958), part of
+     [#832](https://github.com/Rullst/Rullst/issues/832)): reduces per-request
+     middleware heap allocations by 23–25 allocs/req (-53.3% to -54.5% in
+     `alloc_profile`) while preserving `13.0` `Extension<SecurityConfig>`
+     compatibility.
+   - **Core WAF hardening & security-oracle fuzzing** (merged in [#960](https://github.com/Rullst/Rullst/pull/960);
+     fuzzing oracles in [#968](https://github.com/Rullst/Rullst/pull/968), closing
+     [#964](https://github.com/Rullst/Rullst/issues/964)):
+     unwraps MySQL executable comments (`/*!50000 … */`), matches inline event
+     handlers (`onload`/`onerror`/`onfocus`/`onmouseover`) with optional
+     whitespace before `=`, detects `<svg` tags and ASCII numeric HTML entities
+     when `&#` appears, runs a bounded second percent-decoding pass, and
+     upgrades the `security_waf`, `fuzz_rasp`, `html_escape`, and
+     `fuzz_sanitizer` libFuzzer targets from panic-only checks to bypass and
+     escaping/idempotence oracles while keeping CSP + `html!` escaping as the
+     primary XSS defense.
+   - **Outgoing webhooks in Nexus** ([#959](https://github.com/Rullst/Rullst/pull/959)):
+     live metadata-only delivery status of `rullst-messaging` `webhooks` at
+     `/nexus/webhooks` and CSRF-protected one-click dead-letter retry behind
+     `nexus-webhooks` (`rullst-nexus/webhooks`).
+   - **Read-only natural-language-to-SQL in Studio (M36)** ([#961](https://github.com/Rullst/Rullst/pull/961)):
+     `/studio/sql` with optional `studio-ai` (`rullst-studio/ai`) and
+     `Studio::with_ai_client`, strict single-statement read-only validation,
+     10-minute process-bound HMAC approval token before execution, and a
+     rolled-back read-only transaction capped at 200 rows and 5 seconds.
+   - **`make:chat`** ([#962](https://github.com/Rullst/Rullst/pull/962)):
+     person-to-person realtime chat generator on Core `TenantRealtime`,
+     `TenantPresence`, and `RealtimeSse::subscribe_revalidated` plus ORM models,
+     per-member `RateLimiter`, reporting, and moderation controls (distinct from
+     `make:chat-session` AI conversation memory).
 
-### Planned: 13.2+ (external hardware, secrets, or user demand)
+### Planned: 13.2+ (security ops, verification, DX, external hardware, or user demand)
 
-Scheduled once external test hardware/secrets are wired, or by user demand:
+Tracked in GitHub milestone `13.2` (strictly additive on `13.x`, no breaking changes):
 
+- **Runtime security operations & incident reports** ([#963](https://github.com/Rullst/Rullst/issues/963)):
+  opt-in durable `SecurityStore` sink (SQLite/PostgreSQL with row cap and
+  retention), configurable WAF/RASP/honeypot strike-counter auto-ban with TTL
+  and trusted-proxy/CIDR allowlist, rate-limited incident alerts via
+  `rullst-messaging`/`rullst-mail`, and exportable JSON/CSV/HTML incident
+  reports in `/nexus/security`.
+- **Macro & CLI DX diagnostics audit** ([#965](https://github.com/Rullst/Rullst/issues/965)):
+  tighten `trybuild` span/suggestion clarity across `html!`, `routes!`, and
+  ORM derives, plus actionable `cargo rullst doctor` / `upgrade` guidance.
+- **Benchmarks v3 full comparison under `behavior = "13.1"`** ([#966](https://github.com/Rullst/Rullst/issues/966),
+  closing [#832](https://github.com/Rullst/Rullst/issues/832)): measure all
+  `13.1` throughput and allocation gains together with full security enabled
+  and publish updated numbers on `rullst.win/compare/`.
 - **Nightly provider sandbox tests** against Stripe test mode and a Bunny
   Stream test library, with maintainer-owned GitHub secrets: they cover the 29
   Capital [mutants](docs/src/mutation-testing.md#campaign-status) that only a
