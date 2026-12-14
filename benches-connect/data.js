@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797277762035,
+  "lastUpdate": 1797282364435,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -17787,6 +17787,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 326,
             "range": "± 2",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f30d083f86d928c3186396f74f43225252083f16",
+          "message": "Merge pull request #967 from Rullst/docs/v13-1-scope-and-v13-2-plan\n\ndocs(roadmap): record completed 13.1 scope and 13.2 security/verification/DX plan",
+          "timestamp": "2026-12-14T17:49:12-03:00",
+          "tree_id": "319ee0013e0a06689eacbd90cb1bd27c78c4de52",
+          "url": "https://github.com/Rullst/Rullst/commit/f30d083f86d928c3186396f74f43225252083f16"
+        },
+        "date": 1797282363558,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 383,
+            "range": "± 7",
             "unit": "ns/iter"
           }
         ]
