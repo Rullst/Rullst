@@ -70,7 +70,7 @@ toml_edit = "0.25.15"
 toml = { workspace = true }
 dotenvy = { workspace = true }
 thiserror = { workspace = true }
-walkdir = "2.5.0"
+walkdir = "3.1.0"
 tempfile = "3.27.0"
 axum = { workspace = true, features = ["ws"] }
 notify = { workspace = true }
