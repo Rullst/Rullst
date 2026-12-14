@@ -29,6 +29,7 @@ fn emitted_realtime_chat_rust_parses_and_enforces_security_invariants() {
             "TenantContext",
             "TenantRealtime",
             "TenantPresence",
+            "impl Drop for PresenceGuard",
             "subscribe_revalidated",
             "RateLimiter",
             "RbacGuard::authorize_owner_or_role",

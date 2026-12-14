@@ -181,6 +181,18 @@ async fn show_room(
     Html(page.into_string()).into_response()
 }
 
+struct PresenceGuard {
+    presence: TenantPresence,
+    room_key: String,
+    user_id: String,
+}
+
+impl Drop for PresenceGuard {
+    fn drop(&mut self) {
+        let _ = self.presence.user_left(&self.room_key, &self.user_id);
+    }
+}
+
 async fn room_events(
     State(hub): State<ChatHub>,
     Extension(tenant): Extension<TenantContext>,
@@ -203,24 +215,24 @@ async fn room_events(
         return StatusCode::BAD_REQUEST.into_response();
     }
 
+    // Dropped automatically when the SSE stream closes on disconnect or revocation.
+    let guard = Arc::new(PresenceGuard {
+        presence,
+        room_key,
+        user_id: user.user_id.clone(),
+    });
+
     let tenant_id = tenant.tenant_id.clone();
     let user_id = user.user_id.clone();
-    let check_presence = presence;
-    let check_room = room_key;
     let revalidator = revalidate_with(move || {
         let tenant_id = tenant_id.clone();
         let user_id = user_id.clone();
-        let presence = check_presence.clone();
-        let room_key = check_room.clone();
+        let _keep_presence_alive = Arc::clone(&guard);
         async move {
-            let allowed = matches!(
+            matches!(
                 ChatRoom::active_member(&tenant_id, room_id, &user_id).await,
                 Ok(Some(_))
-            );
-            if !allowed {
-                let _ = presence.user_left(&room_key, &user_id);
-            }
-            allowed
+            )
         }
     });
 
