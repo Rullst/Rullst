@@ -18,6 +18,13 @@ from pathlib import Path
 from release_line import FUZZ_TARGET_COUNTS, policy_line
 from fuzz_build_graph import Graph, under
 from fuzz_reviewed_context import REVIEW as CONTEXT_REVIEW, normalized_files
+from fuzz_version_promotion import (
+    normalized_blob_digest,
+    normalize_crate_manifest,
+    normalize_fuzz_lockfile,
+    normalize_root_manifest,
+    strip_manifest_internal_prereleases,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ".github/workflows/fuzzing.yml"
@@ -50,6 +57,7 @@ GLOBAL_TREES = (".cargo",)
 NON_INPUTS = frozenset({
     DOC_REVIEW, CONTEXT_REVIEW,
     ".github/fuzz_reviewed_context.py", ".github/test-fuzz-reviewed-context.py",
+    ".github/fuzz_version_promotion.py", ".github/test-fuzz-version-promotion.py",
     "Cargo.lock", "WORKFLOWS.md", "docs/src/fuzz-evidence.md",
     ".github/mobile-ui-browser-smoke.mjs", ".github/billing-csp-browser-smoke.mjs",
     ".github/fuzz_evidence_inputs.py", ".github/fuzz_evidence.py",
@@ -193,7 +201,14 @@ class Snapshot:
                 # other manifest field, including normal/build/target deps.
                 manifest = tomllib.loads(self.read(path).decode("utf-8-sig"))
                 manifest.pop("dev-dependencies", None)
-                oid = digest(manifest)
+                oid = digest(strip_manifest_internal_prereleases(manifest))
+            elif mode == "100644":
+                if path == "Cargo.toml":
+                    oid = normalized_blob_digest(normalize_root_manifest(self.read(path)))
+                elif path.count("/") == 1 and path.endswith("/Cargo.toml"):
+                    oid = normalized_blob_digest(normalize_crate_manifest(self.read(path)))
+                elif path.count("/") == 2 and path.endswith("/fuzz/Cargo.lock"):
+                    oid = normalized_blob_digest(normalize_fuzz_lockfile(self.read(path)))
             return [path, mode, oid]
 
         global_paths = self.global_paths(identity_files)

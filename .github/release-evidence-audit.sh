@@ -24,7 +24,7 @@ mkdir -p "$evidence_dir"
 
 # Any advisory outside the ledger blocks the release. The JSON result is
 # retained as tag-bound evidence.
-cargo audit --json --ignore RUSTSEC-2026-0459 --ignore RUSTSEC-2026-0440 \
+cargo audit --json --deny yanked --ignore RUSTSEC-2026-0459 --ignore RUSTSEC-2026-0440 \
   > "$evidence_dir/cargo-audit.json"
 
 # This command intentionally emits NOT CHECKED / NOT EVALUATED for controls

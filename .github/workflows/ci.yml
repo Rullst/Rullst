@@ -834,10 +834,20 @@ jobs:
   packaged-distribution:
     name: Packaged distribution and installed CLI
     # Exercise the actual archives before a tag or any registry publication.
-    # An explicit package diagnostic exercises the same archives without the OS
-    # test/native matrix; it cannot satisfy complete release admission.
-    if: github.event_name == 'workflow_dispatch' && inputs.platform == 'all' && (inputs.shard == 'all' || inputs.shard == 'packaged-distribution')
-    needs: check
+    # Runs on full manual admission runs, the `packaged-distribution` diagnostic
+    # shard, and ready pull requests on `chore/v*-release-*` branches or with
+    # the `packaged-distribution` label (never drafts).
+    if: >-
+      (github.event_name == 'workflow_dispatch'
+      && inputs.platform == 'all'
+      && (inputs.shard == 'all' || inputs.shard == 'packaged-distribution'))
+      || (github.event_name == 'pull_request'
+      && needs.scope.outputs.pr_draft != 'true'
+      && ((startsWith(github.head_ref, 'chore/v') && contains(github.head_ref, '-release-'))
+      || contains(github.event.pull_request.labels.*.name, 'packaged-distribution')))
+    needs:
+      - scope
+      - check
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:

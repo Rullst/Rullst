@@ -3,6 +3,9 @@
 Rullst does not treat an ignored scanner finding as remediated. Any temporary
 exception must have a narrow scope, a compensating control, an owner, and an
 expiry date. CI must fail for every advisory that is not actively governed here.
+Yanked crates in the root `Cargo.lock` also fail `cargo-deny` (`yanked = "deny"`)
+and the root `cargo audit --deny yanked` check so offline release packaging
+cannot fail after merge.
 
 Last reviewed: **2026-11-21**.
 

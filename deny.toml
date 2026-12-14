@@ -1,6 +1,9 @@
 # cargo-deny configuration for Rullst Framework
 
 [advisories]
+# Yanked crates in Cargo.lock break offline packaged-distribution resolution and
+# release admission (#914), so fail PRs on any yanked dependency.
+yanked = "deny"
 # Temporary exceptions must have an owner, compensating control, and expiry in
 # docs/src/security-advisory-exceptions.md. Patched or absent advisories are not ignored.
 ignore = [
