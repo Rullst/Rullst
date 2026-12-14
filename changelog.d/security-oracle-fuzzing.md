@@ -1,0 +1,2 @@
+### Changed
+- `rullst` / `rullst-security` fuzzing: upgraded the `security_waf`, `fuzz_rasp`, `html_escape`, and `fuzz_sanitizer` libFuzzer targets from panic-only harnesses to security-oracle harnesses that assert Core WAF bypass resistance (case, whitespace, MySQL executable comments, ASCII entities, and single/double percent-encoding), RASP case/percent-encoding/JSON differential consistency, zero raw HTML delimiters in `escape_str` and `sanitize_text`, and `HtmlSanitizer::sanitize` idempotence and tag-level allowlist invariants.
