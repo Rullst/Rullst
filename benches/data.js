@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797272060524,
+  "lastUpdate": 1797276191971,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -42085,6 +42085,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1036,
             "range": "± 10",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9f8faec7d13c87a9252532830bd4f93a1b2f61db",
+          "message": "Merge pull request #957 from Rullst/feat/v13-1-html-unsafe-contexts-836\n\nfeat(macros): guard dynamic htmx JSON, srcdoc, and script/style contexts in html!",
+          "timestamp": "2026-12-14T16:19:11-03:00",
+          "tree_id": "a18de34285cd4cb37bcc787656b754a7a296c905",
+          "url": "https://github.com/Rullst/Rullst/commit/9f8faec7d13c87a9252532830bd4f93a1b2f61db"
+        },
+        "date": 1797276187827,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 403,
+            "range": "± 27",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 547,
+            "range": "± 22",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 145,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 927,
+            "range": "± 24",
             "unit": "ns/iter"
           }
         ]
