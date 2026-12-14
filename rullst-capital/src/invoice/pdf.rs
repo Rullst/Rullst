@@ -303,9 +303,13 @@ mod tests {
             Err(CapitalError::InvalidInvoice(_))
         ));
 
-        let font = BuiltinFont::Helvetica.get_subset_font();
+        let font = BuiltinFont::Helvetica
+            .get_parsed_font()
+            .expect("builtin Helvetica font")
+            .source_bytes()
+            .expect("builtin Helvetica source bytes");
         let bytes = invoice("Serviço")
-            .generate_pdf_with_font(&font.bytes)
+            .generate_pdf_with_font(font.as_ref())
             .expect("caller-supplied font");
         assert!(bytes.starts_with(b"%PDF-"));
         let parsed = PdfDocument::parse(&bytes, &PdfParseOptions::default(), &mut Vec::new())
@@ -319,7 +323,7 @@ mod tests {
                 .contains("Serviço")
         );
         assert!(matches!(
-            invoice("日本語").generate_pdf_with_font(&font.bytes),
+            invoice("日本語").generate_pdf_with_font(font.as_ref()),
             Err(CapitalError::InvalidInvoice(_))
         ));
     }
@@ -351,7 +355,12 @@ mod tests {
     fn a_custom_font_document_may_exceed_one_mebibyte() {
         // Font parsers ignore bytes after the last table, but the whole font
         // program is embedded, and pseudo-random bytes do not compress.
-        let mut font = BuiltinFont::Helvetica.get_subset_font().bytes;
+        let mut font = BuiltinFont::Helvetica
+            .get_parsed_font()
+            .expect("builtin Helvetica font")
+            .source_bytes()
+            .expect("builtin Helvetica source bytes")
+            .to_vec();
         let mut state = 0x9e37_79b9_7f4a_7c15_u64;
         font.extend((0..1_200_000).map(|_| {
             state ^= state << 13;
