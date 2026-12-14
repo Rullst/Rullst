@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797240229234,
+  "lastUpdate": 1797242245406,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -41599,6 +41599,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1841,
             "range": "± 29",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e830359463e21455506ec17c0049b310defcfd2c",
+          "message": "Merge pull request #944 from Rullst/pr/v13-1-842-local-access-env-error\n\nfeat(studio,nexus): return LocalAccessRequiresDevelopmentEnvironment for non-development builds",
+          "timestamp": "2026-12-14T06:52:25-03:00",
+          "tree_id": "a35322aef51e14f907eaa7f354fb9d1c98e70729",
+          "url": "https://github.com/Rullst/Rullst/commit/e830359463e21455506ec17c0049b310defcfd2c"
+        },
+        "date": 1797242239755,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 699,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 908,
+            "range": "± 21",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 256,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1827,
+            "range": "± 23",
             "unit": "ns/iter"
           }
         ]
