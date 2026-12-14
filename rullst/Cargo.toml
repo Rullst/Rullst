@@ -66,6 +66,9 @@ nexus-ai = ["nexus", "rullst-nexus/ai"]
 nexus-tz = ["nexus", "rullst-nexus/tz"]
 nexus-webhooks = ["nexus", "messaging-webhooks", "rullst-nexus/webhooks"]
 studio = ["dep:rullst-studio", "rullst-studio/local", "rullst-core/studio"]
+# v13.1: Studio's read-only natural-language-to-SQL assistant (`/studio/sql`),
+# which adds `rullst-ai` via `rullst-studio/ai`.
+studio-ai = ["studio", "rullst-studio/ai"]
 auth = ["dep:rullst-auth"]
 # v13 (13.0.0-alpha.6): WebAuthn passkeys (`rullst::auth::passkey`), which
 # `auth` alone no longer enables; it adds aws-lc-rs to `rullst-auth`.

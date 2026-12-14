@@ -42,6 +42,16 @@ views from the sources explicitly supplied by the application.
 - **Cache inspector:** An explicitly supplied memory or Redis `Cache` exposes
   bounded metadata and individual invalidation through opaque process-bound
   tokens. Values, exact keys and bulk flush remain unavailable in the UI.
+- **Read-only SQL assistant (`/studio/sql`, added in 13.1):** Drafts single
+  read-only `SELECT` / `WITH ... SELECT` queries from natural language when the
+  optional `ai` feature (`studio-ai` on `rullst`) is enabled and an `AiClient`
+  is supplied via `Studio::with_ai_client`, or validates developer-entered
+  read-only SQL manually. Studio inspects only bounded table/column metadata
+  (never row values) for drafting, rejects comments, multi-statement queries,
+  mutations, DDL, `PRAGMA`, and locking clauses, signs each validated draft
+  with a 10-minute process-bound HMAC approval token, and executes only after
+  explicit approval inside a rolled-back read-only transaction (capped at 200
+  rows and a 5-second timeout).
 - **Local-first security:** The supported launcher binds to loopback, verifies
   the direct peer and local `Host` authority on every request, and requires a
   same-origin `Origin` header for mutations. These checks trust the TCP peer

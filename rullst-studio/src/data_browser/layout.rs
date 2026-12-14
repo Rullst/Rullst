@@ -33,6 +33,9 @@ pub fn studio_layout(content: String, _active_table: Option<&str>, _tables: &[St
                     <a href="/studio/migrations" class="px-3.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 transition flex items-center gap-1.5 whitespace-nowrap">
                         <span>"🛠️ Database Tools"</span>
                     </a>
+                    <a href="/studio/sql" class="px-3.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 transition flex items-center gap-1.5 whitespace-nowrap">
+                        <span>"🔎 SQL Assistant"</span>
+                    </a>
                     <a href="/studio/ai" class="px-3.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 transition flex items-center gap-1.5 whitespace-nowrap">
                         <span>"🤖 AI Integration"</span>
                     </a>

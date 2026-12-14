@@ -111,6 +111,7 @@ the drivers.
 | `nexus-tz` | no | v13: `nexus` plus `NexusTimeZone::named`, so `DateTimeUtc` form values are shown and read in a named IANA time zone with its daylight-saving rules; enables the time zone database of `jiff` (always a dependency since 13.0.0-alpha.6): the system zoneinfo, with a bundled fallback |
 | `nexus-webhooks` | no | v13.1: `nexus` and `messaging-webhooks` plus the outgoing webhooks delivery panel and one-click dead-letter retry at `/nexus/webhooks` (`rullst-nexus/webhooks`); without it `/nexus/webhooks` answers 404 with a notice naming this feature |
 | `studio` | no | Studio plus Core's Studio integration marker |
+| `studio-ai` | no | v13.1: `studio` plus the read-only natural-language-to-SQL assistant at `/studio/sql` (`rullst-studio/ai`), which adds `rullst-ai`; without it `/studio/sql` still supports manual read-only SQL review and explains how to enable AI drafting |
 | `auth` | no | Authentication, sessions and RBAC helpers from `rullst-auth`; without passkeys since 13.0.0-alpha.6 |
 | `auth-passkeys` | no | v13 (13.0.0-alpha.6): `auth` plus WebAuthn passkeys (`rullst::auth::passkey`, Auth `passkeys`), which adds aws-lc-rs to `rullst-auth`; `auth-sqlite` and `auth-passkey-postgres` include it |
 | `auth-jwt` | no | `auth` plus the strict application-issued JWT policy |
@@ -433,6 +434,7 @@ select one backend (and, for Nexus, to leave out the AI assistant and
 | `rullst-nexus` | `tz` | v13: `NexusTimeZone::named` for `DateTimeUtc` form values in a named IANA time zone (system zoneinfo, bundled `jiff` database as fallback) |
 | `rullst-studio` | `local` | The local Studio (`Studio`, `run_studio` and its pages), which reads the application's database through the ORM and adds the ORM crate; every driver feature below enables it, and so does the `rullst` facade's `studio` |
 | `rullst-studio` | `capital` | v13 (13.0.0-alpha.6): `local` plus the revenue dashboard (`/studio/capital`, `/api/revenue`, `revenue_dashboard`) and `rullst-capital` with its HTTPS client (default); the `rullst` facade enables it with `capital`. Without it `/studio/capital` says how to enable it |
+| `rullst-studio` | `ai` | v13.1: `local` plus natural-language-to-SQL drafting at `/studio/sql` via `Studio::with_ai_client` and `rullst-ai` (off by default); the `rullst` facade enables it with `studio-ai` |
 | `rullst-studio` | `drivers-all` | All three SQLx drivers in Core and ORM (default) |
 | `rullst-studio` | `queue-sqlite` | Core's durable SQLite queue backend (default) |
 | `rullst-studio` | `strict-postgres` | PostgreSQL selection in Core and ORM |

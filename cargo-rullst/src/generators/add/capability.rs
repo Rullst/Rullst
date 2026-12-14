@@ -215,7 +215,7 @@ pub(crate) const CAPABILITIES: [Capability; 5] = [
         name: "studio",
         summary: "the local developer control room on port 5555",
         feature: "studio",
-        implied_by: &[],
+        implied_by: &["studio-ai"],
         env_title: "Studio",
         env: &[],
         snippet: Snippet {
