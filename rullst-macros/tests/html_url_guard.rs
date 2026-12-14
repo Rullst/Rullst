@@ -226,21 +226,19 @@ fn trusted_markup_and_raw_html_pass_context_probes_without_warning() {
     let none_doc: Option<html::Markup> = None;
     let raw_js = html::RawHtml("console.log(1);".to_string());
     let raw_css = html::Markup::from_trusted("body{margin:0}");
+    let dyn_frame = html! { <iframe srcdoc={&doc}></iframe> };
+    let opt_frame =
+        html! { <iframe srcdoc?={opt_doc}></iframe><iframe srcdoc?={none_doc}></iframe> };
     let out = html! {
-        <iframe srcdoc={&doc}></iframe>
-        <iframe srcdoc?={opt_doc}></iframe>
-        <iframe srcdoc?={none_doc}></iframe>
         <script>{raw_js}</script>
         <style>{raw_css}</style>
         <style>"body{color:red}"</style>
     };
+    assert_eq!(dyn_frame, "<iframe srcdoc=\"<p>ok</p>\"></iframe>");
     assert_eq!(
-        out.0
-            .matches("<iframe srcdoc=\"<p>ok</p>\"></iframe>")
-            .count(),
-        2
+        opt_frame,
+        "<iframe srcdoc=\"<p>ok</p>\"></iframe><iframe></iframe>"
     );
-    assert!(out.0.contains("<iframe></iframe>"));
     assert!(out.0.contains("<script>console.log(1);</script>"));
     assert!(out.0.contains("<style>body{margin:0}</style>"));
     assert!(out.0.contains("<style>body{color:red}</style>"));

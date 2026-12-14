@@ -452,20 +452,26 @@ fn context_guards_and_probes_emit_only_where_needed() {
     let htmx_dyn = parse_ok(r#"<button hx-headers={h}></button>"#)
         .to_tokens()
         .to_string();
-    assert!(htmx_dyn.contains("rullst_htmx_json_attr"), "{htmx_dyn}");
+    assert!(htmx_dyn.contains("fn rullst_htmx_json_attr"), "{htmx_dyn}");
     let htmx_opt = parse_ok(r#"<button data-hx-vals?={v}></button>"#)
         .to_tokens()
         .to_string();
-    assert!(htmx_opt.contains("rullst_htmx_json_attr"), "{htmx_opt}");
+    assert!(htmx_opt.contains("fn rullst_htmx_json_attr"), "{htmx_opt}");
 
     let srcdoc_dyn = parse_ok(r#"<iframe srcdoc={d}></iframe>"#)
         .to_tokens()
         .to_string();
-    assert!(srcdoc_dyn.contains("RullstSrcdocValue"), "{srcdoc_dyn}");
+    assert!(
+        srcdoc_dyn.contains("struct RullstSrcdocValue"),
+        "{srcdoc_dyn}"
+    );
     let srcdoc_opt = parse_ok(r#"<iframe SRCDOC?={d}></iframe>"#)
         .to_tokens()
         .to_string();
-    assert!(srcdoc_opt.contains("RullstSrcdocValue"), "{srcdoc_opt}");
+    assert!(
+        srcdoc_opt.contains("struct RullstSrcdocValue"),
+        "{srcdoc_opt}"
+    );
 
     for source in [
         r#"<script>{x}</script>"#,
@@ -476,7 +482,7 @@ fn context_guards_and_probes_emit_only_where_needed() {
     ] {
         let tokens = parse_ok(source).to_tokens().to_string();
         assert!(
-            tokens.contains("RullstRawElementValue"),
+            tokens.contains("struct RullstRawElementValue"),
             "{source} => {tokens}"
         );
     }
