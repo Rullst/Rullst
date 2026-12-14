@@ -135,6 +135,7 @@ impl<C: Clock> SqliteBroker<C> {
     ) -> Result<Self> {
         let pool = SqlitePoolOptions::new()
             .max_connections(4)
+            .test_before_acquire(false)
             .connect_with(options)
             .await
             .map_err(|_| transaction::storage_error("connect"))?;

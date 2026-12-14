@@ -1,10 +1,27 @@
 //! Shared private PostgreSQL transport policy for privacy stores.
 
 use sqlx::{
-    ConnectOptions,
-    postgres::{PgConnectOptions, PgSslMode},
+    ConnectOptions, Connection,
+    postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
 };
-use std::{net::IpAddr, str::FromStr};
+use std::{net::IpAddr, str::FromStr, time::Duration};
+
+const IDLE_PING_AFTER: Duration = Duration::from_millis(500);
+
+pub(crate) fn needs_idle_ping(idle_for: Duration) -> bool {
+    idle_for >= IDLE_PING_AFTER
+}
+
+pub(crate) fn idle_ping_options(options: PgPoolOptions) -> PgPoolOptions {
+    options
+        .test_before_acquire(false)
+        .before_acquire(|connection, metadata| {
+            Box::pin(async move {
+                Ok(!needs_idle_ping(metadata.idle_for)
+                    || Connection::ping(connection).await.is_ok())
+            })
+        })
+}
 
 #[derive(Debug)]
 pub(crate) enum PgOptionsError {
@@ -89,5 +106,13 @@ mod tests {
         let remote =
             connection_options("postgres://db.example.test/replay?sslmode=disable").unwrap();
         assert!(matches!(remote.get_ssl_mode(), PgSslMode::VerifyFull));
+    }
+
+    #[test]
+    fn non_orm_postgres_pool_pings_only_after_500ms_idle() {
+        assert!(!needs_idle_ping(Duration::from_millis(499)));
+        assert!(needs_idle_ping(Duration::from_millis(500)));
+        let pool = idle_ping_options(PgPoolOptions::new());
+        assert!(!pool.get_test_before_acquire());
     }
 }

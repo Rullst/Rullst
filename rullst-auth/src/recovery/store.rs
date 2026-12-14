@@ -73,19 +73,20 @@ impl SqlRecoveryStore {
             None
         };
         sqlx::any::install_default_drivers();
-        let pool_options = sqlx::any::AnyPoolOptions::new()
-            .max_connections(if sqlite { 1 } else { 5 })
-            .acquire_timeout(std::time::Duration::from_secs(5))
-            .after_connect(move |connection, _| {
-                Box::pin(async move {
-                    if sqlite {
-                        sqlx::query("PRAGMA busy_timeout = 5000")
-                            .execute(&mut *connection)
-                            .await?;
-                    }
-                    Ok(())
-                })
-            });
+        let pool_options =
+            crate::pool_liveness::idle_ping_options(sqlx::any::AnyPoolOptions::new(), postgres)
+                .max_connections(if sqlite { 1 } else { 5 })
+                .acquire_timeout(std::time::Duration::from_secs(5))
+                .after_connect(move |connection, _| {
+                    Box::pin(async move {
+                        if sqlite {
+                            sqlx::query("PRAGMA busy_timeout = 5000")
+                                .execute(&mut *connection)
+                                .await?;
+                        }
+                        Ok(())
+                    })
+                });
         let pool = match postgres_options {
             Some(options) => pool_options.connect_with(options).await?,
             None => pool_options.connect(&url).await?,

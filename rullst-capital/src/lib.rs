@@ -67,6 +67,8 @@ pub mod stripe_snapshot;
 pub mod subscription;
 pub mod usage;
 
+#[cfg(any(feature = "quota-sql", feature = "webhook-sql"))]
+mod sql_pool;
 #[cfg(any(feature = "axum", feature = "actix", feature = "webhook-sql"))]
 pub mod webhook;
 

@@ -59,7 +59,7 @@ impl PostgresReplayStore {
             return Err(AgeError::InvalidConfiguration);
         }
         let options = connection_options(&url)?;
-        let pool = PgPoolOptions::new()
+        let pool = crate::postgres_connection::idle_ping_options(PgPoolOptions::new())
             .max_connections(4)
             .acquire_timeout(Duration::from_secs(5))
             .after_connect(|connection, _| {

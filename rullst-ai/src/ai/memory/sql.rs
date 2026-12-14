@@ -7,11 +7,31 @@ use super::{
 use async_trait::async_trait;
 use rullst_core::security::TenantContext;
 use sqlx::{
-    Any, AnyPool, Row,
+    Any, AnyPool, Connection, Row,
     any::{AnyArguments, AnyPoolOptions},
     query::Query,
 };
 use std::time::Duration;
+
+const IDLE_PING_AFTER: Duration = Duration::from_millis(500);
+
+fn needs_idle_ping(idle_for: Duration) -> bool {
+    idle_for >= IDLE_PING_AFTER
+}
+
+fn apply_liveness(options: AnyPoolOptions, ping_idle: bool) -> AnyPoolOptions {
+    let options = options.test_before_acquire(false);
+    if ping_idle {
+        options.before_acquire(|connection, metadata| {
+            Box::pin(async move {
+                Ok(!needs_idle_ping(metadata.idle_for)
+                    || Connection::ping(connection).await.is_ok())
+            })
+        })
+    } else {
+        options
+    }
+}
 
 mod mysql;
 
@@ -56,6 +76,7 @@ impl SqlChatMemory {
         let backend = backend_from_url(&database_url)?;
         sqlx::any::install_default_drivers();
         let options = AnyPoolOptions::new().acquire_timeout(Duration::from_secs(10));
+        let options = apply_liveness(options, backend != SqlChatBackend::Sqlite);
         let options = if database_url.contains(":memory:") || database_url.contains("mode=memory") {
             // Each new connection would open a fresh empty database, so keep
             // the single connection instead of retiring it when idle or old.

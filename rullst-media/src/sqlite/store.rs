@@ -167,6 +167,7 @@ impl<C: Clock> SqliteMedia<C> {
             SqlitePoolOptions::new()
                 .max_connections(4)
                 .acquire_timeout(waits.pool)
+                .test_before_acquire(false)
                 .connect_with(options.clone())
         })
         .await

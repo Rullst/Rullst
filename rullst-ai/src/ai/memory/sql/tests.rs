@@ -169,3 +169,15 @@ async fn an_odd_or_negative_revision_is_refused_before_any_update() {
         );
     }
 }
+
+#[test]
+fn non_orm_pools_skip_acquire_pings_and_ping_idle_remote_connections() {
+    assert!(!needs_idle_ping(Duration::from_millis(499)));
+    assert!(needs_idle_ping(Duration::from_millis(500)));
+
+    let local = apply_liveness(AnyPoolOptions::new(), false);
+    assert!(!local.get_test_before_acquire());
+
+    let remote = apply_liveness(AnyPoolOptions::new(), true);
+    assert!(!remote.get_test_before_acquire());
+}

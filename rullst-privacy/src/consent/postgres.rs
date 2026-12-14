@@ -53,7 +53,7 @@ impl PostgresConsentStore {
         let options = crate::postgres_connection::connection_options(&url)
             .map_err(|_| ConsentError::InvalidConfiguration)?
             .application_name("rullst-consent-v1");
-        let pool = PgPoolOptions::new()
+        let pool = crate::postgres_connection::idle_ping_options(PgPoolOptions::new())
             .max_connections(4)
             .acquire_timeout(Duration::from_secs(5))
             .after_connect(|connection, _| {

@@ -293,7 +293,9 @@ impl TursoStore {
                     .filename(":memory:")
                     .in_memory(true),
             };
-            let mut pool_options = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1);
+            let mut pool_options = sqlx::sqlite::SqlitePoolOptions::new()
+                .max_connections(1)
+                .test_before_acquire(false);
             if in_memory {
                 // The private in-memory database lives only as long as its one
                 // connection, so that connection is never reaped or recycled.

@@ -28,7 +28,9 @@ impl SqliteDriver {
     /// table if it doesn't exist.
     pub async fn new(database_url: impl Into<String>) -> Result<Self, QueueError> {
         let database_url = database_url.into();
-        let pool = sqlx::SqlitePool::connect(&database_url)
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .test_before_acquire(false)
+            .connect(&database_url)
             .await
             .map_err(|e| QueueError::Driver(format!("Failed to connect to SQLite: {}", e)))?;
         schema::prepare(&pool).await?;

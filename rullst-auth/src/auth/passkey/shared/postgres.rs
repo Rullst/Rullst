@@ -77,7 +77,7 @@ impl<C: CeremonyClock> PostgresCeremonyStore<C> {
         initialize: bool,
     ) -> Result<Self, Error> {
         let options = connection_options(&url)?;
-        let pool = PgPoolOptions::new()
+        let pool = crate::pool_liveness::idle_ping_options(PgPoolOptions::new(), true)
             .max_connections(4)
             .acquire_timeout(Duration::from_secs(5))
             .after_connect(|connection, _| {

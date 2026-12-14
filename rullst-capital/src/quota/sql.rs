@@ -60,6 +60,7 @@ impl SqlQuotaStore {
         let backend = backend_from_url(&database_url)?;
         rullst_orm::sqlx::any::install_default_drivers();
         let options = AnyPoolOptions::new().acquire_timeout(Duration::from_secs(10));
+        let options = crate::sql_pool::apply_liveness(options, backend != SqlQuotaBackend::Sqlite);
         let options = if database_url.contains(":memory:") || database_url.contains("mode=memory") {
             // A replacement connection would open a fresh empty database, so
             // keep the single connection instead of retiring it when idle or old.

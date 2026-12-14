@@ -224,8 +224,11 @@ pub async fn create_auto_migration() -> Result<(), Box<dyn std::error::Error>> {
             .bold()
     );
 
-    use sqlx::{Row, SqlitePool};
-    let pool = SqlitePool::connect(&db_url).await?;
+    use sqlx::{Row, sqlite::SqlitePoolOptions};
+    let pool = SqlitePoolOptions::new()
+        .test_before_acquire(false)
+        .connect(&db_url)
+        .await?;
 
     let mut db_tables = vec![];
     let rows = sqlx::query(
