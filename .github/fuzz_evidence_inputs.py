@@ -19,7 +19,7 @@ from release_line import FUZZ_TARGET_COUNTS, policy_line
 from fuzz_build_graph import Graph, under
 from fuzz_reviewed_context import REVIEW as CONTEXT_REVIEW, normalized_files
 from fuzz_version_promotion import (
-    git_blob_sha,
+    normalized_blob_digest,
     normalize_crate_manifest,
     normalize_fuzz_lockfile,
     normalize_root_manifest,
@@ -204,11 +204,11 @@ class Snapshot:
                 oid = digest(strip_manifest_internal_prereleases(manifest))
             elif mode == "100644":
                 if path == "Cargo.toml":
-                    oid = git_blob_sha(normalize_root_manifest(self.read(path)))
+                    oid = normalized_blob_digest(normalize_root_manifest(self.read(path)))
                 elif path.count("/") == 1 and path.endswith("/Cargo.toml"):
-                    oid = git_blob_sha(normalize_crate_manifest(self.read(path)))
+                    oid = normalized_blob_digest(normalize_crate_manifest(self.read(path)))
                 elif path.count("/") == 2 and path.endswith("/fuzz/Cargo.lock"):
-                    oid = git_blob_sha(normalize_fuzz_lockfile(self.read(path)))
+                    oid = normalized_blob_digest(normalize_fuzz_lockfile(self.read(path)))
             return [path, mode, oid]
 
         global_paths = self.global_paths(identity_files)
