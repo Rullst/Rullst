@@ -89,7 +89,7 @@ futures-util = "0.3.33"
 criterion = { version = "0.8.2", default-features = false }
 libloading = "0.9.0"
 libc = "0.2.189"
-notify = "8.2.0"
+notify = "9.0.0"
 toml = "1.1.6"
 dotenvy = "0.15"
 redis = { version = "1.7.0", default-features = false }
