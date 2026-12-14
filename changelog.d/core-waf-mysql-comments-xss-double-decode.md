@@ -1,0 +1,2 @@
+### Fixed
+- `rullst-core`: unwrap MySQL executable comments (`/*!50000 ... */`) instead of erasing them in the Core WAF detector, match common inline XSS event handlers (`onload`, `onerror`, `onfocus`, `onmouseover`) with optional whitespace before `=`, detect `<svg` tags and printable ASCII numeric HTML entities (`&#106;avascript:`, `&#x6a;avascript:`), and run a bounded second percent-decoding pass for double-encoded probes (`%253cscript`) without adding ModSecurity-style false positives.

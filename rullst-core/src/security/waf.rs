@@ -237,9 +237,19 @@ fn contains_malicious_pattern(payload: &str) -> bool {
     if let Some(matched) = contains_malicious_pattern_ascii_fast(payload) {
         return matched;
     }
-    let payload_decoded = url_decode(payload);
-    let payload_lower = payload_decoded.to_lowercase();
-    check_lowered_payload(&payload_lower)
+    let first_decoded = url_decode(payload);
+    if check_lowered_payload(&first_decoded.to_lowercase()) {
+        return true;
+    }
+    // One bounded second percent-decoding pass catches double-encoded probes
+    // such as `%253cscript` without looping indefinitely.
+    if first_decoded.contains('%') {
+        let second_decoded = url_decode(&first_decoded);
+        if check_lowered_payload(&second_decoded.to_lowercase()) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Inspects every key and string of a JSON document on its own, so JSON
@@ -288,10 +298,21 @@ fn path_contains_traversal(path: &str) -> bool {
             .iter()
             .any(|pattern| contains_ignore_ascii_case(path, pattern));
     }
-    let decoded = url_decode(path).to_lowercase();
-    PATH_TRAVERSAL_PATTERNS
+    let first_decoded = url_decode(path);
+    let first_lower = first_decoded.to_lowercase();
+    if PATH_TRAVERSAL_PATTERNS
         .iter()
-        .any(|pattern| decoded.contains(pattern))
+        .any(|pattern| first_lower.contains(pattern))
+    {
+        return true;
+    }
+    if first_decoded.contains('%') {
+        let second_lower = url_decode(&first_decoded).to_lowercase();
+        return PATH_TRAVERSAL_PATTERNS
+            .iter()
+            .any(|pattern| second_lower.contains(pattern));
+    }
+    false
 }
 
 /// Whether `text` is ASCII without `%` or `+`, so [`url_decode`] returns it
