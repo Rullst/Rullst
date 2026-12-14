@@ -104,6 +104,7 @@ rullst-core|telemetry
 rullst-studio|remote
 rullst-studio|strict-sqlite
 rullst-studio|capital
+rullst-studio|ai
 rullst-messaging|sqlite
 rullst-messaging|schedules-postgres
 rullst-messaging|webhooks
@@ -245,6 +246,7 @@ rullst|nexus
 rullst|nexus-ai
 rullst|nexus-tz
 rullst|studio
+rullst|studio-ai
 rullst|drivers-all
 rullst|strict-postgres
 rullst|strict-mysql

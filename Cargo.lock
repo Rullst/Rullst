@@ -6116,6 +6116,7 @@ dependencies = [
  "rand 0.10.4",
  "reqwest",
  "ring",
+ "rullst-ai",
  "rullst-capital",
  "rullst-core",
  "rullst-macros",

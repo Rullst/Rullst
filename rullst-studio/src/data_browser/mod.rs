@@ -34,14 +34,20 @@ pub fn router() -> Router {
 pub fn router_with_trace_store(
     trace_store: crate::distributed_traces::DistributedTraceStore,
 ) -> Router {
-    router_with_cache(trace_store, crate::cache_inspector::unavailable_router())
+    router_with_capabilities(
+        trace_store,
+        crate::cache_inspector::unavailable_router(),
+        crate::nl_sql::unavailable_router(),
+    )
 }
 
-/// Internal composition point: install cache routes once, whether disconnected
-/// or supplied by the full, subsequently access-protected Studio builder.
-pub(crate) fn router_with_cache(
+/// Internal composition point: install cache and read-only SQL assistant routes
+/// once, whether disconnected or supplied by the full, subsequently
+/// access-protected Studio builder.
+pub(crate) fn router_with_capabilities(
     trace_store: crate::distributed_traces::DistributedTraceStore,
     cache_router: Router,
+    nl_sql_router: Router,
 ) -> Router {
     // The revenue JSON exists only with the `capital` feature.
     #[cfg(feature = "capital")]
@@ -140,6 +146,8 @@ pub(crate) fn router_with_cache(
         .nest("/studio/assets", crate::assets::router())
         .nest("/cache", cache_router.clone())
         .nest("/studio/cache", cache_router)
+        .nest("/sql", nl_sql_router.clone())
+        .nest("/studio/sql", nl_sql_router)
 }
 
 pub trait IntoStudioPort {

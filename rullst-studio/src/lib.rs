@@ -68,6 +68,8 @@ pub mod logger;
 #[cfg(feature = "local")]
 pub mod migration_manager;
 #[cfg(feature = "local")]
+pub mod nl_sql;
+#[cfg(feature = "local")]
 pub mod radar_visualizer;
 #[cfg(feature = "remote")]
 pub mod remote;
@@ -88,6 +90,8 @@ pub struct Studio {
     queue: Option<Queue>,
     cache: Option<rullst_core::Cache>,
     distributed_traces: distributed_traces::DistributedTraceStore,
+    #[cfg(feature = "ai")]
+    ai_client: Option<rullst_ai::AiClient>,
 }
 
 #[cfg(feature = "local")]
@@ -105,6 +109,8 @@ impl Studio {
             queue: None,
             cache: None,
             distributed_traces: distributed_traces::DistributedTraceStore::default(),
+            #[cfg(feature = "ai")]
+            ai_client: None,
         }
     }
 
@@ -138,17 +144,35 @@ impl Studio {
         self
     }
 
+    /// Supplies an AI client for read-only natural-language-to-SQL drafting at
+    /// `/studio/sql` (requires the `ai` feature, or `studio-ai` on `rullst`).
+    /// Drafted SQL is strictly validated and requires explicit developer
+    /// approval via an HMAC-signed token before execution.
+    #[cfg(feature = "ai")]
+    pub fn with_ai_client(mut self, client: rullst_ai::AiClient) -> Self {
+        self.ai_client = Some(client);
+        self
+    }
+
     /// Builds Studio behind an explicit debug-only loopback access capability.
     /// Routes already include `/studio`; mount this router at the listener root.
     pub fn into_router(self, access: LocalStudioAccess) -> Result<Router, StudioBuildError> {
         let logger_state = Arc::new(logger::LoggerState::new());
         let cache_router = cache_inspector::router(self.cache)?;
-        let mut router = data_browser::router_with_cache(self.distributed_traces, cache_router)
-            .nest("/studio/requests", logger::router(logger_state.clone()))
-            .nest("/studio/env", env_viewer::router())
-            .nest("/studio/features", feature_flags::router())
-            .nest("/studio/er", er_diagram::router())
-            .merge(security_radar::stats_router());
+        let nl_sql_router = nl_sql::router(
+            #[cfg(feature = "ai")]
+            self.ai_client,
+        )?;
+        let mut router = data_browser::router_with_capabilities(
+            self.distributed_traces,
+            cache_router,
+            nl_sql_router,
+        )
+        .nest("/studio/requests", logger::router(logger_state.clone()))
+        .nest("/studio/env", env_viewer::router())
+        .nest("/studio/features", feature_flags::router())
+        .nest("/studio/er", er_diagram::router())
+        .merge(security_radar::stats_router());
 
         if let Some(openapi) = self.openapi {
             router = router.merge(api_playground::mount(openapi));
