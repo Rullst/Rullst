@@ -98,6 +98,14 @@ impl ModuleFacts {
             }
         }
     }
+
+    /// Whether `name` is explicitly imported from a parent module (`use super::Name;`
+    /// or `use super::super::Name;`) rather than qualified with a crate name.
+    pub(super) fn imports_via_super(&self, name: &str) -> bool {
+        self.imports.get(name).is_some_and(|path| {
+            path.len() >= 2 && path[..path.len() - 1].iter().all(|part| part == "super")
+        })
+    }
 }
 
 /// Whether a `use` path comes from one of `crates`, Rullst crates named as
@@ -226,8 +234,24 @@ impl GlobResolver {
             _ => Origin::Unknown,
         };
         if let Some(path) = facts.imports.get(name) {
+            if let Some(target) = path.last()
+                && path.len() >= 2
+                && path[..path.len() - 1].iter().all(|part| part == "super")
+            {
+                let steps = path.len() - 1;
+                if depth + steps > MAX_DEPTH {
+                    return Origin::Unknown;
+                }
+                let mut current = file;
+                for _ in 0..steps {
+                    let Some([parent_file]) = parents.get(current).map(Vec::as_slice) else {
+                        return Origin::Unknown;
+                    };
+                    current = parent_file;
+                }
+                return self.origin(current, target, crates, parents, depth + steps);
+            }
             return match path.first().map(String::as_str) {
-                Some("super") if path.len() == 2 => parent(),
                 Some("crate" | "self" | "super") => Origin::Unknown,
                 _ if from_rullst(path, crates) => Origin::Rullst,
                 Some(first) if first == "rullst" || first.starts_with("rullst_") => Origin::Unknown,

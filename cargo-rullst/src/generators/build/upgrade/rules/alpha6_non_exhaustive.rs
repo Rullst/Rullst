@@ -239,14 +239,14 @@ fn glob_import(text: &str) -> bool {
 /// must-change rule when the file names one of them, or the review rule when
 /// it names none but imports a glob, which can bring the type in unnamed
 /// ([`super::non_exhaustive_globs`] then looks for the name's origin).
-fn construction(crates: &[&'static str], text: &str) -> Option<&'static Rule> {
+fn construction(crates: &[&'static str], text: &str, via_super: bool) -> Option<&'static Rule> {
     if crates.is_empty() {
         return None;
     }
     if crates.iter().any(|krate| names_crate(text, krate)) {
         return Some(&NON_EXHAUSTIVE_LITERAL);
     }
-    glob_import(text).then_some(&NON_EXHAUSTIVE_LITERAL_GLOB)
+    (via_super || glob_import(text)).then_some(&NON_EXHAUSTIVE_LITERAL_GLOB)
 }
 
 /// The crates of the structs above named `name` whose fields include every
@@ -273,13 +273,20 @@ pub(super) fn call_crates(name: &str) -> Vec<&'static str> {
 
 /// The rule for a struct literal whose path ends in `name` and whose named
 /// fields are `fields`: a struct above whose fields include every one of
-/// them, in a file that names its crate (or, for review, imports a glob).
-pub(super) fn literal_rule(name: &str, fields: &[String], text: &str) -> Option<&'static Rule> {
-    construction(&literal_crates(name, fields), text)
+/// them, in a file that names its crate (or imports it via a glob or
+/// `use super::Name;` for parent resolution).
+pub(super) fn literal_rule(
+    name: &str,
+    fields: &[String],
+    text: &str,
+    via_super: bool,
+) -> Option<&'static Rule> {
+    construction(&literal_crates(name, fields), text, via_super)
 }
 
 /// The rule for a call whose path ends in `name`: one of the tuple structs
-/// above, in a file that names its crate (or, for review, imports a glob).
-pub(super) fn call_rule(name: &str, text: &str) -> Option<&'static Rule> {
-    construction(&call_crates(name), text)
+/// above, in a file that names its crate (or imports it via a glob or
+/// `use super::Name;` for parent resolution).
+pub(super) fn call_rule(name: &str, text: &str, via_super: bool) -> Option<&'static Rule> {
+    construction(&call_crates(name), text, via_super)
 }

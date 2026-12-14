@@ -640,3 +640,56 @@ fn project_files_are_read_up_to_1_mib() {
     project.write("Foundry.toml", &"x".repeat(1024 * 1024 + 1));
     assert_eq!(project.findings("[package]\nname = \"app\"\n"), vec![]);
 }
+
+#[test]
+fn workflow_cli_pins_report_literals_and_respect_reviewed_markers() {
+    let project = Project::new();
+    project
+        .write(
+            ".github/workflows/ci.yml",
+            "env:\n  RULLST_CLI_VERSION: 13.0.0-alpha.6\n  OTHER_RULLST_CLI_VERSION: 1.0.0\n  DYNAMIC: ${{ inputs.v }}\n  # RULLST_CLI_VERSION: 13.0.0\nsteps:\n  - run: export RULLST_CLI_VERSION=\"13.0.0\"\n  - run: cargo install cargo-rullst --version =13.0.0-alpha.6 --locked\n  - run: cargo install cargo-rullst --version \"=${{ env.RULLST_CLI_VERSION }}\" --locked\n  - run: cargo install cargo-rullst --locked\n  - run: cargo install cargo-rullst --version =13.0.0 # rullst-upgrade: reviewed V13-WORKFLOW-CLI-PIN\n",
+        )
+        .write(
+            ".github/workflows/release.yaml",
+            "steps:\n  - run: cargo install cargo-rullst --version=13.0.0 --locked\n  - run: cargo binstall cargo-rullst@13.0.0\n",
+        )
+        .write(
+            "deploy.sh",
+            "cargo install cargo-rullst --version =13.0.0 --locked\n",
+        )
+        .write(
+            "Makefile",
+            "RULLST_CLI_VERSION=13.0.0\n",
+        );
+
+    assert_eq!(
+        project.findings("[package]\nname = \"app\"\n"),
+        vec![
+            (
+                ".github/workflows/ci.yml".to_string(),
+                "V13-WORKFLOW-CLI-PIN",
+                2
+            ),
+            (
+                ".github/workflows/ci.yml".to_string(),
+                "V13-WORKFLOW-CLI-PIN",
+                7
+            ),
+            (
+                ".github/workflows/ci.yml".to_string(),
+                "V13-WORKFLOW-CLI-PIN",
+                8
+            ),
+            (
+                ".github/workflows/release.yaml".to_string(),
+                "V13-WORKFLOW-CLI-PIN",
+                2
+            ),
+            (
+                ".github/workflows/release.yaml".to_string(),
+                "V13-WORKFLOW-CLI-PIN",
+                3
+            ),
+        ]
+    );
+}

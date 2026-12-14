@@ -11,6 +11,7 @@ const RELEASES: &[&str] = &[
     "13.0.0-alpha.5",
     "13.0.0-alpha.6",
     "13.0.0-rc.1",
+    "13.1.0",
 ];
 
 fn version(text: &str) -> Version {
@@ -181,6 +182,7 @@ fn rules_carry_the_release_of_their_change() {
             "V13-AUTH-SESSION-EPOCH-CALLS",
         ]
     );
+    assert_eq!(codes_introduced_in("13.1.0"), ["V13-WORKFLOW-CLI-PIN"]);
     let alpha4 = version("13.0.0-alpha.4");
     let alpha5 = version("13.0.0-alpha.5");
     for rule in CATALOG
@@ -333,4 +335,38 @@ fn the_release_before_a_version_is_the_latest_earlier_rule_release() {
     assert_eq!(before("13.0.0-alpha.2").as_deref(), Some("13.0.0-alpha.1"));
     assert_eq!(before("13.0.0-alpha.1"), None);
     assert_eq!(before("12.3.0"), None);
+}
+
+#[test]
+fn every_upgrade_rules_fire_even_from_the_same_or_newer_release() {
+    let pin_finding = SourceFinding {
+        rule: &catalog::WORKFLOW_CLI_PIN,
+        path: PathBuf::from(".github/workflows/ci.yml"),
+        line: 5,
+        note: None,
+    };
+    for (current, from) in [
+        (Some("13.1.0"), None),
+        (Some("13.2.0"), None),
+        (Some("13.2.0"), Some("13.1.0")),
+    ] {
+        let mut scan = SourceScan {
+            findings: vec![pin_finding.clone()],
+            ..SourceScan::default()
+        };
+        scan.select(current.map(version), from.map(version), false);
+        assert_eq!(
+            scan.findings
+                .iter()
+                .map(|finding| finding.rule.code)
+                .collect::<Vec<_>>(),
+            ["V13-WORKFLOW-CLI-PIN"],
+            "current={current:?} from={from:?}"
+        );
+        assert_eq!(scan.selection.hidden_findings, 0);
+        assert!(
+            scan.selection.skipped_rules < CATALOG.len(),
+            "WORKFLOW_CLI_PIN must not be skipped"
+        );
+    }
 }
