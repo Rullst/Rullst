@@ -7,7 +7,7 @@ use crate::ai::{
     AiError, AiGuardrails, AiProvider, ChatCompletion, JsonCapability, Message,
     ProviderCapabilities, StructuredOutputSchema, TokenUsage,
     guardrails::prepare_messages,
-    mock::{self, ProviderMode},
+    mock::{self, ProviderMode, reject_mock_credential},
 };
 use async_trait::async_trait;
 use base64::Engine;
@@ -19,7 +19,7 @@ pub struct OpenAiProvider {
     model: String,
     embedding_model: String,
     base_url: String,
-    mode: ProviderMode,
+    pub(super) mode: ProviderMode,
     request_timeout: Duration,
 }
 
@@ -36,6 +36,14 @@ impl OpenAiProvider {
             mode,
             request_timeout: DEFAULT_REQUEST_TIMEOUT,
         }
+    }
+
+    /// Creates a live OpenAI provider, refusing empty and `mock_*` credentials
+    /// with [`AiError::ConfigError`]. Use this for end-user-supplied keys.
+    pub fn try_live(api_key: impl Into<String>) -> Result<Self, AiError> {
+        let api_key = api_key.into();
+        reject_mock_credential("OpenAI", &api_key)?;
+        Ok(Self::new(api_key))
     }
 
     /// Sets a custom generation model name.

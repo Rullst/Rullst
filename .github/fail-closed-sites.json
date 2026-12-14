@@ -152,6 +152,12 @@
       "reason": "Mode helper of the provider constructors, applied to the value the caller passes"
     },
     {
+      "path": "rullst-ai/src/ai/mock.rs",
+      "anchor": "is_mock_key",
+      "classification": "caller-provided-values",
+      "reason": "Public predicate reporting whether a caller-supplied credential would select deterministic offline mode"
+    },
+    {
       "path": "rullst-ai/src/ai/providers/anthropic.rs",
       "anchor": "AnthropicProvider::new",
       "classification": "caller-provided-values",

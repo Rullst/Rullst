@@ -286,3 +286,58 @@ fn configuration_bounds_accept_their_exact_ceilings() {
         );
     }
 }
+
+#[test]
+fn live_compatible_constructors_refuse_mock_credentials_and_hosts() {
+    for rejected in ["", "   ", "mock_user_secret", " mock_padded "] {
+        assert!(matches!(
+            OpenAiCompatibleProvider::deepseek_live(rejected),
+            Err(AiError::ConfigError(msg)) if msg.contains("DeepSeek") && !msg.contains("mock_user_secret")
+        ));
+        assert!(matches!(
+            OpenAiCompatibleProvider::ollama_live(rejected, "llama3"),
+            Err(AiError::ConfigError(msg)) if msg.contains("Ollama") && !msg.contains("mock_user_secret")
+        ));
+        assert!(matches!(
+            OpenAiCompatibleProvider::try_cloud_live("https://api.example.invalid/v1", rejected, "gpt"),
+            Err(AiError::ConfigError(msg)) if msg.contains("OpenAI-compatible") && !msg.contains("mock_user_secret")
+        ));
+        assert!(matches!(
+            OpenAiCompatibleProvider::try_local_with_bearer_live("http://127.0.0.1:8080/v1", rejected, "gpt"),
+            Err(AiError::ConfigError(msg)) if msg.contains("OpenAI-compatible") && !msg.contains("mock_user_secret")
+        ));
+    }
+
+    assert!(
+        !OpenAiCompatibleProvider::deepseek_live("sk-deepseek-live")
+            .expect("live deepseek")
+            .mode
+            .is_mock()
+    );
+    assert!(
+        !OpenAiCompatibleProvider::ollama_live("127.0.0.1:11434", "llama3")
+            .expect("live ollama")
+            .mode
+            .is_mock()
+    );
+    assert!(
+        !OpenAiCompatibleProvider::try_cloud_live(
+            "https://api.example.invalid/v1",
+            "sk-cloud-live",
+            "gpt"
+        )
+        .expect("live cloud")
+        .mode
+        .is_mock()
+    );
+    assert!(
+        !OpenAiCompatibleProvider::try_local_with_bearer_live(
+            "http://127.0.0.1:8080/v1",
+            "sk-local-live",
+            "gpt"
+        )
+        .expect("live local")
+        .mode
+        .is_mock()
+    );
+}

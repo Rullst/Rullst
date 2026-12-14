@@ -1238,6 +1238,7 @@ pub use rullst_ai::ai::guardrails = module rullst_ai::guardrails
 pub use rullst_ai::ai::guardrails::AiGuardrails = struct rullst_ai::AiGuardrails
 pub use rullst_ai::ai::guardrails::GuardrailReport = struct rullst_ai::GuardrailReport
 pub use rullst_ai::ai::guardrails::PromptThreat = enum rullst_ai::PromptThreat
+pub use rullst_ai::ai::is_mock_key = function rullst_ai::is_mock_key
 pub use rullst_ai::ai::memory = module rullst_ai::memory
 pub use rullst_ai::ai::memory::ChatHistory = struct rullst_ai::ChatHistory
 pub use rullst_ai::ai::memory::ChatMemory = trait rullst_ai::ChatMemory
@@ -1299,6 +1300,7 @@ pub mod rullst_ai::guardrails
 pub use rullst_ai::guardrails::AiGuardrails = struct rullst_ai::AiGuardrails
 pub use rullst_ai::guardrails::GuardrailReport = struct rullst_ai::GuardrailReport
 pub use rullst_ai::guardrails::PromptThreat = enum rullst_ai::PromptThreat
+pub fn rullst_ai::is_mock_key(credential: &str) -> bool
 pub mod rullst_ai::memory
 pub use rullst_ai::memory::ChatHistory = struct rullst_ai::ChatHistory
 pub use rullst_ai::memory::ChatMemory = trait rullst_ai::ChatMemory
@@ -1318,6 +1320,7 @@ pub struct rullst_ai::providers::anthropic::AnthropicProvider
 impl rullst_ai::providers::anthropic::AnthropicProvider
 pub fn rullst_ai::providers::anthropic::AnthropicProvider::build_chat_payload(&self, messages: &[rullst_ai::Message]) -> serde_json::value::Value
 pub fn rullst_ai::providers::anthropic::AnthropicProvider::new(api_key: impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rullst_ai::providers::anthropic::AnthropicProvider::try_live(api_key: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
 pub fn rullst_ai::providers::anthropic::AnthropicProvider::with_base_url(self, base_url: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst_ai::providers::anthropic::AnthropicProvider::with_max_tokens(self, max_tokens: u32) -> Self
 pub fn rullst_ai::providers::anthropic::AnthropicProvider::with_model(self, model: impl core::convert::Into<alloc::string::String>) -> Self
@@ -1334,6 +1337,7 @@ pub struct rullst_ai::providers::gemini::GeminiProvider
 impl rullst_ai::providers::gemini::GeminiProvider
 pub fn rullst_ai::providers::gemini::GeminiProvider::build_chat_payload(messages: &[rullst_ai::Message]) -> serde_json::value::Value
 pub fn rullst_ai::providers::gemini::GeminiProvider::new(api_key: impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rullst_ai::providers::gemini::GeminiProvider::try_live(api_key: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
 pub fn rullst_ai::providers::gemini::GeminiProvider::with_base_url(self, base_url: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst_ai::providers::gemini::GeminiProvider::with_embedding_model(self, model: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst_ai::providers::gemini::GeminiProvider::with_model(self, model: impl core::convert::Into<alloc::string::String>) -> Self
@@ -1349,6 +1353,7 @@ pub mod rullst_ai::providers::openai
 pub struct rullst_ai::providers::openai::OpenAiProvider
 impl rullst_ai::providers::openai::OpenAiProvider
 pub fn rullst_ai::providers::openai::OpenAiProvider::new(api_key: impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rullst_ai::providers::openai::OpenAiProvider::try_live(api_key: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
 pub fn rullst_ai::providers::openai::OpenAiProvider::with_base_url(self, base_url: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst_ai::providers::openai::OpenAiProvider::with_embedding_model(self, model: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst_ai::providers::openai::OpenAiProvider::with_model(self, model: impl core::convert::Into<alloc::string::String>) -> Self
@@ -1383,11 +1388,15 @@ impl core::panic::unwind_safe::UnwindSafe for rullst_ai::providers::openai_compa
 pub struct rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider
 impl rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::deepseek(api_key: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
+pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::deepseek_live(api_key: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::mock(model: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::ollama(host: impl core::convert::Into<alloc::string::String>, model: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
+pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::ollama_live(host: impl core::convert::Into<alloc::string::String>, model: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::try_cloud(base_url: impl core::convert::Into<alloc::string::String>, api_key: impl core::convert::Into<alloc::string::String>, model: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
+pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::try_cloud_live(base_url: impl core::convert::Into<alloc::string::String>, api_key: impl core::convert::Into<alloc::string::String>, model: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::try_local(base_url: impl core::convert::Into<alloc::string::String>, model: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::try_local_with_bearer(base_url: impl core::convert::Into<alloc::string::String>, api_key: impl core::convert::Into<alloc::string::String>, model: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
+pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::try_local_with_bearer_live(base_url: impl core::convert::Into<alloc::string::String>, api_key: impl core::convert::Into<alloc::string::String>, model: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::try_with_embedding_model(self, model: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::try_with_model(self, model: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::with_capabilities(self, capabilities: rullst_ai::providers::openai_compatible::OpenAiCompatibleCapabilities) -> Self

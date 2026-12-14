@@ -321,3 +321,68 @@ fn blocked_requests_are_counted_in_security_telemetry() {
     assert!(limiter.check("telemetry-client"));
     assert!(blocks() > before);
 }
+
+#[test]
+fn ipv6_48_prefix_keys_skip_ipv4_and_isolate_distinct_48_prefixes() {
+    let key = |ip: &str| ipv6_48_prefix_key(ip.parse().unwrap());
+    assert_eq!(key("192.0.2.1"), None);
+    assert_eq!(key("::ffff:192.0.2.1"), None);
+    assert_eq!(
+        key("2001:db8:abcd:1::1"),
+        Some("2001:db8:abcd::/48".to_string())
+    );
+    assert_eq!(key("2001:db8:abcd:1::1"), key("2001:db8:abcd:ffff:1:2:3:4"));
+    assert_ne!(key("2001:db8:abcd:1::1"), key("2001:db8:abce:1::1"));
+    assert_ne!(key("2001:db8:abcd:1::1"), key("2001:db9:abcd:1::1"));
+    assert_ne!(key("2001:db8:abcd:1::1"), key("2002:db8:abcd:1::1"));
+}
+
+#[test]
+fn peer_rate_limiter_caps_rotating_ipv6_64s_per_48_without_filling_peer_table() {
+    let limiter = PeerRateLimiter::default();
+
+    // Rotate across more distinct /64 subnets in one /48 than the aggregate cap allows.
+    for subnet in 0..DEFAULT_IPV6_48_MAX_REQUESTS {
+        let ip: IpAddr = format!("2001:db8:1234:{subnet:x}::1").parse().unwrap();
+        assert!(
+            !limiter.check_peer(ip),
+            "subnet {subnet} within /48 cap should pass"
+        );
+    }
+    assert_eq!(
+        limiter.per_peer.store.len(),
+        DEFAULT_IPV6_48_MAX_REQUESTS as usize
+    );
+
+    // Further /64s in the same /48 fail closed at the /48 layer without growing per_peer.
+    for extra in DEFAULT_IPV6_48_MAX_REQUESTS..(DEFAULT_IPV6_48_MAX_REQUESTS + 50) {
+        let ip: IpAddr = format!("2001:db8:1234:{extra:x}::1").parse().unwrap();
+        assert!(
+            limiter.check_peer(ip),
+            "subnet {extra} beyond /48 cap should be blocked"
+        );
+    }
+    assert_eq!(
+        limiter.per_peer.store.len(),
+        DEFAULT_IPV6_48_MAX_REQUESTS as usize
+    );
+
+    // Unrelated IPv4 and distinct IPv6 /48 peers remain unaffected.
+    assert!(!limiter.check_peer("198.51.100.42".parse().unwrap()));
+    assert!(!limiter.check_peer("2001:db8:9999:1::1".parse().unwrap()));
+}
+
+#[test]
+fn peer_rate_limiter_still_enforces_per_64_limit_inside_allowed_48() {
+    let limiter = PeerRateLimiter::new(2, 5, Duration::from_secs(60));
+    let sub1_a: IpAddr = "2001:db8:42:1::1".parse().unwrap();
+    let sub1_b: IpAddr = "2001:db8:42:1::2".parse().unwrap();
+    let sub2: IpAddr = "2001:db8:42:2::1".parse().unwrap();
+
+    assert!(!limiter.check_peer(sub1_a));
+    assert!(!limiter.check_peer(sub1_b));
+    // Third request in /64 `1` hits the per-/64 cap while /48 still has budget.
+    assert!(limiter.check_peer(sub1_a));
+    // A neighbouring /64 in the same /48 still keeps its own budget.
+    assert!(!limiter.check_peer(sub2));
+}
