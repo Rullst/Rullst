@@ -983,6 +983,29 @@ rejects a name whose module or type would not be a non-keyword Rust identifier
 * **Optional Flags:**
   * `--migration` or `-m`: Simultaneously generates a reversible migration with the correctly pluralized table name. An existing model file is kept, and the migration is skipped when the model already existed or a `*_create_<table>.rs`/`*_create_<table>_table.rs` migration exists, since a second create migration would drop the live table on rollback.
 
+### `cargo rullst make:chat`
+
+Scaffolds a tenant-isolated person-to-person realtime chat feature on Core's
+realtime engine and the project's primary ORM (distinct from
+`make:chat-session`, which scaffolds AI conversation memory, so both can coexist
+in one project). It generates and registers:
+
+- `src/models/realtime_chat.rs` (`ChatRoom`, `ChatRoomMember`, `ChatRoomMessage`, `ChatMessageReport`),
+- `src/controllers/realtime_chat.rs` (`ChatHub`, SSR `html!` room view, live `RealtimeSse::subscribe_revalidated` stream, `TenantRealtime`, `TenantPresence`, per-member `RateLimiter`, message reporting, and moderator/admin actions), and
+- a reversible migration for `realtime_chat_rooms`, `realtime_chat_members`, `realtime_chat_messages`, and `realtime_chat_reports`.
+
+```bash
+cargo rullst make:chat
+cargo rullst db:migrate
+```
+
+Every route checks `TenantContext` and active, unbanned room membership (and
+revalidates membership periodically while the SSE stream stays open). Mount
+`controllers::realtime_chat::router(controllers::realtime_chat::ChatHub::new())`
+behind your authenticated `TenantContext` and `UserContext` middleware. Like
+`make:chat-session`, the command enables the required `orm` and `security`
+umbrella features if needed and refuses to overwrite an existing scaffold.
+
 ### `cargo rullst make:chat-session`
 
 Adds application-owned conversational memory for the project's primary ORM.

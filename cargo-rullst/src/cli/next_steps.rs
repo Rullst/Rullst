@@ -87,6 +87,14 @@ pub(crate) fn hints(name: &str, matches: &ArgMatches) -> Vec<Hint> {
             hint(DEV, "run the app"),
         ],
         "make:migration" => vec![hint(MIGRATE, "apply it once up/down are filled in")],
+        "make:chat" => vec![
+            hint(MIGRATE, "apply the generated realtime chat tables"),
+            hint(
+                "cargo rullst inspect routes",
+                "check the mounted chat routes",
+            ),
+            hint(DEV, "run the app and test room SSE delivery"),
+        ],
         "make:billing" | "make:mfa" | "make:chat-session" => {
             vec![hint(MIGRATE, "apply the generated migrations")]
         }
