@@ -251,54 +251,56 @@ pub(crate) async fn post_execute_sql(
     }
 }
 
-#[cfg(feature = "ai")]
 async fn draft_from_ai(state: &NlSqlState, prompt: &str) -> Result<String, (StatusCode, String)> {
-    let Some(client) = state.ai_client.as_ref() else {
-        return Err((
-            StatusCode::SERVICE_UNAVAILABLE,
-            "No AiClient is attached. Configure Studio::new().with_ai_client(client) first."
-                .to_string(),
-        ));
-    };
-    if prompt.len() > MAX_NL_PROMPT_BYTES {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            format!("Natural-language prompt exceeds the {MAX_NL_PROMPT_BYTES}-byte limit."),
-        ));
-    }
-
-    let schema_context = build_schema_prompt().await;
-    let driver = rullst_core::db::safe_driver().unwrap_or("sqlite");
-    let system_prompt = format!(
-        "You are a read-only SQL assistant for Rullst Studio ({driver} dialect). \
-         Return ONLY a single read-only SELECT (or WITH ... SELECT) SQL query without comments, \
-         explanations, or semicolons. Never emit INSERT, UPDATE, DELETE, DROP, ALTER, CREATE, \
-         PRAGMA, or locking clauses. Limit results to at most {MAX_NL_SQL_ROWS} rows.\n\n\
-         Database schema:\n{schema_context}"
-    );
-
-    let response = client
-        .chat()
-        .system(system_prompt)
-        .user(prompt)
-        .send()
-        .await
-        .map_err(|_| {
-            (
-                StatusCode::BAD_GATEWAY,
-                "AI provider could not draft SQL; check your provider configuration or guardrails."
+    #[cfg(feature = "ai")]
+    {
+        let Some(client) = state.ai_client.as_ref() else {
+            return Err((
+                StatusCode::SERVICE_UNAVAILABLE,
+                "No AiClient is attached. Configure Studio::new().with_ai_client(client) first."
                     .to_string(),
-            )
-        })?;
-    Ok(extract_sql_from_model_response(&response))
-}
+            ));
+        };
+        if prompt.len() > MAX_NL_PROMPT_BYTES {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                format!("Natural-language prompt exceeds the {MAX_NL_PROMPT_BYTES}-byte limit."),
+            ));
+        }
 
-#[cfg(not(feature = "ai"))]
-async fn draft_from_ai(_state: &NlSqlState, _prompt: &str) -> Result<String, (StatusCode, String)> {
-    Err((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "Enable the `studio-ai` feature (or `rullst-studio/ai`) and call Studio::with_ai_client to draft SQL from natural language.".to_string(),
-    ))
+        let schema_context = build_schema_prompt().await;
+        let driver = rullst_core::db::safe_driver().unwrap_or("sqlite");
+        let system_prompt = format!(
+            "You are a read-only SQL assistant for Rullst Studio ({driver} dialect). \
+             Return ONLY a single read-only SELECT (or WITH ... SELECT) SQL query without comments, \
+             explanations, or semicolons. Never emit INSERT, UPDATE, DELETE, DROP, ALTER, CREATE, \
+             PRAGMA, or locking clauses. Limit results to at most {MAX_NL_SQL_ROWS} rows.\n\n\
+             Database schema:\n{schema_context}"
+        );
+
+        let response = client
+            .chat()
+            .system(system_prompt)
+            .user(prompt)
+            .send()
+            .await
+            .map_err(|_| {
+                (
+                    StatusCode::BAD_GATEWAY,
+                    "AI provider could not draft SQL; check your provider configuration or guardrails."
+                        .to_string(),
+                )
+            })?;
+        Ok(extract_sql_from_model_response(&response))
+    }
+    #[cfg(not(feature = "ai"))]
+    {
+        let _ = (state, prompt);
+        Err((
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Enable the `studio-ai` feature (or `rullst-studio/ai`) and call Studio::with_ai_client to draft SQL from natural language.".to_string(),
+        ))
+    }
 }
 
 #[cfg(feature = "ai")]
