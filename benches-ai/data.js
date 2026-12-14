@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797270969196,
+  "lastUpdate": 1797273003869,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -25791,6 +25791,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 254,
             "range": "± 12",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5592af20c4d5e8435189de2f28a25b1bd9e2c5b4",
+          "message": "Merge pull request #956 from Rullst/docs/v13-1-839-temporal-comparison-note\n\ndocs(orm): explain why temporal types omit cross-type jiff PartialEq/PartialOrd",
+          "timestamp": "2026-12-14T15:08:31-03:00",
+          "tree_id": "eff1324240dcd7716904754ab88ff9b4e8bfb993",
+          "url": "https://github.com/Rullst/Rullst/commit/5592af20c4d5e8435189de2f28a25b1bd9e2c5b4"
+        },
+        "date": 1797273003255,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1190,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 239,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 274,
+            "range": "± 0",
             "unit": "ns/iter"
           }
         ]
