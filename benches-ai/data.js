@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797247519729,
+  "lastUpdate": 1797251901362,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -25599,6 +25599,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 283,
             "range": "± 2",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aaeeaf203fd4cdde4879a85b691ce50f6e112428",
+          "message": "Merge pull request #948 from Rullst/dependabot/cargo/main/walkdir-3.1.0\n\nchore(deps): Bump walkdir from 2.5.0 to 3.1.0",
+          "timestamp": "2026-12-14T09:16:50-03:00",
+          "tree_id": "13e3fa047464548a2c8910e6b472d0570dbef8b9",
+          "url": "https://github.com/Rullst/Rullst/commit/aaeeaf203fd4cdde4879a85b691ce50f6e112428"
+        },
+        "date": 1797251899862,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1253,
+            "range": "± 39",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 251,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 295,
+            "range": "± 6",
             "unit": "ns/iter"
           }
         ]
