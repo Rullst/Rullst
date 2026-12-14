@@ -29,6 +29,16 @@ fn now() -> Result<i64, SuppressionError> {
     clock_seconds(super::unix_time()?)
 }
 
+pub(super) fn ping_when_idle(
+    conn: &mut sqlx::PgConnection,
+    meta: sqlx::pool::PoolConnectionMetadata,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<bool, sqlx::Error>> + Send + '_>> {
+    Box::pin(async move {
+        Ok(meta.idle_for < std::time::Duration::from_millis(500)
+            || sqlx::Connection::ping(conn).await.is_ok())
+    })
+}
+
 /// Accepts a Unix time in `1..=i64::MAX - 300`, so the future-skew allowance
 /// cannot overflow.
 fn clock_seconds(value: u64) -> Result<i64, SuppressionError> {

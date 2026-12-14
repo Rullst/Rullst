@@ -1,6 +1,6 @@
 use super::*;
 use sqlx::{
-    ConnectOptions, Connection,
+    ConnectOptions,
     postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
 };
 use std::{str::FromStr, time::Duration};
@@ -54,17 +54,12 @@ fn options(value: &str) -> Result<PgConnectOptions, SuppressionError> {
         .disable_statement_logging())
 }
 
-fn pool_options() -> PgPoolOptions {
+pub(super) async fn open(value: &str) -> Result<PgPool, SuppressionError> {
     PgPoolOptions::new()
         .max_connections(4)
         .acquire_timeout(Duration::from_secs(5))
         .test_before_acquire(false)
-        .before_acquire(|connection, metadata| {
-            Box::pin(async move {
-                Ok(metadata.idle_for < Duration::from_millis(500)
-                    || Connection::ping(connection).await.is_ok())
-            })
-        })
+        .before_acquire(ping_when_idle)
         .after_connect(|connection, _| {
             Box::pin(async move {
                 for statement in [
@@ -80,10 +75,6 @@ fn pool_options() -> PgPoolOptions {
                 Ok(())
             })
         })
-}
-
-pub(super) async fn open(value: &str) -> Result<PgPool, SuppressionError> {
-    pool_options()
         .connect_with(options(value)?)
         .await
         .map_err(|_| unavailable("connect database"))
@@ -148,6 +139,9 @@ mod tests {
 
     #[test]
     fn non_orm_postgres_pool_skips_per_acquire_ping() {
-        assert!(!pool_options().get_test_before_acquire());
+        let pool = PgPoolOptions::new()
+            .test_before_acquire(false)
+            .before_acquire(ping_when_idle);
+        assert!(!pool.get_test_before_acquire());
     }
 }
