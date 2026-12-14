@@ -339,17 +339,11 @@ mod tests {
 
     #[test]
     fn try_live_rejects_mock_credentials_and_keeps_live_keys_online() {
-        for rejected in ["", "   ", "mock_user_secret", " mock_padded "] {
-            let err = match OpenAiProvider::try_live(rejected) {
-                Ok(_) => panic!("expected mock credential {rejected:?} to fail"),
-                Err(err) => err,
-            };
-            assert!(
-                matches!(&err, AiError::ConfigError(msg) if msg.contains("OpenAI") && !msg.contains("mock_user_secret") && !msg.contains("mock_padded")),
-                "unexpected error for {rejected:?}: {err:?}"
-            );
-        }
-        let live = OpenAiProvider::try_live("sk-live-example").expect("live key");
-        assert!(!live.mode.is_mock());
+        super::super::support::assert_try_live_provider(
+            "OpenAI",
+            |key| OpenAiProvider::try_live(key),
+            |provider| provider.mode.is_mock(),
+            "sk-live-example",
+        );
     }
 }
