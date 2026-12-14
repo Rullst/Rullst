@@ -351,7 +351,7 @@ fn generated_sources_are_panic_free_and_csp_strict() {
     syn::parse_file(&migration).unwrap();
     assert!(!migration.contains("__MIGRATION_NAME__"));
     let pages = PAGES_TEMPLATE;
-    assert!(pages.contains("<style nonce={nonce}>{STYLES}</style>"));
+    assert!(pages.contains("<style nonce={nonce}>{Markup::from_trusted(STYLES)}</style>"));
     // The CSS is text inside html!: nothing the escaping would change.
     let styles = pages
         .split("const STYLES: &str = \"")

@@ -152,10 +152,15 @@ fn parse_body(input: ParseStream) -> Result<Vec<HtmlNode>> {
 }
 
 /// The statements writing the nodes of a block body into `out`'s buffer.
-fn write_body(body: &[HtmlNode], out: &Writer, helpers: &mut Helpers) -> TokenStream {
+fn write_body(
+    body: &[HtmlNode],
+    out: &Writer,
+    helpers: &mut Helpers,
+    in_raw_text: bool,
+) -> TokenStream {
     let mut writer = out.body();
     for node in body {
-        node.write(&mut writer, helpers);
+        node.write(&mut writer, helpers, in_raw_text);
     }
     writer.finish()
 }
@@ -166,17 +171,17 @@ fn any_mentions_loop_exit(body: &[HtmlNode]) -> bool {
 
 impl HtmlIf {
     /// Appends the `if` chain writing the branch that matched.
-    pub(super) fn write(&self, out: &mut Writer, helpers: &mut Helpers) {
+    pub(super) fn write(&self, out: &mut Writer, helpers: &mut Helpers, in_raw_text: bool) {
         let mut chain = TokenStream::new();
         for (index, (condition, body)) in self.branches.iter().enumerate() {
-            let writes = write_body(body, out, helpers);
+            let writes = write_body(body, out, helpers, in_raw_text);
             if index > 0 {
                 chain.extend(quote! { else });
             }
             chain.extend(quote! { if #condition { #writes } });
         }
         if let Some(body) = &self.otherwise {
-            let writes = write_body(body, out, helpers);
+            let writes = write_body(body, out, helpers, in_raw_text);
             chain.extend(quote! { else { #writes } });
         }
         out.code(chain);
@@ -194,9 +199,9 @@ impl HtmlIf {
 
 impl HtmlFor {
     /// Appends the loop writing every iteration.
-    pub(super) fn write(&self, out: &mut Writer, helpers: &mut Helpers) {
+    pub(super) fn write(&self, out: &mut Writer, helpers: &mut Helpers, in_raw_text: bool) {
         let mut body = out.body();
-        write_loop_body(&self.body, &mut body, helpers);
+        write_loop_body(&self.body, &mut body, helpers, in_raw_text);
         let writes = body.finish();
         let pattern = &self.pattern;
         let iterable = &self.iterable;
@@ -207,7 +212,7 @@ impl HtmlFor {
 impl HtmlMatch {
     /// Appends the `match` writing the arm that matched. Rust checks the
     /// patterns, guards and exhaustiveness as for its own `match`.
-    pub(super) fn write(&self, out: &mut Writer, helpers: &mut Helpers) {
+    pub(super) fn write(&self, out: &mut Writer, helpers: &mut Helpers, in_raw_text: bool) {
         let match_token = &self.match_token;
         let scrutinee = &self.scrutinee;
         let arms: Vec<TokenStream> = self
@@ -216,7 +221,7 @@ impl HtmlMatch {
             .map(|arm| {
                 let pattern = &arm.pattern;
                 let guard = arm.guard.as_ref().map(|guard| quote! { if #guard });
-                let writes = write_body(&arm.body, out, helpers);
+                let writes = write_body(&arm.body, out, helpers, in_raw_text);
                 quote! { #pattern #guard => { #writes } }
             })
             .collect();

@@ -14,7 +14,7 @@ fn account_page(title: &str, content: Markup, csp_nonce: &str) -> Markup {
                 <meta name="viewport" content="width=device-width,initial-scale=1" />
                 <link rel="icon" type="image/png" href="/static/rullst.png" />
                 <title>{title} " — Rullst Academy Starter"</title>
-                <style nonce={csp_nonce}>{ACCOUNT_STYLES}</style>
+                <style nonce={csp_nonce}>{Markup::from_trusted(ACCOUNT_STYLES)}</style>
             </head>
             <body>
                 <main>

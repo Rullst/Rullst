@@ -34,7 +34,10 @@ fn html_controllers_style_through_the_csp_nonce_not_style_attributes() {
     // The default `style-src 'self' 'nonce-…'` blocks `style` attributes.
     assert!(!source.contains("style="), "{source}");
     assert!(source.contains("pub async fn index(csp_nonce: Option<Extension<CspNonce>>)"));
-    assert!(source.contains("<style nonce={nonce}>{STYLES}</style>"));
+    assert!(
+        source
+            .contains("<style nonce={nonce}>{rullst::html::Markup::from_trusted(STYLES)}</style>")
+    );
     let styles = source
         .split_once("const STYLES: &str = \"")
         .and_then(|(_, rest)| rest.split_once("\";"))

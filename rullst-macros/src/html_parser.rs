@@ -1,7 +1,8 @@
 use proc_macro2::{Span, TokenStream};
-use quote::quote;
+use quote::{quote, quote_spanned};
 use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
+use syn::spanned::Spanned;
 use syn::{Expr, Ident, LitStr, Result, Token, token};
 
 pub enum HtmlNode {
@@ -26,6 +27,9 @@ use declarations::{
 #[path = "html_attributes.rs"]
 mod attributes;
 use attributes::{HtmlAttribute, allows_data_urls};
+
+#[path = "html_guards.rs"]
+mod guards;
 
 #[path = "html_control.rs"]
 mod control;
@@ -171,7 +175,7 @@ impl HtmlDocument {
         let mut helpers = Helpers::default();
         let mut out = Writer::new(buffer.clone(), 0);
         for node in &self.nodes {
-            node.write(&mut out, &mut helpers);
+            node.write(&mut out, &mut helpers, false);
         }
         let statements = out.finish();
         let helpers = helpers.to_tokens();
@@ -188,17 +192,35 @@ impl HtmlDocument {
 
 impl HtmlNode {
     /// Appends the statements that write this node.
-    fn write(&self, out: &mut Writer, helpers: &mut Helpers) {
+    fn write(&self, out: &mut Writer, helpers: &mut Helpers, in_raw_text: bool) {
         match self {
-            HtmlNode::Element(el) => el.write(out, helpers),
+            HtmlNode::Element(el) => el.write(out, helpers, in_raw_text),
             HtmlNode::Text(txt) => out.text(&txt.value()),
             HtmlNode::Block(expr) => {
-                let tokens = write::escaped_text(out.buffer(), expr);
-                out.code(tokens);
+                if in_raw_text {
+                    helpers.raw_element_probe = true;
+                    let binding = Ident::new("value", Span::mixed_site());
+                    let probe = quote_spanned! { expr.span()=>
+                        #[allow(clippy::needless_borrow)]
+                        (&RullstRawElementValue(#binding)).rullst_raw_element_value();
+                    };
+                    let write = write::escaped_text_ref(out.buffer(), &binding);
+                    out.code(quote! {
+                        match &(#expr) {
+                            #binding => {
+                                #probe
+                                #write
+                            }
+                        }
+                    });
+                } else {
+                    let tokens = write::escaped_text(out.buffer(), expr);
+                    out.code(tokens);
+                }
             }
-            HtmlNode::If(node) => node.write(out, helpers),
-            HtmlNode::For(node) => node.write(out, helpers),
-            HtmlNode::Match(node) => node.write(out, helpers),
+            HtmlNode::If(node) => node.write(out, helpers, in_raw_text),
+            HtmlNode::For(node) => node.write(out, helpers, in_raw_text),
+            HtmlNode::Match(node) => node.write(out, helpers, in_raw_text),
         }
     }
 
@@ -250,9 +272,10 @@ impl HtmlElement {
 
     /// Appends the statements that write the element, its attributes and
     /// its children.
-    fn write(&self, out: &mut Writer, helpers: &mut Helpers) {
+    fn write(&self, out: &mut Writer, helpers: &mut Helpers, in_raw_text: bool) {
         let tag = self.tag_name.to_string();
         let allow_data_urls = allows_data_urls(&tag);
+        let child_raw_text = in_raw_text || guards::is_raw_text_element(&tag);
         out.text("<");
         out.text(&tag);
         for attr in &self.attributes {
@@ -264,7 +287,7 @@ impl HtmlElement {
         }
         out.text(">");
         for child in &self.children {
-            child.write(out, helpers);
+            child.write(out, helpers, child_raw_text);
         }
         out.text("</");
         out.text(&tag);

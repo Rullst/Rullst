@@ -74,7 +74,10 @@ impl Writer {
 #[derive(Default)]
 pub(super) struct Helpers {
     pub(super) url_guard: bool,
+    pub(super) htmx_json_guard: bool,
     pub(super) option_probe: bool,
+    pub(super) srcdoc_probe: bool,
+    pub(super) raw_element_probe: bool,
 }
 
 impl Helpers {
@@ -83,8 +86,17 @@ impl Helpers {
         if self.url_guard {
             tokens.extend(super::attributes::url_guard_tokens());
         }
+        if self.htmx_json_guard {
+            tokens.extend(super::guards::htmx_json_guard_tokens());
+        }
         if self.option_probe {
             tokens.extend(super::attributes::option_value_probe_tokens());
+        }
+        if self.srcdoc_probe {
+            tokens.extend(super::guards::srcdoc_probe_tokens());
+        }
+        if self.raw_element_probe {
+            tokens.extend(super::guards::raw_element_probe_tokens());
         }
         tokens
     }
@@ -95,6 +107,11 @@ pub(super) fn escaped_text(buffer: &Ident, expr: &Expr) -> TokenStream {
     quote! { rullst::html::push_escaped(&mut #buffer, &(#expr)); }
 }
 
+/// Writes `value` (a reference) escaped as text, straight into the buffer.
+pub(super) fn escaped_text_ref(buffer: &Ident, value: &Ident) -> TokenStream {
+    quote! { rullst::html::push_escaped(&mut #buffer, #value); }
+}
+
 /// Writes `value` (a reference) escaped for a double-quoted attribute.
 pub(super) fn escaped_attribute(buffer: &Ident, value: &Ident) -> TokenStream {
     quote! { rullst::html::push_escaped_attr(&mut #buffer, #value); }
@@ -102,16 +119,21 @@ pub(super) fn escaped_attribute(buffer: &Ident, value: &Ident) -> TokenStream {
 
 /// Writes the nodes of an `@for` body. A node that mentions `continue` or
 /// `break` writes into a buffer of its own, appended when it completes.
-pub(super) fn write_loop_body(body: &[HtmlNode], out: &mut Writer, helpers: &mut Helpers) {
+pub(super) fn write_loop_body(
+    body: &[HtmlNode],
+    out: &mut Writer,
+    helpers: &mut Helpers,
+    in_raw_text: bool,
+) {
     for node in body {
         if !node.mentions_loop_exit() {
-            node.write(out, helpers);
+            node.write(out, helpers, in_raw_text);
             continue;
         }
         let depth = out.depth + 1;
         let own = Ident::new(&format!("s{depth}"), Span::mixed_site());
         let mut inner = Writer::new(own.clone(), depth);
-        node.write(&mut inner, helpers);
+        node.write(&mut inner, helpers, in_raw_text);
         let statements = inner.finish();
         let capacity = node.static_size();
         let buffer = out.buffer().clone();

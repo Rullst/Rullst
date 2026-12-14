@@ -246,7 +246,7 @@ pub async fn index(csp_nonce: Option<Extension<CspNonce>>) -> impl IntoResponse 
         .map(|Extension(nonce)| nonce.as_str())
         .unwrap_or_default();
     Html(html! {{
-        <style nonce={{nonce}}>{{STYLES}}</style>
+        <style nonce={{nonce}}>{{rullst::html::Markup::from_trusted(STYLES)}}</style>
         <div class="page">
             <div class="card">
                 <h1 class="title">

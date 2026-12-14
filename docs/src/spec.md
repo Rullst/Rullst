@@ -2368,12 +2368,24 @@ the same server-authoritative controls.
   from CSS, but untrusted CSS can restyle or overlay the page and load remote
   resources, so pass only trusted or validated values.
 * **Other trusted-only contexts:** `html!` escapes the same way in every
-  element and attribute. An interpolated value in the body of `<script>` or
-  `<style>` is only HTML-escaped, which does not stop JavaScript or CSS
-  injection; a `srcdoc` value is decoded by the browser and parsed as HTML;
-  htmx evaluates a `js:` or `javascript:` prefix in `hx-vals` and
-  `hx-headers` as JavaScript. Pass only trusted values there; send data to a
-  script through `data-*` attributes or a JSON response instead.
+  element and attribute, which is not enough in raw-text elements, `srcdoc`, or
+  htmx JSON attributes with a JavaScript prefix. Since 13.1.0, `html!` enforces
+  three guards beside the URL and event-handler rules:
+  - Dynamic and conditional `hx-vals`, `hx-headers`, `data-hx-vals`, and
+    `data-hx-headers` values are checked at runtime after escaping (ignoring
+    leading C0 controls/spaces and embedded tab/LF/CR): any `js:` or
+    `javascript:` prefix is replaced by `{}`, while JSON values such as
+    `{"X-CSRF-Token": "…"}` pass unchanged.
+  - Dynamic and conditional `srcdoc` attributes raise a compile-time
+    `deprecated` warning at the expression unless the value is a
+    `rullst::html::Markup` (or `Option<Markup>`), because browsers decode HTML
+    entities in `srcdoc` and parse the result as HTML.
+  - Dynamic interpolations inside `<script>` and `<style>` bodies (including
+    nested `@if`/`@for`/`@match` blocks) raise a compile-time `deprecated`
+    warning unless wrapped in explicit `rullst::html::RawHtml` or
+    `rullst::html::Markup` (static string literals stay warning-free). Pass
+    application data to scripts through `data-*` attributes or a JSON response
+    instead.
 * **Composition:** An interpolated `Markup` (or `&Markup`) is inserted as it
   is, so a fragment built by another `html!` call nests without a wrapper,
   while `String`, `&str`, numbers and other values are escaped. `Option<T>`

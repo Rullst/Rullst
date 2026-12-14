@@ -1,0 +1,2 @@
+### Changed
+- **Macros (`html!` context guards):** `html!` now neutralizes `js:` and `javascript:` prefixes to `{}` at runtime in dynamic and conditional `hx-vals`, `hx-headers`, `data-hx-vals`, and `data-hx-headers` attributes (keeping JSON payloads such as `X-CSRF-Token` headers working), and raises compile-time `deprecated` warnings on non-`Markup` dynamic `srcdoc` attributes and non-`RawHtml`/`Markup` dynamic values inside `<script>` and `<style>` bodies.

@@ -439,3 +439,51 @@ fn a_comment_ends_only_at_dash_dash_greater_than() {
         "unterminated HTML comment; expected -->"
     );
 }
+
+#[test]
+fn context_guards_and_probes_emit_only_where_needed() {
+    let plain = parse_ok(r#"<div hx-vals="static" srcdoc="static"><style>"a"</style>{x}</div>"#)
+        .to_tokens()
+        .to_string();
+    assert!(!plain.contains("rullst_htmx_json_attr"), "{plain}");
+    assert!(!plain.contains("RullstSrcdocValue"), "{plain}");
+    assert!(!plain.contains("RullstRawElementValue"), "{plain}");
+
+    let htmx_dyn = parse_ok(r#"<button hx-headers={h}></button>"#)
+        .to_tokens()
+        .to_string();
+    assert!(htmx_dyn.contains("fn rullst_htmx_json_attr"), "{htmx_dyn}");
+    let htmx_opt = parse_ok(r#"<button data-hx-vals?={v}></button>"#)
+        .to_tokens()
+        .to_string();
+    assert!(htmx_opt.contains("fn rullst_htmx_json_attr"), "{htmx_opt}");
+
+    let srcdoc_dyn = parse_ok(r#"<iframe srcdoc={d}></iframe>"#)
+        .to_tokens()
+        .to_string();
+    assert!(
+        srcdoc_dyn.contains("struct RullstSrcdocValue"),
+        "{srcdoc_dyn}"
+    );
+    let srcdoc_opt = parse_ok(r#"<iframe SRCDOC?={d}></iframe>"#)
+        .to_tokens()
+        .to_string();
+    assert!(
+        srcdoc_opt.contains("struct RullstSrcdocValue"),
+        "{srcdoc_opt}"
+    );
+
+    for source in [
+        r#"<script>{x}</script>"#,
+        r#"<STYLE>@if c { {x} } @else { {y} }</STYLE>"#,
+        r#"<script>@for item in items { {item} }</script>"#,
+        r#"<style>@match k { _ => { {v} } }</style>"#,
+        r#"<script><div>{nested}</div></script>"#,
+    ] {
+        let tokens = parse_ok(source).to_tokens().to_string();
+        assert!(
+            tokens.contains("struct RullstRawElementValue"),
+            "{source} => {tokens}"
+        );
+    }
+}

@@ -358,7 +358,7 @@ pub fn render_page_with_head(
         crate::html! {
             <script nonce={nonce.as_str()} src={htmx_source.as_str()}></script>
             {config}
-            <style nonce={nonce.as_str()}>{client.indicator_styles}</style>
+            <style nonce={nonce.as_str()}>{Markup::from_trusted(client.indicator_styles)}</style>
         }
     } else {
         crate::html! {

@@ -314,8 +314,10 @@ impl HtmlAttribute {
         let name = &self.name;
         let buffer = out.buffer().clone();
         let is_url = is_url_attribute(name);
-        // The escaped value of a URL attribute, written from `start`, goes
-        // through the guard.
+        let is_htmx_json = super::guards::is_htmx_json_attribute(name);
+        let is_srcdoc = super::guards::is_srcdoc_attribute(name);
+        // The escaped value of a URL or htmx JSON attribute, written from
+        // `start`, goes through its runtime guard.
         let start = Ident::new("start", Span::mixed_site());
         let write_value = |write: TokenStream| {
             if is_url {
@@ -323,6 +325,12 @@ impl HtmlAttribute {
                     let #start = #buffer.len();
                     #write
                     rullst_url_attr(&mut #buffer, #start, #allow_data_urls);
+                }
+            } else if is_htmx_json {
+                quote! {
+                    let #start = #buffer.len();
+                    #write
+                    rullst_htmx_json_attr(&mut #buffer, #start);
                 }
             } else {
                 write
@@ -336,11 +344,21 @@ impl HtmlAttribute {
             HtmlAttrValue::Dynamic(expr) => {
                 helpers.option_probe = true;
                 helpers.url_guard |= is_url;
+                helpers.htmx_json_guard |= is_htmx_json;
+                helpers.srcdoc_probe |= is_srcdoc;
                 let binding = Ident::new("value", Span::mixed_site());
                 let value = write_value(super::write::escaped_attribute(&buffer, &binding));
                 // Spanned at the value, so the `Option` warning points there.
                 let probe = quote_spanned! { expr.span()=>
                     (&RullstAttributeValue(#binding)).rullst_attribute_value();
+                };
+                let srcdoc_probe = if is_srcdoc {
+                    quote_spanned! { expr.span()=>
+                        #[allow(clippy::needless_borrow)]
+                        (&RullstSrcdocValue(#binding)).rullst_srcdoc_value();
+                    }
+                } else {
+                    TokenStream::new()
                 };
                 // The scrutinee's temporaries, such as `format!(..)`, live
                 // until the value has been written.
@@ -349,6 +367,7 @@ impl HtmlAttribute {
                     match &(#expr) {
                         #binding => {
                             #probe
+                            #srcdoc_probe
                             #value
                         }
                     }
@@ -357,26 +376,51 @@ impl HtmlAttribute {
             }
             HtmlAttrValue::Optional(expr) => {
                 helpers.url_guard |= is_url;
+                helpers.htmx_json_guard |= is_htmx_json;
+                helpers.srcdoc_probe |= is_srcdoc;
                 let prefix = format!(" {name}=\"");
                 let bare = format!(" {name}");
                 let binding = Ident::new("value", Span::mixed_site());
                 let value = write_value(quote! { #buffer.push_str(&#binding); });
-                // A value that is neither a `bool` nor an `Option` is reported
-                // at the expression rather than at the whole macro.
-                let presence =
-                    quote_spanned! { expr.span()=> rullst::html::optional_attr(&(#expr)) };
-                // The scrutinee's temporaries live until the match ends.
-                out.code(quote! {
-                    match #presence {
-                        rullst::html::AttributePresence::Value(#binding) => {
-                            #buffer.push_str(#prefix);
-                            #value
-                            #buffer.push_str("\"");
+                let emit_presence = |presence: TokenStream| {
+                    quote! {
+                        match #presence {
+                            rullst::html::AttributePresence::Value(#binding) => {
+                                #buffer.push_str(#prefix);
+                                #value
+                                #buffer.push_str("\"");
+                            }
+                            rullst::html::AttributePresence::Bare => #buffer.push_str(#bare),
+                            rullst::html::AttributePresence::Absent => {}
                         }
-                        rullst::html::AttributePresence::Bare => #buffer.push_str(#bare),
-                        rullst::html::AttributePresence::Absent => {}
                     }
-                });
+                };
+                if is_srcdoc {
+                    let input_binding = Ident::new("srcdoc_input", Span::mixed_site());
+                    let srcdoc_probe = quote_spanned! { expr.span()=>
+                        #[allow(clippy::needless_borrow)]
+                        (&RullstSrcdocValue(#input_binding)).rullst_srcdoc_value();
+                    };
+                    let presence = quote_spanned! { expr.span()=>
+                        rullst::html::optional_attr(#input_binding)
+                    };
+                    let body = emit_presence(presence);
+                    out.code(quote! {
+                        match &(#expr) {
+                            #input_binding => {
+                                #srcdoc_probe
+                                #body
+                            }
+                        }
+                    });
+                } else {
+                    // A value that is neither a `bool` nor an `Option` is reported
+                    // at the expression rather than at the whole macro.
+                    let presence =
+                        quote_spanned! { expr.span()=> rullst::html::optional_attr(&(#expr)) };
+                    // The scrutinee's temporaries live until the match ends.
+                    out.code(emit_presence(presence));
+                }
             }
         }
     }
