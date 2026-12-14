@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797270033453,
+  "lastUpdate": 1797271526503,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -41977,6 +41977,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 938,
             "range": "± 69",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ee38d60856bae350f1766eed7426a29a3d366129",
+          "message": "Merge pull request #952 from Rullst/chore/v13-1-internal-deps-update\n\nchore(deps): update jsonschema, printpdf, windows-sys, and CI action pins",
+          "timestamp": "2026-12-14T15:01:08-03:00",
+          "tree_id": "1e921cbfd29ef37cf7b2b3a8a881631f8ef8e938",
+          "url": "https://github.com/Rullst/Rullst/commit/ee38d60856bae350f1766eed7426a29a3d366129"
+        },
+        "date": 1797271521417,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 557,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 745,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 228,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1382,
+            "range": "± 17",
             "unit": "ns/iter"
           }
         ]
