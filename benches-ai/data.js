@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797258668190,
+  "lastUpdate": 1797270969196,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -25743,6 +25743,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 255,
             "range": "± 18",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ff7e2b85aa862e74f5df0a0eefbbcf4e7399c0d0",
+          "message": "Merge pull request #955 from Rullst/perf/v13-1-idle-ping-pools\n\nperf(db): apply idle-ping and disable SQLite acquire pings on non-ORM pools",
+          "timestamp": "2026-12-14T14:36:13-03:00",
+          "tree_id": "61103470bc335640fa06ebf027127be624c1751d",
+          "url": "https://github.com/Rullst/Rullst/commit/ff7e2b85aa862e74f5df0a0eefbbcf4e7399c0d0"
+        },
+        "date": 1797270967650,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1293,
+            "range": "± 60",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 245,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 254,
+            "range": "± 12",
             "unit": "ns/iter"
           }
         ]
