@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797273046510,
+  "lastUpdate": 1797278043130,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -22251,6 +22251,48 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/Rullst/Rullst/commit/5592af20c4d5e8435189de2f28a25b1bd9e2c5b4"
         },
         "date": 1797273045930,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 11,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 13,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 5,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8f424d229a9ee8387a06ecb9cd43dd93072bee0b",
+          "message": "Merge pull request #960 from Rullst/fix/v13-1-waf-mysql-comments-xss-decode\n\nfix(security): harden Core WAF MySQL comment unwrap, XSS handlers/entities, and double decoding",
+          "timestamp": "2026-12-14T16:31:55-03:00",
+          "tree_id": "1c0b39cef5bbf3dc05fa74c9f51620910a350d2c",
+          "url": "https://github.com/Rullst/Rullst/commit/8f424d229a9ee8387a06ecb9cd43dd93072bee0b"
+        },
+        "date": 1797278042533,
         "tool": "cargo",
         "benches": [
           {
