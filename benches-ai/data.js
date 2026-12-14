@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797282590949,
+  "lastUpdate": 1797285660275,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -25935,6 +25935,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 277,
             "range": "± 7",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "96ed5dfe2bd8a8914c70217a573fc9d829b64ac4",
+          "message": "Merge pull request #961 from Rullst/feat/v13-1-studio-nl-to-sql\n\nfeat(studio): add read-only natural-language-to-SQL assistant (/studio/sql)",
+          "timestamp": "2026-12-14T18:41:33-03:00",
+          "tree_id": "3bdcfcc0845118c1cec58c1a25ab915ac73aa3b4",
+          "url": "https://github.com/Rullst/Rullst/commit/96ed5dfe2bd8a8914c70217a573fc9d829b64ac4"
+        },
+        "date": 1797285659224,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1003,
+            "range": "± 36",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 168,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 0,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 202,
+            "range": "± 24",
             "unit": "ns/iter"
           }
         ]
