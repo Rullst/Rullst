@@ -90,22 +90,25 @@ impl WebhookRegistry {
 
 /// Mounts the `/webhooks` routes with the `webhooks` feature, or a 404 notice
 /// naming the feature otherwise.
-#[cfg(feature = "webhooks")]
-pub(crate) fn routes(registry: WebhookRegistry) -> AxumRouter<Arc<NexusState>> {
-    AxumRouter::new()
-        .route("/webhooks", get(handlers::nexus_webhooks_page))
-        .route(
+pub(crate) fn routes(
+    #[cfg(feature = "webhooks")] registry: WebhookRegistry,
+) -> AxumRouter<Arc<NexusState>> {
+    #[cfg(feature = "webhooks")]
+    {
+        AxumRouter::new()
+            .route("/webhooks", get(handlers::nexus_webhooks_page))
+            .route(
+                // rullst-access: admin — protected by policy.protect_router in Nexus::try_build.
+                "/webhooks/{name}/retry",
+                post(handlers::nexus_webhook_retry),
+            )
+            .layer(axum::Extension(registry))
+    }
+    #[cfg(not(feature = "webhooks"))]
+    {
+        AxumRouter::new()
+            .route("/webhooks", get(disabled::page))
             // rullst-access: admin — protected by policy.protect_router in Nexus::try_build.
-            "/webhooks/{name}/retry",
-            post(handlers::nexus_webhook_retry),
-        )
-        .layer(axum::Extension(registry))
-}
-
-#[cfg(not(feature = "webhooks"))]
-pub(crate) fn routes() -> AxumRouter<Arc<NexusState>> {
-    AxumRouter::new()
-        .route("/webhooks", get(disabled::page))
-        // rullst-access: admin — protected by policy.protect_router in Nexus::try_build.
-        .route("/webhooks/{name}/retry", post(disabled::retry))
+            .route("/webhooks/{name}/retry", post(disabled::retry))
+    }
 }

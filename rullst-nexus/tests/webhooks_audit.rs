@@ -1,4 +1,7 @@
-#![cfg(feature = "webhooks")]
+#![cfg(all(
+    feature = "webhooks",
+    not(all(feature = "strict-mysql", not(feature = "strict-postgres")))
+))]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use axum::{
@@ -76,11 +79,8 @@ async fn mark_dead(path: &std::path::Path, message_id: &str) {
     pool.close().await;
 }
 
-#[tokio::test]
-async fn webhook_retry_records_audit_row_only_when_required_audit_is_enabled() {
-    let orm_path = temp_sqlite_path("orm");
-    let orm_url = format!("sqlite://{}?mode=rwc", orm_path.display());
-    rullst_orm::Orm::init(&orm_url).await.unwrap();
+async fn exercise_webhook_audit(orm_url: &str) {
+    rullst_orm::Orm::init(orm_url).await.unwrap();
     create_nexus_audit_table().await.unwrap();
 
     let path = temp_sqlite_path("required");
@@ -183,5 +183,38 @@ async fn webhook_retry_records_audit_row_only_when_required_audit_is_enabled() {
 
     outbox.close().await;
     cleanup_sqlite(&path);
+}
+
+#[cfg(feature = "strict-postgres")]
+#[tokio::test]
+async fn webhook_retry_records_audit_row_only_when_required_audit_is_enabled() {
+    use testcontainers::{ImageExt, runners::AsyncRunner};
+    use testcontainers_modules::postgres::Postgres;
+
+    let container = match Postgres::default().with_tag("15").start().await {
+        Ok(container) => container,
+        Err(error) => {
+            if std::env::var("RULLST_REQUIRE_TESTCONTAINERS").as_deref() == Ok("true") {
+                panic!("PostgreSQL testcontainer is required but failed to start: {error}");
+            }
+            eprintln!("skipping PostgreSQL Nexus webhook audit test: {error}");
+            return;
+        }
+    };
+    let host = container.get_host().await.expect("PostgreSQL host");
+    let port = container
+        .get_host_port_ipv4(5432)
+        .await
+        .expect("PostgreSQL port");
+    let orm_url = format!("postgres://postgres:postgres@{host}:{port}/postgres");
+    exercise_webhook_audit(&orm_url).await;
+}
+
+#[cfg(not(feature = "strict-postgres"))]
+#[tokio::test]
+async fn webhook_retry_records_audit_row_only_when_required_audit_is_enabled() {
+    let orm_path = temp_sqlite_path("orm");
+    let orm_url = format!("sqlite://{}?mode=rwc", orm_path.display());
+    exercise_webhook_audit(&orm_url).await;
     cleanup_sqlite(&orm_path);
 }

@@ -265,14 +265,13 @@ fn chat_routes() -> AxumRouter<Arc<NexusState>> {
 
 /// The outgoing webhooks routes: delivery status and retry with the `webhooks`
 /// feature, otherwise a 404 notice naming the feature on the same paths.
-#[cfg(feature = "webhooks")]
-fn webhook_routes(registry: webhooks::WebhookRegistry) -> AxumRouter<Arc<NexusState>> {
-    webhooks::routes(registry)
-}
-
-#[cfg(not(feature = "webhooks"))]
-fn webhook_routes() -> AxumRouter<Arc<NexusState>> {
-    webhooks::routes()
+fn webhook_routes(
+    #[cfg(feature = "webhooks")] registry: webhooks::WebhookRegistry,
+) -> AxumRouter<Arc<NexusState>> {
+    webhooks::routes(
+        #[cfg(feature = "webhooks")]
+        registry,
+    )
 }
 
 #[cfg(test)]

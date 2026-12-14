@@ -24,9 +24,9 @@ fn outbox_name_validation_accepts_slugs_and_rejects_invalid_names() {
     }
 }
 
-#[test]
-fn disabled_notice_renders_shell_fragment_and_retry_alert() {
-    let state = NexusState::new(Vec::new(), "Acme");
+#[tokio::test]
+async fn disabled_notice_renders_shell_fragment_and_retry_alert() {
+    let state = Arc::new(NexusState::new(Vec::new(), "Acme"));
     let full = disabled::page_html(&state, &HeaderMap::new());
     assert!(full.contains("<!DOCTYPE html>"));
     assert!(full.contains("nexus-webhooks"));
@@ -41,6 +41,15 @@ fn disabled_notice_renders_shell_fragment_and_retry_alert() {
     let retry = disabled::retry_html();
     assert!(retry.contains("nexus-alert-err"));
     assert!(retry.contains("nexus-webhooks"));
+
+    let (page_status, axum::response::Html(page_body)) =
+        disabled::page(axum::extract::State(state), HeaderMap::new()).await;
+    assert_eq!(page_status, axum::http::StatusCode::NOT_FOUND);
+    assert!(page_body.contains("nexus-webhooks"));
+
+    let (retry_status, axum::response::Html(retry_body)) = disabled::retry().await;
+    assert_eq!(retry_status, axum::http::StatusCode::NOT_FOUND);
+    assert!(retry_body.contains("nexus-webhooks"));
 }
 
 #[cfg(not(feature = "webhooks"))]
