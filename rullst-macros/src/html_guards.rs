@@ -1,0 +1,167 @@
+//! Context-specific runtime guards and compile-time probes for `html!`.
+//!
+//! `html!` applies HTML escaping everywhere, which does not protect:
+//! - htmx `hx-vals` / `hx-headers` (`data-` prefixed too), where htmx runs
+//!   a `js:` or `javascript:` prefix as JavaScript (`rullst_htmx_json_attr`
+//!   replaces such prefixes with `{}` at runtime while keeping valid JSON);
+//! - `srcdoc` attributes, whose value the browser entity-decodes and parses
+//!   as an HTML document (non-`Markup` dynamic values raise a deprecation
+//!   warning at the expression);
+//! - dynamic bodies of `<script>` and `<style>` elements (non-`RawHtml`/
+//!   `Markup` dynamic values raise a deprecation warning at the expression).
+
+use proc_macro2::TokenStream;
+use quote::quote;
+
+/// Whether `name` is an htmx JSON payload attribute (`hx-vals`, `hx-headers`,
+/// or their `data-` prefixed forms) where htmx evaluates a `js:` or
+/// `javascript:` prefix as JavaScript.
+pub fn is_htmx_json_attribute(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let unprefixed = lower.strip_prefix("data-").unwrap_or(&lower);
+    unprefixed == "hx-vals" || unprefixed == "hx-headers"
+}
+
+/// Whether `name` is the `srcdoc` attribute (any ASCII case).
+pub fn is_srcdoc_attribute(name: &str) -> bool {
+    name.eq_ignore_ascii_case("srcdoc")
+}
+
+/// Whether `tag` is a raw-text HTML element (`<script>` or `<style>`) whose
+/// body HTML escaping cannot make safe for dynamic text.
+pub fn is_raw_text_element(tag: &str) -> bool {
+    tag.eq_ignore_ascii_case("script") || tag.eq_ignore_ascii_case("style")
+}
+
+/// Local helper emitted once into an expansion with dynamic `hx-vals` or
+/// `hx-headers` attributes. The escaped value has just been written to
+/// `buffer` from `start`; a `js:` or `javascript:` prefix (ignoring leading
+/// C0 controls/spaces and embedded tab/LF/CR) is replaced with `{}`.
+pub fn htmx_json_guard_tokens() -> TokenStream {
+    quote! {
+        #[inline]
+        fn rullst_htmx_json_attr(buffer: &mut String, start: usize) {
+            let mut prefix = [0u8; 10];
+            let mut len = 0usize;
+            let value = buffer.get(start..).unwrap_or_default();
+            for byte in value.bytes().skip_while(|byte| *byte <= b' ') {
+                match byte {
+                    b'\t' | b'\n' | b'\r' => {}
+                    b':' => {
+                        let prefix = &prefix[..len];
+                        if prefix == b"js" || prefix == b"javascript" {
+                            buffer.truncate(start);
+                            buffer.push_str("{}");
+                        }
+                        return;
+                    }
+                    b'a'..=b'z' | b'A'..=b'Z' if len < prefix.len() => {
+                        prefix[len] = byte.to_ascii_lowercase();
+                        len += 1;
+                    }
+                    _ => return,
+                }
+            }
+        }
+    }
+}
+
+/// Local probe emitted once into an expansion with dynamic or conditional
+/// `srcdoc` attributes. `rullst::html::Markup` (which is already escaped and
+/// then attribute-escaped once more for `srcdoc`) passes without warning; any
+/// other value raises a compile-time deprecation warning at the expression.
+pub fn srcdoc_probe_tokens() -> TokenStream {
+    quote! {
+        struct RullstSrcdocValue<'a, T: ?Sized>(&'a T);
+        trait RullstTrustedSrcdocValue {
+            #[inline(always)]
+            fn rullst_srcdoc_value(&self) {}
+        }
+        impl RullstTrustedSrcdocValue for RullstSrcdocValue<'_, rullst::html::Markup> {}
+        impl RullstTrustedSrcdocValue for RullstSrcdocValue<'_, &rullst::html::Markup> {}
+        impl RullstTrustedSrcdocValue
+            for RullstSrcdocValue<'_, ::core::option::Option<rullst::html::Markup>> {}
+        impl RullstTrustedSrcdocValue
+            for RullstSrcdocValue<'_, &::core::option::Option<rullst::html::Markup>> {}
+        impl RullstTrustedSrcdocValue
+            for RullstSrcdocValue<'_, ::core::option::Option<&rullst::html::Markup>> {}
+        impl RullstTrustedSrcdocValue
+            for RullstSrcdocValue<'_, &::core::option::Option<&rullst::html::Markup>> {}
+        trait RullstUntrustedSrcdocValue {
+            #[deprecated(
+                note = "`srcdoc` decodes HTML entities and parses the attribute as an HTML \
+                        document, so HTML escaping cannot make dynamic text safe: pass a static \
+                        string, a sandboxed `src` route, or a `rullst::html::Markup` built with \
+                        `html!`"
+            )]
+            #[inline(always)]
+            fn rullst_srcdoc_value(&self) {}
+        }
+        impl<T: ?Sized> RullstUntrustedSrcdocValue for &RullstSrcdocValue<'_, T> {}
+    }
+}
+
+/// Local probe emitted once into an expansion with dynamic values inside
+/// `<script>` or `<style>` bodies. Explicit `rullst::html::RawHtml` /
+/// `Markup` pass without warning; any other dynamic value raises a
+/// compile-time deprecation warning at the expression.
+pub fn raw_element_probe_tokens() -> TokenStream {
+    quote! {
+        struct RullstRawElementValue<'a, T: ?Sized>(&'a T);
+        trait RullstTrustedRawElementValue {
+            #[inline(always)]
+            fn rullst_raw_element_value(&self) {}
+        }
+        impl RullstTrustedRawElementValue for RullstRawElementValue<'_, rullst::html::RawHtml> {}
+        impl RullstTrustedRawElementValue for RullstRawElementValue<'_, &rullst::html::RawHtml> {}
+        impl RullstTrustedRawElementValue for RullstRawElementValue<'_, rullst::html::Markup> {}
+        impl RullstTrustedRawElementValue for RullstRawElementValue<'_, &rullst::html::Markup> {}
+        trait RullstUntrustedRawElementValue {
+            #[deprecated(
+                note = "HTML escaping does not make dynamic values safe inside `<script>` or \
+                        `<style>`: write a static string literal, pass data through `data-*` \
+                        attributes or a JSON endpoint, or wrap trusted author-owned content in \
+                        `rullst::html::RawHtml`"
+            )]
+            #[inline(always)]
+            fn rullst_raw_element_value(&self) {}
+        }
+        impl<T: ?Sized> RullstUntrustedRawElementValue for &RullstRawElementValue<'_, T> {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classifiers_match_case_insensitively_and_reject_neighbors() {
+        for name in [
+            "hx-vals",
+            "HX-VALS",
+            "data-hx-vals",
+            "DATA-HX-VALS",
+            "hx-headers",
+            "Hx-Headers",
+            "data-hx-headers",
+        ] {
+            assert!(is_htmx_json_attribute(name), "{name}");
+        }
+        for name in ["hx-val", "hx-vals-extra", "headers", "data-vals", "x-vals"] {
+            assert!(!is_htmx_json_attribute(name), "{name}");
+        }
+
+        assert!(is_srcdoc_attribute("srcdoc"));
+        assert!(is_srcdoc_attribute("SRCDOC"));
+        assert!(is_srcdoc_attribute("SrcDoc"));
+        assert!(!is_srcdoc_attribute("src"));
+        assert!(!is_srcdoc_attribute("data-srcdoc"));
+
+        for tag in ["script", "SCRIPT", "Script", "style", "STYLE", "Style"] {
+            assert!(is_raw_text_element(tag), "{tag}");
+        }
+        for tag in ["div", "noscript", "styles", "scripture"] {
+            assert!(!is_raw_text_element(tag), "{tag}");
+        }
+    }
+}

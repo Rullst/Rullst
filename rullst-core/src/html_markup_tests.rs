@@ -179,3 +179,23 @@ async fn markup_converts_into_a_body_with_its_exact_bytes() {
     let bytes = axum::body::to_bytes(body, 1024).await.unwrap();
     assert_eq!(&bytes[..], "<p>Olá</p>".as_bytes());
 }
+
+#[test]
+#[deny(deprecated)]
+fn srcdoc_double_escapes_markup_and_htmx_json_guards_js_prefix() {
+    let untrusted = "<script>alert(1)</script>";
+    let inner = html! { <p class="msg">{untrusted}</p> };
+    let frame = html! { <iframe sandbox="" srcdoc={inner}></iframe> };
+    assert_eq!(
+        frame,
+        "<iframe sandbox=\"\" srcdoc=\"&lt;p class=&quot;msg&quot;&gt;&amp;lt;script&amp;gt;alert(1)&amp;lt;/script&amp;gt;&lt;/p&gt;\"></iframe>"
+    );
+
+    let hostile = "javascript:alert(1)";
+    let csrf = r#"{"X-CSRF-Token":"abc"}"#;
+    let button = html! { <button hx-vals={hostile} hx-headers={csrf}>"Send"</button> };
+    assert_eq!(
+        button,
+        "<button hx-vals=\"{}\" hx-headers=\"{&quot;X-CSRF-Token&quot;:&quot;abc&quot;}\">Send</button>"
+    );
+}

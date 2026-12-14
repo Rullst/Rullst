@@ -35,7 +35,7 @@ fn card(title: &str, content: Markup, nonce: &str) -> Markup {
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>{title}</title>
-                <style nonce={nonce}>{STYLES}</style>
+                <style nonce={nonce}>{Markup::from_trusted(STYLES)}</style>
             </head>
             <body>
                 <main class="card">

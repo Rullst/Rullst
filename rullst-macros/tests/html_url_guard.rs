@@ -63,6 +63,20 @@ pub mod html {
         }
     }
 
+    impl std::fmt::Display for Markup {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str(&self.0)
+        }
+    }
+
+    pub struct RawHtml(pub String);
+
+    impl std::fmt::Display for RawHtml {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str(&self.0)
+        }
+    }
+
     impl PartialEq<&str> for Markup {
         fn eq(&self, other: &&str) -> bool {
             self.0 == *other
@@ -167,4 +181,67 @@ fn safe_urls_and_static_values_are_written_unchanged() {
         html! { <a href={url} title="javascript:static">"a"</a> },
         "<a href=\"https://example.com/a?b=&quot;c&quot;\" title=\"javascript:static\">a</a>"
     );
+}
+
+#[test]
+fn htmx_json_attributes_neutralize_js_prefixes_and_keep_json() {
+    let js_short = "js:alert(1)";
+    let js_upper = "  \tJ\nS:foo()";
+    let js_long = "JavaScript:alert(2)";
+    let json = r#"{"X-CSRF-Token": "tok-123"}"#;
+    let opt_js = Some(js_short);
+    let opt_json = Some(json);
+    assert_eq!(
+        html! {
+            <button
+                hx-vals={js_short}
+                HX-HEADERS={js_long}
+                data-hx-vals={js_upper}
+                data-hx-headers={json}
+            >"Go"</button>
+        },
+        "<button hx-vals=\"{}\" HX-HEADERS=\"{}\" data-hx-vals=\"{}\" \
+         data-hx-headers=\"{&quot;X-CSRF-Token&quot;: &quot;tok-123&quot;}\">Go</button>"
+    );
+    assert_eq!(
+        html! {
+            <button hx-vals?={opt_js} hx-headers?={opt_json} title={js_short}>"Go"</button>
+        },
+        "<button hx-vals=\"{}\" hx-headers=\"{&quot;X-CSRF-Token&quot;: &quot;tok-123&quot;}\" \
+         title=\"js:alert(1)\">Go</button>"
+    );
+    // Longer unknown prefixes such as `javascriptx:` are not `js:`/`javascript:`.
+    let not_js = "javascriptx:1";
+    assert_eq!(
+        html! { <div hx-vals={not_js}></div> },
+        "<div hx-vals=\"javascriptx:1\"></div>"
+    );
+}
+
+#[test]
+#[deny(deprecated)]
+fn trusted_markup_and_raw_html_pass_context_probes_without_warning() {
+    let doc = html::Markup::from_trusted("<p>ok</p>");
+    let opt_doc = Some(&doc);
+    let none_doc: Option<html::Markup> = None;
+    let raw_js = html::RawHtml("console.log(1);".to_string());
+    let raw_css = html::Markup::from_trusted("body{margin:0}");
+    let out = html! {
+        <iframe srcdoc={&doc}></iframe>
+        <iframe srcdoc?={opt_doc}></iframe>
+        <iframe srcdoc?={none_doc}></iframe>
+        <script>{raw_js}</script>
+        <style>{raw_css}</style>
+        <style>"body{color:red}"</style>
+    };
+    assert_eq!(
+        out.0
+            .matches("<iframe srcdoc=\"<p>ok</p>\"></iframe>")
+            .count(),
+        2
+    );
+    assert!(out.0.contains("<iframe></iframe>"));
+    assert!(out.0.contains("<script>console.log(1);</script>"));
+    assert!(out.0.contains("<style>body{margin:0}</style>"));
+    assert!(out.0.contains("<style>body{color:red}</style>"));
 }

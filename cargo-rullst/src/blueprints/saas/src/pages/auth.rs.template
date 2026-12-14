@@ -33,7 +33,7 @@ fn card_page(title: &str, heading: &str, content: Markup, csp_nonce: &str) -> Ma
                 <link rel="icon" type="image/png" href="/static/rullst.png" />
                 <title>{title} " — Rullst SaaS"</title>
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-                <style nonce={csp_nonce}>{CARD_STYLES}</style>
+                <style nonce={csp_nonce}>{Markup::from_trusted(CARD_STYLES)}</style>
             </head>
             <body>
                 <main class="card">
