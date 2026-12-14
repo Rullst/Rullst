@@ -345,3 +345,84 @@ html.includes(cookie.value);
 "#;
     assert_eq!(js(source), [2, 3, 4, 5, 6]);
 }
+
+#[test]
+fn multiline_if_conditions_distinguish_unmasked_from_masked_checks() {
+    let js_source = r#"const cookie = jar.find(c => c.name === 'rullst_csrf');
+if (
+  !token ||
+  cookie?.value !== token
+) {
+  throw new Error('csrf mismatch');
+}
+if (
+  !token ||
+  cookie?.value === token
+) {
+  throw new Error('form token is not masked');
+}
+if (
+  !html.includes(cookie.value)
+) {
+  throw new Error('missing');
+}
+"#;
+    assert_eq!(js(js_source), [4, 15]);
+
+    let py_source = r#"cookie = jar.find("rullst_csrf")
+if (
+    not token
+    or cookie != token
+):
+    raise AssertionError("mismatch")
+if (
+    not token
+    or cookie == token
+):
+    raise AssertionError("not masked")
+if not token or \
+    cookie != token:
+    raise AssertionError("backslash")
+"#;
+    assert_eq!(py(py_source), [4, 13]);
+}
+
+#[test]
+fn comparisons_inside_helper_functions_report_matching_call_sites() {
+    let js_source = r#"const cookie = jar.find(c => c.name === 'rullst_csrf');
+function assertSame(a, b) {
+  if (a !== b) throw new Error('mismatch');
+}
+function assertMasked(a, b) {
+  if (a === b) throw new Error('not masked');
+}
+const verify = (expected, actual) => {
+  expect(actual).toBe(expected);
+};
+const same = (a, b) => a === b;
+assertSame(cookie.value, token);
+assertSame(status, 200);
+assertMasked(cookie.value, token);
+verify(cookie.value, token);
+check(same(cookie.value, token));
+if (!same(cookie.value, token)) throw new Error('mismatch');
+if (same(cookie.value, token)) throw new Error('not masked');
+"#;
+    assert_eq!(js(js_source), [12, 15, 16, 17]);
+
+    let py_source = r#"class Suite:
+    def check_csrf(self, a, b):
+        assert a == b
+
+    def same(self, a, b):
+        return a == b
+
+suite = Suite()
+cookie = jar.find("rullst_csrf")
+suite.check_csrf(cookie.value, token)
+suite.check_csrf(status, 200)
+assert suite.same(cookie.value, token)
+assert not suite.same(cookie.value, token)
+"#;
+    assert_eq!(py(py_source), [10, 12]);
+}

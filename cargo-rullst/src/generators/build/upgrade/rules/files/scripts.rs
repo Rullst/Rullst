@@ -7,6 +7,7 @@ use super::super::catalog::{
     ACADEMY_REMOVED, BLUEPRINTS_REMOVED, CLI_AI_REMOVED, CLI_SELF_UPDATE,
     DEPLOY_GENERATORS_REMOVED, DEPLOY_TARGETS_REMOVED, HEALTH_FRAMEWORK_VERSION,
     ISLAND_COMMANDS_REMOVED, LIVE_COMMAND_REMOVED, MIGRATION_AUTO_STATUS, OMNI_REMOVED,
+    WORKFLOW_CLI_PIN,
 };
 use super::{Rule, line_of};
 
@@ -162,4 +163,71 @@ pub(in super::super) fn runs_live_command(line: &str) -> bool {
 /// A script line running `academy:doctor`, removed in 13.0.0-alpha.5.
 pub(in super::super) fn runs_academy_doctor(line: &str) -> bool {
     runs_command(line, "academy:doctor")
+}
+
+/// Whether `raw` holds a literal version pin rather than an expression such as
+/// `${{ inputs.version }}` or `$VAR`.
+fn has_literal_version_value(raw: &str) -> bool {
+    let before_comment = raw.split('#').next().unwrap_or("");
+    let trimmed = before_comment
+        .trim()
+        .trim_matches(['"', '\''])
+        .trim_start_matches(['=', '^', '~']);
+    trimmed.as_bytes().first().is_some_and(u8::is_ascii_digit)
+}
+
+/// Whether a workflow line assigns or passes a pinned `cargo-rullst` version:
+/// `RULLST_CLI_VERSION`, `cargo install cargo-rullst --version …`, or
+/// `cargo-rullst@…`.
+pub(in super::super) fn pins_cli_version(line: &str) -> bool {
+    let trimmed = line.trim_start();
+    if trimmed.is_empty() || trimmed.starts_with('#') {
+        return false;
+    }
+    let key = "RULLST_CLI_VERSION";
+    for (index, _) in line.match_indices(key) {
+        let before = line[..index].chars().next_back();
+        let boundary = before.is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_'));
+        if !boundary {
+            continue;
+        }
+        let after = line[index + key.len()..].trim_start();
+        if let Some(value) = after.strip_prefix(':').or_else(|| after.strip_prefix('='))
+            && has_literal_version_value(value)
+        {
+            return true;
+        }
+    }
+    if !line.contains("cargo-rullst") {
+        return false;
+    }
+    for (index, _) in line.match_indices("cargo-rullst@") {
+        let token = line[index + "cargo-rullst@".len()..]
+            .split_whitespace()
+            .next()
+            .unwrap_or("");
+        if has_literal_version_value(token) {
+            return true;
+        }
+    }
+    let parts: Vec<&str> = line.split_whitespace().collect();
+    parts.iter().enumerate().any(|(i, part)| {
+        let raw = if let Some(val) = part.strip_prefix("--version=") {
+            Some(val)
+        } else if *part == "--version" {
+            parts.get(i + 1).copied()
+        } else {
+            None
+        };
+        raw.is_some_and(has_literal_version_value)
+    })
+}
+
+/// Matching unreviewed lines in a GitHub workflow that pin a CLI version.
+pub(in super::super) fn workflow_cli_pin_findings(
+    text: &str,
+    reviewed: &mut Vec<&'static Rule>,
+) -> Vec<usize> {
+    let lines: Vec<&str> = text.lines().collect();
+    super::super::reviewed::unreviewed_lines(&lines, &WORKFLOW_CLI_PIN, pins_cli_version, reviewed)
 }

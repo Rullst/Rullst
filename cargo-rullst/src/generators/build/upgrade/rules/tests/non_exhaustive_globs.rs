@@ -343,3 +343,79 @@ fn each_review_finding_is_resolved_on_its_own() {
         ]
     );
 }
+
+#[test]
+fn explicit_super_imports_without_globs_resolve_through_parent_modules() {
+    // Only explicit `use super::Name;` (or `use super::{..}` / `use super::super::Name;`),
+    // with no glob import in the file.
+    for child in [
+        "use super::HttpResponse;\nfn ok(body: String) -> HttpResponse {\n    HttpResponse { status: 200, body }\n}\n",
+        "use super::{HttpResponse, Other};\nfn ok(body: String) -> HttpResponse {\n    HttpResponse { status: 200, body }\n}\n",
+    ] {
+        let files = [
+            (
+                "src/client.rs",
+                "use rullst::connect::client::HttpResponse;\nmod tests;\n",
+            ),
+            ("src/client/tests.rs", child),
+        ];
+        assert_eq!(
+            scan(&files),
+            found("src/client/tests.rs", LITERAL, 3),
+            "{child}"
+        );
+    }
+
+    // Two hops up with `use super::super::HttpResponse;`.
+    let nested = [
+        (
+            "src/lib.rs",
+            "use rullst::connect::client::HttpResponse;\nmod outer;\n",
+        ),
+        ("src/outer/mod.rs", "mod inner;\n"),
+        (
+            "src/outer/inner.rs",
+            "use super::super::HttpResponse;\nfn ok(body: String) -> HttpResponse {\n    HttpResponse { status: 200, body }\n}\n",
+        ),
+    ];
+    assert_eq!(scan(&nested), found("src/outer/inner.rs", LITERAL, 3));
+
+    // Tuple struct imported via explicit `use super::RagRetrievalError;`.
+    let tuple_call = [
+        (
+            "src/rag.rs",
+            "use rullst::ai::ai::rag::RagRetrievalError;\nmod tests;\n",
+        ),
+        (
+            "src/rag/tests.rs",
+            "use super::RagRetrievalError;\nfn e() -> RagRetrievalError { RagRetrievalError(String::new()) }\n",
+        ),
+    ];
+    assert_eq!(scan(&tuple_call), found("src/rag/tests.rs", LITERAL, 2));
+
+    // Parent defines its own struct -> dropped (0 findings).
+    let own = [
+        (
+            "src/client.rs",
+            "pub struct HttpResponse { pub status: u16, pub body: String }\nmod tests;\n",
+        ),
+        (
+            "src/client/tests.rs",
+            "use super::HttpResponse;\nfn ok(body: String) -> HttpResponse {\n    HttpResponse { status: 200, body }\n}\n",
+        ),
+    ];
+    assert_eq!(scan(&own), Vec::new());
+
+    // Parent imports from `crate::...` -> unknown origin keeps `V13-NON-EXHAUSTIVE-LITERAL-GLOB`.
+    let unknown = [
+        (
+            "src/client.rs",
+            "use crate::http::HttpResponse;\nmod tests;\n",
+        ),
+        (
+            "src/client/tests.rs",
+            "use super::HttpResponse;\nfn ok(body: String) -> HttpResponse {\n    HttpResponse { status: 200, body }\n}\n",
+        ),
+    ];
+    assert_eq!(scan(&unknown), found("src/client/tests.rs", GLOB, 3));
+}

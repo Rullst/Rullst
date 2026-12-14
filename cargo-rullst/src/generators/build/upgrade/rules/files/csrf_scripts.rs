@@ -15,11 +15,15 @@
 //! cookie. Sending the cookie's value as `_token` or `X-CSRF-Token`, which the
 //! middleware still accepts, compares nothing and is not reported.
 
+#[path = "csrf_helpers.rs"]
+mod helpers;
+
 use super::read_small;
 use super::script_tokens::{
     Lexer, Token, arguments, group_end, operand_end, operand_start, punct, receiver_start, word,
 };
-use std::collections::BTreeSet;
+use helpers::{HelperSummary, IfState, collect_helpers};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use walkdir::WalkDir;
 
@@ -115,8 +119,9 @@ fn mentions(tokens: &[Token], cookies: &BTreeSet<String>) -> Mentions {
 struct Line<'a> {
     tokens: &'a [Token],
     cookies: &'a BTreeSet<String>,
+    helpers: &'a BTreeMap<String, HelperSummary>,
     python: bool,
-    /// The token range of the condition of an `if` that starts the line.
+    /// The token range of the condition of an `if` (possibly spanning multiple lines).
     condition: Option<(usize, usize)>,
 }
 
@@ -171,8 +176,40 @@ impl Line<'_> {
                         .found_in(self.mentions(&tokens[start..index - 1]))
             }
             Token::Word(name) if self.python && name == "in" => self.python_in(index),
+            Token::Word(name) if opens_call => self.helper_call(index, name),
             _ => false,
         }
+    }
+
+    fn helper_call(&self, index: usize, name: &str) -> bool {
+        let Some(helper) = self.helpers.get(name) else {
+            return false;
+        };
+        let tokens = self.tokens;
+        let args = arguments(tokens, index + 1);
+        let call_start = if index >= 1 && punct(tokens.get(index - 1), ".") {
+            receiver_start(tokens, index - 1)
+        } else {
+            index
+        };
+        let prev = call_start.checked_sub(1).and_then(|at| tokens.get(at));
+        let negated = punct(prev, "!") || (self.python && word(prev, "not"));
+        let arg = |param: usize| args.get(param).copied();
+        let eq_hit = |&(a, b)| {
+            arg(a).is_some_and(|left| {
+                arg(b).is_some_and(|right| self.mentions(left).compared_with(self.mentions(right)))
+            })
+        };
+        let contains_hit = |&(needle, haystack)| {
+            arg(needle).is_some_and(|n| {
+                arg(haystack).is_some_and(|h| self.mentions(n).found_in(self.mentions(h)))
+            })
+        };
+        helper.assert_eq.iter().any(eq_hit)
+            || helper.assert_contains.iter().any(contains_hit)
+            || (negated == self.guarded(index)
+                && (helper.pred_eq.iter().any(eq_hit)
+                    || helper.pred_contains.iter().any(contains_hit)))
     }
 
     /// An `expect(subject)` chain whose group opens at `open`: `.toBe(..)`
@@ -223,24 +260,6 @@ impl Line<'_> {
     }
 }
 
-/// The token range of the condition of an `if` (`elif`, `} else if`) that
-/// starts the line: its parenthesized group, or up to Python's `:`.
-fn condition(tokens: &[Token]) -> Option<(usize, usize)> {
-    let start = tokens
-        .iter()
-        .position(|token| !(matches!(token, Token::Close) || word(Some(token), "else")))?;
-    if !(word(tokens.get(start), "if") || word(tokens.get(start), "elif")) {
-        return None;
-    }
-    if matches!(tokens.get(start + 1), Some(Token::Open)) {
-        return Some((start + 2, group_end(tokens, start + 1)));
-    }
-    let end = (start + 1..tokens.len())
-        .find(|index| punct(tokens.get(*index), ":"))
-        .unwrap_or(tokens.len());
-    Some((start + 1, end))
-}
-
 /// Records `name = value` (also after `const`, `let` or `var`, and with a
 /// type annotation): `name` reads the cookie when `value` does.
 fn bind(tokens: &[Token], cookies: &mut BTreeSet<String>) {
@@ -277,20 +296,23 @@ fn bind(tokens: &[Token], cookies: &mut BTreeSet<String>) {
 /// token to be equal; `python` selects Python's syntax.
 pub(in super::super) fn compared_lines(text: &str, python: bool) -> Vec<usize> {
     let mut lexer = Lexer::new(python);
+    let lexed: Vec<(&str, Vec<Token>)> = text.lines().map(|raw| (raw, lexer.line(raw))).collect();
+    let helpers = collect_helpers(&lexed, python);
     let mut cookies = BTreeSet::new();
     let mut found = Vec::new();
-    for (index, text) in text.lines().enumerate() {
-        let tokens = lexer.line(text);
+    let mut if_state = IfState::default();
+    for (index, (raw, tokens)) in lexed.iter().enumerate() {
         let line = Line {
-            tokens: &tokens,
+            tokens,
             cookies: &cookies,
+            helpers: &helpers,
             python,
-            condition: condition(&tokens),
+            condition: if_state.condition_range(tokens, raw, python),
         };
         if line.compares() {
             found.push(index + 1);
         }
-        bind(&tokens, &mut cookies);
+        bind(tokens, &mut cookies);
     }
     found
 }

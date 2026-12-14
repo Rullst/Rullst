@@ -115,6 +115,12 @@ impl Rule {
             introduced.cmp_precedence(version).is_gt()
         })
     }
+
+    /// Whether this rule applies on every upgrade regardless of the baseline
+    /// release (for example, CLI version pins in CI workflows).
+    pub(crate) fn runs_on_every_upgrade(&self) -> bool {
+        self.code == catalog::WORKFLOW_CLI_PIN.code
+    }
 }
 
 /// A rule matched at a location.

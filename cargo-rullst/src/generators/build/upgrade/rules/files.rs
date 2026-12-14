@@ -558,6 +558,13 @@ pub(super) fn project_findings(
         for (rule, line) in scripts::script_findings(&text, &mut reviewed) {
             push(rule, &script, line);
         }
+        if script.starts_with(".github/workflows/")
+            && (script.ends_with(".yml") || script.ends_with(".yaml"))
+        {
+            for line in scripts::workflow_cli_pin_findings(&text, &mut reviewed) {
+                push(&WORKFLOW_CLI_PIN, &script, line);
+            }
+        }
     }
     for (file, line) in footprint::green_mentions(root, &mut reviewed) {
         push(&CLI_GREEN_RENAMED, &file, line);

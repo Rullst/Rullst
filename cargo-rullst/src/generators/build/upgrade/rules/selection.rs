@@ -54,6 +54,7 @@ impl SourceScan {
         let baseline = from.clone().or_else(|| current.clone());
         let applies = |rule: &Rule| {
             all_rules
+                || rule.runs_on_every_upgrade()
                 || baseline
                     .as_ref()
                     .is_none_or(|baseline| rule.introduced_after(baseline))

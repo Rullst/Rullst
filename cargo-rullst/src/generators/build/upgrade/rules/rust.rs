@@ -51,9 +51,11 @@ pub(super) fn scan_source(
     out: &mut Collector,
 ) -> Result<FileSummary, syn::Error> {
     let file = syn::parse_file(context.text)?;
+    let module = super::non_exhaustive_globs::ModuleFacts::of(&file);
     let mut visitor = Visitor {
         context,
         out,
+        module: &module,
         chrono_aliases: super::alpha6_jiff::aliases(&file),
     };
     visitor.visit_file(&file);
@@ -71,7 +73,7 @@ pub(super) fn scan_source(
     Ok(FileSummary {
         server_start: facts.server_start,
         mounts_health: facts.mounts_health,
-        module: super::non_exhaustive_globs::ModuleFacts::of(&file),
+        module,
     })
 }
 
@@ -156,6 +158,7 @@ pub(super) fn mentions(tokens: proc_macro2::TokenStream, name: &str) -> bool {
 struct Visitor<'a, 'b> {
     context: &'a FileContext<'a>,
     out: &'b mut Collector,
+    module: &'a super::non_exhaustive_globs::ModuleFacts,
     /// The file's names for chrono types (`V13-ORM-CHRONO-TYPES`).
     chrono_aliases: std::collections::BTreeSet<String>,
 }
