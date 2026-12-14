@@ -454,6 +454,8 @@ secret_sdk = { git = "https://token@example.com/private.git", version = "1.0" }
         let cmd = browser_command("https://example.com/?a=1&b=2").unwrap();
         #[cfg(target_os = "windows")]
         assert_eq!(cmd.get_program(), "rundll32");
+        #[cfg(target_os = "macos")]
+        assert_eq!(cmd.get_program(), "open");
         #[cfg(all(unix, not(target_os = "macos")))]
         assert_eq!(cmd.get_program(), "xdg-open");
     }

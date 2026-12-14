@@ -58,7 +58,7 @@ serde_json = { version = "1.0.157", default-features = false }
 # a route accepts, and jsonschema 0.x patch releases change that decision
 # (regex, format and `$ref` fixes). Each Rullst release ships the version its
 # tests ran against; Dependabot proposes every new release.
-jsonschema = { version = "=0.61.2", default-features = false }
+jsonschema = { version = "=0.65.0", default-features = false }
 sqlx = { version = "0.9.0", default-features = false }
 tower = { version = "0.5.3", default-features = false }
 tower-http = { version = "0.7.1", default-features = false }
@@ -100,7 +100,7 @@ opentelemetry-otlp = { version = "0.33.0", default-features = false }
 opentelemetry_sdk = { version = "0.33.0", default-features = false }
 tracing-opentelemetry = { version = "0.34.0", default-features = false }
 zeroize = "1.8.2"
-printpdf = { version = "=0.12.8", default-features = false }
+printpdf = { version = "=0.13.1", default-features = false }
 
 [workspace.metadata.cargo-machete]
 ignored = ["async-trait", "rullst-core", "subtle", "serde", "axum", "serde_json", "tokio", "lettre", "opentelemetry", "opentelemetry-otlp", "opentelemetry_sdk", "redis", "rullst-connect", "rullst-macros", "toml", "tracing-opentelemetry", "urlencoding", "base64", "notify", "ring", "rullst-auth"]

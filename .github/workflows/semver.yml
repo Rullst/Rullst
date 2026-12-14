@@ -117,7 +117,7 @@ jobs:
           toolchain: 1.100.1
           cache: false
       - name: Install cargo-semver-checks
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           tool: cargo-semver-checks
       - name: Check published Rust API for SemVer regressions
@@ -145,7 +145,7 @@ jobs:
       # Pinned so that rustdoc's output, and with it every listing, changes
       # only when the toolchain pin in .github/public-api.py changes.
       - name: Install pinned Rust Nightly
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # nightly
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # nightly
         with:
           toolchain: nightly-2026-08-21
 
