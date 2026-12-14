@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797277986833,
+  "lastUpdate": 1797282590949,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -25887,6 +25887,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 271,
             "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f30d083f86d928c3186396f74f43225252083f16",
+          "message": "Merge pull request #967 from Rullst/docs/v13-1-scope-and-v13-2-plan\n\ndocs(roadmap): record completed 13.1 scope and 13.2 security/verification/DX plan",
+          "timestamp": "2026-12-14T17:49:12-03:00",
+          "tree_id": "319ee0013e0a06689eacbd90cb1bd27c78c4de52",
+          "url": "https://github.com/Rullst/Rullst/commit/f30d083f86d928c3186396f74f43225252083f16"
+        },
+        "date": 1797282590054,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1422,
+            "range": "± 32",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 265,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 277,
+            "range": "± 7",
             "unit": "ns/iter"
           }
         ]
