@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797253731728,
+  "lastUpdate": 1797258392007,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -28527,6 +28527,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 1922,
             "range": "± 6",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "143bbc669133f64c5eaed18574d9a490df610e56",
+          "message": "Merge pull request #953 from Rullst/feat/v13-1-auth-mail-830-831-843\n\nfeat(auth,mail): add session FK/device locales and SES/SMTP offline checks",
+          "timestamp": "2026-12-14T11:06:28-03:00",
+          "tree_id": "8bb23463676d1214441421ad81777d7d005b2aae",
+          "url": "https://github.com/Rullst/Rullst/commit/143bbc669133f64c5eaed18574d9a490df610e56"
+        },
+        "date": 1797258390670,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 655,
+            "range": "± 35",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 517,
+            "range": "± 47",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1198,
+            "range": "± 76",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 1843,
+            "range": "± 140",
             "unit": "ns/iter"
           }
         ]
