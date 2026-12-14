@@ -137,8 +137,11 @@ mod tests {
         }
     }
 
-    #[test]
-    fn non_orm_postgres_pool_skips_per_acquire_ping() {
+    #[tokio::test]
+    async fn non_orm_postgres_pool_skips_per_acquire_ping() {
+        assert!(keep_if_healthy(Duration::from_millis(499), async { false }).await);
+        assert!(!keep_if_healthy(Duration::from_millis(500), async { false }).await);
+        assert!(keep_if_healthy(Duration::from_millis(500), async { true }).await);
         let pool = PgPoolOptions::new()
             .test_before_acquire(false)
             .before_acquire(ping_when_idle);

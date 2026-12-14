@@ -29,13 +29,26 @@ fn now() -> Result<i64, SuppressionError> {
     clock_seconds(super::unix_time()?)
 }
 
+pub(super) async fn keep_if_healthy(
+    idle_for: std::time::Duration,
+    ping: impl std::future::Future<Output = bool>,
+) -> bool {
+    if idle_for < std::time::Duration::from_millis(500) {
+        true
+    } else {
+        ping.await
+    }
+}
+
 pub(super) fn ping_when_idle(
     conn: &mut sqlx::PgConnection,
     meta: sqlx::pool::PoolConnectionMetadata,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<bool, sqlx::Error>> + Send + '_>> {
     Box::pin(async move {
-        Ok(meta.idle_for < std::time::Duration::from_millis(500)
-            || sqlx::Connection::ping(conn).await.is_ok())
+        Ok(keep_if_healthy(meta.idle_for, async {
+            sqlx::Connection::ping(conn).await.is_ok()
+        })
+        .await)
     })
 }
 

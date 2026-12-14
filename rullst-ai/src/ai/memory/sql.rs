@@ -13,10 +13,19 @@ use sqlx::{
 };
 use std::time::Duration;
 
-const IDLE_PING_AFTER: Duration = Duration::from_millis(500);
+async fn keep_if_healthy(
+    idle_for: Duration,
+    ping: impl std::future::Future<Output = bool>,
+) -> bool {
+    if idle_for < Duration::from_millis(500) {
+        true
+    } else {
+        ping.await
+    }
+}
 
-fn needs_idle_ping(idle_for: Duration) -> bool {
-    idle_for >= IDLE_PING_AFTER
+fn pings_idle_connections(backend: SqlChatBackend) -> bool {
+    !matches!(backend, SqlChatBackend::Sqlite)
 }
 
 fn apply_liveness(options: AnyPoolOptions, ping_idle: bool) -> AnyPoolOptions {
@@ -24,8 +33,10 @@ fn apply_liveness(options: AnyPoolOptions, ping_idle: bool) -> AnyPoolOptions {
     if ping_idle {
         options.before_acquire(|connection, metadata| {
             Box::pin(async move {
-                Ok(!needs_idle_ping(metadata.idle_for)
-                    || Connection::ping(connection).await.is_ok())
+                Ok(keep_if_healthy(metadata.idle_for, async {
+                    Connection::ping(connection).await.is_ok()
+                })
+                .await)
             })
         })
     } else {
@@ -76,7 +87,7 @@ impl SqlChatMemory {
         let backend = backend_from_url(&database_url)?;
         sqlx::any::install_default_drivers();
         let options = AnyPoolOptions::new().acquire_timeout(Duration::from_secs(10));
-        let options = apply_liveness(options, backend != SqlChatBackend::Sqlite);
+        let options = apply_liveness(options, pings_idle_connections(backend));
         let options = if database_url.contains(":memory:") || database_url.contains("mode=memory") {
             // Each new connection would open a fresh empty database, so keep
             // the single connection instead of retiring it when idle or old.
