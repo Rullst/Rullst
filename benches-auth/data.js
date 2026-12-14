@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797243602892,
+  "lastUpdate": 1797247301922,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -28383,6 +28383,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 3097,
             "range": "± 72",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e20e2230293ad44d737c8d494f2988ca466b6569",
+          "message": "Merge pull request #943 from Rullst/pr/v13-1-880-audit-names-advisories\n\nfix(cli): name each advisory cargo-audit reports in the audit output",
+          "timestamp": "2026-12-14T08:06:46-03:00",
+          "tree_id": "3709e56b42db4decd5ec1a6aed69ad8952c358cf",
+          "url": "https://github.com/Rullst/Rullst/commit/e20e2230293ad44d737c8d494f2988ca466b6569"
+        },
+        "date": 1797247300907,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 868,
+            "range": "± 23",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 659,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1549,
+            "range": "± 71",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 3674,
+            "range": "± 16",
             "unit": "ns/iter"
           }
         ]
