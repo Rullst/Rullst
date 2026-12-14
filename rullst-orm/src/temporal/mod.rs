@@ -43,6 +43,18 @@
 //! assert!(matches!(RullstValue::from(later), RullstValue::Timestamp(_)));
 //! ```
 //!
+//! # Comparing with `jiff` values
+//!
+//! The four ORM types intentionally do not implement cross-type `PartialEq` or
+//! `PartialOrd` against their `jiff` counterparts in 13.x. Adding a second
+//! `PartialEq`/`PartialOrd` impl would cause `E0283` type-inference ambiguity
+//! in existing code such as `at == text.parse().unwrap()`, `at == other.into()`,
+//! `at == serde_json::from_str(...).unwrap()`, and `day == Default::default()`
+//! (where [`Date::default`] is `1970-01-01` while `jiff::civil::Date::default()`
+//! is `0000-01-01`), and reverse impls on `jiff` types would break pure-`jiff`
+//! comparisons across the crate graph. Compare like with like: dereference the
+//! ORM side (`*at <= jiff_at`) or convert the `jiff` side (`at <= Timestamp::from(jiff_at)`).
+//!
 //! # Limits
 //!
 //! jiff's range is narrower than chrono's (years up to ±262,142). A value

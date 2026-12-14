@@ -630,7 +630,12 @@ of an ORM value compared with a value an ORM method returned, as in
 `*class_at <= now.saturating_add(1.hours())` where `now` is an ORM
 `DateTime`. Compare like with like: drop the `*` there, dereference the ORM
 side when the other side is jiff's (`*class_at > doors_open`), or convert the
-jiff side (`class_at > DateTime::from(doors_open)`).
+jiff side (`class_at > DateTime::from(doors_open)`). Cross-type
+`PartialEq`/`PartialOrd` against `jiff` is intentionally omitted in 13.x
+because adding a second comparison impl breaks type inference (`E0283`) on
+`.parse()`, `.into()`, `serde_json::from_str()`, and `Default::default()` (and
+reverse impls on `jiff` types would also break pure-`jiff` code across crates
+that depend on `rullst-orm`).
 
 **How `cargo rullst upgrade` helps.** Four `MUST-CHANGE` rules, all
 introduced in 13.0.0-alpha.6, report the code that passes or reads `chrono`
