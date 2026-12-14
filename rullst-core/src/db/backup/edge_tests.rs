@@ -232,7 +232,11 @@ async fn restore_checksum_variants_exact_size_boundary_and_sidecar_errors() {
         manager
             .restore_key(&exact_max_key, &target_db, &SqliteRestoreOptions::new())
             .await,
-        Err(SqliteBackupError::Storage(StorageError::NotFound(_)))
+        // Validate accepts a 1024-byte key; on macOS (PATH_MAX = 1024),
+        // joining the tempdir prefix hits ENAMETOOLONG (StorageError::Io).
+        Err(SqliteBackupError::Storage(
+            StorageError::NotFound(_) | StorageError::Io(_)
+        ))
     ));
     assert!(matches!(
         manager
