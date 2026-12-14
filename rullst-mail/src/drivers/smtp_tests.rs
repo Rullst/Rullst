@@ -337,3 +337,29 @@ fn reply_to_header_is_written_and_validated() {
         Err(MailError::ValidationError(_))
     ));
 }
+
+#[tokio::test]
+async fn offline_mock_refuses_what_live_delivery_refuses() {
+    let driver = SmtpDriver::try_new("mock_smtp", 587, None, None).unwrap();
+    let refused = "smtp offline refusal";
+    let valid = base_message().subject(refused).text("body");
+    let mut unsigned = valid.clone();
+    unsigned.from = None;
+    crate::test_support::assert_offline_live_checks(
+        &driver,
+        "smtp offline accepted",
+        refused,
+        vec![
+            unsigned,
+            valid.clone().send_in(std::time::Duration::from_secs(60)),
+        ],
+        vec![
+            base_message().subject(refused),
+            valid
+                .clone()
+                .attach(Attachment::new("payload.bin", [1_u8], "not a mime type")),
+        ],
+        base_message().subject("smtp offline accepted").text("body"),
+    )
+    .await;
+}

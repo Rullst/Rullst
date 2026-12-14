@@ -446,3 +446,29 @@ async fn bearer_proxy_sends_reply_to_in_seven_bit_form() {
     let request = String::from_utf8(capture.join().unwrap()).unwrap();
     assert!(!request.contains("ReplyToAddresses"));
 }
+
+#[tokio::test]
+async fn offline_fixture_refuses_what_live_delivery_refuses() {
+    let driver = AwsSesDriver::try_new("us-east-1", "mock_ses").unwrap();
+    let refused = "ses offline refusal";
+    let base = message().subject(refused);
+    let mut unsigned = base.clone();
+    unsigned.from = None;
+    let oversized_mime =
+        base.clone()
+            .attach_bytes("data.bin", vec![1_u8], format!("x/{}", "y".repeat(77)));
+    crate::test_support::assert_offline_live_checks(
+        &driver,
+        "ses offline accepted",
+        refused,
+        vec![unsigned, base.clone().send_in(Duration::from_secs(60))],
+        vec![
+            oversized_mime,
+            base.clone().to("jos\u{e9}@example.com"),
+            base.clone().from("jos\u{e9}@example.com"),
+            base.reply_to("jos\u{e9}@example.com"),
+        ],
+        message().subject("ses offline accepted"),
+    )
+    .await;
+}

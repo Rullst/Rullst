@@ -40,6 +40,27 @@ pub enum Platform {
     Unknown,
 }
 
+/// Shipped display locales for [`DeviceSummary::describe`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DeviceLocale {
+    En,
+    PtBr,
+    Es,
+}
+
+impl DeviceLocale {
+    fn from_tag(tag: &str) -> Self {
+        let primary = tag.trim().split(['-', '_']).next().unwrap_or_default();
+        if primary.eq_ignore_ascii_case("pt") {
+            Self::PtBr
+        } else if primary.eq_ignore_ascii_case("es") {
+            Self::Es
+        } else {
+            Self::En
+        }
+    }
+}
+
 /// A browser and platform family, shown as "Firefox on Linux".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DeviceSummary {
@@ -130,6 +151,34 @@ impl DeviceSummary {
     /// The platform family.
     pub fn platform(&self) -> Platform {
         self.platform
+    }
+
+    /// Describes the device in `locale` (a BCP 47 tag such as `"en"`,
+    /// `"pt-BR"` or `"es"`).
+    ///
+    /// Any Portuguese tag selects Brazilian Portuguese, any Spanish tag
+    /// selects Spanish, and any other tag selects English (matching
+    /// [`Display`](fmt::Display)).
+    pub fn describe(&self, locale: &str) -> String {
+        let locale = DeviceLocale::from_tag(locale);
+        match (self.browser, self.platform) {
+            (Browser::Unknown, Platform::Unknown) => match locale {
+                DeviceLocale::En => "Unknown device".to_owned(),
+                DeviceLocale::PtBr => "Dispositivo desconhecido".to_owned(),
+                DeviceLocale::Es => "Dispositivo desconocido".to_owned(),
+            },
+            (browser, Platform::Unknown) => browser.name().to_owned(),
+            (Browser::Unknown, platform) => match locale {
+                DeviceLocale::En => format!("Unknown browser on {}", platform.name()),
+                DeviceLocale::PtBr => format!("Navegador desconhecido no {}", platform.name()),
+                DeviceLocale::Es => format!("Navegador desconocido en {}", platform.name()),
+            },
+            (browser, platform) => match locale {
+                DeviceLocale::En => format!("{} on {}", browser.name(), platform.name()),
+                DeviceLocale::PtBr => format!("{} no {}", browser.name(), platform.name()),
+                DeviceLocale::Es => format!("{} en {}", browser.name(), platform.name()),
+            },
+        }
     }
 
     /// The stored codes of the two families.

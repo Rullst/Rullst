@@ -117,34 +117,36 @@ fn unknown_families_read_as_unknown() {
     );
 }
 
+const ALL_BROWSERS: [Browser; 7] = [
+    Browser::Chrome,
+    Browser::Edge,
+    Browser::Firefox,
+    Browser::Safari,
+    Browser::Opera,
+    Browser::SamsungInternet,
+    Browser::Unknown,
+];
+
+const ALL_PLATFORMS: [Platform; 7] = [
+    Platform::Windows,
+    Platform::MacOs,
+    Platform::Ios,
+    Platform::Android,
+    Platform::ChromeOs,
+    Platform::Linux,
+    Platform::Unknown,
+];
+
 #[test]
 fn every_family_has_a_distinct_code_and_name() {
-    let browsers = [
-        Browser::Chrome,
-        Browser::Edge,
-        Browser::Firefox,
-        Browser::Safari,
-        Browser::Opera,
-        Browser::SamsungInternet,
-        Browser::Unknown,
-    ];
-    let platforms = [
-        Platform::Windows,
-        Platform::MacOs,
-        Platform::Ios,
-        Platform::Android,
-        Platform::ChromeOs,
-        Platform::Linux,
-        Platform::Unknown,
-    ];
     assert_eq!(
-        browsers.map(|browser| browser.code()),
+        ALL_BROWSERS.map(|browser| browser.code()),
         [
             "chrome", "edge", "firefox", "safari", "opera", "samsung", "unknown"
         ]
     );
     assert_eq!(
-        browsers.map(Browser::name),
+        ALL_BROWSERS.map(Browser::name),
         [
             "Chrome",
             "Edge",
@@ -156,13 +158,13 @@ fn every_family_has_a_distinct_code_and_name() {
         ]
     );
     assert_eq!(
-        platforms.map(|platform| platform.code()),
+        ALL_PLATFORMS.map(|platform| platform.code()),
         [
             "windows", "macos", "ios", "android", "chromeos", "linux", "unknown"
         ]
     );
     assert_eq!(
-        platforms.map(Platform::name),
+        ALL_PLATFORMS.map(Platform::name),
         [
             "Windows",
             "macOS",
@@ -173,10 +175,10 @@ fn every_family_has_a_distinct_code_and_name() {
             "unknown device"
         ]
     );
-    for browser in browsers {
+    for browser in ALL_BROWSERS {
         assert_eq!(Browser::from_code(browser.code()), browser);
     }
-    for platform in platforms {
+    for platform in ALL_PLATFORMS {
         assert_eq!(Platform::from_code(platform.code()), platform);
     }
 }
@@ -223,4 +225,105 @@ fn headers_without_a_readable_user_agent_are_unknown() {
         DeviceSummary::from_headers(&headers),
         DeviceSummary::unknown()
     );
+}
+
+#[test]
+fn describe_localizes_device_names_and_falls_back_to_english() {
+    for browser in ALL_BROWSERS {
+        for platform in ALL_PLATFORMS {
+            let summary = DeviceSummary::new(browser, platform);
+            assert_eq!(summary.describe("en"), summary.to_string());
+        }
+    }
+
+    let full = DeviceSummary::new(Browser::Firefox, Platform::Linux);
+    let browser_only = DeviceSummary::new(Browser::Safari, Platform::Unknown);
+    let platform_only = DeviceSummary::new(Browser::Unknown, Platform::Ios);
+    let unknown = DeviceSummary::unknown();
+
+    for (locale, expected) in [
+        (
+            "pt-BR",
+            [
+                "Firefox no Linux",
+                "Safari",
+                "Navegador desconhecido no iOS",
+                "Dispositivo desconhecido",
+            ],
+        ),
+        (
+            "pt",
+            [
+                "Firefox no Linux",
+                "Safari",
+                "Navegador desconhecido no iOS",
+                "Dispositivo desconhecido",
+            ],
+        ),
+        (
+            " PT_pt ",
+            [
+                "Firefox no Linux",
+                "Safari",
+                "Navegador desconhecido no iOS",
+                "Dispositivo desconhecido",
+            ],
+        ),
+        (
+            "es",
+            [
+                "Firefox en Linux",
+                "Safari",
+                "Navegador desconocido en iOS",
+                "Dispositivo desconocido",
+            ],
+        ),
+        (
+            "es-419",
+            [
+                "Firefox en Linux",
+                "Safari",
+                "Navegador desconocido en iOS",
+                "Dispositivo desconocido",
+            ],
+        ),
+        (
+            "ES_mx",
+            [
+                "Firefox en Linux",
+                "Safari",
+                "Navegador desconocido en iOS",
+                "Dispositivo desconocido",
+            ],
+        ),
+        (
+            "fr-FR",
+            [
+                "Firefox on Linux",
+                "Safari",
+                "Unknown browser on iOS",
+                "Unknown device",
+            ],
+        ),
+        (
+            "",
+            [
+                "Firefox on Linux",
+                "Safari",
+                "Unknown browser on iOS",
+                "Unknown device",
+            ],
+        ),
+    ] {
+        assert_eq!(
+            [
+                full.describe(locale),
+                browser_only.describe(locale),
+                platform_only.describe(locale),
+                unknown.describe(locale),
+            ],
+            expected,
+            "locale={locale}"
+        );
+    }
 }

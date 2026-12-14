@@ -34,9 +34,39 @@ impl Dialect for Postgres {
         expired: "SELECT token_hash FROM rullst_auth_sessions WHERE expires_at < $1 ORDER BY expires_at, token_hash LIMIT $2",
     };
 
+    fn schema_with_accounts_table(table: &str, column: &str) -> Vec<String> {
+        let mut statements = Vec::with_capacity(Self::STATEMENTS.schema.len());
+        statements.push(Self::STATEMENTS.schema[0].to_owned());
+        statements.push(format!(
+            "CREATE TABLE IF NOT EXISTS rullst_auth_sessions (token_hash TEXT PRIMARY KEY NOT NULL CHECK (length(token_hash) = 64), public_id TEXT NOT NULL CHECK (length(public_id) = 22), user_id INTEGER NOT NULL CONSTRAINT rullst_auth_sessions_user_id_foreign REFERENCES \"{table}\" (\"{column}\") ON DELETE CASCADE, created_at BIGINT NOT NULL, last_seen_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, browser TEXT NOT NULL, platform TEXT NOT NULL)"
+        ));
+        statements.extend(
+            Self::STATEMENTS.schema[2..]
+                .iter()
+                .map(|statement| (*statement).to_owned()),
+        );
+        statements
+    }
+
     fn rows_affected(result: &Self::QueryResult) -> u64 {
         result.rows_affected()
     }
 }
 
 backend!(Postgres);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accounts_table_schema_adds_cascading_foreign_key() {
+        let statements = Postgres::schema_with_accounts_table("accounts", "user_id");
+        assert_eq!(statements.len(), 4);
+        assert_eq!(statements[0], Postgres::STATEMENTS.schema[0]);
+        assert!(statements[1].contains(
+            "user_id INTEGER NOT NULL CONSTRAINT rullst_auth_sessions_user_id_foreign REFERENCES \"accounts\" (\"user_id\") ON DELETE CASCADE"
+        ));
+        assert_eq!(&statements[2..], &Postgres::STATEMENTS.schema[2..]);
+    }
+}

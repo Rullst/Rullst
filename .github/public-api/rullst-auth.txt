@@ -322,6 +322,7 @@ pub use rullst_auth::auth::session_registry::SessionDatabase = trait rullst_auth
 pub use rullst_auth::auth::session_registry::SessionInfo = struct rullst_auth::session_registry::SessionInfo
 pub use rullst_auth::auth::session_registry::SessionRef = struct rullst_auth::session_registry::SessionRef
 pub use rullst_auth::auth::session_registry::SessionRegistry = struct rullst_auth::session_registry::SessionRegistry
+pub use rullst_auth::auth::session_registry::SessionRegistryBuilder = struct rullst_auth::session_registry::SessionRegistryBuilder
 pub use rullst_auth::auth::session_registry::SessionRegistryError = enum rullst_auth::session_registry::SessionRegistryError
 pub use rullst_auth::auth::session_registry::SessionRegistryFor = type_alias rullst_auth::session_registry::SessionRegistryFor
 pub use rullst_auth::auth::session_registry::SessionRevalidation = struct rullst_auth::session_registry::SessionRevalidation
@@ -1275,6 +1276,7 @@ impl rullst_auth::session_registry::DeviceSummary
 pub const fn rullst_auth::session_registry::DeviceSummary::new(browser: rullst_auth::session_registry::Browser, platform: rullst_auth::session_registry::Platform) -> Self
 pub const fn rullst_auth::session_registry::DeviceSummary::unknown() -> Self
 pub fn rullst_auth::session_registry::DeviceSummary::browser(&self) -> rullst_auth::session_registry::Browser
+pub fn rullst_auth::session_registry::DeviceSummary::describe(&self, locale: &str) -> alloc::string::String
 pub fn rullst_auth::session_registry::DeviceSummary::from_headers(headers: &http::header::map::HeaderMap) -> Self
 pub fn rullst_auth::session_registry::DeviceSummary::from_user_agent(user_agent: &str) -> Self
 pub fn rullst_auth::session_registry::DeviceSummary::platform(&self) -> rullst_auth::session_registry::Platform
@@ -1399,6 +1401,7 @@ pub async fn rullst_auth::session_registry::SessionRegistry::revoke_token(&self,
 pub async fn rullst_auth::session_registry::SessionRegistry::sign_in(&self, session: &rullst_auth::session_registry::NewSession) -> core::result::Result<alloc::string::String, rullst_auth::session_registry::SessionRegistryError>
 pub async fn rullst_auth::session_registry::SessionRegistry::sign_out(&self, headers: &http::header::map::HeaderMap) -> core::result::Result<bool, rullst_auth::session_registry::SessionRegistryError>
 pub fn rullst_auth::session_registry::SessionRegistry::revalidation(&self, current: &rullst_auth::session_registry::CurrentSession) -> rullst_auth::session_registry::SessionRevalidation<DB>
+pub fn rullst_auth::session_registry::SessionRegistry::with_accounts_table(table: impl core::convert::Into<alloc::string::String>, column: impl core::convert::Into<alloc::string::String>) -> rullst_auth::session_registry::SessionRegistryBuilder<DB>
 impl<DB: rullst_auth::session_registry::SessionDatabase> core::clone::Clone for rullst_auth::session_registry::SessionRegistry<DB>
 impl<DB: rullst_auth::session_registry::SessionDatabase> core::fmt::Debug for rullst_auth::session_registry::SessionRegistry<DB>
 impl<DB> !core::panic::unwind_safe::RefUnwindSafe for rullst_auth::session_registry::SessionRegistry<DB>
@@ -1406,6 +1409,17 @@ impl<DB> !core::panic::unwind_safe::UnwindSafe for rullst_auth::session_registry
 impl<DB> core::marker::Send for rullst_auth::session_registry::SessionRegistry<DB>
 impl<DB> core::marker::Sync for rullst_auth::session_registry::SessionRegistry<DB>
 impl<DB> core::marker::Unpin for rullst_auth::session_registry::SessionRegistry<DB>
+pub struct rullst_auth::session_registry::SessionRegistryBuilder<DB: rullst_auth::session_registry::SessionDatabase>
+impl<DB: rullst_auth::session_registry::SessionDatabase> rullst_auth::session_registry::SessionRegistryBuilder<DB>
+pub async fn rullst_auth::session_registry::SessionRegistryBuilder::create_table(self, pool: &sqlx_core::pool::Pool<DB>) -> core::result::Result<(), rullst_auth::session_registry::SessionRegistryError>
+pub async fn rullst_auth::session_registry::SessionRegistryBuilder::open(self, pool: sqlx_core::pool::Pool<DB>) -> core::result::Result<rullst_auth::session_registry::SessionRegistry<DB>, rullst_auth::session_registry::SessionRegistryError>
+impl<DB: rullst_auth::session_registry::SessionDatabase> core::clone::Clone for rullst_auth::session_registry::SessionRegistryBuilder<DB>
+impl<DB: rullst_auth::session_registry::SessionDatabase> core::fmt::Debug for rullst_auth::session_registry::SessionRegistryBuilder<DB>
+impl<DB> core::marker::Send for rullst_auth::session_registry::SessionRegistryBuilder<DB>
+impl<DB> core::marker::Sync for rullst_auth::session_registry::SessionRegistryBuilder<DB>
+impl<DB> core::marker::Unpin for rullst_auth::session_registry::SessionRegistryBuilder<DB>
+impl<DB> core::panic::unwind_safe::RefUnwindSafe for rullst_auth::session_registry::SessionRegistryBuilder<DB>
+impl<DB> core::panic::unwind_safe::UnwindSafe for rullst_auth::session_registry::SessionRegistryBuilder<DB>
 #[non_exhaustive] pub enum rullst_auth::session_registry::SessionRegistryError
 pub rullst_auth::session_registry::SessionRegistryError::InvalidToken
 pub rullst_auth::session_registry::SessionRegistryError::Expired

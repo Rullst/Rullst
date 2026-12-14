@@ -18,6 +18,7 @@ use axum::http::HeaderMap;
 use sqlx::Pool;
 use std::fmt;
 use std::future::Future;
+use std::marker::PhantomData;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use subtle::ConstantTimeEq;
 
@@ -113,6 +114,27 @@ impl<DB: SessionDatabase> SessionRegistry<DB> {
         &self.pool
     }
 
+    /// Configures the application's accounts table and primary-key column so
+    /// [`create_table`](SessionRegistryBuilder::create_table) and
+    /// [`open`](SessionRegistryBuilder::open) add `ON DELETE CASCADE` to
+    /// `user_id` when creating `rullst_auth_sessions`.
+    ///
+    /// Both identifiers must match `[A-Za-z_][A-Za-z0-9_]{0,62}` and are
+    /// validated before any SQL runs. On SQLite, `PRAGMA foreign_keys = ON`
+    /// must be active on the deleting connection (SQLx enables it on every
+    /// connection it opens).
+    #[must_use]
+    pub fn with_accounts_table(
+        table: impl Into<String>,
+        column: impl Into<String>,
+    ) -> SessionRegistryBuilder<DB> {
+        SessionRegistryBuilder {
+            table: table.into(),
+            column: column.into(),
+            _database: PhantomData,
+        }
+    }
+
     /// Creates the table `rullst_auth_sessions` and its indexes on `pool`
     /// when they are missing, then [`connect`](Self::connect)s: the
     /// create-on-first-use path for an application whose migrations do not
@@ -120,7 +142,8 @@ impl<DB: SessionDatabase> SessionRegistry<DB> {
     /// [`create_table`](Self::create_table), and `connect`).
     ///
     /// The table it creates has no foreign key on `user_id`, so the rows of
-    /// an account deleted with SQL stay until they expire; see
+    /// an account deleted with SQL stay until they expire; use
+    /// [`with_accounts_table`](Self::with_accounts_table) or see
     /// [`create_table`](Self::create_table).
     pub async fn open(pool: Pool<DB>) -> Result<Self, SessionRegistryError> {
         Self::create_table(&pool).await?;
@@ -133,7 +156,8 @@ impl<DB: SessionDatabase> SessionRegistry<DB> {
     /// indexes too). On PostgreSQL, concurrent calls serialize on an
     /// advisory lock.
     ///
-    /// The registry does not know the application's accounts table, so
+    /// Without [`with_accounts_table`](Self::with_accounts_table), the
+    /// registry does not know the application's accounts table, so
     /// `user_id` (`INTEGER NOT NULL`) has no foreign key. Code that deletes
     /// an account through the application calls
     /// [`revoke_all_sessions`](Self::revoke_all_sessions) (or
@@ -461,6 +485,61 @@ impl<DB: SessionDatabase> fmt::Debug for SessionRegistry<DB> {
         formatter
             .debug_struct("SessionRegistry")
             .field("database", &"[REDACTED]")
+            .finish()
+    }
+}
+
+/// Builder returned by [`SessionRegistry::with_accounts_table`] to create or
+/// open `rullst_auth_sessions` with a cascading foreign key on `user_id`.
+pub struct SessionRegistryBuilder<DB: SessionDatabase> {
+    table: String,
+    column: String,
+    _database: PhantomData<fn() -> DB>,
+}
+
+impl<DB: SessionDatabase> SessionRegistryBuilder<DB> {
+    /// Creates `rullst_auth_sessions` with `REFERENCES <table>(<column>) ON
+    /// DELETE CASCADE` and its indexes when missing; existing ones are kept.
+    ///
+    /// # Errors
+    /// [`SessionRegistryError::InvalidInput`] if `table` or `column` is not a
+    /// valid identifier (`[A-Za-z_][A-Za-z0-9_]{0,62}`), or
+    /// [`SessionRegistryError::Unavailable`] if schema creation fails.
+    pub async fn create_table(self, pool: &Pool<DB>) -> Result<(), SessionRegistryError> {
+        let table = self.table;
+        let column = self.column;
+        bounded(DB::prepare_with_accounts_table(pool, table, column)).await
+    }
+
+    /// Creates the table with the cascading foreign key when missing and
+    /// returns the connected [`SessionRegistry`].
+    pub async fn open(self, pool: Pool<DB>) -> Result<SessionRegistry<DB>, SessionRegistryError> {
+        bounded(DB::prepare_with_accounts_table(
+            &pool,
+            self.table,
+            self.column,
+        ))
+        .await?;
+        SessionRegistry::connect(pool).await
+    }
+}
+
+impl<DB: SessionDatabase> Clone for SessionRegistryBuilder<DB> {
+    fn clone(&self) -> Self {
+        Self {
+            table: self.table.clone(),
+            column: self.column.clone(),
+            _database: PhantomData,
+        }
+    }
+}
+
+impl<DB: SessionDatabase> fmt::Debug for SessionRegistryBuilder<DB> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SessionRegistryBuilder")
+            .field("table", &self.table)
+            .field("column", &self.column)
             .finish()
     }
 }

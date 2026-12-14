@@ -31,9 +31,29 @@ impl Dialect for MySql {
         expired: "SELECT token_hash FROM rullst_auth_sessions WHERE expires_at < ? ORDER BY expires_at, token_hash LIMIT ?",
     };
 
+    fn schema_with_accounts_table(table: &str, column: &str) -> Vec<String> {
+        vec![format!(
+            "CREATE TABLE IF NOT EXISTS rullst_auth_sessions (token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY, public_id CHAR(22) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, user_id INT NOT NULL, created_at BIGINT NOT NULL, last_seen_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, browser VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, platform VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, INDEX rullst_auth_sessions_user (user_id, last_seen_at), INDEX rullst_auth_sessions_expiry (expires_at), CONSTRAINT rullst_auth_sessions_user_id_foreign FOREIGN KEY (user_id) REFERENCES `{table}` (`{column}`) ON DELETE CASCADE)"
+        )]
+    }
+
     fn rows_affected(result: &Self::QueryResult) -> u64 {
         result.rows_affected()
     }
 }
 
 backend!(MySql);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accounts_table_schema_adds_cascading_foreign_key() {
+        let statements = MySql::schema_with_accounts_table("accounts", "user_id");
+        assert_eq!(statements.len(), 1);
+        assert!(statements[0].contains(
+            "CONSTRAINT rullst_auth_sessions_user_id_foreign FOREIGN KEY (user_id) REFERENCES `accounts` (`user_id`) ON DELETE CASCADE"
+        ));
+    }
+}

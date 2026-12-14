@@ -233,7 +233,9 @@ async fn optional_provider_settings_are_consumed_without_live_requests() {
     let driver = Mail::resolve_driver().await.unwrap();
     let message = Message::new()
         .to("offline@example.com")
-        .subject("endpoint fixture");
+        .from("team@rullst.dev")
+        .subject("endpoint fixture")
+        .text("endpoint body");
     driver.send(&message).await.unwrap();
 }
 

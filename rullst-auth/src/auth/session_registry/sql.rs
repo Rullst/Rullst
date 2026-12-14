@@ -62,6 +62,25 @@ pub struct NewRow {
 /// `last_seen_at`, `expires_at`, `browser`, `platform`.
 pub(crate) type StoredRow = (String, String, i32, i64, i64, i64, String, String);
 
+pub(crate) fn validate_sql_identifier(
+    value: &str,
+    field: &'static str,
+) -> Result<(), SessionRegistryError> {
+    let bytes = value.as_bytes();
+    let Some(&first) = bytes.first() else {
+        return Err(SessionRegistryError::InvalidInput(field));
+    };
+    if bytes.len() > 63
+        || !(first.is_ascii_alphabetic() || first == b'_')
+        || !bytes
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+    {
+        return Err(SessionRegistryError::InvalidInput(field));
+    }
+    Ok(())
+}
+
 pub(crate) mod sealed {
     use super::{NewRow, SessionRegistryError, StoredRow};
     use sqlx::Pool;
@@ -72,6 +91,12 @@ pub(crate) mod sealed {
     pub trait Backend: sqlx::Database {
         fn prepare(
             pool: &Pool<Self>,
+        ) -> impl Future<Output = Result<(), SessionRegistryError>> + Send;
+
+        fn prepare_with_accounts_table(
+            pool: &Pool<Self>,
+            table: String,
+            column: String,
         ) -> impl Future<Output = Result<(), SessionRegistryError>> + Send;
 
         fn probe(
@@ -149,6 +174,8 @@ pub trait SessionDatabase: sealed::Backend {}
 pub(crate) trait Dialect: Database {
     const STATEMENTS: Statements;
 
+    fn schema_with_accounts_table(table: &str, column: &str) -> Vec<String>;
+
     fn rows_affected(result: &Self::QueryResult) -> u64;
 }
 
@@ -171,15 +198,38 @@ where
 {
     const SQL: Statements = DB::STATEMENTS;
 
-    pub(crate) async fn prepare(pool: &Pool<DB>) -> Result<(), SessionRegistryError> {
+    async fn run_schema(
+        pool: &Pool<DB>,
+        statements: Vec<String>,
+    ) -> Result<(), SessionRegistryError> {
         let mut transaction = pool.begin().await.map_err(unavailable)?;
-        for statement in Self::SQL.schema {
-            sqlx::query::<DB>(*statement)
+        for statement in statements {
+            sqlx::query::<DB>(sqlx::AssertSqlSafe(statement))
                 .execute(&mut *transaction)
                 .await
                 .map_err(unavailable)?;
         }
         transaction.commit().await.map_err(unavailable)
+    }
+
+    pub(crate) async fn prepare(pool: &Pool<DB>) -> Result<(), SessionRegistryError> {
+        let statements = Self::SQL
+            .schema
+            .iter()
+            .map(|statement| (*statement).to_owned())
+            .collect();
+        Self::run_schema(pool, statements).await
+    }
+
+    pub(crate) async fn prepare_with_accounts_table(
+        pool: &Pool<DB>,
+        table: String,
+        column: String,
+    ) -> Result<(), SessionRegistryError> {
+        validate_sql_identifier(&table, "accounts table")?;
+        validate_sql_identifier(&column, "accounts column")?;
+        let statements = DB::schema_with_accounts_table(&table, &column);
+        Self::run_schema(pool, statements).await
     }
 
     pub(crate) async fn probe(pool: &Pool<DB>) -> Result<(), SessionRegistryError> {
@@ -383,6 +433,17 @@ macro_rules! backend {
                 pool: &sqlx::Pool<Self>,
             ) -> Result<(), $crate::auth::session_registry::SessionRegistryError> {
                 $crate::auth::session_registry::sql::Ops::<Self>::prepare(pool).await
+            }
+
+            async fn prepare_with_accounts_table(
+                pool: &sqlx::Pool<Self>,
+                table: String,
+                column: String,
+            ) -> Result<(), $crate::auth::session_registry::SessionRegistryError> {
+                $crate::auth::session_registry::sql::Ops::<Self>::prepare_with_accounts_table(
+                    pool, table, column,
+                )
+                .await
             }
 
             async fn probe(

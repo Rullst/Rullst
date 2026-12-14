@@ -69,3 +69,33 @@ impl tracing::Subscriber for EventNames {
     fn enter(&self, _span: &tracing::span::Id) {}
     fn exit(&self, _span: &tracing::span::Id) {}
 }
+
+pub(crate) async fn assert_offline_live_checks(
+    driver: &dyn crate::MailDriver,
+    accepted_subject: &str,
+    refused_subject: &str,
+    config_errors: Vec<crate::Message>,
+    validation_errors: Vec<crate::Message>,
+    accepted: crate::Message,
+) {
+    for message in config_errors {
+        assert!(matches!(
+            driver.send(&message).await,
+            Err(crate::MailError::ConfigError(_))
+        ));
+    }
+    for message in validation_errors {
+        assert!(matches!(
+            driver.send(&message).await,
+            Err(crate::MailError::ValidationError(_))
+        ));
+    }
+    driver.send(&accepted).await.unwrap();
+    let subjects: Vec<String> = crate::drivers::OfflineMailMock::deliveries()
+        .unwrap()
+        .into_iter()
+        .map(|delivery| delivery.message.subject)
+        .collect();
+    assert!(subjects.iter().any(|s| s == accepted_subject));
+    assert!(!subjects.iter().any(|s| s == refused_subject));
+}

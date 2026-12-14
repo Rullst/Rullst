@@ -87,7 +87,7 @@ mod postgres;
 mod sqlite;
 
 pub use device::{Browser, DeviceSummary, Platform};
-pub use registry::{SessionRegistry, unix_now};
+pub use registry::{SessionRegistry, SessionRegistryBuilder, unix_now};
 pub use revalidation::SessionRevalidation;
 pub use sql::SessionDatabase;
 pub use types::{

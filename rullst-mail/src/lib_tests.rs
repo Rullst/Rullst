@@ -274,7 +274,11 @@ async fn test_sendpulse_driver_with_an_empty_key() {
 #[cfg_attr(miri, ignore)]
 async fn test_smtp_driver() {
     let driver = SmtpDriver::try_new("mock_smtp", 587, None, None).unwrap();
-    let msg = Message::new().to("test@rullst.dev").subject("offline-smtp");
+    let msg = Message::new()
+        .to("test@rullst.dev")
+        .from("sender@rullst.dev")
+        .subject("offline-smtp")
+        .text("SMTP offline body");
     let res = driver.send(&msg).await;
     assert!(res.is_ok());
     assert_eq!(driver.delivery_mode(), DeliveryMode::OfflineMock);
@@ -316,6 +320,7 @@ async fn test_aws_ses_driver() {
 
     let msg = Message::new()
         .to("test@rullst.dev")
+        .from("sender@rullst.dev")
         .subject("Hello SES")
         .text("SES Plain Text")
         .unsubscribe_email("unsub@rullst.dev");
