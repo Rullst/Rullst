@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797282647631,
+  "lastUpdate": 1797285703984,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -22352,6 +22352,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/status_as_str",
             "value": 5,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "96ed5dfe2bd8a8914c70217a573fc9d829b64ac4",
+          "message": "Merge pull request #961 from Rullst/feat/v13-1-studio-nl-to-sql\n\nfeat(studio): add read-only natural-language-to-SQL assistant (/studio/sql)",
+          "timestamp": "2026-12-14T18:41:33-03:00",
+          "tree_id": "3bdcfcc0845118c1cec58c1a25ab915ac73aa3b4",
+          "url": "https://github.com/Rullst/Rullst/commit/96ed5dfe2bd8a8914c70217a573fc9d829b64ac4"
+        },
+        "date": 1797285702932,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 9,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 10,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 3,
             "range": "± 0",
             "unit": "ns/iter"
           }
