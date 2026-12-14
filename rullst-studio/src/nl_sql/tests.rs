@@ -264,6 +264,9 @@ fn views_render_empty_and_truncated_results_without_inline_scripts_or_styles() {
     });
     assert!(html.contains("returned 0 rows"));
     assert!(html.contains("Manual Read-Only Mode"));
+    assert!(html.contains("Natural-Language Drafting Not Connected"));
+    assert!(html.contains("Validate &amp; Preview Read-Only SQL"));
+    assert!(html.contains(">SELECT 1</textarea>"));
     assert!(!html.contains("<script"));
     assert!(!html.contains(" style=\""));
 
@@ -282,6 +285,9 @@ fn views_render_empty_and_truncated_results_without_inline_scripts_or_styles() {
         error: None,
     });
     assert!(trunc_html.contains("AI Client Connected"));
+    assert!(trunc_html.contains("1. Draft from Natural Language"));
+    assert!(trunc_html.contains(">list items</textarea>"));
+    assert!(trunc_html.contains("Validate &amp; Preview Read-Only SQL"));
     assert!(trunc_html.contains("additional rows were truncated"));
 }
 
