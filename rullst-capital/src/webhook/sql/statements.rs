@@ -127,3 +127,24 @@ pub(super) fn contains_claim_sql(backend: SqlWebhookBackend) -> &'static str {
 pub(super) fn active_count_sql() -> &'static str {
     "SELECT COUNT(*) FROM rullst_webhook_replay_claims"
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{SqlWebhookBackend, delete_claim_sql};
+
+    #[test]
+    fn delete_claim_sql_uses_backend_placeholders() {
+        assert_eq!(
+            delete_claim_sql(SqlWebhookBackend::Postgres),
+            "DELETE FROM rullst_webhook_replay_claims WHERE provider = $1 AND replay_hash = $2 AND accepted_at = $3"
+        );
+        assert_eq!(
+            delete_claim_sql(SqlWebhookBackend::Sqlite),
+            "DELETE FROM rullst_webhook_replay_claims WHERE provider = ? AND replay_hash = ? AND accepted_at = ?"
+        );
+        assert_eq!(
+            delete_claim_sql(SqlWebhookBackend::Mysql),
+            "DELETE FROM rullst_webhook_replay_claims WHERE provider = ? AND replay_hash = ? AND accepted_at = ?"
+        );
+    }
+}
