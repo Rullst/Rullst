@@ -218,12 +218,17 @@ In this order (decided 21 November 2026), with no new crate:
      middleware heap allocations by 23–25 allocs/req (-53.3% to -54.5% in
      `alloc_profile`) while preserving `13.0` `Extension<SecurityConfig>`
      compatibility.
-   - **Core WAF hardening** (merged in [#960](https://github.com/Rullst/Rullst/pull/960)):
+   - **Core WAF hardening & security-oracle fuzzing** (merged in [#960](https://github.com/Rullst/Rullst/pull/960);
+     fuzzing oracles in [#968](https://github.com/Rullst/Rullst/pull/968), closing
+     [#964](https://github.com/Rullst/Rullst/issues/964)):
      unwraps MySQL executable comments (`/*!50000 … */`), matches inline event
      handlers (`onload`/`onerror`/`onfocus`/`onmouseover`) with optional
      whitespace before `=`, detects `<svg` tags and ASCII numeric HTML entities
-     when `&#` appears, and runs a bounded second percent-decoding pass while
-     keeping CSP + `html!` escaping as the primary XSS defense.
+     when `&#` appears, runs a bounded second percent-decoding pass, and
+     upgrades the `security_waf`, `fuzz_rasp`, `html_escape`, and
+     `fuzz_sanitizer` libFuzzer targets from panic-only checks to bypass and
+     escaping/idempotence oracles while keeping CSP + `html!` escaping as the
+     primary XSS defense.
    - **Outgoing webhooks in Nexus** ([#959](https://github.com/Rullst/Rullst/pull/959)):
      live metadata-only delivery status of `rullst-messaging` `webhooks` at
      `/nexus/webhooks` and CSRF-protected one-click dead-letter retry behind
@@ -249,10 +254,6 @@ Tracked in GitHub milestone `13.2` (strictly additive on `13.x`, no breaking cha
   and trusted-proxy/CIDR allowlist, rate-limited incident alerts via
   `rullst-messaging`/`rullst-mail`, and exportable JSON/CSV/HTML incident
   reports in `/nexus/security`.
-- **Security-oracle fuzzing** ([#964](https://github.com/Rullst/Rullst/issues/964)):
-  upgrade WAF, RASP, HTML escaping, and sanitizer fuzz targets from panic-only
-  harnesses to bypass/invariant oracles (case/whitespace/comment/encoding/entity
-  evasion checks).
 - **Macro & CLI DX diagnostics audit** ([#965](https://github.com/Rullst/Rullst/issues/965)):
   tighten `trybuild` span/suggestion clarity across `html!`, `routes!`, and
   ORM derives, plus actionable `cargo rullst doctor` / `upgrade` guidance.
