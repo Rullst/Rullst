@@ -114,8 +114,13 @@ async fn open_times_out_when_the_lock_outlives_every_attempt() {
 async fn outbox_inspection_reports_namespace_summary_and_enforces_limit_bounds() {
     let (path, url) = fixture();
     let outbox = open(&url, super::DEADLINE).await.unwrap();
-    assert!(!outbox.namespace().is_empty());
+    assert_eq!(outbox.namespace(), "stalled");
     let empty = outbox.delivery_summary().await.unwrap();
+    assert_eq!(empty.pending(), 0);
+    assert_eq!(empty.in_flight(), 0);
+    assert_eq!(empty.delivered(), 0);
+    assert_eq!(empty.dead_lettered(), 0);
+    assert_eq!(empty.cancelled(), 0);
     assert_eq!(empty.total(), 0);
 
     let receipt = outbox

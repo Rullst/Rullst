@@ -94,8 +94,8 @@ impl WebhookRegistry {
 pub(crate) fn routes(registry: WebhookRegistry) -> AxumRouter<Arc<NexusState>> {
     AxumRouter::new()
         .route("/webhooks", get(handlers::nexus_webhooks_page))
-        // rullst-access: admin — protected by policy.protect_router in Nexus::try_build.
         .route(
+            // rullst-access: admin — protected by policy.protect_router in Nexus::try_build.
             "/webhooks/{name}/retry",
             post(handlers::nexus_webhook_retry),
         )

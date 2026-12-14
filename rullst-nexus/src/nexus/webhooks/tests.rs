@@ -43,6 +43,100 @@ fn disabled_notice_renders_shell_fragment_and_retry_alert() {
     assert!(retry.contains("nexus-webhooks"));
 }
 
+#[cfg(not(feature = "webhooks"))]
+#[tokio::test]
+async fn disabled_webhook_routes_return_feature_notice_on_get_and_post() {
+    use crate::nexus::{Nexus, NexusVerifiedTls};
+    use axum::{
+        body::{Body, to_bytes},
+        http::{Method, Request, StatusCode, header},
+    };
+    use base64::Engine as _;
+    use tower::ServiceExt;
+
+    const USER: &str = "nexus-disabled-admin";
+    const PASS: &str = "unique-disabled-panel-pass-2026!";
+    let credentials = base64::engine::general_purpose::STANDARD.encode(format!("{USER}:{PASS}"));
+    let make_req = |method: Method, uri: &str| {
+        Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::HOST, "localhost:3000")
+            .header(header::ORIGIN, "http://localhost:3000")
+            .header(header::AUTHORIZATION, format!("Basic {credentials}"))
+    };
+    let with_loopback = |mut req: Request<Body>| {
+        req.extensions_mut()
+            .insert(NexusVerifiedTls::from_trusted_tls_termination());
+        req.extensions_mut()
+            .insert(axum::extract::ConnectInfo(std::net::SocketAddr::from((
+                [127, 0, 0, 1],
+                45001,
+            ))));
+        req
+    };
+
+    let app = Nexus::new()
+        .with_brand("Acme")
+        .with_auth(USER, PASS)
+        .try_build()
+        .unwrap();
+
+    let get_res = app
+        .clone()
+        .oneshot(with_loopback(
+            make_req(Method::GET, "/webhooks")
+                .body(Body::empty())
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(get_res.status(), StatusCode::NOT_FOUND);
+    let csrf_cookie = get_res
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .find_map(|v| v.to_str().ok())
+        .and_then(|raw| raw.split(';').next())
+        .unwrap()
+        .to_string();
+    let csrf_value = csrf_cookie
+        .strip_prefix("rullst_csrf=")
+        .unwrap()
+        .to_string();
+    let get_body = String::from_utf8(
+        to_bytes(get_res.into_body(), 128 * 1024)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(get_body.contains("Outgoing webhooks not enabled"));
+    assert!(get_body.contains("nexus-webhooks"));
+
+    let post_res = app
+        .oneshot(with_loopback(
+            make_req(Method::POST, "/webhooks/billing/retry")
+                .header(header::COOKIE, &csrf_cookie)
+                .header("x-csrf-token", &csrf_value)
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from("delivery_id=msg_1"))
+                .unwrap(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(post_res.status(), StatusCode::NOT_FOUND);
+    let post_body = String::from_utf8(
+        to_bytes(post_res.into_body(), 128 * 1024)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(post_body.contains("nexus-alert-err"));
+    assert!(post_body.contains("nexus-webhooks"));
+}
+
 #[cfg(feature = "webhooks")]
 mod enabled_tests {
     use super::*;
@@ -179,6 +273,13 @@ mod enabled_tests {
             ]),
             Err(NexusBuildError::InvalidWebhookOutbox)
         ));
+        let empty_registry = WebhookRegistry::try_new(Vec::new()).unwrap();
+        assert_eq!(empty_registry.len(), 0);
+        let at_limit: Vec<_> = (0..MAX_WEBHOOK_OUTBOXES)
+            .map(|i| (format!("outbox-{i}"), outbox.clone()))
+            .collect();
+        let exact = WebhookRegistry::try_new(at_limit).unwrap();
+        assert_eq!(exact.len(), MAX_WEBHOOK_OUTBOXES);
         let too_many: Vec<_> = (0..=MAX_WEBHOOK_OUTBOXES)
             .map(|i| (format!("outbox-{i}"), outbox.clone()))
             .collect();
@@ -190,6 +291,9 @@ mod enabled_tests {
         assert_eq!(valid.len(), 1);
         assert!(valid.get("billing").is_some());
         assert!(valid.get("missing").is_none());
+        let empty_html = views::render_webhooks_content(&[], None, None);
+        assert!(empty_html.contains("0 Outboxes"));
+        assert!(empty_html.contains("No outgoing webhook outboxes attached"));
         outbox.close().await;
         cleanup_sqlite(&path);
     }
@@ -281,6 +385,12 @@ mod enabled_tests {
         let body = to_bytes(get_res.into_body(), 256 * 1024).await.unwrap();
         let html = String::from_utf8(body.to_vec()).unwrap();
         assert!(html.contains("Outgoing Webhooks"));
+        assert!(html.contains("1 Outbox"));
+        assert!(html.contains("Queued for dispatch"));
+        assert!(html.contains("Leased by a worker"));
+        assert!(html.contains("Acknowledged by receiver"));
+        assert!(html.contains("Dead Letters"));
+        assert!(html.contains("Permanently fenced"));
         assert!(html.contains("invoice.created"));
         assert!(html.contains("invoice.failed"));
         assert!(html.contains("invoice.voided"));

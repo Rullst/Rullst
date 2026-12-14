@@ -167,6 +167,14 @@ async fn delivery_summary_and_recent_records_cover_all_lifecycle_states() {
         )
         .await
         .unwrap();
+    let cancelled_two = fixture
+        .broker
+        .publish(
+            PublishRequest::try_new(TOPIC, "order.cancelled.2", "k-cancel-2", b"{}".to_vec())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
     let acked = fixture
         .broker
         .publish(PublishRequest::try_new(TOPIC, "order.acked", "k-acked", b"{}".to_vec()).unwrap())
@@ -175,6 +183,11 @@ async fn delivery_summary_and_recent_records_cover_all_lifecycle_states() {
     fixture
         .broker
         .cancel_webhook(cancelled.id().as_str(), TOPIC, GROUP)
+        .await
+        .unwrap();
+    fixture
+        .broker
+        .cancel_webhook(cancelled_two.id().as_str(), TOPIC, GROUP)
         .await
         .unwrap();
 
@@ -224,19 +237,20 @@ async fn delivery_summary_and_recent_records_cover_all_lifecycle_states() {
     assert_eq!(summary.in_flight(), 1);
     assert_eq!(summary.delivered(), 1);
     assert_eq!(summary.dead_lettered(), 1);
-    assert_eq!(summary.cancelled(), 1);
-    assert_eq!(summary.total(), 5);
+    assert_eq!(summary.cancelled(), 2);
+    assert_eq!(summary.total(), 6);
 
     let recent = fixture
         .broker
         .recent_webhook_deliveries(TOPIC, GROUP, 10)
         .await
         .unwrap();
-    assert_eq!(recent.len(), 5);
+    assert_eq!(recent.len(), 6);
     assert_eq!(recent[0].delivery_id(), still_pending.id().as_str());
     assert_eq!(recent[0].event_kind(), "order.new");
     assert_eq!(recent[0].state(), WebhookDeliveryState::Pending);
     assert_eq!(recent[0].state().as_str(), "pending");
+    assert_eq!(recent[0].attempts(), 0);
     assert!(!recent[0].can_retry());
     assert_eq!(recent[0].published_at_ms(), START);
     assert_eq!(recent[0].failure_code(), None);
@@ -252,13 +266,14 @@ async fn delivery_summary_and_recent_records_cover_all_lifecycle_states() {
             (WebhookDeliveryState::Pending, "pending", false),
             (WebhookDeliveryState::InFlight, "in_flight", false),
             (WebhookDeliveryState::Cancelled, "cancelled", false),
+            (WebhookDeliveryState::Cancelled, "cancelled", false),
             (WebhookDeliveryState::Delivered, "delivered", false),
             (WebhookDeliveryState::DeadLettered, "dead_lettered", true),
         ]
     );
-    assert_eq!(recent[4].failure_code(), Some("webhook.receiver_rejected"));
-    assert_eq!(recent[4].attempts(), 1);
-    assert_eq!(recent[4].failed_at_ms(), Some(START));
+    assert_eq!(recent[5].failure_code(), Some("webhook.receiver_rejected"));
+    assert_eq!(recent[5].attempts(), 1);
+    assert_eq!(recent[5].failed_at_ms(), Some(START));
 
     // Invalid state fails closed with CorruptStorage.
     assert!(matches!(
