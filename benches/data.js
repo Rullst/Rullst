@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797250887203,
+  "lastUpdate": 1797253059938,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -41815,6 +41815,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1113,
             "range": "± 43",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "428949b537d55721c3b9a0b67e48323bff5d527e",
+          "message": "Merge pull request #928 from Rullst/dependabot/cargo/main/notify-9.0.0\n\nchore(deps): Bump notify from 8.2.2 to 9.0.0",
+          "timestamp": "2026-12-14T09:52:57-03:00",
+          "tree_id": "5c368ec4a5c4d64bca34311169b0f86dfb6e9eb4",
+          "url": "https://github.com/Rullst/Rullst/commit/428949b537d55721c3b9a0b67e48323bff5d527e"
+        },
+        "date": 1797253055353,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 440,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 619,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 183,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1024,
+            "range": "± 4",
             "unit": "ns/iter"
           }
         ]
