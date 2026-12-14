@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797280467701,
+  "lastUpdate": 1797280960694,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -42247,6 +42247,58 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1009,
             "range": "± 9",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "@venelouis",
+            "username": "venelouis",
+            "email": "37526748+venelouis@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "63386ffb2a7efac23f558cbd2ee06c6549fc76b9",
+          "message": "Merge pull request #959 from Rullst/feat/v13-1-nexus-outgoing-webhooks\n\nfeat(nexus): add outgoing webhooks delivery status and dead-letter retry panel",
+          "timestamp": "2026-12-14T20:22:57Z",
+          "url": "https://github.com/Rullst/Rullst/commit/63386ffb2a7efac23f558cbd2ee06c6549fc76b9"
+        },
+        "date": 1797280954927,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 574,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 737,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 199,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1350,
+            "range": "± 21",
             "unit": "ns/iter"
           }
         ]
