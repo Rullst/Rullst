@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797240972504,
+  "lastUpdate": 1797243602892,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -28335,6 +28335,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 4623,
             "range": "± 26",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c7f6251f53995c5f478ad8469810eb1b3ccf140a",
+          "message": "Merge pull request #945 from Rullst/pr/v13-1-837-webhook-release-claim\n\nfeat(capital): opt-in release of a webhook's replay claim after a 5xx answer",
+          "timestamp": "2026-12-14T07:05:36-03:00",
+          "tree_id": "cf545594f1cae3153c1c96d338e87447e00f3f8b",
+          "url": "https://github.com/Rullst/Rullst/commit/c7f6251f53995c5f478ad8469810eb1b3ccf140a"
+        },
+        "date": 1797243601958,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 652,
+            "range": "± 35",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 499,
+            "range": "± 23",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1168,
+            "range": "± 24",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 3097,
+            "range": "± 72",
             "unit": "ns/iter"
           }
         ]
