@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797251602493,
+  "lastUpdate": 1797253731728,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -28479,6 +28479,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 2096,
             "range": "± 31",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "428949b537d55721c3b9a0b67e48323bff5d527e",
+          "message": "Merge pull request #928 from Rullst/dependabot/cargo/main/notify-9.0.0\n\nchore(deps): Bump notify from 8.2.2 to 9.0.0",
+          "timestamp": "2026-12-14T09:52:57-03:00",
+          "tree_id": "5c368ec4a5c4d64bca34311169b0f86dfb6e9eb4",
+          "url": "https://github.com/Rullst/Rullst/commit/428949b537d55721c3b9a0b67e48323bff5d527e"
+        },
+        "date": 1797253731201,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 709,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 545,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1274,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 1922,
+            "range": "± 6",
             "unit": "ns/iter"
           }
         ]
