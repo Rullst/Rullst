@@ -134,9 +134,16 @@ impl Rule {
 
 /// The application's security configuration, else the process-global one.
 pub(super) fn security_config(req: &Request) -> &crate::config::SecurityConfig {
-    req.extensions()
-        .get::<crate::config::SecurityConfig>()
-        .unwrap_or_else(|| &crate::config::RullstConfig::global().security)
+    if let Some(config) = req.extensions().get::<crate::config::SecurityConfig>() {
+        return config;
+    }
+    if let Some(config) = req
+        .extensions()
+        .get::<std::sync::Arc<crate::config::SecurityConfig>>()
+    {
+        return config.as_ref();
+    }
+    &crate::config::RullstConfig::global().security
 }
 
 fn should_inspect_body(headers: &HeaderMap) -> bool {

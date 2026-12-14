@@ -68,16 +68,60 @@ pub fn apply_security_baseline(
     apply_server_baseline(app, security, environment, false)
 }
 
+/// [`apply_security_baseline`] sharing `security` via `Extension<Arc<SecurityConfig>>`
+/// instead of cloning an owned `SecurityConfig` into every request's extensions.
+///
+/// Framework middlewares (WAF, CSRF, secure headers) read the shared `Arc`
+/// directly with zero per-request cloning. Handlers that inspect the
+/// configuration should extract `Extension<Arc<SecurityConfig>>`.
+///
+/// Added in 13.1.0.
+pub fn apply_security_baseline_shared(
+    app: Router,
+    security: Arc<SecurityConfig>,
+    environment: Environment,
+) -> Result<Router, SecurityBaselineError> {
+    apply_server_baseline_with_mode(app, security, environment, false, false)
+}
+
 /// [`apply_security_baseline`] for [`crate::Server`]'s stack. With
 /// `vary_html`, the baseline also adds `Vary: HX-Request` to the HTML
 /// responses of `app`'s routes, right after them, where the server's
 /// separate `Vary` layer would; the server asks for it only when no layer
 /// between the baseline and the routes answers or changes a response.
 pub(crate) fn apply_server_baseline(
-    mut app: Router,
+    app: Router,
     security: SecurityConfig,
     environment: Environment,
     vary_html: bool,
+) -> Result<Router, SecurityBaselineError> {
+    apply_server_baseline_with_mode(app, Arc::new(security), environment, vary_html, true)
+}
+
+/// [`apply_server_baseline`] honoring `[app] behavior` (`13.1` shares
+/// `Arc<SecurityConfig>` without per-request cloning).
+pub(crate) fn apply_server_baseline_with_behavior(
+    app: Router,
+    security: SecurityConfig,
+    environment: Environment,
+    vary_html: bool,
+    behavior: crate::config::BehaviorVersion,
+) -> Result<Router, SecurityBaselineError> {
+    apply_server_baseline_with_mode(
+        app,
+        Arc::new(security),
+        environment,
+        vary_html,
+        !behavior.shares_security_config_extension(),
+    )
+}
+
+fn apply_server_baseline_with_mode(
+    mut app: Router,
+    security: Arc<SecurityConfig>,
+    environment: Environment,
+    vary_html: bool,
+    install_owned_security: bool,
 ) -> Result<Router, SecurityBaselineError> {
     security
         .validate()
@@ -106,6 +150,7 @@ pub(crate) fn apply_server_baseline(
         },
         security,
         environment,
+        install_owned_security,
     });
     Ok(if vary_html {
         compose::<Varying>(app, baseline, cors)
@@ -190,13 +235,17 @@ enum Waf {
 
 /// What the baseline needs for every request.
 struct Baseline {
-    security: SecurityConfig,
+    security: Arc<SecurityConfig>,
     environment: Environment,
     headers: super::headers::HeaderPlan,
     /// The plan for a plain-HTTP request: without HSTS outside staging and
     /// production.
     headers_over_http: super::headers::HeaderPlan,
     waf: Waf,
+    /// Whether `install` also clones an owned `SecurityConfig` into request
+    /// extensions (`true` for `13.0` compatibility; `false` for `13.1` shared
+    /// `Arc<SecurityConfig>` mode).
+    install_owned_security: bool,
 }
 
 /// What runs inside the baseline's checks: the routes as they are
@@ -293,8 +342,12 @@ impl Baseline {
     /// middleware observes the exact application configuration rather than a
     /// process-global fallback.
     fn install(&self, mut req: Request) -> Request {
-        req.extensions_mut().insert(self.security.clone());
-        req.extensions_mut().insert(self.environment);
+        let extensions = req.extensions_mut();
+        if self.install_owned_security {
+            extensions.insert((*self.security).clone());
+        }
+        extensions.insert(Arc::clone(&self.security));
+        extensions.insert(self.environment);
         req
     }
 

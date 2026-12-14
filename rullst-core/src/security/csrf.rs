@@ -117,8 +117,8 @@ pub(crate) async fn with_csrf(mut req: Request, next: impl super::Run) -> Respon
     if let Some(policy) = req
         .extensions()
         .get::<super::MachineEndpointPolicy>()
+        .filter(|policy| policy.matches(&req))
         .cloned()
-        && policy.matches(&req)
     {
         return match policy.authenticate(req).await {
             Ok(request) => next.run(request).await,
@@ -163,10 +163,8 @@ fn is_signed_webhook_exemption(req: &Request) -> bool {
 }
 
 async fn handle_csrf_get(mut req: Request, next: impl super::Run) -> Response {
-    let cookie_token = csrf_token_from_cookies(req.headers());
-
-    if let Some(token) = cookie_token {
-        let Some(csrf) = CsrfToken::for_response(&token) else {
+    if let Some(token) = csrf_token_from_cookies(req.headers()) {
+        let Some(csrf) = CsrfToken::for_response(token) else {
             return refusal(StatusCode::INTERNAL_SERVER_ERROR, MASK_UNAVAILABLE);
         };
         req.extensions_mut().insert(csrf);
@@ -248,7 +246,7 @@ fn refusal(status: StatusCode, message: &'static str) -> Response {
 /// Pairs are split on the raw header bytes: browsers send non-ASCII
 /// `document.cookie` values as UTF-8, and such an unrelated cookie must not
 /// hide the CSRF cookie. A duplicate or malformed CSRF cookie still fails.
-fn csrf_token_from_cookies(headers: &header::HeaderMap) -> Option<String> {
+fn csrf_token_from_cookies(headers: &header::HeaderMap) -> Option<&str> {
     let mut found = None;
     for value in headers.get_all(header::COOKIE) {
         for cookie in value.as_bytes().split(|byte| *byte == b';') {
@@ -261,7 +259,7 @@ fn csrf_token_from_cookies(headers: &header::HeaderMap) -> Option<String> {
             let Ok(token) = std::str::from_utf8(token) else {
                 return None;
             };
-            found = Some(token.to_owned());
+            found = Some(token);
         }
     }
     found
@@ -269,9 +267,7 @@ fn csrf_token_from_cookies(headers: &header::HeaderMap) -> Option<String> {
 
 #[cfg_attr(mutants, mutants::skip)]
 async fn handle_csrf_state_modifying(mut req: Request, next: impl super::Run) -> Response {
-    let csrf_cookie = csrf_token_from_cookies(req.headers());
-
-    let Some(cookie_token) = csrf_cookie else {
+    let Some(cookie_token) = csrf_token_from_cookies(req.headers()) else {
         return refusal(StatusCode::FORBIDDEN, "CSRF token cookie missing");
     };
 
@@ -283,8 +279,8 @@ async fn handle_csrf_state_modifying(mut req: Request, next: impl super::Run) ->
     }
 
     if let Some(token) = header_token {
-        if csrf_proof_matches(token.as_bytes(), &cookie_token).into() {
-            let Some(csrf) = CsrfToken::for_response(&cookie_token) else {
+        if csrf_proof_matches(token.as_bytes(), cookie_token).into() {
+            let Some(csrf) = CsrfToken::for_response(cookie_token) else {
                 return refusal(StatusCode::INTERNAL_SERVER_ERROR, MASK_UNAVAILABLE);
             };
             req.extensions_mut().insert(csrf);
@@ -317,16 +313,17 @@ async fn handle_csrf_state_modifying(mut req: Request, next: impl super::Run) ->
 
         let body_token = extract_token_from_body(&bytes);
 
-        if let Some(token) = body_token {
-            if csrf_proof_matches(token.as_bytes(), &cookie_token).into() {
-                let Some(csrf) = CsrfToken::for_response(&cookie_token) else {
-                    return refusal(StatusCode::INTERNAL_SERVER_ERROR, MASK_UNAVAILABLE);
-                };
-                parts.extensions.insert(csrf);
-                // Reconstruct the request so it can be parsed by subsequent handlers.
-                let reconstructed_req = Request::from_parts(parts, axum::body::Body::from(bytes));
-                return next.run(reconstructed_req).await;
-            }
+        if let Some(token) = body_token
+            && let Some(cookie_token) = csrf_token_from_cookies(&parts.headers)
+            && bool::from(csrf_proof_matches(token.as_bytes(), cookie_token))
+        {
+            let Some(csrf) = CsrfToken::for_response(cookie_token) else {
+                return refusal(StatusCode::INTERNAL_SERVER_ERROR, MASK_UNAVAILABLE);
+            };
+            parts.extensions.insert(csrf);
+            // Reconstruct the request so it can be parsed by subsequent handlers.
+            let reconstructed_req = Request::from_parts(parts, axum::body::Body::from(bytes));
+            return next.run(reconstructed_req).await;
         }
     } else if let Some(boundary) = super::csrf_multipart::form_data_boundary(content_type) {
         let boundary = boundary.to_owned();
@@ -342,8 +339,10 @@ async fn handle_csrf_state_modifying(mut req: Request, next: impl super::Run) ->
                 super::csrf_multipart::MULTIPART_TOKEN_ORDER_MESSAGE,
             );
         };
-        if csrf_proof_matches(&token, &cookie_token).into() {
-            let Some(csrf) = CsrfToken::for_response(&cookie_token) else {
+        if let Some(cookie_token) = csrf_token_from_cookies(&parts.headers)
+            && bool::from(csrf_proof_matches(&token, cookie_token))
+        {
+            let Some(csrf) = CsrfToken::for_response(cookie_token) else {
                 return refusal(StatusCode::INTERNAL_SERVER_ERROR, MASK_UNAVAILABLE);
             };
             parts.extensions.insert(csrf);

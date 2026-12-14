@@ -67,6 +67,11 @@ pub fn build_stack_router(stack: &str) -> Result<axum::Router, Box<dyn std::erro
         "layer:baseline" => {
             rullst::security::apply_security_baseline(app, security, Environment::Production)?
         }
+        "layer:baseline-shared" => rullst::security::apply_security_baseline_shared(
+            app,
+            std::sync::Arc::new(security),
+            Environment::Production,
+        )?,
         other => return Err(format!("unknown stack `{other}`").into()),
     };
     Ok(router)

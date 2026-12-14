@@ -2040,8 +2040,11 @@ the same server-authoritative controls.
   `config::BehaviorVersion` (`[app] behavior` in `Rullst.toml`) selects `"13.0"`
   (the default when omitted, keeping 13.0 startup defaults) or `"13.1"` (the
   default written by `cargo rullst new`, under which release builds refuse to
-  start unless `RULLST_ENV`, `APP_ENV`, or `[app].env` is set; `cargo rullst upgrade`
-  reports available opt-in behavior versions). Since 13.0.0-alpha.3, in
+  start unless `RULLST_ENV`, `APP_ENV`, or `[app].env` is set, and `Server`'s
+  security baseline installs `Extension<Arc<SecurityConfig>>` without cloning
+  an owned `SecurityConfig` on every request; `apply_security_baseline_shared`
+  offers the same shared-`Arc` baseline for custom routers, and
+  `cargo rullst upgrade` reports available opt-in behavior versions). Since 13.0.0-alpha.3, in
   Staging and Production a `/health` or `/ready` request with a status below
   400 is not printed (a failing probe still is); `RULLST_LOG_HEALTH_PROBES`
   (`true`/`false`, also `1`/`0`, `yes`/`no`, `on`/`off`, from the process

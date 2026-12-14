@@ -25,6 +25,9 @@ const DEFAULT_STATIC_CSP: &str = "default-src 'self'; base-uri 'self'; object-sr
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct SecurityHeadersApplied;
 
+/// Base64 length of a 128-bit (16-byte) CSP nonce (`ceil(16 / 3) * 4`).
+const NONCE_BASE64_LEN: usize = 24;
+
 /// A cryptographically random CSP nonce associated with one request.
 ///
 /// Handlers and renderers can extract this value with `Extension<CspNonce>` and add
@@ -39,13 +42,16 @@ pub struct SecurityHeadersApplied;
 /// share one value, so the page and its `Content-Security-Policy` header
 /// always agree, and every request gets a value of its own.
 #[derive(Clone)]
-pub struct CspNonce(Arc<OnceLock<String>>);
+pub struct CspNonce(Arc<OnceLock<[u8; NONCE_BASE64_LEN]>>);
 
-/// A fresh nonce value: 16 bytes from the thread's CSPRNG in base64.
-fn draw_nonce() -> String {
+/// A fresh nonce value: 16 bytes from the thread's CSPRNG in base64, stored
+/// inline without a separate `String` heap allocation.
+fn draw_nonce() -> [u8; NONCE_BASE64_LEN] {
     let mut bytes = [0_u8; 16];
     rand::rng().fill_bytes(&mut bytes);
-    STANDARD.encode(bytes)
+    let mut encoded = [0_u8; NONCE_BASE64_LEN];
+    let _ = STANDARD.encode_slice(bytes, &mut encoded);
+    encoded
 }
 
 impl CspNonce {
@@ -63,7 +69,7 @@ impl CspNonce {
     /// Returns the nonce value for an HTML `nonce` attribute, drawing it on
     /// the first call.
     pub fn as_str(&self) -> &str {
-        self.0.get_or_init(draw_nonce)
+        std::str::from_utf8(self.0.get_or_init(draw_nonce)).unwrap_or_default()
     }
 
     /// Whether the value was drawn: always for [`CspNonce::generate`], and

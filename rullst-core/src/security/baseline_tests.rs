@@ -250,3 +250,80 @@ async fn cors_preflight_is_exact_and_unlisted_origins_receive_no_grant() {
             .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN)
     );
 }
+
+#[tokio::test]
+async fn shared_baseline_shares_arc_security_config_without_owned_clone() {
+    let mut security = SecurityConfig::default();
+    security.csrf_same_site = "Strict".to_string();
+    security.user_agent_blocklist = vec!["custom-bot".to_string()];
+    let shared = Arc::new(security.clone());
+
+    let inspect = |owned: Option<Extension<SecurityConfig>>,
+                   arc: Option<Extension<Arc<SecurityConfig>>>| async move {
+        format!(
+            "owned={}|shared={}",
+            owned.is_some(),
+            arc.as_ref()
+                .map(|Extension(cfg)| cfg.csrf_same_site.as_str())
+                .unwrap_or("none")
+        )
+    };
+
+    let shared_app = apply_security_baseline_shared(
+        Router::new().route("/", get(inspect)),
+        Arc::clone(&shared),
+        Environment::Production,
+    )
+    .expect("shared security baseline");
+
+    let ok = shared_app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/")
+                .header(header::USER_AGENT, "Mozilla/5.0")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok.status(), StatusCode::OK);
+    let set_cookie = ok.headers()[header::SET_COOKIE].to_str().unwrap();
+    assert!(set_cookie.contains("SameSite=Strict"), "{set_cookie}");
+    let body = to_bytes(ok.into_body(), 1024).await.unwrap();
+    assert_eq!(&body[..], b"owned=false|shared=Strict");
+
+    // WAF reads the shared Arc<SecurityConfig> too.
+    let blocked = shared_app
+        .oneshot(
+            Request::builder()
+                .uri("/")
+                .header(header::USER_AGENT, "custom-bot/1.0")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(blocked.status(), StatusCode::FORBIDDEN);
+
+    // 13.0 apply_security_baseline keeps owned Extension<SecurityConfig> and also exposes Arc.
+    let compat_app = apply_security_baseline(
+        Router::new().route("/", get(inspect)),
+        security,
+        Environment::Production,
+    )
+    .expect("13.0 compatible baseline");
+    let compat = compat_app
+        .oneshot(
+            Request::builder()
+                .uri("/")
+                .header(header::USER_AGENT, "Mozilla/5.0")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(compat.status(), StatusCode::OK);
+    let body = to_bytes(compat.into_body(), 1024).await.unwrap();
+    assert_eq!(&body[..], b"owned=true|shared=Strict");
+}

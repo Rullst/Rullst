@@ -341,7 +341,8 @@ csrf_static_paths = ["/favicon.ico", "/robots.txt", "/humans.txt"]
 
 In code, `SecurityConfig::default().with_csrf_static_prefix("/assets/")`
 and `.with_csrf_static_path("/humans.txt")` add to the defaults (for
-`apply_security_baseline` or an `Extension(SecurityConfig)`), and
+`apply_security_baseline`, `apply_security_baseline_shared`, or an
+`Extension(SecurityConfig)` / `Extension(Arc<SecurityConfig>)`), and
 `SecurityConfig::is_csrf_static_path(path)` answers for one path. A prefix
 starts and ends with `/` (so `/static/` never matches `/statics`); `/`,
 wildcards, route parameters, dot segments and duplicates fail validation and

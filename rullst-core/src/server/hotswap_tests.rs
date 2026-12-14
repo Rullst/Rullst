@@ -28,6 +28,7 @@ fn service(router: axum::Router) -> HotSwapService {
         access_log_route_paths: false,
         access_log_recording: crate::server::console::Recording::All,
         security: crate::config::SecurityConfig::default(),
+        behavior: crate::config::BehaviorVersion::V13_0,
     }
 }
 
@@ -435,4 +436,25 @@ async fn hot_swapped_routes_run_behind_the_development_security_baseline() {
         .await
         .unwrap();
     assert_eq!(accepted.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn hotswap_behavior_v13_1_shares_security_config_extension() {
+    let router = axum::Router::new().route(
+        "/check",
+        axum::routing::get(
+            |owned: Option<axum::extract::Extension<crate::config::SecurityConfig>>,
+             shared: Option<axum::extract::Extension<Arc<crate::config::SecurityConfig>>>| async move {
+                format!("owned={}|shared={}", owned.is_some(), shared.is_some())
+            },
+        ),
+    );
+    let mut service = service(router);
+    service.behavior = crate::config::BehaviorVersion::V13_1;
+    let response = service
+        .call(Request::get("/check").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_text(response).await, "owned=false|shared=true");
 }

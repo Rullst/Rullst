@@ -46,10 +46,16 @@ pub(super) fn summary(root: &Path, target: &Version) -> Option<BehaviorUpgradeSu
     Some(BehaviorUpgradeSummary {
         current,
         latest,
-        opt_in_changes: vec![(
-            "13.1",
-            "release builds refuse to start unless RULLST_ENV, APP_ENV, or [app].env is set",
-        )],
+        opt_in_changes: vec![
+            (
+                "13.1",
+                "release builds refuse to start unless RULLST_ENV, APP_ENV, or [app].env is set",
+            ),
+            (
+                "13.1",
+                "Server's security baseline shares Extension<Arc<SecurityConfig>> instead of cloning SecurityConfig on every request",
+            ),
+        ],
     })
 }
 

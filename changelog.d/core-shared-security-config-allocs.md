@@ -1,0 +1,2 @@
+### Added
+- `rullst-core`: add `rullst::security::apply_security_baseline_shared` and `BehaviorVersion::shares_security_config_extension()` so `[app] behavior = "13.1"` shares `Extension<Arc<SecurityConfig>>` across requests without cloning `SecurityConfig` on every request (`-23` to `-25` heap allocations per request in `alloc_profile`, >53% reduction in baseline allocation overhead; `13.0` defaults keep `Extension<SecurityConfig>` alongside `Extension<Arc<SecurityConfig>>`).
