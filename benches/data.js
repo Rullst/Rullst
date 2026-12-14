@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797253059938,
+  "lastUpdate": 1797257724354,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -41869,6 +41869,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1024,
             "range": "± 4",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "143bbc669133f64c5eaed18574d9a490df610e56",
+          "message": "Merge pull request #953 from Rullst/feat/v13-1-auth-mail-830-831-843\n\nfeat(auth,mail): add session FK/device locales and SES/SMTP offline checks",
+          "timestamp": "2026-12-14T11:06:28-03:00",
+          "tree_id": "8bb23463676d1214441421ad81777d7d005b2aae",
+          "url": "https://github.com/Rullst/Rullst/commit/143bbc669133f64c5eaed18574d9a490df610e56"
+        },
+        "date": 1797257719281,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 421,
+            "range": "± 39",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 591,
+            "range": "± 47",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 153,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 980,
+            "range": "± 33",
             "unit": "ns/iter"
           }
         ]
