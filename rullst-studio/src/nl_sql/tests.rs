@@ -7,11 +7,15 @@ use super::guard::{
 use super::views::{QueryResults, SqlPageModel, render_sql_page};
 use super::*;
 use crate::data_browser::limits::MAX_CELL_BYTES;
+#[cfg(debug_assertions)]
 use crate::{LocalStudioAccess, Studio};
 use axum::body::{Body, to_bytes};
-use axum::http::{Method, Request, StatusCode, header};
+#[cfg(debug_assertions)]
+use axum::http::Method;
+use axum::http::{Request, StatusCode, header};
 use tower::ServiceExt;
 
+#[cfg(debug_assertions)]
 fn local_request(method: Method, uri: &str) -> axum::http::request::Builder {
     Request::builder()
         .method(method)
@@ -20,6 +24,7 @@ fn local_request(method: Method, uri: &str) -> axum::http::request::Builder {
         .header(header::ORIGIN, "http://127.0.0.1:5555")
 }
 
+#[cfg(debug_assertions)]
 fn with_loopback(mut req: Request<Body>) -> Request<Body> {
     req.extensions_mut()
         .insert(axum::extract::ConnectInfo(std::net::SocketAddr::from((
@@ -34,6 +39,7 @@ async fn body_text(response: axum::response::Response) -> String {
     String::from_utf8(bytes.to_vec()).unwrap()
 }
 
+#[cfg(debug_assertions)]
 fn extract_hidden_input(html: &str, name: &str) -> Option<String> {
     let marker = format!("name=\"{name}\" value=\"");
     let start = html.find(&marker)? + marker.len();
@@ -83,6 +89,14 @@ fn guard_allows_read_only_select_and_cte_and_rejects_mutations_or_obfuscation() 
     );
     assert_eq!(
         validate_read_only_sql("SELECT 1 -- comment"),
+        Err(SqlGuardError::CommentsDisallowed)
+    );
+    assert_eq!(
+        validate_read_only_sql("SELECT _col_1, 10 - 2, 10 / 2 FROM _tbl WHERE id = $1").unwrap(),
+        "SELECT _col_1, 10 - 2, 10 / 2 FROM _tbl WHERE id = $1"
+    );
+    assert_eq!(
+        validate_read_only_sql("SELECT /* unclosed"),
         Err(SqlGuardError::CommentsDisallowed)
     );
     assert_eq!(
@@ -208,6 +222,11 @@ fn approval_signer_enforces_exact_sql_binding_and_ttl_bounds() {
 
     let other_signer = ApprovalSigner::from_key([0x99_u8; 32]);
     assert!(!other_signer.verify_at(sql, &token, issued_at));
+
+    let live_token = signer.sign(sql).unwrap();
+    let live_ts: u64 = live_token.split_once('.').unwrap().0.parse().unwrap();
+    assert!(live_ts > 1_700_000_000);
+    assert!(signer.verify(sql, &live_token));
 }
 
 #[test]
@@ -327,6 +346,7 @@ async fn studio_sql_draft_requires_approval_and_rejects_tampered_tokens_or_mutat
     let full_html = body_text(get_res).await;
     assert!(full_html.contains("<!DOCTYPE html>"));
     assert!(full_html.contains("Read-Only SQL Assistant"));
+    assert!(full_html.contains("Manual Read-Only Mode"));
 
     let hx_res = app
         .clone()
@@ -507,6 +527,7 @@ mod ai_draft_tests {
             .unwrap();
         assert_eq!(res.status(), StatusCode::OK);
         let html = body_text(res).await;
+        assert!(html.contains("AI Client Connected"));
         assert!(html.contains("AI Draft (Schema-Grounded)"));
         assert!(html.contains("SELECT 1 AS answer"));
         assert!(extract_hidden_input(&html, "approval_token").is_some());

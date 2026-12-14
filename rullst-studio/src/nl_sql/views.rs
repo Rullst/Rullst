@@ -195,7 +195,7 @@ fn render_results_card(out: &mut String, results: &QueryResults) {
            <pre class=\"p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300 font-mono overflow-x-auto whitespace-pre-wrap\">{escaped_sql}</pre>"
     );
 
-    if results.columns.is_empty() || results.rows.is_empty() {
+    if results.rows.is_empty() {
         out.push_str(
             "<div class=\"p-6 rounded-xl border border-slate-800 bg-slate-950/50 text-center text-xs text-slate-400\">\
                Query executed cleanly and returned 0 rows.\

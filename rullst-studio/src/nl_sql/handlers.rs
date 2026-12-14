@@ -410,9 +410,6 @@ pub(crate) fn truncate_cell(value: String) -> String {
     if value.len() <= MAX_CELL_BYTES {
         return value;
     }
-    let mut end = MAX_CELL_BYTES;
-    while end > 0 && !value.is_char_boundary(end) {
-        end -= 1;
-    }
+    let end = value.floor_char_boundary(MAX_CELL_BYTES);
     format!("{}…", &value[..end])
 }

@@ -107,10 +107,9 @@ impl std::error::Error for SqlGuardError {}
 pub fn extract_sql_from_model_response(raw: &str) -> String {
     let trimmed = raw.trim();
     if let Some(after_open) = trimmed.strip_prefix("```") {
-        let body = match after_open.find('\n') {
-            Some(newline) => &after_open[newline + 1..],
-            None => after_open,
-        };
+        let body = after_open
+            .split_once('\n')
+            .map_or(after_open, |(_, rest)| rest);
         let without_close = match body.rfind("```") {
             Some(close) => &body[..close],
             None => body,
