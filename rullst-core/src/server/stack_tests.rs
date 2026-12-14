@@ -179,6 +179,7 @@ async fn hot_reload_service_resolves_clients_behind_trusted_proxies() {
         access_log_route_paths: false,
         access_log_recording: crate::server::console::Recording::All,
         security: crate::config::SecurityConfig::default(),
+        behavior: crate::config::BehaviorVersion::V13_0,
     };
     let mut connection = ConnectedHotSwap {
         inner,
@@ -412,5 +413,36 @@ async fn access_log_off_leaves_the_access_log_out_of_the_stack() {
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK, "{recording:?}");
         assert_eq!(queued_here() - before, lines, "{recording:?}");
+    }
+}
+
+#[tokio::test]
+async fn behavior_v13_1_shares_security_config_extension_without_owned_clone() {
+    use crate::config::BehaviorVersion;
+    use axum::extract::Extension;
+    use std::sync::Arc;
+
+    for (behavior, expected) in [
+        (BehaviorVersion::V13_0, "owned=true|shared=true"),
+        (BehaviorVersion::V13_1, "owned=false|shared=true"),
+    ] {
+        let app = Server::new(Router::new().route(
+            "/check",
+            axum::routing::get(
+                |owned: Option<Extension<SecurityConfig>>,
+                 shared: Option<Extension<Arc<SecurityConfig>>>| async move {
+                    format!("owned={}|shared={}", owned.is_some(), shared.is_some())
+                },
+            ),
+        ))
+        .into_static_app_with_behavior(SecurityConfig::default(), Environment::Production, behavior)
+        .unwrap();
+        let response = app
+            .oneshot(Request::get("/check").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{behavior:?}");
+        let body = to_bytes(response.into_body(), 1024).await.unwrap();
+        assert_eq!(body, expected, "{behavior:?}");
     }
 }

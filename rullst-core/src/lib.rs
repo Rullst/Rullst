@@ -256,7 +256,9 @@ pub use resilience::{
     backpressure_middleware, rate_limit_middleware,
 };
 #[cfg(not(target_arch = "wasm32"))]
-pub use security::{SecurityBaselineError, apply_security_baseline};
+pub use security::{
+    SecurityBaselineError, apply_security_baseline, apply_security_baseline_shared,
+};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use async_trait::async_trait;

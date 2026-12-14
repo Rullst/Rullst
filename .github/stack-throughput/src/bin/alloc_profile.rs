@@ -69,6 +69,8 @@ const STACKS: &[&str] = &[
     "layer:csrf",
     "layer:baseline",
     "layer:baseline-cookie",
+    "layer:baseline-shared",
+    "layer:baseline-shared-cookie",
 ];
 
 fn reset_counters() {
@@ -169,8 +171,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     for &endpoint in ENDPOINTS {
         for &stack in STACKS {
-            let with_cookie = stack == "layer:baseline-cookie";
-            let router_name = if with_cookie { "layer:baseline" } else { stack };
+            let with_cookie = stack.ends_with("-cookie");
+            let router_name = stack.strip_suffix("-cookie").unwrap_or(stack);
             let (allocs, reallocs, deallocs, bytes) =
                 measure_pair(stack, router_name, endpoint, with_cookie).await?;
             let (base_allocs, base_bytes) = *minimal_by_endpoint

@@ -18,7 +18,8 @@ efficiency, and stress realtime backpressure without relaxing security layers.
 | `layer:headers` | `headers_middleware` (CSP, HSTS, X-Frame-Options, Referrer-Policy, COOP) |
 | `layer:waf` | `waf_middleware` only |
 | `layer:csrf` | `csrf_middleware` only (cookieless token mint + HMAC sign) |
-| `layer:baseline` | Full `apply_security_baseline` (headers + CORS + cookies + WAF + CSRF) |
+| `layer:baseline` | Full `apply_security_baseline` (`13.0` mode: headers + CORS + cookies + WAF + CSRF + owned `SecurityConfig` clone) |
+| `layer:baseline-shared` | Full `apply_security_baseline_shared` (`13.1` `[app] behavior = "13.1"` mode sharing `Arc<SecurityConfig>`) |
 | `generated-no-log` | Full `Server` stack with `RULLST_ACCESS_LOG=off` and `/static` mount |
 | `generated` | Full `cargo rullst new` `Server` stack (cookieless `/json`) |
 | `generated-cookie` | Full `Server` stack sending a pre-minted `rullst_csrf` cookie |

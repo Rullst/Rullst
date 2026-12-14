@@ -62,6 +62,7 @@ async fn test_hot_swap_service_call() {
         access_log_route_paths: false,
         access_log_recording: crate::server::console::Recording::All,
         security: crate::config::SecurityConfig::default(),
+        behavior: crate::config::BehaviorVersion::V13_0,
     };
 
     use tower_service::Service;
@@ -100,6 +101,7 @@ async fn test_hot_swap_service_panic() {
         access_log_route_paths: false,
         access_log_recording: crate::server::console::Recording::All,
         security: crate::config::SecurityConfig::default(),
+        behavior: crate::config::BehaviorVersion::V13_0,
     };
 
     use tower_service::Service;
@@ -142,6 +144,7 @@ async fn test_hot_swap_service_poisoned_lock() {
         access_log_route_paths: false,
         access_log_recording: crate::server::console::Recording::All,
         security: crate::config::SecurityConfig::default(),
+        behavior: crate::config::BehaviorVersion::V13_0,
     };
 
     use tower_service::Service;
@@ -178,6 +181,7 @@ async fn test_hot_swap_service_reload_route() {
         access_log_route_paths: false,
         access_log_recording: crate::server::console::Recording::All,
         security: crate::config::SecurityConfig::default(),
+        behavior: crate::config::BehaviorVersion::V13_0,
     };
 
     use tower_service::Service;

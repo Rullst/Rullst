@@ -1,7 +1,7 @@
 //! Composition of the static server's framework-owned middleware stack.
 
 use super::builder::{Server, ServerError, development_console_enabled};
-use crate::config::{Environment, SecurityConfig};
+use crate::config::{BehaviorVersion, Environment, SecurityConfig};
 use crate::lifecycle::apply_lifecycle;
 use crate::security::{TrustedProxyConfig, TrustedProxyLayer};
 use std::path::{Path, PathBuf};
@@ -41,10 +41,20 @@ impl Server {
     /// routes and the telemetry recorder exist only in a supervised debug
     /// Development process; the monitor route and its recorder only with
     /// [`Server::with_monitor`] and a configured credential.
+    #[cfg(test)]
     pub(super) fn into_static_app(
         self,
         security: SecurityConfig,
         environment: Environment,
+    ) -> Result<axum::Router, ServerError> {
+        self.into_static_app_with_behavior(security, environment, BehaviorVersion::V13_0)
+    }
+
+    pub(super) fn into_static_app_with_behavior(
+        self,
+        security: SecurityConfig,
+        environment: Environment,
+        behavior: BehaviorVersion,
     ) -> Result<axum::Router, ServerError> {
         let trusted_proxy = self.trusted_proxy_layer();
         let is_dev = environment.allows_development_tools();
@@ -128,8 +138,14 @@ impl Server {
             app = apply_lifecycle(app, lifecycle);
         }
 
-        app = crate::security::apply_server_baseline(app, security, environment, vary_in_baseline)
-            .map_err(|error| ServerError::Configuration(error.to_string()))?;
+        app = crate::security::apply_server_baseline_with_behavior(
+            app,
+            security,
+            environment,
+            vary_in_baseline,
+            behavior,
+        )
+        .map_err(|error| ServerError::Configuration(error.to_string()))?;
         // As `apply_security_baseline_with_machine_endpoints` does.
         if let Some(policy) = self.machine_endpoints {
             app = app.layer(axum::Extension(policy));

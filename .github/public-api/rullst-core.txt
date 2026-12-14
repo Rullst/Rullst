@@ -1248,6 +1248,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for rullst_core::WsError
 impl core::panic::unwind_safe::UnwindSafe for rullst_core::WsError
 pub fn rullst_core::apply_lifecycle(router: axum::routing::Router, lifecycle: rullst_core::ApplicationLifecycle) -> axum::routing::Router
 pub fn rullst_core::apply_security_baseline(app: axum::routing::Router, security: rullst_core::SecurityConfig, environment: rullst_core::config::Environment) -> core::result::Result<axum::routing::Router, rullst_core::SecurityBaselineError>
+pub fn rullst_core::apply_security_baseline_shared(app: axum::routing::Router, security: alloc::sync::Arc<rullst_core::SecurityConfig>, environment: rullst_core::config::Environment) -> core::result::Result<axum::routing::Router, rullst_core::SecurityBaselineError>
 pub macro rullst_core::artisan!
 pub mod rullst_core::artisan
 pub async fn rullst_core::artisan::check_and_run_artisan(migrations: alloc::vec::Vec<alloc::boxed::Box<dyn rullst_orm::schema::migration::Migration>>, seeders: alloc::vec::Vec<alloc::boxed::Box<dyn rullst_orm::pool::Seeder>>) -> core::result::Result<(), alloc::boxed::Box<dyn core::error::Error>>
@@ -1396,6 +1397,7 @@ impl rullst_core::config::BehaviorVersion
 pub const fn rullst_core::config::BehaviorVersion::as_str(self) -> &'static str
 pub const fn rullst_core::config::BehaviorVersion::latest() -> Self
 pub const fn rullst_core::config::BehaviorVersion::requires_explicit_env_in_release(self) -> bool
+pub const fn rullst_core::config::BehaviorVersion::shares_security_config_extension(self) -> bool
 impl core::clone::Clone for rullst_core::config::BehaviorVersion
 impl core::cmp::Eq for rullst_core::config::BehaviorVersion
 impl core::cmp::Ord for rullst_core::config::BehaviorVersion
@@ -3159,6 +3161,7 @@ impl<S> core::panic::unwind_safe::RefUnwindSafe for rullst_core::security::Trust
 impl<S> core::panic::unwind_safe::UnwindSafe for rullst_core::security::TrustedProxyService<S> where S: core::panic::unwind_safe::UnwindSafe
 pub fn rullst_core::security::apply_referrer_policy(headers: &mut http::header::map::HeaderMap, configured: http::header::value::HeaderValue)
 pub use rullst_core::security::apply_security_baseline = function rullst_core::apply_security_baseline
+pub use rullst_core::security::apply_security_baseline_shared = function rullst_core::apply_security_baseline_shared
 pub fn rullst_core::security::apply_security_baseline_with_machine_endpoints(app: axum::routing::Router, security: rullst_core::SecurityConfig, environment: rullst_core::config::Environment, policy: rullst_core::security::MachineEndpointPolicy) -> core::result::Result<axum::routing::Router, rullst_core::SecurityBaselineError>
 pub async fn rullst_core::security::csrf_middleware(req: axum_core::extract::Request, next: axum::middleware::from_fn::Next) -> axum_core::response::Response
 pub fn rullst_core::security::generate_csrf_token() -> alloc::string::String

@@ -197,6 +197,7 @@ async fn scheduler_shield_and_missing_hot_library_have_typed_lifecycles() {
             (
                 Environment::Development,
                 crate::config::SecurityConfig::default(),
+                crate::config::BehaviorVersion::V13_0,
             ),
             std::future::ready(()),
         )

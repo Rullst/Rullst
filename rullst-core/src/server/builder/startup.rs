@@ -89,8 +89,13 @@ impl Server {
 
         let server = async move {
             if let Some(lib_path) = self.hot_reload_lib.take() {
-                self.run_hot_reload(lib_path, addr, (environment, app_config.security), shutdown)
-                    .await
+                self.run_hot_reload(
+                    lib_path,
+                    addr,
+                    (environment, app_config.security, app_config.app.behavior),
+                    shutdown,
+                )
+                .await
             } else {
                 self.run_static(app_config, addr, environment, shutdown)
                     .await
@@ -265,7 +270,11 @@ impl Server {
         self,
         lib_path: String,
         addr: SocketAddr,
-        (environment, security): (crate::config::Environment, crate::config::SecurityConfig),
+        (environment, security, behavior): (
+            crate::config::Environment,
+            crate::config::SecurityConfig,
+            crate::config::BehaviorVersion,
+        ),
         shutdown: F,
     ) -> Result<(), ServerError>
     where
@@ -313,6 +322,7 @@ impl Server {
             access_log_route_paths: self.access_log_route_paths,
             access_log_recording: self.access_log_recording,
             security,
+            behavior,
         };
 
         println!(
@@ -349,7 +359,11 @@ impl Server {
     {
         let lifecycle = self.lifecycle.clone();
         let behind_trusted_proxy = self.trusted_proxy_layer().is_some();
-        let app = self.into_static_app(app_config.security, environment)?;
+        let app = self.into_static_app_with_behavior(
+            app_config.security,
+            environment,
+            app_config.app.behavior,
+        )?;
 
         println!(
             "{}",

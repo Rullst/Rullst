@@ -20,6 +20,10 @@ const MAX_COOKIE_TOKEN_BYTES: usize = 128;
 /// base64 without padding.
 pub(crate) const MAX_MASKED_TOKEN_BYTES: usize = 342;
 
+/// Upper bound `base64::Engine::decode_slice` requires for a
+/// [`MAX_MASKED_TOKEN_BYTES`]-byte input (`ceil(342 / 4) * 3 = 258`).
+const MAX_DECODE_SCRATCH_BYTES: usize = MAX_MASKED_TOKEN_BYTES.div_ceil(4) * 3;
+
 /// Whether `token` is a value the `rullst_csrf` cookie may carry: 1 to 128
 /// ASCII letters, digits, `-` or `_`.
 pub(crate) fn valid_cookie_token(token: &[u8]) -> bool {
@@ -57,7 +61,8 @@ pub fn mask_csrf_token(token: &str) -> Option<String> {
     if !valid_cookie_token(token) {
         return None;
     }
-    let mut masked = vec![0_u8; token.len() * 2];
+    let mut scratch = [0_u8; MAX_COOKIE_TOKEN_BYTES * 2];
+    let masked = &mut scratch[..token.len() * 2];
     let (mask, cipher) = masked.split_at_mut(token.len());
     super::csrf_random::fill_mask(mask)?;
     for ((out, pad), byte) in cipher.iter_mut().zip(mask.iter()).zip(token) {
@@ -75,19 +80,20 @@ pub(crate) fn csrf_proof_matches(candidate: &[u8], cookie: &str) -> Choice {
     if candidate.len() == cookie.len() {
         return candidate.ct_eq(cookie);
     }
-    if Some(candidate.len()) != base64::encoded_len(cookie.len() * 2, false) {
+    if cookie.len() > MAX_COOKIE_TOKEN_BYTES
+        || Some(candidate.len()) != base64::encoded_len(cookie.len() * 2, false)
+    {
         return Choice::from(0);
     }
-    let Ok(decoded) = URL_SAFE_NO_PAD.decode(candidate) else {
+    let mut scratch = [0_u8; MAX_DECODE_SCRATCH_BYTES];
+    let Ok(decoded_len) = URL_SAFE_NO_PAD.decode_slice(candidate, &mut scratch) else {
         return Choice::from(0);
     };
-    let (mask, cipher) = decoded.split_at(decoded.len() / 2);
-    let token = mask
-        .iter()
-        .zip(cipher)
-        .map(|(pad, byte)| pad ^ byte)
-        .collect::<Vec<_>>();
-    token.ct_eq(cookie)
+    let (mask, cipher) = scratch[..decoded_len].split_at_mut(decoded_len / 2);
+    for (byte, pad) in cipher.iter_mut().zip(mask.iter()) {
+        *byte ^= *pad;
+    }
+    cipher.ct_eq(cookie)
 }
 
 #[cfg(test)]

@@ -46,8 +46,15 @@ fn a_masked_value_is_mask_then_token_xor_mask_in_url_safe_base64() {
     assert_eq!(token, COOKIE.as_bytes());
     // The longest cookie value fits the longest masked value.
     let longest = "a".repeat(128);
-    assert_eq!(mask_csrf_token(&longest).unwrap().len(), 342);
+    let longest_masked = mask_csrf_token(&longest).unwrap();
+    assert_eq!(longest_masked.len(), 342);
+    assert!(matches(longest_masked.as_bytes(), &longest));
     assert_eq!(MAX_MASKED_TOKEN_BYTES, 342);
+    // Any cookie above the 128-byte bound is rejected before decoding.
+    let overlong = "a".repeat(129);
+    assert!(mask_csrf_token(&overlong).is_none());
+    let overlong_candidate = "A".repeat(base64::encoded_len(overlong.len() * 2, false).unwrap());
+    assert!(!matches(overlong_candidate.as_bytes(), &overlong));
     assert_eq!(mask_csrf_token("x").unwrap().len(), 3);
 }
 

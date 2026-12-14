@@ -8,8 +8,12 @@ use std::fmt;
 ///
 /// Omitting `[app] behavior` selects [`BehaviorVersion::V13_0`], so existing
 /// 13.0 applications keep their defaults on minor upgrades. New projects set
-/// `"13.1"`, which requires release builds to specify `RULLST_ENV` (or
-/// `APP_ENV` / `[app].env`) explicitly instead of defaulting to development.
+/// `"13.1"`, which:
+/// - requires release builds to specify `RULLST_ENV` (or `APP_ENV` /
+///   `[app].env`) explicitly instead of defaulting to development;
+/// - shares [`SecurityConfig`](crate::config::SecurityConfig) through
+///   `Extension<Arc<SecurityConfig>>` in [`Server`](crate::Server)'s security
+///   baseline instead of cloning an owned `SecurityConfig` on every request.
 ///
 /// Added in 13.1.0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Deserialize)]
@@ -19,8 +23,10 @@ pub enum BehaviorVersion {
     #[default]
     #[serde(rename = "13.0")]
     V13_0,
-    /// Opt-in safer defaults introduced in Rullst `13.1.0`: release builds
-    /// refuse to start unless `RULLST_ENV`, `APP_ENV`, or `[app].env` is set.
+    /// Opt-in defaults introduced in Rullst `13.1.0`: release builds refuse to
+    /// start unless `RULLST_ENV`, `APP_ENV`, or `[app].env` is set, and
+    /// `Server`'s security baseline installs `Extension<Arc<SecurityConfig>>`
+    /// without cloning `SecurityConfig` per request.
     #[serde(rename = "13.1")]
     V13_1,
 }
@@ -41,6 +47,14 @@ impl BehaviorVersion {
 
     /// Whether release builds refuse to start without an explicit environment.
     pub const fn requires_explicit_env_in_release(self) -> bool {
+        matches!(self, Self::V13_1)
+    }
+
+    /// Whether [`Server`](crate::Server)'s security baseline shares
+    /// [`SecurityConfig`](crate::config::SecurityConfig) via
+    /// `Extension<Arc<SecurityConfig>>` instead of cloning an owned
+    /// `SecurityConfig` into every request's extensions.
+    pub const fn shares_security_config_extension(self) -> bool {
         matches!(self, Self::V13_1)
     }
 }
@@ -65,10 +79,12 @@ mod tests {
         assert_eq!(BehaviorVersion::V13_0.as_str(), "13.0");
         assert_eq!(BehaviorVersion::V13_0.to_string(), "13.0");
         assert!(!BehaviorVersion::V13_0.requires_explicit_env_in_release());
+        assert!(!BehaviorVersion::V13_0.shares_security_config_extension());
 
         assert_eq!(BehaviorVersion::V13_1.as_str(), "13.1");
         assert_eq!(BehaviorVersion::V13_1.to_string(), "13.1");
         assert!(BehaviorVersion::V13_1.requires_explicit_env_in_release());
+        assert!(BehaviorVersion::V13_1.shares_security_config_extension());
     }
 
     #[test]
