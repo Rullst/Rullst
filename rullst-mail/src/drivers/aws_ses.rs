@@ -197,10 +197,13 @@ impl MailDriver for AwsSesDriver {
         match &self.transport {
             AwsSesTransport::FixtureOrProxy(token) => {
                 validate_credential("AWS SES proxy authorization token", token.expose_secret())?;
+                // The offline fixture refuses every message the bearer-proxy transport refuses.
+                let (from, to, reply_to) = validate_proxy_message(message)?;
                 if self.delivery_mode() == DeliveryMode::OfflineMock {
                     return record_offline_delivery("aws_ses", message);
                 }
-                self.send_through_proxy(token, message).await
+                self.send_through_proxy(token, message, &from, &to, reply_to.as_deref())
+                    .await
             }
             #[cfg(feature = "aws-ses")]
             AwsSesTransport::Native(config) => {
@@ -213,13 +216,31 @@ impl MailDriver for AwsSesDriver {
     }
 }
 
+fn validate_proxy_message(
+    message: &Message,
+) -> Result<(String, String, Option<String>), MailError> {
+    DeliveryPipeline::require_due("AWS SES proxy", message)?;
+    // The proxy receives the same SES v2 shape, so it gets the same bounds.
+    limits::validate_message_limits(message)?;
+    let from = address::sender(super::rest::required_sender(message)?)?;
+    let to = address::recipient(&message.to)?;
+    let reply_to = message
+        .reply_to
+        .as_deref()
+        .map(address::sender)
+        .transpose()?;
+    Ok((from, to, reply_to))
+}
+
 impl AwsSesDriver {
     async fn send_through_proxy(
         &self,
         token: &SecretString,
         message: &Message,
+        from: &str,
+        to: &str,
+        reply_to: Option<&str>,
     ) -> Result<(), MailError> {
-        DeliveryPipeline::require_due("AWS SES proxy", message)?;
         let endpoint = self.endpoint_override.as_deref().ok_or_else(|| {
             MailError::ConfigError(
                 "AWS SES bearer mode requires an explicit trusted proxy endpoint; enable `aws-ses` and use a native constructor for direct SES delivery"
@@ -227,17 +248,8 @@ impl AwsSesDriver {
             )
         })?;
 
-        // The proxy receives the same SES v2 shape, so it gets the same bounds.
-        limits::validate_message_limits(message)?;
-        let from = address::sender(super::rest::required_sender(message)?)?;
-        let to = address::recipient(&message.to)?;
-        let reply_to = message
-            .reply_to
-            .as_deref()
-            .map(address::sender)
-            .transpose()?;
         let client = super::http::client()?;
-        let mut payload = proxy_payload(message, &from, &to);
+        let mut payload = proxy_payload(message, from, to);
         if let Some(reply_to) = reply_to {
             payload["ReplyToAddresses"] = serde_json::json!([reply_to]);
         }

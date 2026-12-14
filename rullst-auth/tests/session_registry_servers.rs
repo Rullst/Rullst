@@ -10,6 +10,51 @@
 #[allow(dead_code)]
 mod contract;
 
+async fn assert_cascading_fk<DB>(
+    pool: &sqlx::Pool<DB>,
+    create_accounts: &'static str,
+    insert_account: &'static str,
+    delete_account: &'static str,
+    user_id: i32,
+) where
+    DB: rullst_auth::session_registry::SessionDatabase,
+    for<'c> &'c mut DB::Connection: sqlx::Executor<'c, Database = DB>,
+    <DB as sqlx::Database>::Arguments: sqlx::IntoArguments<DB>,
+{
+    for sql in [
+        "DROP TABLE rullst_auth_sessions",
+        "DROP TABLE IF EXISTS test_accounts",
+        create_accounts,
+        insert_account,
+    ] {
+        sqlx::query::<DB>(sql).execute(pool).await.unwrap();
+    }
+    let fk_registry =
+        rullst_auth::session_registry::SessionRegistry::with_accounts_table("test_accounts", "id")
+            .open(pool.clone())
+            .await
+            .unwrap();
+    let cascaded = fk_registry
+        .create_session(
+            &rullst_auth::session_registry::NewSession::new(user_id, 0),
+            contract::KEY,
+            contract::NOW,
+        )
+        .await
+        .unwrap();
+    sqlx::query::<DB>(delete_account)
+        .execute(pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        fk_registry
+            .authenticate(cascaded.token(), contract::KEY, contract::NOW)
+            .await
+            .err(),
+        Some(rullst_auth::session_registry::SessionRegistryError::Revoked)
+    );
+}
+
 #[cfg(feature = "session-registry-postgres")]
 #[tokio::test]
 #[ignore = "needs RULLST_SESSION_REGISTRY_POSTGRES_URL (.github/check-auth-session-registry.py)"]
@@ -50,6 +95,15 @@ async fn postgres_session_registry_contract() {
     assert_eq!(hash.len(), 64);
     assert_eq!(public_id, issued.reference().as_str());
     assert!(!issued.token().contains(&hash));
+
+    assert_cascading_fk(
+        &pool,
+        "CREATE TABLE test_accounts (id INTEGER PRIMARY KEY NOT NULL)",
+        "INSERT INTO test_accounts (id) VALUES (301)",
+        "DELETE FROM test_accounts WHERE id = 301",
+        301,
+    )
+    .await;
 }
 
 #[cfg(feature = "session-registry-mysql")]
@@ -96,4 +150,13 @@ async fn mysql_session_registry_contract() {
         registry.revoke_session(202, issued.reference()).await,
         Ok(true)
     );
+
+    assert_cascading_fk(
+        &pool,
+        "CREATE TABLE test_accounts (id INT PRIMARY KEY NOT NULL)",
+        "INSERT INTO test_accounts (id) VALUES (302)",
+        "DELETE FROM test_accounts WHERE id = 302",
+        302,
+    )
+    .await;
 }

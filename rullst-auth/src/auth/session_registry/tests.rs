@@ -456,4 +456,104 @@ async fn values_print_without_secrets() {
     assert!(clone.authenticate(issued.token(), KEY, NOW).await.is_ok());
 }
 
+#[tokio::test]
+async fn with_accounts_table_cascades_sql_account_deletion_and_validates_identifiers() {
+    let pool = pool().await;
+    execute(
+        &pool,
+        "CREATE TABLE users (id INTEGER PRIMARY KEY NOT NULL)",
+    )
+    .await;
+    execute(&pool, "INSERT INTO users (id) VALUES (7), (8)").await;
+
+    let builder = SessionRegistry::<sqlx::Sqlite>::with_accounts_table("users", "id");
+    assert!(format!("{builder:?}").contains("users"));
+    let registry = builder.clone().open(pool.clone()).await.unwrap();
+
+    // Missing account violates the foreign key constraint.
+    assert_eq!(
+        registry
+            .create_session(&NewSession::new(999, 0), KEY, NOW)
+            .await
+            .err(),
+        Some(SessionRegistryError::Unavailable)
+    );
+
+    let deleted_account = login(&registry, 7, NOW).await;
+    let kept_account = login(&registry, 8, NOW).await;
+
+    // Reopening keeps existing table and rows.
+    let reopened = SessionRegistry::<sqlx::Sqlite>::with_accounts_table("users", "id")
+        .open(pool.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        reopened
+            .authenticate(deleted_account.token(), KEY, NOW)
+            .await
+            .unwrap()
+            .user_id(),
+        7
+    );
+
+    execute(&pool, "DELETE FROM users WHERE id = 7").await;
+    assert_eq!(
+        reopened
+            .authenticate(deleted_account.token(), KEY, NOW)
+            .await
+            .err(),
+        Some(SessionRegistryError::Revoked)
+    );
+    assert_eq!(
+        reopened
+            .authenticate(kept_account.token(), KEY, NOW)
+            .await
+            .unwrap()
+            .user_id(),
+        8
+    );
+
+    // Underscore-leading and 63-byte identifiers are valid; invalid ones fail before SQL runs.
+    let max_len = "a".repeat(63);
+    execute(
+        &pool,
+        Box::leak(
+            format!("CREATE TABLE {max_len} (_id INTEGER PRIMARY KEY NOT NULL)").into_boxed_str(),
+        ),
+    )
+    .await;
+    assert!(
+        SessionRegistry::<sqlx::Sqlite>::with_accounts_table(&max_len, "_id")
+            .create_table(&pool)
+            .await
+            .is_ok()
+    );
+
+    let too_long = "a".repeat(64);
+    for invalid in [
+        "",
+        "1users",
+        "my-users",
+        "users id",
+        "users(id); DROP TABLE users;--",
+        "usuários",
+        too_long.as_str(),
+    ] {
+        assert_eq!(
+            SessionRegistry::<sqlx::Sqlite>::with_accounts_table(invalid, "id")
+                .create_table(&pool)
+                .await,
+            Err(SessionRegistryError::InvalidInput("accounts table")),
+            "table={invalid}"
+        );
+        assert_eq!(
+            SessionRegistry::<sqlx::Sqlite>::with_accounts_table("users", invalid)
+                .create_table(&pool)
+                .await,
+            Err(SessionRegistryError::InvalidInput("accounts column")),
+            "column={invalid}"
+        );
+    }
+}
+
 mod ownership;

@@ -128,9 +128,10 @@ long-lived responses below.
 
 ### Accounts deleted with SQL
 
-The registry does not know the application's accounts table, so
-`rullst_auth_sessions.user_id` has no foreign key of its own
-(`SessionRegistry::create_table` and `open` create it without one). Deleting an
+`SessionRegistry::create_table` and `open` create `rullst_auth_sessions.user_id`
+with no foreign key of its own unless you pass
+`SessionRegistry::with_accounts_table("users", "id")` (which adds `ON DELETE
+CASCADE` on `user_id` across SQLite, PostgreSQL and MySQL/MariaDB). Deleting an
 account through the application calls `revoke_all_sessions`, or
 `revoke_all_sessions_on` inside the deleting transaction. An account deleted
 with SQL, such as by a retention job or for a deletion request, would leave its

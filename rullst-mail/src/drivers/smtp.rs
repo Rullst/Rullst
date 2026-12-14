@@ -111,12 +111,12 @@ impl MailDriver for SmtpDriver {
         self.validate_config()?;
         let prepared = DeliveryPipeline::prepare(message)?;
         let message = prepared.message();
+        // The offline mock refuses every message live delivery refuses.
+        DeliveryPipeline::require_due("SMTP", message)?;
+        let email = build_smtp_message(message)?;
         if self.delivery_mode() == DeliveryMode::OfflineMock {
             return record_offline_delivery("smtp", message);
         }
-        DeliveryPipeline::require_due("SMTP", message)?;
-
-        let email = build_smtp_message(message)?;
 
         let relay = match smtp_tls_for_port(self.port) {
             SmtpTls::Implicit => AsyncSmtpTransport::<Tokio1Executor>::relay(&self.host),

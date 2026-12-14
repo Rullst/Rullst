@@ -164,9 +164,10 @@ or make sign-out stop a copied cookie. `session_registry` (features
 `session-registry-sqlite`, `session-registry-postgres` and
 `session-registry-mysql`; the facade's `auth-session-registry-*`) adds one row
 per sign-in in the table `rullst_auth_sessions` of the application's own
-database, over its SQLx pool. The table's `user_id` has no foreign key, since
+database, over its SQLx pool. By default `user_id` has no foreign key, since
 the registry does not know the accounts table: call `revoke_all_sessions`
-when an account is deleted, or link the column in the migration that owns the
+when an account is deleted, call `SessionRegistry::with_accounts_table(table, column)`
+when creating the table, or link the column in the migration that owns the
 table, as the one `cargo rullst auth` generates does
 ([accounts deleted with SQL](../session-management.md#accounts-deleted-with-sql)):
 
@@ -209,7 +210,8 @@ sessions.revoke_all_sessions(42).await?;
   never authenticates; `is_signed_out()` tells an invalid, expired or revoked
   session (send the browser to sign in) from a failure.
 - The list shows the creation time, the last-seen hour, the expiry and a
-  `DeviceSummary` (browser and platform family, for example "Safari on iOS");
+  `DeviceSummary` (browser and platform family, for example "Safari on iOS";
+  call `device.describe(locale)` for localized names in `en`, `pt-BR` or `es`);
   no IP address or raw `User-Agent` is stored. `SessionRef` values are
   separate digests, safe to put in a form, and `revoke_session` takes the
   signed-in account's id, so another account's reference revokes nothing.
