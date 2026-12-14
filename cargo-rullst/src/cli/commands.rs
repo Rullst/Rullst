@@ -200,6 +200,9 @@ pub enum Commands {
         /// Name of the worker (e.g. Email or email_worker)
         name: String,
     },
+    /// Scaffolds tenant-isolated realtime chat rooms (SSE, presence, rate limits, moderation)
+    #[command(name = "make:chat")]
+    MakeChat,
     /// Scaffolds ChatSession and ChatMessage models for Conversational AI memory
     #[command(name = "make:chat-session")]
     MakeChatSession,

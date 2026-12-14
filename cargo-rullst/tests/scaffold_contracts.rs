@@ -664,6 +664,7 @@ fn public_cli_command_inventory_is_explicit_and_complete() {
         "hook:install",
         "inspect",
         "make:billing",
+        "make:chat",
         "make:chat-session",
         "make:controller",
         "make:cors",

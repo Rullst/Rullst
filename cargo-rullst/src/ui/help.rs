@@ -99,6 +99,10 @@ pub fn get_help_groups() -> Vec<(&'static str, Vec<(&'static str, &'static str)>
             "🤖  AI & AGENTS",
             vec![
                 (
+                    "cargo rullst make:chat",
+                    "Scaffold tenant-isolated realtime chat (SSE)",
+                ),
+                (
                     "cargo rullst make:chat-session",
                     "Scaffold stateful AI chat & memory",
                 ),

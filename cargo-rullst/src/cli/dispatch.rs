@@ -111,6 +111,9 @@ pub fn run_cli_command(command: &Commands) -> Result<(), Box<dyn std::error::Err
         Commands::MakeBilling { model } => {
             scaffold_billing_system(model)?;
         }
+        Commands::MakeChat => {
+            crate::generators::realtime_chat::scaffold_realtime_chat()?;
+        }
         Commands::MakeChatSession => {
             crate::generators::chat::scaffold_chat_session()?;
         }

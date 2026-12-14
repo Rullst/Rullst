@@ -1,0 +1,2 @@
+### Added
+- `cargo-rullst`: added `cargo rullst make:chat` to scaffold tenant-isolated person-to-person realtime chat rooms (`src/models/realtime_chat.rs`, `src/controllers/realtime_chat.rs`, and a reversible SQLx/Turso migration) on Core `TenantRealtime`, `TenantPresence`, and `RealtimeSse::subscribe_revalidated` with per-member `RateLimiter`, CSRF-protected forms, message reporting, and moderator controls (`hide_message`, `mute_member`, `ban_member`).
