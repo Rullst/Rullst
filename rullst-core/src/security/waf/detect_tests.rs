@@ -119,6 +119,64 @@ fn a_hash_after_a_quote_is_a_comment_only_after_a_word() {
 }
 
 #[test]
+fn mysql_executable_comments_are_unwrapped_not_erased() {
+    assert_eq!(
+        collapse(b"1 /*!50000 union*/ /*!50000 select*/ 1", true),
+        b"1 union select 1"
+    );
+    assert_eq!(
+        collapse(b"1 /*!union\t\nselect*/ 1", true),
+        b"1 union select 1"
+    );
+    assert!(detects("1 /*!50000 union*/ /*!50000 select*/ 1"));
+    assert!(detects("1/*!50000union*/select 1"));
+    assert!(detects("1/*!50000union\tselect*/1"));
+    assert!(detects("1 /*!union*/ select 1"));
+    assert!(!detects("see /*! the note */ below"));
+}
+
+#[test]
+fn xss_event_handlers_svg_tags_and_ascii_entities_are_detected_without_prose_false_positives() {
+    for attack in [
+        "onerror=alert(1)",
+        "<img src=x onerror=alert(1)>",
+        "<img src=x onerror = alert(1)>",
+        "<input onfocus = alert(1)>",
+        "<div onmouseover\t=alert(1)>",
+        "<body onload = init()>",
+        "<svg>",
+        "<svg/x>",
+        "<svg onload=alert(1)>",
+        "<svg/onload=alert(1)>",
+        "<svg",
+        "&#106;avascript:alert(1)",
+        "&#74;avascript:alert(1)",
+        "&#00000106;avascript:alert(1)",
+        "&#x6a;avascript:alert(1)",
+        "&#60;script>alert(1)",
+    ] {
+        assert!(detects(attack), "should detect: {attack}");
+    }
+
+    for benign in [
+        "option",
+        "my onerror handler",
+        "bonload=1",
+        "myonerror=1",
+        "see <svgicon> docs",
+        "price &#38; tax",
+        "em &#8212; dash",
+        "truncated &#106",
+        "empty &#; and &#x;",
+        "out of range &#9999999;",
+        "overlong &#000000106;avascript:alert(1)",
+        "control &#10; newline",
+    ] {
+        assert!(!detects(benign), "should allow: {benign}");
+    }
+}
+
+#[test]
 fn quote_breakouts_accept_symbolic_operators_and_like() {
     assert!(detects("abcdefgh' || 1=1"));
     assert!(detects("abcdefgh' && 1=1"));

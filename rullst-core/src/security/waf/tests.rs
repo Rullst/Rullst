@@ -141,12 +141,16 @@ const ATTACKS: &[&str] = &[
     "1; DROP TABLE users",
     "1 UNION SELECT password FROM users",
     "1 UNION/**/SELECT pw FROM u",
+    "1 /*!50000 UNION*/ /*!50000 SELECT*/ pw FROM u",
     "'; WAITFOR DELAY '0:0:5'--",
     "1 AND SLEEP(5)",
     "x'; delete from users where 1=1",
     "1; select * from users",
     "<script>alert(1)</script>",
     "<img src=x onerror=alert(1)>",
+    "<img src=x onerror = alert(1)>",
+    "<svg/onload=alert(1)>",
+    "&#106;avascript:alert(1)",
     "javascript:alert(1)",
     "; cat /etc/passwd",
     "| bash",
@@ -390,6 +394,37 @@ fn fast_path_matches_reference_malicious_pattern_detection() {
             contains_malicious_pattern(input),
             ref_result,
             "fast path diverged from reference for `{input}`"
+        );
+    }
+}
+
+#[tokio::test]
+async fn double_percent_encoded_payloads_and_paths_are_blocked() {
+    let app = Router::new()
+        .route("/items", post(|body: Bytes| async move { body }))
+        .fallback(|| async { "file" })
+        .layer(axum::middleware::from_fn(waf_middleware));
+
+    for (uri, expected) in [
+        ("/items?q=%253cscript%253ealert(1)", StatusCode::FORBIDDEN),
+        (
+            "/items?q=%252e%252e%252fetc%252fpasswd",
+            StatusCode::FORBIDDEN,
+        ),
+        ("/files/..%252f..%252fetc%252fpasswd", StatusCode::FORBIDDEN),
+        ("/items?q=100%25%20cotton", StatusCode::OK),
+        ("/items?q=hello%2520world", StatusCode::OK),
+        ("/files/report%25202026.pdf", StatusCode::OK),
+    ] {
+        let request = if uri.starts_with("/items") {
+            Request::post(uri).body(Body::empty()).unwrap()
+        } else {
+            Request::get(uri).body(Body::empty()).unwrap()
+        };
+        assert_eq!(
+            status_for(&app, request).await,
+            expected,
+            "double-decode mismatch for `{uri}`"
         );
     }
 }

@@ -1,21 +1,21 @@
 //! Structural injection signatures for the Core WAF.
 //!
-//! The text is percent-decoded and lowercased by the caller. Every check runs
-//! on that text with whitespace runs collapsed to one space, and again with
-//! each closed SQL comment (`/* … */`) replaced by a space. A keyword alone
+//! The text is percent-decoded (up to two bounded passes) and lowercased by
+//! the caller. Every check runs on that text with whitespace runs collapsed to
+//! one space, again with each closed SQL comment (`/* … */`) replaced by a
+//! space (while unwrapping MySQL executable comments `/*!50000 … */` so
+//! payloads inside them stay visible), and—only when `&#` appears—once more
+//! after decoding printable ASCII numeric HTML entities. A keyword alone
 //! never matches: SQL keywords need injection syntax around them and a command
 //! name needs a preceding shell metacharacter, so "please select an option" or
 //! "curl the API" pass while `1 union select …` and `; curl http://x` do not.
 //! Every check scans the text once with bounded look-ahead.
 
 /// Cross-site scripting signatures, matched as substrings.
-const XSS_SIGNATURES: &[&str] = &[
-    "<script",
-    "javascript:",
-    "onload=",
-    "onerror=",
-    "document.cookie",
-];
+const XSS_SIGNATURES: &[&str] = &["<script", "javascript:", "document.cookie"];
+
+/// Inline HTML event handler attributes matched with optional spaces before `=`.
+const EVENT_HANDLERS: &[&str] = &["onload", "onerror", "onfocus", "onmouseover"];
 
 /// Functions, objects and clauses that only SQL injection probes use.
 const SQL_PROBES: &[&str] = &[
@@ -110,11 +110,19 @@ pub(super) fn is_injection(text: &str) -> bool {
     if matches_signature(&collapsed) {
         return true;
     }
-    if !may_contain_sql_comment(bytes) {
-        return false;
+    if may_contain_sql_comment(bytes) {
+        let stripped = collapse(bytes, true);
+        if stripped.as_slice() != collapsed.as_ref() && matches_signature(&stripped) {
+            return true;
+        }
     }
-    let stripped = collapse(bytes, true);
-    stripped.as_slice() != collapsed.as_ref() && matches_signature(&stripped)
+    if contains(bytes, b"&#") {
+        let decoded = decode_ascii_html_entities(bytes);
+        if decoded.as_slice() != bytes && matches_signature(&collapse(&decoded, false)) {
+            return true;
+        }
+    }
+    false
 }
 
 fn matches_signature(text: &[u8]) -> bool {
@@ -133,14 +141,81 @@ fn structural_match(text: &[u8], at: usize) -> bool {
         b'|' | b'`' => runs_command(text, at + 1),
         b'&' if text.get(at + 1) == Some(&b'&') => runs_command(text, at + 2),
         b'$' if text.get(at + 1) == Some(&b'(') => runs_command(text, at + 2),
+        b'<' => svg_tag(&text[at..]),
+        b'o' => (at == 0 || !is_word_byte(text[at - 1])) && event_handler_attr(&text[at..]),
         b'u' => (at == 0 || !is_word_byte(text[at - 1])) && unions_select(&text[at..]),
         _ => false,
     }
 }
 
+/// `<svg>`, `<svg ...>`, `<svg/...>` without flagging prose identifiers like `<svgicon>`.
+fn svg_tag(text: &[u8]) -> bool {
+    text.strip_prefix(b"<svg")
+        .is_some_and(|rest| rest.first().is_none_or(|b| matches!(b, b' ' | b'/' | b'>')))
+}
+
+/// `onload=`, `onerror =`, `onfocus =`, `onmouseover =`.
+fn event_handler_attr(text: &[u8]) -> bool {
+    EVENT_HANDLERS.iter().any(|handler| {
+        word_at(text, 0, handler).is_some_and(|end| text.get(skip_spaces(text, end)) == Some(&b'='))
+    })
+}
+
+/// Decodes printable ASCII numeric HTML character references (`&#106;`, `&#x6a;`)
+/// into their lowercase ASCII bytes so entity-obfuscated XSS probes stay visible.
+fn decode_ascii_html_entities(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if let Some((decoded, consumed)) = parse_ascii_entity(&bytes[i..]) {
+            out.push(decoded);
+            i += consumed;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Maximum digit count parsed in an ASCII numeric HTML entity (`&#00000106;`).
+const MAX_ENTITY_DIGITS: usize = 8;
+
+fn parse_ascii_entity(rest: &[u8]) -> Option<(u8, usize)> {
+    let after_prefix = rest.strip_prefix(b"&#")?;
+    let (radix, digits_start) = if after_prefix.first() == Some(&b'x') {
+        (16_u32, 3_usize)
+    } else {
+        (10_u32, 2_usize)
+    };
+    let tail = rest.get(digits_start..)?;
+    let digit_count = tail
+        .iter()
+        .take(MAX_ENTITY_DIGITS)
+        .take_while(|byte| {
+            if radix == 16 {
+                byte.is_ascii_hexdigit()
+            } else {
+                byte.is_ascii_digit()
+            }
+        })
+        .count();
+    let semi_at = digits_start + digit_count;
+    if rest.get(semi_at) != Some(&b';') {
+        return None;
+    }
+    let digits = std::str::from_utf8(&rest[digits_start..semi_at]).ok()?;
+    let code_point = u32::from_str_radix(digits, radix).ok()?;
+    if !(0x20..=0x7e).contains(&code_point) {
+        return None;
+    }
+    Some(((code_point as u8).to_ascii_lowercase(), semi_at + 1))
+}
+
 /// Collapses ASCII whitespace runs to one space and, when `strip_comments` is
-/// set, replaces each closed `/* … */` comment with a space.
-/// Each step consumes input, so the output never exceeds the input.
+/// set, replaces each closed `/* … */` comment with a space while unwrapping
+/// MySQL executable comments (`/*!50000 … */`) so payloads inside them remain
+/// visible. Each step consumes input, so the output never exceeds the input.
 fn collapse(text: &[u8], strip_comments: bool) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len());
     let mut unclosed_comment = false;
@@ -153,6 +228,20 @@ fn collapse(text: &[u8], strip_comments: bool) -> Vec<u8> {
             match find(comment, b"*/") {
                 Some(end) => {
                     push_space(&mut out);
+                    if let Some(after_bang) = comment[..end].strip_prefix(b"!") {
+                        let version_digits = after_bang
+                            .iter()
+                            .take_while(|byte| byte.is_ascii_digit())
+                            .count();
+                        for &inner in &after_bang[version_digits..] {
+                            if inner.is_ascii_whitespace() {
+                                push_space(&mut out);
+                            } else {
+                                out.push(inner);
+                            }
+                        }
+                        push_space(&mut out);
+                    }
                     rest = comment.get(end + 2..).unwrap_or_default();
                     continue;
                 }

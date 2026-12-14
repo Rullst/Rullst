@@ -213,17 +213,19 @@ HSTS has no effect until the first HTTPS response reaches the browser.
 | | Core `waf_middleware` | `rullst_security::RaspSecurityLayer` |
 | :--- | :--- | :--- |
 | Mounted by | `Server` in staging/production; in development a report-only variant that logs instead of refusing | You |
-| Signatures | Injection structure, not keywords. SQL: a quote followed by `or`/`and` and a comparison or by a comment (`' or '1'='1`, `admin'--`), a `;` followed by a statement (`; drop table`, `; delete from`, `; select *`), `union [all] select`, and probes (`sleep(`, `benchmark(`, `waitfor delay`, `pg_sleep(`, `information_schema`, `@@version`, `xp_cmdshell`, `load_file(`, `into outfile`). Shell: `;`, `\|`, `&&`, a backtick or `$(` followed by a command name (`sh`, `bash`, `cat`, `ls`, `id`, `curl`, `wget`, `nc`, `rm`, `python`…). XSS (`<script`, `javascript:`, `onload=`, `onerror=`, `document.cookie`) and traversal (`../`, `..\`, `/etc/passwd`, `win.ini`) as substrings | More specific phrases: SQL (`union select`, `' or '1'='1`, `sleep(`, `information_schema`…), traversal, SSRF hosts (`169.254.169.254`, `metadata.google.internal`), shell (`cmd.exe`, `/bin/sh`…), JNDI (`${jndi:`…) |
+| Signatures | Injection structure, not keywords. SQL: a quote followed by `or`/`and` and a comparison or by a comment (`' or '1'='1`, `admin'--`), a `;` followed by a statement (`; drop table`, `; delete from`, `; select *`), `union [all] select`, and probes (`sleep(`, `benchmark(`, `waitfor delay`, `pg_sleep(`, `information_schema`, `@@version`, `xp_cmdshell`, `load_file(`, `into outfile`). Shell: `;`, `\|`, `&&`, a backtick or `$(` followed by a command name (`sh`, `bash`, `cat`, `ls`, `id`, `curl`, `wget`, `nc`, `rm`, `python`…). XSS (`<script`, `<svg`, `javascript:`, `document.cookie`, and `onload`/`onerror`/`onfocus`/`onmouseover` followed by optional spaces and `=`) and traversal (`../`, `..\`, `/etc/passwd`, `win.ini`) | More specific phrases: SQL (`union select`, `' or '1'='1`, `sleep(`, `information_schema`…), traversal, SSRF hosts (`169.254.169.254`, `metadata.google.internal`), shell (`cmd.exe`, `/bin/sh`…), JNDI (`${jndi:`…) |
 | Where it looks | Decoded path (traversal only), query, `Referer`, each cookie pair, `User-Agent` against a configurable blocklist (AI and SEO crawlers by default) | Full request target, every header except `Cookie` and `Authorization`, body; JSON keys and strings after decoding |
 | Bodies | `text/*`, JSON, XML, URL-encoded forms; identity encoding only (others get `415`); at most 1 MiB (`413`); invalid UTF-8 gets `400` | Same media types and limits |
-| Decoding | One percent-decoding pass, then lowercase with whitespace runs collapsed, checked with and without `/* … */` comments; JSON bodies are checked key by key and string by string | Raw text plus one percent-decoding pass |
+| Decoding | Up to two bounded percent-decoding passes, then lowercase with whitespace runs collapsed, checked with and without `/* … */` comments (unwrapping MySQL executable comments `/*!50000 … */` so payloads inside them stay visible), plus printable ASCII numeric HTML entity decoding when `&#` appears; JSON bodies are checked key by key and string by string | Raw text plus one percent-decoding pass |
 | Telemetry | None | `SecurityStore` interception counters, plus copies of its bans, honeypot route hits and events (`active_bans`, `honeypot_route_hits`, `live_events`) |
 
-The Core WAF is a coarse baseline. Ordinary text that names SQL or shell
+The Core WAF is intentionally a fast, low-false-positive first filter rather
+than a ModSecurity ruleset. Ordinary text that names SQL or shell
 words ("please select an option", "delete my account", "curl the API with your
 token") passes; only injection syntax around those words is refused.
-Parameterized SQL is the real defense against SQL injection, and shell-free
-process APIs against command injection.
+Strict nonce CSP and contextual `html!` output escaping are the primary
+defenses against XSS, parameterized SQL is the real defense against SQL
+injection, and shell-free process APIs against command injection.
 
 #### Seeing and accepting WAF false positives
 
@@ -260,8 +262,9 @@ and file names, multipart text fields that are not read with
 `rullst::uploads::Multipart` (which applies the Core WAF signatures to each
 field it reads; RASP does not inspect multipart at all; see
 [form uploads](form-uploads.md#waf)),
-double-encoded or otherwise obfuscated payloads (HTML entities, Unicode
-escapes outside JSON strings, and in RASP SQL comments between keywords),
+triple-encoded or otherwise obfuscated payloads (named HTML entities, Unicode
+escapes outside JSON strings, and in RASP double encoding, HTML entities, and
+SQL comments between keywords),
 payloads split across fields, injections that need no quote, `;` or
 `union` (a bare numeric `1 or 1=1`), and every attack class without a listed
 signature. Both still produce false positives: the Core WAF refuses text in
