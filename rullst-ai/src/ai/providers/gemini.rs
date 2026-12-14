@@ -54,14 +54,6 @@ impl GeminiProvider {
         }
     }
 
-    /// Creates a live Gemini provider, refusing empty and `mock_*` credentials
-    /// with [`AiError::ConfigError`]. Use this for end-user-supplied keys.
-    pub fn try_live(api_key: impl Into<String>) -> Result<Self, AiError> {
-        let api_key = api_key.into();
-        reject_mock_credential("Gemini", &api_key)?;
-        Ok(Self::new(api_key))
-    }
-
     /// Sets a custom generation model name.
     pub fn with_model(mut self, model: impl Into<String>) -> Self {
         self.model = model.into();
@@ -154,6 +146,14 @@ impl GeminiProvider {
             text,
             TokenUsage::from_gemini(&json["usageMetadata"]),
         ))
+    }
+
+    /// Creates a live Gemini provider, refusing empty and `mock_*` credentials
+    /// with [`AiError::ConfigError`]. Use this for end-user-supplied keys.
+    pub fn try_live(api_key: impl Into<String>) -> Result<Self, AiError> {
+        let api_key = api_key.into();
+        reject_mock_credential("Gemini", &api_key)?;
+        Ok(Self::new(api_key))
     }
 }
 
