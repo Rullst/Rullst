@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797304491665,
+  "lastUpdate": 1797327175366,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -22520,6 +22520,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/status_as_str",
             "value": 6,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "afdf34d3247c31fd60eb224479b04845327a27d6",
+          "message": "Merge pull request #973 from Rullst/fix/v13-1-machine-endpoint-dot-segments\n\nfix(core): authenticate every path the router dispatches to a machine endpoint",
+          "timestamp": "2026-12-15T06:10:58-03:00",
+          "tree_id": "de123c2cf16b776793e2ded18d77236e203dba3a",
+          "url": "https://github.com/Rullst/Rullst/commit/afdf34d3247c31fd60eb224479b04845327a27d6"
+        },
+        "date": 1797327174567,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 12,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 5,
             "range": "± 0",
             "unit": "ns/iter"
           }
