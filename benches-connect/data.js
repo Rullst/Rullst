@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797364329136,
+  "lastUpdate": 1797365698525,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -18057,6 +18057,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 327,
             "range": "± 3",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d79e8d7c7e0700b907a9dec4150d691d328951e3",
+          "message": "Merge pull request #976 from Rullst/fix/v13-1-core-backup-storage\n\nfix(core): harden SQLite backup/restore and Bunny Storage for 13.1",
+          "timestamp": "2026-12-15T16:56:23-03:00",
+          "tree_id": "fa3c58cb4f4eb8042bb69817f960d8609a7d125f",
+          "url": "https://github.com/Rullst/Rullst/commit/d79e8d7c7e0700b907a9dec4150d691d328951e3"
+        },
+        "date": 1797365697836,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 530,
+            "range": "± 6",
             "unit": "ns/iter"
           }
         ]
