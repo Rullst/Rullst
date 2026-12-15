@@ -235,9 +235,10 @@ In this order (decided 21 November 2026), with no new crate:
      `nexus-webhooks` (`rullst-nexus/webhooks`).
    - **Read-only natural-language-to-SQL in Studio (M36)** ([#961](https://github.com/Rullst/Rullst/pull/961)):
      `/studio/sql` with optional `studio-ai` (`rullst-studio/ai`) and
-     `Studio::with_ai_client`, strict single-statement read-only validation,
-     10-minute process-bound HMAC approval token before execution, and a
-     rolled-back read-only transaction capped at 200 rows and 5 seconds.
+     `Studio::with_ai_client`, a single-statement read-only word scan, a
+     10-minute process-bound HMAC approval token before execution, and
+     read-only execution enforced by the database (at most 200 rows shown,
+     5-second wait).
    - **`make:chat`** ([#962](https://github.com/Rullst/Rullst/pull/962)):
      person-to-person realtime chat generator on Core `TenantRealtime`,
      `TenantPresence`, and `RealtimeSse::subscribe_revalidated` plus ORM models,
