@@ -1,6 +1,7 @@
 use super::ArtisanError;
 use crate::db::backup::{
-    SqliteBackupManager, SqliteRestoreOptions, SqliteRestoreReport, sqlite_path_from_url,
+    SqliteBackupManager, SqliteBackupRecord, SqliteRestoreOptions, SqliteRestoreReport,
+    sqlite_path_from_url,
 };
 use crate::server::ServerError;
 use crate::server::database_url::resolve_project_database;
@@ -54,11 +55,29 @@ pub(crate) async fn run_db_backup(
         }
     };
 
-    println!(
+    println!("{}", backup_summary(&manager, &record));
+    Ok(())
+}
+
+/// What `db:backup` prints. The offline cloud mock (development without
+/// credentials, or `mock_*` ones) lives in this process and keeps nothing
+/// after it exits, so a backup written to it is never reported as stored.
+pub(super) fn backup_summary(manager: &SqliteBackupManager, record: &SqliteBackupRecord) -> String {
+    #[cfg(feature = "storage-s3")]
+    if manager.storage().is_cloud_mock() {
+        return format!(
+            "SQLite backup NOT stored: the cloud destination has no credentials (or mock_ ones), \
+             so the snapshot (key={} size={}) went to the in-process offline mock and nothing was \
+             stored; it is gone when this command exits. Set the RULLST_BACKUP_* credentials of \
+             the driver to store backups.",
+            record.object_key, record.size_bytes
+        );
+    }
+    let _ = manager;
+    format!(
         "SQLite backup complete: key={} size={} sha256={}",
         record.object_key, record.size_bytes, record.sha256
-    );
-    Ok(())
+    )
 }
 
 pub(crate) async fn run_db_restore(

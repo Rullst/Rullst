@@ -374,6 +374,13 @@
       "reason": "Empty-or-mock_ test applied to the values the caller passed"
     },
     {
+      "path": "rullst-core/src/db/backup/settings.rs",
+      "anchor": "cloud_storage_from_settings",
+      "classification": "refuses-in-secure-environments",
+      "refusal": "requires_secure_defaults",
+      "reason": "SQLite backup settings: a missing RULLST_BACKUP_* credential is InvalidConfiguration in staging and production (mock_ ones too, through require_production); in development it selects the in-process mock, which db:backup reports as nothing stored"
+    },
+    {
       "path": "rullst-core/src/storage/cloud/client.rs",
       "anchor": "CloudClient::new",
       "classification": "caller-provided-values",
