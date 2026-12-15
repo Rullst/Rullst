@@ -1482,8 +1482,14 @@ Cookie/Origin/Sec-Fetch-Site inputs are rejected on these routes; body
 size is bounded and WAF/secure headers remain composed. The development
 hot-reload server (`Server::new_hot`) authenticates the same routes in front of
 each reloaded router. A path segment after the first may be a `{name}` placeholder
-matching one non-empty segment other than `.` or `..` (v13); two routes with the
-same method that one request path could match are refused. Wildcards and weak secrets fail at construction; a static bearer token needs 32–200 printable
+(v13). It matches the segments the router binds to it, so every request that
+reaches the route's handler is authenticated: any text up to the next `/`,
+compared as sent (`.`, `..` and percent-encoded text included), and an empty
+segment when another one follows (`/api//posts/7` for
+`/api/{tenant}/posts/{id}`) but not as the last one. In 13.0.0 a placeholder
+did not match `.`, `..` or an empty segment, while the router still dispatched
+such a request to the handler, checked only for the browser CSRF token. Two
+routes with the same method that one request path could match are refused. Wildcards and weak secrets fail at construction; a static bearer token needs 32–200 printable
 ASCII bytes with at least 8 distinct values. Applications own ingress limits, replay storage,
 certificate trust and authorization; an unverified proxy header is not mTLS.
 
