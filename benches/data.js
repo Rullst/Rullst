@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797296360669,
+  "lastUpdate": 1797303399283,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -42569,6 +42569,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1742,
             "range": "± 47",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "69416a68dc938f420694fe3eb808846e089da07f",
+          "message": "Merge pull request #972 from Rullst/fix/v13-1-make-chat-compiles\n\nfix(cli): make the make:chat scaffold compile, refuse Turso, key its tables",
+          "timestamp": "2026-12-14T23:51:18-03:00",
+          "tree_id": "5aace9dbdb0c86265a70f377a44c88e5e4b39743",
+          "url": "https://github.com/Rullst/Rullst/commit/69416a68dc938f420694fe3eb808846e089da07f"
+        },
+        "date": 1797303393516,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 742,
+            "range": "± 43",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 945,
+            "range": "± 23",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 261,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1779,
+            "range": "± 25",
             "unit": "ns/iter"
           }
         ]
