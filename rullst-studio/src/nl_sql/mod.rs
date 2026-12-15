@@ -13,6 +13,8 @@ mod handlers;
 mod views;
 
 #[cfg(test)]
+mod guard_tests;
+#[cfg(test)]
 mod tests;
 
 use axum::{

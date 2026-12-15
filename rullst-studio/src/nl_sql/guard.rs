@@ -121,9 +121,15 @@ pub fn extract_sql_from_model_response(raw: &str) -> String {
 
 /// Validates that `raw` is a single, comment-free, strictly read-only `SELECT`
 /// (or `WITH ... SELECT`) query within [`MAX_NL_SQL_BYTES`], returning the
-/// normalized statement without a trailing semicolon.
+/// normalized statement: trimmed, with LF line endings and without a trailing
+/// semicolon.
+///
+/// CRLF and lone CR become LF before anything else, so the statement a page
+/// shows and the one a browser posts back (browsers submit every line break
+/// of a form value as CRLF) normalize to the same bytes.
 pub fn validate_read_only_sql(raw: &str) -> Result<String, SqlGuardError> {
-    let trimmed = raw.trim();
+    let canonical = canonical_line_endings(raw);
+    let trimmed = canonical.trim();
     if trimmed.is_empty() {
         return Err(SqlGuardError::Empty);
     }
@@ -160,6 +166,11 @@ pub fn validate_read_only_sql(raw: &str) -> Result<String, SqlGuardError> {
     }
 
     Ok(normalized.to_string())
+}
+
+/// Rewrites CRLF and lone CR as LF.
+fn canonical_line_endings(raw: &str) -> String {
+    raw.replace("\r\n", "\n").replace('\r', "\n")
 }
 
 fn scan_sql_words(bytes: &[u8]) -> Result<Vec<String>, SqlGuardError> {
