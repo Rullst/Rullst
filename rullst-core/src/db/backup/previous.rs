@@ -160,13 +160,22 @@ async fn vacuum_into(
         let _ = tokio::fs::remove_file(copy).await;
         return Err(SqliteBackupError::Database(error.to_string()));
     }
-    let (target, copy) = (target.to_path_buf(), copy.to_path_buf());
-    blocking(move || finish_copy(&target, &copy)).await
+    let (target, written) = (target.to_path_buf(), copy.to_path_buf());
+    let finished = blocking(move || finish_copy(&target, &written)).await;
+    if finished.is_err() {
+        // Leaves the name free for the unchanged copy the caller makes next.
+        let _ = tokio::fs::remove_file(copy).await;
+    }
+    finished
 }
 
 /// Makes the written copy durable, then gives it the target's permissions.
 fn finish_copy(target: &Path, copy: &Path) -> std::io::Result<()> {
-    std::fs::File::open(copy)?.sync_all()?;
+    // Opened for writing: Windows refuses to flush a read-only handle.
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(copy)?
+        .sync_all()?;
     std::fs::set_permissions(copy, std::fs::metadata(target)?.permissions())
 }
 
