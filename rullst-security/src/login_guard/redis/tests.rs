@@ -12,16 +12,19 @@ type RecordedCommands = Arc<Mutex<Vec<Vec<String>>>>;
 
 use std::sync::Mutex;
 
-struct FakeRedis {
+/// Scripted reply that makes the connection stop answering for good.
+pub(super) const SILENCE: &[u8] = b"";
+
+pub(super) struct FakeRedis {
     address: SocketAddr,
     accepted: Arc<AtomicUsize>,
-    commands: RecordedCommands,
+    pub(super) commands: RecordedCommands,
     disconnect: watch::Sender<u64>,
     server: tokio::task::JoinHandle<()>,
 }
 
 impl FakeRedis {
-    async fn start_with(replies: &[&'static [u8]]) -> Self {
+    pub(super) async fn start_with(replies: &[&'static [u8]]) -> Self {
         let replies: Replies = Arc::new(Mutex::new(replies.iter().copied().collect()));
         let commands: RecordedCommands = Arc::new(Mutex::new(Vec::new()));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -50,7 +53,7 @@ impl FakeRedis {
         }
     }
 
-    fn guard(&self) -> RedisLoginGuard {
+    pub(super) fn guard(&self) -> RedisLoginGuard {
         RedisLoginGuard::with_policy(
             format!("redis://{}/", self.address),
             "rullst:auth",
@@ -61,7 +64,7 @@ impl FakeRedis {
         .unwrap()
     }
 
-    fn accepted(&self) -> usize {
+    pub(super) fn accepted(&self) -> usize {
         self.accepted.load(Ordering::SeqCst)
     }
 
@@ -104,6 +107,12 @@ async fn serve(
         } else {
             b"+OK\r\n"
         };
+        if reply == SILENCE {
+            // A host lost without a reset: the socket stays open and nothing
+            // is answered on it again.
+            let _ = epochs.changed().await;
+            return;
+        }
         if writer.write_all(reply).await.is_err() {
             return;
         }
@@ -361,39 +370,6 @@ fn configuration_and_key_derivation_fail_closed() {
     assert!(REDIS_RECORD_FAILURE_SCRIPT.contains("redis.call('PEXPIRE'"));
     assert!(REDIS_RECORD_FAILURE_SCRIPT.contains("redis.call('SET'"));
     assert!(REDIS_RECORD_FAILURE_SCRIPT.contains("redis.call('DEL'"));
-}
-
-#[tokio::test]
-async fn identity_bounds_are_enforced_across_all_methods() {
-    let guard = RedisLoginGuard::new("mock_login", "rullst:auth").unwrap();
-    for bad in [
-        String::new(),
-        "   ".to_owned(),
-        "x".repeat(MAX_IDENTITY_BYTES + 1),
-    ] {
-        assert_eq!(
-            guard.record_login_failure(&bad).await.err(),
-            Some(LoginGuardError::InvalidConfiguration("identity"))
-        );
-        assert_eq!(
-            guard.is_jailed(&bad).await.err(),
-            Some(LoginGuardError::InvalidConfiguration("identity"))
-        );
-        assert_eq!(
-            guard.remaining_jail_time(&bad).await.err(),
-            Some(LoginGuardError::InvalidConfiguration("identity"))
-        );
-        assert_eq!(
-            guard.record_login_success(&bad).await.err(),
-            Some(LoginGuardError::InvalidConfiguration("identity"))
-        );
-    }
-
-    for good in ["k".to_owned(), "k".repeat(MAX_IDENTITY_BYTES)] {
-        assert!(!guard.is_jailed(&good).await.unwrap());
-        assert!(!guard.record_login_failure(&good).await.unwrap().jailed);
-        guard.record_login_success(&good).await.unwrap();
-    }
 }
 
 #[test]

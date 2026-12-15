@@ -9,6 +9,26 @@
 //! memory of old failures, but it cannot stop a newly observed identity from
 //! being counted and jailed. Expired counters and jails are pruned on every
 //! operation in time order.
+//!
+//! **Admission order.** Call [`LoginGuard::try_begin_attempt`] before the
+//! password is verified: it counts the attempt, so at most
+//! [`LoginGuard::max_failures`] attempts on one identity are verified per
+//! jail period, however many arrive at once. Then verify; on success call
+//! [`LoginGuard::record_login_success`], on failure wait the returned delay.
+//! The older order ([`LoginGuard::is_jailed`], verify,
+//! [`LoginGuard::record_login_failure`]) counts an attempt only after it
+//! failed, so every attempt of a parallel burst that passed the check is
+//! verified.
+//!
+//! **Known limits.** Anyone who knows an identity can jail it with
+//! `max_failures` wrong passwords, and a successful login removes the counter
+//! and the jail of its identity, so an address-keyed guard is reset by a
+//! login to any account from that address. An identity is hashed as given
+//! after trimming: `Alice@example.com` and `alice@example.com` are two
+//! identities unless the caller canonicalizes them. Telemetry names a jailed
+//! identity by the first 12 hexadecimal digits of its SHA-256 digest, which
+//! hides it from a reader of the event but can be matched against a list of
+//! known identities.
 
 mod state;
 
@@ -18,7 +38,11 @@ mod redis;
 pub use redis::{LoginGuardError, LoginGuardFailure, RedisLoginGuard, RedisLoginGuardMode};
 
 #[cfg(test)]
+mod admission_tests;
+#[cfg(test)]
 mod capacity_tests;
+#[cfg(test)]
+mod telemetry_tests;
 
 use crate::telemetry::{LiveSecurityEvent, SecurityStore};
 use sha2::{Digest, Sha256};
@@ -30,6 +54,44 @@ static GLOBAL_LOGIN_GUARD: OnceLock<LoginGuard> = OnceLock::new();
 
 /// Delay returned for jailed identities and for fail-closed states.
 const JAILED_DELAY: Duration = Duration::from_secs(5);
+
+/// Whether a login attempt may be verified, as decided by
+/// [`LoginGuard::try_begin_attempt`] (and `RedisLoginGuard::try_begin_attempt`).
+///
+/// Exhaustive on purpose: an attempt is either admitted or refused, and a
+/// caller must handle both without a catch-all arm. The variants can gain
+/// fields, so match them with `..`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use = "an attempt that is not admitted must not be verified"]
+pub enum LoginAttempt {
+    /// The attempt was counted. Verify the credentials now.
+    #[non_exhaustive]
+    Admitted {
+        /// Progressive delay to wait before answering if the verification
+        /// fails. Do not also call `record_login_failure` for this attempt.
+        failure_delay: Duration,
+    },
+    /// The identity is jailed, or the guard cannot count. Refuse the attempt
+    /// without verifying the credentials.
+    #[non_exhaustive]
+    Jailed {
+        /// Time until the jail ends.
+        remaining: Duration,
+    },
+}
+
+/// What counting one attempt found.
+enum Counted {
+    /// Nothing can be counted: a poisoned lock or a capacity of zero.
+    Unavailable,
+    /// The identity was already jailed for this much longer.
+    AlreadyJailed(Duration),
+    /// This attempt reached the limit, and created the jail unless the jail
+    /// duration is zero.
+    LimitReached,
+    /// The attempt is the `n`-th of its window, below the limit.
+    Below(u32),
+}
 
 /// Anti-Bruteforce Tarpit and Login Jail Engine.
 pub struct LoginGuard {
@@ -112,26 +174,66 @@ impl LoginGuard {
             .map(|(expires_at, _)| expires_at.saturating_duration_since(now))
     }
 
+    /// Counts a login attempt before its credentials are verified.
+    ///
+    /// The attempt is counted like a failure, under the same lock as the jail
+    /// check, so concurrent attempts on one identity cannot all pass: the
+    /// attempt that reaches [`Self::max_failures`] is still admitted and
+    /// creates the jail, and every later one is [`LoginAttempt::Jailed`]
+    /// until the jail ends or [`Self::record_login_success`] clears it. When
+    /// the verification fails, wait `failure_delay` and do not call
+    /// [`Self::record_login_failure`], which would count the attempt twice.
+    ///
+    /// A poisoned lock or a `max_identities` of zero refuses every attempt.
+    /// With a zero `jail_duration` no jail can exist, so attempts past the
+    /// limit are admitted with the jailed delay.
+    pub fn try_begin_attempt(&self, identity: &str) -> LoginAttempt {
+        match self.count_attempt(identity) {
+            Counted::Unavailable => LoginAttempt::Jailed {
+                remaining: JAILED_DELAY,
+            },
+            Counted::AlreadyJailed(remaining) => LoginAttempt::Jailed { remaining },
+            Counted::LimitReached => LoginAttempt::Admitted {
+                failure_delay: JAILED_DELAY,
+            },
+            Counted::Below(count) => LoginAttempt::Admitted {
+                failure_delay: Duration::from_secs(progressive_delay_seconds(count)),
+            },
+        }
+    }
+
     /// Records a failed authentication attempt. Returns the progressive tarpit delay duration.
     ///
     /// A new identity is always counted: at capacity the counter with the
     /// oldest last attempt is evicted. Reaching [`Self::max_failures`] always
     /// creates a jail, evicting the jail that expires soonest when the jail
     /// index is full, and only then clears the identity's failure counter.
+    ///
+    /// Called after the verification, this counts an attempt only once it has
+    /// failed; see [`Self::try_begin_attempt`] for concurrent attempts.
     pub fn record_login_failure(&self, identity: &str) -> Duration {
+        match self.count_attempt(identity) {
+            Counted::Below(count) => Duration::from_secs(progressive_delay_seconds(count)),
+            Counted::Unavailable | Counted::AlreadyJailed(_) | Counted::LimitReached => {
+                JAILED_DELAY
+            }
+        }
+    }
+
+    fn count_attempt(&self, identity: &str) -> Counted {
         let Ok(mut state) = self.state.lock() else {
-            return JAILED_DELAY;
+            return Counted::Unavailable;
         };
         if self.max_identities == 0 {
-            return JAILED_DELAY;
+            return Counted::Unavailable;
         }
         let now = Instant::now();
         state.prune_expired(now, self.window_duration);
         let identity_key = identity_key(identity);
 
         // Check if already jailed
-        if state.jails.contains(&identity_key) {
-            return JAILED_DELAY;
+        if let Some((expires_at, _)) = state.jails.get(&identity_key) {
+            return Counted::AlreadyJailed(expires_at.saturating_duration_since(now));
         }
 
         let current_count = match state.failures.get(&identity_key) {
@@ -152,7 +254,7 @@ impl LoginGuard {
                 state.failures.remove(&identity_key);
                 drop(state);
                 record_jail_telemetry(identity, self.jail_duration, current_count);
-                return JAILED_DELAY;
+                return Counted::LimitReached;
             }
             // A zero-length jail cannot be created; keep counting instead.
             track_failure(
@@ -162,7 +264,7 @@ impl LoginGuard {
                 current_count,
                 self.max_identities,
             );
-            return JAILED_DELAY;
+            return Counted::LimitReached;
         }
 
         track_failure(
@@ -173,7 +275,7 @@ impl LoginGuard {
             self.max_identities,
         );
         // Progressive tarpit delay: 1st=0s, 2nd=1s, 3rd=2s, 4th=4s
-        Duration::from_secs(progressive_delay_seconds(current_count))
+        Counted::Below(current_count)
     }
 
     /// Records a failed login and applies the returned progressive delay.
@@ -216,16 +318,29 @@ fn track_failure(
 fn record_jail_telemetry(identity: &str, jail_duration: Duration, current_count: u32) {
     let store = SecurityStore::global();
     store.inc_login_jail_bans();
-    store.push_local_event(LiveSecurityEvent::local(
+    store.push_local_event(jail_event(identity, jail_duration, current_count));
+}
+
+/// The live event of a new jail.
+///
+/// The identity is usually an account name or an e-mail address, and can be
+/// a password typed into the wrong field, so the event names it only by the
+/// first 12 hexadecimal digits of the SHA-256 digest the guard keys it by
+/// (the digest in the Redis key names of `RedisLoginGuard`). An identity that
+/// is an IP address is recorded as the event's client address, as other
+/// events record their client; any other identity leaves it `unknown`.
+fn jail_event(identity: &str, jail_duration: Duration, current_count: u32) -> LiveSecurityEvent {
+    let digest_prefix = hex::encode(&identity_key(identity)[..6]);
+    LiveSecurityEvent::local(
         "LOGIN_JAIL_TRIGGERED",
         format!(
-            "Identity/IP '{}' placed in a {}s jail after {} failed login attempts",
-            bounded_identity_for_log(identity),
+            "Identity sha256:{} placed in a {}s jail after {} failed login attempts",
+            digest_prefix,
             jail_duration.as_secs(),
             current_count
         ),
-        bounded_identity_for_log(identity),
-    ));
+        identity.trim(),
+    )
 }
 
 /// Returns `now + duration`, shortening a duration the clock cannot represent.
@@ -252,215 +367,8 @@ fn identity_key(identity: &str) -> IdentityKey {
     Sha256::digest(identity.trim().as_bytes()).into()
 }
 
-fn bounded_identity_for_log(identity: &str) -> String {
-    const MAX_LOGGED_IDENTITY_BYTES: usize = 128;
-    let identity = identity.trim();
-    if identity.len() <= MAX_LOGGED_IDENTITY_BYTES {
-        return identity.to_string();
-    }
-    let mut boundary = MAX_LOGGED_IDENTITY_BYTES;
-    while !identity.is_char_boundary(boundary) {
-        boundary -= 1;
-    }
-    format!("{}…", &identity[..boundary])
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    impl LoginGuard {
-        pub(super) fn failure_count(&self) -> usize {
-            self.state.lock().unwrap().failures.len()
-        }
-
-        pub(super) fn jail_count(&self) -> usize {
-            self.state.lock().unwrap().jails.len()
-        }
-
-        pub(super) fn insert_jail(&self, identity: &str, expires_at: Instant) {
-            self.state
-                .lock()
-                .unwrap()
-                .jails
-                .upsert(identity_key(identity), expires_at, ());
-        }
-
-        pub(super) fn insert_failure(&self, identity: &str, count: u32, last_attempt: Instant) {
-            self.state
-                .lock()
-                .unwrap()
-                .failures
-                .upsert(identity_key(identity), last_attempt, count);
-        }
-    }
-
-    pub(super) fn past(duration: Duration) -> Instant {
-        Instant::now().checked_sub(duration).unwrap()
-    }
-
-    #[test]
-    fn concurrent_identity_admission_preserves_the_failure_and_jail_limits() {
-        for max_failures in [1, 5] {
-            for _ in 0..16 {
-                let guard = LoginGuard {
-                    max_identities: 1,
-                    max_failures,
-                    ..LoginGuard::default()
-                };
-                let barrier = std::sync::Barrier::new(16);
-                std::thread::scope(|scope| {
-                    for index in 0..16 {
-                        let guard = &guard;
-                        let barrier = &barrier;
-                        scope.spawn(move || {
-                            barrier.wait();
-                            guard.record_login_failure(&format!("concurrent-{index}"));
-                        });
-                    }
-                });
-                assert!(guard.failure_count() <= 1);
-                assert!(guard.jail_count() <= 1);
-            }
-        }
-    }
-
-    #[test]
-    // TM-AUTH-07: repeated failures receive bounded delay and temporary jailing.
-    fn test_login_guard_tarpit_and_jail() {
-        let guard = LoginGuard::new();
-        let ip = "192.168.10.45";
-
-        assert_eq!(guard.record_login_failure(ip), Duration::ZERO);
-        assert_eq!(guard.record_login_failure(ip), Duration::from_secs(1));
-        assert_eq!(guard.record_login_failure(ip), Duration::from_secs(2));
-        assert_eq!(guard.record_login_failure(ip), Duration::from_secs(4));
-
-        // 5th failure triggers jail
-        assert_eq!(guard.record_login_failure(ip), Duration::from_secs(5));
-        assert!(guard.is_jailed(ip));
-        assert!(guard.remaining_jail_time(ip).is_some());
-
-        // Reset on success
-        guard.record_login_success(ip);
-        assert!(!guard.is_jailed(ip));
-    }
-
-    #[test]
-    fn test_login_guard_global_and_expired_jail() {
-        let global = LoginGuard::global();
-        assert_eq!(global.max_failures, 5);
-
-        let guard = LoginGuard::new();
-        // Insert expired jail
-        guard.insert_jail("expired_user", past(Duration::from_secs(10)));
-        assert!(!guard.is_jailed("expired_user"));
-        assert!(guard.remaining_jail_time("expired_user").is_none());
-
-        // Insert active jail
-        guard.insert_jail("active_user", Instant::now() + Duration::from_secs(100));
-        assert!(guard.is_jailed("active_user"));
-        assert!(guard.remaining_jail_time("active_user").is_some());
-    }
-
-    #[test]
-    fn already_jailed_and_capacity_exhaustion_fail_closed() {
-        let guard = LoginGuard::new();
-        guard.insert_jail("jailed-user", Instant::now() + Duration::from_secs(60));
-        assert_eq!(
-            guard.record_login_failure("jailed-user"),
-            Duration::from_secs(5)
-        );
-
-        let mut full_guard = LoginGuard::new();
-        full_guard.max_identities = 0;
-        assert_eq!(
-            full_guard.record_login_failure("new-user"),
-            Duration::from_secs(5)
-        );
-        assert_eq!(full_guard.failure_count(), 0);
-        assert_eq!(full_guard.jail_count(), 0);
-    }
-
-    #[test]
-    fn expired_failure_window_restarts_the_tarpit_sequence() {
-        let mut guard = LoginGuard::new();
-        guard.window_duration = Duration::from_millis(1);
-        guard.insert_failure("window-user", 4, past(Duration::from_secs(1)));
-        assert_eq!(guard.record_login_failure("window-user"), Duration::ZERO);
-    }
-
-    /// Runs `work` on its own thread so a non-terminating loop fails the test.
-    fn within_deadline<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
-        let (sender, receiver) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = sender.send(work());
-        });
-        receiver
-            .recv_timeout(Duration::from_secs(10))
-            .expect("work finished before the deadline")
-    }
-
-    #[test]
-    fn logged_identity_is_trimmed_and_truncated_on_utf8_boundary() {
-        assert_eq!(
-            bounded_identity_for_log("  short identity  "),
-            "short identity"
-        );
-        let long = format!("{}é-tail", "a".repeat(127));
-        let bounded = within_deadline(move || bounded_identity_for_log(&long));
-        assert!(bounded.ends_with('…'));
-        assert!(bounded.len() <= 131);
-        assert!(!bounded.contains("tail"));
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn async_failure_api_applies_the_progressive_delay() {
-        let guard = LoginGuard::new();
-        assert_eq!(
-            guard.record_login_failure_and_wait("async-user").await,
-            Duration::ZERO
-        );
-        assert_eq!(
-            guard.record_login_failure_and_wait("async-user").await,
-            Duration::from_secs(1)
-        );
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn async_failure_api_waits_for_the_returned_delay() {
-        let guard = LoginGuard::new();
-        guard.record_login_failure("waiting-user");
-        let started = tokio::time::Instant::now();
-        assert_eq!(
-            guard.record_login_failure_and_wait("waiting-user").await,
-            Duration::from_secs(1)
-        );
-        assert!(started.elapsed() >= Duration::from_secs(1));
-    }
-
-    #[test]
-    fn the_global_guard_is_one_shared_instance() {
-        let identity = format!("global-guard-{}", rand::random::<u64>());
-        for _ in 0..LoginGuard::global().max_failures {
-            LoginGuard::global().record_login_failure(&identity);
-        }
-        assert!(LoginGuard::global().is_jailed(&identity));
-        LoginGuard::global().record_login_success(&identity);
-    }
-
-    #[test]
-    fn jailing_is_recorded_in_security_telemetry() {
-        let bans = || SecurityStore::global().snapshot().login_jail_bans;
-        let before = bans();
-        let guard = LoginGuard {
-            max_failures: 1,
-            ..LoginGuard::default()
-        };
-        assert_eq!(guard.record_login_failure("telemetry-user"), JAILED_DELAY);
-        assert!(bans() > before);
-    }
-}
+mod tests;
 
 #[cfg(kani)]
 #[cfg_attr(mutants, mutants::skip)]

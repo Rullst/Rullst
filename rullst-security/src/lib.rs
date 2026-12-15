@@ -90,7 +90,7 @@ pub use honey::{
     HoneypotState, MAX_HONEYPOT_TRAP_PATHS,
 };
 pub use log_redactor::redact_secrets;
-pub use login_guard::LoginGuard;
+pub use login_guard::{LoginAttempt, LoginGuard};
 #[cfg(feature = "redis-rate-limit")]
 pub use login_guard::{LoginGuardError, LoginGuardFailure, RedisLoginGuard, RedisLoginGuardMode};
 pub use mfa::{
