@@ -88,7 +88,7 @@ pub(crate) fn project_orm_backend() -> ProjectOrmBackend {
     project_orm_backend_from_manifest(&manifest)
 }
 
-fn project_orm_backend_from_manifest(manifest: &str) -> ProjectOrmBackend {
+pub(crate) fn project_orm_backend_from_manifest(manifest: &str) -> ProjectOrmBackend {
     let Ok(manifest) = toml::from_str::<toml::Value>(manifest) else {
         return ProjectOrmBackend::Sqlx;
     };

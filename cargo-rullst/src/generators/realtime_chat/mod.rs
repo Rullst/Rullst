@@ -2,7 +2,9 @@
 //!
 //! Generates rooms, membership, bounded message history, live SSE delivery
 //! with periodic membership revalidation, presence tracking, per-user rate
-//! limiting, reporting, and moderator actions on Core realtime + ORM.
+//! limiting, reporting, and moderator actions on Core realtime + the SQLx
+//! database layer. Turso-primary projects are refused before anything is
+//! written.
 
 mod controller_template;
 mod migration_template;
@@ -14,7 +16,7 @@ mod tests;
 use crate::generators::chat::ensure_rullst_features;
 use crate::generators::migration::regenerate_migrations_mod;
 use crate::generators::{
-    ProjectOrmBackend, is_rullst_project, project_orm_backend, register_mod_ast,
+    ProjectOrmBackend, is_rullst_project, project_orm_backend_from_manifest, register_mod_ast,
 };
 use std::fs;
 use std::io::{Error as IoError, ErrorKind};
@@ -22,6 +24,9 @@ use std::path::{Path, PathBuf};
 
 const MODEL_PATH: &str = "src/models/realtime_chat.rs";
 const CONTROLLER_PATH: &str = "src/controllers/realtime_chat.rs";
+
+/// Why `make:chat` refuses a Turso-primary project.
+pub(crate) const TURSO_REFUSAL: &str = "make:chat needs the SQLx database layer (SQLite, PostgreSQL, MySQL or MariaDB): its models and controller use SQLx query builders, and there is no Turso version of them. Realtime chat cannot be generated in this Turso-primary project; nothing was written";
 
 /// Scaffolds tenant-isolated realtime chat rooms, models, controller, and a
 /// reversible migration in the current Rullst project.
@@ -37,9 +42,9 @@ pub(crate) fn scaffold_realtime_chat_in(root: &Path) -> Result<(), Box<dyn std::
         )
         .into());
     }
+    require_sqlx(project_orm_backend_in(root))?;
 
     reject_existing_outputs(root)?;
-    let backend = project_orm_backend_in(root);
     let timestamp = crate::clock::local_migration_stamp()?;
     let migration_stem = format!("m{timestamp}_create_realtime_chat_tables");
     let migration_path = root
@@ -61,9 +66,9 @@ pub(crate) fn scaffold_realtime_chat_in(root: &Path) -> Result<(), Box<dyn std::
     fs::create_dir_all(root.join("src/controllers"))?;
     fs::create_dir_all(root.join("src/migrations"))?;
 
-    fs::write(root.join(MODEL_PATH), render_models(backend))?;
-    fs::write(root.join(CONTROLLER_PATH), render_controller(backend))?;
-    fs::write(&migration_path, render_migration(&migration_stem, backend))?;
+    fs::write(root.join(MODEL_PATH), render_models())?;
+    fs::write(root.join(CONTROLLER_PATH), render_controller())?;
+    fs::write(&migration_path, render_migration(&migration_stem))?;
     fs::write(&manifest_path, updated_manifest)?;
 
     register_mod_ast(&root.join("src/models/mod.rs"), "realtime_chat")?;
@@ -94,16 +99,19 @@ fn is_rullst_project_in(root: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// The primary ORM of the project at `root`, read from its manifest the way
+/// every other generator reads it.
 fn project_orm_backend_in(root: &Path) -> ProjectOrmBackend {
-    if root == Path::new(".") {
-        return project_orm_backend();
-    }
-    let cargo_toml = root.join("Cargo.toml");
-    match fs::read_to_string(cargo_toml) {
-        Ok(content) if content.contains("orm-turso") && !content.contains("strict-") => {
-            ProjectOrmBackend::Turso
-        }
-        _ => ProjectOrmBackend::Sqlx,
+    fs::read_to_string(root.join("Cargo.toml"))
+        .map(|manifest| project_orm_backend_from_manifest(&manifest))
+        .unwrap_or(ProjectOrmBackend::Sqlx)
+}
+
+/// Refuses a Turso-primary project with [`TURSO_REFUSAL`].
+fn require_sqlx(backend: ProjectOrmBackend) -> Result<(), IoError> {
+    match backend {
+        ProjectOrmBackend::Sqlx => Ok(()),
+        ProjectOrmBackend::Turso => Err(IoError::new(ErrorKind::Unsupported, TURSO_REFUSAL)),
     }
 }
 
@@ -139,14 +147,14 @@ fn register_root_modules(root: &Path) -> Result<(), Box<dyn std::error::Error>> 
     register_mod_ast(&entry, "controllers")
 }
 
-pub(crate) fn render_models(backend: ProjectOrmBackend) -> &'static str {
-    models_template::render(backend)
+pub(crate) fn render_models() -> &'static str {
+    models_template::MODELS
 }
 
-pub(crate) fn render_controller(backend: ProjectOrmBackend) -> String {
-    controller_template::render(backend)
+pub(crate) fn render_controller() -> &'static str {
+    controller_template::CONTROLLER
 }
 
-pub(crate) fn render_migration(stem: &str, backend: ProjectOrmBackend) -> String {
-    migration_template::render(stem, backend)
+pub(crate) fn render_migration(stem: &str) -> String {
+    migration_template::render(stem)
 }

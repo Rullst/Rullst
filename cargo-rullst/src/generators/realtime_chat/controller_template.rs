@@ -1,21 +1,7 @@
-//! Controller and SSE realtime delivery templates for `cargo rullst make:chat`.
+//! Controller and SSE realtime delivery template for `cargo rullst make:chat`
+//! (SQLx database layer).
 
-use crate::generators::ProjectOrmBackend;
-
-pub(crate) fn render(backend: ProjectOrmBackend) -> String {
-    let (id_type, snapshot_field) = match backend {
-        ProjectOrmBackend::Sqlx => (
-            "i32",
-            "\n        snapshot: rullst::db::RowSnapshot::default(),",
-        ),
-        ProjectOrmBackend::Turso => ("i64", ""),
-    };
-    CONTROLLER_TEMPLATE
-        .replace("__ID_TYPE__", id_type)
-        .replace("__SNAPSHOT_FIELD__", snapshot_field)
-}
-
-const CONTROLLER_TEMPLATE: &str = r#"//! Tenant-isolated realtime chat routes with SSE delivery, presence tracking,
+pub(crate) const CONTROLLER: &str = r#"//! Tenant-isolated realtime chat routes with SSE delivery, presence tracking,
 //! per-member rate limits, message reporting, and moderator controls.
 
 use crate::models::realtime_chat::{
@@ -88,7 +74,7 @@ pub struct ReportMessageForm {
 pub struct ModerateForm {
     pub action: String,
     #[serde(default)]
-    pub message_id: Option<__ID_TYPE__>,
+    pub message_id: Option<i32>,
     #[serde(default)]
     pub target_user_id: Option<String>,
     #[serde(default, rename = "_token")]
@@ -115,7 +101,7 @@ pub fn router(hub: ChatHub) -> Router {
         .with_state(hub)
 }
 
-fn logical_room(room_id: __ID_TYPE__) -> String {
+fn logical_room(room_id: i32) -> String {
     format!("chat/room/{room_id}")
 }
 
@@ -133,7 +119,7 @@ async fn show_room(
     Extension(tenant): Extension<TenantContext>,
     Extension(user): Extension<UserContext>,
     csrf: Option<Extension<CsrfToken>>,
-    Path(room_id): Path<__ID_TYPE__>,
+    Path(room_id): Path<i32>,
 ) -> Response {
     let Ok(Some(room)) = ChatRoom::find_for_tenant(&tenant.tenant_id, room_id).await else {
         return StatusCode::NOT_FOUND.into_response();
@@ -197,7 +183,7 @@ async fn room_events(
     State(hub): State<ChatHub>,
     Extension(tenant): Extension<TenantContext>,
     Extension(user): Extension<UserContext>,
-    Path(room_id): Path<__ID_TYPE__>,
+    Path(room_id): Path<i32>,
 ) -> Response {
     let Ok(Some(_)) = ChatRoom::active_member(&tenant.tenant_id, room_id, &user.user_id).await
     else {
@@ -243,7 +229,7 @@ async fn post_message(
     State(hub): State<ChatHub>,
     Extension(tenant): Extension<TenantContext>,
     Extension(user): Extension<UserContext>,
-    Path(room_id): Path<__ID_TYPE__>,
+    Path(room_id): Path<i32>,
     Form(form): Form<PostMessageForm>,
 ) -> Response {
     let body = form.body.trim();
@@ -273,7 +259,8 @@ async fn post_message(
         sender_id: user.user_id.clone(),
         body: body.to_string(),
         hidden: 0,
-        created_at: now,__SNAPSHOT_FIELD__
+        created_at: now,
+        snapshot: rullst::db::RowSnapshot::default(),
     };
     if message.save().await.is_err() {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
@@ -290,7 +277,7 @@ async fn post_message(
 async fn report_message(
     Extension(tenant): Extension<TenantContext>,
     Extension(user): Extension<UserContext>,
-    Path((room_id, message_id)): Path<(__ID_TYPE__, __ID_TYPE__)>,
+    Path((room_id, message_id)): Path<(i32, i32)>,
     Form(form): Form<ReportMessageForm>,
 ) -> Response {
     let reason = form.reason.trim();
@@ -319,7 +306,8 @@ async fn report_message(
         reporter_id: user.user_id.clone(),
         reason: reason.to_string(),
         status: "open".to_string(),
-        created_at: unix_timestamp(),__SNAPSHOT_FIELD__
+        created_at: unix_timestamp(),
+        snapshot: rullst::db::RowSnapshot::default(),
     };
     if report.save().await.is_err() {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
@@ -331,7 +319,7 @@ async fn moderate_room(
     State(hub): State<ChatHub>,
     Extension(tenant): Extension<TenantContext>,
     Extension(user): Extension<UserContext>,
-    Path(room_id): Path<__ID_TYPE__>,
+    Path(room_id): Path<i32>,
     Form(form): Form<ModerateForm>,
 ) -> Response {
     let Ok(Some(actor)) = ChatRoom::active_member(&tenant.tenant_id, room_id, &user.user_id).await
