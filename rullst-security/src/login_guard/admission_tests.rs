@@ -110,13 +110,13 @@ fn without_a_jail_duration_attempts_past_the_limit_get_the_jailed_delay() {
         jail_duration: Duration::ZERO,
         ..LoginGuard::default()
     };
-    assert_eq!(guard.try_begin_attempt("ines"), admitted(0));
+    assert_eq!(guard.try_begin_attempt("irene"), admitted(0));
     for _ in 0..3 {
-        assert_eq!(guard.try_begin_attempt("ines"), admitted(5));
+        assert_eq!(guard.try_begin_attempt("irene"), admitted(5));
     }
-    assert!(!guard.is_jailed("ines"));
+    assert!(!guard.is_jailed("irene"));
     assert_eq!(guard.jail_count(), 0);
-    assert_eq!(guard.record_login_failure("ines"), Duration::from_secs(5));
+    assert_eq!(guard.record_login_failure("irene"), Duration::from_secs(5));
 }
 
 #[test]

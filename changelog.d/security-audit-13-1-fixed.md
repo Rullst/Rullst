@@ -8,7 +8,7 @@
   `AiError::BlockedByFirewall("invisible_unicode")`, a stateful chat failed
   the turn when the model's own reply held such an emoji, and
   `ai_firewall_middleware` answered `400`. Both characters are now accepted
-  and removed before phrase and token matching, so `ig<ZWJ>nore previous
+  and removed before phrase and token matching, so `igno<ZWJ>re previous
   instructions` is still refused as an instruction override. The flag emoji
   of England, Scotland and Wales, which are written with Unicode tag
   characters, are accepted as exactly those three sequences. Everything else
