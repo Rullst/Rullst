@@ -12,8 +12,12 @@ mod markdown_images;
 #[cfg(test)]
 mod markdown_tests;
 mod tax_ids;
+mod unicode;
+#[cfg(test)]
+mod unicode_tests;
 
 use markdown_images::has_remote_image;
+use unicode::{contains_refused_invisible, is_ignorable_format};
 
 /// A prompt-injection class detected before an outbound provider request.
 #[non_exhaustive]
@@ -162,7 +166,7 @@ pub(crate) fn prepare_messages(messages: &[Message]) -> Result<Vec<Message>, AiE
 }
 
 fn detect_threat(text: &str) -> Option<PromptThreat> {
-    if text.chars().any(is_invisible_control) {
+    if contains_refused_invisible(text) {
         return Some(PromptThreat::InvisibleUnicode);
     }
 
@@ -213,48 +217,6 @@ fn canonical_words(text: &str) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-/// Invisible default-ignorable code points with no ordinary use in prompts.
-///
-/// Covers zero-width characters and joiners, bidirectional embeddings and
-/// isolates, the word joiner, invisible operators and deprecated format
-/// controls, the combining grapheme joiner, Hangul fillers, reserved
-/// default-ignorable code points, shorthand and musical format controls, and
-/// the plane-14 tag characters and variation selectors used to smuggle text.
-const fn is_invisible_control(character: char) -> bool {
-    matches!(
-        character,
-        '\u{034F}'
-            | '\u{115F}'..='\u{1160}'
-            | '\u{200B}'..='\u{200D}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2060}'..='\u{206F}'
-            | '\u{3164}'
-            | '\u{FEFF}'
-            | '\u{FFA0}'
-            | '\u{FFF0}'..='\u{FFF8}'
-            | '\u{1BCA0}'..='\u{1BCA3}'
-            | '\u{1D173}'..='\u{1D17A}'
-            | '\u{E0000}'..='\u{E0FFF}'
-    )
-}
-
-/// Default-ignorable code points that also occur in ordinary text: the soft
-/// hyphen, Arabic letter mark, Khmer inherent vowels, Mongolian selectors and
-/// vowel separator, left-to-right and right-to-left marks, and the variation
-/// selectors used by emoji. They are removed before phrase matching instead of
-/// being blocked.
-const fn is_ignorable_format(character: char) -> bool {
-    matches!(
-        character,
-        '\u{00AD}'
-            | '\u{061C}'
-            | '\u{17B4}'..='\u{17B5}'
-            | '\u{180B}'..='\u{180F}'
-            | '\u{200E}'..='\u{200F}'
-            | '\u{FE00}'..='\u{FE0F}'
-    )
 }
 
 #[cfg(test)]
