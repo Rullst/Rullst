@@ -94,7 +94,7 @@ async fn serve(stream: TcpStream, mut epochs: watch::Receiver<u64>, eval_delay: 
     }
 }
 
-async fn read_command(
+pub(super) async fn read_command(
     reader: &mut BufReader<tokio::net::tcp::OwnedReadHalf>,
 ) -> Option<Vec<String>> {
     let mut line = String::new();
@@ -117,7 +117,7 @@ async fn read_command(
     Some(arguments)
 }
 
-fn reply(command: &[String]) -> &'static [u8] {
+pub(super) fn reply(command: &[String]) -> &'static [u8] {
     let name = command.first().map(|name| name.to_ascii_uppercase());
     match name.as_deref() {
         // `?` starts no RESP2 or RESP3 type: the client cannot parse it.

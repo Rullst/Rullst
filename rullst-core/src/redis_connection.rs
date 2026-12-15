@@ -15,6 +15,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 #[cfg(test)]
+#[path = "redis_connection_discard_tests.rs"]
+mod discard_tests;
+#[cfg(test)]
 #[path = "redis_connection_tests.rs"]
 mod tests;
 
