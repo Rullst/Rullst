@@ -53,14 +53,14 @@ pub(super) async fn list_backups(
     Ok(records
         .into_iter()
         .filter(|record| {
-            let own = is_own_snapshot(prefix, &record.object_key);
-            if !own {
-                tracing::warn!(
-                    object_key = ?record.object_key,
-                    "backup index entry outside the configured prefix ignored"
-                );
+            if is_own_snapshot(prefix, &record.object_key) {
+                return true;
             }
-            own
+            tracing::warn!(
+                object_key = ?record.object_key,
+                "backup index entry outside the configured prefix ignored"
+            );
+            false
         })
         .collect())
 }

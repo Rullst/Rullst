@@ -151,7 +151,7 @@ fn percent_decode(raw: &str) -> Result<String, SqliteBackupError> {
     let mut index = 0;
     while let Some(&byte) = bytes.get(index) {
         let escaped = (byte == b'%')
-            .then(|| Some((hex(*bytes.get(index + 1)?)? << 4) | hex(*bytes.get(index + 2)?)?))
+            .then(|| Some(hex(*bytes.get(index + 1)?)? * 16 + hex(*bytes.get(index + 2)?)?))
             .flatten();
         match escaped {
             Some(value) => {

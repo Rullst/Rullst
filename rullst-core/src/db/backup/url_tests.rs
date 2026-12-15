@@ -2,7 +2,7 @@
 
 use super::*;
 use sqlx::sqlite::SqliteConnectOptions;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::str::FromStr as _;
 
 #[test]
@@ -74,6 +74,8 @@ fn file_uri_names_are_resolved_as_sqlite_opens_them() {
 }
 
 /// SQLite itself says which file it opened (`PRAGMA database_list`).
+/// Unix only: Windows canonical paths (`\\?\C:\…`) do not fit in a URI.
+#[cfg(unix)]
 #[tokio::test]
 async fn file_uri_names_match_the_file_sqlite_opens() {
     use sqlx::Connection as _;
@@ -85,24 +87,21 @@ async fn file_uri_names_match_the_file_sqlite_opens() {
         let mut conn = sqlx::sqlite::SqliteConnection::connect_with(&options)
             .await
             .unwrap();
-        let file: String = sqlx::query_scalar("SELECT file FROM pragma_database_list WHERE name = 'main'")
-            .fetch_one(&mut conn)
-            .await
-            .unwrap();
+        let file: String =
+            sqlx::query_scalar("SELECT file FROM pragma_database_list WHERE name = 'main'")
+                .fetch_one(&mut conn)
+                .await
+                .unwrap();
         conn.close().await.unwrap();
         PathBuf::from(file)
     }
 
     let root = super::tests::temp_dir("url-opened");
     let root = std::fs::canonicalize(&root).unwrap();
-    let base = root.to_string_lossy().replace('\\', "/");
-    #[cfg(unix)]
-    let uri_base = base.clone();
-    #[cfg(windows)]
-    let uri_base = format!("/{base}");
+    let base = root.to_string_lossy();
     for url in [
-        format!("sqlite:file:{uri_base}/plain.db"),
-        format!("sqlite:file:{uri_base}/two%2520words.db"),
+        format!("sqlite:file:{base}/plain.db"),
+        format!("sqlite:file:{base}/two%2520words.db"),
         format!("sqlite://{base}/direct.db"),
     ] {
         let sqlite = opened(&url).await;
@@ -112,7 +111,7 @@ async fn file_uri_names_match_the_file_sqlite_opens() {
             std::fs::canonicalize(&sqlite).unwrap(),
             "{url}"
         );
-        assert!(Path::new(&ours).is_absolute(), "{url}");
+        assert!(ours.is_absolute(), "{url}");
     }
 
     let _ = std::fs::remove_dir_all(root);
@@ -129,6 +128,7 @@ fn in_memory_and_refused_urls_are_rejected() {
         "sqlite://x.db?mo%64e=mem%6Fry",
         "sqlite://x.db?cache=shared&mode=memory",
         "sqlite:file:x.db?mode=memory",
+        "sqlite:file:x.db%3Fmode=memory",
         "sqlite:file:?mode=rwc",
         "sqlite:file://localhost",
     ] {
