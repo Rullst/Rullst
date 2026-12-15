@@ -3508,12 +3508,16 @@ while portability and semantic review remain the model author's responsibility.
   that reads the row back keeps its transaction. A rejected statement
   persists nothing and restores `id` and the snapshot as a rollback does,
   with the same error, and post-commit callbacks run after the statement
-  under the same `PostCommit` contract. Two outcomes differ from a
-  transaction: an insert decodes its `id` from the statement's result, so a
-  table whose `id` column contradicts the model's `i32` key (another type,
-  `NULL`, or a value past `i32::MAX` on SQLite) keeps the inserted row when
-  `save()` returns the decode error; and a save whose future is dropped after
-  its statement was sent may still persist, as a dropped `COMMIT` may.
+  under the same `PostCommit` contract. That includes a statement rejected
+  only when it commits, after an insert returned its `id` (a deferred
+  constraint; on a SQLite rollback journal, a reader that outlasts the busy
+  timeout): the insert is read to its end before the `id` is used. Two
+  outcomes differ from a transaction: an insert decodes its `id` from the
+  statement's result, so a table whose `id` column contradicts the model's
+  `i32` key (another type, `NULL`, or a value past `i32::MAX` on SQLite)
+  keeps the inserted row when `save()` returns the decode error; and a save
+  whose future is dropped after its statement was sent may still persist, as
+  a dropped `COMMIT` may.
 * Every queued callback is attempted. A failure is returned as `PostCommit`,
   whose contract explicitly means the database mutation is already durable.
   Applications must not retry the database mutation blindly from this error.

@@ -173,13 +173,6 @@ pub fn generate_save_method(parsed: &ParsedModel) -> TokenStream {
 
     let save_entrypoints = save_entrypoints::generate(parsed);
     let observer_trait = quote::format_ident!("{}Observer", name);
-    // Only a tracked update can read a row back, which `autocommit` forbids.
-    let autocommit_unused =
-        if parsed.snapshot_field.is_none() || dirty_tracking::update_columns(parsed).is_empty() {
-            quote! { let _ = autocommit; }
-        } else {
-            quote! {}
-        };
     let saved_redis_effects = saved_redis_effects(parsed);
     let capture_inserted = dirty_tracking::capture(parsed, &quote! { self });
     let full_row_update = quote! {
@@ -254,7 +247,6 @@ pub fn generate_save_method(parsed: &ParsedModel) -> TokenStream {
             observers: Vec<std::sync::Arc<dyn #observer_trait + Send + Sync>>,
             autocommit: bool,
         ) -> Result<bool, rullst_orm::Error> {
-            #autocommit_unused
             for obs in &observers {
                 rullst_orm::__transaction_access::run(obs.saving(self)).await?;
             }
@@ -277,12 +269,27 @@ pub fn generate_save_method(parsed: &ParsedModel) -> TokenStream {
                     let row = {
                         let exec = query #(#bind_inserts)*;
                         let timeout = rullst_orm::schema::get_query_timeout();
+                        // Outside a transaction the statement commits when
+                        // it finishes, which is after it returned this row,
+                        // and a commit that fails undoes the insert. SQLx
+                        // stops a `fetch_one` at the first row on SQLite
+                        // (and on PostgreSQL through `Any`) and drops what
+                        // follows, so the statement is read to its end.
+                        let returned = async {
+                            if autocommit {
+                                exec.fetch_all(&mut *conn).await.and_then(|rows| {
+                                    rows.into_iter().next().ok_or(rullst_orm::_sqlx::Error::RowNotFound)
+                                })
+                            } else {
+                                exec.fetch_one(&mut *conn).await
+                            }
+                        };
                         if let Some(t) = timeout {
-                            rullst_orm::_tokio::time::timeout(t, exec.fetch_one(&mut *conn))
+                            rullst_orm::_tokio::time::timeout(t, returned)
                                 .await
                                 .map_err(|_| rullst_orm::Error::DatabaseError("Query execution timed out".to_string()))??
                         } else {
-                            exec.fetch_one(&mut *conn).await?
+                            returned.await?
                         }
                     };
                     self.id = rullst_orm::_sqlx::Row::try_get(&row, "id")?;
@@ -399,6 +406,42 @@ mod tests {
             generated
                 .contains("use rullst_orm :: __bind_field :: { Instant as _ , Unchanged as _ } ;")
         );
+    }
+
+    /// A statement outside a transaction commits after it returned the `id`,
+    /// so only reading it to its end reports a commit that failed.
+    #[test]
+    fn an_insert_outside_a_transaction_is_read_to_its_end() {
+        let inputs: [DeriveInput; 2] = [
+            parse_quote! { #[orm(full_row_save)] struct Ledger { id: i32, code: String } },
+            parse_quote! { struct Card { id: i32, code: String, #[sqlx(skip)] snapshot: RowSnapshot } },
+        ];
+        for input in inputs {
+            let parsed = crate::parser::parse(&input).expect("parse model");
+            let generated = super::generate_save_method(&parsed).to_string();
+            let (_, insert) = generated
+                .split_once("RETURNING id\"")
+                .expect("the insert that returns its id");
+            let (insert, _) = insert
+                .split_once(
+                    "self . id = rullst_orm :: _sqlx :: Row :: try_get (& row , \"id\") ? ;",
+                )
+                .expect("the returned id");
+            let returned = "let returned = async { if autocommit { \
+                exec . fetch_all (& mut * conn) . await . and_then (| rows | { \
+                rows . into_iter () . next () . ok_or (rullst_orm :: _sqlx :: Error :: RowNotFound) }) } \
+                else { exec . fetch_one (& mut * conn) . await } } ;";
+            assert!(insert.contains(returned), "{insert}");
+            assert!(
+                insert.contains("rullst_orm :: _tokio :: time :: timeout (t , returned) . await"),
+                "{insert}"
+            );
+            assert!(
+                insert.ends_with("else { returned . await ? } } ; "),
+                "{insert}"
+            );
+            assert_eq!(insert.matches("fetch_one").count(), 1, "{insert}");
+        }
     }
 
     #[test]
