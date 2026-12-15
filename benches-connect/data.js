@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797350569385,
+  "lastUpdate": 1797364329136,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -18027,6 +18027,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 476,
             "range": "± 6",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e4ddc52446f4b9e1dc2e007e8716f23e6b590ac3",
+          "message": "Merge pull request #977 from Rullst/fix/v13-1-queue-claim-redis-reconnect\n\nfix(core,connect): report failed SQLite claim and challenge commits, reconnect Redis after timeouts and READONLY",
+          "timestamp": "2026-12-15T16:28:05-03:00",
+          "tree_id": "4ccc2639b79c5b9d81e5cd62a6381b6410077070",
+          "url": "https://github.com/Rullst/Rullst/commit/e4ddc52446f4b9e1dc2e007e8716f23e6b590ac3"
+        },
+        "date": 1797364328796,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 327,
+            "range": "± 3",
             "unit": "ns/iter"
           }
         ]
