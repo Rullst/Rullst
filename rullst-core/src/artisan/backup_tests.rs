@@ -30,11 +30,19 @@ fn db_restore_says_where_the_replaced_database_was_kept() {
     let kept = PathBuf::from("data/app.db.pre-restore-20261215T010203Z-abcdef12.bak");
     assert_eq!(
         restore_summary(&report(kept.to_str(), false)),
-        format!("{done}\nThe replaced database was kept at {}", kept.display())
+        format!(
+            "{done}\nThe replaced database was kept at {}",
+            kept.display()
+        )
     );
     let raw = restore_summary(&report(kept.to_str(), true));
-    assert!(raw.starts_with(&format!("{done}\nThe replaced files were not a readable SQLite database")));
-    assert!(raw.contains(&format!("kept unchanged at {} (with any -wal", kept.display())));
+    assert!(raw.starts_with(&format!(
+        "{done}\nThe replaced files were not a readable SQLite database"
+    )));
+    assert!(raw.contains(&format!(
+        "kept unchanged at {} (with any -wal",
+        kept.display()
+    )));
 }
 
 fn record() -> SqliteBackupRecord {
@@ -48,7 +56,8 @@ fn record() -> SqliteBackupRecord {
 
 #[test]
 fn db_backup_reports_a_stored_backup() {
-    let local = SqliteBackupManager::new(Storage::local("unused"), SqliteBackupConfig::new()).unwrap();
+    let local =
+        SqliteBackupManager::new(Storage::local("unused"), SqliteBackupConfig::new()).unwrap();
     assert_eq!(
         backup_summary(&local, &record()),
         format!(
@@ -76,8 +85,14 @@ fn db_backup_says_when_the_offline_mock_stored_nothing() {
         )
         .unwrap();
         let summary = backup_summary(&mock, &record());
-        assert!(summary.starts_with("SQLite backup NOT stored:"), "{summary}");
-        assert!(summary.contains("offline mock and nothing was stored"), "{summary}");
+        assert!(
+            summary.starts_with("SQLite backup NOT stored:"),
+            "{summary}"
+        );
+        assert!(
+            summary.contains("offline mock and nothing was stored"),
+            "{summary}"
+        );
         assert!(
             summary.contains("key=backups/sqlite/20261215T010203Z-abcdef12.db size=4096"),
             "{summary}"

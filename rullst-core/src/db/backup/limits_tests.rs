@@ -37,7 +37,10 @@ fn settings_path_sizes_the_cloud_destination_from_the_backup_limit() {
         &[
             ("RULLST_BACKUP_DRIVER", "r2"),
             ("RULLST_BACKUP_BUCKET", "app-backups"),
-            ("RULLST_BACKUP_ACCOUNT_ID", "1234567890abcdef1234567890abcdef"),
+            (
+                "RULLST_BACKUP_ACCOUNT_ID",
+                "1234567890abcdef1234567890abcdef",
+            ),
         ][..],
         &[
             ("RULLST_BACKUP_DRIVER", "bunny"),
@@ -74,12 +77,18 @@ fn settings_path_sizes_the_cloud_destination_from_the_backup_limit() {
 
     // One second per started MiB, never below 120 seconds.
     assert_eq!(settings::cloud_deadline(1), Duration::from_secs(120));
-    assert_eq!(settings::cloud_deadline(120 * MIB), Duration::from_secs(120));
+    assert_eq!(
+        settings::cloud_deadline(120 * MIB),
+        Duration::from_secs(120)
+    );
     assert_eq!(
         settings::cloud_deadline(120 * MIB + 1),
         Duration::from_secs(121)
     );
-    assert_eq!(settings::cloud_deadline(200 * MIB), Duration::from_secs(200));
+    assert_eq!(
+        settings::cloud_deadline(200 * MIB),
+        Duration::from_secs(200)
+    );
 }
 
 #[test]

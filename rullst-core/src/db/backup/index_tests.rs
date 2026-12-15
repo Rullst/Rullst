@@ -59,7 +59,10 @@ async fn index_without_retention_stays_bounded_and_readable() {
         records.pop();
     }
     storage
-        .put("keep/all/index.json", &serde_json::to_vec(&records).unwrap())
+        .put(
+            "keep/all/index.json",
+            &serde_json::to_vec(&records).unwrap(),
+        )
         .await
         .unwrap();
 
@@ -123,9 +126,17 @@ async fn index_entries_outside_the_prefix_are_never_deleted_or_listed() {
     .unwrap();
 
     storage.put("other/payroll.db", b"keep me").await.unwrap();
-    storage.put("tenant/a/nested/x.db", b"keep me").await.unwrap();
+    storage
+        .put("tenant/a/nested/x.db", b"keep me")
+        .await
+        .unwrap();
     let foreign = [
-        SqliteBackupRecord::new("other/payroll.db", "0".repeat(64), 7, "2026-01-01T00:00:00Z"),
+        SqliteBackupRecord::new(
+            "other/payroll.db",
+            "0".repeat(64),
+            7,
+            "2026-01-01T00:00:00Z",
+        ),
         SqliteBackupRecord::new(
             "tenant/a/nested/x.db",
             "0".repeat(64),
@@ -134,7 +145,10 @@ async fn index_entries_outside_the_prefix_are_never_deleted_or_listed() {
         ),
     ];
     storage
-        .put("tenant/a/index.json", &serde_json::to_vec(&foreign).unwrap())
+        .put(
+            "tenant/a/index.json",
+            &serde_json::to_vec(&foreign).unwrap(),
+        )
         .await
         .unwrap();
 
@@ -227,13 +241,20 @@ fn next_index_prunes_bounds_and_checks_its_size() {
     };
 
     let current: Vec<_> = (1..=3).map(|n| record(n, "a")).collect();
-    let (json, evicted) = index::next_index(&manager(Some(2)), current.clone(), record(0, "a")).unwrap();
+    let (json, evicted) =
+        index::next_index(&manager(Some(2)), current.clone(), record(0, "a")).unwrap();
     let kept: Vec<SqliteBackupRecord> = serde_json::from_slice(&json).unwrap();
     assert_eq!(kept, vec![record(0, "a"), record(1, "a")]);
     assert_eq!(evicted, vec![record(2, "a"), record(3, "a")]);
 
-    let (json, evicted) = index::next_index(&manager(Some(4)), current.clone(), record(0, "a")).unwrap();
-    assert_eq!(serde_json::from_slice::<Vec<SqliteBackupRecord>>(&json).unwrap().len(), 4);
+    let (json, evicted) =
+        index::next_index(&manager(Some(4)), current.clone(), record(0, "a")).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Vec<SqliteBackupRecord>>(&json)
+            .unwrap()
+            .len(),
+        4
+    );
     assert!(evicted.is_empty());
 
     let many: Vec<_> = (1..=300).map(|n| record(n, "a")).collect();
@@ -245,16 +266,24 @@ fn next_index_prunes_bounds_and_checks_its_size() {
 
     // Exactly 256 KiB is written; one byte more is refused.
     let size = |sha_len: usize| {
-        let (json, _) = index::next_index(&manager(None), vec![record(1, &"f".repeat(sha_len))], record(0, "a"))
-            .map_err(|_| ())
-            .unwrap_or_default();
+        let (json, _) = index::next_index(
+            &manager(None),
+            vec![record(1, &"f".repeat(sha_len))],
+            record(0, "a"),
+        )
+        .map_err(|_| ())
+        .unwrap_or_default();
         json.len()
     };
     let base = size(0);
     let exact = 256 * 1024 - base;
     assert_eq!(size(exact), 256 * 1024);
     assert!(matches!(
-        index::next_index(&manager(None), vec![record(1, &"f".repeat(exact + 1))], record(0, "a")),
+        index::next_index(
+            &manager(None),
+            vec![record(1, &"f".repeat(exact + 1))],
+            record(0, "a")
+        ),
         Err(SqliteBackupError::IntegrityCheckFailed(_))
     ));
 }

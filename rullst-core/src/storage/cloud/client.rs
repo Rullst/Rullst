@@ -287,8 +287,7 @@ impl CloudClient {
 /// HTTP/2 header compression never expose or index it.
 pub(super) fn bunny_headers(access_key: &str, method: &Method) -> Result<HeaderMap, CloudError> {
     let mut headers = HeaderMap::new();
-    let mut key_value =
-        HeaderValue::from_str(access_key).map_err(|_| CloudError::Configuration)?;
+    let mut key_value = HeaderValue::from_str(access_key).map_err(|_| CloudError::Configuration)?;
     key_value.set_sensitive(true);
     headers.insert(HeaderName::from_static("accesskey"), key_value);
     if method == Method::PUT {

@@ -84,17 +84,18 @@ pub(super) fn remove_stale(root: &Path, cutoff: SystemTime) {
         return;
     };
     for entry in entries.filter_map(Result::ok) {
-        if !entry.file_name().to_string_lossy().starts_with(STAGING_PREFIX) {
+        if !entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(STAGING_PREFIX)
+        {
             continue;
         }
         // `DirEntry::metadata` does not follow a symbolic link.
         let Ok(metadata) = entry.metadata() else {
             continue;
         };
-        if !metadata
-            .modified()
-            .is_ok_and(|modified| modified < cutoff)
-        {
+        if !metadata.modified().is_ok_and(|modified| modified < cutoff) {
             continue;
         }
         let path = entry.path();

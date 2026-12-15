@@ -111,7 +111,9 @@ use crate::storage::{Storage, StorageError};
 use std::path::Path;
 
 pub use database_url::sqlite_path_from_url;
-pub use types::{SqliteBackupConfig, SqliteBackupRecord, SqliteRestoreOptions, SqliteRestoreReport};
+pub use types::{
+    SqliteBackupConfig, SqliteBackupRecord, SqliteRestoreOptions, SqliteRestoreReport,
+};
 
 /// Default maximum SQLite backup payload size (64 MiB).
 pub(super) const DEFAULT_MAX_BACKUP_BYTES: usize = 64 * 1024 * 1024;

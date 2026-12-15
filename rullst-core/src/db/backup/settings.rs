@@ -107,11 +107,9 @@ fn cloud_storage_from_settings(
     let require_or_dev = |name: &str| -> Result<String, SqliteBackupError> {
         match setting(name)? {
             Some(val) => Ok(val),
-            None if env.requires_secure_defaults() => {
-                Err(SqliteBackupError::InvalidConfiguration(format!(
-                    "{name} must be configured in staging and production"
-                )))
-            }
+            None if env.requires_secure_defaults() => Err(SqliteBackupError::InvalidConfiguration(
+                format!("{name} must be configured in staging and production"),
+            )),
             None => Ok(String::new()),
         }
     };

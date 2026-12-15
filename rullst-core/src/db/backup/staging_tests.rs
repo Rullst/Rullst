@@ -149,9 +149,11 @@ async fn staged_snapshot_is_not_readable_by_other_users_while_it_uploads() {
 
     let storage = Storage::s3("app-backups", "us-east-1")
         .with_cloud_config(
-            CloudStorageConfig::new(CloudCredentials::new("AKIDLOOPBACK", "loopback-secret").unwrap())
-                .with_loopback_test_endpoint(format!("http://{addr}"))
-                .unwrap(),
+            CloudStorageConfig::new(
+                CloudCredentials::new("AKIDLOOPBACK", "loopback-secret").unwrap(),
+            )
+            .with_loopback_test_endpoint(format!("http://{addr}"))
+            .unwrap(),
         )
         .unwrap();
     let manager = SqliteBackupManager::new(
@@ -169,7 +171,10 @@ async fn staged_snapshot_is_not_readable_by_other_users_while_it_uploads() {
         .iter()
         .filter(|(path, _)| path.extension().is_some_and(|ext| ext == "db"))
         .collect();
-    assert!(!staged.is_empty(), "the upload saw no staged snapshot: {seen:?}");
+    assert!(
+        !staged.is_empty(),
+        "the upload saw no staged snapshot: {seen:?}"
+    );
     for (file, file_mode) in staged {
         // A file is private when it, or a directory between the staging
         // directory and it, grants nothing to group and others.

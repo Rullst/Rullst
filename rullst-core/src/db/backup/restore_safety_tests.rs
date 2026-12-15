@@ -138,10 +138,7 @@ async fn restore_refuses_a_database_another_connection_holds_open() {
     }
     let before = std::fs::read(&target).unwrap();
 
-    for options in [
-        force(),
-        force().with_keep_previous_backup(false),
-    ] {
+    for options in [force(), force().with_keep_previous_backup(false)] {
         let result = manager.restore_key(&key, &target, &options).await;
         assert!(
             matches!(result, Err(SqliteBackupError::DatabaseInUse(ref path)) if path == &target.to_string_lossy()),
@@ -156,7 +153,9 @@ async fn restore_refuses_a_database_another_connection_holds_open() {
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect();
     assert!(
-        !names.iter().any(|name| name.contains("pre-restore") || name.starts_with(".rullst-restore-")),
+        !names
+            .iter()
+            .any(|name| name.contains("pre-restore") || name.starts_with(".rullst-restore-")),
         "{names:?}"
     );
     let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions")
@@ -182,7 +181,10 @@ async fn unreadable_target_is_kept_raw_with_its_sidecars() {
     let report = manager.restore_key(&key, &target, &force()).await.unwrap();
     assert!(report.previous_backup_is_raw);
     let kept = report.previous_backup_path.unwrap();
-    assert_eq!(std::fs::read(&kept).unwrap(), b"this file is not a database");
+    assert_eq!(
+        std::fs::read(&kept).unwrap(),
+        b"this file is not a database"
+    );
     assert_eq!(
         std::fs::read(sidecar(&kept, "-journal")).unwrap(),
         b"journal bytes"
@@ -248,7 +250,14 @@ async fn without_a_safety_copy_a_restore_keeps_nothing() {
     assert_eq!(report.previous_backup_path, None);
     assert!(!report.previous_backup_is_raw);
     assert_eq!(count(&target, "marker").await, 1);
-    assert_eq!(std::fs::read_dir(&root).unwrap().filter_map(Result::ok).filter(|e| e.file_name().to_string_lossy().contains("pre-restore")).count(), 0);
+    assert_eq!(
+        std::fs::read_dir(&root)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().contains("pre-restore"))
+            .count(),
+        0
+    );
 
     let _ = std::fs::remove_dir_all(root);
 }

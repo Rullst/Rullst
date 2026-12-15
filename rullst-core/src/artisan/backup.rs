@@ -129,7 +129,10 @@ pub(super) fn restore_summary(report: &SqliteRestoreReport) -> String {
              unchanged at {} (with any -wal, -shm and -journal files beside it under the same name)",
             kept.display()
         ),
-        Some(kept) => format!("{done}\nThe replaced database was kept at {}", kept.display()),
+        Some(kept) => format!(
+            "{done}\nThe replaced database was kept at {}",
+            kept.display()
+        ),
         None => done,
     }
 }
