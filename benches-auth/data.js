@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797326858548,
+  "lastUpdate": 1797332400328,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -29007,6 +29007,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 3811,
             "range": "± 75",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "99349be533c622831c34fd2a3eb08699fa33fa7a",
+          "message": "Merge pull request #974 from Rullst/fix/v13-1-studio-sql-guard\n\nfix(studio): run /studio/sql read-only in the database and accept CRLF approvals",
+          "timestamp": "2026-12-15T07:43:25-03:00",
+          "tree_id": "afe737d7048fde6553691119ef6b59b924d68060",
+          "url": "https://github.com/Rullst/Rullst/commit/99349be533c622831c34fd2a3eb08699fa33fa7a"
+        },
+        "date": 1797332399769,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 701,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 550,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1264,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 1937,
+            "range": "± 9",
             "unit": "ns/iter"
           }
         ]
