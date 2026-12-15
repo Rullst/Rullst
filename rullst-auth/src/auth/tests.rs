@@ -363,6 +363,33 @@ fn test_parse_app_key_from_toml() {
 }
 
 #[test]
+fn toml_app_key_is_read_only_at_the_top_level_or_under_app() {
+    let secret = "0123456789abcdefghijklmnopqrstuv";
+    for content in [
+        format!("[search]\nkey = \"{secret}\"\n"),
+        format!("[app]\nenv = \"production\"\n[search]\napp_key = \"{secret}\"\n"),
+        format!("[[mail.providers]]\nkey = \"{secret}\"\n"),
+        format!("[app.search]\nkey = \"{secret}\"\n"),
+        format!("[[app]]\nkey = \"{secret}\"\n"),
+    ] {
+        assert_eq!(parse_app_key_from_toml(&content), None, "{content}");
+    }
+    for content in [
+        format!("key = \"{secret}\"\n[search]\nkey = \"other\"\n"),
+        format!("[search]\nkey = \"other\"\n[app]\napp_key = \"{secret}\"\n"),
+        format!("[ app ] # application\nkey = \"{secret}\"\n"),
+        // Rows of a multi-line array are not table headers.
+        format!("hosts = [\n  [\"a\", \"b\"],\n  [1, 2]\n]\nkey = \"{secret}\"\n"),
+    ] {
+        assert_eq!(
+            parse_app_key_from_toml(&content).as_deref(),
+            Some(secret.as_bytes()),
+            "{content}"
+        );
+    }
+}
+
+#[test]
 fn weak_application_keys_are_rejected() {
     assert!(validate_app_key(b"").is_err());
     assert!(validate_app_key(b"short").is_err());

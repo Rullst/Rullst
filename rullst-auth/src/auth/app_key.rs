@@ -12,17 +12,47 @@ const MIN_APP_KEY_ENTROPY_BITS: f64 = 128.0;
 ///
 /// This legacy parser keeps the value before the next `=` for compatibility
 /// with existing session keys. Prefer `APP_KEY` for values containing `=`.
+///
+/// Only `app_key` or `key` at the top level or in the `[app]` table is read
+/// (since 13.1.0): a `key` of another table, such as a provider's, is never
+/// taken for the application key.
 pub fn parse_app_key_from_toml(toml_content: &str) -> Option<Vec<u8>> {
+    let mut in_application_table = true;
     for line in toml_content.lines() {
         let trimmed = line.trim();
+        if let Some(is_application_table) = table_header(trimmed) {
+            in_application_table = is_application_table;
+            continue;
+        }
         let mut assignment = trimmed.split('=');
-        if let (Some(name), Some(val)) = (assignment.next(), assignment.next())
+        if in_application_table
+            && let (Some(name), Some(val)) = (assignment.next(), assignment.next())
             && matches!(name.trim(), "app_key" | "key")
         {
             return Some(val.trim().trim_matches('"').as_bytes().to_vec());
         }
     }
     None
+}
+
+/// `Some(true)` for the `[app]` header, `Some(false)` for any other table
+/// header (arrays of tables included) and `None` for a line that is not a
+/// header, such as `[1, 2],` inside a multi-line array.
+fn table_header(line: &str) -> Option<bool> {
+    let inner = line.strip_prefix('[')?;
+    let (name, rest) = inner.split_once(']')?;
+    let rest = rest.strip_prefix(']').unwrap_or(rest).trim_start();
+    if !(rest.is_empty() || rest.starts_with('#')) {
+        return None;
+    }
+    let name = name.strip_prefix('[').unwrap_or(name).trim();
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ' ' | '"' | '\''))
+    {
+        return None;
+    }
+    Some(name == "app" && !inner.starts_with('['))
 }
 
 static CACHED_APP_KEY: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
