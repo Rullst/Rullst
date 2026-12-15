@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797292810630,
+  "lastUpdate": 1797296360669,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -42515,6 +42515,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1734,
             "range": "± 23",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2df52cbddd22fcfebf0a55e196d253d7a66e7c74",
+          "message": "Merge pull request #971 from Rullst/fix/v13-1-sqlite-autocommit-insert\n\nfix(orm): report a failed commit of an insert saved without a transaction",
+          "timestamp": "2026-12-14T21:54:05-03:00",
+          "tree_id": "62b1225a1614c4d8783d22ac56d81aa6b552ce73",
+          "url": "https://github.com/Rullst/Rullst/commit/2df52cbddd22fcfebf0a55e196d253d7a66e7c74"
+        },
+        "date": 1797296355198,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 721,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 940,
+            "range": "± 27",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 247,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1742,
+            "range": "± 47",
             "unit": "ns/iter"
           }
         ]
