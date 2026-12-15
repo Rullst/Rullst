@@ -171,20 +171,27 @@ whatever was sent meanwhile, and the next full fragment corrects it.
 
 ## Step 3: Shut the streams down with the server
 
-An SSE response is a request that never ends on its own. Call
+An SSE response is a request that never ends on its own, and `Server` waits
+for every open connection when it drains, with no deadline: an open stream
+holds the shutdown until its `max_lifetime` (30 minutes by default). Call
 `RealtimeSse::shutdown()` when the server starts draining, so open streams
-end instead of holding the graceful shutdown until its timeout:
+end at once:
 
 ```rust,no_run
 # use rullst::realtime::{RealtimeSse, RealtimeSseConfig};
 async fn serve(app: rullst::Router, sse: RealtimeSse) -> Result<(), rullst::ServerError> {
     let shutdown = async move {
-        let _ = rullst::async_runtime::tokio::signal::ctrl_c().await;
+        rullst::server::builder::shutdown_signal().await;
         sse.shutdown();
     };
     rullst::Server::new(app).run_with_shutdown(3000, shutdown).await
 }
 ```
+
+`shutdown_signal()` resolves on Ctrl+C and, on Unix, on `SIGTERM`, the
+signals `Server::run` drains on. A future that waits only for
+`tokio::signal::ctrl_c()` leaves `SIGTERM` with its default action, so
+`docker stop`, Kubernetes and systemd would end the process without a drain.
 
 After `shutdown()` open streams end and their browsers reconnect after the
 reconnect delay (below). A request that arrives while the server drains, or
