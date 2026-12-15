@@ -231,7 +231,7 @@ const JS_TRIMMED: [&str; 18] = [
 fn htmx_json_attributes_skip_the_whitespace_javascript_trims() {
     for lead in JS_TRIMMED
         .into_iter()
-        .chain(["\u{3000}", " \u{a0}\t\u{3000}\u{feff}"])
+        .chain(["\u{3000}", "\u{180e}", " \u{a0}\t\u{3000}\u{feff}"])
     {
         let short = format!("{lead}js:alert(1)");
         let long = format!("{lead}JavaScript:alert(1)");
@@ -248,8 +248,9 @@ fn htmx_json_attributes_skip_the_whitespace_javascript_trims() {
         );
     }
     // JavaScript's `trim()` keeps these, so htmx reads the value as JSON and
-    // never evaluates it: it is written unchanged.
-    for lead in ["\u{85}", "\u{200b}", "\u{180e}", "x"] {
+    // never evaluates it: it is written unchanged. (U+180E is replaced too:
+    // engines with Unicode tables older than 6.3 trim it.)
+    for lead in ["\u{85}", "\u{200b}", "x"] {
         let value = format!("{lead}js:alert(1)");
         assert_eq!(
             html! { <div hx-vals={value}></div> }.0,

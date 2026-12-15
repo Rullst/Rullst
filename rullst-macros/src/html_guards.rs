@@ -42,8 +42,11 @@ pub fn is_raw_text_element(tag: &str) -> bool {
 /// replaced with `{}`. Before the prefix it skips C0 controls, spaces and
 /// every other character JavaScript's `String.prototype.trim()` strips
 /// (U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F,
-/// U+3000, U+FEFF), because htmx 2.0.11 reads the value with `trim()` before
+/// U+3000, U+FEFF, and U+180E, which engines with Unicode tables older than
+/// 6.3 also strip), because htmx 2.0.11 reads the value with `trim()` before
 /// it looks for the prefix; inside the prefix it ignores tab, LF and CR.
+/// Entity references written inside an explicit `RawHtml` value are not
+/// decoded, so such a value is trusted as written.
 pub fn htmx_json_guard_tokens() -> TokenStream {
     quote! {
         #[inline]
@@ -57,6 +60,7 @@ pub fn htmx_json_guard_tokens() -> TokenStream {
                         c,
                         '\u{a0}'
                             | '\u{1680}'
+                            | '\u{180e}'
                             | '\u{2000}'..='\u{200a}'
                             | '\u{2028}'
                             | '\u{2029}'

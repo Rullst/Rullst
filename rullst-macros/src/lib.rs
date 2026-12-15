@@ -147,6 +147,9 @@ mod require_role_tests;
 /// JSON is written unchanged. `hx-vars` is for trusted values only: htmx
 /// evaluates its whole value, with or without a prefix, so `html!` writes a
 /// dynamic value as given (escaped). Send request data with `hx-vals` as JSON.
+/// `hx-trigger` is for trusted values too: htmx compiles a `[…]` event
+/// filter in it as JavaScript. Entity references inside an explicit
+/// `RawHtml` value are not decoded by these checks.
 ///
 /// # Control flow
 ///
