@@ -10,6 +10,36 @@
 //! with offline mocks and loopback HTTP fixtures (no live cloud account).
 
 mod index;
+#[cfg(any(
+    feature = "strict-sqlite",
+    feature = "drivers-all",
+    feature = "queue-sqlite"
+))]
+mod previous;
+/// Without a SQLite driver a restore stops at its integrity check, before
+/// the replaced database is examined.
+#[cfg(not(any(
+    feature = "strict-sqlite",
+    feature = "drivers-all",
+    feature = "queue-sqlite"
+)))]
+mod previous {
+    #[allow(dead_code)] // never constructed without a SQLite driver
+    pub(super) struct PreviousCopy {
+        pub(super) path: std::path::PathBuf,
+        pub(super) raw: bool,
+    }
+
+    #[cfg_attr(mutants, mutants::skip)]
+    pub(super) async fn secure(
+        _target: &std::path::Path,
+        _keep: bool,
+    ) -> Result<Option<PreviousCopy>, super::SqliteBackupError> {
+        Err(super::SqliteBackupError::UnsupportedDriver(
+            "sqlite driver is not enabled in this build".to_string(),
+        ))
+    }
+}
 mod restore;
 mod settings;
 mod snapshot;
@@ -31,6 +61,16 @@ mod index_tests;
 #[cfg(all(test, feature = "storage-s3"))]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod limits_tests;
+#[cfg(all(
+    test,
+    any(
+        feature = "strict-sqlite",
+        feature = "drivers-all",
+        feature = "queue-sqlite"
+    )
+))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod restore_safety_tests;
 #[cfg(all(
     test,
     any(
@@ -97,6 +137,12 @@ pub enum SqliteBackupError {
     /// No backup entries exist under the configured storage prefix.
     #[error("no SQLite backups found in configured storage")]
     NoBackupsFound,
+    /// The restore target is held open by another connection or process (a
+    /// running application in WAL mode, or a transaction); nothing was changed.
+    #[error(
+        "SQLite database `{0}` is in use by another connection or process; stop the application before restoring"
+    )]
+    DatabaseInUse(String),
 }
 
 /// Recorded metadata for one stored SQLite snapshot.
@@ -251,7 +297,8 @@ pub struct SqliteRestoreOptions {
     pub expected_sha256: Option<String>,
     /// Reject restores when neither `expected_sha256` nor `.meta.json` is present.
     pub require_checksum: bool,
-    /// Copy the replaced database file to `<target>.pre-restore.bak` before swapping.
+    /// Keep a copy of the replaced database, `<target>.pre-restore-<UTC time>-<id>.bak`,
+    /// before swapping (see [`SqliteBackupManager::restore_key`]).
     pub keep_previous_backup: bool,
 }
 
@@ -262,7 +309,8 @@ impl Default for SqliteRestoreOptions {
 }
 
 impl SqliteRestoreOptions {
-    /// Safe defaults: refuse overwrite, require checksum verification, keep `.pre-restore.bak`.
+    /// Safe defaults: refuse overwrite, require checksum verification, keep a
+    /// copy of the replaced database.
     pub fn new() -> Self {
         Self {
             overwrite_existing: false,
@@ -290,7 +338,7 @@ impl SqliteRestoreOptions {
         self
     }
 
-    /// Controls whether the prior file at `target_path` is preserved as `.pre-restore.bak`.
+    /// Controls whether a copy of the database at `target_path` is kept before it is replaced.
     pub fn with_keep_previous_backup(mut self, keep: bool) -> Self {
         self.keep_previous_backup = keep;
         self
@@ -309,8 +357,14 @@ pub struct SqliteRestoreReport {
     pub sha256: String,
     /// Exact byte size of the restored database file.
     pub size_bytes: u64,
-    /// Optional backup path preserving the displaced file (`<target>.pre-restore.bak`).
+    /// Copy of the replaced database (`<target>.pre-restore-<UTC time>-<id>.bak`), if any.
     pub previous_backup_path: Option<PathBuf>,
+    /// Whether `previous_backup_path` holds the replaced files unchanged
+    /// because SQLite could not read them as a database: its `-wal`, `-shm`
+    /// and `-journal` files, when there were any, are beside it under the
+    /// same name plus the suffix. Otherwise it is one self-contained
+    /// `VACUUM INTO` copy with every committed transaction.
+    pub previous_backup_is_raw: bool,
 }
 
 /// Coordinates online SQLite snapshots, scheduled uploads, listing, and safe restores.
@@ -409,7 +463,21 @@ impl SqliteBackupManager {
     /// Downloads `object_key`, verifies magic bytes, SHA-256, and `PRAGMA integrity_check`,
     /// and atomically installs it at `target_path`.
     ///
-    /// Stop all writers and close pools referencing `target_path` before calling this method.
+    /// Stop the application first. Before an existing database is replaced it
+    /// is opened with an exclusive lock: a connection holding it open in WAL
+    /// mode, or inside a transaction, makes the restore fail with
+    /// [`SqliteBackupError::DatabaseInUse`] and change nothing; an idle
+    /// connection in rollback-journal mode holds no lock and cannot be seen.
+    /// With `keep_previous_backup`, a new file
+    /// `<target>.pre-restore-<UTC time>-<id>.bak` (never an existing one)
+    /// receives a `VACUUM INTO` copy of the database with every committed
+    /// transaction, those still in its `-wal` included. A file SQLite cannot
+    /// read (not a database, or damaged) is copied unchanged instead, with
+    /// its `-wal`, `-shm` and `-journal` files beside the copy
+    /// ([`SqliteRestoreReport::previous_backup_is_raw`]), so a damaged
+    /// database can still be replaced. The restored file takes the
+    /// permissions of the file it replaces (owner-only for a new one), and
+    /// its directory is synced after the rename on Unix.
     pub async fn restore_key(
         &self,
         object_key: &str,
