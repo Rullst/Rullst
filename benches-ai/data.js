@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797350843006,
+  "lastUpdate": 1797364545371,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -26271,6 +26271,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 329,
             "range": "± 16",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e4ddc52446f4b9e1dc2e007e8716f23e6b590ac3",
+          "message": "Merge pull request #977 from Rullst/fix/v13-1-queue-claim-redis-reconnect\n\nfix(core,connect): report failed SQLite claim and challenge commits, reconnect Redis after timeouts and READONLY",
+          "timestamp": "2026-12-15T16:28:05-03:00",
+          "tree_id": "4ccc2639b79c5b9d81e5cd62a6381b6410077070",
+          "url": "https://github.com/Rullst/Rullst/commit/e4ddc52446f4b9e1dc2e007e8716f23e6b590ac3"
+        },
+        "date": 1797364545032,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1229,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 238,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 280,
+            "range": "± 4",
             "unit": "ns/iter"
           }
         ]
