@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797293659303,
+  "lastUpdate": 1797296978334,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -17877,6 +17877,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 532,
             "range": "± 4",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2df52cbddd22fcfebf0a55e196d253d7a66e7c74",
+          "message": "Merge pull request #971 from Rullst/fix/v13-1-sqlite-autocommit-insert\n\nfix(orm): report a failed commit of an insert saved without a transaction",
+          "timestamp": "2026-12-14T21:54:05-03:00",
+          "tree_id": "62b1225a1614c4d8783d22ac56d81aa6b552ce73",
+          "url": "https://github.com/Rullst/Rullst/commit/2df52cbddd22fcfebf0a55e196d253d7a66e7c74"
+        },
+        "date": 1797296977904,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 548,
+            "range": "± 12",
             "unit": "ns/iter"
           }
         ]
