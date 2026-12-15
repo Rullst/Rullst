@@ -1,7 +1,7 @@
 //! The statements the expansion writes, asserted on the generated tokens:
 //! text joined into one `push_str` per run, one buffer for the whole
 //! document, and a buffer of its own for an `@for` body node that mentions
-//! `continue` or `break`.
+//! `continue` or `break` or calls a macro.
 
 use proc_macro2::Span;
 use syn::Ident;
@@ -93,6 +93,24 @@ fn a_loop_body_node_that_can_leave_the_loop_writes_into_its_own_buffer() {
 }
 
 #[test]
+fn a_loop_body_node_with_a_macro_call_writes_into_its_own_buffer() {
+    let tokens = expansion(r#"<ul>@for n in rows { <li>{skip!(n)}</li> <i>{n}</i> }</ul>"#);
+    assert!(
+        tokens.contains(
+            r#"{ let mut s1 = String :: with_capacity (9usize) ; s1 . push_str ("<li>") ;"#
+        ),
+        "{tokens}"
+    );
+    assert!(
+        tokens.contains(r#"s1 . push_str ("</li>") ; s . push_str (& s1) ; }"#),
+        "{tokens}"
+    );
+    // The node without a macro call writes into the document buffer.
+    assert!(tokens.contains(r#"s . push_str ("<i>") ;"#), "{tokens}");
+    assert_eq!(count(&tokens, "let mut s1"), 1, "{tokens}");
+}
+
+#[test]
 fn nested_node_buffers_are_numbered_by_depth() {
     let tokens = expansion(
         "@for row in rows { <p>@for cell in { if row.empty { break } row.cells } { <i>{{ if cell.hidden { continue } cell }}</i> }</p> }",
@@ -110,7 +128,7 @@ fn nested_node_buffers_are_numbered_by_depth() {
 }
 
 #[test]
-fn only_continue_and_break_count_as_leaving_a_loop() {
+fn only_continue_break_and_macro_calls_count_as_leaving_a_loop() {
     for (source, leaves) in [
         ("continue", true),
         ("break", true),
@@ -122,6 +140,21 @@ fn only_continue_and_break_count_as_leaving_a_loop() {
         ("breaking + continued", false),
         (r#""break""#, false),
         ("'a: { 1 }", false),
+        // A macro's expansion may hold `continue` or `break` that its call
+        // does not spell.
+        ("skip!()", true),
+        ("f(n, skip![])", true),
+        ("{ let v = skip! {}; v }", true),
+        ("std::format!(\"{n}\")", true),
+        ("if n > 1 { skip!() } else { n }", true),
+        // A prefix `!` after a keyword, `!=` and other operators are not.
+        ("a != b", false),
+        ("!done", false),
+        ("x && !(y)", false),
+        ("if !(ready) { 1 } else { 2 }", false),
+        ("match !(a) { _ => 1 }", false),
+        ("x * (y)", false),
+        ("f(x)", false),
     ] {
         let expr: syn::Expr = match syn::parse_str(source) {
             Ok(expr) => expr,

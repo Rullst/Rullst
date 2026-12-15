@@ -157,6 +157,12 @@ mod require_role_tests;
 /// Rust checks the patterns and exhaustiveness as for its own `match`. For
 /// other control flow, interpolate a Rust expression that returns `Markup`.
 ///
+/// A `continue` or `break` in an `@for` body leaves out the node it cuts
+/// short, also when a macro call expands to it: a body node that spells either
+/// keyword or calls a macro (`format!` included) is built in a `String` of its
+/// own and appended when it completes, one allocation and copy per iteration;
+/// the other nodes write straight into the page's buffer.
+///
 /// ```rust,ignore
 /// use rullst::html;
 ///
