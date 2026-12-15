@@ -9,12 +9,13 @@ use crate::models::realtime_chat::{
 };
 use rullst::html;
 use rullst::html::Markup;
+use rullst::htmx::{HtmxRequest, render_page_with_head};
 use rullst::realtime::{
     BroadcastManager, PresenceTracker, RealtimeSse, RealtimeSseConfig, TenantPresence,
     TenantRealtime, revalidate_with,
 };
 use rullst::security::runtime::{RateLimiter, RbacGuard, UserContext};
-use rullst::security::{CsrfToken, TenantContext};
+use rullst::security::{CspNonce, CsrfToken, TenantContext};
 use rullst::web::axum::{
     Extension, Form, Router,
     extract::{Path, State},
@@ -69,6 +70,22 @@ impl ChatHub {
             report_limiter: RateLimiter::new(10, Duration::from_secs(60)),
             streams: StreamSlots::default(),
         }
+    }
+
+    /// Waits for `signal`, then ends every open chat stream and refuses new
+    /// ones. Without it an open stream holds the server's graceful drain
+    /// until its `max_lifetime` (30 minutes by default).
+    pub async fn end_streams_after(self, signal: impl std::future::Future<Output = ()>) {
+        signal.await;
+        self.sse.shutdown();
+    }
+
+    /// Ctrl+C or SIGTERM, the signals `Server::run` drains on, then
+    /// [`Self::end_streams_after`]. Serve with
+    /// `Server::new(app).run_with_shutdown(3000, hub.clone().shutdown_signal())`.
+    pub async fn shutdown_signal(self) {
+        self.end_streams_after(rullst::server::builder::shutdown_signal())
+            .await;
     }
 }
 
@@ -142,24 +159,41 @@ pub struct ModerateForm {
 /// and `UserContext` middleware before exposing to users.
 pub fn router(hub: ChatHub) -> Router {
     Router::new()
-        // rullst-access: owner — verifies TenantContext and active ChatRoomMember membership.
+        // rullst-access: owner — the caller's own active membership row of this tenant's room (RbacGuard::authorize_owner_or_role in `membership`).
         .route("/chat/rooms/{room_id}", get(show_room))
-        // rullst-access: owner — verifies membership and revalidates periodically via RealtimeSse.
+        // rullst-access: owner — `membership` as above, revalidated periodically via RealtimeSse.
         .route("/chat/rooms/{room_id}/events", get(room_events))
-        // rullst-access: owner — verifies unmuted/unbanned membership and per-member rate limit.
+        // rullst-access: owner — `membership` as above, unmuted, and a per-member rate limit.
         .route("/chat/rooms/{room_id}/messages", post(post_message))
         .route(
-            // rullst-access: owner — verifies room membership before filing a message report.
+            // rullst-access: owner — `membership` as above before filing a message report.
             "/chat/rooms/{room_id}/messages/{message_id}/report",
             post(report_message),
         )
-        // rullst-access: role — requires room moderator or admin role via RbacGuard.
+        // rullst-access: role — a member whose room role is moderator, or with the admin role (RbacGuard::authorize).
         .route("/chat/rooms/{room_id}/moderate", post(moderate_room))
         .with_state(hub)
 }
 
 fn logical_room(room_id: i32) -> String {
     format!("chat/room/{room_id}")
+}
+
+/// The caller's active membership of this tenant's room, or `None` for a
+/// non-member, a banned member or another tenant's room. The row must be the
+/// caller's own: MySQL and MariaDB match `user_id` without case.
+async fn membership(
+    tenant: &TenantContext,
+    room_id: i32,
+    user: &UserContext,
+) -> Option<ChatRoomMember> {
+    let member = ChatRoom::active_member(&tenant.tenant_id, room_id, &user.user_id)
+        .await
+        .ok()
+        .flatten()?;
+    RbacGuard::authorize_owner_or_role(user, &member.user_id, "admin")
+        .is_ok()
+        .then_some(member)
 }
 
 fn render_message_item(message: &ChatRoomMessage) -> Markup {
@@ -175,16 +209,17 @@ async fn show_room(
     State(hub): State<ChatHub>,
     Extension(tenant): Extension<TenantContext>,
     Extension(user): Extension<UserContext>,
+    htmx: HtmxRequest,
     csrf: Option<Extension<CsrfToken>>,
+    nonce: Option<Extension<CspNonce>>,
     Path(room_id): Path<i32>,
 ) -> Response {
     let Ok(Some(room)) = ChatRoom::find_for_tenant(&tenant.tenant_id, room_id).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let Ok(Some(_member)) = ChatRoom::active_member(&tenant.tenant_id, room_id, &user.user_id).await
-    else {
+    if membership(&tenant, room_id, &user).await.is_none() {
         return StatusCode::FORBIDDEN.into_response();
-    };
+    }
     let Ok(messages) = ChatRoom::recent_messages(&tenant.tenant_id, room_id, MAX_CHAT_HISTORY).await
     else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
@@ -198,6 +233,11 @@ async fn show_room(
         .map(|token| token.0.as_str())
         .unwrap_or_default();
 
+    // htmx loads with the page; the SSE extension follows it.
+    let nonce = nonce.map(|Extension(nonce)| nonce.as_str().to_owned());
+    let head = html! {
+        <script nonce?={nonce} src="/static/htmx-ext-sse-2.2.4.js"></script>
+    };
     let page = html! {
         <section class="max-w-3xl mx-auto p-6 space-y-4">
             <header class="flex items-center justify-between">
@@ -221,13 +261,13 @@ async fn show_room(
             </form>
         </section>
     };
-    Html(page.into_string()).into_response()
+    render_page_with_head(&htmx, "en", &room.title, head, page).into_response()
 }
 
 /// Leaves the room's presence and frees the member's stream slot when the
 /// stream ends.
 struct PresenceGuard {
-    presence: TenantPresence,
+    presence: Option<TenantPresence>,
     room_key: String,
     user_id: String,
     _slot: StreamSlot,
@@ -235,7 +275,9 @@ struct PresenceGuard {
 
 impl Drop for PresenceGuard {
     fn drop(&mut self) {
-        let _ = self.presence.user_left(&self.room_key, &self.user_id);
+        if let Some(presence) = &self.presence {
+            let _ = presence.user_left(&self.room_key, &self.user_id);
+        }
     }
 }
 
@@ -245,10 +287,9 @@ async fn room_events(
     Extension(user): Extension<UserContext>,
     Path(room_id): Path<i32>,
 ) -> Response {
-    let Ok(Some(_)) = ChatRoom::active_member(&tenant.tenant_id, room_id, &user.user_id).await
-    else {
+    if membership(&tenant, room_id, &user).await.is_none() {
         return StatusCode::FORBIDDEN.into_response();
-    };
+    }
     let Some(slot) = hub.streams.acquire(&tenant.tenant_id, &user.user_id) else {
         return (StatusCode::TOO_MANY_REQUESTS, "Too many open chat streams.").into_response();
     };
@@ -260,9 +301,10 @@ async fn room_events(
     };
 
     let presence = TenantPresence::from_context(hub.presence.clone(), &tenant);
-    if presence.user_joined(&room_key, &user.user_id).is_err() {
-        return StatusCode::BAD_REQUEST.into_response();
-    }
+    // Presence holds identities of `[A-Za-z0-9._:/-]` up to 128 bytes; any
+    // other (an e-mail address) streams without counting as online.
+    let joined = presence.user_joined(&room_key, &user.user_id).is_ok();
+    let presence = joined.then_some(presence);
 
     // Dropped automatically when the SSE stream closes on disconnect or revocation.
     let guard = Arc::new(PresenceGuard {
@@ -301,8 +343,7 @@ async fn post_message(
         return (StatusCode::BAD_REQUEST, "Message must be 1..=2000 bytes.").into_response();
     }
 
-    let Ok(Some(member)) = ChatRoom::active_member(&tenant.tenant_id, room_id, &user.user_id).await
-    else {
+    let Some(member) = membership(&tenant, room_id, &user).await else {
         return StatusCode::FORBIDDEN.into_response();
     };
     let now = unix_timestamp();
@@ -349,10 +390,9 @@ async fn report_message(
     if reason.is_empty() || reason.len() > MAX_REPORT_REASON_BYTES {
         return (StatusCode::BAD_REQUEST, "Report reason must be 1..=500 bytes.").into_response();
     }
-    let Ok(Some(_)) = ChatRoom::active_member(&tenant.tenant_id, room_id, &user.user_id).await
-    else {
+    if membership(&tenant, room_id, &user).await.is_none() {
         return StatusCode::FORBIDDEN.into_response();
-    };
+    }
     let rate_key = format!("chat-report:{}:{}", tenant.tenant_id, user.user_id);
     if hub.report_limiter.check(&rate_key) {
         return (StatusCode::TOO_MANY_REQUESTS, "Slow down before filing another report.")
@@ -391,14 +431,10 @@ async fn moderate_room(
     Path(room_id): Path<i32>,
     Form(form): Form<ModerateForm>,
 ) -> Response {
-    let Ok(Some(actor)) = ChatRoom::active_member(&tenant.tenant_id, room_id, &user.user_id).await
-    else {
+    let Some(actor) = membership(&tenant, room_id, &user).await else {
         return StatusCode::FORBIDDEN.into_response();
     };
-    let is_room_moderator = actor.role == "moderator";
-    if !is_room_moderator
-        && RbacGuard::authorize_owner_or_role(&user, "", "admin").is_err()
-    {
+    if actor.role != "moderator" && RbacGuard::authorize(&user, "admin").is_err() {
         return StatusCode::FORBIDDEN.into_response();
     }
 
@@ -416,12 +452,13 @@ async fn moderate_room(
             if message.save().await.is_err() {
                 return StatusCode::INTERNAL_SERVER_ERROR.into_response();
             }
+            // Open pages delete it: htmx swaps the `hx-swap-oob` element of a
+            // `message` event out of band instead of appending it.
+            let removal = html! {
+                <li id={format!("chat-msg-{message_id}")} hx-swap-oob="delete"></li>
+            };
             let realtime = TenantRealtime::from_context(hub.channels.clone(), &tenant);
-            let _ = realtime.publish(
-                &logical_room(room_id),
-                "moderation",
-                &format!("message:{message_id}:hidden"),
-            );
+            let _ = realtime.publish(&logical_room(room_id), "message", &removal.into_string());
             StatusCode::OK.into_response()
         }
         "mute_member" | "ban_member" => {

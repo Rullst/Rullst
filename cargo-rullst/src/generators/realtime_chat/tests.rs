@@ -20,7 +20,14 @@ fn emitted_realtime_chat_rust_parses_and_enforces_security_invariants() {
         assert!(!source.contains(".unwrap("), "found unwrap in template");
         assert!(!source.contains(".expect("), "found expect in template");
         assert!(!source.contains("panic!("), "found panic! in template");
-        assert!(!source.contains("<script"), "found inline script");
+        // The one script element loads the SSE extension from `static/`.
+        assert_eq!(
+            source.matches("<script").count(),
+            source
+                .matches("<script nonce?={nonce} src=\"/static/htmx-ext-sse-2.2.4.js\"></script>")
+                .count(),
+            "found inline script"
+        );
         assert!(!source.contains("style=\""), "found inline style");
         assert!(!source.contains("use axum"), "found direct axum import");
         assert!(!source.contains("turso"), "the scaffold is SQLx-only");
@@ -45,7 +52,8 @@ fn emitted_realtime_chat_rust_parses_and_enforces_security_invariants() {
         "const MAX_STREAMS_PER_MEMBER: usize = 4;",
         "report_limiter: RateLimiter::new(10, Duration::from_secs(60)),",
         "Err(rullst::orm::Error::UniqueViolation { .. }) =>",
-        "RbacGuard::authorize_owner_or_role",
+        "RbacGuard::authorize_owner_or_role(user, &member.user_id, \"admin\")",
+        "if actor.role != \"moderator\" && RbacGuard::authorize(&user, \"admin\").is_err() {",
         "CsrfToken",
         "// rullst-access: owner",
         "// rullst-access: role",
@@ -75,6 +83,46 @@ fn emitted_realtime_chat_rust_parses_and_enforces_security_invariants() {
             .count(),
         4
     );
+}
+
+#[test]
+fn the_chat_page_streams_ends_on_shutdown_and_hides_moderated_messages() {
+    let controller = render_controller();
+    // The empty owner id accepted any context with an empty user id as owner.
+    assert!(!controller.contains("authorize_owner_or_role(&user, \"\""));
+    // Every member route goes through the owner check on the loaded row.
+    assert_eq!(
+        controller
+            .matches("membership(&tenant, room_id, &user).await")
+            .count(),
+        5
+    );
+    assert_eq!(
+        controller
+            .matches("ChatRoom::active_member(&tenant.tenant_id")
+            .count(),
+        1
+    );
+    // The page loads htmx through Core's layout, then the SSE extension.
+    assert!(controller.contains("render_page_with_head(&htmx, \"en\", &room.title, head, page)"));
+    // Open streams end when the server drains, on the signals Server::run uses.
+    assert!(
+        controller.contains("self.end_streams_after(rullst::server::builder::shutdown_signal())")
+    );
+    assert!(controller.contains("signal.await;\n        self.sse.shutdown();"));
+    // An identity presence refuses streams without presence instead of 400.
+    assert!(controller.contains("let presence = joined.then_some(presence);"));
+    assert!(!controller.contains("user_joined(&room_key, &user.user_id).is_err()"));
+    // A hidden message leaves open pages through an out-of-band delete.
+    assert!(controller.contains("hx-swap-oob=\"delete\""));
+    assert!(!controller.contains("\"moderation\""));
+    for step in [
+        "run_with_shutdown(3000, hub.shutdown_signal())",
+        "ChatRoomMember",
+        "htmx-ext-sse",
+    ] {
+        assert!(NEXT_STEPS.iter().any(|line| line.contains(step)), "{step}");
+    }
 }
 
 #[test]

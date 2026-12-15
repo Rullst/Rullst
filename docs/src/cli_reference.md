@@ -1002,12 +1002,39 @@ cargo rullst make:chat
 cargo rullst db:migrate
 ```
 
-Every route checks `TenantContext` and active, unbanned room membership (and
-revalidates membership periodically while the SSE stream stays open). Mount
-`controllers::realtime_chat::router(controllers::realtime_chat::ChatHub::new())`
-behind your authenticated `TenantContext` and `UserContext` middleware. Like
-`make:chat-session`, the command enables the required `orm` and `security`
-umbrella features if needed and refuses to overwrite an existing scaffold.
+Every route checks `TenantContext` and the caller's own active, unbanned
+room membership (`RbacGuard::authorize_owner_or_role` on the membership row it
+loaded; membership is revalidated periodically while the SSE stream stays
+open); moderation needs the room role `moderator` or the `admin` role
+(`RbacGuard::authorize`). Like `make:chat-session`, the command enables the
+required `orm` and `security` umbrella features if needed and refuses to
+overwrite an existing scaffold.
+
+The application adds three things itself, which the command prints:
+
+- **Mounting.** Create one `ChatHub::new()`, keep a clone, and mount
+  `controllers::realtime_chat::router(hub.clone())` behind your authenticated
+  `TenantContext` and `UserContext` middleware.
+- **Shutdown.** Serve with
+  `Server::new(app).run_with_shutdown(3000, hub.shutdown_signal())`.
+  `ChatHub::shutdown_signal` waits for Ctrl+C or `SIGTERM`, the signals
+  `Server::run` drains on, then ends every open chat stream; with
+  `Server::run` alone an open stream holds the graceful drain until its
+  `max_lifetime`, 30 minutes by default. `ChatHub::end_streams_after(signal)`
+  does the same after a future of your own.
+- **Rooms and memberships.** Nothing creates a `ChatRoom` or a
+  `ChatRoomMember` (role `member` or `moderator`); until your application
+  does, every chat route answers `404` or `403`. There is no unmute, unban or
+  unhide action.
+
+`GET /chat/rooms/{id}` renders a page with Core's `render_page_with_head`,
+which loads htmx, and adds `/static/htmx-ext-sse-2.2.4.js` with the request's
+CSP nonce (both files are in the `static/` of a project created by
+`cargo rullst new`); an htmx request gets the room fragment, which your own
+layout can embed instead. A hidden message is removed from open pages by an
+out-of-band delete sent on the stream. A user id that presence cannot hold
+(over 128 bytes, or a character outside `[A-Za-z0-9._:/-]`, such as an e-mail
+address) streams without being counted online.
 
 The migration keeps one room per tenant and slug, one membership per member
 and room, and one report per member and message (a second report answers

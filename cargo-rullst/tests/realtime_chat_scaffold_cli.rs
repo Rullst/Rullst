@@ -138,11 +138,12 @@ use rullst::db::RowSnapshot;
 use rullst::orm::Error as OrmError;
 use rullst::security::TenantContext;
 use rullst::security::runtime::UserContext;
-use rullst::web::axum::body::{Body, to_bytes};
+use rullst::web::axum::body::{Body, HttpBody, to_bytes};
 use rullst::web::axum::http::{Request, StatusCode, header};
 use rullst::web::axum::response::Response;
 use rullst::web::axum::{Extension, Router};
 use rullst::web::tower::ServiceExt;
+use std::time::Duration;
 
 type Failure = Box<dyn std::error::Error>;
 
@@ -174,6 +175,19 @@ async fn page(app: &Router, uri: &str) -> Result<String, Failure> {
     assert_eq!(response.status(), StatusCode::OK, "GET {uri}");
     let bytes = to_bytes(response.into_body(), 1 << 20).await?;
     Ok(String::from_utf8(bytes.to_vec())?)
+}
+
+/// The next data of an open event stream, waiting at most five seconds.
+async fn next_data(stream: &mut Body) -> Result<String, Failure> {
+    loop {
+        let frame = std::future::poll_fn(|context| std::pin::Pin::new(&mut *stream).poll_frame(context));
+        let Some(frame) = tokio::time::timeout(Duration::from_secs(5), frame).await? else {
+            return Err("the stream ended".into());
+        };
+        if let Ok(data) = frame?.into_data() {
+            return Ok(String::from_utf8(data.to_vec())?);
+        }
+    }
 }
 
 async fn room(tenant: &str, slug: &str) -> Result<ChatRoom, OrmError> {
@@ -218,6 +232,10 @@ async fn main() -> Result<(), Failure> {
     member("acme", general.id, "alice", "member").await?;
     member("acme", general.id, "mona", "moderator").await?;
     member("globex", other.id, "bob", "member").await?;
+    // An e-mail address is no presence identity; an empty id no owner.
+    member("acme", general.id, "carol@example.com", "member").await?;
+    member("acme", general.id, "", "member").await?;
+    member("acme", general.id, "adam", "member").await?;
     assert!(matches!(
         member("acme", general.id, "alice", "member").await,
         Err(OrmError::UniqueViolation { .. })
@@ -229,12 +247,17 @@ async fn main() -> Result<(), Failure> {
     let mona = signed_in(&hub, "acme", "mona", &[])?;
     let eve = signed_in(&hub, "acme", "eve", &["admin"])?;
     let bob = signed_in(&hub, "globex", "bob", &[])?;
+    let carol = signed_in(&hub, "acme", "carol@example.com", &[])?;
+    let nameless = signed_in(&hub, "acme", "", &[])?;
+    let adam = signed_in(&hub, "acme", "adam", &["admin"])?;
     let room_uri = format!("/chat/rooms/{}", general.id);
     let messages_uri = format!("{room_uri}/messages");
 
     // Members see their room; a non-member (even an admin) and another
     // tenant's member do not.
-    assert!(page(&alice, &room_uri).await?.contains("acme general room"));
+    let shown = page(&alice, &room_uri).await?;
+    assert!(shown.contains("<title>acme general room</title>"), "{shown}");
+    assert!(shown.contains("/static/htmx-ext-sse-2.2.4.js"), "{shown}");
     assert_eq!(status(&eve, "GET", &room_uri, None).await?, StatusCode::FORBIDDEN);
     assert_eq!(status(&bob, "GET", &room_uri, None).await?, StatusCode::NOT_FOUND);
 
@@ -277,6 +300,10 @@ async fn main() -> Result<(), Failure> {
     assert_eq!(moderator_stream.status(), StatusCode::OK);
     let other_tenant_stream = send(&bob, "GET", &format!("/chat/rooms/{}/events", other.id), None).await?;
     assert_eq!(other_tenant_stream.status(), StatusCode::OK);
+    // Presence refuses the identity; the member still gets the stream.
+    let carol_stream = send(&carol, "GET", &events_uri, None).await?;
+    assert_eq!(carol_stream.status(), StatusCode::OK);
+    drop(carol_stream);
     drop(streams.pop());
     streams.push(send(&alice, "GET", &events_uri, None).await?);
     assert_eq!(streams.last().map(Response::status), Some(StatusCode::OK));
@@ -290,7 +317,20 @@ async fn main() -> Result<(), Failure> {
         StatusCode::FORBIDDEN
     );
     let hide = format!("action=hide_message&message_id={message_id}");
+    // A member with an empty user id is no moderator and no admin.
+    assert_eq!(status(&nameless, "POST", &moderate_uri, Some(&hide)).await?, StatusCode::FORBIDDEN);
+    let watcher = send(&alice, "GET", &events_uri, None).await?;
+    assert_eq!(watcher.status(), StatusCode::OK);
+    let mut watcher = watcher.into_body();
     assert_eq!(status(&mona, "POST", &moderate_uri, Some(&hide)).await?, StatusCode::OK);
+    // The open page deletes the hidden message out of band.
+    let mut seen = String::new();
+    while !seen.contains("hx-swap-oob") {
+        seen.push_str(&next_data(&mut watcher).await?);
+    }
+    assert!(seen.contains(&format!("<li id=\"chat-msg-{message_id}\" hx-swap-oob=\"delete\"></li>")), "{seen}");
+    // An admin who is a member moderates without the moderator role.
+    assert_eq!(status(&adam, "POST", &moderate_uri, Some(&hide)).await?, StatusCode::OK);
     assert!(!page(&alice, &room_uri).await?.contains("hello from alice"));
     assert_eq!(
         status(&mona, "POST", &moderate_uri, Some("action=mute_member&target_user_id=alice")).await?,
@@ -307,6 +347,14 @@ async fn main() -> Result<(), Failure> {
     );
     assert_eq!(status(&alice, "GET", &room_uri, None).await?, StatusCode::FORBIDDEN);
     assert_eq!(status(&alice, "GET", &events_uri, None).await?, StatusCode::FORBIDDEN);
+
+    // Shutdown ends the open streams, so none holds the server's drain.
+    hub.clone().end_streams_after(async {}).await;
+    tokio::time::timeout(Duration::from_secs(5), to_bytes(watcher, 1 << 20)).await??;
+    let late = send(&mona, "GET", &events_uri, None).await?;
+    let late = tokio::time::timeout(Duration::from_secs(5), to_bytes(late.into_body(), 1 << 20)).await??;
+    let late = String::from_utf8(late.to_vec())?;
+    assert!(late.contains(": shutting down"), "{late}");
 
     println!("realtime chat contract passed");
     Ok(())
