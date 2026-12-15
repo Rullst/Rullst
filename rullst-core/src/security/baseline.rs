@@ -81,7 +81,11 @@ pub fn apply_security_baseline(
 ///
 /// Framework middlewares (WAF, CSRF, secure headers) read the shared `Arc`
 /// directly with zero per-request cloning. Handlers that inspect the
-/// configuration should extract `Extension<Arc<SecurityConfig>>`.
+/// configuration must extract `Extension<Arc<SecurityConfig>>`: this baseline
+/// installs no owned `SecurityConfig`, and removes one that a layer outside
+/// it installed, so that its own configuration is the one its middlewares
+/// read. `Extension<SecurityConfig>` is therefore a missing extension (`500`)
+/// inside it.
 ///
 /// Added in 13.1.0.
 pub fn apply_security_baseline_shared(
@@ -379,6 +383,11 @@ impl Baseline {
         let extensions = req.extensions_mut();
         if self.install_owned_security {
             extensions.insert((*self.security).clone());
+        } else {
+            // `security_config` reads an owned value first: one that a layer
+            // outside this baseline installed must not replace this
+            // baseline's configuration in the middlewares inside it.
+            extensions.remove::<SecurityConfig>();
         }
         extensions.insert(Arc::clone(&self.security));
         extensions.insert(self.environment);

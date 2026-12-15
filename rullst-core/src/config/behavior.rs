@@ -13,7 +13,10 @@ use std::fmt;
 ///   `[app].env`) explicitly instead of defaulting to development;
 /// - shares [`SecurityConfig`](crate::config::SecurityConfig) through
 ///   `Extension<Arc<SecurityConfig>>` in [`Server`](crate::Server)'s security
-///   baseline instead of cloning an owned `SecurityConfig` on every request;
+///   baseline instead of cloning an owned `SecurityConfig` on every request.
+///   The baseline then installs no owned value: a handler that extracts
+///   `Extension<SecurityConfig>` must extract `Extension<Arc<SecurityConfig>>`
+///   instead, or its route answers `500` (a missing request extension);
 /// - adds the WAF rules introduced in 13.1.0 to the ones 13.0.0 applied: an
 ///   inline `<svg` tag, the event-handler attributes `onload`, `onerror`,
 ///   `onfocus` and `onmouseover` followed by optional spaces and `=`, numeric
@@ -40,8 +43,9 @@ pub enum BehaviorVersion {
     /// Opt-in defaults introduced in Rullst `13.1.0`: release builds refuse to
     /// start unless `RULLST_ENV`, `APP_ENV`, or `[app].env` is set,
     /// `Server`'s security baseline installs `Extension<Arc<SecurityConfig>>`
-    /// without cloning `SecurityConfig` per request, and the WAF adds the
-    /// rules introduced in 13.1.0.
+    /// without cloning `SecurityConfig` per request (and no owned
+    /// `Extension<SecurityConfig>`), and the WAF adds the rules introduced in
+    /// 13.1.0.
     #[serde(rename = "13.1")]
     V13_1,
 }
