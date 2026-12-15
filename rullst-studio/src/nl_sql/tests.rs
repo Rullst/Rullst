@@ -50,9 +50,9 @@ fn extract_hidden_input(html: &str, name: &str) -> Option<String> {
 #[test]
 fn guard_allows_read_only_select_and_cte_and_rejects_mutations_or_obfuscation() {
     assert_eq!(
-        validate_read_only_sql("  SELECT id, email FROM users WHERE status = 'drop; --' ;  ")
+        validate_read_only_sql("  SELECT id, email FROM users WHERE status = 'drop -- /* x' ;  ")
             .unwrap(),
-        "SELECT id, email FROM users WHERE status = 'drop; --'"
+        "SELECT id, email FROM users WHERE status = 'drop -- /* x'"
     );
     assert_eq!(
         validate_read_only_sql("SELECT 'a', 'it''s fine', \"col\"\"name\", `tbl``1` FROM users")
