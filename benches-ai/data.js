@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797304430353,
+  "lastUpdate": 1797327135153,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -26127,6 +26127,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 403,
             "range": "± 4",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "afdf34d3247c31fd60eb224479b04845327a27d6",
+          "message": "Merge pull request #973 from Rullst/fix/v13-1-machine-endpoint-dot-segments\n\nfix(core): authenticate every path the router dispatches to a machine endpoint",
+          "timestamp": "2026-12-15T06:10:58-03:00",
+          "tree_id": "de123c2cf16b776793e2ded18d77236e203dba3a",
+          "url": "https://github.com/Rullst/Rullst/commit/afdf34d3247c31fd60eb224479b04845327a27d6"
+        },
+        "date": 1797327134316,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1560,
+            "range": "± 37",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 267,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 285,
+            "range": "± 6",
             "unit": "ns/iter"
           }
         ]
