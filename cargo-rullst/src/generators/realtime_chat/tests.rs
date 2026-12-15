@@ -3,6 +3,8 @@
 use super::*;
 use tempfile::tempdir;
 
+// Parsing proves only the syntax: `tests/realtime_chat_scaffold_cli.rs`
+// compiles the output in a generated project and exercises its routes.
 #[test]
 fn emitted_realtime_chat_rust_parses_and_enforces_security_invariants() {
     let models = render_models();
@@ -23,6 +25,13 @@ fn emitted_realtime_chat_rust_parses_and_enforces_security_invariants() {
         assert!(!source.contains("use axum"), "found direct axum import");
         assert!(!source.contains("turso"), "the scaffold is SQLx-only");
     }
+
+    // `html!` is a crate-root macro: `rullst::html` the module has no `html`.
+    assert!(controller.contains("use rullst::html;\nuse rullst::html::Markup;\n"));
+    assert!(!controller.contains("html::{"));
+    // `RullstValue` has no `From<&String>`: tenant lookups go through the
+    // `&str` model helpers.
+    assert!(!controller.contains("where_eq"));
 
     // Security, tenant isolation, SSE revalidation, presence, rate limit, moderation.
     for required in [

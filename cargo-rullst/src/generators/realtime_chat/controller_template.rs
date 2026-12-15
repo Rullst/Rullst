@@ -7,7 +7,8 @@ pub(crate) const CONTROLLER: &str = r#"//! Tenant-isolated realtime chat routes 
 use crate::models::realtime_chat::{
     ChatMessageReport, ChatRoom, ChatRoomMember, ChatRoomMessage, MAX_CHAT_HISTORY, unix_timestamp,
 };
-use rullst::html::{Markup, html};
+use rullst::html;
+use rullst::html::Markup;
 use rullst::realtime::{
     BroadcastManager, PresenceTracker, RealtimeSse, RealtimeSseConfig, TenantPresence,
     TenantRealtime, revalidate_with,
@@ -288,12 +289,7 @@ async fn report_message(
     else {
         return StatusCode::FORBIDDEN.into_response();
     };
-    let target = ChatRoomMessage::query()
-        .where_eq("tenant_id", &tenant.tenant_id)
-        .where_eq("room_id", room_id)
-        .where_eq("id", message_id)
-        .first()
-        .await;
+    let target = ChatRoomMessage::find_in_room(&tenant.tenant_id, room_id, message_id).await;
     if !matches!(target, Ok(Some(_))) {
         return StatusCode::NOT_FOUND.into_response();
     }
@@ -338,12 +334,8 @@ async fn moderate_room(
             let Some(message_id) = form.message_id else {
                 return StatusCode::BAD_REQUEST.into_response();
             };
-            let Ok(Some(mut message)) = ChatRoomMessage::query()
-                .where_eq("tenant_id", &tenant.tenant_id)
-                .where_eq("room_id", room_id)
-                .where_eq("id", message_id)
-                .first()
-                .await
+            let Ok(Some(mut message)) =
+                ChatRoomMessage::find_in_room(&tenant.tenant_id, room_id, message_id).await
             else {
                 return StatusCode::NOT_FOUND.into_response();
             };
@@ -363,12 +355,8 @@ async fn moderate_room(
             let Some(target_user_id) = form.target_user_id.as_deref() else {
                 return StatusCode::BAD_REQUEST.into_response();
             };
-            let Ok(Some(mut target)) = ChatRoomMember::query()
-                .where_eq("tenant_id", &tenant.tenant_id)
-                .where_eq("room_id", room_id)
-                .where_eq("user_id", target_user_id)
-                .first()
-                .await
+            let Ok(Some(mut target)) =
+                ChatRoomMember::find_in_room(&tenant.tenant_id, room_id, target_user_id).await
             else {
                 return StatusCode::NOT_FOUND.into_response();
             };

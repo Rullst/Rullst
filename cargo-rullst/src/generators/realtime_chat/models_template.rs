@@ -79,18 +79,13 @@ impl ChatRoom {
             .await
     }
 
-    /// Loads an unbanned membership record for `user_id` inside `(tenant_id, room_id)`.
+    /// Loads the unbanned membership of `user_id` inside `(tenant_id, room_id)`.
     pub async fn active_member(
         tenant_id: &str,
         room_id: i32,
         user_id: &str,
     ) -> Result<Option<ChatRoomMember>, rullst::orm::Error> {
-        let member = ChatRoomMember::query()
-            .where_eq("tenant_id", tenant_id)
-            .where_eq("room_id", room_id)
-            .where_eq("user_id", user_id)
-            .first()
-            .await?;
+        let member = ChatRoomMember::find_in_room(tenant_id, room_id, user_id).await?;
         Ok(member.filter(|record| record.banned == 0))
     }
 
@@ -111,6 +106,39 @@ impl ChatRoom {
             .await?;
         messages.reverse();
         Ok(messages)
+    }
+}
+
+impl ChatRoomMember {
+    /// Loads the membership of `user_id` inside `(tenant_id, room_id)`, banned
+    /// or not.
+    pub async fn find_in_room(
+        tenant_id: &str,
+        room_id: i32,
+        user_id: &str,
+    ) -> Result<Option<Self>, rullst::orm::Error> {
+        Self::query()
+            .where_eq("tenant_id", tenant_id)
+            .where_eq("room_id", room_id)
+            .where_eq("user_id", user_id)
+            .first()
+            .await
+    }
+}
+
+impl ChatRoomMessage {
+    /// Loads message `message_id` only when it belongs to `(tenant_id, room_id)`.
+    pub async fn find_in_room(
+        tenant_id: &str,
+        room_id: i32,
+        message_id: i32,
+    ) -> Result<Option<Self>, rullst::orm::Error> {
+        Self::query()
+            .where_eq("tenant_id", tenant_id)
+            .where_eq("room_id", room_id)
+            .where_eq("id", message_id)
+            .first()
+            .await
     }
 }
 
