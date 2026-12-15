@@ -75,8 +75,12 @@ impl TimingScope {
             0
         };
 
-        let target_duration =
-            self.config.min_duration + Duration::from_micros(jitter_micros as u64);
+        // A minimum near `Duration::MAX` pads for as long as the clock allows
+        // instead of overflowing.
+        let target_duration = self
+            .config
+            .min_duration
+            .saturating_add(Duration::from_micros(jitter_micros as u64));
 
         if elapsed < target_duration {
             let sleep_needed = target_duration - elapsed;
@@ -153,6 +157,20 @@ mod tests {
         assert_eq!(config.min_duration, Duration::from_millis(7));
         assert_eq!(config.max_jitter, Duration::from_millis(3));
         assert!(!config.enable_synthetic_cpu_cycles);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_minimum_duration_near_the_maximum_does_not_panic() {
+        for _ in 0..8 {
+            let scope = TimingScope::start(TimingGuardConfig::new(
+                Duration::MAX,
+                Duration::from_secs(1),
+                false,
+            ));
+            // The scope pads for as long as the clock can represent.
+            let finished = tokio::time::timeout(Duration::from_secs(3_600), scope.finish()).await;
+            assert!(finished.is_err());
+        }
     }
 
     #[tokio::test]
