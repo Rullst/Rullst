@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797326168818,
+  "lastUpdate": 1797331706914,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -42677,6 +42677,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1347,
             "range": "± 53",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "99349be533c622831c34fd2a3eb08699fa33fa7a",
+          "message": "Merge pull request #974 from Rullst/fix/v13-1-studio-sql-guard\n\nfix(studio): run /studio/sql read-only in the database and accept CRLF approvals",
+          "timestamp": "2026-12-15T07:43:25-03:00",
+          "tree_id": "afe737d7048fde6553691119ef6b59b924d68060",
+          "url": "https://github.com/Rullst/Rullst/commit/99349be533c622831c34fd2a3eb08699fa33fa7a"
+        },
+        "date": 1797331702252,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 445,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 629,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 190,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1053,
+            "range": "± 14",
             "unit": "ns/iter"
           }
         ]
