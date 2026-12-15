@@ -3,8 +3,11 @@ mod live;
 use crate::models::{billing_customer::BillingCustomer, subscription::Subscription};
 use crate::pages::billing;
 use rullst::capital::{BillingProvider, StripeProvider, WebhookEvent};
+use rullst::security::{
+    MachineEndpoint, MachineEndpointError, MachineEndpointPolicy, MachineRequestVerifier,
+};
 use rullst::server::{
-    Extension, Form, IntoResponse, Next, Redirect, Request, Response, StatusCode,
+    Body, Extension, Form, IntoResponse, Method, Next, Redirect, Request, Response, StatusCode,
 };
 use serde::Deserialize;
 use std::collections::HashSet;
@@ -169,6 +172,58 @@ pub fn initialize_billing_provider() -> Result<(), BillingConfigError> {
         Box::new(StripeProvider::new(config.api_key, config.webhook_secret));
     rullst::capital::init_provider(provider);
     Ok(())
+}
+
+/// The route Stripe delivers events to.
+pub const WEBHOOK_PATH: &str = "/billing/webhook";
+
+/// Checks the `Stripe-Signature` of a delivery to [`WEBHOOK_PATH`] before the
+/// WAF's body rules, so text a payer typed into a signed event (a customer
+/// name such as `ACME; cat food`) is not refused as an attack. An unsigned or
+/// wrongly signed delivery gets `401`. `verify_billing_webhook` still checks
+/// the signature, freshness, replay and payload before the handler runs.
+struct StripeWebhookSignature(StripeProvider);
+
+#[rullst::async_trait]
+impl MachineRequestVerifier for StripeWebhookSignature {
+    async fn verify(&self, request: Request) -> Result<Request, MachineEndpointError> {
+        let (parts, body) = request.into_parts();
+        let mut values = parts.headers.get_all("stripe-signature").iter();
+        let (Some(signature), None) = (values.next(), values.next()) else {
+            return Err(MachineEndpointError::Unauthorized);
+        };
+        let signature = signature
+            .to_str()
+            .map_err(|_| MachineEndpointError::Unauthorized)?;
+        // Core has already read the body, bounded at 1 MiB.
+        let body = rullst::web::axum::body::to_bytes(body, 1024 * 1024)
+            .await
+            .map_err(|_| MachineEndpointError::Unauthorized)?;
+        self.0
+            .verify_signature(&body, signature)
+            .map_err(|_| MachineEndpointError::Unauthorized)?;
+        Ok(Request::from_parts(parts, Body::from(body)))
+    }
+}
+
+/// The routes `Server` authenticates before its WAF and CSRF checks: the
+/// Stripe webhook, verified with `webhook_secret`. A `mock_` secret, which
+/// production refuses, accepts its own value as the signature.
+pub fn webhook_endpoints(
+    webhook_secret: &str,
+) -> Result<MachineEndpointPolicy, MachineEndpointError> {
+    let verifier = StripeWebhookSignature(StripeProvider::new("", webhook_secret));
+    MachineEndpointPolicy::new(vec![MachineEndpoint::signed_webhook(
+        Method::POST,
+        WEBHOOK_PATH,
+        verifier,
+    )?])
+}
+
+/// [`webhook_endpoints`] for the configured `BILLING_WEBHOOK_SECRET`.
+pub fn configured_webhook_endpoints() -> Result<MachineEndpointPolicy, Box<dyn std::error::Error>> {
+    let config = billing_config()?;
+    Ok(webhook_endpoints(&config.webhook_secret)?)
 }
 
 /// Initializes billing fail-closed before delegating to signature, freshness,

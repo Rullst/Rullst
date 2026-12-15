@@ -47,7 +47,13 @@ Subscribe to `checkout.session.completed`, `checkout.session.expired`,
 `customer.subscription.deleted`, `customer.subscription.paused` and
 `customer.subscription.resumed`. Mount the exact
 POST webhook route behind `verify_billing_webhook`; retain the framework's WAF,
-secure headers and exact signed-webhook CSRF exemption. Live processing uses
+secure headers and exact signed-webhook CSRF exemption. Install
+`billing_controller::configured_webhook_endpoints()?` with
+`Server::with_machine_endpoints`: Core then checks the `Stripe-Signature` before
+the WAF's body rules, so a customer name such as `ACME; cat food` in a signed
+event is not refused with `403` on every delivery, and an unsigned delivery
+gets `401`. Without it, the WAF inspects the body of a route listed only in
+`csrf_signed_webhook_paths`. Live processing uses
 signature verification followed by atomic event completion; do not add a separate
 replay-claim middleware before it. Unknown event kinds are rejected, so configure
 only supported notifications.

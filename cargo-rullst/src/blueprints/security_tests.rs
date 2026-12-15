@@ -1,6 +1,7 @@
 // src/blueprints/security_tests.rs — The generated `src/security_tests.rs`:
 // offline checks of a starter's real router behind the staging/production
-// baseline (headers, WAF, CSRF), the SaaS starter's sign-in rate limit, and a
+// baseline (headers, WAF, CSRF), the SaaS starter's sign-in rate limit and
+// signed billing webhook, and a
 // smoke test of every parameterless page (`PAGES`: status, security headers
 // and HTML hygiene). The entry point declares the module under `#[cfg(test)]`.
 
@@ -8,6 +9,7 @@ const COMMON: &str = include_str!("security_tests/common.rs.template");
 const CSRF: &str = include_str!("security_tests/csrf.rs.template");
 const RATE_LIMIT: &str = include_str!("security_tests/rate_limit.rs.template");
 const API: &str = include_str!("security_tests/api.rs.template");
+const WEBHOOK: &str = include_str!("security_tests/webhook.rs.template");
 const SMOKE: &str = include_str!("security_tests/smoke.rs.template");
 
 /// Path of the generated test module.
@@ -83,7 +85,7 @@ impl Starter {
                 "    let endpoints = super::machine_endpoints(TEST_API_TOKEN).expect(\"machine endpoints\");\n    rullst::security::apply_security_baseline_with_machine_endpoints(\n        super::router().into_axum(),\n        security_config(),\n        Environment::Production,\n        endpoints,\n    )\n    .expect(\"security baseline\")"
             }
             Self::Saas => {
-                "    let router = super::router().expect(\"router builds offline\");\n    rullst::security::apply_security_baseline(\n        router.into_axum(),\n        security_config(),\n        Environment::Production,\n    )\n    .expect(\"security baseline\")"
+                "    let router = super::router().expect(\"router builds offline\");\n    let endpoints =\n        super::controllers::billing_controller::webhook_endpoints(TEST_WEBHOOK_SECRET)\n            .expect(\"machine endpoints\");\n    rullst::security::apply_security_baseline_with_machine_endpoints(\n        router.into_axum(),\n        security_config(),\n        Environment::Production,\n        endpoints,\n    )\n    .expect(\"security baseline\")"
             }
         }
     }
@@ -102,6 +104,7 @@ pub(super) fn source(starter: Starter) -> String {
     }
     if starter == Starter::Saas {
         source.push_str(RATE_LIMIT);
+        source.push_str(WEBHOOK);
     }
     if starter == Starter::BlankApi {
         source.push_str(API);
@@ -200,6 +203,21 @@ mod tests {
     }
 
     #[test]
+    fn saas_servers_authenticate_the_billing_webhook_before_the_waf() {
+        let install = ".with_machine_endpoints(controllers::billing_controller::configured_webhook_endpoints()?)";
+        for entry in [
+            include_str!("saas/src/main.rs.template"),
+            include_str!("saas/src/main.hot.rs.template"),
+        ] {
+            assert!(entry.contains(install));
+        }
+        let controller = include_str!("../generators/billing_controller.rs.template");
+        assert!(controller.contains("pub const WEBHOOK_PATH: &str = \"/billing/webhook\";"));
+        assert!(controller.contains("MachineEndpoint::signed_webhook("));
+        assert!(controller.contains(".verify_signature(&body, signature)"));
+    }
+
+    #[test]
     fn checks_follow_each_starters_routes() {
         let has = |starter, test: &str| source(starter).contains(test);
         for starter in STARTERS {
@@ -213,7 +231,30 @@ mod tests {
                 starter != Starter::BlankApi,
                 "{starter:?}"
             );
+            // The SaaS starter's Stripe webhook is a signed machine endpoint.
+            assert_eq!(
+                has(
+                    starter,
+                    "fn signed_webhooks_are_not_refused_for_text_a_payer_typed()"
+                ),
+                starter == Starter::Saas,
+                "{starter:?}"
+            );
+            assert_eq!(
+                has(starter, "webhook_endpoints(TEST_WEBHOOK_SECRET)"),
+                starter == Starter::Saas,
+                "{starter:?}"
+            );
         }
+        assert!(has(
+            Starter::Saas,
+            "fn unsigned_or_wrongly_signed_webhooks_are_refused()"
+        ));
+        assert!(has(Starter::Saas, "\"ACME; cat food\""));
+        assert!(has(
+            Starter::Saas,
+            "apply_security_baseline_with_machine_endpoints("
+        ));
         assert!(has(
             Starter::BlankApi,
             "fn json_writes_need_the_api_token()"

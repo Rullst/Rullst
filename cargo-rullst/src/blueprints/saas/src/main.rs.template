@@ -92,6 +92,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     println!("🚀 SaaS server starting on port 3000...");
     Server::new(router)
+        // Stripe deliveries are authenticated before the WAF reads their body.
+        .with_machine_endpoints(controllers::billing_controller::configured_webhook_endpoints()?)
         .with_migrations(crate::migrations::get_migrations())
         // Production monitoring is off. To serve the read-only
         // `GET /_rullst/monitor/v1` document, uncomment the next lines and set
