@@ -270,8 +270,8 @@ fn the_path_is_decoded_once_by_the_13_0_rules() {
 }
 
 #[test]
-fn json_bodies_are_decided_as_13_0_did() {
-    let mut unparsed = 0_usize;
+fn json_bodies_are_decided_as_13_0_did_except_for_what_value_cannot_parse() {
+    let (mut unparsed, mut escaped_refused) = (0_usize, 0_usize);
     for text in corpus() {
         // A document `Value` parses: the same answer as 13.0.0.
         let document =
@@ -287,16 +287,41 @@ fn json_bodies_are_decided_as_13_0_did() {
             "{document}"
         );
 
-        // The fragments as the body itself, which is seldom a JSON document
-        // and is then inspected as a whole.
+        // The fragments as the body itself, which is seldom a JSON document:
+        // what 13.0.0 refused is refused, and text that `Value` parses is
+        // decided as 13.0.0 decided it.
         let reference = json_contains_malicious_pattern_13_0(&text);
         let now = json_contains_malicious_pattern(&text, Ruleset::V13_0);
-        assert_eq!(now, reference, "{text:?}");
-        unparsed += usize::from(serde_json::from_str::<serde_json::Value>(&text).is_err());
+        assert!(now || !reference, "{text:?}");
+        let parsed = serde_json::from_str::<serde_json::Value>(&text).is_ok();
+        assert!(now == reference || !parsed, "{text:?}");
+        unparsed += usize::from(!parsed);
         assert!(
             json_contains_malicious_pattern(&text, Ruleset::V13_1) || !now,
             "{text:?}"
         );
+
+        // The text as one string, every character escaped, beside a number
+        // `Value` refuses: 13.0.0 saw no signature in such a body, and it
+        // is now decided as the string that a typed handler reads from it.
+        let escaped: String = text
+            .encode_utf16()
+            .map(|unit| format!("\\u{unit:04x}"))
+            .collect();
+        let body = format!(r#"{{"n":1e999,"text":"{escaped}"}}"#);
+        assert!(!json_contains_malicious_pattern_13_0(&body), "{body}");
+        for rules in [Ruleset::V13_0, Ruleset::V13_1] {
+            assert_eq!(
+                json_contains_malicious_pattern(&body, rules),
+                contains_malicious_pattern(&text, rules),
+                "{rules:?}: {text:?}"
+            );
+        }
+        escaped_refused += usize::from(contains_malicious_pattern(&text, Ruleset::V13_0));
     }
+    println!(
+        "{unparsed} texts `Value` cannot parse; {escaped_refused} escaped strings refused that 13.0.0 passed"
+    );
     assert!(unparsed > 1_000, "{unparsed}");
+    assert!(escaped_refused > 1_000, "{escaped_refused}");
 }
