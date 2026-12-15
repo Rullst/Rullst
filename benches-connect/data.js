@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797285447177,
+  "lastUpdate": 1797293659303,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -17847,6 +17847,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 277,
             "range": "± 11",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "99ed6e57ae6168f9a7ded6fc0f7dd0a12e249dc9",
+          "message": "Merge pull request #970 from Rullst/fix/v13-1-threat-model-nexus-05-source\n\nfix(ci): point NEXUS-05 threat-model evidence at baseline_tests.rs",
+          "timestamp": "2026-12-14T20:54:33-03:00",
+          "tree_id": "bb0e69ddcb018552bf17435de9337ac6fb85438c",
+          "url": "https://github.com/Rullst/Rullst/commit/99ed6e57ae6168f9a7ded6fc0f7dd0a12e249dc9"
+        },
+        "date": 1797293658527,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 532,
+            "range": "± 4",
             "unit": "ns/iter"
           }
         ]
