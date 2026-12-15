@@ -41,6 +41,7 @@ mod scanner;
 mod session_epoch;
 mod syntax;
 mod test_code;
+mod webhook_waf;
 
 /// Codes and lines found in one Rust source.
 fn scan_with(source: &str, file_name: &str, facts: &WorkspaceFacts) -> Vec<(&'static str, usize)> {

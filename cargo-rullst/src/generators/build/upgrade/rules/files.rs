@@ -25,6 +25,8 @@ mod htmx;
 mod script_tokens;
 #[path = "files/scripts.rs"]
 mod scripts;
+#[path = "files/webhooks.rs"]
+mod webhooks;
 pub(super) use alpha6::csrf_static_paths;
 #[cfg(test)]
 pub(super) use csrf_scripts::{
@@ -508,6 +510,9 @@ pub(super) fn project_findings(
         && let Some(line) = removed_mail_driver_line(&text)
     {
         push(&MAIL_REMOVED, "Rullst.toml", line);
+    }
+    for line in webhooks::unregistered_paths(root) {
+        push(&SIGNED_WEBHOOK_WAF_BODY, "Rullst.toml", line);
     }
     if let Some((file, line)) = alpha6::sqlite_without_journal_mode(root) {
         push(&SQLITE_WAL_AVAILABLE, file, line);
