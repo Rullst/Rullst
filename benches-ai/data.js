@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797285660275,
+  "lastUpdate": 1797293926255,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -25983,6 +25983,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 202,
             "range": "± 24",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "99ed6e57ae6168f9a7ded6fc0f7dd0a12e249dc9",
+          "message": "Merge pull request #970 from Rullst/fix/v13-1-threat-model-nexus-05-source\n\nfix(ci): point NEXUS-05 threat-model evidence at baseline_tests.rs",
+          "timestamp": "2026-12-14T20:54:33-03:00",
+          "tree_id": "bb0e69ddcb018552bf17435de9337ac6fb85438c",
+          "url": "https://github.com/Rullst/Rullst/commit/99ed6e57ae6168f9a7ded6fc0f7dd0a12e249dc9"
+        },
+        "date": 1797293925459,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1633,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 320,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 3,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 404,
+            "range": "± 4",
             "unit": "ns/iter"
           }
         ]
