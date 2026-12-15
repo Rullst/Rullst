@@ -516,8 +516,12 @@ the providers `rullst-ai` reads from the environment (`GEMINI_API_KEY`,
 offline schema helper when none is configured. The keys are read from the
 process environment only: a line in `.env` is not picked up, because `Server`
 and `cargo rullst dev` do not load `.env` into the process (the chat's setup
-answer says so since 13.0.0-rc.2; it used to send the reader to `.env`). Since 13.0.0-alpha.4 it is an
-optional feature:
+answer says so since 13.0.0-rc.2; it used to send the reader to `.env`). When
+a provider is configured but does not answer (a revoked key, a quota, an
+outage), or the provider settings cannot be read, the chat says so and a
+warning is logged with the provider names and the kind of failure, never the
+question; before 13.1.0 the offline helper answered instead and nothing was
+logged. Since 13.0.0-alpha.4 it is an optional feature:
 
 | Dependency | Feature that enables the assistant |
 | --- | --- |

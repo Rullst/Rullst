@@ -219,3 +219,23 @@ async fn setup_text_says_keys_come_from_the_process_environment_not_dotenv() {
         );
     }
 }
+
+/// The notice names what failed without the provider's message.
+#[test]
+fn provider_failures_are_named_without_their_message() {
+    use rullst_ai::{AiError, AiHttpError};
+    assert_eq!(
+        failure_kind(&AiError::HttpStatus(
+            AiHttpError::new("openai", 401).with_provider_message(None::<String>, "key sk-1234")
+        )),
+        "error status"
+    );
+    assert_eq!(
+        failure_kind(&AiError::BlockedByFirewall("rule".into())),
+        "blocked by the AI firewall"
+    );
+    assert_eq!(
+        failure_kind(&AiError::ApiError("quota".into())),
+        "unusable answer"
+    );
+}
