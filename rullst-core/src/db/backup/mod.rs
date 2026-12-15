@@ -9,6 +9,7 @@
 //! boundary of [`crate::storage`]; S3, R2, and Bunny Storage are verified in CI
 //! with offline mocks and loopback HTTP fixtures (no live cloud account).
 
+mod index;
 mod restore;
 mod settings;
 mod snapshot;
@@ -17,6 +18,16 @@ mod staging;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod edge_tests;
+#[cfg(all(
+    test,
+    any(
+        feature = "strict-sqlite",
+        feature = "drivers-all",
+        feature = "queue-sqlite"
+    )
+))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod index_tests;
 #[cfg(all(test, feature = "storage-s3"))]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod limits_tests;
@@ -147,6 +158,13 @@ impl SqliteBackupConfig {
     }
 
     /// Sets the relative storage key prefix (e.g. `"prod/sqlite"`).
+    ///
+    /// Use one prefix per application and environment, with one writer: two
+    /// applications, or staging and production, sharing a prefix share one
+    /// index, prune each other's snapshots, and a restore of the latest
+    /// snapshot can install the other one's database. Backups in one process
+    /// update the index one at a time; separate processes on one prefix are
+    /// not coordinated.
     pub fn with_prefix(mut self, prefix: impl Into<String>) -> Self {
         self.prefix = prefix.into();
         self
@@ -158,7 +176,11 @@ impl SqliteBackupConfig {
         self
     }
 
-    /// Sets how many recent backups are retained in the index (`None` disables pruning).
+    /// Sets how many recent backups are kept; older snapshots are deleted.
+    ///
+    /// `None` deletes nothing. The index then lists the newest 256
+    /// snapshots: older ones leave the index but stay in storage, where
+    /// [`SqliteBackupManager::restore_key`] can still restore them by key.
     pub fn with_retention_count(mut self, count: Option<usize>) -> Self {
         self.retention_count = count;
         self
@@ -375,8 +397,13 @@ impl SqliteBackupManager {
     }
 
     /// Lists recorded snapshots newest-first from `<prefix>/index.json`.
+    ///
+    /// An entry whose key is not a snapshot directly under the prefix
+    /// (`<prefix>/<name>.db`) is skipped with a warning, so a tampered index
+    /// can never make a backup delete, or `restore_latest` install, an object
+    /// outside the prefix.
     pub async fn list_backups(&self) -> Result<Vec<SqliteBackupRecord>, SqliteBackupError> {
-        snapshot::list_backups(self).await
+        index::list_backups(self).await
     }
 
     /// Downloads `object_key`, verifies magic bytes, SHA-256, and `PRAGMA integrity_check`,

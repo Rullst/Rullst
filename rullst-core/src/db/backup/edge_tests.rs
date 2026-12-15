@@ -7,7 +7,7 @@ use std::path::Path;
 fn config_constants_builders_getters_and_exact_bounds() {
     assert_eq!(DEFAULT_MAX_BACKUP_BYTES, 67_108_864);
     assert_eq!(MAX_ALLOWED_BACKUP_BYTES, 268_435_456);
-    assert_eq!(snapshot::MAX_INDEX_BYTES, 262_144);
+    assert_eq!(index::MAX_INDEX_BYTES, 262_144);
     assert_eq!(MAX_RETENTION_COUNT, 256);
 
     let staging = Path::new("/tmp/custom-staging");
@@ -118,7 +118,7 @@ async fn snapshot_list_index_and_finalize_exact_boundaries() {
             .unwrap();
 
     // MAX_INDEX_BYTES = 256 * 1024 exact accept / reject
-    let mut exact_index = vec![b' '; snapshot::MAX_INDEX_BYTES];
+    let mut exact_index = vec![b' '; index::MAX_INDEX_BYTES];
     exact_index[0] = b'[';
     exact_index[1] = b']';
     storage.put("b/index.json", &exact_index).await.unwrap();

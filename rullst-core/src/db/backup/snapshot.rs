@@ -1,12 +1,10 @@
+use super::index;
 use super::staging::{self, StagingDir};
 use super::{SqliteBackupError, SqliteBackupManager, SqliteBackupRecord};
-use crate::storage::StorageError;
 use sha2::Digest;
 
 pub(super) const SQLITE_MAGIC: &[u8; 16] = b"SQLite format 3\0";
 pub(super) const METADATA_SUFFIX: &str = ".meta.json";
-const INDEX_FILE: &str = "index.json";
-pub(super) const MAX_INDEX_BYTES: usize = 256 * 1024;
 
 fn validate_relative_key(value: &str, max_len: usize, kind: &str) -> Result<(), SqliteBackupError> {
     if value.is_empty()
@@ -40,31 +38,8 @@ pub(super) fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
-fn index_key(prefix: &str) -> String {
-    format!("{prefix}/{INDEX_FILE}")
-}
-
 pub(super) fn metadata_key(object_key: &str) -> String {
     format!("{object_key}{METADATA_SUFFIX}")
-}
-
-pub(super) async fn list_backups(
-    manager: &SqliteBackupManager,
-) -> Result<Vec<SqliteBackupRecord>, SqliteBackupError> {
-    let key = index_key(&manager.config.prefix);
-    let bytes = match manager.storage.get(&key).await {
-        Ok(bytes) => bytes,
-        Err(StorageError::NotFound(_)) => return Ok(Vec::new()),
-        Err(error) => return Err(SqliteBackupError::Storage(error)),
-    };
-    if bytes.len() > MAX_INDEX_BYTES {
-        return Err(SqliteBackupError::IntegrityCheckFailed(
-            "backup index exceeds 256 KiB limit".to_string(),
-        ));
-    }
-    serde_json::from_slice(&bytes).map_err(|error| {
-        SqliteBackupError::IntegrityCheckFailed(format!("invalid backup index: {error}"))
-    })
 }
 
 /// This run's private staging directory and the UTF-8 path `VACUUM INTO` writes.
@@ -165,6 +140,10 @@ pub(super) async fn finalize_snapshot(
         created_at_utc,
     };
 
+    // An index that cannot be read or extended fails the run before
+    // anything is uploaded, so it leaves no unlisted snapshot behind.
+    index::next_index(manager, index::list_backups(manager).await?, record.clone())?;
+
     manager.storage.put(&object_key, &bytes).await?;
     let meta_json = serde_json::to_vec(&record)
         .map_err(|error| SqliteBackupError::Io(format!("serialize backup metadata: {error}")))?;
@@ -173,26 +152,7 @@ pub(super) async fn finalize_snapshot(
         .put(&metadata_key(&object_key), &meta_json)
         .await?;
 
-    let mut index = list_backups(manager).await?;
-    index.insert(0, record.clone());
-    let evicted: Vec<SqliteBackupRecord> = manager
-        .config
-        .retention_count
-        .map(|retention| index.drain(retention.min(index.len())..).collect())
-        .unwrap_or_default();
-
-    let index_json = serde_json::to_vec(&index)
-        .map_err(|error| SqliteBackupError::Io(format!("serialize backup index: {error}")))?;
-    manager
-        .storage
-        .put(&index_key(&manager.config.prefix), &index_json)
-        .await?;
-
-    for old in evicted {
-        let _ = manager.storage.delete(&old.object_key).await;
-        let _ = manager.storage.delete(&metadata_key(&old.object_key)).await;
-    }
-
+    index::add(manager, record.clone()).await?;
     Ok(record)
 }
 
