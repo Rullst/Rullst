@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797293926255,
+  "lastUpdate": 1797297082180,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -26030,6 +26030,54 @@ window.BENCHMARK_DATA = {
           {
             "name": "ai_pii_masking/mask_pii",
             "value": 404,
+            "range": "± 4",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2df52cbddd22fcfebf0a55e196d253d7a66e7c74",
+          "message": "Merge pull request #971 from Rullst/fix/v13-1-sqlite-autocommit-insert\n\nfix(orm): report a failed commit of an insert saved without a transaction",
+          "timestamp": "2026-12-14T21:54:05-03:00",
+          "tree_id": "62b1225a1614c4d8783d22ac56d81aa6b552ce73",
+          "url": "https://github.com/Rullst/Rullst/commit/2df52cbddd22fcfebf0a55e196d253d7a66e7c74"
+        },
+        "date": 1797297081508,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1671,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 323,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 3,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 402,
             "range": "± 4",
             "unit": "ns/iter"
           }
