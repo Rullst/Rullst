@@ -6,7 +6,7 @@ use std::io::{Seek, SeekFrom};
 use std::{
     collections::BTreeMap,
     fmt,
-    fs::{File, OpenOptions},
+    fs::File,
     io::{self, Write},
     path::{Path, PathBuf},
     sync::Mutex,
@@ -254,7 +254,8 @@ impl AuthenticatedSiemSpool {
         }
         let path = path.into();
         validate_target(&path)?;
-        let mut file = open_spool_file(&path)?;
+        let mut file =
+            super::open_journal_file(&path).map_err(|error| io_failure("open", &error))?;
         let metadata = file
             .metadata()
             .map_err(|error| io_failure("metadata", &error))?;
@@ -377,28 +378,6 @@ impl AuthenticatedSiemSpool {
             max_bytes: self.max_bytes,
         })
     }
-}
-
-fn open_spool_file(path: &Path) -> Result<File, AuthenticatedSiemSpoolError> {
-    let mut options = OpenOptions::new();
-    #[cfg(not(windows))]
-    options.read(true).append(true).create(true);
-    // A Windows append handle lacks the write-data access that `set_len`
-    // needs, so a partial write could never be rolled back there. Open for
-    // writing instead; `position_at_end` places every frame at the end.
-    #[cfg(windows)]
-    options.read(true).write(true).create(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-
-        // Close the validate/open race for the final path component and make a
-        // newly created journal owner-only. Existing permissions are preserved.
-        options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
-    }
-    options
-        .open(path)
-        .map_err(|error| io_failure("open", &error))
 }
 
 /// Moves the Windows write handle to the end before a frame is written, where
