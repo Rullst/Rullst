@@ -129,6 +129,16 @@ impl RateLimiter {
 
     /// Checks if a client IP or key has exceeded the rate limit.
     pub fn check(&self, key: &str) -> bool {
+        self.check_as(key, Charge::Count)
+    }
+
+    /// Whether [`Self::check`] would refuse `key` now, without counting a
+    /// request against it.
+    fn is_exhausted(&self, key: &str) -> bool {
+        self.check_as(key, Charge::Peek)
+    }
+
+    fn check_as(&self, key: &str, charge: Charge) -> bool {
         if self.backend == RateLimitBackend::Distributed {
             return true;
         }
@@ -139,8 +149,18 @@ impl RateLimiter {
             self.max_requests,
             self.window,
             StoreKey::Client,
+            charge,
         )
     }
+}
+
+/// Whether an admitted check uses up one request of the window.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Charge {
+    /// The request is admitted against this budget.
+    Count,
+    /// Only ask whether the budget is used up; another limiter decides first.
+    Peek,
 }
 
 /// Bounded in-memory fixed-window IP rate limiter checking request rates.
@@ -159,6 +179,7 @@ pub fn is_rate_limited(client_ip: &str, max_requests: u64, window_duration: Dura
         max_requests,
         window_duration,
         StoreKey::ClientAndPolicy,
+        Charge::Count,
     )
 }
 
@@ -213,6 +234,7 @@ fn is_rate_limited_in(
     max_requests: u64,
     window_duration: Duration,
     store_key: StoreKey,
+    charge: Charge,
 ) -> bool {
     if max_requests == 0
         || window_duration.is_zero()
@@ -258,7 +280,9 @@ fn is_rate_limited_in(
     if current >= max_requests {
         return record_block();
     }
-    count.store(current + 1, Ordering::Relaxed);
+    if charge == Charge::Count {
+        count.store(current + 1, Ordering::Relaxed);
+    }
     false
 }
 
@@ -285,9 +309,9 @@ fn peer_rate_limit_key(ip: IpAddr) -> String {
 
 /// Aggregate /48 prefix key for canonical IPv6 peers.
 ///
-/// Checking this before inserting per-/64 keys prevents a single /48 allocation
-/// (up to 65,536 /64s) from filling the bounded identity table and evicting or
-/// blocking unrelated peers.
+/// Refusing at this ceiling before inserting per-/64 keys prevents a single
+/// /48 allocation (up to 65,536 /64s) from filling the bounded identity table
+/// and blocking unrelated peers.
 fn ipv6_48_prefix_key(ip: IpAddr) -> Option<String> {
     match ip.to_canonical() {
         IpAddr::V4(_) => None,
@@ -321,22 +345,38 @@ impl PeerRateLimiter {
         }
     }
 
+    /// Returns `true` when the request must be refused.
+    ///
+    /// An IPv6 request is refused at the /48 ceiling before its /64 can take
+    /// a slot of the per-peer table, but it is counted against the /48 only
+    /// after its own /64 admitted it. A /64 that keeps sending past its own
+    /// limit therefore spends none of the budget its neighbours share.
     fn check_peer(&self, ip: IpAddr) -> bool {
-        if let Some(aggregate_key) = ipv6_48_prefix_key(ip)
-            && self.per_ipv6_48.check(&aggregate_key)
-        {
-            return true;
-        }
-        let peer_key = peer_rate_limit_key(ip);
-        self.per_peer.check(&peer_key)
+        let Some(aggregate_key) = ipv6_48_prefix_key(ip) else {
+            return self.per_peer.check(&peer_rate_limit_key(ip));
+        };
+        self.per_ipv6_48.is_exhausted(&aggregate_key)
+            || self.per_peer.check(&peer_rate_limit_key(ip))
+            || self.per_ipv6_48.check(&aggregate_key)
     }
 }
 
-/// Axum middleware enforcing a fixed window rate limit: by default 120
-/// requests per minute for each IPv4 address or IPv6 /64 prefix of the
-/// verified socket peer, plus an aggregate ceiling of 480 requests per minute
-/// per IPv6 /48 allocation so rotating /64s within one /48 cannot exhaust the
+/// Axum middleware enforcing a fixed window rate limit: 120 requests per
+/// minute for each IPv4 address or IPv6 /64 prefix of the verified socket
+/// peer, plus an aggregate ceiling of 480 admitted requests per minute per
+/// IPv6 /48 allocation so rotating /64s within one /48 cannot exhaust the
 /// 16,384-entry identity table.
+///
+/// Every IPv6 client inside one /48 shares that ceiling. A /48 is the prefix
+/// commonly delegated to a whole site, and an operator can number many
+/// unrelated subscribers out of one, so four /64s at their own limit use it up
+/// and the others then receive `429` until the window ends. A request its own
+/// /64 limit refuses is not counted against the /48 (since 13.1.0), so one
+/// client cannot use up the shared budget alone. The two numbers are fixed:
+/// this middleware reads no configuration. An application whose clients share
+/// large prefixes builds its own middleware on [`RateLimiter::check`] with the
+/// key and budget it needs, or uses Core's configurable
+/// `rullst::rate_limit_middleware`, which has no /48 ceiling.
 ///
 /// While either bounded table is full of unexpired windows, requests from a key
 /// it does not hold fail closed.
@@ -368,5 +408,7 @@ pub async fn rate_limit_middleware(req: Request, next: Next) -> Response {
     next.run(req).await
 }
 
+#[cfg(test)]
+mod peer_tests;
 #[cfg(test)]
 mod tests;

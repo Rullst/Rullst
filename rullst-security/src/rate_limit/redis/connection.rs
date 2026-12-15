@@ -3,12 +3,13 @@
 //!
 //! A limiter and its clones keep one lazily established
 //! [`MultiplexedConnection`] and clone it for every check instead of opening
-//! a new TCP connection. A command error that leaves the connection unusable
-//! discards it, so the failing check still returns its error and the next one
-//! reconnects.
+//! a new TCP connection. A command error that leaves the connection unusable,
+//! a reply that timed out and a `READONLY` reply (a primary demoted to
+//! replica) discard it, so the failing check still returns its error and the
+//! next one reconnects.
 
 use redis::aio::MultiplexedConnection;
-use redis::{RedisError, RedisResult};
+use redis::{ErrorKind, RedisError, RedisResult, ServerErrorKind};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// Lazily connected, reusable multiplexed connection owned by one Redis guard.
@@ -78,7 +79,7 @@ impl SharedConnection {
     /// Discards the connection a failed command used, unless it was already
     /// replaced, when the error means the connection cannot be reused.
     pub(crate) fn discard_if_broken(&self, generation: u64, error: &RedisError) {
-        if !(error.is_unrecoverable_error() || error.is_connection_dropped()) {
+        if !breaks_connection(error) {
             return;
         }
         let mut cached = self.lock();
@@ -92,4 +93,25 @@ impl SharedConnection {
         // poisoned lock is safe to reuse.
         self.cached.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// Whether a command that failed with `error` should not reuse its
+/// connection.
+///
+/// Broken or desynchronized: a reset, a closed socket, a reply the client
+/// cannot parse. Silent: a reply that timed out, because a host lost without
+/// a reset never answers again on that socket and the kernel keeps it open
+/// for many minutes, while a new connection reaches the host once it is back.
+/// Read-only: `READONLY` from a primary demoted to replica, because a new
+/// connection reaches whatever server the configured host now leads to,
+/// which after a failover is usually the new primary. Other error replies (a
+/// script error, a wrong type) keep the connection.
+///
+/// Callers pass the error of `query_async`, which has already turned an
+/// error reply into an `Err`.
+fn breaks_connection(error: &RedisError) -> bool {
+    error.is_unrecoverable_error()
+        || error.is_connection_dropped()
+        || error.is_timeout()
+        || error.kind() == ErrorKind::Server(ServerErrorKind::ReadOnly)
 }

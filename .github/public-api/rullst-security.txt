@@ -287,6 +287,21 @@ impl core::marker::Sync for rullst_security::LlmFirewall
 impl core::marker::Unpin for rullst_security::LlmFirewall
 impl core::panic::unwind_safe::RefUnwindSafe for rullst_security::LlmFirewall
 impl core::panic::unwind_safe::UnwindSafe for rullst_security::LlmFirewall
+pub enum rullst_security::LoginAttempt
+#[non_exhaustive] pub rullst_security::LoginAttempt::Admitted { .. }
+pub rullst_security::LoginAttempt::Admitted::failure_delay: core::time::Duration
+#[non_exhaustive] pub rullst_security::LoginAttempt::Jailed { .. }
+pub rullst_security::LoginAttempt::Jailed::remaining: core::time::Duration
+impl core::clone::Clone for rullst_security::LoginAttempt
+impl core::cmp::Eq for rullst_security::LoginAttempt
+impl core::cmp::PartialEq for rullst_security::LoginAttempt
+impl core::fmt::Debug for rullst_security::LoginAttempt
+impl core::marker::Copy for rullst_security::LoginAttempt
+impl core::marker::Send for rullst_security::LoginAttempt
+impl core::marker::Sync for rullst_security::LoginAttempt
+impl core::marker::Unpin for rullst_security::LoginAttempt
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_security::LoginAttempt
+impl core::panic::unwind_safe::UnwindSafe for rullst_security::LoginAttempt
 pub struct rullst_security::LoginGuard
 pub rullst_security::LoginGuard::max_failures: u32
 pub rullst_security::LoginGuard::jail_duration: core::time::Duration
@@ -300,6 +315,7 @@ pub fn rullst_security::LoginGuard::new() -> Self
 pub fn rullst_security::LoginGuard::record_login_failure(&self, identity: &str) -> core::time::Duration
 pub fn rullst_security::LoginGuard::record_login_success(&self, identity: &str)
 pub fn rullst_security::LoginGuard::remaining_jail_time(&self, identity: &str) -> core::option::Option<core::time::Duration>
+pub fn rullst_security::LoginGuard::try_begin_attempt(&self, identity: &str) -> rullst_security::LoginAttempt
 impl core::default::Default for rullst_security::LoginGuard
 impl core::marker::Send for rullst_security::LoginGuard
 impl core::marker::Sync for rullst_security::LoginGuard
@@ -308,6 +324,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for rullst_security::LoginGuard
 impl core::panic::unwind_safe::UnwindSafe for rullst_security::LoginGuard
 #[non_exhaustive] pub enum rullst_security::LoginGuardError
 pub rullst_security::LoginGuardError::InvalidConfiguration(&'static str)
+pub rullst_security::LoginGuardError::InvalidIdentity
 pub rullst_security::LoginGuardError::Backend(alloc::string::String)
 pub rullst_security::LoginGuardError::InvalidBackendResponse
 pub rullst_security::LoginGuardError::OfflineMockIsNotDistributed
@@ -561,6 +578,7 @@ pub async fn rullst_security::RedisLoginGuard::record_login_failure(&self, ident
 pub async fn rullst_security::RedisLoginGuard::record_login_failure_and_wait(&self, identity: &str) -> core::result::Result<rullst_security::LoginGuardFailure, rullst_security::LoginGuardError>
 pub async fn rullst_security::RedisLoginGuard::record_login_success(&self, identity: &str) -> core::result::Result<(), rullst_security::LoginGuardError>
 pub async fn rullst_security::RedisLoginGuard::remaining_jail_time(&self, identity: &str) -> core::result::Result<core::option::Option<core::time::Duration>, rullst_security::LoginGuardError>
+pub async fn rullst_security::RedisLoginGuard::try_begin_attempt(&self, identity: &str) -> core::result::Result<rullst_security::LoginAttempt, rullst_security::LoginGuardError>
 pub fn rullst_security::RedisLoginGuard::mode(&self) -> rullst_security::RedisLoginGuardMode
 pub fn rullst_security::RedisLoginGuard::new(redis_url: impl core::convert::Into<alloc::string::String>, key_prefix: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_security::LoginGuardError>
 pub fn rullst_security::RedisLoginGuard::require_distributed(&self) -> core::result::Result<(), rullst_security::LoginGuardError>
@@ -904,6 +922,8 @@ pub rullst_security::SriError::Inspect::path: std::path::PathBuf
 pub rullst_security::SriError::Inspect::source: core::io::error::Error
 pub rullst_security::SriError::TooLarge { .. }
 pub rullst_security::SriError::TooLarge::path: std::path::PathBuf
+pub rullst_security::SriError::NotRegularFile { .. }
+pub rullst_security::SriError::NotRegularFile::path: std::path::PathBuf
 pub rullst_security::SriError::Read { .. }
 pub rullst_security::SriError::Read::path: std::path::PathBuf
 pub rullst_security::SriError::Read::source: core::io::error::Error
@@ -1147,6 +1167,7 @@ pub async fn rullst_security::json_schema_guard_middleware(__arg0: axum::extract
 pub mod rullst_security::log_redactor
 pub use rullst_security::log_redactor::redact_secrets = function rullst_security::redact_secrets
 pub mod rullst_security::login_guard
+pub use rullst_security::login_guard::LoginAttempt = enum rullst_security::LoginAttempt
 pub use rullst_security::login_guard::LoginGuard = struct rullst_security::LoginGuard
 pub use rullst_security::login_guard::LoginGuardError = enum rullst_security::LoginGuardError
 pub use rullst_security::login_guard::LoginGuardFailure = struct rullst_security::LoginGuardFailure

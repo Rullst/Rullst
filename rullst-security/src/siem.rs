@@ -22,6 +22,10 @@ use crate::telemetry::{LiveSecurityEvent, SecurityStore};
 use serde::{Deserialize, Serialize};
 
 mod authenticated;
+// The journal is opened with Unix-only flags; the tests need symbolic links
+// and permission bits.
+#[cfg(all(test, unix))]
+mod open_tests;
 mod spool;
 pub use authenticated::{
     AuthenticatedSiemSpool, AuthenticatedSiemSpoolError, AuthenticatedSiemSpoolReceipt,
@@ -31,6 +35,30 @@ pub use spool::{
     DurableSiemSpool, MAX_SIEM_SPOOL_BYTES, MAX_SIEM_SPOOL_RECORDS, SiemSpoolError,
     SiemSpoolReceipt, SiemSpoolSnapshot,
 };
+
+/// Opens, or creates, the journal file of a spool for reading and appending.
+///
+/// On Unix the open does not follow a symbolic link in the last path
+/// component, which closes the window between a spool's own file-type check
+/// and the open, and a newly created journal is owner-only (`0600`);
+/// existing permissions are preserved.
+fn open_journal_file(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    #[cfg(not(windows))]
+    options.read(true).append(true).create(true);
+    // A Windows append handle lacks the write-data access that `set_len`
+    // needs, so a partial write could never be rolled back there. Open for
+    // writing instead; each spool then places every frame at the end.
+    #[cfg(windows)]
+    options.read(true).write(true).create(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+
+        options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
+    }
+    options.open(path)
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]

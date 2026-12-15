@@ -126,6 +126,7 @@ fn shared_policy_store_reclaims_each_entry_after_its_own_window() {
             max,
             window,
             StoreKey::ClientAndPolicy,
+            Charge::Count,
         )
     };
 

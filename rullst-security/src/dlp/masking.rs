@@ -7,21 +7,22 @@
 const PRIVATE_KEY_MARKER: &str = "[DLP_BLOCKED_PRIVATE_KEY]";
 const AWS_ACCESS_KEY_MASK: &str = "AKIA****************";
 const PASSWORD_MASK: &str = "*****";
-/// `rediss://` is the TLS Redis form that Rullst requires for remote endpoints;
-/// it is not a match for `redis://` because the byte after `redis` differs.
-const DATABASE_SCHEMES: [&str; 5] = [
-    "postgres://",
-    "postgresql://",
-    "mysql://",
-    "redis://",
-    "rediss://",
-];
+/// Schemes whose URL password is masked, matched in any ASCII case.
+/// `rediss` is the TLS Redis form that Rullst requires for remote endpoints.
+const DATABASE_SCHEMES: [&str; 5] = ["postgres", "postgresql", "mysql", "redis", "rediss"];
+const SCHEME_SEPARATOR: &str = "://";
+
+/// An apostrophe, raw or as the character references `html!` and other HTML
+/// escapers write for it (matched in any ASCII case).
+const APOSTROPHES: [&str; 3] = ["'", "&#x27;", "&#39;"];
 
 /// Longest URL authority (`user:password@host:port`) inspected after a scheme.
 ///
-/// Credentials must be RFC 3986 percent-encoded. The authority also ends at
-/// the first `/`, `?`, `#`, whitespace, quote, angle bracket, backtick or
-/// control character, so a raw delimiter inside a password ends masking there.
+/// The authority ends at the first `/`, `?`, `#`, whitespace, double quote,
+/// angle bracket, backtick or control character, so one of these written raw
+/// inside a password ends masking there. An apostrophe, which RFC 3986
+/// allows unencoded in a password, ends the authority only when the URL
+/// itself directly follows an apostrophe (a single-quoted URL).
 pub(super) const MAX_DSN_AUTHORITY_BYTES: usize = 2_048;
 
 /// Private-key PEM blocks: PKCS#8 (plain and encrypted), PKCS#1 RSA, SEC 1
@@ -68,11 +69,9 @@ pub(crate) fn mask_text(text: &str) -> Option<String> {
     if let Some(masked) = mask_aws_access_keys(input) {
         current = Some(masked);
     }
-    for scheme in DATABASE_SCHEMES {
-        let input = current.as_deref().unwrap_or(text);
-        if let Some(masked) = mask_database_passwords(input, scheme) {
-            current = Some(masked);
-        }
+    let input = current.as_deref().unwrap_or(text);
+    if let Some(masked) = mask_database_passwords(input) {
+        current = Some(masked);
     }
     current
 }
@@ -150,12 +149,19 @@ fn mask_aws_access_keys(text: &str) -> Option<String> {
     rewriter.finish()
 }
 
-fn mask_database_passwords(text: &str, scheme: &str) -> Option<String> {
+/// Masks the password of every database URL in one pass over `text`.
+fn mask_database_passwords(text: &str) -> Option<String> {
     let mut rewriter = SegmentRewriter::new(text);
     let mut cursor = 0;
-    while let Some(offset) = text[cursor..].find(scheme) {
-        let authority_start = cursor + offset + scheme.len();
-        let authority_end = authority_end(text, authority_start);
+    while let Some(offset) = text[cursor..].find(SCHEME_SEPARATOR) {
+        let scheme_end = cursor + offset;
+        let authority_start = scheme_end + SCHEME_SEPARATOR.len();
+        let Some(scheme_start) = database_scheme_start(text, scheme_end) else {
+            cursor = authority_start;
+            continue;
+        };
+        let quoted = ends_with_apostrophe(&text.as_bytes()[..scheme_start]);
+        let authority_end = authority_end(text, authority_start, quoted);
         let authority = &text[authority_start..authority_end];
         // The host cannot contain `@`, so the last one ends the userinfo.
         let Some(at_idx) = authority.rfind('@') else {
@@ -177,10 +183,65 @@ fn mask_database_passwords(text: &str, scheme: &str) -> Option<String> {
     rewriter.finish()
 }
 
+/// Returns where a database scheme that ends at `scheme_end` begins.
+///
+/// URL schemes are case-insensitive, so `POSTGRES://` is a database URL too.
+fn database_scheme_start(text: &str, scheme_end: usize) -> Option<usize> {
+    let before = &text.as_bytes()[..scheme_end];
+    DATABASE_SCHEMES.iter().find_map(|scheme| {
+        let start = scheme_end.checked_sub(scheme.len())?;
+        before[start..]
+            .eq_ignore_ascii_case(scheme.as_bytes())
+            .then_some(start)
+    })
+}
+
+/// Whether `before` ends with an apostrophe in one of its spellings.
+fn ends_with_apostrophe(before: &[u8]) -> bool {
+    APOSTROPHES.iter().any(|apostrophe| {
+        before
+            .len()
+            .checked_sub(apostrophe.len())
+            .is_some_and(|start| before[start..].eq_ignore_ascii_case(apostrophe.as_bytes()))
+    })
+}
+
+/// Byte length of the apostrophe spelling `rest` starts with, if any.
+fn leading_apostrophe_len(rest: &str) -> Option<usize> {
+    APOSTROPHES
+        .iter()
+        .find(|apostrophe| {
+            rest.as_bytes()
+                .get(..apostrophe.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(apostrophe.as_bytes()))
+        })
+        .map(|apostrophe| apostrophe.len())
+}
+
 /// Returns the byte offset where a URL authority beginning at `start` ends.
-fn authority_end(text: &str, start: usize) -> usize {
+///
+/// `quoted` says the URL directly follows an apostrophe, so the next one
+/// closes it. Otherwise an apostrophe is part of the authority, also in the
+/// form `&#x27;` or `&#39;`, whose `#` would end it.
+fn authority_end(text: &str, start: usize, quoted: bool) -> usize {
+    let mut apostrophe_end = 0;
     for (offset, character) in text[start..].char_indices() {
-        if offset >= MAX_DSN_AUTHORITY_BYTES || is_authority_delimiter(character) {
+        if offset >= MAX_DSN_AUTHORITY_BYTES {
+            return start + offset;
+        }
+        if offset < apostrophe_end {
+            continue;
+        }
+        if matches!(character, '\'' | '&')
+            && let Some(length) = leading_apostrophe_len(&text[start + offset..])
+        {
+            if quoted {
+                return start + offset;
+            }
+            apostrophe_end = offset + length;
+            continue;
+        }
+        if is_authority_delimiter(character) {
             return start + offset;
         }
     }
@@ -190,7 +251,7 @@ fn authority_end(text: &str, start: usize) -> usize {
 fn is_authority_delimiter(character: char) -> bool {
     character.is_whitespace()
         || character.is_control()
-        || matches!(character, '/' | '?' | '#' | '"' | '\'' | '<' | '>' | '`')
+        || matches!(character, '/' | '?' | '#' | '"' | '<' | '>' | '`')
 }
 
 #[cfg(test)]

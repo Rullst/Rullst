@@ -58,8 +58,13 @@ impl UserContext {
             .any(|p| p.eq_ignore_ascii_case(perm))
     }
 
+    /// Whether this user owns a resource with the given owner identifier.
+    ///
+    /// An empty user identifier owns nothing (since 13.1.0): a context built
+    /// for a guest or from an incomplete claim would otherwise own every
+    /// resource whose owner column is empty.
     pub fn is_owner_of(&self, resource_owner_id: &str) -> bool {
-        self.user_id == resource_owner_id
+        !self.user_id.is_empty() && self.user_id == resource_owner_id
     }
 
     pub fn is_in_tenant(&self, resource_tenant_id: &str) -> bool {
@@ -217,6 +222,25 @@ mod tests {
         assert!(RbacGuard::authorize_owner_or_role(&admin, "other-user", "moderator").is_ok());
         assert!(matches!(
             RbacGuard::authorize_owner_or_role(&user(), "other-user", "moderator"),
+            Err(SecurityError::Forbidden(_))
+        ));
+    }
+
+    #[test]
+    fn an_empty_identifier_owns_nothing() {
+        let anonymous = UserContext::new("", vec![]);
+        assert!(!anonymous.is_owner_of(""));
+        assert!(!anonymous.is_owner_of("user-17"));
+        assert!(!user().is_owner_of(""));
+        assert!(matches!(
+            RbacGuard::authorize_owner_or_role(&anonymous, "", "admin"),
+            Err(SecurityError::Forbidden(_))
+        ));
+        let tenant_guest = UserContext::new("", vec![])
+            .try_with_tenant_id("school-1")
+            .expect("tenant context");
+        assert!(matches!(
+            RbacGuard::authorize_tenant_owner_or_role(&tenant_guest, "school-1", "", "admin"),
             Err(SecurityError::Forbidden(_))
         ));
     }

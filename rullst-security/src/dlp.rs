@@ -154,11 +154,15 @@ fn withheld_response(message: &'static str) -> Response<Body> {
 /// KEY`, `RSA`, `EC`, `DSA` and `OPENSSH PRIVATE KEY`, and `PGP PRIVATE KEY
 /// BLOCK`), 20-character AWS access-key IDs and
 /// the password in `postgres://`, `postgresql://`, `mysql://`, `redis://` and
-/// `rediss://` URLs. Each pass is linear in the input length. A URL password is masked
-/// only when it appears inside the URL authority: credentials must be RFC 3986
-/// percent-encoded, and the authority ends at the first `/`, `?`, `#`,
-/// whitespace, quote, `<`, `>`, backtick or control character, or after
-/// 2,048 bytes. The last `@` in the authority ends the userinfo.
+/// `rediss://` URLs (the scheme in any ASCII case). Each pass is linear in the
+/// input length. A URL password is masked only when it appears inside the URL
+/// authority, which ends at the first `/`, `?`, `#`, whitespace, double
+/// quote, `<`, `>`, backtick or control character, or after 2,048 bytes: a
+/// password that holds one of these must be percent-encoded to be masked
+/// whole. An apostrophe, raw or as `&#x27;`/`&#39;`, is part of the password
+/// (since 13.1.0) unless the URL itself directly follows an apostrophe, in
+/// which case the next one closes it. The last `@` in the authority ends the
+/// userinfo.
 pub fn mask_response_payload(input: &[u8]) -> (Vec<u8>, bool) {
     if input.is_empty() {
         return (Vec::new(), false);
@@ -286,6 +290,8 @@ pub type DlpLayer = DlpResponseLayer;
 /// Alias for DlpResponseService
 pub type DlpService<S> = DlpResponseService<S>;
 
+#[cfg(test)]
+mod dsn_tests;
 #[cfg(test)]
 mod tests;
 

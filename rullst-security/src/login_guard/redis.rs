@@ -1,6 +1,8 @@
 //! Atomic Redis-backed login failure counter, tarpit, and jail with an explicit offline mode.
 
-use super::{JAILED_DELAY, LoginGuard, progressive_delay_seconds, record_jail_telemetry};
+use super::{
+    JAILED_DELAY, LoginAttempt, LoginGuard, progressive_delay_seconds, record_jail_telemetry,
+};
 use crate::rate_limit::SharedConnection;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -12,6 +14,8 @@ const DEFAULT_JAIL_DURATION: Duration = Duration::from_secs(900);
 const MAX_DURATION: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_KEY_PREFIX_BYTES: usize = 128;
 const MAX_IDENTITY_BYTES: usize = 1024;
+/// Script status for an identity that was jailed before the attempt.
+const ALREADY_JAILED: i64 = 2;
 
 const REDIS_RECORD_FAILURE_SCRIPT: &str = r#"
 local jail_ttl = redis.call('PTTL', KEYS[2])
@@ -45,6 +49,11 @@ pub enum LoginGuardError {
     /// A distributed login-guard configuration value is invalid.
     #[error("invalid distributed login-guard configuration: {0}")]
     InvalidConfiguration(&'static str),
+    /// The identity is empty or longer than 1,024 bytes after trimming. The
+    /// identity usually comes from the request, so treat this as a failed
+    /// login, not as a server error.
+    #[error("login-guard identity is empty or longer than 1,024 bytes")]
+    InvalidIdentity,
     /// A shared backend operation failed.
     #[error("distributed login-guard backend failed: {0}")]
     Backend(String),
@@ -77,11 +86,45 @@ enum Backend {
 
 /// Atomic anti-bruteforce tarpit and login jail shared through Redis.
 ///
-/// A guard and its clones share one lazily opened multiplexed connection and
-/// reconnect after a connection-level failure instead of opening a connection
-/// per check. Empty and `mock_*` URLs select an explicit bounded process-local
-/// [`LoginGuard`] fallback so offline tests remain deterministic. Production
-/// startup should call [`Self::require_distributed`] to reject that mode.
+/// A guard and its clones share one lazily opened multiplexed connection
+/// instead of opening a connection per check. The connection is replaced
+/// after a command that broke it, that got no reply within the client's
+/// response timeout or that Redis refused with `READONLY` (a primary demoted
+/// to replica). Empty and `mock_*` URLs select an explicit bounded
+/// process-local [`LoginGuard`] fallback so offline tests remain
+/// deterministic. Production startup should call
+/// [`Self::require_distributed`] to reject that mode.
+///
+/// **Order of calls.** Call [`Self::try_begin_attempt`] before verifying the
+/// password, then [`Self::record_login_success`] or wait the returned delay.
+/// One script counts the attempt and checks the jail, so at most
+/// `max_failures` attempts on one identity are verified per jail period
+/// across all instances, however many arrive at once. [`Self::is_jailed`]
+/// followed by [`Self::record_login_failure`] counts an attempt only after it
+/// failed and lets a whole parallel burst be verified.
+///
+/// **Redis outages.** While Redis is unreachable every method returns
+/// `Err(LoginGuardError::Backend)`, after at most the client's connection
+/// timeout (1 s) or response timeout (500 ms). The guard does not choose for
+/// the caller: propagate the error and refuse the login to fail closed.
+/// `is_jailed(..).await.unwrap_or(false)` turns the guard off for as long as
+/// the outage lasts.
+///
+/// **Identities.** An identity is trimmed, must then be 1 to 1,024 bytes
+/// ([`LoginGuardError::InvalidIdentity`] otherwise) and is hashed as given:
+/// `Alice@example.com` and `alice@example.com` are two identities unless the
+/// caller canonicalizes them. Anyone who knows an identity can jail it on
+/// every instance with `max_failures` wrong passwords, and a successful login
+/// deletes the counter and the jail of its identity, so an address-keyed
+/// guard is reset by a login to any account from that address.
+///
+/// **Redis memory.** Each identity with a failure holds one key for
+/// `window_duration` and each jail one key for `jail_duration`; key length is
+/// bounded (prefix plus a SHA-256 digest) but, unlike [`LoginGuard`], the
+/// number of keys is not. Under `maxmemory` with an eviction policy a flood
+/// of identities can evict jails; with `noeviction` it makes the script fail
+/// with an error. Bound the number of identities upstream with a rate limit
+/// on the login route.
 #[derive(Clone)]
 pub struct RedisLoginGuard {
     max_failures: u32,
@@ -211,8 +254,58 @@ impl RedisLoginGuard {
         }
     }
 
+    /// Counts a login attempt before its credentials are verified.
+    ///
+    /// One script checks the jail and counts the attempt, so concurrent
+    /// attempts on one identity, on any instance, cannot all pass: the attempt
+    /// that reaches `max_failures` is still admitted and creates the jail, and
+    /// every later one is [`LoginAttempt::Jailed`] until the jail expires or
+    /// [`Self::record_login_success`] deletes it. When the verification fails,
+    /// wait `failure_delay` and do not call [`Self::record_login_failure`],
+    /// which would count the attempt twice.
+    ///
+    /// ```
+    /// # use rullst_security::{LoginAttempt, LoginGuardError, RedisLoginGuard};
+    /// # tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(async {
+    /// // An empty or `mock_*` URL selects the process-local test mode.
+    /// let guard = RedisLoginGuard::new("mock_login", "app:login")?;
+    /// // `?` fails closed: while Redis is unreachable the login is refused.
+    /// match guard.try_begin_attempt("alice@example.com").await? {
+    ///     LoginAttempt::Jailed { .. } => { /* refuse without verifying */ }
+    ///     LoginAttempt::Admitted { failure_delay, .. } => {
+    ///         // Verify the password now. If it is wrong, wait `failure_delay`.
+    ///         assert!(failure_delay.is_zero());
+    ///         guard.record_login_success("alice@example.com").await?;
+    ///     }
+    /// }
+    /// # Ok::<(), LoginGuardError>(())
+    /// # }).unwrap();
+    /// ```
+    pub async fn try_begin_attempt(&self, identity: &str) -> Result<LoginAttempt, LoginGuardError> {
+        let trimmed = validate_identity(identity)?;
+        match &self.backend {
+            Backend::Redis(shared) => {
+                let (status, count, ttl_ms) = self.count_attempt(shared, trimmed).await?;
+                let failure =
+                    parse_failure_reply(status, count, ttl_ms, trimmed, self.jail_duration)?;
+                Ok(match (status, failure.remaining_jail) {
+                    // The jail existed before this attempt.
+                    (ALREADY_JAILED, Some(remaining)) => LoginAttempt::Jailed { remaining },
+                    // Counted, including the attempt that created the jail.
+                    _ => LoginAttempt::Admitted {
+                        failure_delay: failure.delay,
+                    },
+                })
+            }
+            Backend::OfflineMock(local) => Ok(local.try_begin_attempt(trimmed)),
+        }
+    }
+
     /// Records a failed authentication attempt and returns the tarpit delay and
     /// jail state.
+    ///
+    /// Called after the verification, this counts an attempt only once it has
+    /// failed; see [`Self::try_begin_attempt`] for concurrent attempts.
     pub async fn record_login_failure(
         &self,
         identity: &str,
@@ -220,25 +313,7 @@ impl RedisLoginGuard {
         let trimmed = validate_identity(identity)?;
         match &self.backend {
             Backend::Redis(shared) => {
-                let (fail_key, jail_key) = self.redis_keys(trimmed);
-                let mut handle = shared
-                    .connection()
-                    .await
-                    .map_err(|error| LoginGuardError::Backend(error.to_string()))?;
-                let (status, count, ttl_ms): (i64, i64, i64) = redis::cmd("EVAL")
-                    .arg(REDIS_RECORD_FAILURE_SCRIPT)
-                    .arg(2)
-                    .arg(&fail_key)
-                    .arg(&jail_key)
-                    .arg(self.max_failures)
-                    .arg(self.window_ms)
-                    .arg(self.jail_ms)
-                    .query_async(&mut handle.connection)
-                    .await
-                    .map_err(|error| {
-                        shared.discard_if_broken(handle.generation, &error);
-                        LoginGuardError::Backend(error.to_string())
-                    })?;
+                let (status, count, ttl_ms) = self.count_attempt(shared, trimmed).await?;
                 parse_failure_reply(status, count, ttl_ms, trimmed, self.jail_duration)
             }
             Backend::OfflineMock(local) => {
@@ -251,6 +326,34 @@ impl RedisLoginGuard {
                 })
             }
         }
+    }
+
+    /// Runs the counting script: the jail check, the increment and, at the
+    /// limit, the jail, as one atomic `EVAL`.
+    async fn count_attempt(
+        &self,
+        shared: &SharedConnection,
+        trimmed_identity: &str,
+    ) -> Result<(i64, i64, i64), LoginGuardError> {
+        let (fail_key, jail_key) = self.redis_keys(trimmed_identity);
+        let mut handle = shared
+            .connection()
+            .await
+            .map_err(|error| LoginGuardError::Backend(error.to_string()))?;
+        redis::cmd("EVAL")
+            .arg(REDIS_RECORD_FAILURE_SCRIPT)
+            .arg(2)
+            .arg(&fail_key)
+            .arg(&jail_key)
+            .arg(self.max_failures)
+            .arg(self.window_ms)
+            .arg(self.jail_ms)
+            .query_async(&mut handle.connection)
+            .await
+            .map_err(|error| {
+                shared.discard_if_broken(handle.generation, &error);
+                LoginGuardError::Backend(error.to_string())
+            })
     }
 
     /// Records a failed login and awaits the returned progressive delay.
@@ -318,13 +421,11 @@ fn validate_duration(
     Ok((Duration::from_millis(ms.unsigned_abs()), ms))
 }
 
+/// Trims the identity and bounds what is hashed for every call.
 fn validate_identity(identity: &str) -> Result<&str, LoginGuardError> {
-    if identity.len() > MAX_IDENTITY_BYTES {
-        return Err(LoginGuardError::InvalidConfiguration("identity"));
-    }
     let trimmed = identity.trim();
-    if trimmed.is_empty() {
-        return Err(LoginGuardError::InvalidConfiguration("identity"));
+    if trimmed.is_empty() || trimmed.len() > MAX_IDENTITY_BYTES {
+        return Err(LoginGuardError::InvalidIdentity);
     }
     Ok(trimmed)
 }
@@ -373,7 +474,7 @@ fn parse_failure_reply(
                 remaining_jail: Some(remaining),
             })
         }
-        2 => {
+        ALREADY_JAILED => {
             if ttl_ms <= 0 {
                 return Err(LoginGuardError::InvalidBackendResponse);
             }
@@ -387,6 +488,9 @@ fn parse_failure_reply(
     }
 }
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod admission_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests;

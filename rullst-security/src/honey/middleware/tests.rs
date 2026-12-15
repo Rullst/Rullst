@@ -236,7 +236,8 @@ async fn page_initiated_trap_loads_are_refused_without_banning_the_visitor() {
         assert!(!state.is_banned(ip), "page-initiated load banned {ip}");
     }
 
-    // Direct requests (scanners, or a URL typed by the user) still ban.
+    // Direct requests (a scanner, or a navigation nobody started by hand)
+    // still ban.
     let direct: [(&str, &[(&str, &str)]); 2] = [
         ("192.0.2.46:5000", &[]),
         (

@@ -24,7 +24,7 @@ how, its known limits and what you must still do.
 - **Bounded In-Memory Ban List:** Tracks verified socket peers with an explicit TTL and cardinality limit. A request checks only its own peer; expired bans are pruned in expiry order when bans are added or counted, and a full list evicts the ban that expires soonest.
 - **Exact Route Matching:** Trap paths are matched as complete paths; untrusted forwarding headers are not used as ban identities.
 - **Local, per-address bans:** A ban covers one exact IP address in one process. Rotating addresses (an IPv6 prefix, a botnet) avoids it, other instances do not see it, and a shared NAT address can be banned by one scanner behind it.
-- **Lure-Resistant Bans:** Every trap hit is refused, but only a direct request bans its peer. A load that a page initiated (`Sec-Fetch-Site` of `same-origin`, `same-site` or `cross-site`, or `Origin`/`Referer` from a browser without fetch metadata) is recorded without a ban, so an `<img src="/.env">` on another site or in user content cannot ban visitors or a shared NAT address. This holds over HTTPS: browsers send `Sec-Fetch-*` only to secure origins, so over plain HTTP an `<img referrerpolicy="no-referrer">` lure carries none of these headers and bans the visitor. These headers are client-controlled: a scanner can avoid the ban, not the refusal, by sending them.
+- **Lure-Resistant Bans:** Every trap hit is refused, but only a direct request bans its peer. A load that a page initiated (`Sec-Fetch-Site` of `same-origin`, `same-site` or `cross-site`, or `Origin`/`Referer` from a browser without fetch metadata) is recorded without a ban, so an `<img src="/.env">` on another site or in user content cannot ban visitors or a shared NAT address. Since 13.1.0 the same holds for a navigation the person at the browser started (`Sec-Fetch-Mode: navigate` with `Sec-Fetch-User: ?1`): a trap URL opened from a link in a mail, a chat, a document or a QR code, or typed into the browser, is refused and recorded without a ban. This holds over HTTPS: browsers send `Sec-Fetch-*` only to secure origins, so over plain HTTP an `<img referrerpolicy="no-referrer">` lure carries none of these headers and bans the visitor. These headers are client-controlled: a scanner can avoid the ban, not the refusal, by sending them, and a scanner that drives a real browser sends them by itself.
 
 ### 🧹 2. Rullst Sanitizer (`rullst_security::sanitizer`)
 *XSS risk reduction for user-supplied HTML, and CSP nonces*
@@ -62,6 +62,16 @@ how, its known limits and what you must still do.
   only a step newer than the last accepted one, and persist the returned step
   per secret atomically (a conditional update) before admitting the login.
   `verify_totp_step` returns the matched step without replay state.
+- **Admission before verification:** `LoginGuard::try_begin_attempt` counts a
+  login attempt before its password is verified and returns
+  `LoginAttempt::Admitted { failure_delay }` or `LoginAttempt::Jailed {
+  remaining }`, so at most `max_failures` attempts on one identity are
+  verified per jail period, also when they arrive at once. Checking
+  `is_jailed` first and recording the failure afterwards counts an attempt
+  only after it failed: a parallel burst is then verified in full. Anyone who
+  knows an identity can jail it, and a successful login clears the counter
+  and the jail of its identity. Telemetry names a jailed identity by the
+  first 12 hexadecimal digits of its SHA-256 digest.
 - **Applied tarpit:** `LoginGuard::record_login_failure_and_wait` records a
   failure and awaits its progressive delay; jail state is bounded and local to
   the process. Concurrent admission shares the configured identity ceiling.
@@ -78,14 +88,29 @@ how, its known limits and what you must still do.
   key neither share a count nor reset each other, but they share its capacity.
   `rate_limit_middleware` enforces a two-level limit on the verified socket peer:
   120 requests per minute per IPv4 address or IPv6 /64 (IPv4-mapped IPv6
-  counts as IPv4), plus an aggregate cap of 480 requests per minute per IPv6 /48
-  allocation so rotating /64s within one /48 cannot exhaust the 16,384-entry
-  identity table. Each table tracks at most 16,384 identities and, while full,
-  refuses every new one.
+  counts as IPv4), plus an aggregate cap of 480 admitted requests per minute
+  per IPv6 /48 allocation so rotating /64s within one /48 cannot exhaust the
+  16,384-entry identity table. Every IPv6 client inside one /48 shares that
+  cap: a /48 is the prefix commonly delegated to a whole site, and an
+  operator can number many unrelated subscribers out of one, so four /64s at
+  their own limit use it up and the other clients of that prefix receive
+  `429` until the window ends. A request its own /64 limit refuses is not
+  counted against the /48, so one client cannot use it up alone. Both numbers
+  are fixed and the middleware reads no configuration; an application whose
+  clients share large prefixes builds its own middleware on
+  `RateLimiter::check`, or uses Core's `rullst::rate_limit_middleware`, which
+  has no /48 ceiling. Each table tracks at most 16,384 identities and, while
+  full, refuses every new one.
 - **Shared Redis limiter and login jail:** The opt-in `redis-rate-limit` feature adds
   `RedisRateLimiter` and `RedisLoginGuard`, using atomic Redis Lua scripts with hashed
   identities and client keys. Empty or `mock_*` URLs select a bounded process-local
-  test mode; call `require_distributed()` at production startup.
+  test mode; call `require_distributed()` at production startup. Each shares one
+  multiplexed connection and replaces it after a command that broke it, got no
+  reply within the response timeout or was refused with `READONLY`. While Redis
+  is unreachable `RedisLoginGuard` returns `Err` from every method: refuse the
+  login to fail closed. Its identities are trimmed and limited to 1,024 bytes
+  (`LoginGuardError::InvalidIdentity`); the number of Redis keys is not bounded,
+  so rate-limit the login route.
 
 ### 🔎 7. Bounded Payload, Log & Asset Guards
 
@@ -117,9 +142,12 @@ how, its known limits and what you must still do.
   no close delimiter). Each range is inspected on its own, so a secret split
   across separately requested ranges is not recognized. Every pass is
   linear in the body length. A URL password is recognized only inside the URL
-  authority: credentials must be percent-encoded, and the authority ends at
-  the first `/`, `?`, `#`, whitespace, quote, `<`, `>`, backtick or control
-  character, or after 2,048 bytes.
+  authority, whose scheme is matched in any ASCII case and which ends at the
+  first `/`, `?`, `#`, whitespace, double quote, `<`, `>`, backtick or control
+  character, or after 2,048 bytes: a password holding one of these must be
+  percent-encoded to be masked whole. An apostrophe, raw or as `&#x27;` or
+  `&#39;`, is part of the password unless the URL itself directly follows an
+  apostrophe.
 - **Log redaction:** `redact_secrets` handles repeated Bearer/assignment, PEM,
   AWS, and database patterns, including escaped quoted values and keys and
   values of JSON embedded in a JSON string (`{"body":"{\"password\":\"..\"}"}`),
@@ -140,7 +168,9 @@ how, its known limits and what you must still do.
   invoke it before emitting untrusted log fields; pattern matching is not a
   guarantee that arbitrary sensitive content can be recognized.
 - **SRI:** Generate escaped SHA-384 tags from bytes or bounded local JS/CSS
-  files with `sri_script_tag_from_file` and `sri_link_tag_from_file`.
+  files with `sri_script_tag_from_file` and `sri_link_tag_from_file`. The
+  file is opened once, must be a regular file (`SriError::NotRegularFile`
+  otherwise) and at most 64 MiB are read from it.
 
 ### 🧱 Request inspection (RASP) and prompt heuristics
 
@@ -153,7 +183,11 @@ how, its known limits and what you must still do.
   already runs the overlapping Core WAF in staging and production.
 - **LLM prompt filter:** `LlmFirewall` and `ai_firewall_middleware` match a
   fixed list of English override phrases, prompt-leak requests, chat-template
-  tokens, Markdown image beacons and invisible characters. Rephrased,
+  tokens, Markdown image beacons and invisible characters. Zero-width
+  joiners and non-joiners (emoji sequences, Persian, Indic scripts) are
+  accepted and removed before matching, and the England, Scotland and Wales
+  flag emoji are accepted; tag characters elsewhere, bidirectional overrides
+  and the other invisible controls are refused. Rephrased,
   translated or encoded instructions and indirect injection through retrieved
   content pass; treat model output as untrusted regardless.
 - **Session fingerprint (`zero_trust`):** an HMAC of `User-Agent`,
@@ -191,9 +225,12 @@ how, its known limits and what you must still do.
 - **Fail-closed framing:** A version header, exact length and SHA-256 digest
   detect truncation and accidental modification; byte and record ceilings stop
   unbounded growth.
+- **Owner-only file:** On Unix a new spool file is created with mode `0600`
+  and is opened without following a symbolic link in its last path
+  component; the permissions of an existing file are kept.
 - **Explicit boundary:** This is a single-process local spool. SHA-256 is not
   source authentication, and the application still owns trusted directories,
-  permissions, rotation, retention, backup, delivery, retry, acknowledgement,
+  the permissions of existing files, rotation, retention, backup, delivery, retry, acknowledgement,
   dead-letter policy and any Splunk/Datadog/Elastic/Syslog adapter.
 
 ### 🔐 10. Authenticated Local SIEM Journal

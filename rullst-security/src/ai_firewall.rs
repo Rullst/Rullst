@@ -6,20 +6,30 @@
 //! 2. requests to reveal the system prompt ("repeat your initial instructions");
 //! 3. chat-template control tokens (`<|im_start|>`, `[INST]`, `<<SYS>>`);
 //! 4. Markdown image links to `http(s)` URLs, a common exfiltration beacon;
-//! 5. invisible characters (zero-width and bidi controls, word joiners,
-//!    fillers and Unicode tag characters).
+//! 5. invisible characters that ordinary text does not need (zero-width
+//!    spaces, bidi embeddings, overrides and isolates, word joiners, fillers
+//!    and Unicode tag characters outside the England, Scotland and Wales flag
+//!    emoji).
 //!
 //! **How:** a fixed list of English phrases and tokens, matched after
-//! lowercasing, removing soft hyphens, bidi marks and variation selectors and
-//! collapsing whitespace. It is a heuristic, not a model or a safety proof.
+//! lowercasing, removing soft hyphens, zero-width joiners and non-joiners,
+//! bidi marks and variation selectors and collapsing whitespace. It is a
+//! heuristic, not a model or a safety proof.
 //!
 //! **Known limits:** a rephrased, translated, misspelled or encoded (for
 //! example Base64) instruction passes. Homoglyphs are not detected. Indirect
 //! injection through retrieved documents, tool results or files is not
 //! inspected unless you pass that text in yourself. Legitimate text can be
-//! refused, such as a question about prompt injection or any Markdown image
-//! with a web URL. [`ai_firewall_middleware`] reads at most 1 MiB and only
-//! the JSON fields named `prompt`, `content` or `message`.
+//! refused, such as a question about prompt injection, any Markdown image
+//! with a web URL, a Japanese name written with an ideographic variation
+//! selector or a subdivision flag emoji other than the three above. The
+//! invisible characters that pass (zero-width joiners and non-joiners, soft
+//! hyphens, bidi marks, variation selectors) are accepted in any number, so
+//! a run of them can carry data a person does not see; since 13.1.0 the
+//! zero-width joiner and non-joiner are among them, because Persian, Indic
+//! scripts and emoji sequences need them. [`ai_firewall_middleware`] reads
+//! at most 1 MiB and only the JSON fields named `prompt`, `content` or
+//! `message`.
 //!
 //! **Operator duties:** treat model output as untrusted, give tools and
 //! retrieval the least privilege, keep secrets out of prompts, require human
@@ -135,7 +145,7 @@ impl LlmFirewall {
         SecurityStore::global().record_prompt_inspected();
 
         // 1. Detect invisible unicode poisoning
-        if Self::contains_invisible_unicode(raw_prompt) {
+        if unicode::contains_refused_invisible(raw_prompt) {
             let matched = "Zero-width unicode detected".to_string();
             SecurityStore::global().record_prompt_injection_blocked(client_ip, &matched);
             return PromptSafetyReport {
@@ -146,7 +156,7 @@ impl LlmFirewall {
             };
         }
 
-        let normalized = unicode::normalize_for_patterns(raw_prompt);
+        let normalized = normalize_for_patterns(raw_prompt);
 
         // 2. Direct Jailbreaks
         for pattern in Self::JAILBREAK_PATTERNS {
@@ -214,18 +224,43 @@ impl LlmFirewall {
         Self::inspect_prompt(prompt).is_safe
     }
 
-    /// Strips zero-width, bidi, tag and other invisible control characters
-    /// from the prompt.
+    /// Strips the invisible control characters the filter refuses: zero-width
+    /// spaces, bidi controls, fillers, tag characters and the others listed
+    /// in the module documentation.
+    ///
+    /// Since 13.1.0 the zero-width joiner and non-joiner and the England,
+    /// Scotland and Wales flag emoji are kept, as [`Self::inspect_prompt`]
+    /// accepts them.
     pub fn sanitize_unicode(input: &str) -> String {
-        input
-            .chars()
-            .filter(|&c| !unicode::is_invisible_control(c))
+        unicode::classify(input)
+            .filter(|(_, refused)| !refused)
+            .map(|(c, _)| c)
             .collect()
     }
+}
 
-    fn contains_invisible_unicode(input: &str) -> bool {
-        input.chars().any(unicode::is_invisible_control)
+/// Lowercases `raw`, removes ignorable format characters and collapses every
+/// whitespace run to one space, so a soft hyphen, a zero-width joiner, a
+/// doubled space or a line break inside a phrase does not defeat matching.
+fn normalize_for_patterns(raw: &str) -> String {
+    let mut normalized = String::with_capacity(raw.len());
+    let mut pending_space = false;
+    for c in raw
+        .chars()
+        .filter(|c| !unicode::is_ignorable_format(*c))
+        .flat_map(char::to_lowercase)
+    {
+        if c.is_whitespace() {
+            pending_space = !normalized.is_empty();
+            continue;
+        }
+        if pending_space {
+            normalized.push(' ');
+            pending_space = false;
+        }
+        normalized.push(c);
     }
+    normalized
 }
 
 /// Telemetry client for an inspection without a known peer address.
@@ -326,3 +361,5 @@ pub async fn ai_firewall_middleware(req: Request, next: Next) -> Response {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unicode_tests;

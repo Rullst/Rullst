@@ -18,6 +18,9 @@ pub enum SriError {
     },
     #[error("SRI asset `{path}` exceeds the {MAX_SRI_ASSET_BYTES}-byte limit")]
     TooLarge { path: PathBuf },
+    /// The path names a directory, a device, a pipe or a socket.
+    #[error("SRI asset `{path}` is not a regular file")]
+    NotRegularFile { path: PathBuf },
     #[error("failed to read SRI asset `{path}`: {source}")]
     Read {
         path: PathBuf,
@@ -66,20 +69,61 @@ pub fn sri_link_tag_from_file(url: &str, path: impl AsRef<Path>) -> Result<Strin
     read_bounded_asset(path.as_ref()).map(|content| sri_link_tag(url, &content))
 }
 
+/// Opens the asset once, requires a regular file and reads at most
+/// [`MAX_SRI_ASSET_BYTES`] from that handle, so neither a file that grows
+/// while it is read nor a device or pipe can exceed the bound.
 fn read_bounded_asset(path: &Path) -> Result<Vec<u8>, SriError> {
-    let metadata = std::fs::metadata(path).map_err(|source| SriError::Inspect {
+    let inspect = |source| SriError::Inspect {
         path: path.to_path_buf(),
         source,
-    })?;
+    };
+    let file = open_asset(path).map_err(inspect)?;
+    let metadata = file.metadata().map_err(inspect)?;
+    if !metadata.is_file() {
+        return Err(SriError::NotRegularFile {
+            path: path.to_path_buf(),
+        });
+    }
     if !is_sri_asset_size_allowed(metadata.len()) {
         return Err(SriError::TooLarge {
             path: path.to_path_buf(),
         });
     }
-    std::fs::read(path).map_err(|source| SriError::Read {
-        path: path.to_path_buf(),
-        source,
-    })
+    read_at_most(file, MAX_SRI_ASSET_BYTES)
+        .map_err(|source| SriError::Read {
+            path: path.to_path_buf(),
+            source,
+        })?
+        .ok_or_else(|| SriError::TooLarge {
+            path: path.to_path_buf(),
+        })
+}
+
+/// Opens `path` for reading. On Unix the open does not wait for the other
+/// end of a pipe, so a path that is not a file is refused instead of
+/// blocking the caller.
+fn open_asset(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    options.open(path)
+}
+
+/// Reads `reader` to its end, or returns `None` once it yields more than
+/// `limit` bytes.
+fn read_at_most(reader: impl std::io::Read, limit: u64) -> std::io::Result<Option<Vec<u8>>> {
+    use std::io::Read as _;
+
+    let mut content = Vec::new();
+    reader
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut content)?;
+    Ok((content.len() as u64 <= limit).then_some(content))
 }
 
 const fn is_sri_asset_size_allowed(size: u64) -> bool {
@@ -89,6 +133,50 @@ const fn is_sri_asset_size_allowed(size: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_device_is_not_read_as_an_asset() {
+        // `/dev/null` reports a length of zero and reads as an empty file;
+        // `/dev/zero` reports a length of zero and never ends.
+        for device in ["/dev/null", "/dev/zero"] {
+            assert!(matches!(
+                sri_script_tag_from_file("/x.js", device),
+                Err(SriError::NotRegularFile { path }) if path == Path::new(device)
+            ));
+            assert!(matches!(
+                sri_link_tag_from_file("/x.css", device),
+                Err(SriError::NotRegularFile { .. })
+            ));
+        }
+        assert!(matches!(
+            sri_script_tag_from_file("/x.js", std::env::temp_dir()),
+            Err(SriError::NotRegularFile { .. })
+        ));
+        assert_eq!(
+            SriError::NotRegularFile {
+                path: PathBuf::from("/dev/zero")
+            }
+            .to_string(),
+            "SRI asset `/dev/zero` is not a regular file"
+        );
+    }
+
+    #[test]
+    fn the_read_stops_one_byte_past_the_limit() {
+        // An endless reader is cut off instead of filling memory.
+        assert_eq!(read_at_most(std::io::repeat(7), 1_024).unwrap(), None);
+        assert_eq!(read_at_most(&[7_u8; 9][..], 8).unwrap(), None);
+        assert_eq!(
+            read_at_most(&[7_u8; 8][..], 8).unwrap(),
+            Some(vec![7_u8; 8])
+        );
+        assert_eq!(
+            read_at_most(&[7_u8; 3][..], 8).unwrap(),
+            Some(vec![7_u8; 3])
+        );
+        assert_eq!(read_at_most(std::io::empty(), 0).unwrap(), Some(Vec::new()));
+    }
 
     #[test]
     fn test_sri_hash_computation() {

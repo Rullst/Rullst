@@ -285,3 +285,51 @@ fn dropping_a_vault_secret_zeroizes_its_value() {
     drop(secret);
     assert!(zeroized.load(Ordering::SeqCst));
 }
+
+#[test]
+fn an_unknown_envelope_version_is_not_copied_into_the_error() {
+    let forged = format!("RULLST:v9\nFORGED LOG LINE {}:a:b:c", "x".repeat(4_096));
+    let error = FieldEncryptor::decrypt(&forged, KEY).expect_err("unknown version");
+    let message = error.to_string();
+    assert!(!message.contains('\n'), "{message:?}");
+    assert!(!message.contains("FORGED"), "{message:?}");
+    assert!(message.len() < 128, "{} bytes", message.len());
+    assert!(!format!("{error:?}").contains("FORGED"));
+    let converted = crate::error::SecurityError::from(error).to_string();
+    assert!(!converted.contains("FORGED"), "{converted:?}");
+}
+
+#[test]
+fn only_a_version_shaped_field_is_reported_as_an_unsupported_version() {
+    for version in ["v3", "v10", "3", "version9", "V2"] {
+        let envelope = format!("RULLST:{version}:primary:a:b");
+        assert_eq!(
+            FieldEncryptor::decrypt(&envelope, KEY),
+            Err(VaultError::UnsupportedEnvelopeVersion {
+                version: version.to_string()
+            }),
+            "{version}"
+        );
+    }
+    assert_eq!(
+        FieldEncryptor::decrypt("ENC:v3:primary:a:b", KEY)
+            .expect_err("unknown version")
+            .to_string(),
+        "unsupported field-encryption envelope version 'v3'"
+    );
+    // Empty, longer than 8 bytes or with another character: a malformed
+    // envelope, not a version.
+    for version in ["", "version10", "v 3", "v-3", "v3\r", "v\u{e9}", "'v3'"] {
+        let envelope = format!("RULLST:{version}:primary:a:b");
+        assert_eq!(
+            FieldEncryptor::decrypt(&envelope, KEY),
+            Err(VaultError::InvalidEnvelope),
+            "{version:?}"
+        );
+    }
+    // The irreversible legacy version keeps its own error.
+    assert!(matches!(
+        FieldEncryptor::decrypt("ENC:v1:a:b:c", KEY),
+        Err(VaultError::LegacyIrreversibleEnvelope { version }) if version == "v1"
+    ));
+}

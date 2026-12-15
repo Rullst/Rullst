@@ -11,6 +11,9 @@ use tokio::sync::watch;
 /// Admitted fixed-window decision: the first request of a 60 s window.
 const ADMITTED: &[u8] = b"*2\r\n:1\r\n:60000\r\n";
 
+/// Scripted reply that makes the connection stop answering for good.
+const SILENCE: &[u8] = b"";
+
 /// Scripted `EVAL` replies, shared by every connection, used before
 /// [`ADMITTED`].
 type Replies = Arc<Mutex<VecDeque<&'static [u8]>>>;
@@ -95,6 +98,12 @@ async fn serve(stream: TcpStream, mut epochs: watch::Receiver<u64>, replies: Rep
         } else {
             b"+OK\r\n"
         };
+        if reply == SILENCE {
+            // A host lost without a reset: the socket stays open and nothing
+            // is answered on it again.
+            let _ = epochs.changed().await;
+            return;
+        }
         if writer.write_all(reply).await.is_err() {
             return;
         }
@@ -227,4 +236,49 @@ async fn an_unparsable_reply_replaces_the_connection() {
     ));
     assert!(limiter.check("client").await.unwrap().allowed);
     assert_eq!(redis.accepted(), 2);
+}
+
+#[tokio::test]
+async fn a_connection_that_stops_answering_is_replaced() {
+    let redis = FakeRedis::start_with(&[SILENCE]).await;
+    let limiter = redis.limiter();
+    // The reply never arrives; the client gives up after its response timeout.
+    assert!(matches!(
+        limiter.check("client").await,
+        Err(RateLimitError::Backend(_))
+    ));
+    assert_eq!(redis.accepted(), 1);
+
+    // The silent connection is not reused: the next check opens a new one.
+    assert!(limiter.check("client").await.unwrap().allowed);
+    assert_eq!(redis.accepted(), 2);
+}
+
+#[tokio::test]
+async fn a_read_only_reply_replaces_the_connection() {
+    // A primary demoted to replica keeps its clients and refuses writes.
+    let redis =
+        FakeRedis::start_with(&[b"-READONLY You can't write against a read only replica.\r\n"])
+            .await;
+    let limiter = redis.limiter();
+    assert!(matches!(
+        limiter.check("client").await,
+        Err(RateLimitError::Backend(_))
+    ));
+    assert_eq!(redis.accepted(), 1);
+
+    assert!(limiter.check("client").await.unwrap().allowed);
+    assert_eq!(redis.accepted(), 2);
+}
+
+#[tokio::test]
+async fn another_error_reply_keeps_the_connection() {
+    let redis = FakeRedis::start_with(&[b"-ERR wrong number of arguments\r\n"]).await;
+    let limiter = redis.limiter();
+    assert!(matches!(
+        limiter.check("client").await,
+        Err(RateLimitError::Backend(_))
+    ));
+    assert!(limiter.check("client").await.unwrap().allowed);
+    assert_eq!(redis.accepted(), 1);
 }

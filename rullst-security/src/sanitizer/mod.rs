@@ -10,6 +10,13 @@
 //!
 //! **Known limits:** sanitized HTML can still contain links and images to
 //! external sites, so content can still track readers or mislead them.
+//! [`HtmlSanitizer::sanitize`] writes the tree it sanitized, and a few trees
+//! do not parse back to themselves, so sanitizing the output again can
+//! change it: a `<pre>` that starts with two line feeds loses one on each
+//! pass, a carriage return written as `&#13;` becomes a line feed, and an
+//! `<a>` that the parser moved inside another `<a>` (`<a><table><a>`) is
+//! closed earlier by the next parse. The second parse moves tags or drops a
+//! line break; every element and attribute in it is still on the allowlist.
 //! `sanitize_text` is correct only for HTML text and quoted attribute values,
 //! not inside `<script>`, `<style>`, URLs or unquoted attributes.
 //! [`csp::CspSecurityLayer`] always sends the default CSP.

@@ -178,10 +178,15 @@ async fn answer(api_key: String, user_text: &str) -> Result<String, AiError> {
 same guardrail stage before provider dispatch. Built-in providers repeat that check on direct trait
 calls. Custom `AiProvider` implementations should be called through `AiClient` in application code.
 
-The guardrail blocks deterministic injection patterns and invisible Unicode controls, including
-zero-width, bidirectional embedding/isolate, tag and other default-ignorable characters with no
-ordinary use in text. Soft hyphens, bidirectional marks and emoji variation selectors are removed
-before phrase matching instead of being blocked. Check-digit-valid CPF/CNPJ numbers (canonical
+The guardrail blocks deterministic injection patterns and invisible Unicode controls with no
+ordinary use in text: zero-width spaces, bidirectional embeddings, overrides and isolates, word
+joiners, fillers, Unicode tag characters and the variation selectors supplement. Soft hyphens,
+bidirectional marks, emoji variation selectors and, since 13.1.0, the zero-width joiner and
+non-joiner (emoji sequences such as a shrugging woman, Persian, Indic scripts) are removed before
+phrase matching instead of being blocked, and the tag characters of the England, Scotland and Wales
+flag emoji are accepted as exactly those three sequences. Any number of the accepted invisible
+characters passes, so they can carry data a person does not see; encoded instructions are not
+detected. Check-digit-valid CPF/CNPJ numbers (canonical
 formatted or unformatted), card-like digit runs and email usernames are masked before outbound
 transmission; alphanumeric CNPJs and other identifiers are not recognized. Markdown images are
 read the way CommonMark renders them, after backslash escapes and character references are decoded:

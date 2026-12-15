@@ -17,17 +17,17 @@ production stack.
 | :--- | :---: | :--- |
 | **Rullst Vault** | 🟢 `[Implemented]` | Authenticated AES-256-GCM encryption with 96-bit nonces, AAD, versioned envelopes, and keyring rotation. Key custody remains external. |
 | **Bounded RASP** | 🟢 `[Implemented: defense in depth]` | ASCII signature matching plus one decoding pass for URI, headers, and bounded textual/JSON/XML/form bodies. Body media types are classified case-insensitively, with `+json`/`+xml` suffixes and prefixed form types, so every body axum's `Json` or `Form` extractor accepts is inspected. A stock PowerShell `User-Agent` product token (`PowerShell/7.4.1`, `WindowsPowerShell/5.1…`) is not treated as the `powershell` command keyword; execution syntax still blocks. Decoding and body inspection may allocate. |
-| **Login Guard Tarpit** | 🟢 `[Implemented: local]` | Progressive delay decisions and bounded, expiring in-memory jails keyed by a hashed identity. The caller performs the returned delay. |
-| **Fixed-Window Rate Limiter** | 🟢 `[Implemented: local]` | In-memory limiter keyed from the verified socket peer: per IPv4 address and per IPv6 /64 (120 req/min default, IPv4-mapped IPv6 keyed as IPv4) plus an aggregate IPv6 /48 cap (480 req/min) in `rate_limit_middleware`, preventing a single /48 allocation from filling the 16,384-key peer table. Each table tracks at most 16,384 keys and fails closed for new keys while full. It does not coordinate multiple processes. |
-| **Redis Rate Limiter** | 🟢 `[Implemented: feature-gated foundation]` | `redis-rate-limit` uses an atomic fixed-window Lua script, namespace validation, hashed client keys and TTL-derived retry metadata. A limiter and its clones share one lazily opened multiplexed connection and reconnect after a connection-level failure instead of connecting per check. Empty/`mock_*` URLs select an explicit process-local test mode that tracks at most 16,384 client keys and denies new keys while all tracked windows are active; call `require_distributed()` at production startup. Windows must be at least 1 ms. A live contract proves independent clients share one Redis budget; cluster/failover remains application evidence. |
-| **DLP & Secret Masking** | 🟢 `[Implemented: bounded]` | Masks complete PEM private-key blocks (PKCS#8 plain or encrypted, RSA, EC, DSA, OpenSSH and OpenPGP), AWS access-key patterns, and credentials in supported textual database URLs. Textual responses are `text/*`, JSON, XML (including `+xml`), YAML and `application/javascript`. A `206` range that would need masking is withheld with `502` instead of losing its `Content-Range`; a `multipart/byteranges` response is checked part by part and withheld the same way when a textual part would need masking or the body cannot be split exactly (at most 256 parts, 8 KiB of headers per part). Each range is inspected on its own. Binary, compressed, streaming, unknown-size, and oversized bodies are not rewritten. |
-| **Local SIEM Journals** | 🟢 `[Implemented: bounded local]` | `DurableSiemSpool` preserves synchronized unsigned SHA-256 frames. The opt-in `AuthenticatedSiemSpool` adds HMAC-SHA256 sequence/predecessor integrity, one active plus seven historical zeroized keys, byte/record quotas and fail-closed restart/forgery/ordering/external-change behavior. Whole-tail checkpoints, multi-writer coordination, retention, delivery, retry, acknowledgement and external adapters remain operator work. |
+| **Login Guard Tarpit** | 🟢 `[Implemented: local]` | Progressive delay decisions and bounded, expiring in-memory jails keyed by a hashed identity. `try_begin_attempt` counts an attempt before the password is verified, so at most `max_failures` attempts on one identity are verified per jail period, also when they arrive at once; `is_jailed` followed by `record_login_failure` counts only after a failure. The caller performs the returned delay. Telemetry names a jailed identity by a 12-digit SHA-256 prefix, never by the identity. |
+| **Fixed-Window Rate Limiter** | 🟢 `[Implemented: local]` | In-memory limiter keyed from the verified socket peer: per IPv4 address and per IPv6 /64 (120 req/min default, IPv4-mapped IPv6 keyed as IPv4) plus an aggregate IPv6 /48 cap (480 admitted req/min) in `rate_limit_middleware`, preventing a single /48 allocation from filling the 16,384-key peer table. Every IPv6 client inside one /48 shares that cap, and a /48 can hold many unrelated subscribers; a request its own /64 limit refuses is not counted against it. The two numbers are fixed ([shared IPv6 prefixes](#shared-ipv6-prefixes)). Each table tracks at most 16,384 keys and fails closed for new keys while full. It does not coordinate multiple processes. |
+| **Redis Rate Limiter** | 🟢 `[Implemented: feature-gated foundation]` | `redis-rate-limit` uses an atomic fixed-window Lua script, namespace validation, hashed client keys and TTL-derived retry metadata. A limiter and its clones share one lazily opened multiplexed connection instead of connecting per check; the connection is replaced after a command that broke it, that got no reply within the client's response timeout (500 ms) or that Redis refused with `READONLY` (a primary demoted to replica), so the failing check returns its error and the next one reconnects. Empty/`mock_*` URLs select an explicit process-local test mode that tracks at most 16,384 client keys and denies new keys while all tracked windows are active; call `require_distributed()` at production startup. Windows must be at least 1 ms. A live contract proves independent clients share one Redis budget; cluster/failover remains application evidence. |
+| **DLP & Secret Masking** | 🟢 `[Implemented: bounded]` | Masks complete PEM private-key blocks (PKCS#8 plain or encrypted, RSA, EC, DSA, OpenSSH and OpenPGP), AWS access-key patterns, and credentials in supported textual database URLs (`postgres`, `postgresql`, `mysql`, `redis` and `rediss`, the scheme in any ASCII case; an apostrophe in the password, raw or as `&#x27;`/`&#39;`, is masked with it unless the URL itself is written inside apostrophes). Textual responses are `text/*`, JSON, XML (including `+xml`), YAML and `application/javascript`. A `206` range that would need masking is withheld with `502` instead of losing its `Content-Range`; a `multipart/byteranges` response is checked part by part and withheld the same way when a textual part would need masking or the body cannot be split exactly (at most 256 parts, 8 KiB of headers per part). Each range is inspected on its own. Binary, compressed, streaming, unknown-size, and oversized bodies are not rewritten. |
+| **Local SIEM Journals** | 🟢 `[Implemented: bounded local]` | `DurableSiemSpool` preserves synchronized unsigned SHA-256 frames. On Unix both spools create their file with mode `0600` and open it without following a symbolic link in the last path component. The opt-in `AuthenticatedSiemSpool` adds HMAC-SHA256 sequence/predecessor integrity, one active plus seven historical zeroized keys, byte/record quotas and fail-closed restart/forgery/ordering/external-change behavior. Whole-tail checkpoints, multi-writer coordination, retention, delivery, retry, acknowledgement and external adapters remain operator work. |
 | **TOTP Multi-Factor Auth** | 🟢 `[Implemented: foundation]` | Six-digit SHA-1 TOTP generation/verification with a ±1 time-step window, percent-encoded `otpauth` URI builder, and subject-bound single-use recovery-code verifiers. Enrollment, transactional persistence, rate limits, and account policy remain application concerns. |
 | **CSWSH Guard** | 🟢 `[Implemented]` | Exact normalized scheme/host/port validation for WebSocket origins, with a fail-closed default for missing origins. Without an allowlist, the Origin must match the `Host` (or HTTP/2 `:authority`) and, when known from a trusted proxy or HTTP/2 `:scheme`, the request scheme. |
 | **HTML Sanitizer** | 🟢 `[Implemented: allowlist]` | `ammonia`'s default allowlist for user-supplied HTML; `sanitize_text` escapes for HTML text and quoted attributes only. Allowed links and images can still reference external sites. |
 | **JSON Schema Guard** | 🟢 `[Implemented: bounded]` | Rejects malformed, duplicate-key, over-2 MiB and over-32-level JSON; a route-scoped JSON Schema 2020-12 policy checks shape, not business rules. The global guard passes non-JSON media types through. |
-| **Honeypot and Decoy Routes** | 🟢 `[Implemented: local]` | Exact trap paths are refused; `HoneypotLayer` bans the direct peer's exact IP for 15 minutes by default, `deception_trap_middleware` only records. Bans are per process and avoided by address rotation. A hit initiated by a page is not banned only over HTTPS: over plain HTTP browsers send no `Sec-Fetch-*` headers, so a lure without a referrer bans the visitor. |
-| **LLM Prompt Filter** | 🟡 `[Implemented: heuristic]` | Fixed English phrase, chat-token, Markdown-beacon and invisible-character checks on `prompt`/`content`/`message` JSON fields. Rephrased, translated or encoded instructions and indirect injection pass; legitimate text can be refused. |
+| **Honeypot and Decoy Routes** | 🟢 `[Implemented: local]` | Exact trap paths are refused; `HoneypotLayer` bans the direct peer's exact IP for 15 minutes by default, `deception_trap_middleware` only records. Bans are per process and avoided by address rotation. A hit a page initiated, and a navigation the person at the browser started (a link opened from a mail, a chat or a QR code, a typed address: `Sec-Fetch-Mode: navigate` with `Sec-Fetch-User: ?1`), are refused but not banned. This holds only over HTTPS: over plain HTTP browsers send no `Sec-Fetch-*` headers, so a lure without a referrer bans the visitor. The headers are client-sent: a scanner that sends them, or one that drives a real browser, is refused and recorded but not banned. |
+| **LLM Prompt Filter** | 🟡 `[Implemented: heuristic]` | Fixed English phrase, chat-token, Markdown-beacon and invisible-character checks on `prompt`/`content`/`message` JSON fields. Zero-width joiners and non-joiners (emoji sequences, Persian, Indic scripts) are accepted and removed before matching, and the England, Scotland and Wales flag emoji are accepted; Unicode tag characters anywhere else, bidirectional overrides, zero-width spaces and the other invisible controls are refused. Rephrased, translated or encoded instructions and indirect injection pass; legitimate text can be refused (other subdivision flags, ideographic variation selectors). |
 | **Session Fingerprint (`zero_trust`)** | 🟡 `[Implemented: helper]` | HMAC of `User-Agent`, `Accept-Language` and the client /24 or /64. All inputs are client-controlled or shared; expect false mismatches after browser or network changes. Not a zero-trust architecture. |
 | **Timing Guard** | 🟡 `[Implemented: coarse]` | Pads responses to a minimum duration with jitter. Slower paths are not padded and the synthetic CPU work does not match a real password hash. |
 | **Canonical Server security stack** | 🟡 `[Partial]` | CSP nonce identity is shared across Core and extended layers, but Core still owns the default Server CSRF/WAF/header/PII stack. Explicit composition is required. |
@@ -102,28 +102,151 @@ an injection defense on its own.
 
 ---
 
+<a id="shared-ipv6-prefixes"></a>
+
+## 🚦 Rate limiting and shared IPv6 prefixes
+
+`rate_limit_middleware` limits each IPv4 address and each IPv6 /64 to 120
+requests per minute, and since 13.1.0 all IPv6 clients of one /48 together
+to 480 admitted requests per minute. The /48 ceiling stops a client that
+rotates /64s inside its allocation from filling the 16,384-key table, which
+would refuse every new client.
+
+- **Who shares a /48.** A /48 is the prefix commonly delegated to a whole
+  site: a campus or an office behind one prefix, the /64s of one IPv6 VPC,
+  or a pool an operator numbers many unrelated subscribers from. Four /64s
+  at their own limit use the 480 up; the other clients of that prefix then
+  receive `429` until the window ends.
+- **What does not use it up.** A request that its own /64 limit refuses is
+  not counted against the /48, so one client sending far past its limit
+  spends at most its own 120.
+- **No setting.** Both numbers are fixed and apply to every application that
+  mounts this middleware; `rullst-security` reads no application
+  configuration, so `[app] behavior` does not select them. If your clients
+  share large prefixes, do not mount `rate_limit_middleware`: write your own
+  middleware on `RateLimiter::new(max, window)` and `check(key)` with the
+  key you need, or use Core's limiter (`Server::rate_limit`, or
+  `rullst::rate_limit_middleware` with a `rullst::RateLimiter`), which keys
+  per IPv4 address or IPv6 /64 and has no /48 ceiling.
+
+---
+
+<a id="login-guard"></a>
+
 ## 🚫 3. Anti-Bruteforce Login Guard & Tarpit
 
+Count the attempt **before** the password is verified. `try_begin_attempt`
+checks the jail and counts the attempt under one lock, so at most
+`max_failures` attempts on one identity are verified per jail period, also
+when they arrive at the same time. The attempt that reaches the limit is
+still verified and creates the jail; a correct password clears it.
+
 ```rust,no_run
-use rullst_security::LoginGuard;
+use rullst_security::{LoginAttempt, LoginGuard};
 
-async fn apply_login_delay() {
-let guard = LoginGuard::new(); // defaults: 5 failures, 15-minute local jail
-
-// Record failure and apply the returned progressive delay in the async handler.
-let delay = guard.record_login_failure("account:alice");
-tokio::time::sleep(delay).await;
-
-if guard.is_jailed("account:alice") {
-    println!("Identity is in the local Login Jail");
-}
+/// `verify` is the application's password check.
+async fn login(guard: &LoginGuard, account: &str, verify: impl FnOnce() -> bool) -> bool {
+    // Defaults: 5 attempts in 10 minutes, then a 15-minute local jail.
+    match guard.try_begin_attempt(account) {
+        LoginAttempt::Jailed { .. } => false,
+        LoginAttempt::Admitted { failure_delay, .. } => {
+            if verify() {
+                guard.record_login_success(account);
+                return true;
+            }
+            // The attempt is already counted: only wait the tarpit delay.
+            tokio::time::sleep(failure_delay).await;
+            false
+        }
+    }
 }
 ```
+
+`is_jailed`, verify, `record_login_failure` (the only order before 13.1.0)
+still works, but it counts an attempt only after it failed: every attempt of
+a parallel burst that passed `is_jailed` is verified, and the jail stops only
+the requests that arrive later. Per address, a rate limit on the login route
+bounds such a burst; per account, only `try_begin_attempt` does.
+
+What the guard does not do:
+
+- **Victim lockout.** Anyone who knows an identity can jail it for
+  `jail_duration` with `max_failures` wrong passwords. Keying the guard by
+  account and client address together limits this to one address.
+- **Reset by success.** `record_login_success` removes the counter and the
+  jail of its identity. A guard keyed only by client address is therefore
+  reset by a successful login to any account from that address.
+- **Canonical identities.** The identity is hashed as given after trimming:
+  `Alice@example.com` and `alice@example.com` are two identities. Pass the
+  canonical form your account lookup uses.
+- **Telemetry.** A new jail is recorded as `LOGIN_JAIL_TRIGGERED` with the
+  first 12 hexadecimal digits of the identity's SHA-256 digest, not the
+  identity (an identity that is an IP address is the event's client
+  address). The prefix hides the identity from a reader of the event; it can
+  be matched against a list of known identities.
+
+### RedisLoginGuard
 
 For multi-instance deployments that need shared failure counters and jails,
 enable the `redis-rate-limit` feature (or `security-redis` on the `rullst`
 facade) and use `RedisLoginGuard`, calling `require_distributed()` at
-production startup.
+production startup. The methods are the same, asynchronous and fallible:
+
+```rust,ignore
+use rullst_security::{LoginAttempt, LoginGuardError, RedisLoginGuard};
+
+async fn login(
+    guard: &RedisLoginGuard,
+    account: &str,
+    verify: impl FnOnce() -> bool,
+) -> Result<bool, LoginGuardError> {
+    // `?` fails closed: while Redis is unreachable the login is refused.
+    match guard.try_begin_attempt(account).await? {
+        LoginAttempt::Jailed { .. } => Ok(false),
+        LoginAttempt::Admitted { failure_delay, .. } => {
+            if verify() {
+                guard.record_login_success(account).await?;
+                return Ok(true);
+            }
+            tokio::time::sleep(failure_delay).await;
+            Ok(false)
+        }
+    }
+}
+```
+
+- **Redis outages.** While Redis is unreachable every method returns
+  `Err(LoginGuardError::Backend)`, after at most the client's connection
+  timeout (1 s) or response timeout (500 ms). The in-process `LoginGuard`
+  fails closed by itself; here the caller chooses, and
+  `guard.is_jailed(id).await.unwrap_or(false)` turns the guard off for as
+  long as the outage lasts. Propagate the error and refuse the login. After
+  a timed-out reply or a `READONLY` reply the guard opens a new connection
+  on the next call, so it recovers when Redis does.
+- **One script per attempt.** The jail check, the counter and the jail are
+  one atomic Lua script, so the limit holds across instances. A jail and a
+  lockout are cluster-wide too: the victim-lockout and reset-by-success
+  points above apply to every instance at once.
+- **Identity limits.** After trimming, an identity must be 1 to 1,024 bytes;
+  anything else is `LoginGuardError::InvalidIdentity`. The identity usually
+  comes from the request, so answer it as a failed login, not as a server
+  error.
+- **Redis memory.** Each identity with a counted attempt holds one key for
+  `window_duration` (10 minutes by default) and each jail one key for
+  `jail_duration`. Key length is bounded (your prefix plus a SHA-256
+  digest), the number of keys is not: `LoginGuard` keeps at most 100,000
+  identities, Redis keeps what it is sent. Under `maxmemory` with a
+  `volatile-*` or `allkeys-*` eviction policy a flood of identities can
+  evict jails; with `noeviction` the script fails and the guard returns
+  `Err`. Put a rate limit in front of the login route to bound the number
+  of identities.
+- **What is tested against a live server.** The live contract in CI runs
+  against a disposable Redis 7.4: three sequential failures, the jail, a
+  clear, two clients sharing one jail, a parallel burst of 40 attempts over
+  two clients (five admitted) and the counter expiring with its window.
+  Replacing the connection after a silent host or a `READONLY` reply is
+  tested against an in-process fake server. Failover between real servers,
+  Redis Cluster and eviction under memory pressure are not tested.
 
 ---
 

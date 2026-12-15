@@ -95,8 +95,11 @@ impl OfflineStore {
 /// Atomic fixed-window limiter shared through Redis.
 ///
 /// A limiter and its clones share one lazily opened multiplexed connection
-/// and reconnect after a connection-level failure instead of opening a
-/// connection per check. Empty and `mock_*` URLs select an explicit process-local fallback so offline
+/// instead of opening a connection per check. The connection is replaced
+/// after a command that broke it, that got no reply within the client's
+/// response timeout or that Redis refused with `READONLY` (a primary demoted
+/// to replica): that check returns its error and the next one reconnects.
+/// Empty and `mock_*` URLs select an explicit process-local fallback so offline
 /// tests remain deterministic. That fallback tracks at most 16,384 client keys
 /// and denies a new key while every tracked window is still active.
 /// Production startup should call [`Self::require_distributed`] to reject

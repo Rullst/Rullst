@@ -5,7 +5,7 @@ use crate::{
     telemetry::{LiveSecurityEvent, SECURITY_EVENT_SCHEMA_VERSION},
 };
 use std::{
-    fs::{File, OpenOptions},
+    fs::File,
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::Mutex,
@@ -142,8 +142,13 @@ struct SpoolState {
 ///
 /// Each JSON event is length-framed and protected by an unkeyed SHA-256 digest
 /// so restart validation can detect truncation and accidental modification.
-/// The digest is not an authenticity proof. The caller owns file permissions,
-/// directory trust, rotation, backup, delivery, acknowledgement and retention.
+/// The digest is not an authenticity proof. On Unix a new spool file is
+/// created readable and writable by its owner only (`0600`; an existing
+/// file keeps its permissions) and the path is opened without following a
+/// symbolic link in its last component (since 13.1.0, as
+/// `AuthenticatedSiemSpool` does). The caller owns the permissions of an
+/// existing file, directory trust, rotation, backup, delivery,
+/// acknowledgement and retention.
 pub struct DurableSiemSpool {
     state: Mutex<SpoolState>,
     max_bytes: u64,
@@ -165,17 +170,8 @@ impl DurableSiemSpool {
         }
         let path = path.into();
         validate_target(&path)?;
-        let mut options = OpenOptions::new();
-        #[cfg(not(windows))]
-        options.read(true).append(true).create(true);
-        // A Windows append handle lacks the write-data access that `set_len`
-        // needs, so a partial write could never be rolled back there. Open for
-        // writing instead; `position_at_end` places every frame at the end.
-        #[cfg(windows)]
-        options.read(true).write(true).create(true);
-        let mut file = options
-            .open(&path)
-            .map_err(|error| io_failure("open", &error))?;
+        let mut file =
+            super::open_journal_file(&path).map_err(|error| io_failure("open", &error))?;
         let metadata = file
             .metadata()
             .map_err(|error| io_failure("metadata", &error))?;
