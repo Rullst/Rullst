@@ -215,7 +215,11 @@ fn cloud_storage_from_settings(
             let creds = CloudCredentials::access_key(access_key).map_err(|_| {
                 SqliteBackupError::InvalidConfiguration("invalid Bunny Storage access key".into())
             })?;
-            (Storage::bunny_storage(zone, region), creds)
+            let storage = match region {
+                Some(region) => Storage::bunny_storage_in(zone, region),
+                None => Storage::bunny_storage(zone),
+            };
+            (storage, creds)
         }
         _ => {
             return Err(SqliteBackupError::InvalidConfiguration(format!(

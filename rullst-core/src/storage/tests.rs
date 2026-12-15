@@ -21,7 +21,7 @@ fn object_urls_use_portable_forward_slash_keys() {
     let local = Storage::local("storage");
     let s3 = Storage::s3("bucket", "sa-east-1");
     let r2 = Storage::r2("bucket", "account");
-    let bunny = Storage::bunny_storage("zone", None::<&str>);
+    let bunny = Storage::bunny_storage("zone");
 
     assert_eq!(
         local.url("courses/1/lesson.txt").unwrap(),
@@ -46,7 +46,7 @@ fn object_urls_use_portable_forward_slash_keys() {
 async fn cloud_backends_never_report_false_success() {
     let s3 = Storage::s3("bucket", "sa-east-1");
     let r2 = Storage::r2("bucket", "account");
-    let bunny = Storage::bunny_storage("zone", Some("ny"));
+    let bunny = Storage::bunny_storage_in("zone", "ny");
 
     assert!(matches!(
         s3.put("file.txt", b"payload").await,

@@ -142,13 +142,36 @@ impl Storage {
         }
     }
 
-    /// Initialize Bunny Edge Storage provider
-    pub fn bunny_storage(zone: impl Into<String>, region: Option<impl Into<String>>) -> Self {
+    /// Bunny Edge Storage zone in the default region (`de`), at
+    /// `storage.bunnycdn.com`. Use [`Storage::bunny_storage_in`] for a zone
+    /// whose primary region is another one.
+    ///
+    /// Like S3 and R2, the zone stores and reads nothing until
+    /// `with_cloud_config` (feature `storage-s3`) gives it the zone's
+    /// password:
+    ///
+    /// ```
+    /// use rullst_core::Storage;
+    ///
+    /// let default_region = Storage::bunny_storage("app-backups");
+    /// let new_york = Storage::bunny_storage_in("app-backups", "ny");
+    /// # let _ = (default_region, new_york);
+    /// ```
+    pub fn bunny_storage(zone: impl Into<String>) -> Self {
+        Self::bunny(zone.into(), None)
+    }
+
+    /// Bunny Edge Storage zone whose primary region is `region` (for example
+    /// `ny`, `la`, `sg` or `syd`), at `<region>.storage.bunnycdn.com`; `de`
+    /// is the default region. The region code (two to eight lowercase ASCII
+    /// letters) is checked when `with_cloud_config` configures the client.
+    pub fn bunny_storage_in(zone: impl Into<String>, region: impl Into<String>) -> Self {
+        Self::bunny(zone.into(), Some(region.into()))
+    }
+
+    fn bunny(zone: String, region: Option<String>) -> Self {
         Self {
-            driver: StorageDriver::BunnyStorage {
-                zone: zone.into(),
-                region: region.map(Into::into),
-            },
+            driver: StorageDriver::BunnyStorage { zone, region },
             #[cfg(feature = "storage-s3")]
             cloud: None,
         }
