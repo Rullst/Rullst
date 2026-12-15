@@ -151,6 +151,12 @@ impl CloudClient {
         self.auth == AuthMode::BunnyAccessKey
     }
 
+    /// Largest object one request moves, and the deadline of one request.
+    #[cfg(all(not(target_arch = "wasm32"), feature = "orm"))]
+    pub(crate) fn limits(&self) -> (usize, Duration) {
+        (self.config.max_object_bytes, self.config.timeout)
+    }
+
     pub(crate) async fn put(&self, key: &str, bytes: &[u8]) -> Result<(), CloudError> {
         signing::validate_key(key)?;
         if bytes.len() > self.config.max_object_bytes {

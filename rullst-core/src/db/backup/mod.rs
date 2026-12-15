@@ -16,6 +16,9 @@ mod snapshot;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod edge_tests;
+#[cfg(all(test, feature = "storage-s3"))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod limits_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests;
@@ -276,8 +279,27 @@ pub struct SqliteBackupManager {
 
 impl SqliteBackupManager {
     /// Creates a new backup manager with validated configuration.
+    ///
+    /// A cloud destination (`storage-s3`) must accept objects of
+    /// `max_backup_bytes`: `CloudStorageConfig::new` keeps 16 MiB, so raise it
+    /// with `CloudStorageConfig::with_limits` (up to 256 MiB, with a deadline
+    /// of at most 120 seconds per request that must fit an upload of that
+    /// size) or lower the backup limit. A smaller cloud limit is
+    /// [`SqliteBackupError::InvalidConfiguration`] here rather than a failed
+    /// upload later. [`SqliteBackupManager::from_project_dir`] sizes its cloud
+    /// destination from the backup limit itself.
     pub fn new(storage: Storage, config: SqliteBackupConfig) -> Result<Self, SqliteBackupError> {
         config.validate()?;
+        #[cfg(feature = "storage-s3")]
+        if let Some((cloud_max, _)) = storage.cloud_limits()
+            && cloud_max < config.max_backup_bytes
+        {
+            return Err(SqliteBackupError::InvalidConfiguration(format!(
+                "the cloud storage object limit ({cloud_max} bytes) is below max_backup_bytes ({} bytes); \
+                 raise it with CloudStorageConfig::with_limits or lower the backup limit",
+                config.max_backup_bytes
+            )));
+        }
         Ok(Self { storage, config })
     }
 

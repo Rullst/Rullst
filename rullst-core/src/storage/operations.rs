@@ -29,6 +29,13 @@ impl Storage {
         self.cloud.as_ref().is_some_and(|cloud| cloud.is_mock())
     }
 
+    /// Object size limit and per-request deadline of the configured cloud
+    /// client; `None` for local storage and an unconfigured cloud driver.
+    #[cfg(all(not(target_arch = "wasm32"), feature = "orm", feature = "storage-s3"))]
+    pub(crate) fn cloud_limits(&self) -> Option<(usize, Duration)> {
+        self.cloud.as_ref().map(|cloud| cloud.limits())
+    }
+
     /// Returns object metadata after application authorization.
     pub async fn metadata(&self, key: &str) -> Result<ObjectMetadata, StorageError> {
         #[cfg(feature = "storage-s3")]
