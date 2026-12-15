@@ -4,27 +4,72 @@
 
 use super::*;
 
-/// `is_injection` on a helper thread, failing instead of hanging.
-fn detects(text: &'static str) -> bool {
+/// The 13.0.0 rules: what every test below that names no rule set checks,
+/// so it holds under `[app] behavior = "13.1"` as well (see
+/// `v13_0_reference_tests`).
+fn is_injection(text: &str) -> bool {
+    super::is_injection(text, Ruleset::V13_0)
+}
+
+/// `is_injection` with `rules` on a helper thread, failing instead of hanging.
+fn detects_with(text: &'static str, rules: Ruleset) -> bool {
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = sender.send(is_injection(text));
+        let _ = sender.send(super::is_injection(text, rules));
     });
     receiver
         .recv_timeout(std::time::Duration::from_secs(10))
         .expect("detection returns promptly")
 }
 
+fn detects(text: &'static str) -> bool {
+    detects_with(text, Ruleset::V13_0)
+}
+
+/// [`collapse`] with comments erased: the text and whether one was executable.
+fn erase(text: &[u8]) -> (Vec<u8>, bool) {
+    collapse(text, Comments::Erase)
+}
+
 #[test]
 fn collapse_merges_whitespace_and_strips_only_closed_comments() {
-    assert_eq!(collapse(b"a \t\n b", false), b"a b");
-    assert_eq!(collapse(b"a/* x */b", false), b"a/* x */b");
-    assert_eq!(collapse(b"a/* x */b", true), b"a b");
-    assert_eq!(collapse(b"a/**/ /**/b", true), b"a b");
-    assert_eq!(collapse(b"/*1*/x/*22*/y", true), b" x y");
+    assert_eq!(collapse(b"a \t\n b", Comments::Keep).0, b"a b");
+    assert_eq!(
+        collapse(b"a/* x */b /*!y*/", Comments::Keep),
+        (b"a/* x */b /*!y*/".to_vec(), false)
+    );
+    assert_eq!(erase(b"a/* x */b"), (b"a b".to_vec(), false));
+    assert_eq!(erase(b"a/**/ /**/b").0, b"a b");
+    assert_eq!(erase(b"/*1*/x/*22*/y").0, b" x y");
     // An unclosed comment is kept, and so is every later one.
-    assert_eq!(collapse(b"a /* b /* c", true), b"a /* b /* c");
-    assert_eq!(collapse(b"", true), b"");
+    assert_eq!(erase(b"a /* b /* c").0, b"a /* b /* c");
+    assert_eq!(erase(b"a /*! b /* c"), (b"a /*! b /* c".to_vec(), false));
+    assert_eq!(erase(b"").0, b"");
+}
+
+#[test]
+fn an_executable_comment_is_erased_and_reported_or_unwrapped() {
+    // 13.0.0 erased it like any other comment.
+    assert_eq!(erase(b"a/*!50000 b*/c"), (b"a c".to_vec(), true));
+    assert_eq!(erase(b"a/*!*/c"), (b"a c".to_vec(), true));
+    assert_eq!(erase(b"a/* ! */c"), (b"a c".to_vec(), false));
+    assert_eq!(
+        collapse(b"1 /*!50000 union*/ /*!50000 select*/ 1", Comments::Unwrap),
+        (b"1 union select 1".to_vec(), true)
+    );
+    assert_eq!(
+        collapse(b"1 /*!union\t\nselect*/ 1", Comments::Unwrap).0,
+        b"1 union select 1"
+    );
+    // An ordinary comment is erased in both modes.
+    assert_eq!(
+        collapse(b"a/* x */b/*!9c*/d", Comments::Unwrap),
+        (b"a b c d".to_vec(), true)
+    );
+    assert_eq!(
+        collapse(b"a/* x */b", Comments::Unwrap),
+        (b"a b".to_vec(), false)
+    );
 }
 
 #[test]
@@ -119,60 +164,136 @@ fn a_hash_after_a_quote_is_a_comment_only_after_a_word() {
 }
 
 #[test]
-fn mysql_executable_comments_are_unwrapped_not_erased() {
-    assert_eq!(
-        collapse(b"1 /*!50000 union*/ /*!50000 select*/ 1", true),
-        b"1 union select 1"
-    );
-    assert_eq!(
-        collapse(b"1 /*!union\t\nselect*/ 1", true),
-        b"1 union select 1"
-    );
-    assert!(detects("1 /*!50000 union*/ /*!50000 select*/ 1"));
-    assert!(detects("1/*!50000union*/select 1"));
-    assert!(detects("1/*!50000union\tselect*/1"));
-    assert!(detects("1 /*!union*/ select 1"));
-    assert!(!detects("see /*! the note */ below"));
+fn a_version_comment_between_keywords_is_still_a_separator() {
+    // PostgreSQL, SQLite and SQL Server read `/*!x*/` as an ordinary comment;
+    // MySQL skips `/*!99999 x*/` because the server is older than 9.99.99.
+    for attack in [
+        "1 union/*!x*/select 1,2",
+        "1 union/*!99999 x*/select password from users",
+        "1; drop/*!x*/table users",
+        "1; delete/*!99999 x*/from users",
+        "1; insert/*!1*/into users",
+    ] {
+        for rules in [Ruleset::V13_0, Ruleset::V13_1] {
+            assert!(
+                detects_with(attack, rules),
+                "{rules:?} should detect: {attack}"
+            );
+        }
+    }
 }
 
 #[test]
-fn xss_event_handlers_svg_tags_and_ascii_entities_are_detected_without_prose_false_positives() {
+fn a_payload_inside_executable_comments_is_detected_by_the_13_1_rules_only() {
+    for attack in [
+        "1 /*!50000 union*/ /*!50000 select*/ 1",
+        "1/*!50000union*/select 1",
+        "1/*!50000union\tselect*/1",
+        "1 /*!union*/ select 1",
+    ] {
+        assert!(
+            detects_with(attack, Ruleset::V13_1),
+            "should detect: {attack}"
+        );
+        assert!(
+            !detects_with(attack, Ruleset::V13_0),
+            "13.0.0 accepted: {attack}"
+        );
+    }
+    for rules in [Ruleset::V13_0, Ruleset::V13_1] {
+        assert!(!detects_with("see /*! the note */ below", rules));
+        assert!(!detects_with("see /*!50000*/ below /*! union", rules));
+    }
+}
+
+/// Text that the rules added in 13.1.0 refuse and 13.0.0 accepted.
+const ADDED_IN_13_1: &[&str] = &[
+    "<img src=x onerror = alert(1)>",
+    "<input onfocus = alert(1)>",
+    "<input onfocus=alert(1)>",
+    "<div onmouseover\t=alert(1)>",
+    "<body onload = init()>",
+    "<svg>",
+    "<svg/x>",
+    "<svg",
+    "&#106;avascript:alert(1)",
+    "&#74;avascript:alert(1)",
+    "&#00000106;avascript:alert(1)",
+    "&#000000106;avascript:alert(1)",
+    "&#x6a;avascript:alert(1)",
+    "&#60;script>alert(1)",
+    "&#60script>alert(1)",
+    // Ordinary content with the same shapes.
+    r#"<svg viewbox="0 0 24 24"><path d="m3 4h18"/></svg>"#,
+    "wrap the icon in <svg> and set fill.",
+    "reader.onload = function (e) { preview(e) }",
+    "img.onerror = fallback",
+    "window.onload = init",
+    "<input onfocus={handlefocus} />",
+    "use onmouseover=\"x\" only for tooltips",
+    "price &#39; or &#39;1&#39;=&#39;1",
+];
+
+#[test]
+fn the_rules_added_in_13_1_apply_only_under_that_rule_set() {
+    for text in ADDED_IN_13_1 {
+        assert!(
+            detects_with(text, Ruleset::V13_1),
+            "13.1 should detect: {text}"
+        );
+        assert!(
+            !detects_with(text, Ruleset::V13_0),
+            "13.0.0 accepted: {text}"
+        );
+    }
+}
+
+#[test]
+fn event_handlers_refused_by_13_0_stay_refused_and_prose_passes_under_both() {
     for attack in [
         "onerror=alert(1)",
         "<img src=x onerror=alert(1)>",
-        "<img src=x onerror = alert(1)>",
-        "<input onfocus = alert(1)>",
-        "<div onmouseover\t=alert(1)>",
-        "<body onload = init()>",
-        "<svg>",
-        "<svg/x>",
         "<svg onload=alert(1)>",
         "<svg/onload=alert(1)>",
-        "<svg",
-        "&#106;avascript:alert(1)",
-        "&#74;avascript:alert(1)",
-        "&#00000106;avascript:alert(1)",
-        "&#x6a;avascript:alert(1)",
-        "&#60;script>alert(1)",
+        // 13.0.0 matched `onload=` and `onerror=` anywhere, inside a word too.
+        "bonload=1",
+        "myonerror=1",
     ] {
-        assert!(detects(attack), "should detect: {attack}");
+        for rules in [Ruleset::V13_0, Ruleset::V13_1] {
+            assert!(
+                detects_with(attack, rules),
+                "{rules:?} should detect: {attack}"
+            );
+        }
     }
-
     for benign in [
         "option",
         "my onerror handler",
-        "bonload=1",
-        "myonerror=1",
+        "bonload =1",
+        "myonerror = 1",
+        "monfocus=1",
+        "xonmouseover = 1",
+        "_onfocus=1",
+        "caf\u{e9}onfocus=1",
+        "onfocused=1",
+        "onfocus",
+        "on focus = 1",
         "see <svgicon> docs",
+        "see <svg-icon> docs",
+        "a < svg b",
         "price &#38; tax",
         "em &#8212; dash",
         "truncated &#106",
         "empty &#; and &#x;",
         "out of range &#9999999;",
-        "overlong &#000000106;avascript:alert(1)",
         "control &#10; newline",
     ] {
-        assert!(!detects(benign), "should allow: {benign}");
+        for rules in [Ruleset::V13_0, Ruleset::V13_1] {
+            assert!(
+                !detects_with(benign, rules),
+                "{rules:?} should allow: {benign}"
+            );
+        }
     }
 }
 

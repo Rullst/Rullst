@@ -18,8 +18,8 @@ fn marked(mut req: Request, mode: MultipartFieldInspection) -> Option<MultipartF
 #[test]
 fn only_multipart_requests_on_inspected_paths_are_marked() {
     for mode in [
-        MultipartFieldInspection::Enforce,
-        MultipartFieldInspection::Report,
+        MultipartFieldInspection::Enforce(Ruleset::V13_0),
+        MultipartFieldInspection::Report(Ruleset::V13_1),
     ] {
         for content_type in [
             "multipart/form-data; boundary=x",
@@ -53,11 +53,20 @@ fn only_multipart_requests_on_inspected_paths_are_marked() {
 
 #[test]
 fn enforcement_refuses_a_signature_in_a_name_or_a_value() {
-    let enforce = MultipartFieldInspection::Enforce;
-    assert!(enforce.refuses("/upload", "comment", "<script>alert(1)</script>"));
-    assert!(enforce.refuses("/upload", "x%3Cscript%3E", "fine"));
-    assert!(enforce.refuses("/upload", "path", "../../etc/passwd"));
-    assert!(!enforce.refuses("/upload", "comment", "please select an option"));
+    for rules in [Ruleset::V13_0, Ruleset::V13_1] {
+        let enforce = MultipartFieldInspection::Enforce(rules);
+        assert!(enforce.refuses("/upload", "comment", "<script>alert(1)</script>"));
+        assert!(enforce.refuses("/upload", "x%3Cscript%3E", "fine"));
+        assert!(enforce.refuses("/upload", "path", "../../etc/passwd"));
+        assert!(!enforce.refuses("/upload", "comment", "please select an option"));
+        // The rules added in 13.1.0 reach a field's name and value alike.
+        let added = rules == Ruleset::V13_1;
+        assert_eq!(
+            enforce.refuses("/upload", "icon", "<svg><path/></svg>"),
+            added
+        );
+        assert_eq!(enforce.refuses("/upload", "<svg>", "fine"), added);
+    }
     assert_eq!(Rule::MultipartField.name(), "multipart-field-signature");
     let refusal = multipart_field_refusal();
     assert_eq!(refusal.status(), StatusCode::FORBIDDEN);
@@ -84,14 +93,16 @@ fn reporting_logs_the_rule_and_path_without_the_field() {
         .with_ansi(false)
         .with_writer(move || writer.clone())
         .finish();
-    let report = MultipartFieldInspection::Report;
-    let (refused, benign) = tracing::subscriber::with_default(subscriber, || {
+    let report = MultipartFieldInspection::Report(Ruleset::V13_0);
+    let (refused, benign, added) = tracing::subscriber::with_default(subscriber, || {
         (
             report.refuses("/upload", "comment", "<script>alert(1)</script>"),
             report.refuses("/upload", "comment", "fine"),
+            // Not a signature of the rules this request is inspected with.
+            report.refuses("/upload", "icon", "<svg>"),
         )
     });
-    assert!(!refused && !benign);
+    assert!(!refused && !benign && !added);
     let logs = String::from_utf8_lossy(&capture.0.lock().unwrap()).into_owned();
     assert_eq!(logs.lines().count(), 1, "{logs}");
     assert!(logs.contains("WARN"), "{logs}");

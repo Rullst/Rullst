@@ -5,6 +5,8 @@
 //! bodies, and traversal in the path. Parameterized SQL, output encoding and
 //! typed validation remain the actual defenses. The `report` submodule runs
 //! the same rules in development, where it only logs what it would refuse.
+//! `[app] behavior` chooses the rules ([`Ruleset`]): those of 13.0.0, or
+//! those and the ones 13.1.0 added.
 
 use axum::{
     body::Body,
@@ -15,10 +17,20 @@ use axum::{
 };
 
 mod detect;
+mod entities;
+mod json;
 mod report;
+mod ruleset;
+mod text;
 
+use json::json_contains_malicious_pattern;
 pub(super) use report::with_waf_report;
+pub(crate) use ruleset::Ruleset;
+use text::{contains_ignore_ascii_case, contains_malicious_pattern, path_contains_traversal};
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod behavior_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod exemption_tests;
@@ -31,12 +43,11 @@ mod multipart_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod v13_0_reference_tests;
 
 const MAX_INSPECTED_REQUEST_BYTES: usize = 1024 * 1024;
-
-/// Path-traversal signatures, checked in the query, headers, bodies and the
-/// percent-decoded request path.
-static PATH_TRAVERSAL_PATTERNS: &[&str] = &["../", "..\\", "/etc/passwd", "win.ini"];
 
 fn plain_response(status: StatusCode, message: &'static str) -> Response {
     let mut response = Response::new(Body::from(message));
@@ -168,177 +179,12 @@ fn declared_body_is_too_large(headers: &HeaderMap) -> bool {
         .is_some_and(|length| length > MAX_INSPECTED_REQUEST_BYTES)
 }
 
-/// Helper to decode a hex char pair to a single byte.
-#[cfg_attr(mutants, mutants::skip)]
-fn hex_decode_char(c1: u8, c2: u8) -> Option<u8> {
-    let b1 = (c1 as char).to_digit(16)?;
-    let b2 = (c2 as char).to_digit(16)?;
-    Some(((b1 << 4) | b2) as u8)
-}
-
-/// WebAssembly-compatible URL decoding helper.
-#[cfg_attr(mutants, mutants::skip)]
-fn url_decode(s: &str) -> String {
-    let mut decoded_bytes = Vec::with_capacity(s.len());
-    let bytes = s.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        let b = bytes[i];
-        if b == b'+' {
-            decoded_bytes.push(b' ');
-            i += 1;
-            continue;
-        }
-        if b == b'%' && i + 2 < bytes.len() {
-            let h1 = bytes[i + 1];
-            let h2 = bytes[i + 2];
-            if let Some(d) = hex_decode_char(h1, h2) {
-                decoded_bytes.push(d);
-                i += 3;
-                continue;
-            }
-        }
-        decoded_bytes.push(b);
-        i += 1;
-    }
-    String::from_utf8_lossy(&decoded_bytes).into_owned()
-}
-
-/// Stack-buffer size for lowercasing short plain-ASCII WAF inputs without a
-/// heap allocation.
-const STACK_LOWERCASE_LIMIT: usize = 256;
-
-fn check_lowered_payload(payload_lower: &str) -> bool {
-    PATH_TRAVERSAL_PATTERNS
-        .iter()
-        .any(|pattern| payload_lower.contains(pattern))
-        || detect::is_injection(payload_lower)
-}
-
-/// Fast path for plain-ASCII values without `%` or `+`: avoids allocating a
-/// URL-decoded buffer and stack-lowercases inputs up to
-/// [`STACK_LOWERCASE_LIMIT`] bytes. Only chooses an equivalent path to
-/// [`contains_malicious_pattern`].
-#[cfg_attr(mutants, mutants::skip)]
-fn contains_malicious_pattern_ascii_fast(payload: &str) -> Option<bool> {
-    if !is_plain_ascii(payload) {
-        return None;
-    }
-    if !payload.bytes().any(|byte| byte.is_ascii_uppercase()) {
-        return Some(check_lowered_payload(payload));
-    }
-    if payload.len() <= STACK_LOWERCASE_LIMIT {
-        let mut buf = [0_u8; STACK_LOWERCASE_LIMIT];
-        let slice = &mut buf[..payload.len()];
-        slice.copy_from_slice(payload.as_bytes());
-        slice.make_ascii_lowercase();
-        if let Ok(lower) = std::str::from_utf8(slice) {
-            return Some(check_lowered_payload(lower));
-        }
-    }
-    let lower = payload.to_ascii_lowercase();
-    Some(check_lowered_payload(&lower))
-}
-
-fn contains_malicious_pattern(payload: &str) -> bool {
-    if let Some(matched) = contains_malicious_pattern_ascii_fast(payload) {
-        return matched;
-    }
-    let first_decoded = url_decode(payload);
-    if check_lowered_payload(&first_decoded.to_lowercase()) {
-        return true;
-    }
-    // One bounded second percent-decoding pass catches double-encoded probes
-    // such as `%253cscript` without looping indefinitely.
-    if first_decoded.contains('%') {
-        let second_decoded = url_decode(&first_decoded);
-        if check_lowered_payload(&second_decoded.to_lowercase()) {
-            return true;
-        }
-    }
-    false
-}
-
-/// Inspects every key and string of a JSON document on its own, so JSON
-/// syntax (`"`, `:`) never joins a signature. Text that is not valid JSON is
-/// inspected as a whole.
-fn json_contains_malicious_pattern(payload: &str) -> bool {
-    let Ok(document) = serde_json::from_str::<serde_json::Value>(payload) else {
-        return contains_malicious_pattern(payload);
-    };
-    let mut pending = vec![&document];
-    while let Some(value) = pending.pop() {
-        match value {
-            serde_json::Value::String(text) if contains_malicious_pattern(text) => return true,
-            serde_json::Value::Array(items) => pending.extend(items),
-            serde_json::Value::Object(fields) => {
-                for (key, field) in fields {
-                    if contains_malicious_pattern(key) {
-                        return true;
-                    }
-                    pending.push(field);
-                }
-            }
-            _ => {}
-        }
-    }
-    false
-}
-
 fn body_is_json(headers: &HeaderMap) -> bool {
     headers
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .map(super::media_type::essence)
         .is_some_and(super::media_type::is_json)
-}
-
-/// Whether the percent-decoded request path carries a traversal signature.
-///
-/// Routers decode path parameters, so `/files/..%2f..%2fetc%2fpasswd` reaches
-/// a `{name}` handler as `../../etc/passwd`. Only the traversal group applies
-/// to the path: SQL and command words are ordinary in slugs and file names.
-fn path_contains_traversal(path: &str) -> bool {
-    if is_plain_ascii(path) {
-        // Nothing to decode, and ASCII lowercases byte by byte.
-        return PATH_TRAVERSAL_PATTERNS
-            .iter()
-            .any(|pattern| contains_ignore_ascii_case(path, pattern));
-    }
-    let first_decoded = url_decode(path);
-    let first_lower = first_decoded.to_lowercase();
-    if PATH_TRAVERSAL_PATTERNS
-        .iter()
-        .any(|pattern| first_lower.contains(pattern))
-    {
-        return true;
-    }
-    if first_decoded.contains('%') {
-        let second_lower = url_decode(&first_decoded).to_lowercase();
-        return PATH_TRAVERSAL_PATTERNS
-            .iter()
-            .any(|pattern| second_lower.contains(pattern));
-    }
-    false
-}
-
-/// Whether `text` is ASCII without `%` or `+`, so [`url_decode`] returns it
-/// unchanged and lowercasing changes only ASCII letters. It only chooses
-/// between two ways of computing the same answer.
-#[cfg_attr(mutants, mutants::skip)]
-fn is_plain_ascii(text: &str) -> bool {
-    text.bytes()
-        .all(|byte| byte.is_ascii() && byte != b'%' && byte != b'+')
-}
-
-/// Whether `haystack` contains `needle` when ASCII letters are compared
-/// without case. An empty `needle` is contained, as in [`str::contains`].
-fn contains_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
-    needle.is_empty()
-        || haystack
-            .as_bytes()
-            .windows(needle.len())
-            .any(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
 }
 
 /// Whether the `User-Agent` `agent` contains a blocklist entry, both
@@ -381,25 +227,27 @@ fn body_is_inspected(req: &Request) -> bool {
 /// The WAF does not read multipart bodies. Instead it inserts this request
 /// extension for a multipart body on a path that `waf_body_exempt_paths` does
 /// not list, so the extractor inspects each text field (its name and value,
-/// like a URL-encoded form body) exactly where and how the WAF runs.
+/// like a URL-encoded form body) exactly where and how the WAF runs, with
+/// the rules the WAF applied to the rest of the request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MultipartFieldInspection {
     /// Staging and production: a signature refuses the request.
-    Enforce,
+    Enforce(Ruleset),
     /// Development: a signature is logged, as the report-only WAF does.
-    Report,
+    Report(Ruleset),
 }
 
 impl MultipartFieldInspection {
     /// Whether a text field named `name` holding `value` must be refused.
     /// In report mode a signature is logged with `path`, and never refused.
     pub(crate) fn refuses(self, path: &str, name: &str, value: &str) -> bool {
-        if !contains_malicious_pattern(name) && !contains_malicious_pattern(value) {
+        let (Self::Enforce(rules) | Self::Report(rules)) = self;
+        if !contains_malicious_pattern(name, rules) && !contains_malicious_pattern(value, rules) {
             return false;
         }
         match self {
-            Self::Enforce => true,
-            Self::Report => {
+            Self::Enforce(_) => true,
+            Self::Report(_) => {
                 report::would_refuse(Rule::MultipartField, path);
                 false
             }
@@ -437,14 +285,14 @@ fn screen_body_headers(headers: &HeaderMap) -> Option<Rule> {
 }
 
 /// The rule a complete inspected body breaks.
-fn screen_body_bytes(headers: &HeaderMap, bytes: &[u8]) -> Option<Rule> {
+fn screen_body_bytes(headers: &HeaderMap, bytes: &[u8], rules: Ruleset) -> Option<Rule> {
     let Ok(payload) = std::str::from_utf8(bytes) else {
         return Some(Rule::BodyNotUtf8);
     };
     let malicious = if body_is_json(headers) {
-        json_contains_malicious_pattern(payload)
+        json_contains_malicious_pattern(payload, rules)
     } else {
-        contains_malicious_pattern(payload)
+        contains_malicious_pattern(payload, rules)
     };
     malicious.then_some(Rule::Body)
 }
@@ -455,7 +303,7 @@ fn screen_body_bytes(headers: &HeaderMap, bytes: &[u8]) -> Option<Rule> {
 ///
 /// Header values are decoded lossily: an obs-text byte (0x80-0xFF) that
 /// `to_str` rejects must not hide the rest of the value from inspection.
-fn screen_head(req: &Request) -> Option<Rule> {
+fn screen_head(req: &Request, rules: Ruleset) -> Option<Rule> {
     if let Some(ua) = req
         .headers()
         .get(header::USER_AGENT)
@@ -465,17 +313,19 @@ fn screen_head(req: &Request) -> Option<Rule> {
         return Some(Rule::UserAgent);
     }
 
-    if path_contains_traversal(req.uri().path()) {
+    if path_contains_traversal(req.uri().path(), rules) {
         return Some(Rule::PathTraversal);
     }
-    if req.uri().query().is_some_and(contains_malicious_pattern) {
+    if req
+        .uri()
+        .query()
+        .is_some_and(|query| contains_malicious_pattern(query, rules))
+    {
         return Some(Rule::Query);
     }
-    if req
-        .headers()
-        .get(header::REFERER)
-        .is_some_and(|value| contains_malicious_pattern(&String::from_utf8_lossy(value.as_bytes())))
-    {
+    if req.headers().get(header::REFERER).is_some_and(|value| {
+        contains_malicious_pattern(&String::from_utf8_lossy(value.as_bytes()), rules)
+    }) {
         return Some(Rule::Referer);
     }
 
@@ -488,7 +338,7 @@ fn screen_head(req: &Request) -> Option<Rule> {
         .any(|cookies| {
             String::from_utf8_lossy(cookies.as_bytes())
                 .split(';')
-                .any(|pair| contains_malicious_pattern(pair.trim()))
+                .any(|pair| contains_malicious_pattern(pair.trim(), rules))
         })
         .then_some(Rule::Cookie)
 }
@@ -496,7 +346,7 @@ fn screen_head(req: &Request) -> Option<Rule> {
 /// Inspects a bounded textual/JSON/form body, then rebuilds the exact
 /// request for downstream extractors. Unsupported encodings and over-limit
 /// text fail closed.
-async fn inspect_and_restore_body(req: Request) -> Result<Request, Rule> {
+async fn inspect_and_restore_body(req: Request, rules: Ruleset) -> Result<Request, Rule> {
     if !body_is_inspected(&req) {
         return Ok(req);
     }
@@ -508,7 +358,7 @@ async fn inspect_and_restore_body(req: Request) -> Result<Request, Rule> {
     let bytes = axum::body::to_bytes(body, MAX_INSPECTED_REQUEST_BYTES)
         .await
         .map_err(|_| Rule::BodyUnreadable)?;
-    match screen_body_bytes(&parts.headers, &bytes) {
+    match screen_body_bytes(&parts.headers, &bytes, rules) {
         Some(rule) => Err(rule),
         None => Ok(Request::from_parts(parts, Body::from(bytes))),
     }
@@ -529,21 +379,29 @@ async fn inspect_and_restore_body(req: Request) -> Result<Request, Rule> {
 /// `waf_body_exempt_paths` does not list, [`crate::uploads::Multipart`]
 /// applies the same signatures to each text field it reads and refuses the
 /// request with the same `403`.
+///
+/// The signatures are those of 13.0.0. The ones added in 13.1.0 (see
+/// [`BehaviorVersion`](crate::config::BehaviorVersion)) also apply when the
+/// request carries `Extension(BehaviorVersion::V13_1)` or, without that
+/// extension, when the process-global configuration
+/// ([`RullstConfig::global`](crate::config::RullstConfig::global)) has
+/// `[app] behavior = "13.1"`; `Server` passes the project's setting itself.
 pub async fn waf_middleware(req: Request, next: Next) -> Response {
-    with_waf(req, |req| next.run(req)).await
+    let rules = Ruleset::of_request(&req);
+    with_waf(req, rules, |req| next.run(req)).await
 }
 
-/// [`waf_middleware`] around `next`.
-pub(crate) async fn with_waf<F, Fut>(mut req: Request, next: F) -> Response
+/// [`waf_middleware`] with `rules`, around `next`.
+pub(crate) async fn with_waf<F, Fut>(mut req: Request, rules: Ruleset, next: F) -> Response
 where
     F: FnOnce(Request) -> Fut,
     Fut: std::future::Future<Output = Response>,
 {
-    mark_multipart_fields(&mut req, MultipartFieldInspection::Enforce);
-    if let Some(rule) = screen_head(&req) {
+    mark_multipart_fields(&mut req, MultipartFieldInspection::Enforce(rules));
+    if let Some(rule) = screen_head(&req, rules) {
         return rule.refusal();
     }
-    match inspect_and_restore_body(req).await {
+    match inspect_and_restore_body(req, rules).await {
         Ok(req) => next(req).await,
         Err(rule) => rule.refusal(),
     }

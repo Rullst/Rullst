@@ -2,7 +2,7 @@
 //! logs the requests that staging and production would refuse.
 
 use super::{
-    MAX_INSPECTED_REQUEST_BYTES, MultipartFieldInspection, Rule, body_is_inspected,
+    MAX_INSPECTED_REQUEST_BYTES, MultipartFieldInspection, Rule, Ruleset, body_is_inspected,
     mark_multipart_fields, screen_body_bytes, screen_body_headers, screen_head,
 };
 use axum::{
@@ -25,9 +25,13 @@ use std::pin::Pin;
 /// in full. A body that fails to arrive gets `400`, as the handler could not
 /// read it either. [`crate::uploads::Multipart`] logs multipart text fields
 /// the same way.
-pub(crate) async fn with_waf_report(mut req: Request, next: impl crate::security::Run) -> Response {
-    mark_multipart_fields(&mut req, MultipartFieldInspection::Report);
-    if let Some(rule) = screen_head(&req) {
+pub(crate) async fn with_waf_report(
+    mut req: Request,
+    rules: Ruleset,
+    next: impl crate::security::Run,
+) -> Response {
+    mark_multipart_fields(&mut req, MultipartFieldInspection::Report(rules));
+    if let Some(rule) = screen_head(&req, rules) {
         would_refuse(rule, req.uri().path());
         return next.run(req).await;
     }
@@ -42,7 +46,7 @@ pub(crate) async fn with_waf_report(mut req: Request, next: impl crate::security
     let (parts, body) = req.into_parts();
     let body = match read_up_to(body, MAX_INSPECTED_REQUEST_BYTES).await {
         Read::Complete(bytes) => {
-            if let Some(rule) = screen_body_bytes(&parts.headers, &bytes) {
+            if let Some(rule) = screen_body_bytes(&parts.headers, &bytes, rules) {
                 would_refuse(rule, parts.uri.path());
             }
             Body::from(bytes)

@@ -269,31 +269,18 @@ impl Service<axum::extract::Request> for HotSwapService {
             router = crate::lifecycle::apply_lifecycle(router, lifecycle.clone());
         }
         // The development security baseline, as the static server applies it.
-        let baseline = if self.behavior.shares_security_config_extension() {
-            let base = crate::security::apply_security_baseline_shared(
-                router,
-                Arc::new(self.security.clone()),
-                crate::config::Environment::Development,
-            );
-            match self.machine_endpoints.clone() {
-                Some(policy) => base.map(|router| router.layer(axum::Extension(policy))),
-                None => base,
-            }
-        } else {
-            match self.machine_endpoints.clone() {
-                Some(policy) => crate::security::apply_security_baseline_with_machine_endpoints(
-                    router,
-                    self.security.clone(),
-                    crate::config::Environment::Development,
-                    policy,
-                ),
-                None => crate::security::apply_security_baseline(
-                    router,
-                    self.security.clone(),
-                    crate::config::Environment::Development,
-                ),
-            }
-        };
+        let baseline = crate::security::apply_server_baseline_with_behavior(
+            router,
+            self.security.clone(),
+            crate::config::Environment::Development,
+            false,
+            self.behavior,
+        )
+        // As `apply_security_baseline_with_machine_endpoints` does.
+        .map(|router| match self.machine_endpoints.clone() {
+            Some(policy) => router.layer(axum::Extension(policy)),
+            None => router,
+        });
         router = match baseline {
             Ok(router) => router,
             Err(error) => {

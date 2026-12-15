@@ -60,6 +60,14 @@ pub enum SecurityBaselineError {
 /// outside those layers so every middleware observes the exact application
 /// configuration rather than a process-global fallback. Session,
 /// authentication, tenancy and authorization remain application-owned layers.
+///
+/// The WAF applies the signatures of 13.0.0, and also the ones added in
+/// 13.1.0 for a request that carries
+/// `Extension(`[`BehaviorVersion::V13_1`](crate::config::BehaviorVersion)`)`
+/// (layered outside the baseline) or, without that extension, when the
+/// process-global configuration has `[app] behavior = "13.1"`, as
+/// [`waf_middleware`](super::waf_middleware) does. [`crate::Server`] passes
+/// the project's `[app] behavior` itself.
 pub fn apply_security_baseline(
     app: Router,
     security: SecurityConfig,
@@ -81,7 +89,7 @@ pub fn apply_security_baseline_shared(
     security: Arc<SecurityConfig>,
     environment: Environment,
 ) -> Result<Router, SecurityBaselineError> {
-    apply_server_baseline_with_mode(app, security, environment, false, false)
+    apply_server_baseline_with_mode(app, security, environment, false, false, None)
 }
 
 /// [`apply_security_baseline`] for [`crate::Server`]'s stack. With
@@ -95,11 +103,12 @@ pub(crate) fn apply_server_baseline(
     environment: Environment,
     vary_html: bool,
 ) -> Result<Router, SecurityBaselineError> {
-    apply_server_baseline_with_mode(app, Arc::new(security), environment, vary_html, true)
+    apply_server_baseline_with_mode(app, Arc::new(security), environment, vary_html, true, None)
 }
 
 /// [`apply_server_baseline`] honoring `[app] behavior` (`13.1` shares
-/// `Arc<SecurityConfig>` without per-request cloning).
+/// `Arc<SecurityConfig>` without per-request cloning and adds the WAF rules
+/// of 13.1.0).
 pub(crate) fn apply_server_baseline_with_behavior(
     app: Router,
     security: SecurityConfig,
@@ -113,6 +122,7 @@ pub(crate) fn apply_server_baseline_with_behavior(
         environment,
         vary_html,
         !behavior.shares_security_config_extension(),
+        Some(super::Ruleset::of(behavior)),
     )
 }
 
@@ -122,6 +132,7 @@ fn apply_server_baseline_with_mode(
     environment: Environment,
     vary_html: bool,
     install_owned_security: bool,
+    waf_rules: Option<super::Ruleset>,
 ) -> Result<Router, SecurityBaselineError> {
     security
         .validate()
@@ -148,6 +159,7 @@ fn apply_server_baseline_with_mode(
         } else {
             Waf::Off
         },
+        waf_rules,
         security,
         environment,
         install_owned_security,
@@ -242,6 +254,10 @@ struct Baseline {
     /// production.
     headers_over_http: super::headers::HeaderPlan,
     waf: Waf,
+    /// The WAF rules of the `[app] behavior` that [`crate::Server`] passed,
+    /// or `None` to read them from each request
+    /// ([`super::Ruleset::of_request`]).
+    waf_rules: Option<super::Ruleset>,
     /// Whether `install` also clones an owned `SecurityConfig` into request
     /// extensions (`true` for `13.0` compatibility; `false` for `13.1` shared
     /// `Arc<SecurityConfig>` mode).
@@ -296,7 +312,7 @@ async fn whole_baseline<S: RouteStep>(
     let req = baseline.install(req);
     let plan = baseline.header_plan(&req);
     super::headers::with_security_headers(req, plan, |req| {
-        with_request_checks(req, baseline.waf, S::routes(next))
+        with_request_checks(req, baseline.waf, baseline.waf_rules, S::routes(next))
     })
     .await
 }
@@ -320,18 +336,36 @@ async fn request_checks<S: RouteStep>(
     req: Request,
     next: Next,
 ) -> Response {
-    with_request_checks(req, baseline.waf, S::routes(next)).await
+    with_request_checks(req, baseline.waf, baseline.waf_rules, S::routes(next)).await
 }
 
-async fn with_request_checks(req: Request, waf: Waf, next: impl super::Run) -> Response {
-    super::secure_cookies::with_secure_framework_cookies(req, |req| inspected(req, waf, next)).await
+async fn with_request_checks(
+    req: Request,
+    waf: Waf,
+    waf_rules: Option<super::Ruleset>,
+    next: impl super::Run,
+) -> Response {
+    super::secure_cookies::with_secure_framework_cookies(req, |req| {
+        inspected(req, waf, waf_rules, next)
+    })
+    .await
 }
 
-async fn inspected(req: Request, waf: Waf, next: impl super::Run) -> Response {
+async fn inspected(
+    req: Request,
+    waf: Waf,
+    waf_rules: Option<super::Ruleset>,
+    next: impl super::Run,
+) -> Response {
+    let rules = |req: &Request| waf_rules.unwrap_or_else(|| super::Ruleset::of_request(req));
     match waf {
-        Waf::Enforce => super::waf::with_waf(req, |req| super::csrf::with_csrf(req, next)).await,
+        Waf::Enforce => {
+            let rules = rules(&req);
+            super::waf::with_waf(req, rules, |req| super::csrf::with_csrf(req, next)).await
+        }
         Waf::Report => {
-            super::waf::with_waf_report(req, |req| super::csrf::with_csrf(req, next)).await
+            let rules = rules(&req);
+            super::waf::with_waf_report(req, rules, |req| super::csrf::with_csrf(req, next)).await
         }
         Waf::Off => super::csrf::with_csrf(req, next).await,
     }
