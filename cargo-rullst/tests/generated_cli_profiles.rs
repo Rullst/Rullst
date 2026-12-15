@@ -54,6 +54,9 @@ struct ProfileCase {
     arguments: &'static [&'static str],
     required_rullst_features: &'static [&'static str],
     rejected_rullst_features: &'static [&'static str],
+    /// Generators run in the new project before it is built, so their output
+    /// compiles against this profile's database backend.
+    generators: &'static [&'static str],
     router_returns_result: Option<bool>,
     run_tests: bool,
 }
@@ -65,6 +68,7 @@ const PROFILE_CASES: [ProfileCase; 7] = [
         arguments: &["--blueprint", "blank", "--api", "--no-database"],
         required_rullst_features: &["studio"],
         rejected_rullst_features: &["orm", "strict-sqlite", "strict-postgres", "strict-mysql"],
+        generators: &[],
         router_returns_result: None,
         run_tests: true,
     },
@@ -74,6 +78,7 @@ const PROFILE_CASES: [ProfileCase; 7] = [
         arguments: &["--blueprint", "blank", "--database", "sqlite"],
         required_rullst_features: &["orm", "strict-sqlite", "studio"],
         rejected_rullst_features: &["strict-postgres", "strict-mysql", "nexus", "auth"],
+        generators: &[],
         router_returns_result: None,
         run_tests: true,
     },
@@ -91,6 +96,7 @@ const PROFILE_CASES: [ProfileCase; 7] = [
             "capital",
         ],
         rejected_rullst_features: &["strict-postgres", "strict-mysql"],
+        generators: &[],
         router_returns_result: None,
         run_tests: true,
     },
@@ -100,6 +106,8 @@ const PROFILE_CASES: [ProfileCase; 7] = [
         arguments: &["--blueprint", "blank", "--database", "postgres"],
         required_rullst_features: &["orm", "strict-postgres", "studio"],
         rejected_rullst_features: &["strict-sqlite", "strict-mysql", "nexus"],
+        // Compiles the SQLx-only make:chat output on this backend.
+        generators: &["make:chat"],
         router_returns_result: None,
         run_tests: true,
     },
@@ -109,6 +117,8 @@ const PROFILE_CASES: [ProfileCase; 7] = [
         arguments: &["--blueprint", "api", "--database", "mysql"],
         required_rullst_features: &["orm", "strict-mysql", "studio"],
         rejected_rullst_features: &["strict-sqlite", "strict-postgres", "nexus"],
+        // Compiles the SQLx-only make:chat output on this backend.
+        generators: &["make:chat"],
         router_returns_result: None,
         run_tests: true,
     },
@@ -134,6 +144,8 @@ const PROFILE_CASES: [ProfileCase; 7] = [
             "redis",
         ],
         rejected_rullst_features: &["strict-sqlite", "strict-postgres"],
+        // Compiles the SQLx-only make:chat output on this backend.
+        generators: &["make:chat"],
         router_returns_result: None,
         run_tests: true,
     },
@@ -150,6 +162,7 @@ const PROFILE_CASES: [ProfileCase; 7] = [
         ],
         required_rullst_features: &["orm", "strict-sqlite", "orm-surrealdb", "orm-turso"],
         rejected_rullst_features: &["strict-postgres", "strict-mysql"],
+        generators: &[],
         router_returns_result: None,
         // Runtime behavior for these adapters is exercised in the ORM
         // matrices; this public-CLI proof checks that the project compiles.
@@ -280,6 +293,21 @@ fn public_cli_profiles_compile_across_every_distinct_generation_axis() {
             case.name,
             output_text(&generated)
         );
+
+        for generator in case.generators {
+            let scaffolded = Command::new(env!("CARGO_BIN_EXE_rullst"))
+                .current_dir(&project.path)
+                .arg(generator)
+                .env("RULLST_DISABLE_UPDATE_CHECK", "1")
+                .output()
+                .unwrap_or_else(|error| panic!("{}: run {generator}: {error}", case.name));
+            assert!(
+                scaffolded.status.success(),
+                "{}: {generator} failed\n{}",
+                case.name,
+                output_text(&scaffolded)
+            );
+        }
 
         let features = rullst_features(&project.path);
         for required in case.required_rullst_features {
