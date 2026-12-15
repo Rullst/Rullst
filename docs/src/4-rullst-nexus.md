@@ -446,6 +446,15 @@ control characters is recorded as absent instead of blocking the change. `verify
 `recent_nexus_audits()` reads at most 1,000 newest rows, optionally tenant
 filtered; the application must authorize that export separately.
 
+A dead-letter retry from the webhooks panel (`webhooks` feature) is audited as
+action `webhook_retry` on table `rullst_webhooks`, with the delivery ID as key
+and no tenant. The outbox is another database, so the retry and its row cannot
+commit in one transaction: since 13.1.0 the row is written first, the retry is
+queued only after that write succeeded (otherwise `503` and the delivery stays
+dead), and the row commits after the retry is queued or rolls back when the
+outbox refuses it. If that final commit fails, the delivery is already queued
+and the panel answers `500` saying the audit record was not committed.
+
 The table is neither append-only nor protected from a database administrator.
 It does not persist denied attempts, and automatically assigned create keys are
 not recovered uniformly across all supported SQL dialects. Protect database

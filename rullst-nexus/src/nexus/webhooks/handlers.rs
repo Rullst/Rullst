@@ -15,10 +15,7 @@ use super::WebhookRegistry;
 use super::views::{OutboxSnapshot, RetryFeedback, render_webhooks_page};
 use crate::nexus::{
     NexusAuditPolicy, NexusPrincipal,
-    audit::{
-        MutationAudit, append_mutation, auditable_record_key, correlation_id,
-        verify_nexus_audit_table,
-    },
+    audit::{MutationAudit, append_mutation, auditable_record_key, correlation_id},
     types::NexusState,
 };
 
@@ -122,7 +119,11 @@ pub(crate) async fn nexus_webhook_retry(
         return (StatusCode::BAD_REQUEST, Html(html));
     }
 
-    if state.audit_policy == NexusAuditPolicy::Required {
+    let corr = correlation_id(&headers);
+    // Under required audit the row is written first, in a transaction that
+    // commits only if the retry is queued: the outbox is another database,
+    // so the two cannot commit atomically, but no retry runs unaudited.
+    let audit = if state.audit_policy == NexusAuditPolicy::Required {
         let Some(Extension(ref actor)) = principal else {
             let snapshots = collect_snapshots(&registry).await;
             let feedback =
@@ -131,21 +132,24 @@ pub(crate) async fn nexus_webhook_retry(
                 render_webhooks_page(&state, &headers, &snapshots, csrf_str, Some(&feedback));
             return (StatusCode::FORBIDDEN, Html(html));
         };
-        if verify_nexus_audit_table().await.is_err() {
-            let snapshots = collect_snapshots(&registry).await;
-            let feedback = RetryFeedback::Err(
-                "Required Nexus audit table is unavailable; retry was not queued.".to_string(),
-            );
-            let html =
-                render_webhooks_page(&state, &headers, &snapshots, csrf_str, Some(&feedback));
-            return (StatusCode::SERVICE_UNAVAILABLE, Html(html));
+        match begin_retry_audit(actor, delivery_id, corr.as_deref()).await {
+            Ok(transaction) => Some(transaction),
+            Err(_) => {
+                let snapshots = collect_snapshots(&registry).await;
+                let feedback = RetryFeedback::Err(
+                    "Required Nexus audit could not be recorded; retry was not queued.".to_string(),
+                );
+                let html =
+                    render_webhooks_page(&state, &headers, &snapshots, csrf_str, Some(&feedback));
+                return (StatusCode::SERVICE_UNAVAILABLE, Html(html));
+            }
         }
-        let _ = actor;
-    }
+    } else {
+        None
+    };
 
     let (status, feedback) = match entry.outbox.retry_failed(delivery_id).await {
         Ok(()) => {
-            let corr = correlation_id(&headers);
             tracing::info!(
                 outbox = %entry.name,
                 namespace = %entry.outbox.namespace(),
@@ -154,20 +158,37 @@ pub(crate) async fn nexus_webhook_retry(
                 correlation_id = corr.as_deref().unwrap_or(""),
                 "nexus operator queued dead-letter webhook delivery for retry"
             );
-            if state.audit_policy == NexusAuditPolicy::Required
-                && let Some(Extension(actor)) = principal.as_ref()
-            {
-                let _ = record_retry_audit(actor, delivery_id, corr.as_deref()).await;
+            let audited = match audit {
+                Some(transaction) => transaction.commit().await.is_ok(),
+                None => true,
+            };
+            if audited {
+                (
+                    StatusCode::OK,
+                    RetryFeedback::Ok(format!(
+                        "Queued delivery {delivery_id} for retry in outbox {}.",
+                        entry.name
+                    )),
+                )
+            } else {
+                tracing::error!(
+                    outbox = %entry.name,
+                    delivery_id = %delivery_id,
+                    "webhook delivery was queued for retry but its required Nexus audit row did not commit"
+                );
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    RetryFeedback::Err(format!(
+                        "Queued delivery {delivery_id} for retry in outbox {}, but its audit record could not be committed.",
+                        entry.name
+                    )),
+                )
             }
-            (
-                StatusCode::OK,
-                RetryFeedback::Ok(format!(
-                    "Queued delivery {delivery_id} for retry in outbox {}.",
-                    entry.name
-                )),
-            )
         }
         Err(error) => {
+            if let Some(transaction) = audit {
+                let _ = transaction.rollback().await;
+            }
             let (code, msg) = retry_error_response(&error);
             (code, RetryFeedback::Err(msg.to_string()))
         }
@@ -178,11 +199,13 @@ pub(crate) async fn nexus_webhook_retry(
     (status, Html(html))
 }
 
-async fn record_retry_audit(
+/// Opens an ORM transaction holding the retry's audit row; the caller
+/// commits it after the retry is queued and rolls it back otherwise.
+async fn begin_retry_audit(
     principal: &NexusPrincipal,
     delivery_id: &str,
     correlation: Option<&str>,
-) -> Result<(), rullst_orm::Error> {
+) -> Result<rullst_orm::db::Transaction<'static>, rullst_orm::Error> {
     let pool = rullst_orm::Orm::try_pool()?;
     let mut tx = pool.begin().await?;
     let audit = MutationAudit {
@@ -195,6 +218,5 @@ async fn record_retry_audit(
         correlation_id: correlation,
     };
     append_mutation(&mut tx, &audit).await?;
-    tx.commit().await?;
-    Ok(())
+    Ok(tx)
 }

@@ -79,6 +79,45 @@ async fn mark_dead(path: &std::path::Path, message_id: &str) {
     pool.close().await;
 }
 
+async fn webhook_retry_audits() -> usize {
+    recent_nexus_audits(100, None)
+        .await
+        .unwrap()
+        .iter()
+        .filter(|row| row.action == "webhook_retry")
+        .count()
+}
+
+/// Makes every insert into `rullst_nexus_audits` fail while the table stays
+/// readable, as a full disk or a lost connection would after the check.
+async fn refuse_audit_inserts(refuse: bool) {
+    let pool = rullst_orm::Orm::try_pool().unwrap();
+    let postgres = rullst_orm::Orm::try_driver().unwrap() == "postgres";
+    let statements: &[&str] = match (refuse, postgres) {
+        (true, false) => &[
+            "CREATE TRIGGER refuse_audit BEFORE INSERT ON rullst_nexus_audits \
+             BEGIN SELECT RAISE(ABORT, 'audit refused'); END",
+        ],
+        (false, false) => &["DROP TRIGGER refuse_audit"],
+        (true, true) => &[
+            "CREATE FUNCTION refuse_audit() RETURNS trigger LANGUAGE plpgsql \
+             AS $$ BEGIN RAISE EXCEPTION 'audit refused'; END $$",
+            "CREATE TRIGGER refuse_audit BEFORE INSERT ON rullst_nexus_audits \
+             FOR EACH ROW EXECUTE FUNCTION refuse_audit()",
+        ],
+        (false, true) => &[
+            "DROP TRIGGER refuse_audit ON rullst_nexus_audits",
+            "DROP FUNCTION refuse_audit()",
+        ],
+    };
+    for statement in statements {
+        rullst_orm::_sqlx::query(*statement)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+}
+
 async fn exercise_webhook_audit(orm_url: &str) {
     rullst_orm::Orm::init(orm_url).await.unwrap();
     create_nexus_audit_table().await.unwrap();
@@ -161,6 +200,7 @@ async fn exercise_webhook_audit(orm_url: &str) {
         .try_build()
         .unwrap();
     let retry_audited = audited
+        .clone()
         .oneshot(with_loopback(
             authed_request(Method::POST, "/webhooks/billing/retry")
                 .header(header::COOKIE, &csrf_cookie)
@@ -180,6 +220,60 @@ async fn exercise_webhook_audit(orm_url: &str) {
         .expect("Required audit policy must record webhook_retry row");
     assert_eq!(recorded.table_name, "rullst_webhooks");
     assert_eq!(recorded.record_count, 1);
+
+    // 3. An audit row that cannot be written leaves the delivery dead: the
+    // row is written before the retry, which then never runs (RSR-SN-06).
+    let third = outbox
+        .enqueue("evt-3", "invoice.failed", br#"{}"#.to_vec())
+        .await
+        .unwrap();
+    mark_dead(&path, third.id().as_str()).await;
+    let dead = outbox.delivery_summary().await.unwrap().dead_lettered();
+    refuse_audit_inserts(true).await;
+    let retry = |id: String| {
+        let app = audited.clone();
+        let (cookie, token) = (csrf_cookie.clone(), csrf_value.clone());
+        async move {
+            app.oneshot(with_loopback(
+                authed_request(Method::POST, "/webhooks/billing/retry")
+                    .header(header::COOKIE, cookie)
+                    .header("x-csrf-token", token)
+                    .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from(format!("delivery_id={id}")))
+                    .unwrap(),
+            ))
+            .await
+            .unwrap()
+            .status()
+        }
+    };
+    assert_eq!(
+        retry(third.id().as_str().to_string()).await,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    assert_eq!(
+        outbox.delivery_summary().await.unwrap().dead_lettered(),
+        dead
+    );
+    assert_eq!(webhook_retry_audits().await, 1);
+    refuse_audit_inserts(false).await;
+
+    // 4. A retry the outbox refuses (the delivery is no longer dead) rolls
+    // its audit row back.
+    assert_eq!(
+        retry(second.id().as_str().to_string()).await,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(webhook_retry_audits().await, 1);
+
+    // 5. With the audit store writable again, the same retry is queued and
+    // audited.
+    assert_eq!(retry(third.id().as_str().to_string()).await, StatusCode::OK);
+    assert_eq!(
+        outbox.delivery_summary().await.unwrap().dead_lettered(),
+        dead - 1
+    );
+    assert_eq!(webhook_retry_audits().await, 2);
 
     outbox.close().await;
     cleanup_sqlite(&path);
