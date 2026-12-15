@@ -1,5 +1,7 @@
 use super::ArtisanError;
-use crate::db::backup::{SqliteBackupManager, SqliteRestoreOptions, sqlite_path_from_url};
+use crate::db::backup::{
+    SqliteBackupManager, SqliteRestoreOptions, SqliteRestoreReport, sqlite_path_from_url,
+};
 use crate::server::ServerError;
 use crate::server::database_url::resolve_project_database;
 use std::path::Path;
@@ -89,14 +91,28 @@ pub(crate) async fn run_db_restore(
             .map_err(|error| ArtisanError::Command(error.to_string()))?,
     };
 
-    println!(
+    println!("{}", restore_summary(&report));
+    Ok(())
+}
+
+/// What `db:restore` prints, including where the replaced database was kept.
+pub(super) fn restore_summary(report: &SqliteRestoreReport) -> String {
+    let done = format!(
         "SQLite restore complete: key={} -> {} size={} sha256={}",
         report.object_key,
         report.target_path.display(),
         report.size_bytes,
         report.sha256
     );
-    Ok(())
+    match &report.previous_backup_path {
+        Some(kept) if report.previous_backup_is_raw => format!(
+            "{done}\nThe replaced files were not a readable SQLite database; they were kept \
+             unchanged at {} (with any -wal, -shm and -journal files beside it under the same name)",
+            kept.display()
+        ),
+        Some(kept) => format!("{done}\nThe replaced database was kept at {}", kept.display()),
+        None => done,
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]

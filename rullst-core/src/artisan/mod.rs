@@ -7,6 +7,9 @@ pub(crate) mod studio_server;
 pub(crate) mod studio_views;
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod backup_tests;
+#[cfg(test)]
 mod dotenv_tests;
 #[cfg(test)]
 mod tests;
