@@ -106,21 +106,25 @@ async fn lock(target: &Path) -> Lock {
         .filename(target)
         .locking_mode(SqliteLockingMode::Exclusive)
         .busy_timeout(Duration::from_secs(1));
-    let mut conn = match SqliteConnection::connect_with(&options).await {
-        Ok(conn) => conn,
-        Err(error) if in_use(&error) => return Lock::InUse,
-        Err(_) => return Lock::Unreadable(None),
+    let locked = match SqliteConnection::connect_with(&options).await {
+        Ok(mut conn) => match sqlx::raw_sql("BEGIN EXCLUSIVE; COMMIT")
+            .execute(&mut conn)
+            .await
+        {
+            Ok(_) => Ok(conn),
+            Err(error) => Err((Some(conn), error)),
+        },
+        Err(error) => Err((None, error)),
     };
-    match sqlx::raw_sql("BEGIN EXCLUSIVE; COMMIT")
-        .execute(&mut conn)
-        .await
-    {
-        Ok(_) => Lock::Held(conn),
-        Err(error) if in_use(&error) => {
-            let _ = conn.close().await;
+    match locked {
+        Ok(conn) => Lock::Held(conn),
+        Err((conn, error)) if in_use(&error) => {
+            if let Some(conn) = conn {
+                let _ = conn.close().await;
+            }
             Lock::InUse
         }
-        Err(_) => Lock::Unreadable(Some(conn)),
+        Err((conn, _)) => Lock::Unreadable(conn),
     }
 }
 

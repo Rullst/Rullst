@@ -37,6 +37,8 @@ fn path_matches_sqlx_for_unusual_urls() {
 fn file_uri_names_are_resolved_as_sqlite_opens_them() {
     for (url, path) in [
         ("sqlite:file:x.db", "x.db"),
+        // `ca` and `fe` are hexadecimal digits, but only `%` starts an escape.
+        ("sqlite:file:cafe.db", "cafe.db"),
         ("sqlite://file:data/app.db?mode=rwc", "data/app.db"),
         ("sqlite:file:a%2520b.db", "a b.db"),
         ("sqlite:file:x.db%3Fcache=shared", "x.db"),

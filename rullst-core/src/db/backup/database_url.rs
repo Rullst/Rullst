@@ -113,15 +113,21 @@ fn uri_path(uri: &str) -> Result<String, SqliteBackupError> {
         return Err(SqliteBackupError::UnsupportedDriver(IN_MEMORY.to_string()));
     }
     let decoded = percent_decode(path)?;
-    // SQLite on Windows drops the `/` before a drive letter (`/C:/data`).
     #[cfg(windows)]
-    let decoded = match decoded.as_bytes() {
-        [b'/', drive, b':', ..] if drive.is_ascii_alphabetic() => {
-            decoded.get(1..).unwrap_or_default().to_string()
-        }
-        _ => decoded,
-    };
+    let decoded = without_slash_before_drive(decoded);
     Ok(decoded)
+}
+
+/// SQLite on Windows drops the `/` before a drive letter (`/C:/data`).
+#[cfg(windows)]
+#[cfg_attr(mutants, mutants::skip)]
+fn without_slash_before_drive(path: String) -> String {
+    match path.as_bytes() {
+        [b'/', drive, b':', ..] if drive.is_ascii_alphabetic() => {
+            path.get(1..).unwrap_or_default().to_string()
+        }
+        _ => path,
+    }
 }
 
 /// Whether a `key=value&…` query selects `mode=memory` (keys and values
@@ -141,28 +147,23 @@ fn mode_is_memory(query: &str) -> Result<bool, SqliteBackupError> {
 /// `%HH` becomes that byte; any other `%` stays, as SQLx and SQLite decode.
 /// A decoded NUL byte, which no file name can hold, is refused.
 fn percent_decode(raw: &str) -> Result<String, SqliteBackupError> {
-    fn hex(digit: u8) -> Option<u8> {
-        char::from(digit)
+    fn hex(digit: &u8) -> Option<u8> {
+        char::from(*digit)
             .to_digit(16)
             .and_then(|value| u8::try_from(value).ok())
     }
-    let bytes = raw.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while let Some(&byte) = bytes.get(index) {
-        let escaped = (byte == b'%')
-            .then(|| Some(hex(*bytes.get(index + 1)?)? * 16 + hex(*bytes.get(index + 2)?)?))
-            .flatten();
-        match escaped {
-            Some(value) => {
-                out.push(value);
-                index += 3;
-            }
-            None => {
-                out.push(byte);
-                index += 1;
-            }
-        }
+    let mut out = Vec::with_capacity(raw.len());
+    let mut rest = raw.as_bytes();
+    while let Some((&byte, tail)) = rest.split_first() {
+        let escape = match tail {
+            [high, low, after @ ..] if byte == b'%' => hex(high)
+                .zip(hex(low))
+                .map(|(high, low)| (high * 16 + low, after)),
+            _ => None,
+        };
+        let (decoded, after) = escape.unwrap_or((byte, tail));
+        out.push(decoded);
+        rest = after;
     }
     if out.contains(&0) {
         return Err(SqliteBackupError::InvalidConfiguration(
