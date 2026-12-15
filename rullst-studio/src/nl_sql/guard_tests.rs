@@ -91,7 +91,7 @@ fn ordinary_read_only_text_is_still_accepted() {
         ("SELECT 'US$ 5' AS price", "SELECT 'US$ 5' AS price"),
         ("SELECT\t1\nAS n", "SELECT\t1\nAS n"),
         // Non-ASCII text is never part of a keyword, so it hides none.
-        ("SELECT preço FROM itens", "SELECT preço FROM itens"),
+        ("SELECT preço FROM produtos", "SELECT preço FROM produtos"),
         (
             "SELECT id, \"release\" FROM builds",
             "SELECT id, \"release\" FROM builds",
