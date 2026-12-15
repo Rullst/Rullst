@@ -4686,8 +4686,11 @@ provider](capital-custom-provider.md)); the
 
 ### 9.2. Bounded Streaming and Cancellation
 * `StreamingAiClient<P>` preserves static dispatch, reapplies the mandatory
-  input guardrails and enforces at most 4,096 non-empty chunks, 64 KiB per
-  chunk and 2 MiB aggregate output independently of the provider.
+  input guardrails and enforces at most 65,536 non-empty chunks (4,096 before
+  13.1), 64 KiB per chunk and 2 MiB aggregate output independently of the
+  provider. OpenAI-compatible servers send about one token per chunk; there
+  the 2 MiB raw-response limit ends a long reply before the chunk count does,
+  since 65,536 events of 32 bytes would already fill it.
 * An OpenAI-compatible configuration may explicitly declare SSE streaming. The
   transport requires `text/event-stream`, bounded raw bytes, supported chat
   deltas and `[DONE]`; malformed, truncated or oversized streams fail closed.

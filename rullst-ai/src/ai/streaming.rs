@@ -4,8 +4,11 @@ use super::{AiError, AiGuardrails, AiProvider, Message, ProviderCapabilities, To
 use async_trait::async_trait;
 use tokio::sync::watch;
 
-/// Maximum number of text chunks accepted for one response.
-pub const MAX_STREAM_CHUNKS: usize = 4_096;
+/// Maximum number of text chunks accepted for one response: 65,536 since
+/// 13.1. It was 4,096, which cut the replies of OpenAI-compatible servers
+/// (about one token per chunk) after roughly 4,000 tokens. The 2 MiB raw
+/// response and output byte limits remain the resource bounds.
+pub const MAX_STREAM_CHUNKS: usize = 65_536;
 /// Maximum UTF-8 byte length accepted for one text chunk.
 pub const MAX_STREAM_CHUNK_BYTES: usize = 64 * 1_024;
 /// Maximum aggregate UTF-8 bytes accepted from one model response.
@@ -482,5 +485,17 @@ mod tests {
         assert!(StreamLimits::try_new(1, 2, 1).is_err());
         assert!(StreamLimits::try_new(1, 1, 0).is_err());
         assert!(StreamLimits::try_new(MAX_STREAM_CHUNKS + 1, 1, 1).is_err());
+    }
+
+    #[test]
+    fn up_to_65_536_chunks_are_accepted() {
+        assert_eq!(StreamLimits::default().max_chunks(), 65_536);
+        assert_eq!(
+            StreamLimits::try_new(65_536, 1, 1)
+                .expect("the ceiling itself")
+                .max_chunks(),
+            65_536
+        );
+        assert!(StreamLimits::try_new(65_537, 1, 1).is_err());
     }
 }

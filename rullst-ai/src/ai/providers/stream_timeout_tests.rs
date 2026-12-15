@@ -1,4 +1,5 @@
-//! The time bounds of a streamed reply, against scripted loopback servers.
+//! Long streamed replies against scripted loopback servers: their time bounds
+//! and their chunk count.
 //!
 //! The fixtures run on their own threads with real sleeps, and every bound
 //! under test is at least five times the pause it must tolerate or at most a
@@ -331,4 +332,16 @@ async fn an_error_body_that_stalls_keeps_the_status() {
         elapsed >= MILLIS_300 && elapsed < WELL_BEFORE,
         "{elapsed:?}"
     );
+}
+
+/// A server that sends one character per event (OpenAI-compatible servers
+/// send about one token per event) streams a reply of 5,000 chunks.
+#[tokio::test]
+async fn a_reply_of_five_thousand_one_character_events_completes() {
+    let mut steps = drip(COMPATIBLE.open, COMPATIBLE.text, Duration::ZERO, 4_999);
+    steps.push(Step::Write(COMPATIBLE.finish));
+    let url = serve(steps);
+    let (text, result, _) = stream(compatible(&url)).await;
+    result.expect("a reply of 5,000 chunks completes");
+    assert_eq!(text, "x".repeat(5_000));
 }

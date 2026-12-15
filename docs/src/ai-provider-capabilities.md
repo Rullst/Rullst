@@ -103,8 +103,11 @@ static dispatch. For an exact OpenAI-compatible configuration that declares
 `with_streaming()`, Rullst parses incremental UTF-8 SSE deltas, requires the
 terminal `[DONE]` marker, rejects an incorrect media type, malformed/truncated
 events, a `finish_reason` of `length` or `content_filter` (the reply was cut
-short or withheld) and all configured byte/chunk overflows. The maximums are 4,096 chunks,
-64 KiB per chunk and 2 MiB of raw response and delivered text.
+short or withheld) and all configured byte/chunk overflows. The maximums are 65,536 chunks
+(4,096 before 13.1), 64 KiB per chunk and 2 MiB of raw response and delivered text.
+Compatible servers send about one token per chunk; there the 2 MiB
+raw-response limit ends a long reply before the chunk count does, since 65,536
+events of 32 bytes would already fill it.
 
 Anthropic and Gemini implement their native SSE protocols (v13) with the same
 bounds, guardrails and cancellation. Anthropic reads `message_start`,

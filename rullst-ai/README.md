@@ -233,7 +233,8 @@ Rullst does not price tokens.
 `AiProvider` trait remains object-safe. The OpenAI-compatible adapter parses
 genuine incremental `text/event-stream` output for an exact endpoint only after
 that configuration calls `with_streaming()`. It requires the `[DONE]` sentinel,
-accepts at most 4,096 non-empty chunks, 64 KiB per chunk and 2 MiB of raw SSE
+accepts at most 65,536 non-empty chunks (4,096 before 13.1; a compatible
+server sends about one token per chunk), 64 KiB per chunk and 2 MiB of raw SSE
 and delivered UTF-8 output, and rejects malformed, truncated or incorrectly
 typed responses and a `finish_reason` of `length` or `content_filter`.
 
