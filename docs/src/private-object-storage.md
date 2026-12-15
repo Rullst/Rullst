@@ -38,7 +38,29 @@ let storage = Storage::r2("private-files", std::env::var("R2_ACCOUNT_ID")?)
 # }
 ```
 
-For AWS, replace `Storage::r2` with `Storage::s3(bucket, region)`. Attaching the
+For AWS, replace `Storage::r2` with `Storage::s3(bucket, region)`. For a
+Bunny Edge Storage zone (13.1), which authenticates with the zone's password
+instead of a key pair, use `CloudCredentials::access_key` with
+`Storage::bunny_storage(zone)` for the default region or
+`Storage::bunny_storage_in(zone, region)` for a zone whose primary region is
+another one (`ny`, `la`, `sg`, `syd`, …):
+
+```rust,no_run
+# #[cfg(feature = "storage-s3")]
+# fn configure() -> Result<(), Box<dyn std::error::Error>> {
+use rullst::Storage;
+use rullst::storage::cloud::{CloudCredentials, CloudStorageConfig};
+
+let password = CloudCredentials::access_key(std::env::var("BUNNY_STORAGE_PASSWORD")?)?;
+let config = CloudStorageConfig::new(password).require_production()?;
+let storage = Storage::bunny_storage_in("app-files", "ny").with_cloud_config(config)?;
+# let _ = (storage, Storage::bunny_storage("app-files"));
+# Ok(())
+# }
+```
+
+Bunny Storage zones issue no signed download URLs and take no multipart
+uploads; serve public files through a Pull Zone. Attaching the
 configuration validates the provider parameters without making a network call.
 Credentials are explicit: the library never searches environment variables,
 profiles, instance metadata or ambient proxies. Known temporary credentials can
@@ -46,7 +68,11 @@ include a session token and expiration through `with_session_token`.
 
 Default limits are **16 MiB per object** and **30 seconds per request**. A bounded
 download additionally has a total operation deadline. `with_limits` accepts
-1 byte–256 MiB and 1 millisecond–120 seconds. Requests use HTTPS, reject
+1 byte–256 MiB and 1 millisecond–120 seconds. (A SQLite backup destination
+built from `RULLST_BACKUP_*` settings takes the backup's size limit instead, with
+a deadline of one second per MiB, at least 120 seconds; see
+[Back up the database volume](vm-deployment.md#8-back-up-the-database-volume).)
+Requests use HTTPS, reject
 redirects and disable transparent content decompression. The caller owns
 concurrency limits; the per-object ceiling is not a process-wide memory quota.
 Uploads are buffered and sent once. Errors do not trigger automatic retries or

@@ -1,9 +1,18 @@
 //! Automatic online SQLite backups (`VACUUM INTO`) and integrity-checked restores.
 //!
-//! Snapshots are produced using SQLite's `VACUUM INTO` engine so WAL transactions
-//! are included safely without pausing live traffic, checksummed with SHA-256,
-//! uploaded to [`crate::storage::Storage`] (local disk, S3, R2, or Bunny Edge
-//! Storage), and pruned according to configurable retention limits.
+//! Snapshots are produced using SQLite's `VACUUM INTO`, a consistent copy
+//! that includes the transactions still in the write-ahead log, checksummed
+//! with SHA-256, uploaded to [`crate::storage::Storage`] (local disk, S3, R2,
+//! or Bunny Edge Storage), and pruned according to configurable retention
+//! limits. `VACUUM INTO` reads the whole database inside one read
+//! transaction: in WAL mode writers keep committing while it runs; in
+//! rollback-journal mode its shared lock keeps writers from committing until
+//! the copy ends (they wait up to their busy timeout, then fail with
+//! "database is locked").
+//!
+//! A snapshot is staged locally and held in memory to be checksummed and
+//! uploaded, so its size is bounded: 64 MiB by default, at most 256 MiB
+//! ([`SqliteBackupConfig::with_max_backup_bytes`], `RULLST_BACKUP_MAX_MIB`).
 //!
 //! Cloud providers (`storage-s3`) share the explicit credential and loopback
 //! boundary of [`crate::storage`]; S3, R2, and Bunny Storage are verified in CI
