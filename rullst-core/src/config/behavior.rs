@@ -76,12 +76,6 @@ impl BehaviorVersion {
     pub const fn shares_security_config_extension(self) -> bool {
         matches!(self, Self::V13_1)
     }
-
-    /// Whether the WAF adds the signatures and decoding passes introduced in
-    /// 13.1.0 to the ones 13.0.0 applied.
-    pub(crate) const fn adds_13_1_waf_rules(self) -> bool {
-        matches!(self, Self::V13_1)
-    }
 }
 
 impl fmt::Display for BehaviorVersion {
@@ -105,13 +99,11 @@ mod tests {
         assert_eq!(BehaviorVersion::V13_0.to_string(), "13.0");
         assert!(!BehaviorVersion::V13_0.requires_explicit_env_in_release());
         assert!(!BehaviorVersion::V13_0.shares_security_config_extension());
-        assert!(!BehaviorVersion::V13_0.adds_13_1_waf_rules());
 
         assert_eq!(BehaviorVersion::V13_1.as_str(), "13.1");
         assert_eq!(BehaviorVersion::V13_1.to_string(), "13.1");
         assert!(BehaviorVersion::V13_1.requires_explicit_env_in_release());
         assert!(BehaviorVersion::V13_1.shares_security_config_extension());
-        assert!(BehaviorVersion::V13_1.adds_13_1_waf_rules());
     }
 
     #[test]

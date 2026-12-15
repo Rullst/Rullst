@@ -22,10 +22,9 @@ pub(crate) enum Ruleset {
 impl Ruleset {
     /// The rules of an application on `behavior`.
     pub(crate) const fn of(behavior: BehaviorVersion) -> Self {
-        if behavior.adds_13_1_waf_rules() {
-            Self::V13_1
-        } else {
-            Self::V13_0
+        match behavior {
+            BehaviorVersion::V13_0 => Self::V13_0,
+            BehaviorVersion::V13_1 => Self::V13_1,
         }
     }
 
