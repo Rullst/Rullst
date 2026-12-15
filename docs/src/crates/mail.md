@@ -496,6 +496,17 @@ driver.send(&Message::new()
 # }
 ```
 
+Every native send has a five-second connection deadline and a 30-second
+deadline for the whole `SendEmail` operation, the same values as the REST
+transports' connection and request deadlines, and is made once: SES may have
+accepted a send that timed out, so the SDK never sends it again, even after a
+5xx or 429 answer, and the error goes to the caller or the queue's retry. A
+config passed to `from_native_config` keeps the timeouts and the retry policy
+it sets and gets these for the ones it leaves unset; if it sets a policy that
+resends (AWS's standard policy makes up to three attempts), set
+`aws_ses_sdk::config::retry::RetryConfig::disabled()` on it to keep one
+attempt. (13.1)
+
 The application still owns AWS identity/domain verification, sandbox exit, IAM
 least privilege, quotas, reputation, bounce/complaint handling and monitoring.
 A successful `MessageId` is provider acceptance, not proof of inbox delivery.
