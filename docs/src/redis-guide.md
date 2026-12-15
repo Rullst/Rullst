@@ -54,8 +54,9 @@ A zero TTL removes the key, and a TTL beyond Redis's expiry range is stored
 without expiry, as in the memory driver. Constructing the driver validates the
 Redis URL but does not establish a connection. The first operation opens one
 multiplexed async connection that later operations share; it is not reopened
-per command. When that connection breaks, the failing operation returns a typed
-`CacheError` and the next one reconnects. Operations also return `CacheError`
+per command. When that connection breaks, a reply times out (after 500 ms) or
+Redis answers `READONLY` (a primary demoted to replica), the failing operation
+returns a typed `CacheError` and the next one reconnects. Operations also return `CacheError`
 if Redis is unavailable. Choose an application-specific policy: fail startup,
 retry with bounds, or explicitly select `Cache::memory()` for a documented
 single-instance development mode.
@@ -209,7 +210,10 @@ and `list_job_previews` (new in v13) returns the same rows with each
 payload and error cut to a byte budget inside one Lua script;
 `retry_failed_job` moves a failed job back to the pending list with its attempt
 counter intact; `purge_failed_jobs` deletes every failed job and dead letter. Like the cache, each driver shares one lazily opened
-multiplexed connection and reconnects after a failed operation. Production validation must still cover Redis persistence,
+multiplexed connection. It is replaced, and the next operation reconnects,
+after an operation that failed because the connection broke, its reply timed
+out (500 ms for the cache, 10 s for the queue) or Redis answered `READONLY` (a
+primary demoted to replica during a failover); other error replies keep it. Production validation must still cover Redis persistence,
 eviction policy, credentials/TLS, failover, monitoring, and worker recovery in
 the target topology.
 
