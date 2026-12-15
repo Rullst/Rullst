@@ -6,7 +6,10 @@ use crate::{
 
 impl<C: Clock> SqliteSupervision<C> {
     /// Trusted operator provisioning after independent authority checks. `None`
-    /// creates only; replacement requires the exact current revision.
+    /// creates only; replacement requires the exact current revision. When
+    /// the store holds `limits.grants` grants, a creation first removes a
+    /// bounded batch of grants that already expired, in any tenant (since
+    /// 13.1.0), and refuses with `Capacity` only if none is left to remove.
     pub async fn provision_authority(
         &self,
         operator: &Operator,
@@ -24,10 +27,14 @@ impl<C: Clock> SqliteSupervision<C> {
             return Err(Error::Conflict);
         }
         if old.is_none() {
-            let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM rullst_supervision_grants")
-                .fetch_one(&mut *op.tx)
-                .await
-                .map_err(storage)?;
+            let mut count: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM rullst_supervision_grants")
+                    .fetch_one(&mut *op.tx)
+                    .await
+                    .map_err(storage)?;
+            if count >= op.config.limits.grants {
+                count -= op.sweep_expired_grants().await?;
+            }
             if count >= op.config.limits.grants {
                 return Err(Error::Capacity);
             }

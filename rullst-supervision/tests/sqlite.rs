@@ -86,6 +86,8 @@ mod analysis_rows;
 mod concurrency;
 #[path = "sqlite_cases/exams.rs"]
 mod exams;
+#[path = "sqlite_cases/grants.rs"]
+mod grants;
 #[path = "sqlite_cases/isolation.rs"]
 mod isolation;
 #[cfg(feature = "analysis")]

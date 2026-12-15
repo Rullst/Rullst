@@ -168,7 +168,14 @@ store-wide event limit when lower; a further observation returns `Capacity`.
 `Limits::subject_events` selects another event bound that every opener must share.
 When a store-wide session or event limit is reached, admission first removes a
 bounded batch of rows already past retention in any tenant, so logically
-deleted state never blocks new work. Hosts should still rate-limit starts.
+deleted state never blocks new work. Since 13.1.0 the grant limit works the
+same way: a new grant at the limit first removes a bounded batch of grants
+that already expired, in any tenant, so one tenant's expired grants never
+refuse another tenant's `provision_authority` (before, only the owning
+tenant's `purge_expired` removed them). An expired grant authorizes nothing,
+and `authority` then returns `None` for it instead of the expired record.
+Schedule `purge_expired` for each tenant all the same, so that removal does
+not depend on the store filling up. Hosts should still rate-limit starts.
 SQL deletion does not erase copies in WAL, free pages or backups. Operators own
 file permissions, encryption, keys, backups and retention beyond these records.
 Restoring a stale database with its old epoch can restore revoked authority:
