@@ -46,18 +46,25 @@ pub(super) fn summary(root: &Path, target: &Version) -> Option<BehaviorUpgradeSu
     Some(BehaviorUpgradeSummary {
         current,
         latest,
-        opt_in_changes: vec![
-            (
-                "13.1",
-                "release builds refuse to start unless RULLST_ENV, APP_ENV, or [app].env is set",
-            ),
-            (
-                "13.1",
-                "Server's security baseline shares Extension<Arc<SecurityConfig>> instead of cloning SecurityConfig on every request",
-            ),
-        ],
+        opt_in_changes: OPT_IN_CHANGES.to_vec(),
     })
 }
+
+/// What `behavior = "13.1"` changes, as `cargo rullst upgrade` prints it.
+const OPT_IN_CHANGES: [(&str, &str); 3] = [
+    (
+        "13.1",
+        "release builds refuse to start unless RULLST_ENV, APP_ENV, or [app].env is set",
+    ),
+    (
+        "13.1",
+        "Server's security baseline installs only Extension<Arc<SecurityConfig>> instead of cloning SecurityConfig on every request: a handler or middleware that extracts Extension<SecurityConfig> must extract Extension<Arc<SecurityConfig>>, or its route answers 500",
+    ),
+    (
+        "13.1",
+        "the Core WAF adds rules in staging and production (inline `<svg`, `onload`/`onerror`/`onfocus`/`onmouseover` with spaces before `=`, numeric character references, a second percent-decoding pass, the content of MySQL `/*! */` comments) that also refuse ordinary content such as an inline SVG icon, `window.onload = init` or an already-encoded URL; run in development first, read the `rullst::security::waf` warnings and list legitimate routes in [security] waf_body_exempt_paths",
+    ),
+];
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
@@ -119,6 +126,16 @@ mod tests {
         let text_13_1 = report::plan_text(root.path(), &v13_1, &[], &scan);
         assert!(text_13_1.contains("Behavior defaults ([app] behavior): project uses 13.0; target 13.1.0 offers 13.1 (opt-in)"));
         assert!(text_13_1.contains("RULLST_ENV"));
+        // A handler that extracts the owned configuration answers 500 under
+        // the opt-in (RSR-CS-04): the line names the type to extract.
+        assert!(text_13_1.contains(
+            "  - 13.1: Server's security baseline installs only Extension<Arc<SecurityConfig>> instead of cloning SecurityConfig on every request: a handler or middleware that extracts Extension<SecurityConfig> must extract Extension<Arc<SecurityConfig>>, or its route answers 500\n"
+        ));
+        // The WAF rules of the opt-in refuse ordinary content too.
+        assert!(text_13_1.contains(
+            "  - 13.1: the Core WAF adds rules in staging and production (inline `<svg`"
+        ));
+        assert!(text_13_1.contains("[security] waf_body_exempt_paths\n"));
 
         let md_13_1 = report::render_report(root.path(), &v13_1, &[], &scan);
         assert!(md_13_1.contains("## Behavior defaults"));
@@ -133,6 +150,16 @@ mod tests {
         assert_eq!(
             json_13_1["behavior_version"]["opt_in_changes"][0]["version"],
             "13.1"
+        );
+        let changes = json_13_1["behavior_version"]["opt_in_changes"]
+            .as_array()
+            .unwrap();
+        assert_eq!(changes.len(), 3);
+        assert!(
+            changes[2]["summary"]
+                .as_str()
+                .unwrap()
+                .starts_with("the Core WAF adds rules")
         );
     }
 }
