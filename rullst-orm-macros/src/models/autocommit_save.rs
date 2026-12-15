@@ -11,6 +11,10 @@
 //! an inserted `id`: an insert, a full-row update, or a tracked update that
 //! writes every tracked column of a model without `#[orm(db_default)]` or
 //! soft-delete columns. Every other direct save keeps its transaction.
+//!
+//! The statement's own commit can still fail after an insert returned its
+//! `id` (a deferred constraint, a lock on a SQLite rollback journal), so the
+//! insert is read to its end (`crud_ops`) and the failure is its error.
 
 use crate::models::dirty_tracking;
 use crate::parser::ParsedModel;
