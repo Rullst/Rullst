@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797365698525,
+  "lastUpdate": 1797379094556,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -18087,6 +18087,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 530,
             "range": "± 6",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ba03953f1b99ba90e724e11cc6eb61c191c93e82",
+          "message": "Merge pull request #982 from Rullst/fix/v13-1-mail-media-labs-findings\n\nfix(mail,media,labs): fix six 13.1 audit findings in mail, media and labs",
+          "timestamp": "2026-12-15T20:37:11-03:00",
+          "tree_id": "04f3ea997a565cde363ef40cdfae9c92d4170000",
+          "url": "https://github.com/Rullst/Rullst/commit/ba03953f1b99ba90e724e11cc6eb61c191c93e82"
+        },
+        "date": 1797379093789,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 549,
+            "range": "± 5",
             "unit": "ns/iter"
           }
         ]
