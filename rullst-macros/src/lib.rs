@@ -140,6 +140,14 @@ mod require_role_tests;
 /// a browser or Alpine.js runs as JavaScript: `on*`, `hx-on`, `hx-on-*`,
 /// `hx-on:*` (also `data-` prefixed), `x-*`, `@*` and `:*`.
 ///
+/// htmx evaluates some other attributes as JavaScript, which a CSP without
+/// `'unsafe-eval'` refuses. A dynamic `hx-vals`, `hx-headers` or `hx-request`
+/// value (also `data-` prefixed) that starts with `js:` or `javascript:`,
+/// after any whitespace JavaScript's `trim()` removes, is written as `{}`;
+/// JSON is written unchanged. `hx-vars` is for trusted values only: htmx
+/// evaluates its whole value, with or without a prefix, so `html!` writes a
+/// dynamic value as given (escaped). Send request data with `hx-vals` as JSON.
+///
 /// # Control flow
 ///
 /// `@if`/`@else if`/`@else` (including `@if let`), `@for pattern in

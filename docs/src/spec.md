@@ -2412,11 +2412,20 @@ the same server-authoritative controls.
   element and attribute, which is not enough in raw-text elements, `srcdoc`, or
   htmx JSON attributes with a JavaScript prefix. Since 13.1.0, `html!` enforces
   three guards beside the URL and event-handler rules:
-  - Dynamic and conditional `hx-vals`, `hx-headers`, `data-hx-vals`, and
-    `data-hx-headers` values are checked at runtime after escaping (ignoring
-    leading C0 controls/spaces and embedded tab/LF/CR): any `js:` or
-    `javascript:` prefix is replaced by `{}`, while JSON values such as
-    `{"X-CSRF-Token": "…"}` pass unchanged.
+  - Dynamic and conditional `hx-vals`, `hx-headers` and `hx-request` values
+    (also `data-` prefixed) are checked at runtime after escaping: any `js:`
+    or `javascript:` prefix is replaced by `{}`, while JSON values such as
+    `{"X-CSRF-Token": "…"}` pass unchanged. Before the prefix the check skips
+    C0 controls, spaces and every other character JavaScript's `trim()`
+    removes (U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F,
+    U+205F, U+3000, U+FEFF), because htmx 2.0.11 trims the value before it
+    looks for the prefix; inside the prefix it ignores tab, LF and CR.
+  - `hx-vars` is for trusted values only: htmx evaluates its whole value as
+    JavaScript, with or without a prefix, so no replacement could keep a
+    dynamic value working, and `html!` writes it as given (escaped). Pass
+    request data with `hx-vals` (JSON) instead. Trigger filters in
+    `hx-trigger` (`click[expr]`) are evaluated too and are trusted-only in
+    the same way.
   - Dynamic and conditional `srcdoc` attributes raise a compile-time
     `deprecated` warning at the expression unless the value is a
     `rullst::html::Markup` (or `Option<Markup>`), because browsers decode HTML

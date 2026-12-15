@@ -218,6 +218,69 @@ fn htmx_json_attributes_neutralize_js_prefixes_and_keep_json() {
     );
 }
 
+/// What JavaScript's `String.prototype.trim()` strips besides ASCII
+/// whitespace: htmx 2.0.11 reads `hx-vals`, `hx-headers` and `hx-request`
+/// with `trim()` before it looks for `js:` or `javascript:`.
+const JS_TRIMMED: [&str; 18] = [
+    "\u{a0}", "\u{feff}", "\u{1680}", "\u{2000}", "\u{2001}", "\u{2002}", "\u{2003}", "\u{2004}",
+    "\u{2005}", "\u{2006}", "\u{2007}", "\u{2008}", "\u{2009}", "\u{200a}", "\u{2028}", "\u{2029}",
+    "\u{202f}", "\u{205f}",
+];
+
+#[test]
+fn htmx_json_attributes_skip_the_whitespace_javascript_trims() {
+    for lead in JS_TRIMMED
+        .into_iter()
+        .chain(["\u{3000}", " \u{a0}\t\u{3000}\u{feff}"])
+    {
+        let short = format!("{lead}js:alert(1)");
+        let long = format!("{lead}JavaScript:alert(1)");
+        assert_eq!(
+            html! { <div hx-vals={short} hx-headers={long} data-hx-vals={short}></div> },
+            "<div hx-vals=\"{}\" hx-headers=\"{}\" data-hx-vals=\"{}\"></div>",
+            "{lead:?}"
+        );
+        let json = format!("{lead}{{\"q\": 1}}");
+        assert_eq!(
+            html! { <div hx-vals={json}></div> }.0,
+            format!("<div hx-vals=\"{lead}{{&quot;q&quot;: 1}}\"></div>"),
+            "{lead:?}"
+        );
+    }
+    // JavaScript's `trim()` keeps these, so htmx reads the value as JSON and
+    // never evaluates it: it is written unchanged.
+    for lead in ["\u{85}", "\u{200b}", "\u{180e}", "x"] {
+        let value = format!("{lead}js:alert(1)");
+        assert_eq!(
+            html! { <div hx-vals={value}></div> }.0,
+            format!("<div hx-vals=\"{lead}js:alert(1)\"></div>"),
+            "{lead:?}"
+        );
+    }
+}
+
+#[test]
+fn hx_request_is_guarded_like_hx_vals_and_hx_vars_is_written_as_given() {
+    let script = "\u{a0}js:{timeout: document.cookie.length}";
+    let json = r#"{"timeout": 100}"#;
+    assert_eq!(
+        html! { <form hx-request={script} DATA-HX-REQUEST={script}></form> },
+        "<form hx-request=\"{}\" DATA-HX-REQUEST=\"{}\"></form>"
+    );
+    assert_eq!(
+        html! { <form hx-request={json}></form> },
+        "<form hx-request=\"{&quot;timeout&quot;: 100}\"></form>"
+    );
+    // htmx evaluates the whole of `hx-vars`, with or without a prefix: no
+    // replacement could keep a dynamic value working, so it is documented as
+    // an attribute for trusted values only and written as given.
+    let vars = "count: 1";
+    assert_eq!(
+        html! { <form hx-vars={vars}></form> },
+        "<form hx-vars=\"count: 1\"></form>"
+    );
+}
+
 #[test]
 #[deny(deprecated)]
 fn trusted_markup_and_raw_html_pass_context_probes_without_warning() {
