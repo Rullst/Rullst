@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797349692606,
+  "lastUpdate": 1797363599524,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -42785,6 +42785,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1488,
             "range": "± 14",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e4ddc52446f4b9e1dc2e007e8716f23e6b590ac3",
+          "message": "Merge pull request #977 from Rullst/fix/v13-1-queue-claim-redis-reconnect\n\nfix(core,connect): report failed SQLite claim and challenge commits, reconnect Redis after timeouts and READONLY",
+          "timestamp": "2026-12-15T16:28:05-03:00",
+          "tree_id": "4ccc2639b79c5b9d81e5cd62a6381b6410077070",
+          "url": "https://github.com/Rullst/Rullst/commit/e4ddc52446f4b9e1dc2e007e8716f23e6b590ac3"
+        },
+        "date": 1797363595532,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 428,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 609,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 189,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1070,
+            "range": "± 8",
             "unit": "ns/iter"
           }
         ]
