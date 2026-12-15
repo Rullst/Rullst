@@ -137,6 +137,25 @@ fn bunny_rejects_session_tokens_signed_urls_and_multipart() {
     }
 }
 
+#[test]
+fn bunny_access_key_header_is_sensitive() {
+    for method in [
+        reqwest::Method::PUT,
+        reqwest::Method::GET,
+        reqwest::Method::DELETE,
+    ] {
+        let headers = super::client::bunny_headers("zone-password-123", &method).unwrap();
+        let key = headers.get("accesskey").unwrap();
+        assert_eq!(key, "zone-password-123");
+        assert!(key.is_sensitive(), "{method}");
+        assert!(!format!("{headers:?}").contains("zone-password-123"));
+    }
+    assert_eq!(
+        super::client::bunny_headers("bad\nkey", &reqwest::Method::GET).unwrap_err(),
+        CloudError::Configuration
+    );
+}
+
 #[tokio::test]
 async fn bunny_offline_mock_roundtrips_put_metadata_get_and_delete() {
     let storage = Storage::bunny_storage("app-backups")
