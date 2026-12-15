@@ -75,7 +75,9 @@ async fn echo(request: axum::extract::Request) -> Response {
 fn routes() -> Router {
     Router::new()
         .route("/billing/webhook", post(echo).put(echo))
+        // rullst-access: machine — test fixture registered as a signed webhook.
         .route("/hooks/{provider}", axum::routing::put(echo))
+        // rullst-access: machine — test fixture registered as an address-token endpoint.
         .route("/callbacks/{token}", post(echo))
         .route("/internal/sync", post(echo))
         .route("/api/import", post(echo))
