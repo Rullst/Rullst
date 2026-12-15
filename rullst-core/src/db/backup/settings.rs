@@ -3,78 +3,7 @@ use crate::config::{ConfigError, Environment, project_environment_in, project_se
 use crate::storage::Storage;
 #[cfg(feature = "storage-s3")]
 use crate::storage::cloud::{CloudCredentials, CloudStorageConfig};
-use std::path::{Path, PathBuf};
-
-/// Extracts the filesystem path from a SQLite `DATABASE_URL`.
-///
-/// Rejects non-SQLite URLs and in-memory databases (`:memory:` or `mode=memory`).
-pub fn sqlite_path_from_url(database_url: &str) -> Result<PathBuf, SqliteBackupError> {
-    let trimmed = database_url.trim();
-    if trimmed.is_empty() {
-        return Err(SqliteBackupError::InvalidConfiguration(
-            "DATABASE_URL is empty".to_string(),
-        ));
-    }
-    let Some(scheme_sep) = trimmed.find(':') else {
-        return Err(SqliteBackupError::UnsupportedDriver(
-            "unknown (expected sqlite: URL)".to_string(),
-        ));
-    };
-    let scheme = &trimmed[..scheme_sep];
-    if !scheme.eq_ignore_ascii_case("sqlite") {
-        return Err(SqliteBackupError::UnsupportedDriver(scheme.to_string()));
-    }
-
-    let rest = trimmed[scheme_sep + 1..]
-        .trim_start_matches("//")
-        .trim_start_matches("file:");
-    let (raw_path, query) = rest.split_once('?').unwrap_or((rest, ""));
-    let is_memory = raw_path == ":memory:"
-        || query.split('&').any(|pair| {
-            pair.split_once('=').is_some_and(|(k, v)| {
-                k.eq_ignore_ascii_case("mode") && v.eq_ignore_ascii_case("memory")
-            })
-        });
-    if raw_path.is_empty() || is_memory {
-        return Err(SqliteBackupError::UnsupportedDriver(
-            "sqlite-in-memory".to_string(),
-        ));
-    }
-
-    let decoded = percent_decode(raw_path)?;
-    Ok(PathBuf::from(decoded))
-}
-
-fn percent_decode(raw: &str) -> Result<String, SqliteBackupError> {
-    let bytes = raw.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while let Some(&byte) = bytes.get(i) {
-        if byte == b'%' {
-            let Some(hex_bytes) = bytes.get(i + 1..i + 3) else {
-                return Err(SqliteBackupError::InvalidConfiguration(
-                    "invalid percent-encoding in SQLite URL".to_string(),
-                ));
-            };
-            let hex = std::str::from_utf8(hex_bytes).map_err(|_| {
-                SqliteBackupError::InvalidConfiguration("invalid SQLite URL bytes".to_string())
-            })?;
-            let val = u8::from_str_radix(hex, 16).map_err(|_| {
-                SqliteBackupError::InvalidConfiguration(
-                    "invalid hexadecimal escape in SQLite URL".to_string(),
-                )
-            })?;
-            out.push(val);
-            i += 3;
-        } else {
-            out.push(byte);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).map_err(|_| {
-        SqliteBackupError::InvalidConfiguration("SQLite URL path is not valid UTF-8".to_string())
-    })
-}
+use std::path::Path;
 
 pub(super) fn from_project_dir(
     project_dir: &Path,

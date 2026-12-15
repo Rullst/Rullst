@@ -1,7 +1,7 @@
 use super::*;
 use crate::config::Environment;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[test]
 fn config_constants_builders_getters_and_exact_bounds() {
@@ -370,18 +370,7 @@ async fn restore_checksum_variants_exact_size_boundary_and_sidecar_errors() {
 
 #[test]
 fn url_percent_decoding_and_settings_variants() {
-    assert!(sqlite_path_from_url("").is_err());
-    assert!(sqlite_path_from_url("no-colon").is_err());
-    assert!(sqlite_path_from_url("sqlite://?mode=rwc").is_err());
-    assert!(sqlite_path_from_url("sqlite://app.db?MODE=MEMORY&cache=shared").is_err());
-    assert_eq!(
-        sqlite_path_from_url("SQLITE:file:a%20b%20c.db?mode=memory_extra").unwrap(),
-        PathBuf::from("a b c.db")
-    );
-    for bad in ["sqlite://bad%2", "sqlite://bad%ZZ", "sqlite://bad%FF"] {
-        assert!(sqlite_path_from_url(bad).is_err(), "{bad}");
-    }
-
+    // The URL cases are in `url_tests`.
     let map = |pairs: &[(&str, &str)]| {
         let map: HashMap<String, String> = pairs
             .iter()

@@ -9,6 +9,7 @@
 //! boundary of [`crate::storage`]; S3, R2, and Bunny Storage are verified in CI
 //! with offline mocks and loopback HTTP fixtures (no live cloud account).
 
+mod database_url;
 mod index;
 #[cfg(any(
     feature = "strict-sqlite",
@@ -85,12 +86,22 @@ mod staging_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests;
+#[cfg(all(
+    test,
+    any(
+        feature = "strict-sqlite",
+        feature = "drivers-all",
+        feature = "queue-sqlite"
+    )
+))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod url_tests;
 
 use crate::scheduler::{Scheduler, SchedulerError};
 use crate::storage::{Storage, StorageError};
 use std::path::Path;
 
-pub use settings::sqlite_path_from_url;
+pub use database_url::sqlite_path_from_url;
 pub use types::{SqliteBackupConfig, SqliteBackupRecord, SqliteRestoreOptions, SqliteRestoreReport};
 
 /// Default maximum SQLite backup payload size (64 MiB).
