@@ -21,6 +21,17 @@ async fn assert_cascading_fk<DB>(
     for<'c> &'c mut DB::Connection: sqlx::Executor<'c, Database = DB>,
     <DB as sqlx::Database>::Arguments: sqlx::IntoArguments<DB>,
 {
+    // The table `open` created has no key: the builder refuses it.
+    assert_eq!(
+        rullst_auth::session_registry::SessionRegistry::<DB>::with_accounts_table(
+            "test_accounts",
+            "id"
+        )
+        .open(pool.clone())
+        .await
+        .err(),
+        Some(rullst_auth::session_registry::SessionRegistryError::MissingForeignKey)
+    );
     for sql in [
         "DROP TABLE rullst_auth_sessions",
         "DROP TABLE IF EXISTS test_accounts",
@@ -34,6 +45,16 @@ async fn assert_cascading_fk<DB>(
             .open(pool.clone())
             .await
             .unwrap();
+    // A key to another column is not the one asked for.
+    assert_eq!(
+        rullst_auth::session_registry::SessionRegistry::<DB>::with_accounts_table(
+            "test_accounts",
+            "other_id"
+        )
+        .create_table(pool)
+        .await,
+        Err(rullst_auth::session_registry::SessionRegistryError::MissingForeignKey)
+    );
     let cascaded = fk_registry
         .create_session(
             &rullst_auth::session_registry::NewSession::new(user_id, 0),

@@ -27,6 +27,9 @@ impl Dialect for Sqlite {
         expired: "SELECT token_hash FROM rullst_auth_sessions WHERE expires_at < ? ORDER BY expires_at, token_hash LIMIT ?",
     };
 
+    // SQLite compares identifiers without case.
+    const ACCOUNTS_KEY: &'static str = "SELECT COUNT(*) FROM pragma_foreign_key_list('rullst_auth_sessions') WHERE \"from\" = 'user_id' AND \"table\" = ? COLLATE NOCASE AND \"to\" = ? COLLATE NOCASE AND on_delete = 'CASCADE'";
+
     fn schema_with_accounts_table(table: &str, column: &str) -> Vec<String> {
         let mut statements = Vec::with_capacity(Self::STATEMENTS.schema.len());
         statements.push(format!(

@@ -515,13 +515,14 @@ async fn with_accounts_table_cascades_sql_account_deletion_and_validates_identif
 
     // Underscore-leading and 63-byte identifiers are valid; invalid ones fail before SQL runs.
     let max_len = "a".repeat(63);
-    execute(
-        &pool,
-        Box::leak(
-            format!("CREATE TABLE {max_len} (_id INTEGER PRIMARY KEY NOT NULL)").into_boxed_str(),
-        ),
-    )
-    .await;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "CREATE TABLE {max_len} (_id INTEGER PRIMARY KEY NOT NULL)"
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
+    // The existing table's key names `users`, so start from no table.
+    execute(&pool, "DROP TABLE rullst_auth_sessions").await;
     assert!(
         SessionRegistry::<sqlx::Sqlite>::with_accounts_table(&max_len, "_id")
             .create_table(&pool)
@@ -556,4 +557,5 @@ async fn with_accounts_table_cascades_sql_account_deletion_and_validates_identif
     }
 }
 
+mod accounts_key;
 mod ownership;

@@ -34,6 +34,9 @@ impl Dialect for Postgres {
         expired: "SELECT token_hash FROM rullst_auth_sessions WHERE expires_at < $1 ORDER BY expires_at, token_hash LIMIT $2",
     };
 
+    // The referenced table resolves through `search_path`, as in `CREATE`.
+    const ACCOUNTS_KEY: &'static str = "SELECT COUNT(*) FROM pg_constraint c JOIN pg_attribute s ON s.attrelid = c.conrelid AND s.attnum = c.conkey[1] JOIN pg_attribute r ON r.attrelid = c.confrelid AND r.attnum = c.confkey[1] WHERE c.contype = 'f' AND c.conrelid = to_regclass('rullst_auth_sessions') AND c.confrelid = to_regclass(quote_ident($1)) AND cardinality(c.conkey) = 1 AND s.attname = 'user_id' AND r.attname::text = $2 AND c.confdeltype = 'c'";
+
     fn schema_with_accounts_table(table: &str, column: &str) -> Vec<String> {
         let mut statements = Vec::with_capacity(Self::STATEMENTS.schema.len());
         statements.push(Self::STATEMENTS.schema[0].to_owned());

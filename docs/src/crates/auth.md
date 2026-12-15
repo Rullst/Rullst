@@ -167,7 +167,8 @@ per sign-in in the table `rullst_auth_sessions` of the application's own
 database, over its SQLx pool. By default `user_id` has no foreign key, since
 the registry does not know the accounts table: call `revoke_all_sessions`
 when an account is deleted, call `SessionRegistry::with_accounts_table(table, column)`
-when creating the table, or link the column in the migration that owns the
+when creating the table (an existing table without that key fails with
+`MissingForeignKey`), or link the column in the migration that owns the
 table, as the one `cargo rullst auth` generates does
 ([accounts deleted with SQL](../session-management.md#accounts-deleted-with-sql)):
 

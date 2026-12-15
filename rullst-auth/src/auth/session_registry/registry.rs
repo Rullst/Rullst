@@ -122,7 +122,19 @@ impl<DB: SessionDatabase> SessionRegistry<DB> {
     /// Both identifiers must match `[A-Za-z_][A-Za-z0-9_]{0,62}` and are
     /// validated before any SQL runs. On SQLite, `PRAGMA foreign_keys = ON`
     /// must be active on the deleting connection (SQLx enables it on every
-    /// connection it opens).
+    /// connection it opens). The referenced column's type must match
+    /// `user_id` (`INTEGER`, or `INT` on MySQL/MariaDB, where a `BIGINT` id
+    /// makes the statement fail with
+    /// [`Unavailable`](SessionRegistryError::Unavailable)).
+    ///
+    /// An existing `rullst_auth_sessions` is kept as it is, so after the
+    /// schema statements the database's catalog is read: a table without a
+    /// foreign key from `user_id` to that column with `ON DELETE CASCADE`,
+    /// such as one [`open`](Self::open) created, fails with
+    /// [`MissingForeignKey`](SessionRegistryError::MissingForeignKey)
+    /// instead of returning a registry whose rows outlive their account. Add
+    /// the key in a migration first, as [`create_table`](Self::create_table)
+    /// describes.
     #[must_use]
     pub fn with_accounts_table(
         table: impl Into<String>,
@@ -499,12 +511,15 @@ pub struct SessionRegistryBuilder<DB: SessionDatabase> {
 
 impl<DB: SessionDatabase> SessionRegistryBuilder<DB> {
     /// Creates `rullst_auth_sessions` with `REFERENCES <table>(<column>) ON
-    /// DELETE CASCADE` and its indexes when missing; existing ones are kept.
+    /// DELETE CASCADE` and its indexes when missing; existing ones are kept,
+    /// and an existing table must already have that key.
     ///
     /// # Errors
     /// [`SessionRegistryError::InvalidInput`] if `table` or `column` is not a
-    /// valid identifier (`[A-Za-z_][A-Za-z0-9_]{0,62}`), or
-    /// [`SessionRegistryError::Unavailable`] if schema creation fails.
+    /// valid identifier (`[A-Za-z_][A-Za-z0-9_]{0,62}`),
+    /// [`SessionRegistryError::Unavailable`] if schema creation fails, or
+    /// [`SessionRegistryError::MissingForeignKey`] if the table exists
+    /// without the key (nothing is changed).
     pub async fn create_table(self, pool: &Pool<DB>) -> Result<(), SessionRegistryError> {
         let table = self.table;
         let column = self.column;
@@ -512,7 +527,10 @@ impl<DB: SessionDatabase> SessionRegistryBuilder<DB> {
     }
 
     /// Creates the table with the cascading foreign key when missing and
-    /// returns the connected [`SessionRegistry`].
+    /// returns the connected [`SessionRegistry`]. Fails as
+    /// [`create_table`](Self::create_table) does, including with
+    /// [`MissingForeignKey`](SessionRegistryError::MissingForeignKey) for a
+    /// table that exists without the key.
     pub async fn open(self, pool: Pool<DB>) -> Result<SessionRegistry<DB>, SessionRegistryError> {
         bounded(DB::prepare_with_accounts_table(
             &pool,

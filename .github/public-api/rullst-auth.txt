@@ -1429,6 +1429,7 @@ pub rullst_auth::session_registry::SessionRegistryError::Configuration
 pub rullst_auth::session_registry::SessionRegistryError::Crypto
 pub rullst_auth::session_registry::SessionRegistryError::Unavailable
 pub rullst_auth::session_registry::SessionRegistryError::Corrupt
+pub rullst_auth::session_registry::SessionRegistryError::MissingForeignKey
 impl rullst_auth::session_registry::SessionRegistryError
 pub fn rullst_auth::session_registry::SessionRegistryError::is_signed_out(self) -> bool
 impl core::clone::Clone for rullst_auth::session_registry::SessionRegistryError

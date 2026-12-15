@@ -174,6 +174,11 @@ pub trait SessionDatabase: sealed::Backend {}
 pub(crate) trait Dialect: Database {
     const STATEMENTS: Statements;
 
+    /// `table`, `column`: counts the foreign keys from
+    /// `rullst_auth_sessions.user_id` to that column with `ON DELETE
+    /// CASCADE`, read from the database's catalog.
+    const ACCOUNTS_KEY: &'static str;
+
     fn schema_with_accounts_table(table: &str, column: &str) -> Vec<String>;
 
     fn rows_affected(result: &Self::QueryResult) -> u64;
@@ -229,7 +234,18 @@ where
         validate_sql_identifier(&table, "accounts table")?;
         validate_sql_identifier(&column, "accounts column")?;
         let statements = DB::schema_with_accounts_table(&table, &column);
-        Self::run_schema(pool, statements).await
+        Self::run_schema(pool, statements).await?;
+        // `CREATE TABLE IF NOT EXISTS` keeps a table created without the key.
+        let (keys,): (i64,) = sqlx::query_as::<DB, (i64,)>(DB::ACCOUNTS_KEY)
+            .bind(table)
+            .bind(column)
+            .fetch_one(pool)
+            .await
+            .map_err(unavailable)?;
+        if keys == 0 {
+            return Err(SessionRegistryError::MissingForeignKey);
+        }
+        Ok(())
     }
 
     pub(crate) async fn probe(pool: &Pool<DB>) -> Result<(), SessionRegistryError> {
