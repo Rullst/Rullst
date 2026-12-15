@@ -16,6 +16,7 @@ mod missing_rows;
 mod nested_transaction;
 mod offset_paging;
 mod qualified_scopes;
+mod save_commit_failures;
 mod save_paths;
 mod save_recorder;
 mod schema_constraints;
@@ -48,4 +49,5 @@ pub async fn exercise() {
     jiff_temporal::exercise().await;
     wide_values::exercise().await;
     save_paths::exercise().await;
+    save_commit_failures::exercise().await;
 }
