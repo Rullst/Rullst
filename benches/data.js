@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797364884279,
+  "lastUpdate": 1797378242022,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -42893,6 +42893,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1843,
             "range": "± 16",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ba03953f1b99ba90e724e11cc6eb61c191c93e82",
+          "message": "Merge pull request #982 from Rullst/fix/v13-1-mail-media-labs-findings\n\nfix(mail,media,labs): fix six 13.1 audit findings in mail, media and labs",
+          "timestamp": "2026-12-15T20:37:11-03:00",
+          "tree_id": "04f3ea997a565cde363ef40cdfae9c92d4170000",
+          "url": "https://github.com/Rullst/Rullst/commit/ba03953f1b99ba90e724e11cc6eb61c191c93e82"
+        },
+        "date": 1797378236227,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 740,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 959,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 258,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1794,
+            "range": "± 26",
             "unit": "ns/iter"
           }
         ]
