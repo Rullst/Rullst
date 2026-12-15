@@ -1555,6 +1555,7 @@ pub rullst_core::db::backup::SqliteBackupError::SizeLimit::actual_bytes: u64
 pub rullst_core::db::backup::SqliteBackupError::SizeLimit::max_bytes: usize
 pub rullst_core::db::backup::SqliteBackupError::TargetExists(alloc::string::String)
 pub rullst_core::db::backup::SqliteBackupError::NoBackupsFound
+pub rullst_core::db::backup::SqliteBackupError::DatabaseInUse(alloc::string::String)
 impl core::clone::Clone for rullst_core::db::backup::SqliteBackupError
 impl core::cmp::Eq for rullst_core::db::backup::SqliteBackupError
 impl core::cmp::PartialEq for rullst_core::db::backup::SqliteBackupError
@@ -1631,6 +1632,7 @@ pub rullst_core::db::backup::SqliteRestoreReport::target_path: std::path::PathBu
 pub rullst_core::db::backup::SqliteRestoreReport::sha256: alloc::string::String
 pub rullst_core::db::backup::SqliteRestoreReport::size_bytes: u64
 pub rullst_core::db::backup::SqliteRestoreReport::previous_backup_path: core::option::Option<std::path::PathBuf>
+pub rullst_core::db::backup::SqliteRestoreReport::previous_backup_is_raw: bool
 impl core::clone::Clone for rullst_core::db::backup::SqliteRestoreReport
 impl core::cmp::Eq for rullst_core::db::backup::SqliteRestoreReport
 impl core::cmp::PartialEq for rullst_core::db::backup::SqliteRestoreReport
