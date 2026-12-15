@@ -58,12 +58,15 @@ pub async fn verify_password_async(password: impl Into<String>, hash: impl Into<
         .unwrap_or(false)
 }
 
+/// The hash [`dummy_verify`] checks when given none: Argon2id with the
+/// current default parameters, so it costs what a real verification costs.
+pub(super) const DUMMY_PASSWORD_HASH: &str =
+    "$argon2id$v=19$m=19456,t=2,p=1$VE9CZ2d5dHVyWldOajNXZA$M0zU6o5hE/R6B+nJ9hX8+A";
+
 /// Performs a dummy hash verification to equalize execution time and prevent timing attacks.
 /// If a valid hash is provided, it uses it; otherwise, it falls back to a hardcoded dummy hash.
 pub fn dummy_verify(hash: Option<&str>) {
-    let dummy_hash_str =
-        "$argon2id$v=19$m=19456,t=2,p=1$VE9CZ2d5dHVyWldOajNXZA$M0zU6o5hE/R6B+nJ9hX8+A";
-    let hash_to_use = hash.unwrap_or(dummy_hash_str);
+    let hash_to_use = hash.unwrap_or(DUMMY_PASSWORD_HASH);
     if let Ok(parsed_hash) = PasswordHash::new(hash_to_use) {
         let _ = Argon2::default().verify_password("dummy_password".as_bytes(), &parsed_hash);
     }

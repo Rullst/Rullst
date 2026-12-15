@@ -409,3 +409,17 @@ fn unversioned_session_tokens_are_rejected() {
             if message == "Unsupported session token version"
     ));
 }
+
+/// `dummy_verify(None)` does nothing if its hash stops parsing, which would
+/// reopen account enumeration by timing without another test failing.
+#[test]
+fn the_built_in_dummy_hash_parses_with_the_current_parameters() {
+    use argon2::password_hash::phc::PasswordHash;
+    let hash = super::password::DUMMY_PASSWORD_HASH;
+    let parsed = PasswordHash::new(hash).expect("the dummy hash must parse");
+    assert_eq!(parsed.algorithm.as_str(), "argon2id");
+    assert_eq!(parsed.params.get_decimal("m"), Some(19_456));
+    assert_eq!(parsed.params.get_decimal("t"), Some(2));
+    assert_eq!(parsed.params.get_decimal("p"), Some(1));
+    assert!(!needs_rehash(hash));
+}

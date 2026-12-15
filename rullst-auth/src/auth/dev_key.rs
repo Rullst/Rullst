@@ -162,15 +162,17 @@ fn create_private_directory(path: &Path) -> std::io::Result<()> {
     builder.create(path)
 }
 
-/// Creates the key file, or with `replace` overwrites an unusable one.
+/// Creates the key file, or with `replace` first removes an unusable one, so
+/// the new file is always created owner-only and a link is never followed.
 fn persist(path: &Path, encoded_key: &str, replace: bool) -> std::io::Result<()> {
-    let mut options = fs::OpenOptions::new();
-    options.write(true);
     if replace {
-        options.create(true).truncate(true);
-    } else {
-        options.create_new(true);
+        match fs::remove_file(path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
     }
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
