@@ -107,7 +107,9 @@ pub enum VaultError {
     /// The envelope is well formed but belongs to an unknown future version.
     #[error("unsupported field-encryption envelope version '{version}'")]
     UnsupportedEnvelopeVersion {
-        /// Unsupported envelope version found in storage.
+        /// Unsupported envelope version found in storage: 1 to 8 ASCII
+        /// letters or digits. Since 13.1.0 a version field of any other form
+        /// is [`VaultError::InvalidEnvelope`] and is not copied here.
         version: String,
     },
 
@@ -343,6 +345,12 @@ fn parse_envelope(cipher_text: &str) -> Result<ParsedEnvelope<'_>, VaultError> {
         });
     }
     if version != ENVELOPE_VERSION {
+        // The field is not authenticated and has no length limit, so it is
+        // reported only when it has the form of a version; anything else is
+        // a malformed envelope and is not repeated in the error.
+        if !is_version_token(version) {
+            return Err(VaultError::InvalidEnvelope);
+        }
         return Err(VaultError::UnsupportedEnvelopeVersion {
             version: version.to_string(),
         });
@@ -383,6 +391,12 @@ fn parse_envelope(cipher_text: &str) -> Result<ParsedEnvelope<'_>, VaultError> {
         nonce,
         ciphertext,
     })
+}
+
+/// Whether `version` has the form of an envelope version: 1 to 8 ASCII
+/// letters or digits, such as `v3`.
+fn is_version_token(version: &str) -> bool {
+    (1..=8).contains(&version.len()) && version.bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 
 fn decrypt_envelope(
