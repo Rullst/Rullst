@@ -2,8 +2,8 @@
 //! built inside a generated project, its migration is applied, rolled back and
 //! applied again, and its routes are exercised behind test tenant and user
 //! contexts. Parsing the templates alone let a scaffold that could not compile
-//! through (RSR-CM-01). The PostgreSQL, MySQL and MariaDB profiles compile the
-//! same output in `generated_cli_profiles.rs`.
+//! through. The PostgreSQL, MySQL and MariaDB profiles compile the same output
+//! in `generated_cli_profiles.rs`.
 
 #![allow(clippy::expect_used, clippy::panic)]
 
