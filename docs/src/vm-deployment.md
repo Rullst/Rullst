@@ -301,7 +301,10 @@ Storage, and restore them with `PRAGMA integrity_check`:
   with `SqliteBackupManager::from_project_dir(".")`, reading
   `RULLST_BACKUP_DRIVER` = `local` | `s3` | `r2` | `bunny`, `RULLST_BACKUP_*`,
   and failing closed in staging/production when cloud credentials are empty or
-  `mock_*`).
+  `mock_*`). `VACUUM INTO` reads the database in one read transaction: in WAL
+  mode the application keeps writing meanwhile; in rollback-journal mode its
+  writes wait until the copy ends (and fail with "database is locked" if that
+  takes longer than their busy timeout).
 - **Artisan CLI commands in the runtime binary:** trigger an immediate online
   snapshot or an offline integrity-checked restore directly from the compiled
   binary (no external `sqlite3` CLI required inside the container):
@@ -314,9 +317,44 @@ docker compose run --rm app /app/<binary-name> db:restore --latest --force
 docker compose start app
 ```
 
-S3, R2, and Bunny Edge Storage uploads, metadata checks, and deletions are
-verified in CI against deterministic offline mocks and loopback HTTP protocol
-fixtures (no live cloud account).
+**Size.** A snapshot is written to local disk and held in memory to be
+checksummed and uploaded, so it is bounded: **64 MiB** by default, at most
+**256 MiB** with `RULLST_BACKUP_MAX_MIB` (or `with_max_backup_bytes`). A cloud
+destination built from these settings accepts objects of the same size, with a
+deadline of one second per MiB (at least 120 seconds) for each upload or
+download. A larger database fails with a size error before anything is
+uploaded: back it up with the manual procedure below. Each run stages its copy
+in a new directory (mode `0700` on Unix) under the system temporary directory
+or `with_staging_dir`, which needs room for one full copy, and removes it when
+it ends.
+
+**One prefix per application and environment.** Snapshots, their checksums and
+`index.json` live under `RULLST_BACKUP_PREFIX` (default `backups/sqlite`).
+Give each application and each environment its own prefix, and let one
+process write it: two writers on one prefix prune each other's snapshots, and
+`db:restore --latest` can install the other one's database. The index lists
+the newest 14 snapshots by default (`RULLST_BACKUP_RETENTION`, 1 to 256) and
+deletes older ones; without retention (the `with_retention_count(None)` API)
+nothing is deleted and the index lists the newest 256.
+
+**What a restore checks and keeps.** `db:restore` refuses to replace a
+database that another process holds open (an application in WAL mode, or any
+connection inside a transaction) and changes nothing; an idle connection in
+rollback-journal mode holds no lock and cannot be seen, so stop the
+application first, as above. Unless you pass `--no-previous-backup`, it first
+writes a copy of the database it replaces, with every committed transaction
+(those still in `-wal` included), to a new file
+`<database>.pre-restore-<UTC time>-<id>.bak`; earlier copies are never
+overwritten, so delete them yourself once you no longer need them. A file
+SQLite cannot read (not a database, or damaged) is copied unchanged instead,
+with its `-wal`, `-shm` and `-journal` files beside the copy, and the command
+says so. The restored file keeps the permissions of the file it replaces.
+
+In development, a cloud driver without credentials uses an in-process offline
+mock: `db:backup` then says that nothing was stored. S3, R2, and Bunny Edge
+Storage uploads, metadata checks, and deletions are verified in CI against
+deterministic offline mocks and loopback HTTP protocol fixtures (no live cloud
+account).
 
 **Manual SQLite container fallback.** Projects generated since 13.0.0-alpha.6 run SQLite in WAL mode
 (`sqlite_journal_mode = "wal"` in `Rullst.toml`), so the volume holds

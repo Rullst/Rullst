@@ -110,6 +110,13 @@ SIGNALS = {
     "generated-mock-setting": re.compile(
         rf"(?<![A-Z0-9_])[A-Z][A-Z0-9_]*=mock_|{QUOTE}_*[A-Z][A-Z0-9_]*{QUOTE}\s*,\s*{QUOTE}mock_"
     ),
+    # A setting resolver whose missing value becomes an empty credential:
+    # `None => Ok(String::new())`, the shape of a closure that refuses the
+    # missing value only in staging and production.
+    "empty-setting-arm": re.compile(
+        r"\bNone\s*=>\s*Ok\(\s*(?:String::(?:new|default)\(\)"
+        rf"|{QUOTE}{QUOTE}\.(?:to_string|to_owned|into)\(\))\s*\)"
+    ),
     # An `is_empty()` condition whose block selects a mock, offline or fixture value.
     "empty-selects-mock": re.compile(
         r"\.is_empty\(\)[^;{}]*\{[^{}]{0,160}?"

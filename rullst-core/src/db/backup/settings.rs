@@ -3,78 +3,7 @@ use crate::config::{ConfigError, Environment, project_environment_in, project_se
 use crate::storage::Storage;
 #[cfg(feature = "storage-s3")]
 use crate::storage::cloud::{CloudCredentials, CloudStorageConfig};
-use std::path::{Path, PathBuf};
-
-/// Extracts the filesystem path from a SQLite `DATABASE_URL`.
-///
-/// Rejects non-SQLite URLs and in-memory databases (`:memory:` or `mode=memory`).
-pub fn sqlite_path_from_url(database_url: &str) -> Result<PathBuf, SqliteBackupError> {
-    let trimmed = database_url.trim();
-    if trimmed.is_empty() {
-        return Err(SqliteBackupError::InvalidConfiguration(
-            "DATABASE_URL is empty".to_string(),
-        ));
-    }
-    let Some(scheme_sep) = trimmed.find(':') else {
-        return Err(SqliteBackupError::UnsupportedDriver(
-            "unknown (expected sqlite: URL)".to_string(),
-        ));
-    };
-    let scheme = &trimmed[..scheme_sep];
-    if !scheme.eq_ignore_ascii_case("sqlite") {
-        return Err(SqliteBackupError::UnsupportedDriver(scheme.to_string()));
-    }
-
-    let rest = trimmed[scheme_sep + 1..]
-        .trim_start_matches("//")
-        .trim_start_matches("file:");
-    let (raw_path, query) = rest.split_once('?').unwrap_or((rest, ""));
-    let is_memory = raw_path == ":memory:"
-        || query.split('&').any(|pair| {
-            pair.split_once('=').is_some_and(|(k, v)| {
-                k.eq_ignore_ascii_case("mode") && v.eq_ignore_ascii_case("memory")
-            })
-        });
-    if raw_path.is_empty() || is_memory {
-        return Err(SqliteBackupError::UnsupportedDriver(
-            "sqlite-in-memory".to_string(),
-        ));
-    }
-
-    let decoded = percent_decode(raw_path)?;
-    Ok(PathBuf::from(decoded))
-}
-
-fn percent_decode(raw: &str) -> Result<String, SqliteBackupError> {
-    let bytes = raw.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while let Some(&byte) = bytes.get(i) {
-        if byte == b'%' {
-            let Some(hex_bytes) = bytes.get(i + 1..i + 3) else {
-                return Err(SqliteBackupError::InvalidConfiguration(
-                    "invalid percent-encoding in SQLite URL".to_string(),
-                ));
-            };
-            let hex = std::str::from_utf8(hex_bytes).map_err(|_| {
-                SqliteBackupError::InvalidConfiguration("invalid SQLite URL bytes".to_string())
-            })?;
-            let val = u8::from_str_radix(hex, 16).map_err(|_| {
-                SqliteBackupError::InvalidConfiguration(
-                    "invalid hexadecimal escape in SQLite URL".to_string(),
-                )
-            })?;
-            out.push(val);
-            i += 3;
-        } else {
-            out.push(byte);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).map_err(|_| {
-        SqliteBackupError::InvalidConfiguration("SQLite URL path is not valid UTF-8".to_string())
-    })
-}
+use std::path::Path;
 
 pub(super) fn from_project_dir(
     project_dir: &Path,
@@ -130,6 +59,8 @@ pub(crate) fn manager_from_settings(
         config = config.with_retention_count(Some(count));
     }
 
+    // The cloud destination's limits come from this configuration.
+    config.validate()?;
     let storage = match driver.as_str() {
         "local" => {
             let dir = match setting("RULLST_BACKUP_LOCAL_DIR")? {
@@ -144,7 +75,7 @@ pub(crate) fn manager_from_settings(
             };
             Storage::local(dir)
         }
-        "s3" | "r2" | "bunny" => cloud_storage_from_settings(&driver, secure, &setting)?,
+        "s3" | "r2" | "bunny" => cloud_storage_from_settings(&driver, env, &config, &setting)?,
         other => {
             return Err(SqliteBackupError::InvalidConfiguration(format!(
                 "unsupported RULLST_BACKUP_DRIVER `{other}` (expected `local`, `s3`, `r2`, or `bunny`)"
@@ -155,18 +86,30 @@ pub(crate) fn manager_from_settings(
     SqliteBackupManager::new(storage, config)
 }
 
+/// Deadline of one request to a cloud backup destination built from settings:
+/// at least 120 seconds, and one second per MiB of the backup limit, so a
+/// snapshot of the full size still uploads at 1 MiB/s (8 Mbit/s).
+#[cfg(feature = "storage-s3")]
+pub(super) fn cloud_deadline(max_backup_bytes: usize) -> std::time::Duration {
+    let mib = u64::try_from(max_backup_bytes.div_ceil(1024 * 1024)).unwrap_or(u64::MAX);
+    std::time::Duration::from_secs(mib.max(120))
+}
+
 #[cfg(feature = "storage-s3")]
 fn cloud_storage_from_settings(
     driver: &str,
-    secure: bool,
+    env: Environment,
+    config: &SqliteBackupConfig,
     setting: &impl Fn(&str) -> Result<Option<String>, SqliteBackupError>,
 ) -> Result<Storage, SqliteBackupError> {
+    // A missing credential selects the in-process offline mock only outside
+    // staging and production (AGENTS.md section 3.5).
     let require_or_dev = |name: &str| -> Result<String, SqliteBackupError> {
         match setting(name)? {
             Some(val) => Ok(val),
-            None if secure => Err(SqliteBackupError::InvalidConfiguration(format!(
-                "{name} must be configured in staging and production"
-            ))),
+            None if env.requires_secure_defaults() => Err(SqliteBackupError::InvalidConfiguration(
+                format!("{name} must be configured in staging and production"),
+            )),
             None => Ok(String::new()),
         }
     };
@@ -215,7 +158,11 @@ fn cloud_storage_from_settings(
             let creds = CloudCredentials::access_key(access_key).map_err(|_| {
                 SqliteBackupError::InvalidConfiguration("invalid Bunny Storage access key".into())
             })?;
-            (Storage::bunny_storage(zone, region), creds)
+            let storage = match region {
+                Some(region) => Storage::bunny_storage_in(zone, region),
+                None => Storage::bunny_storage(zone),
+            };
+            (storage, creds)
         }
         _ => {
             return Err(SqliteBackupError::InvalidConfiguration(format!(
@@ -224,8 +171,10 @@ fn cloud_storage_from_settings(
         }
     };
 
-    let mut cfg = CloudStorageConfig::new(creds);
-    if secure {
+    let max_bytes = config.max_backup_bytes();
+    let mut cfg =
+        CloudStorageConfig::new(creds).with_backup_limits(max_bytes, cloud_deadline(max_bytes));
+    if env.requires_secure_defaults() {
         cfg = cfg.require_production().map_err(|_| {
             SqliteBackupError::InvalidConfiguration(
                 "mock cloud backup credentials are not allowed in staging or production"
@@ -242,7 +191,8 @@ fn cloud_storage_from_settings(
 #[cfg_attr(mutants, mutants::skip)]
 fn cloud_storage_from_settings(
     driver: &str,
-    _secure: bool,
+    _env: Environment,
+    _config: &SqliteBackupConfig,
     _setting: &impl Fn(&str) -> Result<Option<String>, SqliteBackupError>,
 ) -> Result<Storage, SqliteBackupError> {
     Err(SqliteBackupError::InvalidConfiguration(format!(

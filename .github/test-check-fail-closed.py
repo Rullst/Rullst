@@ -119,6 +119,8 @@ class SignalTests(unittest.TestCase):
             ('let env = "ACME_URL=mock_local\\n";', "generated-mock-setting"),
             ('documented("ACME_API_KEY", "mock_acme")', "generated-mock-setting"),
             ('out.replace("__ACME_KEY__", "mock_acme")', "generated-mock-setting"),
+            ("match setting(name)? { Some(v) => Ok(v), None => Ok(String::new()) }", "empty-setting-arm"),
+            ('match read(name) { None if secure => Err(e), None => Ok("".to_string()) }', "empty-setting-arm"),
             ("if key.is_empty() { return Ok(Self::offline()); }", "empty-selects-mock"),
             ('let path = env::var("P").unwrap_or_else(|_| "local.db".to_owned());', "local-store-default"),
             ('return "sqlite://db.sqlite".to_string();', "local-store-default"),
@@ -137,6 +139,7 @@ class SignalTests(unittest.TestCase):
             'json!({ "access_token": "mock_access_token" })',
             'fn credential_mode(value: &str) -> Mode { todo!() }',
             'if name.is_empty() { return Err(Error::Empty); }',
+            "match depth { ColorDepth::None => String::new(), _ => fill() }",
             "// key.starts_with(\"mock_\") in a comment",
             "/* nested /* */ std::env::var(\"ACME_KEY\").unwrap_or_default() */",
         ]:

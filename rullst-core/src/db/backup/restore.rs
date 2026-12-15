@@ -1,3 +1,4 @@
+use super::previous;
 use super::snapshot::{SQLITE_MAGIC, metadata_key, sha256_hex, validate_object_key};
 use super::{
     SqliteBackupError, SqliteBackupManager, SqliteBackupRecord, SqliteRestoreOptions,
@@ -7,6 +8,16 @@ use crate::storage::StorageError;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use subtle::ConstantTimeEq;
+
+/// Files SQLite keeps beside a database.
+pub(super) const SIDECARS: [&str; 3] = ["-wal", "-shm", "-journal"];
+
+/// `path` with `suffix` appended to its file name.
+pub(super) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(suffix);
+    PathBuf::from(name)
+}
 
 struct TempRestoreGuard(PathBuf);
 
@@ -59,18 +70,17 @@ pub(super) async fn restore_key(
 
     verify_sqlite_integrity(&guard.0).await?;
 
-    let previous_backup_path = if target_path.exists() && options.keep_previous_backup {
-        let mut bak = target_path.as_os_str().to_os_string();
-        bak.push(".pre-restore.bak");
-        let bak_path = PathBuf::from(bak);
-        tokio::fs::copy(target_path, &bak_path)
-            .await
-            .map_err(|error| {
-                SqliteBackupError::Io(format!("copy existing DB to .pre-restore.bak: {error}"))
-            })?;
-        Some(bak_path)
-    } else {
-        None
+    let previous = match tokio::fs::metadata(target_path).await {
+        Ok(replaced) => {
+            let previous = previous::secure(target_path, options.keep_previous_backup).await?;
+            tokio::fs::set_permissions(&guard.0, replaced.permissions())
+                .await
+                .map_err(|error| {
+                    SqliteBackupError::Io(format!("copy permissions of replaced file: {error}"))
+                })?;
+            previous
+        }
+        Err(_) => None,
     };
 
     remove_sqlite_sidecars(target_path).await?;
@@ -81,7 +91,8 @@ pub(super) async fn restore_key(
         target_path: target_path.to_path_buf(),
         sha256: actual_sha256,
         size_bytes: bytes.len() as u64,
-        previous_backup_path,
+        previous_backup_is_raw: previous.as_ref().is_some_and(|copy| copy.raw),
+        previous_backup_path: previous.map(|copy| copy.path),
     })
 }
 
@@ -238,10 +249,8 @@ async fn verify_sqlite_integrity(staged_path: &Path) -> Result<(), SqliteBackupE
 }
 
 async fn remove_sqlite_sidecars(target_path: &Path) -> Result<(), SqliteBackupError> {
-    for suffix in ["-wal", "-shm", "-journal"] {
-        let mut sidecar = target_path.as_os_str().to_os_string();
-        sidecar.push(suffix);
-        match tokio::fs::remove_file(PathBuf::from(sidecar)).await {
+    for suffix in SIDECARS {
+        match tokio::fs::remove_file(with_suffix(target_path, suffix)).await {
             Ok(()) => {}
             Err(error) if error.kind() == ErrorKind::NotFound => {}
             Err(error) => {
@@ -268,5 +277,19 @@ async fn replace_target_file(
         .await
         .map_err(|error| {
             SqliteBackupError::Io(format!("install restored SQLite database: {error}"))
-        })
+        })?;
+    // Makes the rename durable; Windows cannot open a directory to sync it.
+    #[cfg(unix)]
+    {
+        let parent = restore_parent_dir(target_path).to_path_buf();
+        tokio::task::spawn_blocking(move || std::fs::File::open(parent)?.sync_all())
+            .await
+            .map_err(|error| SqliteBackupError::Io(format!("sync task failed: {error}")))?
+            .map_err(|error| {
+                SqliteBackupError::Io(format!(
+                    "restored SQLite database installed, but syncing its directory failed: {error}"
+                ))
+            })?;
+    }
+    Ok(())
 }

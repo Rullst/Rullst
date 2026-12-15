@@ -1,20 +1,10 @@
+use super::index;
+use super::staging::{self, StagingDir};
 use super::{SqliteBackupError, SqliteBackupManager, SqliteBackupRecord};
-use crate::storage::StorageError;
 use sha2::Digest;
-use std::path::PathBuf;
 
 pub(super) const SQLITE_MAGIC: &[u8; 16] = b"SQLite format 3\0";
 pub(super) const METADATA_SUFFIX: &str = ".meta.json";
-const INDEX_FILE: &str = "index.json";
-pub(super) const MAX_INDEX_BYTES: usize = 256 * 1024;
-
-pub(super) struct TempFileGuard(pub(super) PathBuf);
-
-impl Drop for TempFileGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
 
 fn validate_relative_key(value: &str, max_len: usize, kind: &str) -> Result<(), SqliteBackupError> {
     if value.is_empty()
@@ -48,53 +38,21 @@ pub(super) fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
-fn index_key(prefix: &str) -> String {
-    format!("{prefix}/{INDEX_FILE}")
-}
-
 pub(super) fn metadata_key(object_key: &str) -> String {
     format!("{object_key}{METADATA_SUFFIX}")
 }
 
-pub(super) async fn list_backups(
+/// This run's private staging directory and the UTF-8 path `VACUUM INTO` writes.
+async fn prepare_staging(
     manager: &SqliteBackupManager,
-) -> Result<Vec<SqliteBackupRecord>, SqliteBackupError> {
-    let key = index_key(&manager.config.prefix);
-    let bytes = match manager.storage.get(&key).await {
-        Ok(bytes) => bytes,
-        Err(StorageError::NotFound(_)) => return Ok(Vec::new()),
-        Err(error) => return Err(SqliteBackupError::Storage(error)),
-    };
-    if bytes.len() > MAX_INDEX_BYTES {
-        return Err(SqliteBackupError::IntegrityCheckFailed(
-            "backup index exceeds 256 KiB limit".to_string(),
-        ));
-    }
-    serde_json::from_slice(&bytes).map_err(|error| {
-        SqliteBackupError::IntegrityCheckFailed(format!("invalid backup index: {error}"))
-    })
-}
-
-async fn prepare_staging_file(
-    manager: &SqliteBackupManager,
-) -> Result<(TempFileGuard, String, String), SqliteBackupError> {
-    let staging_dir = match &manager.config.staging_dir {
-        Some(dir) => dir.clone(),
-        None => std::env::temp_dir(),
-    };
-    tokio::fs::create_dir_all(&staging_dir)
-        .await
-        .map_err(|error| SqliteBackupError::Io(format!("create staging directory: {error}")))?;
-
-    let id = uuid::Uuid::new_v4().simple().to_string();
-    let temp_path = staging_dir.join(format!("rullst-sqlite-backup-{id}.db"));
-    let guard = TempFileGuard(temp_path.clone());
-    let temp_path_str = temp_path
+) -> Result<(StagingDir, String), SqliteBackupError> {
+    let staging = staging::create(manager.config.staging_dir()).await?;
+    let snapshot_path = staging
+        .snapshot_path()
         .to_str()
         .ok_or_else(|| SqliteBackupError::Io("staging path is not valid UTF-8".to_string()))?
         .to_string();
-
-    Ok((guard, temp_path_str, id))
+    Ok((staging, snapshot_path))
 }
 
 pub(super) async fn backup_pool(
@@ -106,15 +64,15 @@ pub(super) async fn backup_pool(
         return Err(SqliteBackupError::UnsupportedDriver(driver.to_string()));
     }
 
-    let (guard, temp_path_str, id) = prepare_staging_file(manager).await?;
+    let (staging, snapshot_path) = prepare_staging(manager).await?;
 
     sqlx::query("VACUUM INTO ?")
-        .bind(&temp_path_str)
+        .bind(&snapshot_path)
         .execute(pool)
         .await
         .map_err(|error| SqliteBackupError::Database(error.to_string()))?;
 
-    finalize_snapshot(manager, &guard.0, &id).await
+    finalize_snapshot(manager, staging.snapshot_path(), staging.id()).await
 }
 
 #[cfg(any(
@@ -128,20 +86,20 @@ pub(crate) async fn backup_sqlite_file(
 ) -> Result<SqliteBackupRecord, SqliteBackupError> {
     use sqlx::Connection as _;
 
-    let (guard, temp_path_str, id) = prepare_staging_file(manager).await?;
+    let (staging, snapshot_path) = prepare_staging(manager).await?;
     let options = sqlx::sqlite::SqliteConnectOptions::new().filename(db_path);
     let mut conn = sqlx::sqlite::SqliteConnection::connect_with(&options)
         .await
         .map_err(|error| SqliteBackupError::Database(error.to_string()))?;
 
     let vacuum_result = sqlx::query("VACUUM INTO ?")
-        .bind(&temp_path_str)
+        .bind(&snapshot_path)
         .execute(&mut conn)
         .await;
     let _ = conn.close().await;
     vacuum_result.map_err(|error| SqliteBackupError::Database(error.to_string()))?;
 
-    finalize_snapshot(manager, &guard.0, &id).await
+    finalize_snapshot(manager, staging.snapshot_path(), staging.id()).await
 }
 
 pub(super) async fn finalize_snapshot(
@@ -149,16 +107,21 @@ pub(super) async fn finalize_snapshot(
     staged_path: &std::path::Path,
     id: &str,
 ) -> Result<SqliteBackupRecord, SqliteBackupError> {
+    // Checked from the file's size, before the snapshot is read into memory.
+    let staged_bytes = tokio::fs::metadata(staged_path)
+        .await
+        .map_err(|error| SqliteBackupError::Io(format!("read snapshot file: {error}")))?
+        .len();
+    let max_bytes = manager.config.max_backup_bytes;
+    if staged_bytes > u64::try_from(max_bytes).unwrap_or(u64::MAX) {
+        return Err(SqliteBackupError::SizeLimit {
+            actual_bytes: staged_bytes,
+            max_bytes,
+        });
+    }
     let bytes = tokio::fs::read(staged_path)
         .await
         .map_err(|error| SqliteBackupError::Io(format!("read snapshot file: {error}")))?;
-
-    if bytes.len() > manager.config.max_backup_bytes {
-        return Err(SqliteBackupError::SizeLimit {
-            actual_bytes: bytes.len() as u64,
-            max_bytes: manager.config.max_backup_bytes,
-        });
-    }
     if !bytes.starts_with(SQLITE_MAGIC) {
         return Err(SqliteBackupError::IntegrityCheckFailed(
             "VACUUM INTO output does not begin with SQLite format 3 header".to_string(),
@@ -177,6 +140,10 @@ pub(super) async fn finalize_snapshot(
         created_at_utc,
     };
 
+    // An index that cannot be read or extended fails the run before
+    // anything is uploaded, so it leaves no unlisted snapshot behind.
+    index::next_index(manager, index::list_backups(manager).await?, record.clone())?;
+
     manager.storage.put(&object_key, &bytes).await?;
     let meta_json = serde_json::to_vec(&record)
         .map_err(|error| SqliteBackupError::Io(format!("serialize backup metadata: {error}")))?;
@@ -185,26 +152,7 @@ pub(super) async fn finalize_snapshot(
         .put(&metadata_key(&object_key), &meta_json)
         .await?;
 
-    let mut index = list_backups(manager).await?;
-    index.insert(0, record.clone());
-    let evicted: Vec<SqliteBackupRecord> = manager
-        .config
-        .retention_count
-        .map(|retention| index.drain(retention.min(index.len())..).collect())
-        .unwrap_or_default();
-
-    let index_json = serde_json::to_vec(&index)
-        .map_err(|error| SqliteBackupError::Io(format!("serialize backup index: {error}")))?;
-    manager
-        .storage
-        .put(&index_key(&manager.config.prefix), &index_json)
-        .await?;
-
-    for old in evicted {
-        let _ = manager.storage.delete(&old.object_key).await;
-        let _ = manager.storage.delete(&metadata_key(&old.object_key)).await;
-    }
-
+    index::add(manager, record.clone()).await?;
     Ok(record)
 }
 

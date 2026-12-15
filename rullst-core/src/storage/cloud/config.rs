@@ -139,6 +139,17 @@ impl CloudStorageConfig {
         Ok(self)
     }
 
+    /// Limits of a SQLite backup destination built from `RULLST_BACKUP_*`
+    /// settings: the backup's own size limit (at most 256 MiB, checked by
+    /// `SqliteBackupConfig::validate`) and a deadline sized for an upload of
+    /// that much, which may exceed the 120 s that `with_limits` accepts.
+    #[cfg(all(not(target_arch = "wasm32"), feature = "orm"))]
+    pub(crate) fn with_backup_limits(mut self, max_object_bytes: usize, timeout: Duration) -> Self {
+        self.max_object_bytes = max_object_bytes;
+        self.timeout = timeout;
+        self
+    }
+
     /// Explicitly enables a literal-loopback HTTP(S) endpoint for development tests.
     /// DNS names, user information, path prefixes, queries and fragments are rejected.
     pub fn with_loopback_test_endpoint(

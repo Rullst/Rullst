@@ -50,7 +50,7 @@ fn bunny_configuration_validates_zone_region_and_credentials() {
         &"a".repeat(65),
     ] {
         assert_eq!(
-            Storage::bunny_storage(bad_zone, None::<&str>)
+            Storage::bunny_storage(bad_zone)
                 .with_cloud_config(CloudStorageConfig::new(live.clone()))
                 .unwrap_err(),
             StorageError::Cloud(CloudError::Configuration),
@@ -58,13 +58,13 @@ fn bunny_configuration_validates_zone_region_and_credentials() {
         );
     }
     assert!(
-        Storage::bunny_storage("a".repeat(64), None::<&str>)
+        Storage::bunny_storage("a".repeat(64))
             .with_cloud_config(CloudStorageConfig::new(live.clone()))
             .is_ok()
     );
     for bad_region in ["d", "DE", "de1", "toolongregion"] {
         assert_eq!(
-            Storage::bunny_storage("app-backups", Some(bad_region))
+            Storage::bunny_storage_in("app-backups", bad_region)
                 .with_cloud_config(CloudStorageConfig::new(live.clone()))
                 .unwrap_err(),
             StorageError::Cloud(CloudError::Configuration),
@@ -72,7 +72,7 @@ fn bunny_configuration_validates_zone_region_and_credentials() {
         );
     }
 
-    let ok_default = Storage::bunny_storage("app_backups-1", None::<&str>)
+    let ok_default = Storage::bunny_storage("app_backups-1")
         .with_cloud_config(
             CloudStorageConfig::new(live.clone())
                 .require_production()
@@ -80,7 +80,7 @@ fn bunny_configuration_validates_zone_region_and_credentials() {
         )
         .unwrap();
     assert!(!ok_default.is_cloud_mock());
-    let ok_ny = Storage::bunny_storage("app-backups", Some("ny"))
+    let ok_ny = Storage::bunny_storage_in("app-backups", "ny")
         .with_cloud_config(CloudStorageConfig::new(live).require_production().unwrap())
         .unwrap();
     assert!(!ok_ny.is_cloud_mock());
@@ -93,13 +93,13 @@ fn bunny_rejects_session_tokens_signed_urls_and_multipart() {
         .with_session_token("temp-token", SystemTime::now() + Duration::from_secs(3600))
         .unwrap();
     assert_eq!(
-        Storage::bunny_storage("app-backups", None::<&str>)
+        Storage::bunny_storage("app-backups")
             .with_cloud_config(CloudStorageConfig::new(s3_creds))
             .unwrap_err(),
         StorageError::Cloud(CloudError::Configuration)
     );
 
-    let storage = Storage::bunny_storage("app-backups", Some("ny"))
+    let storage = Storage::bunny_storage_in("app-backups", "ny")
         .with_cloud_config(CloudStorageConfig::new(
             CloudCredentials::access_key("mock_bunny").unwrap(),
         ))
@@ -116,7 +116,7 @@ fn bunny_rejects_session_tokens_signed_urls_and_multipart() {
         Err(StorageError::Unsupported(_))
     ));
     assert!(matches!(
-        Storage::bunny_storage("app-backups", None::<&str>).url("../escape"),
+        Storage::bunny_storage("app-backups").url("../escape"),
         Err(StorageError::PathTraversal(_))
     ));
     #[cfg(feature = "storage-multipart")]
@@ -137,9 +137,28 @@ fn bunny_rejects_session_tokens_signed_urls_and_multipart() {
     }
 }
 
+#[test]
+fn bunny_access_key_header_is_sensitive() {
+    for method in [
+        reqwest::Method::PUT,
+        reqwest::Method::GET,
+        reqwest::Method::DELETE,
+    ] {
+        let headers = super::client::bunny_headers("zone-password-123", &method).unwrap();
+        let key = headers.get("accesskey").unwrap();
+        assert_eq!(key, "zone-password-123");
+        assert!(key.is_sensitive(), "{method}");
+        assert!(!format!("{headers:?}").contains("zone-password-123"));
+    }
+    assert_eq!(
+        super::client::bunny_headers("bad\nkey", &reqwest::Method::GET).unwrap_err(),
+        CloudError::Configuration
+    );
+}
+
 #[tokio::test]
 async fn bunny_offline_mock_roundtrips_put_metadata_get_and_delete() {
-    let storage = Storage::bunny_storage("app-backups", None::<&str>)
+    let storage = Storage::bunny_storage("app-backups")
         .with_cloud_config(CloudStorageConfig::new(
             CloudCredentials::access_key("").unwrap(),
         ))
@@ -255,7 +274,7 @@ async fn bunny_loopback_protocol_put_201_get_head_delete_200_and_auth_failures()
         let _ = axum::serve(listener, app).await;
     });
 
-    let storage = Storage::bunny_storage("my-zone", Some("de"))
+    let storage = Storage::bunny_storage_in("my-zone", "de")
         .with_cloud_config(
             CloudStorageConfig::new(CloudCredentials::access_key("bunny-test-access-key").unwrap())
                 .with_loopback_test_endpoint(format!("http://{addr}"))
@@ -314,7 +333,7 @@ async fn bunny_loopback_protocol_put_201_get_head_delete_200_and_auth_failures()
         StorageError::Cloud(CloudError::Rejected(403))
     );
 
-    let unauthorized = Storage::bunny_storage("my-zone", Some("de"))
+    let unauthorized = Storage::bunny_storage_in("my-zone", "de")
         .with_cloud_config(
             CloudStorageConfig::new(CloudCredentials::access_key("wrong-key").unwrap())
                 .with_loopback_test_endpoint(format!("http://{addr}"))

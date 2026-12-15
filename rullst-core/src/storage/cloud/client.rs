@@ -151,6 +151,12 @@ impl CloudClient {
         self.auth == AuthMode::BunnyAccessKey
     }
 
+    /// Largest object one request moves, and the deadline of one request.
+    #[cfg(all(not(target_arch = "wasm32"), feature = "orm"))]
+    pub(crate) fn limits(&self) -> (usize, Duration) {
+        (self.config.max_object_bytes, self.config.timeout)
+    }
+
     pub(crate) async fn put(&self, key: &str, bytes: &[u8]) -> Result<(), CloudError> {
         signing::validate_key(key)?;
         if bytes.len() > self.config.max_object_bytes {
@@ -263,20 +269,10 @@ impl CloudClient {
                 body,
                 SystemTime::now(),
             )?,
-            AuthMode::BunnyAccessKey => {
-                let mut headers = HeaderMap::new();
-                let key_value =
-                    HeaderValue::from_str(self.config.credentials.credentials.secret_access_key())
-                        .map_err(|_| CloudError::Configuration)?;
-                headers.insert(HeaderName::from_static("accesskey"), key_value);
-                if method == Method::PUT {
-                    headers.insert(
-                        header::CONTENT_TYPE,
-                        HeaderValue::from_static("application/octet-stream"),
-                    );
-                }
-                headers
-            }
+            AuthMode::BunnyAccessKey => bunny_headers(
+                self.config.credentials.credentials.secret_access_key(),
+                &method,
+            )?,
         };
         let mut request = client.request(method.clone(), url).headers(headers);
         if method == Method::PUT {
@@ -284,6 +280,23 @@ impl CloudClient {
         }
         request.send().await.map_err(transport)
     }
+}
+
+/// Bunny Storage authenticates every request with the zone password itself.
+/// Marked sensitive, as SigV4 headers are, so `Debug` of the request and
+/// HTTP/2 header compression never expose or index it.
+pub(super) fn bunny_headers(access_key: &str, method: &Method) -> Result<HeaderMap, CloudError> {
+    let mut headers = HeaderMap::new();
+    let mut key_value = HeaderValue::from_str(access_key).map_err(|_| CloudError::Configuration)?;
+    key_value.set_sensitive(true);
+    headers.insert(HeaderName::from_static("accesskey"), key_value);
+    if method == Method::PUT {
+        headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/octet-stream"),
+        );
+    }
+    Ok(headers)
 }
 
 fn validate_bunny_zone(zone: &str) -> Result<(), CloudError> {

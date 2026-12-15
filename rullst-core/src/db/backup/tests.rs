@@ -14,6 +14,7 @@ use std::collections::HashMap;
     feature = "queue-sqlite"
 ))]
 use std::path::Path;
+use std::path::PathBuf;
 
 pub(super) fn temp_dir(label: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("rullst-backup-{label}-{}", uuid::Uuid::new_v4()));

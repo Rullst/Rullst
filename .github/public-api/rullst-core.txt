@@ -823,7 +823,8 @@ pub async fn rullst_core::Storage::delete(&self, key: &str) -> core::result::Res
 pub async fn rullst_core::Storage::get(&self, relative_path: &str) -> core::result::Result<alloc::vec::Vec<u8>, rullst_core::StorageError>
 pub async fn rullst_core::Storage::metadata(&self, key: &str) -> core::result::Result<rullst_core::ObjectMetadata, rullst_core::StorageError>
 pub async fn rullst_core::Storage::put(&self, relative_path: &str, bytes: &[u8]) -> core::result::Result<(), rullst_core::StorageError>
-pub fn rullst_core::Storage::bunny_storage(zone: impl core::convert::Into<alloc::string::String>, region: core::option::Option<impl core::convert::Into<alloc::string::String>>) -> Self
+pub fn rullst_core::Storage::bunny_storage(zone: impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rullst_core::Storage::bunny_storage_in(zone: impl core::convert::Into<alloc::string::String>, region: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst_core::Storage::is_cloud_mock(&self) -> bool
 pub fn rullst_core::Storage::local<S: core::convert::Into<alloc::string::String>>(base_path: S) -> Self
 pub fn rullst_core::Storage::multipart(&self, object: impl core::convert::Into<alloc::string::String>, key: rullst_core::storage::cloud::multipart::MultipartKey, limits: rullst_core::storage::cloud::multipart::MultipartLimits) -> core::result::Result<rullst_core::storage::cloud::multipart::MultipartStorage, rullst_core::StorageError>
@@ -1554,6 +1555,7 @@ pub rullst_core::db::backup::SqliteBackupError::SizeLimit::actual_bytes: u64
 pub rullst_core::db::backup::SqliteBackupError::SizeLimit::max_bytes: usize
 pub rullst_core::db::backup::SqliteBackupError::TargetExists(alloc::string::String)
 pub rullst_core::db::backup::SqliteBackupError::NoBackupsFound
+pub rullst_core::db::backup::SqliteBackupError::DatabaseInUse(alloc::string::String)
 impl core::clone::Clone for rullst_core::db::backup::SqliteBackupError
 impl core::cmp::Eq for rullst_core::db::backup::SqliteBackupError
 impl core::cmp::PartialEq for rullst_core::db::backup::SqliteBackupError
@@ -1630,6 +1632,7 @@ pub rullst_core::db::backup::SqliteRestoreReport::target_path: std::path::PathBu
 pub rullst_core::db::backup::SqliteRestoreReport::sha256: alloc::string::String
 pub rullst_core::db::backup::SqliteRestoreReport::size_bytes: u64
 pub rullst_core::db::backup::SqliteRestoreReport::previous_backup_path: core::option::Option<std::path::PathBuf>
+pub rullst_core::db::backup::SqliteRestoreReport::previous_backup_is_raw: bool
 impl core::clone::Clone for rullst_core::db::backup::SqliteRestoreReport
 impl core::cmp::Eq for rullst_core::db::backup::SqliteRestoreReport
 impl core::cmp::PartialEq for rullst_core::db::backup::SqliteRestoreReport
