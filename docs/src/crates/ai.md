@@ -130,10 +130,13 @@ Markdown image beacons (inline or reference images with a remote or unclassifiab
 read with CommonMark escapes and character references and outside code spans and code blocks;
 an unmatched ASCII reference such as `vec![x]` is literal text; raw HTML `<img>` is not
 inspected), and
-invisible Unicode controls, including zero-width, bidirectional
-embedding/isolate, tag and other default-ignorable characters with no ordinary use in text. Soft
-hyphens, bidirectional marks and emoji variation selectors are removed before phrase matching
-instead of being blocked. Check-digit-valid CPF/CNPJ numbers (canonical formatted or unformatted),
+invisible Unicode controls with no ordinary use in text: zero-width spaces, bidirectional
+embeddings, overrides and isolates, word joiners, fillers, Unicode tag characters and the
+variation selectors supplement. Soft hyphens, bidirectional marks, emoji variation selectors and,
+since 13.1.0, the zero-width joiner and non-joiner (emoji sequences, Persian, Indic scripts) are
+removed before phrase matching instead of being blocked, and the tag characters of the England,
+Scotland and Wales flag emoji are accepted as exactly those three sequences. Any number of the
+accepted invisible characters passes, so they can carry data a person does not see. Check-digit-valid CPF/CNPJ numbers (canonical formatted or unformatted),
 card-like digit runs and email usernames are masked before outbound transmission; alphanumeric CNPJs
 and other identifiers are not recognized. This is a bounded heuristic control, not proof that
 arbitrary input or model output is safe; authorization, tool permissions, output encoding, and

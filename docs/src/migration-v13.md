@@ -2114,6 +2114,62 @@ answers `500` at request time; change it to
 `Extension<std::sync::Arc<SecurityConfig>>`. Without the setting both
 extensions are installed, so the change can be made first.
 
+### `rullst-security` and the AI guardrail
+
+These changes apply to every application that uses the item, whatever
+`behavior` says: `rullst-security` and `rullst-ai` read no `[app]` setting.
+Most applications have nothing to change.
+
+- **`rate_limit_middleware` (security exception).** All IPv6 clients of one
+  /48 now share 480 admitted requests per minute, on top of the 120 per
+  IPv4 address or IPv6 /64 of 13.0.0. Clients behind one large prefix (a
+  campus, a carrier pool, an IPv6 VPC) can receive `429` where 13.0.0
+  admitted them. The numbers are not configurable: if that is your traffic,
+  replace the middleware with your own on `RateLimiter::check`, or with
+  Core's `rullst::rate_limit_middleware`. See
+  [shared IPv6 prefixes](crates/security.md#shared-ipv6-prefixes).
+- **`UserContext::is_owner_of` (security exception).** A context with an
+  empty `user_id` no longer owns a resource whose owner identifier is empty;
+  `authorize_owner_or_role` and `authorize_tenant_owner_or_role` then return
+  `Forbidden` unless a role allows the request. Give guests no `UserContext`,
+  or a role, instead of an empty identifier.
+- **Login guard.** Prefer `try_begin_attempt` before verifying the password
+  ([order of calls](crates/security.md#login-guard));
+  the 13.0 methods are unchanged. The `LOGIN_JAIL_TRIGGERED` event now names
+  the identity by a 12-digit SHA-256 prefix, so code that read an account
+  name or address out of the event text no longer finds it.
+- **Prompt filters accept more.** `AiClient` (all calls, and the reply of a
+  stateful chat), `AiGuardrails`, `LlmFirewall` and `ai_firewall_middleware`
+  no longer refuse text with a zero-width joiner or non-joiner (joined emoji,
+  Persian, Indic scripts) or the flag emoji of England, Scotland and Wales.
+  If your application stripped these characters before calling the model to
+  avoid `BlockedByFirewall("invisible_unicode")` or a `400`, it can stop.
+  Nothing that hides readable text is newly accepted: tag characters
+  elsewhere and the other invisible controls are refused as in 13.0.0, and
+  the two joiners are removed before phrase matching, so they cannot split a
+  trigger phrase. `LlmFirewall::sanitize_unicode` keeps the accepted
+  characters.
+- **Response DLP masks more.** A database URL password with an apostrophe
+  (raw, `&#x27;` or `&#39;`) and a URL whose scheme is not lower-case are now
+  masked. Text in which an unquoted database URL without credentials is
+  directly followed by an apostrophe and later `:`…`@`, with no space or URL
+  delimiter in between, is masked between that `:` and `@` where 13.0.0 left
+  it alone.
+- **Honeypot bans less.** A trap URL opened as a navigation its user started
+  (`Sec-Fetch-Mode: navigate`, `Sec-Fetch-User: ?1`) is refused and recorded
+  but no longer bans the address; requests without these headers ban as
+  before.
+- **`FieldEncryptor` errors.** An envelope whose version field is not 1 to 8
+  ASCII letters or digits is `VaultError::InvalidEnvelope`; 13.0.0 returned
+  `UnsupportedEnvelopeVersion` with the field copied into it.
+- **`DurableSiemSpool`.** On Unix a new spool file is created with mode
+  `0600` (13.0.0 used the process default). An existing file keeps its
+  permissions; a collector that reads the spool as another user needs access
+  granted on the file or its group.
+- **`sri_script_tag_from_file` and `sri_link_tag_from_file`** return
+  `SriError::NotRegularFile` for a path that opens but is not a regular
+  file (on Unix a directory, a device or a pipe).
+
 <a id="why-the-candidate-uses-a-new-major"></a>
 
 ## Why v13 uses a new major
