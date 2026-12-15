@@ -42,6 +42,9 @@ mod limits_tests;
 mod multipart_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
+mod signed_webhook_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
@@ -221,6 +224,24 @@ fn body_is_inspected(req: &Request) -> bool {
     should_inspect_body(req.headers()) && !body_path_is_exempt(req)
 }
 
+/// The machine-endpoint policy, when it authenticates this request as a
+/// signed webhook.
+///
+/// A provider's event carries text typed by third parties (a payer's name,
+/// an address line), so body signatures refuse deliveries the provider then
+/// repeats unchanged. The signature authenticates those bytes, which the WAF
+/// therefore does not inspect once the policy has verified it; a request the
+/// verifier refuses never reaches the handler. Every other body stays
+/// inspected: a route in `csrf_signed_webhook_paths`, whose signature only
+/// the handler checks, and the bearer, address-token and mutual-TLS
+/// endpoints, whose credential does not cover the body.
+fn signed_webhook_policy(req: &Request) -> Option<crate::security::MachineEndpointPolicy> {
+    req.extensions()
+        .get::<crate::security::MachineEndpointPolicy>()
+        .filter(|policy| policy.verifies_body_signature(req))
+        .cloned()
+}
+
 /// How [`crate::uploads::Multipart`] treats an injection signature in a
 /// `multipart/form-data` text field.
 ///
@@ -386,6 +407,12 @@ async fn inspect_and_restore_body(req: Request, rules: Ruleset) -> Result<Reques
 /// extension, when the process-global configuration
 /// ([`RullstConfig::global`](crate::config::RullstConfig::global)) has
 /// `[app] behavior = "13.1"`; `Server` passes the project's setting itself.
+///
+/// A request that a [`MachineEndpointPolicy`](crate::security::MachineEndpointPolicy)
+/// extension matches as a signed webhook is authenticated here, before its
+/// body would be read: a verified one is passed on with its body not
+/// inspected (the signature covers those bytes), and a refused one gets the
+/// machine endpoint's `401`.
 pub async fn waf_middleware(req: Request, next: Next) -> Response {
     let rules = Ruleset::of_request(&req);
     with_waf(req, rules, |req| next.run(req)).await
@@ -397,9 +424,18 @@ where
     F: FnOnce(Request) -> Fut,
     Fut: std::future::Future<Output = Response>,
 {
-    mark_multipart_fields(&mut req, MultipartFieldInspection::Enforce(rules));
+    let signed_webhook = signed_webhook_policy(&req);
+    if signed_webhook.is_none() {
+        mark_multipart_fields(&mut req, MultipartFieldInspection::Enforce(rules));
+    }
     if let Some(rule) = screen_head(&req, rules) {
         return rule.refusal();
+    }
+    if let Some(policy) = signed_webhook {
+        return match policy.authenticate(req).await {
+            Ok(req) => next(req).await,
+            Err(status) => crate::security::machine_rejection(status),
+        };
     }
     match inspect_and_restore_body(req, rules).await {
         Ok(req) => next(req).await,
