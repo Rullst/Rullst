@@ -6,31 +6,22 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse, Response},
 };
-use futures_util::TryStreamExt;
 use serde::Deserialize;
-use sqlx::{Column, Row};
-use std::time::Duration;
 
 use crate::access::VerifiedLocalStudioAccess;
-use crate::data_browser::{
-    db::{ensure_pool_initialized, get_any_value_as_string},
-    limits::MAX_CELL_BYTES,
-    studio_layout,
-};
+use crate::data_browser::{limits::MAX_CELL_BYTES, studio_layout};
 
 use super::approval::ApprovalSigner;
-use super::guard::{MAX_NL_SQL_ROWS, validate_read_only_sql};
-use super::views::{
-    DraftPreview, QueryResults, SqlPageModel, render_sql_page, render_unavailable_page,
-};
+use super::executor::execute_read_only_query;
+use super::guard::validate_read_only_sql;
+use super::views::{DraftPreview, SqlPageModel, render_sql_page, render_unavailable_page};
 
 #[cfg(feature = "ai")]
-use super::guard::{MAX_NL_PROMPT_BYTES, extract_sql_from_model_response};
+use super::guard::{MAX_NL_PROMPT_BYTES, MAX_NL_SQL_ROWS, extract_sql_from_model_response};
 #[cfg(feature = "ai")]
-use crate::data_browser::db::{fetch_table_schema, fetch_tables};
+use crate::data_browser::db::{ensure_pool_initialized, fetch_table_schema, fetch_tables};
 
 pub(crate) const SQL_FORM_BODY_LIMIT: usize = 16 * 1024;
-const QUERY_TIMEOUT: Duration = Duration::from_secs(5);
 #[cfg(feature = "ai")]
 const MAX_SCHEMA_TABLES: usize = 32;
 #[cfg(feature = "ai")]
@@ -240,14 +231,17 @@ pub(crate) async fn post_execute_sql(
             };
             page_response(StatusCode::OK, render_sql_page(&model), &headers)
         }
-        Err((status, message)) => error_response(
-            status,
-            state.ai_connected(),
-            "",
-            &normalized,
-            &message,
-            &headers,
-        ),
+        Err(error) => {
+            let (status, message) = error.response();
+            error_response(
+                status,
+                state.ai_connected(),
+                "",
+                &normalized,
+                message,
+                &headers,
+            )
+        }
     }
 }
 
@@ -331,79 +325,6 @@ async fn build_schema_prompt() -> String {
         }
     }
     lines.join("\n")
-}
-
-async fn execute_read_only_query(sql: &str) -> Result<QueryResults, (StatusCode, String)> {
-    let pool = ensure_pool_initialized().await.map_err(|_| {
-        (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "Database pool is not initialized.".to_string(),
-        )
-    })?;
-    let driver = rullst_core::db::safe_driver().unwrap_or("sqlite");
-
-    let run = async {
-        let mut tx = pool.begin().await?;
-        if matches!(driver, "postgres" | "mysql") {
-            sqlx::query("SET TRANSACTION READ ONLY")
-                .execute(&mut *tx)
-                .await?;
-        }
-
-        let (columns, rows, truncated) = fetch_bounded_rows(&mut tx, sql).await?;
-
-        // Always roll back so no database side effects can ever persist.
-        let _ = tx.rollback().await;
-        Ok::<QueryResults, sqlx::Error>(QueryResults {
-            sql: sql.to_string(),
-            columns,
-            rows,
-            truncated,
-        })
-    };
-
-    match tokio::time::timeout(QUERY_TIMEOUT, run).await {
-        Ok(Ok(results)) => Ok(results),
-        Ok(Err(_)) => Err((
-            StatusCode::BAD_REQUEST,
-            "Database rejected the read-only query; verify table and column names.".to_string(),
-        )),
-        Err(_) => Err((
-            StatusCode::GATEWAY_TIMEOUT,
-            "Read-only query exceeded the 5-second execution limit.".to_string(),
-        )),
-    }
-}
-
-async fn fetch_bounded_rows(
-    conn: &mut <rullst_orm::RullstDatabase as sqlx::Database>::Connection,
-    sql: &str,
-) -> Result<(Vec<String>, Vec<Vec<String>>, bool), sqlx::Error> {
-    let mut columns: Vec<String> = Vec::new();
-    let mut rows: Vec<Vec<String>> = Vec::new();
-    let mut truncated = false;
-
-    let mut qb = sqlx::QueryBuilder::<rullst_orm::RullstDatabase>::new(sql);
-    let mut stream = qb.build().fetch(conn);
-    while let Some(row) = stream.try_next().await? {
-        if columns.is_empty() {
-            columns = row
-                .columns()
-                .iter()
-                .map(|col| col.name().to_string())
-                .collect();
-        }
-        if rows.len() == MAX_NL_SQL_ROWS {
-            truncated = true;
-            break;
-        }
-        let values = (0..columns.len())
-            .map(|idx| truncate_cell(get_any_value_as_string(&row, idx)))
-            .collect();
-        rows.push(values);
-    }
-
-    Ok((columns, rows, truncated))
 }
 
 pub(crate) fn truncate_cell(value: String) -> String {

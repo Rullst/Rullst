@@ -4,16 +4,32 @@
 //! [`rullst_ai::AiClient`] is attached via [`crate::Studio::with_ai_client`])
 //! or validates a developer-supplied read-only `SELECT` query, presents the
 //! normalized SQL for inspection with a process-bound HMAC approval token, and
-//! executes it only after explicit approval inside a rolled-back read-only
-//! transaction with strict row and timeout bounds.
+//! executes it only after explicit approval.
+//!
+//! Two layers keep an approved statement from writing. The guard screens the
+//! text; it is a word scan, not a parser, and does not vet functions. The
+//! executor then runs the statement read-only in the database itself, on a
+//! connection that never returns to the application's pool, so a statement
+//! the guard misjudged is refused by the engine. Studio shows at most
+//! [`MAX_NL_SQL_ROWS`] rows and waits 5 seconds.
 
 mod approval;
+mod executor;
 pub mod guard;
 mod handlers;
+#[cfg(any(feature = "drivers-all", feature = "strict-sqlite"))]
+mod sqlite;
 mod views;
 
 #[cfg(test)]
+mod executor_tests;
+#[cfg(test)]
 mod guard_tests;
+#[cfg(test)]
+mod handlers_tests;
+#[cfg(test)]
+#[cfg(any(feature = "drivers-all", feature = "strict-sqlite"))]
+mod sqlite_tests;
 #[cfg(test)]
 mod tests;
 

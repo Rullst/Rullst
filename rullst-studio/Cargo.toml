@@ -47,9 +47,10 @@ capital = ["local", "dep:rullst-capital"]
 # explicitly supplied `rullst_ai::AiClient`. Off by default so applications
 # without AI do not build `rullst-ai` for Studio.
 ai = ["local", "dep:rullst-ai"]
-drivers-all = ["local", "rullst-core/drivers-all", "rullst-orm/drivers-all"]
+# `sqlx/sqlite`: `/studio/sql` opens its own read-only SQLite connection.
+drivers-all = ["local", "rullst-core/drivers-all", "rullst-orm/drivers-all", "sqlx/sqlite"]
 queue-sqlite = ["rullst-core/queue-sqlite"]
-strict-sqlite = ["local", "rullst-core/strict-sqlite", "rullst-orm/strict-sqlite"]
+strict-sqlite = ["local", "rullst-core/strict-sqlite", "rullst-orm/strict-sqlite", "sqlx/sqlite"]
 strict-postgres = ["local", "rullst-core/strict-postgres", "rullst-orm/strict-postgres"]
 strict-mysql = ["local", "rullst-core/strict-mysql", "rullst-orm/strict-mysql"]
 # The standalone remote-projects Studio (`rullst-studio` binary): an HTTP
