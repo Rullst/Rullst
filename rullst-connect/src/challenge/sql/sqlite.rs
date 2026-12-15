@@ -81,12 +81,18 @@ impl sealed::Sealed for Sqlite {
         pool: &SqlitePool,
         key: &str,
     ) -> Result<Option<LoginChallenge>, ChallengeError> {
-        let row: Option<ChallengeRow> = sqlx::query_as(TAKE)
+        // Outside a transaction the delete commits when the statement
+        // finishes, which is after it returned the row, and a commit that
+        // fails undoes the delete. SQLx stops a `fetch_optional` at the first
+        // row and drops what follows, so the statement is read to its end:
+        // the failed commit is then this call's error, never a challenge that
+        // stays consumable. `id_key` is the primary key: at most one row.
+        let rows: Vec<ChallengeRow> = sqlx::query_as(TAKE)
             .bind(key)
-            .fetch_optional(pool)
+            .fetch_all(pool)
             .await
             .map_err(|_| unavailable("consume challenge"))?;
-        row.map(decode).transpose()
+        rows.into_iter().next().map(decode).transpose()
     }
 
     async fn purge_challenges(

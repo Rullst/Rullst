@@ -332,11 +332,15 @@ async fn run_worker_loop(
 
 /// Runs one `pop` to completion.
 ///
-/// The built-in drivers commit a claim before the future resolves (an SQLite
-/// `UPDATE ... RETURNING`, a Redis `EVAL`), so dropping the future would leave
-/// the job in the processing state until stalled-lease recovery. The claim is
-/// therefore never raced against shutdown; handlers that finish meanwhile are
-/// still reported because `JoinSet::join_next` is cancel-safe.
+/// A built-in claim is one statement or script (an SQLite `UPDATE ...
+/// RETURNING`, a Redis `EVAL`) that the database applies once it was sent,
+/// whether or not its future is still polled, so dropping the future would
+/// leave the job in the processing state until stalled-lease recovery. The
+/// claim is therefore never raced against shutdown; handlers that finish
+/// meanwhile are still reported because `JoinSet::join_next` is cancel-safe.
+/// The future returns a job only after the claim committed: SQLite reads the
+/// statement to its end, so a commit that fails is the claim's error and the
+/// job stays pending.
 async fn claim_next(
     driver: &dyn QueueDriver,
     lease: Duration,

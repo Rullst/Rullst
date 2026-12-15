@@ -17,8 +17,9 @@ const MAX_EXPIRING_TTL_SECS: u64 = i64::MAX.unsigned_abs() / 1000 / 2;
 /// multi-instance deployments where cache must be shared.
 ///
 /// One multiplexed connection is opened on first use and shared by all
-/// operations. If it breaks, the failing operation returns its error and the
-/// next operation reconnects.
+/// operations. If it breaks, a reply times out (after 500 ms) or Redis answers
+/// `READONLY` (a primary demoted to replica), the failing operation returns its
+/// error and the next operation reconnects.
 pub struct RedisDriver {
     shared: SharedRedisConnection,
     prefix: String,

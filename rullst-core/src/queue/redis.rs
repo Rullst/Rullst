@@ -41,9 +41,10 @@ pub mod redis_driver {
     /// Redis queue using a pending list, a processing lease set, and failure
     /// hashes. Lua scripts make each state transition atomic.
     ///
-    /// Operations share one lazily opened multiplexed connection. If it breaks,
-    /// the failing operation returns its error and the next one reconnects.
-    /// Each command waits up to 10 seconds for its reply.
+    /// Operations share one lazily opened multiplexed connection. If it
+    /// breaks, a reply times out or Redis answers `READONLY` (a primary
+    /// demoted to replica), the failing operation returns its error and the
+    /// next one reconnects. Each command waits up to 10 seconds for its reply.
     ///
     /// Failed jobs (with their payloads) and dead letters are retained up to
     /// [`DEFAULT_FAILURE_RETENTION`] each; the oldest are evicted atomically

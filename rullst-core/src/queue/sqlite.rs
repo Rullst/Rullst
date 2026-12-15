@@ -119,8 +119,14 @@ impl SqliteDriver {
         let now_ms = current_unix_millis()?;
         let lease_expires_at_ms =
             lease.map_or(0, |lease| recovery::lease_deadline_ms(now_ms, lease));
-        // Atomically select and mark the oldest pending job as 'processing'
-        let row: Option<(String, String, String, i32)> = sqlx::query_as(
+        // Atomically select and mark the oldest pending job as 'processing'.
+        // Outside a transaction the statement commits when it finishes, which
+        // is after it returned the row, and a commit that fails (a reader
+        // holding a rollback journal past the busy timeout, a full disk)
+        // undoes the claim. SQLx stops a `fetch_optional` at the first row
+        // and drops what follows, so the statement is read to its end: the
+        // failed commit is then this claim's error, and the job stays pending.
+        let rows: Vec<(String, String, String, i32)> = sqlx::query_as(
             r#"UPDATE rullst_jobs
                SET status = 'processing', attempts = attempts + 1,
                    lease_expires_at_ms = ?, updated_at = datetime('now')
@@ -133,11 +139,12 @@ impl SqliteDriver {
         )
         .bind(lease_expires_at_ms)
         .bind(now_ms)
-        .fetch_optional(&self.pool)
+        .fetch_all(&self.pool)
         .await
         .map_err(|e| QueueError::Driver(format!("Failed to pop job: {}", e)))?;
 
-        let Some((id, name, payload_str, attempts)) = row else {
+        // `id` is the primary key, so the statement returns at most one row.
+        let Some((id, name, payload_str, attempts)) = rows.into_iter().next() else {
             return Ok(None);
         };
 

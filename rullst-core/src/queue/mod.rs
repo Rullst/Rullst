@@ -54,6 +54,8 @@ mod lease_tests;
 #[cfg(all(test, feature = "queue-sqlite", not(miri)))]
 mod recovery_tests;
 #[cfg(all(test, feature = "queue-sqlite", not(miri)))]
+mod sqlite_claim_commit_tests;
+#[cfg(all(test, feature = "queue-sqlite", not(miri)))]
 mod sqlite_claim_tests;
 #[cfg(test)]
 mod test_support;

@@ -2,14 +2,21 @@
 //!
 //! Each driver keeps one lazily established [`MultiplexedConnection`] and
 //! clones it for every operation instead of opening a new TCP connection. A
-//! command error that leaves the connection unusable discards it, so the
+//! command error that leaves the connection unusable, a reply that timed out
+//! and a `READONLY` reply (a primary demoted to replica) discard it, so the
 //! failing operation still returns its error and the next one reconnects.
 
 use redis::aio::{ConnectionLike, MultiplexedConnection};
-use redis::{AsyncConnectionConfig, Cmd, Pipeline, RedisError, RedisFuture, RedisResult, Value};
+use redis::{
+    AsyncConnectionConfig, Cmd, Pipeline, RedisError, RedisFuture, RedisResult, ServerErrorKind,
+    Value,
+};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+#[cfg(test)]
+#[path = "redis_connection_discard_tests.rs"]
+mod discard_tests;
 #[cfg(test)]
 #[path = "redis_connection_tests.rs"]
 mod tests;
@@ -93,12 +100,9 @@ impl SharedRedisConnection {
         })
     }
 
-    /// Discards the connection a failed command used, unless it was already
-    /// replaced, when the error means the connection cannot be reused.
-    fn discard_if_broken(&self, generation: u64, error: &RedisError) {
-        if !(error.is_unrecoverable_error() || error.is_connection_dropped()) {
-            return;
-        }
+    /// Discards the connection a command used, unless it was already
+    /// replaced.
+    fn discard(&self, generation: u64) {
         let mut cached = self.lock();
         if cached.generation == generation {
             cached.connection = None;
@@ -109,6 +113,30 @@ impl SharedRedisConnection {
         // The guarded state is a plain slot that is always valid, so a
         // poisoned lock is safe to reuse.
         self.cached.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Whether a command that failed with `error` left its connection unusable:
+/// broken or desynchronized (a reset, a closed socket, a reply the client
+/// cannot parse), or silent. A reply that timed out discards the connection
+/// because a host lost without a reset never answers again on it, and the
+/// kernel keeps such a socket open for many minutes, while a new connection
+/// reaches the host once it is back.
+fn breaks_connection(error: &RedisError) -> bool {
+    error.is_unrecoverable_error() || error.is_connection_dropped() || error.is_timeout()
+}
+
+/// Whether `reply` is Redis refusing a write because the server was demoted
+/// to a replica. A new connection reaches whatever server the configured
+/// host now leads to, which after a failover is usually the new primary.
+/// Other error replies (a script error, a wrong type) keep the connection.
+///
+/// The client returns an error reply as a [`Value::ServerError`], not as an
+/// `Err`; `query_async` turns it into the caller's error afterwards.
+fn is_read_only(reply: &Value) -> bool {
+    match reply {
+        Value::ServerError(error) => error.kind() == Some(ServerErrorKind::ReadOnly),
+        _ => false,
     }
 }
 
@@ -123,8 +151,12 @@ impl ConnectionLike for RedisConnection<'_> {
     fn req_packed_command<'a>(&'a mut self, cmd: &'a Cmd) -> RedisFuture<'a, Value> {
         Box::pin(async move {
             let result = self.inner.req_packed_command(cmd).await;
-            if let Err(error) = &result {
-                self.owner.discard_if_broken(self.generation, error);
+            let unusable = match &result {
+                Ok(reply) => is_read_only(reply),
+                Err(error) => breaks_connection(error),
+            };
+            if unusable {
+                self.owner.discard(self.generation);
             }
             result
         })
@@ -141,8 +173,12 @@ impl ConnectionLike for RedisConnection<'_> {
                 .inner
                 .req_packed_commands(pipeline, offset, count)
                 .await;
-            if let Err(error) = &result {
-                self.owner.discard_if_broken(self.generation, error);
+            let unusable = match &result {
+                Ok(replies) => replies.iter().any(is_read_only),
+                Err(error) => breaks_connection(error),
+            };
+            if unusable {
+                self.owner.discard(self.generation);
             }
             result
         })

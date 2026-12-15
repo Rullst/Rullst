@@ -204,5 +204,8 @@ const fn unavailable(operation: &'static str) -> ChallengeError {
 }
 
 #[cfg(all(test, feature = "sqlite"))]
+#[path = "sqlite_commit_tests.rs"]
+mod sqlite_commit_tests;
+#[cfg(all(test, feature = "sqlite"))]
 #[path = "tests.rs"]
 mod tests;
