@@ -46,8 +46,8 @@ pub(crate) fn render_sql_page(model: &SqlPageModel<'_>) -> String {
                <h1 class=\"text-3xl font-extrabold text-white tracking-tight\">Read-Only SQL Assistant</h1>\
                <p class=\"text-sm text-slate-400 mt-1\">\
                  Draft SQL from natural language or review a read-only SELECT statement. \
-                 Every query is validated, shown for inspection, and requires explicit approval \
-                 before running inside a rolled-back transaction (max {MAX_NL_SQL_ROWS} rows, 5s timeout).\
+                 Every query is screened, shown for inspection, and requires explicit approval \
+                 before it runs read-only in a rolled-back transaction (at most {MAX_NL_SQL_ROWS} rows shown, 5-second wait).\
                </p>\
              </div>\
              {badge}\
@@ -161,7 +161,8 @@ fn render_approval_card(out: &mut String, draft: &DraftPreview) {
              <span class=\"text-xs font-mono text-emerald-400\">{escaped_source}</span>\
            </div>\
            <p class=\"text-xs text-slate-300\">\
-             This statement passed Studio's read-only guard. Inspect the exact SQL below before approving execution.\
+             This statement passed Studio's word scan, which does not parse SQL and does not vet functions. \
+             Read the exact SQL below before approving it: the database role decides what a SELECT may call.\
            </p>\
            <pre class=\"p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs text-sky-300 font-mono overflow-x-auto whitespace-pre-wrap\">{escaped_sql}</pre>\
            <form method=\"post\" action=\"/studio/sql/execute\" class=\"flex flex-wrap items-center gap-3\">\
@@ -170,7 +171,7 @@ fn render_approval_card(out: &mut String, draft: &DraftPreview) {
              <button type=\"submit\" class=\"px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition\">\
                Approve &amp; Execute Read-Only Query\
              </button>\
-             <span class=\"text-xs text-slate-400\">Runs in a rolled-back read-only transaction (cap: {MAX_NL_SQL_ROWS} rows, 5s timeout).</span>\
+             <span class=\"text-xs text-slate-400\">Runs read-only in a rolled-back transaction, on a connection that is closed afterwards (at most {MAX_NL_SQL_ROWS} rows shown, 5-second wait).</span>\
            </form>\
          </section>"
     );

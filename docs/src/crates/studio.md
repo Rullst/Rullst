@@ -42,16 +42,16 @@ views from the sources explicitly supplied by the application.
 - **Cache inspector:** An explicitly supplied memory or Redis `Cache` exposes
   bounded metadata and individual invalidation through opaque process-bound
   tokens. Values, exact keys and bulk flush remain unavailable in the UI.
-- **Read-only SQL assistant (`/studio/sql`, added in 13.1):** Drafts single
-  read-only `SELECT` / `WITH ... SELECT` queries from natural language when the
-  optional `ai` feature (`studio-ai` on `rullst`) is enabled and an `AiClient`
-  is supplied via `Studio::with_ai_client`, or validates developer-entered
-  read-only SQL manually. Studio inspects only bounded table/column metadata
-  (never row values) for drafting, rejects comments, multi-statement queries,
-  mutations, DDL, `PRAGMA`, and locking clauses, signs each validated draft
-  with a 10-minute process-bound HMAC approval token, and executes only after
-  explicit approval inside a rolled-back read-only transaction (capped at 200
-  rows and a 5-second timeout).
+- **Read-only SQL assistant (`/studio/sql`, added in 13.1):** Drafts one
+  `SELECT` / `WITH ... SELECT` query from natural language when the optional
+  `ai` feature (`studio-ai` on `rullst`) is enabled and an `AiClient` is
+  supplied via `Studio::with_ai_client`, or screens SQL the developer typed.
+  Drafting sends only bounded table and column names, never row values.
+  Studio shows the screened statement with a 10-minute process-bound HMAC
+  approval token and runs it only after explicit approval, read-only in the
+  database itself, showing at most 200 rows and waiting 5 seconds. See
+  [what `/studio/sql` enforces](#what-studiosql-enforces) for the two layers
+  and their limits.
 - **Local-first security:** The supported launcher binds to loopback, verifies
   the direct peer and local `Host` authority on every request, and requires a
   same-origin `Origin` header for mutations. These checks trust the TCP peer
@@ -235,6 +235,87 @@ at most 100 entries. It never returns the value or logical key, offers no bulk
 flush, and requires the verified local mutation marker to invalidate one
 entry. Memory and Redis implement this contract; custom drivers return an
 explicit unsupported state unless they implement bounded inspection.
+
+### What `/studio/sql` enforces
+
+Two layers keep an approved statement from writing. The second does not rely
+on the first.
+
+**1. The guard screens the text.** It is a word scan, not a SQL parser. It
+accepts a statement that starts with `SELECT`, or with `WITH` and contains
+`SELECT`, and refuses:
+
+- comments (`--`, `/* */`, `#`);
+- a semicolon anywhere, inside a quoted literal too (one at the very end is
+  dropped);
+- `[`, `]` and a backslash anywhere, inside a quoted literal too, a `$` that
+  is not a numbered parameter such as `$1`, and control characters other than
+  tab and line feed. The engines disagree on what these mean (SQLite quotes
+  identifiers with `[...]`, MySQL reads `\'` as an escaped quote, PostgreSQL
+  reads `$tag$...$tag$` as a string), so Studio refuses them instead of
+  guessing;
+- every bare word of its list of write, DDL, transaction, locking and session
+  keywords (`insert`, `update`, `delete`, `replace`, `set`, `lock`, `release`,
+  `into`, `pragma`, …).
+
+Because it compares words and does not parse, the guard also refuses valid
+read-only queries: `REPLACE(email, '@', ' at ')`, a column named `release`,
+`set` or `lock`, a `LIKE ... ESCAPE '\'` clause, or a literal that contains
+`;`. A quoted identifier is accepted. The guard does not vet functions.
+
+Line endings are stored as LF before the statement is checked and signed, so
+a statement of several lines can be approved from a browser, which posts
+every line break of a form field as CRLF.
+
+**2. The database runs the statement read-only.** Text that contains `;` is
+refused again here, whatever the guard decided: SQLite, PostgreSQL and MySQL
+separate statements only at that character.
+
+- **SQLite:** Studio opens its own connection to the database file with
+  `SQLITE_OPEN_READONLY` and `PRAGMA query_only`, sends the statement as
+  `SELECT * FROM (<statement>) AS rullst_studio_rows LIMIT 201`, which SQLite
+  can only parse as one `SELECT`, stops it after 5 seconds and closes the
+  connection. The application's pool is not used. With the default
+  `sqlx::Any` pool a second connection cannot read an in-memory database, so
+  `/studio/sql` answers `501` for `sqlite::memory:`; use a database file. A
+  `strict-sqlite` pool shares its in-memory database with that connection.
+- **PostgreSQL:** a pooled connection, a transaction opened with
+  `BEGIN READ ONLY`, `SET LOCAL statement_timeout = 5000`, and the statement
+  inside the same row-limited `SELECT`.
+- **MySQL and MariaDB:** a pooled connection, a transaction opened with
+  `START TRANSACTION READ ONLY` and `SET SESSION sql_select_limit = 201`. The
+  statement is sent as written, because a derived table refuses two columns
+  of the same name.
+
+On the three servers the connection is marked to be closed before anything is
+sent and never returns to the application's pool, so nothing the statement
+left on it (a session setting, a lock, an open transaction) reaches the
+application. The transaction is rolled back; a rollback that fails answers
+`500`.
+
+What this does not cover:
+
+- **Functions.** A `SELECT` may call every function the database role may
+  execute, and a read-only transaction does not stop effects outside the
+  transaction: on PostgreSQL `pg_advisory_lock`, `pg_terminate_backend` and
+  `pg_sleep`, and for a superuser role `pg_read_file`, `lo_export` or
+  `dblink`; on MySQL and MariaDB `SLEEP`, `BENCHMARK` and `GET_LOCK`. A
+  session-level lock ends when Studio closes the connection. Develop with a
+  role that is not a superuser, and read the statement before approving it.
+- **Time on MySQL and MariaDB.** Studio answers after 5 seconds on every
+  backend. SQLite and PostgreSQL stop the statement then. On MySQL and
+  MariaDB Studio sets no server-side limit: it closes the connection, and
+  the server may keep working on the statement.
+- **Rows on MySQL and MariaDB.** `sql_select_limit` caps a top-level `SELECT`
+  that has no `LIMIT`. With a larger `LIMIT` of its own the server produces
+  those rows; Studio shows 200 and reads the rest before it rolls back, within
+  the same 5 seconds.
+- **Replay.** The approval token is stateless: the same statement can be run
+  again for 10 minutes.
+
+CI runs the flow against SQLite, PostgreSQL 15, MySQL 8.0 and MariaDB 11.3
+with the default `sqlx::Any` pool, and against PostgreSQL, MySQL and MariaDB
+with their strict drivers. No CI job runs it with `strict-sqlite`.
 
 ## 📚 Documentation
 

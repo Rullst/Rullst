@@ -1,5 +1,11 @@
-//! Strict read-only SQL validation and model-output extraction for Studio's
+//! Read-only SQL screening and model-output extraction for Studio's
 //! natural-language-to-SQL assistant.
+//!
+//! The guard is a scanner with a word list, not a SQL parser. It refuses the
+//! text it has no model for instead of guessing what a database would make of
+//! it, and it does not vet functions. It is the first of two layers: the
+//! executor runs every approved statement so that the database refuses a write
+//! by itself (`super::executor`).
 
 use std::fmt;
 
@@ -66,14 +72,21 @@ pub enum SqlGuardError {
     TooLong,
     /// SQL comments (`--`, `/* */`, `#`) are disallowed to prevent obfuscation.
     CommentsDisallowed,
-    /// Only a single SQL statement is allowed.
+    /// Only a single SQL statement is allowed. A semicolon is refused
+    /// wherever it stands, inside a quoted literal too; one at the very end
+    /// is dropped.
     MultipleStatements,
     /// A quoted string or identifier was not terminated.
     UnclosedLiteral,
     /// The statement did not begin with `SELECT` or a `WITH ... SELECT` CTE,
-    /// or used unsupported syntax such as dollar-quoting.
+    /// or used text the scanner does not model: `[`, `]` or a backslash
+    /// anywhere (inside a quoted literal too), a `$` that does not start a
+    /// numbered parameter, or a control character other than tab and line
+    /// feed.
     NotReadOnly,
-    /// The statement contained a forbidden write, DDL, locking, or session keyword.
+    /// The statement contained a forbidden write, DDL, locking, or session
+    /// keyword as a bare word, whatever its role: a column or function with
+    /// that name is refused too, a quoted identifier is not.
     ForbiddenKeyword(String),
 }
 
@@ -85,16 +98,21 @@ impl fmt::Display for SqlGuardError {
             Self::CommentsDisallowed => {
                 f.write_str("SQL comments (--, /* */, #) are not permitted in Studio SQL review.")
             }
-            Self::MultipleStatements => {
-                f.write_str("Only a single read-only SELECT statement is permitted.")
-            }
+            Self::MultipleStatements => f.write_str(
+                "Only a single read-only SELECT statement is permitted; a semicolon is refused \
+                 anywhere in it, inside a quoted literal too.",
+            ),
             Self::UnclosedLiteral => f.write_str("SQL query contains an unclosed quoted literal."),
-            Self::NotReadOnly => {
-                f.write_str("Only single read-only SELECT or WITH ... SELECT queries are allowed.")
-            }
+            Self::NotReadOnly => f.write_str(
+                "Only single read-only SELECT or WITH ... SELECT queries are allowed, without \
+                 `[`, `]`, a backslash, a `$` other than a numbered parameter, or control \
+                 characters, inside a quoted literal too.",
+            ),
             Self::ForbiddenKeyword(word) => write!(
                 f,
-                "Keyword `{word}` is not permitted in a Studio read-only query."
+                "Keyword `{word}` is not permitted in a Studio read-only query. Studio compares \
+                 bare words with a list and does not parse SQL, so a column or function of \
+                 that name is refused too; a quoted identifier is accepted."
             ),
         }
     }
@@ -119,11 +137,23 @@ pub fn extract_sql_from_model_response(raw: &str) -> String {
     trimmed.to_string()
 }
 
-/// Validates that `raw` is a single, comment-free, strictly read-only `SELECT`
-/// (or `WITH ... SELECT`) query within [`MAX_NL_SQL_BYTES`], returning the
-/// normalized statement without a trailing semicolon.
+/// Screens `raw` as a single, comment-free `SELECT` (or `WITH ... SELECT`)
+/// query within [`MAX_NL_SQL_BYTES`], returning the normalized statement:
+/// trimmed, with LF line endings and without a trailing semicolon.
+///
+/// CRLF and lone CR become LF before anything else, so the statement a page
+/// shows and the one a browser posts back (browsers submit every line break
+/// of a form value as CRLF) normalize to the same bytes.
+///
+/// This is a word scan, not a parser, and it is not what keeps a statement
+/// from writing: Studio also runs the statement read-only in the database.
+/// It refuses text it does not model (see [`SqlGuardError::NotReadOnly`] and
+/// [`SqlGuardError::MultipleStatements`]) and bare words of its keyword list,
+/// so it also refuses some valid read-only queries. It does not vet
+/// functions: what a `SELECT` may call is decided by the database role.
 pub fn validate_read_only_sql(raw: &str) -> Result<String, SqlGuardError> {
-    let trimmed = raw.trim();
+    let canonical = canonical_line_endings(raw);
+    let trimmed = canonical.trim();
     if trimmed.is_empty() {
         return Err(SqlGuardError::Empty);
     }
@@ -162,7 +192,32 @@ pub fn validate_read_only_sql(raw: &str) -> Result<String, SqlGuardError> {
     Ok(normalized.to_string())
 }
 
+/// Rewrites CRLF and lone CR as LF.
+fn canonical_line_endings(raw: &str) -> String {
+    raw.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// Refuses bytes whose meaning depends on the database or on a quoting rule
+/// the scanner does not model, wherever they stand. SQLite quotes identifiers
+/// with `[...]`; MySQL, and PostgreSQL in `E'...'` strings, read a backslash
+/// as an escape, so `\'` does not end a string there; a NUL ends the text for
+/// SQLite. A semicolon is the only statement separator of the three engines,
+/// so text without one cannot be read as two statements by any of them.
+fn refuse_unmodelled_bytes(bytes: &[u8]) -> Result<(), SqlGuardError> {
+    for &byte in bytes {
+        match byte {
+            b';' => return Err(SqlGuardError::MultipleStatements),
+            b'[' | b']' | b'\\' => return Err(SqlGuardError::NotReadOnly),
+            b'\t' | b'\n' => {}
+            control if control.is_ascii_control() => return Err(SqlGuardError::NotReadOnly),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 fn scan_sql_words(bytes: &[u8]) -> Result<Vec<String>, SqlGuardError> {
+    refuse_unmodelled_bytes(bytes)?;
     let mut words = Vec::new();
     let mut i = 0;
     while i < bytes.len() {
@@ -197,10 +252,12 @@ fn scan_sql_words(bytes: &[u8]) -> Result<Vec<String>, SqlGuardError> {
                 return Err(SqlGuardError::CommentsDisallowed);
             }
             b'#' => return Err(SqlGuardError::CommentsDisallowed),
-            b'$' if bytes.get(i + 1) == Some(&b'$') => {
+            // `$1` is a numbered parameter. Any other `$` may open a
+            // PostgreSQL dollar-quoted string (`$$...$$`, `$tag$...$tag$`),
+            // whose end the scanner would not find.
+            b'$' if !bytes.get(i + 1).is_some_and(u8::is_ascii_digit) => {
                 return Err(SqlGuardError::NotReadOnly);
             }
-            b';' => return Err(SqlGuardError::MultipleStatements),
             b if b.is_ascii_alphabetic() || b == b'_' => {
                 let start = i;
                 i += 1;

@@ -1,6 +1,6 @@
 //! Studio Control Center & Data Browser Module
 
-mod cells;
+pub(crate) mod cells;
 pub mod db;
 pub mod handlers;
 mod identifiers;

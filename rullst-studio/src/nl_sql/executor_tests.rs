@@ -1,0 +1,173 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use super::executor::{Engine, ExecuteError, QUERY_TIMEOUT, RowSink, at_deadline, finish};
+use axum::http::StatusCode;
+use std::time::{Duration, Instant};
+
+const POSTGRES: Engine = Engine::Server {
+    begin: "BEGIN READ ONLY",
+    settings: &["SET LOCAL statement_timeout = 5000"],
+    bounded: true,
+};
+const MYSQL: Engine = Engine::Server {
+    begin: "START TRANSACTION READ ONLY",
+    settings: &["SET SESSION sql_select_limit = 201"],
+    bounded: false,
+};
+
+#[test]
+fn each_server_opens_its_transaction_read_only_in_one_statement() {
+    assert_eq!(Engine::for_driver("postgres"), POSTGRES);
+    // `mysql` also names MariaDB. Both refuse `SET TRANSACTION READ ONLY`
+    // after `BEGIN`, so the transaction has to start read-only.
+    assert_eq!(Engine::for_driver("mysql"), MYSQL);
+    assert_eq!(Engine::for_driver("sqlite"), Engine::Sqlite);
+    assert_eq!(Engine::for_driver(""), Engine::Sqlite);
+    assert_eq!(QUERY_TIMEOUT, Duration::from_secs(5));
+}
+
+#[test]
+fn a_semicolon_never_reaches_a_database() {
+    for engine in [Engine::Sqlite, POSTGRES, MYSQL] {
+        for text in [
+            "SELECT 1; DELETE FROM items",
+            "SELECT 1 AS [\"]; COMMIT; DELETE FROM items; SELECT 1 AS [\"]",
+            "SELECT ';'",
+            ";",
+        ] {
+            assert!(
+                matches!(
+                    engine.statement(text),
+                    Err(ExecuteError::MultipleStatements)
+                ),
+                "{engine:?} {text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn sqlite_and_postgres_parse_the_statement_inside_a_row_limited_select() {
+    let bounded =
+        "SELECT * FROM (SELECT id FROM items ORDER BY id) AS rullst_studio_rows LIMIT 201";
+    assert_eq!(
+        Engine::Sqlite
+            .statement("SELECT id FROM items ORDER BY id")
+            .unwrap(),
+        bounded
+    );
+    assert_eq!(
+        POSTGRES
+            .statement("SELECT id FROM items ORDER BY id")
+            .unwrap(),
+        bounded
+    );
+    // MySQL and MariaDB refuse duplicate column names in a derived table.
+    assert_eq!(
+        MYSQL.statement("SELECT a.id, b.id FROM a JOIN b").unwrap(),
+        "SELECT a.id, b.id FROM a JOIN b"
+    );
+}
+
+#[test]
+fn a_failed_rollback_is_an_error_whatever_the_statement_did() {
+    let rows = || RowSink {
+        columns: vec!["n".to_string()],
+        rows: vec![vec!["1".to_string()]],
+        truncated: false,
+    };
+    assert!(matches!(
+        finish(Ok(rows()), Err(sqlx::Error::PoolClosed)),
+        Err(ExecuteError::RollbackFailed)
+    ));
+    assert!(matches!(
+        finish(Err(sqlx::Error::RowNotFound), Err(sqlx::Error::PoolClosed)),
+        Err(ExecuteError::RollbackFailed)
+    ));
+    assert!(matches!(
+        finish(Err(sqlx::Error::RowNotFound), Ok(())),
+        Err(ExecuteError::Database)
+    ));
+    let kept = finish(Ok(rows()), Ok(())).unwrap();
+    assert_eq!(kept.columns, ["n"]);
+    assert_eq!(kept.rows, [["1"]]);
+    assert!(!kept.truncated);
+}
+
+#[test]
+fn a_database_failure_at_or_after_the_deadline_is_a_timeout() {
+    let deadline = Instant::now();
+    let before = deadline - Duration::from_millis(1);
+    let after = deadline + Duration::from_millis(1);
+    let refused = || ExecuteError::Database;
+
+    assert!(matches!(
+        at_deadline(refused(), before, deadline),
+        ExecuteError::Database
+    ));
+    assert!(matches!(
+        at_deadline(refused(), deadline, deadline),
+        ExecuteError::Timeout
+    ));
+    assert!(matches!(
+        at_deadline(refused(), after, deadline),
+        ExecuteError::Timeout
+    ));
+    // Only a database failure can be the deadline's doing.
+    assert!(matches!(
+        at_deadline(ExecuteError::RollbackFailed, after, deadline),
+        ExecuteError::RollbackFailed
+    ));
+    assert!(matches!(
+        at_deadline(ExecuteError::MultipleStatements, after, deadline),
+        ExecuteError::MultipleStatements
+    ));
+    assert!(matches!(
+        at_deadline(ExecuteError::Unsupported("why"), after, deadline),
+        ExecuteError::Unsupported("why")
+    ));
+}
+
+#[test]
+fn every_failure_has_its_status_and_text() {
+    assert_eq!(
+        ExecuteError::Unavailable.response(),
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Database pool is not initialized."
+        )
+    );
+    assert_eq!(
+        ExecuteError::MultipleStatements.response(),
+        (
+            StatusCode::BAD_REQUEST,
+            "Only a single read-only SELECT statement is permitted."
+        )
+    );
+    assert_eq!(
+        ExecuteError::Unsupported("why").response(),
+        (StatusCode::NOT_IMPLEMENTED, "why")
+    );
+    assert_eq!(
+        ExecuteError::Database.response(),
+        (
+            StatusCode::BAD_REQUEST,
+            "Database rejected the read-only query; verify table and column names."
+        )
+    );
+    assert_eq!(
+        ExecuteError::Timeout.response(),
+        (
+            StatusCode::GATEWAY_TIMEOUT,
+            "Read-only query exceeded the 5-second execution limit."
+        )
+    );
+    assert_eq!(
+        ExecuteError::RollbackFailed.response(),
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Studio could not roll back the read-only transaction and closed its connection. \
+             Check the database before relying on its state."
+        )
+    );
+}
