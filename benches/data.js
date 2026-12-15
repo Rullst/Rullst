@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797363599524,
+  "lastUpdate": 1797364884279,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -42839,6 +42839,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1070,
             "range": "± 8",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d79e8d7c7e0700b907a9dec4150d691d328951e3",
+          "message": "Merge pull request #976 from Rullst/fix/v13-1-core-backup-storage\n\nfix(core): harden SQLite backup/restore and Bunny Storage for 13.1",
+          "timestamp": "2026-12-15T16:56:23-03:00",
+          "tree_id": "fa3c58cb4f4eb8042bb69817f960d8609a7d125f",
+          "url": "https://github.com/Rullst/Rullst/commit/d79e8d7c7e0700b907a9dec4150d691d328951e3"
+        },
+        "date": 1797364878686,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 729,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 978,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 268,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1843,
+            "range": "± 16",
             "unit": "ns/iter"
           }
         ]
