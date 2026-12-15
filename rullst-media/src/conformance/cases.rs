@@ -107,6 +107,14 @@ impl<P: VideoProvider> Run<'_, P> {
             video.processing == Processing::AwaitingUpload,
             "a new video awaits its upload",
         );
+        if provider.create_is_idempotent() {
+            let again = provider.create(&marker).await;
+            check.expect(
+                again.as_ref().map(|again| (&again.id, again.title.as_str()))
+                    == Ok((id, marker.as_str())),
+                "a provider whose create is idempotent returns the same video when it is sent again",
+            );
+        }
         let found = provider.find_created(&marker).await;
         check.expect(
             found.map(|video| video.map(|video| video.id)) == Ok(Some(id.clone())),

@@ -80,25 +80,32 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         }))
     }
 
+    /// Sends the create request. Only a definitive refusal proves that
+    /// nothing was created.
+    async fn send_create(&self, marker: &str) -> Result<RemoteVideo, Failed> {
+        self.provider
+            .create(marker)
+            .await
+            .map_err(|error| match error {
+                Error::Rejected | Error::NotFound => stop(error, OperationFailure::Rejected),
+                error => error.into(),
+            })
+    }
+
     pub(super) async fn execute(&self, lease: &Lease) -> Result<Option<RemoteVideo>, Failed> {
         let record = &lease.record;
         let pending = record.pending.as_ref().ok_or(Error::Configuration)?;
         let remote = match pending.kind {
             Kind::Create => {
                 let video = if lease.first_dispatch {
-                    // Only a definitive refusal proves that nothing was created.
-                    self.provider
-                        .create(&record.marker)
-                        .await
-                        .map_err(|error| match error {
-                            Error::Rejected | Error::NotFound => {
-                                stop(error, OperationFailure::Rejected)
-                            }
-                            error => error.into(),
-                        })?
+                    self.send_create(&record.marker).await?
                 } else {
                     match self.provider.find_created(&record.marker).await {
                         Ok(Some(video)) => video,
+                        // Sending it again cannot make a second video (13.1).
+                        Ok(None) if self.provider.create_is_idempotent() => {
+                            self.send_create(&record.marker).await?
+                        }
                         Ok(None) => {
                             return Err(stop(
                                 Error::Uncertain,

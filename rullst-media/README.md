@@ -265,7 +265,7 @@ ledger. API and webhook numeric status mappings differ and are handled separatel
 | `Conflict` | Reload current revision/state before a deliberate new action |
 | `Busy` | Respect the in-flight lease or local store contention; retry with bounded backoff |
 | `Unavailable`, `Uncertain`, timeout or process death | Inspect persisted intent; `reconcile` after its 45-second lease, rechecking management authorization |
-| Unknown create result | Search the persisted opaque marker; zero or multiple matches stop the intent as `CreationUnconfirmed`; never generate another create request automatically |
+| Unknown create result | Search the persisted opaque marker; multiple matches stop the intent as `CreationUnconfirmed`. Zero matches stop it too (Bunny Stream: never generate another create request automatically), unless the provider's `create_is_idempotent()` is `true`: the S3 adapter's create writes a key derived from the marker, so it is sent again (13.1) |
 | `Asset.failure` set (stopped create/update) | Never retried automatically; mutations, `reconcile` and upload return `Conflict` while withdrawal and playback still work. Fix the cause, then call `retry_failed` or `discard_failed` with the current revision |
 | Pending refresh | Upload or the same notification can resume it after lease expiry; they cannot take over pending update/delete/create. Playback neither takes nor waits for leases |
 | `Denied`, `Expired` | Reauthenticate/recheck entitlement; issue no capability |
@@ -295,7 +295,8 @@ definitive refusal; a refused create made no remote video), `CreationUnconfirmed
 `RemoteMissing`, `TagCapacity` or `VerificationMismatch`. Transient outcomes such
 as `Unavailable`, a timeout or a protocol violation keep the intent leased for
 `reconcile`. `retry_failed` resends a refused create, only searches the marker
-again for an unconfirmed one and re-executes a stopped update. `discard_failed`
+again for an unconfirmed one (and, with the S3 adapter since 13.1, sends its
+create again when the marker is not found) and re-executes a stopped update. `discard_failed`
 turns a stopped create into a local tombstone: retire its creation ID; a remote
 video carrying the marker that exists or appears later is neither owned nor
 deleted. A discarded update keeps the requested local metadata while the remote

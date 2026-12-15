@@ -190,7 +190,7 @@ capability absent, which the provider must then refuse with
 | --- | --- |
 | `binding.stable` | `binding()` returns the same binding every time |
 | `create.marker_validated` | `create` and `find_created` refuse a malformed marker with `InvalidInput` |
-| `lifecycle.create_get_update_delete` | a created video awaits its upload, is found by marker and ID, renamed, deleted, and deleting it again succeeds; updating it then is `NotFound` |
+| `lifecycle.create_get_update_delete` | a created video awaits its upload, is found by marker and ID, renamed, deleted, and deleting it again succeeds; updating it then is `NotFound`. A provider whose `create_is_idempotent()` is `true` (13.1) returns the same video for a create sent again with the same marker |
 | `upload.grant` | the grant names the video, library and mode, expires after its TTL, is signed, uses HTTPS and refuses a zero or 136-year TTL and clocks at or before 1970; a declared upload binds its type and length or is `Unsupported` |
 | `playback.grant` | each kind is granted (expiring after its TTL, over HTTPS, refusing a zero TTL) or `Unsupported`; at least one kind is granted, or none without playback |
 | `list.bounded` | a page echoes its number and size, holds at most `per_page` videos and a total at least that many |
@@ -235,4 +235,7 @@ capability:
 A wrapper that adds instrumentation or policy around `BunnyStream` or the S3
 adapter passes the kit the same way. It must forward `list` and
 `upload_declared` explicitly: their default implementations return
-`Unsupported`, which `list.bounded` reports.
+`Unsupported`, which `list.bounded` reports. It should also forward
+`create_is_idempotent` (13.1): its default, `false`, is always safe, but
+without it `MediaService` never sends an S3 create again after a transient
+failure and stops it as `CreationUnconfirmed` instead.

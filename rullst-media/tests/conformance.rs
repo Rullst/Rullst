@@ -109,6 +109,10 @@ enum Twist {
     NoListing,
     NonDeterministicGrant,
     IgnoresClock,
+    /// Declares an idempotent create, as the S3 adapter does (13.1).
+    IdempotentCreate,
+    /// Declares an idempotent create but makes another video when sent again.
+    DuplicatingCreate,
 }
 
 /// An instrumentation-style wrapper around the offline Bunny adapter.
@@ -143,7 +147,21 @@ impl VideoProvider for Probe {
         }
         binding
     }
+    fn create_is_idempotent(&self) -> bool {
+        matches!(
+            self.twist,
+            Twist::IdempotentCreate | Twist::DuplicatingCreate
+        )
+    }
     async fn create(&self, marker: &str) -> Result<RemoteVideo, MediaError> {
+        if self.twist == Twist::DuplicatingCreate
+            && self.inner.find_created(marker).await?.is_some()
+        {
+            return self
+                .inner
+                .create("rullst-video-0000000000000000000000000000d0d0")
+                .await;
+        }
         if self.twist == Twist::AcceptsBadMarker && marker.len() != 45 {
             return self
                 .inner
@@ -256,6 +274,7 @@ async fn run(twist: Twist, expect: VideoExpectations) -> ConformanceReport {
 async fn conforming_wrappers_pass() {
     for (twist, expect) in [
         (Twist::Clean, VideoExpectations::new(NOW)),
+        (Twist::IdempotentCreate, VideoExpectations::new(NOW)),
         (Twist::FullPage, VideoExpectations::new(NOW)),
         (Twist::DeclaredUpload, VideoExpectations::new(NOW)),
         (
@@ -291,6 +310,7 @@ async fn each_broken_rule_fails_its_case() {
         (KeepsDeleted, "lifecycle.create_get_update_delete"),
         (DeleteNotIdempotent, "lifecycle.create_get_update_delete"),
         (Panics, "lifecycle.create_get_update_delete"),
+        (DuplicatingCreate, "lifecycle.create_get_update_delete"),
         (WrongExpiry, "upload.grant"),
         (HttpEndpoint, "upload.grant"),
         (AcceptsZeroTtl, "upload.grant"),

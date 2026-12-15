@@ -402,6 +402,7 @@ impl core::panic::unwind_safe::UnwindSafe for rullst_media::VideoPage
 pub trait rullst_media::VideoProvider: core::marker::Send + core::marker::Sync
 pub fn rullst_media::VideoProvider::binding(&self) -> rullst_media::ProviderBinding
 pub fn rullst_media::VideoProvider::create(&self, marker: &str) -> impl core::future::future::Future<Output = core::result::Result<rullst_media::RemoteVideo, rullst_media::MediaError>> + core::marker::Send
+pub fn rullst_media::VideoProvider::create_is_idempotent(&self) -> bool
 pub fn rullst_media::VideoProvider::create_with_metadata(&self, marker: &str, metadata: &rullst_media::Metadata) -> impl core::future::future::Future<Output = core::result::Result<rullst_media::RemoteVideo, rullst_media::MediaError>> + core::marker::Send
 pub fn rullst_media::VideoProvider::delete(&self, video: &rullst_media::VideoId) -> impl core::future::future::Future<Output = core::result::Result<(), rullst_media::MediaError>> + core::marker::Send
 pub fn rullst_media::VideoProvider::find_created(&self, marker: &str) -> impl core::future::future::Future<Output = core::result::Result<core::option::Option<rullst_media::RemoteVideo>, rullst_media::MediaError>> + core::marker::Send

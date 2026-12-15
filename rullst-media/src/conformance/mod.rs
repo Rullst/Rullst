@@ -19,7 +19,7 @@
 //! | --- | --- |
 //! | `binding.stable` | `binding()` returns the same binding every time |
 //! | `create.marker_validated` | `create` and `find_created` refuse a malformed marker with `InvalidInput` |
-//! | `lifecycle.create_get_update_delete` | a created video is found, renamed, deleted, and deleting it again succeeds |
+//! | `lifecycle.create_get_update_delete` | a created video is found, renamed, deleted, and deleting it again succeeds; if [`VideoProvider::create_is_idempotent`] is `true` (13.1), a create sent again with the same marker returns the same video |
 //! | `upload.grant` | an upload grant names the video, library and mode, expires after its TTL, is signed and refuses invalid TTLs and clocks; a declared upload binds its type and length or is `Unsupported` |
 //! | `playback.grant` | playback grants expire after their TTL over HTTPS, or are `Unsupported`; all `Unsupported` without playback (upload-only credentials) |
 //! | `list.bounded` | a page echoes its number and size and holds at most `per_page` videos |
