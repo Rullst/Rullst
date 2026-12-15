@@ -73,6 +73,14 @@ pub(super) struct Pending {
     pub revision: i64,
 }
 
+impl Pending {
+    /// Whether a claim holds this intent: it was claimed and its lease has
+    /// not run out at `now`.
+    pub fn leased(&self, now: i64) -> bool {
+        self.nonce.is_some() && self.until > now
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Record {

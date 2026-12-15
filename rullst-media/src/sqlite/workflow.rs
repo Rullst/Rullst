@@ -61,7 +61,7 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         if expected_kind.is_some_and(|kind| pending.kind != kind) {
             return Err(Error::Busy);
         }
-        if pending.nonce.is_some() && pending.until > tx.now {
+        if pending.leased(tx.now) {
             return Err(Error::Busy);
         }
         let nonce = random_hex()?;

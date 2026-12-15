@@ -1,6 +1,6 @@
 use super::{
     record::Kind,
-    service::{MediaService, bounded},
+    service::{MediaService, Planned, bounded},
     store::storage,
     transaction::Operation,
 };
@@ -39,8 +39,13 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
             let revision = record.asset.revision;
             tx.commit().await?;
             if record.pending.is_none() {
-                self.plan(&scope, &id, revision, Kind::Refresh, None, None)
-                    .await?;
+                // An intent planned since by another call is not taken over.
+                if let Planned::Abandoned = self
+                    .plan(&scope, &id, revision, Kind::Refresh, None, None)
+                    .await?
+                {
+                    return Err(Error::Busy);
+                }
             }
             let lease = self
                 .claim(&scope, &id, None, Some(Kind::Refresh))

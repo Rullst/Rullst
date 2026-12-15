@@ -276,12 +276,12 @@ rullst-mail/src/security.rs:195:52: replace + with * in href_values
 # mutants".
 rullst-media/src/bunny/signatures.rs:182:51: replace | with ^ in BunnyStream::verify_notification
 rullst-media/src/s3/signing.rs:66:5: replace settings -> SigningSettings with Default::default()
-rullst-media/src/sqlite/access.rs:106:46: replace || with && in MediaService<P, C>::set_publication
-rullst-media/src/sqlite/access.rs:187:17: replace || with && in MediaService<P, C>::upload_with
-rullst-media/src/sqlite/access.rs:188:17: replace || with && in MediaService<P, C>::upload_with
-rullst-media/src/sqlite/failure.rs:125:44: replace > with >= in stopped
+rullst-media/src/sqlite/access.rs:98:46: replace || with && in MediaService<P, C>::set_publication
+rullst-media/src/sqlite/access.rs:178:17: replace || with && in MediaService<P, C>::upload_with
+rullst-media/src/sqlite/access.rs:179:17: replace || with && in MediaService<P, C>::upload_with
+rullst-media/src/sqlite/failure.rs:126:44: replace > with >= in stopped
 rullst-media/src/sqlite/retention.rs:53:21: replace || with && in MediaService<P, C>::purge_deleted
 rullst-media/src/sqlite/retention.rs:54:21: replace || with && in MediaService<P, C>::purge_deleted
 rullst-media/src/sqlite/transaction.rs:104:23: replace > with == in Operation<'a, C>::save
 rullst-media/src/sqlite/transaction.rs:104:23: replace > with >= in Operation<'a, C>::save
-rullst-media/src/sqlite/workflow.rs:209:37: replace || with && in MediaService<P, C>::finish
+rullst-media/src/sqlite/workflow.rs:216:37: replace || with && in MediaService<P, C>::finish

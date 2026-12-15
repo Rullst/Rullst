@@ -263,7 +263,7 @@ ledger. API and webhook numeric status mappings differ and are handled separatel
 | Result/state | Required handling |
 | --- | --- |
 | `Conflict` | Reload current revision/state before a deliberate new action |
-| `Busy` | Respect the in-flight lease or local store contention; retry with bounded backoff |
+| `Busy` | Respect the in-flight lease (at most 45 seconds) or local store contention; retry with bounded backoff. Since 13.1, `update`, `delete`, `refresh` and `publish` drive an intent whose lease ran out, or that was never claimed, before their own, as `reconcile` does, so a retry after the lease succeeds |
 | `Unavailable`, `Uncertain`, timeout or process death | Inspect persisted intent; `reconcile` after its 45-second lease, rechecking management authorization |
 | Unknown create result | Search the persisted opaque marker; multiple matches stop the intent as `CreationUnconfirmed`. Zero matches stop it too (Bunny Stream: never generate another create request automatically), unless the provider's `create_is_idempotent()` is `true`: the S3 adapter's create writes a key derived from the marker, so it is sent again (13.1) |
 | `Asset.failure` set (stopped create/update) | Never retried automatically; mutations, `reconcile` and upload return `Conflict` while withdrawal and playback still work. Fix the cause, then call `retry_failed` or `discard_failed` with the current revision |
