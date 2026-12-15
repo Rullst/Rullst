@@ -1,20 +1,12 @@
+use super::staging::{self, StagingDir};
 use super::{SqliteBackupError, SqliteBackupManager, SqliteBackupRecord};
 use crate::storage::StorageError;
 use sha2::Digest;
-use std::path::PathBuf;
 
 pub(super) const SQLITE_MAGIC: &[u8; 16] = b"SQLite format 3\0";
 pub(super) const METADATA_SUFFIX: &str = ".meta.json";
 const INDEX_FILE: &str = "index.json";
 pub(super) const MAX_INDEX_BYTES: usize = 256 * 1024;
-
-pub(super) struct TempFileGuard(pub(super) PathBuf);
-
-impl Drop for TempFileGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
 
 fn validate_relative_key(value: &str, max_len: usize, kind: &str) -> Result<(), SqliteBackupError> {
     if value.is_empty()
@@ -75,26 +67,17 @@ pub(super) async fn list_backups(
     })
 }
 
-async fn prepare_staging_file(
+/// This run's private staging directory and the UTF-8 path `VACUUM INTO` writes.
+async fn prepare_staging(
     manager: &SqliteBackupManager,
-) -> Result<(TempFileGuard, String, String), SqliteBackupError> {
-    let staging_dir = match &manager.config.staging_dir {
-        Some(dir) => dir.clone(),
-        None => std::env::temp_dir(),
-    };
-    tokio::fs::create_dir_all(&staging_dir)
-        .await
-        .map_err(|error| SqliteBackupError::Io(format!("create staging directory: {error}")))?;
-
-    let id = uuid::Uuid::new_v4().simple().to_string();
-    let temp_path = staging_dir.join(format!("rullst-sqlite-backup-{id}.db"));
-    let guard = TempFileGuard(temp_path.clone());
-    let temp_path_str = temp_path
+) -> Result<(StagingDir, String), SqliteBackupError> {
+    let staging = staging::create(manager.config.staging_dir()).await?;
+    let snapshot_path = staging
+        .snapshot_path()
         .to_str()
         .ok_or_else(|| SqliteBackupError::Io("staging path is not valid UTF-8".to_string()))?
         .to_string();
-
-    Ok((guard, temp_path_str, id))
+    Ok((staging, snapshot_path))
 }
 
 pub(super) async fn backup_pool(
@@ -106,15 +89,15 @@ pub(super) async fn backup_pool(
         return Err(SqliteBackupError::UnsupportedDriver(driver.to_string()));
     }
 
-    let (guard, temp_path_str, id) = prepare_staging_file(manager).await?;
+    let (staging, snapshot_path) = prepare_staging(manager).await?;
 
     sqlx::query("VACUUM INTO ?")
-        .bind(&temp_path_str)
+        .bind(&snapshot_path)
         .execute(pool)
         .await
         .map_err(|error| SqliteBackupError::Database(error.to_string()))?;
 
-    finalize_snapshot(manager, &guard.0, &id).await
+    finalize_snapshot(manager, staging.snapshot_path(), staging.id()).await
 }
 
 #[cfg(any(
@@ -128,20 +111,20 @@ pub(crate) async fn backup_sqlite_file(
 ) -> Result<SqliteBackupRecord, SqliteBackupError> {
     use sqlx::Connection as _;
 
-    let (guard, temp_path_str, id) = prepare_staging_file(manager).await?;
+    let (staging, snapshot_path) = prepare_staging(manager).await?;
     let options = sqlx::sqlite::SqliteConnectOptions::new().filename(db_path);
     let mut conn = sqlx::sqlite::SqliteConnection::connect_with(&options)
         .await
         .map_err(|error| SqliteBackupError::Database(error.to_string()))?;
 
     let vacuum_result = sqlx::query("VACUUM INTO ?")
-        .bind(&temp_path_str)
+        .bind(&snapshot_path)
         .execute(&mut conn)
         .await;
     let _ = conn.close().await;
     vacuum_result.map_err(|error| SqliteBackupError::Database(error.to_string()))?;
 
-    finalize_snapshot(manager, &guard.0, &id).await
+    finalize_snapshot(manager, staging.snapshot_path(), staging.id()).await
 }
 
 pub(super) async fn finalize_snapshot(

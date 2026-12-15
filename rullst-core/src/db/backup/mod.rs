@@ -12,6 +12,7 @@
 mod restore;
 mod settings;
 mod snapshot;
+mod staging;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
@@ -19,6 +20,16 @@ mod edge_tests;
 #[cfg(all(test, feature = "storage-s3"))]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod limits_tests;
+#[cfg(all(
+    test,
+    any(
+        feature = "strict-sqlite",
+        feature = "drivers-all",
+        feature = "queue-sqlite"
+    )
+))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod staging_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests;
@@ -153,7 +164,17 @@ impl SqliteBackupConfig {
         self
     }
 
-    /// Sets a custom temporary directory for staging `VACUUM INTO` snapshots.
+    /// Sets the local directory in which `VACUUM INTO` stages each snapshot
+    /// (default: the system temporary directory).
+    ///
+    /// It is created if missing and needs room for one complete copy of the
+    /// database. Each run stages in its own `rullst-sqlite-backup-<id>`
+    /// directory inside it, removed when the run ends; on Unix that
+    /// directory is created with mode `0700`, and on Windows it inherits this
+    /// directory's access control list, so on Windows choose a directory
+    /// other users cannot read (the per-user temporary directory is one).
+    /// A run removes `rullst-sqlite-backup-*` entries older than a day that
+    /// a killed run left here.
     pub fn with_staging_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.staging_dir = Some(dir.into());
         self
