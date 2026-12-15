@@ -87,8 +87,15 @@ enum Credential {
 
 /// One method/path pair and its mandatory authentication mechanism. Each path
 /// segment after the first may be a `{name}` placeholder, as in Rullst
-/// routes, matching one non-empty segment other than `.` or `..`:
-/// `/api/posts/{id}` covers `PUT /api/posts/7`.
+/// routes: `/api/posts/{id}` covers `PUT /api/posts/7`.
+///
+/// A placeholder matches the segments the router binds to it, so every
+/// request that reaches the route's handler is authenticated: any text up to
+/// the next `/`, compared as sent (`.`, `..` and percent-encoded text
+/// included), and an empty segment when another one follows (`/api//posts/7`
+/// for `/api/{tenant}/posts/{id}`), but not as the last one (`/api/posts/`).
+/// In 13.0.0 a placeholder did not match `.`, `..` or an empty segment,
+/// although the router dispatched those requests to the handler.
 pub struct MachineEndpoint {
     method: Method,
     path: String,
@@ -238,13 +245,20 @@ fn placeholder(part: &str) -> bool {
         })
 }
 
-/// Whether the request path `actual` is an instance of the route `pattern`.
+/// Whether the router dispatches the request path `actual` to the route
+/// `pattern`. Both are compared as raw text, as axum does (matchit 0.8.4,
+/// the exact version axum 0.8.9 requires): a placeholder binds any text up
+/// to the next `/`, dot segments included, and an empty segment only when a
+/// `/` follows it. A request this function leaves out is an ordinary one,
+/// checked for a CSRF token that any client other than a browser can supply,
+/// so it must never leave out a path that reaches the handler; the
+/// `machine_endpoints` integration tests compare it with an axum router.
 fn path_matches(pattern: &str, actual: &str) -> bool {
-    let mut actual = actual.split('/');
+    let mut actual = actual.split('/').peekable();
     pattern.split('/').all(|expected| {
         actual.next().is_some_and(|segment| {
             if placeholder(expected) {
-                !segment.is_empty() && !matches!(segment, "." | "..")
+                !segment.is_empty() || actual.peek().is_some()
             } else {
                 expected == segment
             }

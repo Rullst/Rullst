@@ -12,6 +12,9 @@ fn development_polls_are_not_access_logged() {
     assert!(!is_logged("/_rullst_hmr"));
     assert!(is_logged("/orders"));
     assert!(is_logged("/_rullst/dev-generation/extra"));
+    // Only the exact channel path: another route may share its prefix.
+    assert!(is_logged("/_rullst_hmr/extra"));
+    assert!(is_logged("/_rullst_hmr_reports"));
 }
 
 #[test]

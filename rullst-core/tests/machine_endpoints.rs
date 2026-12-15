@@ -273,6 +273,21 @@ async fn placeholder_route_authenticates_one_segment_only() {
             StatusCode::NO_CONTENT,
         ),
         ("PUT", "/api/posts/7", None, false, StatusCode::UNAUTHORIZED),
+        // A dot segment is the route too: the router binds it to `{id}`.
+        (
+            "PUT",
+            "/api/posts/..",
+            Some(TOKEN),
+            false,
+            StatusCode::NO_CONTENT,
+        ),
+        (
+            "PUT",
+            "/api/posts/..",
+            None,
+            false,
+            StatusCode::UNAUTHORIZED,
+        ),
         (
             "PUT",
             "/api/posts/7",
@@ -284,13 +299,6 @@ async fn placeholder_route_authenticates_one_segment_only() {
         (
             "PUT",
             "/api/posts/7/publish",
-            Some(TOKEN),
-            false,
-            StatusCode::FORBIDDEN,
-        ),
-        (
-            "PUT",
-            "/api/posts/..",
             Some(TOKEN),
             false,
             StatusCode::FORBIDDEN,
@@ -315,6 +323,236 @@ async fn placeholder_route_authenticates_one_segment_only() {
             .await
             .unwrap();
         assert_eq!(response.status(), expected, "{method} {path}");
+    }
+}
+
+/// Accepts only a request that carries `X-Fixture-Proof: valid`.
+struct HeaderProof;
+#[async_trait::async_trait]
+impl MachineRequestVerifier for HeaderProof {
+    async fn verify(
+        &self,
+        request: axum::extract::Request,
+    ) -> Result<axum::extract::Request, MachineEndpointError> {
+        if request
+            .headers()
+            .get("X-Fixture-Proof")
+            .is_some_and(|value| value == "valid")
+        {
+            Ok(request)
+        } else {
+            Err(MachineEndpointError::Unauthorized)
+        }
+    }
+}
+
+/// One `PUT` endpoint on `pattern` for each way of registering a credential.
+fn endpoints_of_every_kind(pattern: &str) -> Vec<MachineEndpoint> {
+    vec![
+        MachineEndpoint::bearer(Method::PUT, pattern, TOKEN).unwrap(),
+        MachineEndpoint::verified_bearer(Method::PUT, pattern, HeaderProof).unwrap(),
+        MachineEndpoint::signed_webhook(Method::PUT, pattern, HeaderProof).unwrap(),
+        MachineEndpoint::address_token(Method::PUT, pattern, HeaderProof).unwrap(),
+        MachineEndpoint::mutual_tls(Method::PUT, pattern, HeaderProof).unwrap(),
+    ]
+}
+
+type Runs = std::sync::Arc<std::sync::atomic::AtomicUsize>;
+
+/// A `PUT` route on `pattern` behind `endpoint`, and how often its handler ran.
+fn counted_app(
+    pattern: &str,
+    endpoint: MachineEndpoint,
+    environment: Environment,
+) -> (Router, Runs) {
+    let runs = Runs::default();
+    let counter = runs.clone();
+    let handler = move || {
+        counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        async { StatusCode::OK }
+    };
+    let app = apply_security_baseline_with_machine_endpoints(
+        Router::new().route(pattern, put(handler)),
+        SecurityConfig::default(),
+        environment,
+        MachineEndpointPolicy::new(vec![endpoint]).unwrap(),
+    )
+    .unwrap();
+    (app, runs)
+}
+
+/// What a `PUT` request carries besides its path.
+#[derive(Debug, Clone, Copy)]
+enum Sent {
+    Nothing,
+    /// A `rullst_csrf` cookie and the same value in `X-CSRF-Token`, which any
+    /// client that is not a browser can send.
+    CsrfPair(&'static str),
+    /// The bearer token and the header that `HeaderProof` accepts.
+    Credential,
+}
+
+async fn put_status(app: &Router, path: &str, sent: Sent) -> StatusCode {
+    let mut request = Request::builder().method("PUT").uri(path);
+    match sent {
+        Sent::Nothing => {}
+        Sent::CsrfPair(value) => {
+            request = request
+                .header("Cookie", format!("rullst_csrf={value}"))
+                .header("X-CSRF-Token", value);
+        }
+        Sent::Credential => {
+            request = request
+                .header("Authorization", format!("Bearer {TOKEN}"))
+                .header("X-Fixture-Proof", "valid");
+        }
+    }
+    app.clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap()
+        .status()
+}
+
+#[tokio::test]
+async fn a_dot_or_empty_segment_is_authenticated_like_any_other() {
+    const PATTERN: &str = "/api/{tenant}/posts/{id}";
+    const LONG_TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let loaded = |runs: &Runs| runs.load(std::sync::atomic::Ordering::SeqCst);
+    let mut failures = Vec::new();
+    for environment in [Environment::Production, Environment::Development] {
+        for endpoint in endpoints_of_every_kind(PATTERN) {
+            let kind = endpoint.authentication();
+            let (app, runs) = counted_app(PATTERN, endpoint, environment);
+            // The router binds each of these to the route's placeholders.
+            for path in [
+                "/api/acme/posts/7",
+                "/api/./posts/7",
+                "/api/acme/posts/.",
+                "/api/acme/posts/..",
+                "/api//posts/7",
+                "/api/%2e/posts/7",
+                "/api/acme/posts/%2E%2e",
+            ] {
+                for sent in [
+                    Sent::Nothing,
+                    Sent::CsrfPair("a"),
+                    Sent::CsrfPair(LONG_TOKEN),
+                ] {
+                    let status = put_status(&app, path, sent).await;
+                    if (status, loaded(&runs)) != (StatusCode::UNAUTHORIZED, 0) {
+                        failures.push(format!(
+                            "{environment:?} {kind:?} {path} {sent:?}: {status}, handler runs {}",
+                            loaded(&runs)
+                        ));
+                        runs.store(0, std::sync::atomic::Ordering::SeqCst);
+                    }
+                }
+            }
+            // In staging and production the WAF refuses `../` before any route.
+            let status = put_status(&app, "/api/../posts/7", Sent::CsrfPair("a")).await;
+            let refused = if environment == Environment::Production {
+                StatusCode::FORBIDDEN
+            } else {
+                StatusCode::UNAUTHORIZED
+            };
+            if (status, loaded(&runs)) != (refused, 0) {
+                failures.push(format!(
+                    "{environment:?} {kind:?} /api/../posts/7: {status}, handler runs {}",
+                    loaded(&runs)
+                ));
+                runs.store(0, std::sync::atomic::Ordering::SeqCst);
+            }
+            // The credential opens them all, once each.
+            for (index, path) in [
+                "/api/acme/posts/7",
+                "/api/./posts/7",
+                "/api/acme/posts/.",
+                "/api/acme/posts/..",
+                "/api//posts/7",
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let status = put_status(&app, path, Sent::Credential).await;
+                if (status, loaded(&runs)) != (StatusCode::OK, index + 1) {
+                    failures.push(format!(
+                        "{environment:?} {kind:?} {path} with its credential: {status}, handler runs {}",
+                        loaded(&runs)
+                    ));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// Every path of one to four segments drawn from six: empty, the dot
+/// segments, an encoded dot and two ordinary names.
+fn segment_grid() -> Vec<String> {
+    const SEGMENTS: [&str; 6] = ["", ".", "..", "%2e", "api", "posts"];
+    let mut paths = Vec::new();
+    let mut level = vec![String::new()];
+    for _ in 0..4 {
+        level = level
+            .iter()
+            .flat_map(|prefix| {
+                SEGMENTS
+                    .iter()
+                    .map(move |segment| format!("{prefix}/{segment}"))
+            })
+            .collect();
+        paths.extend(level.iter().cloned());
+    }
+    paths
+}
+
+/// axum alone is the oracle: a path it dispatches to the handler must be
+/// authenticated, and a path it does not must stay an ordinary request.
+#[tokio::test]
+async fn the_policy_claims_exactly_the_paths_the_router_dispatches() {
+    let paths = segment_grid();
+    assert_eq!(paths.len(), 1554);
+    let loaded = |runs: &Runs| runs.load(std::sync::atomic::Ordering::SeqCst);
+    for (pattern, routed_paths) in [
+        ("/api/posts", 1),
+        ("/api/{id}", 5),
+        ("/api/{id}/", 6),
+        ("/api/{a}/{b}", 30),
+        ("/api/{tenant}/posts/{id}", 30),
+    ] {
+        let router = Router::new().route(pattern, put(|| async { StatusCode::OK }));
+        let endpoint = MachineEndpoint::bearer(Method::PUT, pattern, TOKEN).unwrap();
+        let (app, runs) = counted_app(pattern, endpoint, Environment::Development);
+        let mut routed = 0;
+        let mut failures = Vec::new();
+        for path in &paths {
+            let dispatched = match put_status(&router, path, Sent::Nothing).await {
+                StatusCode::OK => true,
+                StatusCode::NOT_FOUND => false,
+                other => panic!("{pattern} {path}: the bare router answered {other}"),
+            };
+            // Without the credential: refused by the policy, or no route at all.
+            let without = put_status(&app, path, Sent::CsrfPair("a")).await;
+            let ran_without = loaded(&runs) - routed;
+            // With it: the handler, or the browser CSRF check of another path.
+            let with = put_status(&app, path, Sent::Credential).await;
+            let ran_with = loaded(&runs) - routed - ran_without;
+            let expected = if dispatched {
+                (StatusCode::UNAUTHORIZED, 0, StatusCode::OK, 1)
+            } else {
+                (StatusCode::NOT_FOUND, 0, StatusCode::FORBIDDEN, 0)
+            };
+            if (without, ran_without, with, ran_with) != expected {
+                failures.push(format!(
+                    "{path} (routed: {dispatched}): {without} and {ran_without} runs without \
+                     the credential, {with} and {ran_with} runs with it"
+                ));
+            }
+            routed = loaded(&runs);
+        }
+        assert!(failures.is_empty(), "{pattern}: {failures:#?}");
+        assert_eq!(routed, routed_paths, "{pattern}");
     }
 }
 

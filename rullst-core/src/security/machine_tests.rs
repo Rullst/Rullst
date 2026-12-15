@@ -2,12 +2,24 @@
 
 use super::*;
 
+/// The cases follow matchit 0.8.4, the exact version axum 0.8.9 requires: a
+/// placeholder binds any text up to the next `/`, and an empty one only when
+/// a `/` follows.
 #[test]
-fn a_placeholder_matches_exactly_one_ordinary_segment() {
+fn a_placeholder_matches_the_segments_the_router_binds() {
     for (pattern, path) in [
         ("/api/posts/{id}", "/api/posts/7"),
         ("/api/posts/{id}", "/api/posts/a.b"),
+        ("/api/posts/{id}", "/api/posts/."),
+        ("/api/posts/{id}", "/api/posts/.."),
+        ("/api/posts/{id}", "/api/posts/%2e"),
         ("/api/{tenant}/posts/{id}", "/api/acme/posts/7"),
+        ("/api/{tenant}/posts/{id}", "/api/./posts/7"),
+        ("/api/{tenant}/posts/{id}", "/api/../posts/.."),
+        ("/api/{tenant}/posts/{id}", "/api//posts/7"),
+        ("/api/{a}/{b}", "/api//7"),
+        ("/api/{id}/", "/api/7/"),
+        ("/api/{id}/", "/api//"),
         ("/billing/reconcile", "/billing/reconcile"),
         ("/", "/"),
     ] {
@@ -15,14 +27,24 @@ fn a_placeholder_matches_exactly_one_ordinary_segment() {
     }
     for (pattern, path) in [
         ("/api/posts/{id}", "/api/posts/"),
-        ("/api/posts/{id}", "/api/posts/."),
-        ("/api/posts/{id}", "/api/posts/.."),
+        ("/api/posts/{id}", "/api/posts//"),
         ("/api/posts/{id}", "/api/posts/7/8"),
+        ("/api/posts/{id}", "/api/posts/7/"),
         ("/api/posts/{id}", "/api/posts"),
         ("/api/posts/{id}", "/api/users/7"),
+        ("/api/posts/{id}", "/api/Posts/7"),
+        ("/api/posts/{id}", "/api/%70osts/7"),
         ("/api/{tenant}/posts/{id}", "/api/acme/users/7"),
+        ("/api/{tenant}/posts/{id}", "/api/acme/posts/"),
+        ("/api/{tenant}/posts/{id}", "/api//posts/"),
+        ("/api/{tenant}/posts/{id}", "/api/acme//7"),
+        ("/api/{a}/{b}", "/api//"),
+        ("/api/{a}/{b}", "/api///"),
+        ("/api/{id}/", "/api/7"),
+        ("/api/{id}/", "/api/"),
         ("/billing/reconcile", "/billing/reconcile/"),
         ("/billing/reconcile", "/billing"),
+        ("/billing/reconcile", "//billing/reconcile"),
     ] {
         assert!(!path_matches(pattern, path), "{pattern} {path}");
     }
