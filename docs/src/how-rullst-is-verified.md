@@ -111,7 +111,8 @@ What this does not cover:
 Since 13.1, the four security-boundary targets (`security_waf`, `fuzz_rasp`,
 `html_escape`, and `fuzz_sanitizer`) assert explicit bypass and invariant
 oracles in addition to panic-freedom (case/whitespace/MySQL-comment/entity and
-double-encoding WAF blocking, RASP case/encoding/JSON consistency, zero raw
+double-encoding WAF blocking under `[app] behavior = "13.1"`, and without it
+the classes 13.0.0 refused, RASP case/encoding/JSON consistency, zero raw
 HTML delimiters in `escape_str`/`sanitize_text`, and `HtmlSanitizer::sanitize`
 idempotence plus tag-level allowlist enforcement). The remaining targets check
 panic-freedom and bounded execution.

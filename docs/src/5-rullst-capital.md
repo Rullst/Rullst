@@ -105,7 +105,10 @@ has an example. Three points are easy to miss:
   before any request.
 - The production CSRF baseline answers Stripe's webhook `POST` with 403 until
   the route's exact path is listed in `[security] csrf_signed_webhook_paths` of
-  `Rullst.toml`. List only a path whose handler verifies the signature.
+  `Rullst.toml`. List only a path whose handler verifies the signature. List
+  it in `[security] waf_body_exempt_paths` as well: the WAF otherwise refuses
+  an event whose payer-typed text matches a body signature
+  ([webhook bodies](security-layers.md#webhook-bodies)).
 - Grant access only after `verify_one_time_event` and a fresh
   `read_one_time_receipt`, never from the return URL or a mock receipt.
 

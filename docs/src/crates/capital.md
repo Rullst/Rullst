@@ -239,6 +239,12 @@ In a Rullst application, list the webhook route's exact path in
 (`csrf_signed_webhook_paths = ["/webhooks/stripe"]`); until then the production
 CSRF baseline answers the provider's `POST` with 403 before the signature is
 checked. List only paths whose handler or middleware verifies the signature.
+In staging and production the Core WAF also inspects that route's body, and a
+payer's name or address such as `ACME; cat food` is one of its signatures:
+list the path in `[security] waf_body_exempt_paths` too, or register the
+route as a `MachineEndpoint::signed_webhook`, whose verified bodies the WAF
+does not inspect (see
+[webhook bodies](../security-layers.md#webhook-bodies)).
 
 SQL-backed middleware claims the payload before dispatch. Treat it as a
 fail-closed replay firewall, not an exactly-once delivery guarantee: by
