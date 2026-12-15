@@ -1,3 +1,4 @@
+use super::stream_timeouts::StreamTimeouts;
 use super::support::{DEFAULT_REQUEST_TIMEOUT, endpoint, image_mime_type, success_response};
 use super::support::{http_client, joined_system_text, read_json};
 use crate::ai::{
@@ -22,6 +23,7 @@ pub struct AnthropicProvider {
     base_url: String,
     pub(super) mode: ProviderMode,
     request_timeout: Duration,
+    stream_timeouts: StreamTimeouts,
     max_tokens: u32,
 }
 
@@ -36,6 +38,7 @@ impl AnthropicProvider {
             base_url: "https://api.anthropic.com/v1".to_string(),
             mode,
             request_timeout: DEFAULT_REQUEST_TIMEOUT,
+            stream_timeouts: StreamTimeouts::UNSET,
             max_tokens: DEFAULT_MAX_TOKENS,
         }
     }
@@ -61,9 +64,37 @@ impl AnthropicProvider {
         self
     }
 
-    /// Sets the deadline applied to every live Anthropic transport request.
+    /// Sets the request timeout (30 seconds by default), which bounds every
+    /// live non-streaming Anthropic request from start to end.
+    ///
+    /// A stream is bounded differently since 13.1 (13.0 bounded a whole
+    /// stream by this timeout): its response headers must arrive within this
+    /// timeout; unless [`Self::with_stream_idle_timeout`] sets another, each
+    /// read of its body must also return within it; and unless
+    /// [`Self::with_stream_total_timeout`] sets another, a timeout longer than
+    /// ten minutes is also the stream total timeout.
     pub fn with_request_timeout(mut self, request_timeout: Duration) -> Self {
         self.request_timeout = request_timeout;
+        self
+    }
+
+    /// Sets how long a stream may wait for each read of its body, the first
+    /// one included (13.1). It defaults to the request timeout, so a stream
+    /// that stalls after its headers fails like a request that times out.
+    /// A stream that passes it fails with an [`AiError::RequestError`] whose
+    /// `is_timeout()` is true, even after part of the reply reached the sink.
+    pub fn with_stream_idle_timeout(mut self, idle_timeout: Duration) -> Self {
+        self.stream_timeouts = self.stream_timeouts.with_idle(idle_timeout);
+        self
+    }
+
+    /// Sets the longest a stream may take from the request to the end of the
+    /// reply (13.1): 10 minutes by default, or the request timeout when that
+    /// is longer. It bounds a server that keeps sending data too slowly to
+    /// pass the idle timeout. A stream that passes it fails with an
+    /// [`AiError::RequestError`] whose `is_timeout()` is true.
+    pub fn with_stream_total_timeout(mut self, total_timeout: Duration) -> Self {
+        self.stream_timeouts = self.stream_timeouts.with_total(total_timeout);
         self
     }
 
@@ -71,7 +102,14 @@ impl AnthropicProvider {
     /// adaptive thinking counts toward it). Zero is raised to one, and the API
     /// rejects a value above the model's own output limit. A reply that
     /// reaches the limit fails with [`AiError::ApiError`] rather than returning
-    /// the partial text; a longer reply may also need a longer
+    /// the partial text.
+    ///
+    /// A non-streaming request must end within the request timeout (30
+    /// seconds by default), and a reply of thousands of tokens can take longer
+    /// than that to generate: the call then fails with a timeout
+    /// [`AiError::RequestError`] and returns no text. For long replies, stream
+    /// them with [`StreamingAiClient`](crate::ai::StreamingAiClient), whose
+    /// body is bounded by the stream idle and total timeouts instead, or raise
     /// [`Self::with_request_timeout`].
     pub fn with_max_tokens(mut self, max_tokens: u32) -> Self {
         self.max_tokens = max_tokens.max(1);

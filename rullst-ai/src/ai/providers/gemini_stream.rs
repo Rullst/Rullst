@@ -54,7 +54,6 @@ impl StreamingAiProvider for GeminiProvider {
         let path = format!("models/{}:streamGenerateContent?alt=sse", self.model);
         let request = http_client()?
             .post(endpoint(&self.base_url, &path))
-            .timeout(self.request_timeout)
             .header("x-goog-api-key", &self.api_key)
             .json(&Self::build_chat_payload(&messages));
         let mut usage: Option<TokenUsage> = None;
@@ -63,6 +62,7 @@ impl StreamingAiProvider for GeminiProvider {
             request,
             self.provider_name(),
             MAX_RESPONSE_BYTES,
+            self.stream_timeouts.bounds(self.request_timeout),
             cancellation,
             |frame| {
                 let chunk: serde_json::Value = serde_json::from_str(&frame.data).map_err(|_| {
