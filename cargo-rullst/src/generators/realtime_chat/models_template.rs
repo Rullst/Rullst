@@ -5,7 +5,7 @@ pub(crate) const MODELS: &str = r#"use rullst::db::{Orm, RowSnapshot};
 /// Maximum chat messages loaded per room view.
 pub const MAX_CHAT_HISTORY: usize = 100;
 
-/// Tenant-scoped chat room.
+/// Tenant-scoped chat room; `(tenant_id, slug)` is unique.
 #[derive(Debug, Clone, Orm)]
 #[orm(table = "realtime_chat_rooms")]
 pub struct ChatRoom {
@@ -19,7 +19,8 @@ pub struct ChatRoom {
     pub snapshot: RowSnapshot,
 }
 
-/// Authoritative room membership with mute and ban moderation state.
+/// Authoritative room membership with mute and ban moderation state; one row
+/// per `(tenant_id, room_id, user_id)`.
 #[derive(Debug, Clone, Orm)]
 #[orm(table = "realtime_chat_members")]
 pub struct ChatRoomMember {
@@ -50,7 +51,8 @@ pub struct ChatRoomMessage {
     pub snapshot: RowSnapshot,
 }
 
-/// User-submitted moderation report for a chat message.
+/// User-submitted moderation report for a chat message; one per member and
+/// message.
 #[derive(Debug, Clone, Orm)]
 #[orm(table = "realtime_chat_reports")]
 pub struct ChatMessageReport {
@@ -111,18 +113,21 @@ impl ChatRoom {
 
 impl ChatRoomMember {
     /// Loads the membership of `user_id` inside `(tenant_id, room_id)`, banned
-    /// or not.
+    /// or not. It fails closed: anything but exactly one matching row (which
+    /// the migration's unique key guarantees) is no membership.
     pub async fn find_in_room(
         tenant_id: &str,
         room_id: i32,
         user_id: &str,
     ) -> Result<Option<Self>, rullst::orm::Error> {
-        Self::query()
+        let mut rows = Self::query()
             .where_eq("tenant_id", tenant_id)
             .where_eq("room_id", room_id)
             .where_eq("user_id", user_id)
-            .first()
-            .await
+            .limit(2)
+            .get()
+            .await?;
+        Ok(if rows.len() == 1 { rows.pop() } else { None })
     }
 }
 

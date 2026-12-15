@@ -73,6 +73,48 @@ fn emitted_realtime_chat_rust_parses_and_enforces_security_invariants() {
     );
 }
 
+#[test]
+fn migration_keys_memberships_and_reports_and_indexes_history() {
+    let migration = render_migration("m20261214000000_create_realtime_chat_tables");
+    for key in [
+        ".unique(&[\"tenant_id\", \"slug\"]).name(\"realtime_chat_rooms_slug_unique\")",
+        ".unique(&[\"tenant_id\", \"room_id\", \"user_id\"])\n                .name(\"realtime_chat_members_member_unique\")",
+        ".index(&[\"tenant_id\", \"room_id\", \"hidden\", \"id\"])\n                .name(\"realtime_chat_messages_history_index\")",
+        ".unique(&[\"tenant_id\", \"message_id\", \"reporter_id\"])\n                .name(\"realtime_chat_reports_reporter_unique\")",
+        ".index(&[\"tenant_id\", \"room_id\", \"status\"])\n                .name(\"realtime_chat_reports_status_index\")",
+    ] {
+        assert!(migration.contains(key), "migration missing {key}");
+    }
+    // Every room reference cascades; a report also follows its message.
+    assert_eq!(
+        migration
+            .matches(".foreign_id(\"room_id\", \"realtime_chat_rooms\")")
+            .count(),
+        3
+    );
+    assert!(migration.contains(".foreign_id(\"message_id\", \"realtime_chat_messages\")"));
+    // MySQL and MariaDB cannot key a TEXT column.
+    for column in [
+        "table.string(\"tenant_id\").not_null().col_type = TENANT_ID.to_string();",
+        "table.string(\"user_id\").not_null().col_type = USER_ID.to_string();",
+        "table.string(\"reporter_id\").not_null().col_type = USER_ID.to_string();",
+        "table.string(\"slug\").not_null().col_type = \"VARCHAR(191)\".to_string();",
+        "table.string(\"status\").not_null().col_type = \"VARCHAR(16)\".to_string();",
+    ] {
+        assert!(migration.contains(column), "migration missing {column}");
+    }
+    assert_eq!(
+        migration
+            .matches("table.string(\"tenant_id\").not_null().col_type = TENANT_ID")
+            .count(),
+        4
+    );
+    assert!(migration.contains("const TENANT_ID: &str = \"VARCHAR(128)\";"));
+    assert!(migration.contains("const USER_ID: &str = \"VARCHAR(191)\";"));
+    // A second membership row is never read as the member's state.
+    assert!(render_models().contains("Ok(if rows.len() == 1 { rows.pop() } else { None })"));
+}
+
 fn write_project(root: &Path, dependencies: &str) {
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(
