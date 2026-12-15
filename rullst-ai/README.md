@@ -61,7 +61,11 @@ cut short (`stop_reason` `max_tokens` or `model_context_window_exceeded`) or
 declined (`refusal`) returns `AiError::ApiError` instead of the partial text.
 `OpenAiProvider` sends no output limit on text or vision requests, so the
 model's own limit applies, and a reply whose `finish_reason` is `length` or
-`content_filter` likewise returns `AiError::ApiError`.
+`content_filter` likewise returns `AiError::ApiError`. Since 13.1.0
+`OpenAiCompatibleProvider` and its DeepSeek and Ollama presets do the same on
+their non-streaming requests (13.0 returned the partial text there), and
+DeepSeek's JSON Schema output through `/responses` fails when the response
+`status` is `incomplete`.
 
 `OpenAiCompatibleProvider` covers servers implementing the named OpenAI
 `/chat/completions` and optional `/embeddings` shapes. It defaults to chat-only;

@@ -76,8 +76,25 @@ pub(super) async fn structured_output(
             }),
         )
         .await?;
+    reject_incomplete_response(&json)?;
     output_text(&json)
         .ok_or_else(|| AiError::ApiError("DeepSeek returned no structured output text".to_string()))
+}
+
+/// Rejects a response whose `status` is `incomplete` (the output token limit
+/// or a content filter stopped it), so partial JSON is never returned as the
+/// answer. Only the documented reasons are echoed.
+fn reject_incomplete_response(json: &serde_json::Value) -> Result<(), AiError> {
+    if json["status"] != "incomplete" {
+        return Ok(());
+    }
+    let reason = json["incomplete_details"]["reason"]
+        .as_str()
+        .filter(|reason| matches!(*reason, "max_output_tokens" | "content_filter"))
+        .unwrap_or("unknown");
+    Err(AiError::ApiError(format!(
+        "DeepSeek reply is incomplete (status incomplete, reason {reason})"
+    )))
 }
 
 fn output_text(json: &serde_json::Value) -> Option<String> {

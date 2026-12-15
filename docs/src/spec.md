@@ -4697,7 +4697,10 @@ provider](capital-custom-provider.md)); the
   are ignored and error events expose only their type. Truncated or withheld
   replies (Anthropic `max_tokens`/`model_context_window_exceeded`/`refusal`,
   Gemini `MAX_TOKENS` or safety-class reasons) fail in streaming and
-  non-streaming paths alike.
+  non-streaming paths alike. So does an OpenAI-compatible `finish_reason` of
+  `length` or `content_filter` (the non-streaming path since 13.1.0), as on
+  the native OpenAI transport, and since 13.1.0 a DeepSeek `/responses`
+  answer whose `status` is `incomplete`.
 * `AiCancellation` races the initial request and every streamed body read. It
   drops local transport work but does not prove upstream cancellation or stop
   provider billing. Non-compatible protocols and ordinary non-streaming calls

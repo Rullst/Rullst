@@ -273,12 +273,15 @@ impl OpenAiCompatibleProvider {
             .map(ChatCompletion::into_text)
     }
 
-    /// The answer plus the `usage` object a compatible server may send.
+    /// The answer plus the `usage` object a compatible server may send. A
+    /// reply cut at the output token limit or withheld by a content filter is
+    /// an error, as on the streaming path.
     async fn send_chat_completion(
         &self,
         body: serde_json::Value,
     ) -> Result<ChatCompletion, AiError> {
         let json = self.request_json("chat/completions", body).await?;
+        super::support::reject_incomplete_choice(&json, self.provider_name())?;
         let text = super::support::openai_chat_content(&json, self.provider_name())?;
         Ok(ChatCompletion::new(
             text,
@@ -503,3 +506,7 @@ mod tests;
 #[cfg(test)]
 #[path = "openai_compatible/presets_tests.rs"]
 mod presets_tests;
+
+#[cfg(test)]
+#[path = "openai_compatible/incomplete_tests.rs"]
+mod incomplete_tests;
