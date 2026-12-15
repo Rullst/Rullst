@@ -269,7 +269,8 @@ fn ses_credentials(settings: &MailSettings) -> Result<SesCredentials, MailError>
 
 /// The facade's driver for `settings`: the previously built one while the
 /// settings are unchanged, otherwise a new one that replaces it. A `memory`
-/// driver is built per call, as before, so it never accumulates messages. A
+/// driver is built per call, as before; it delivers into the process-wide
+/// `MailTrap` store, which keeps every message until `MailTrap::clear()`. A
 /// poisoned cache only disables reuse.
 pub(super) fn configured_driver(settings: &MailSettings) -> Result<Arc<dyn MailDriver>, MailError> {
     let spec = DriverSpec::from_settings(settings)?;

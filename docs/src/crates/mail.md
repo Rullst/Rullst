@@ -537,7 +537,10 @@ The settings are read on every facade call, but the driver built from them is
 reused while they stay the same, so its connection pools and native SES client
 survive across messages and queue jobs. A changed setting builds a new driver
 for the next message, `Mail::reset_driver()` drops the reused one, and
-`MAIL_DRIVER=memory` still builds a fresh store per message. (v13)
+`MAIL_DRIVER=memory` builds a new `MemoryDriver` per message, which delivers
+into the process-wide `MailTrap` store that tests inspect. That store keeps
+every message until `MailTrap::clear()`, so a long-running process should not
+stay on `memory`. (v13)
 
 Environment variables:
 - `MAIL_DRIVER`: Select active driver (`log`, `memory`, `smtp`, `resend`,
