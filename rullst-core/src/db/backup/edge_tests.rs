@@ -1,7 +1,7 @@
 use super::*;
 use crate::config::Environment;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[test]
 fn config_constants_builders_getters_and_exact_bounds() {

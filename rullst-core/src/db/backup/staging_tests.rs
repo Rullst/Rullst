@@ -92,7 +92,7 @@ async fn staged_snapshot_is_not_readable_by_other_users_while_it_uploads() {
     use crate::storage::cloud::{CloudCredentials, CloudStorageConfig};
     use axum::{Router, extract::State, http::StatusCode, routing::any};
     use std::os::unix::fs::PermissionsExt;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::sync::{Arc, Mutex};
 
     type Seen = Arc<Mutex<Vec<(PathBuf, u32)>>>;

@@ -3,7 +3,7 @@
 use super::*;
 use sqlx::Connection as _;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 async fn open(path: &Path) -> SqliteConnection {
     SqliteConnection::connect_with(

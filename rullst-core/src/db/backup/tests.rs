@@ -8,6 +8,7 @@ use crate::scheduler::Scheduler;
 ))]
 use sqlx::{ConnectOptions as _, Connection as _, Row as _, sqlite::SqliteConnectOptions};
 use std::collections::HashMap;
+use std::path::PathBuf;
 #[cfg(any(
     feature = "strict-sqlite",
     feature = "drivers-all",

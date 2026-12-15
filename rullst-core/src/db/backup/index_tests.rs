@@ -1,7 +1,7 @@
 //! Backup index bounds, ownership and concurrent writers (RSR-CD-06, RSR-CD-07).
 
 use super::*;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// `count` index records under `prefix`, newest first, named like real snapshots.
 fn synthetic_index(prefix: &str, count: usize) -> Vec<SqliteBackupRecord> {
