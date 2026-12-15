@@ -132,16 +132,21 @@ pub(super) async fn finalize_snapshot(
     staged_path: &std::path::Path,
     id: &str,
 ) -> Result<SqliteBackupRecord, SqliteBackupError> {
+    // Checked from the file's size, before the snapshot is read into memory.
+    let staged_bytes = tokio::fs::metadata(staged_path)
+        .await
+        .map_err(|error| SqliteBackupError::Io(format!("read snapshot file: {error}")))?
+        .len();
+    let max_bytes = manager.config.max_backup_bytes;
+    if staged_bytes > u64::try_from(max_bytes).unwrap_or(u64::MAX) {
+        return Err(SqliteBackupError::SizeLimit {
+            actual_bytes: staged_bytes,
+            max_bytes,
+        });
+    }
     let bytes = tokio::fs::read(staged_path)
         .await
         .map_err(|error| SqliteBackupError::Io(format!("read snapshot file: {error}")))?;
-
-    if bytes.len() > manager.config.max_backup_bytes {
-        return Err(SqliteBackupError::SizeLimit {
-            actual_bytes: bytes.len() as u64,
-            max_bytes: manager.config.max_backup_bytes,
-        });
-    }
     if !bytes.starts_with(SQLITE_MAGIC) {
         return Err(SqliteBackupError::IntegrityCheckFailed(
             "VACUUM INTO output does not begin with SQLite format 3 header".to_string(),

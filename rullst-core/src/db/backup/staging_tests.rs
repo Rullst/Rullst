@@ -191,3 +191,36 @@ async fn staged_snapshot_is_not_readable_by_other_users_while_it_uploads() {
 
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// The size limit is checked from the staged file's metadata, before the
+/// snapshot is read into memory (RSR-CD-04): an unreadable file over the
+/// limit is refused for its size, not for the failed read.
+#[cfg(unix)]
+#[tokio::test]
+async fn staged_snapshot_size_is_checked_before_it_is_read() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = super::tests::temp_dir("staging-size");
+    let staged = root.join("snapshot.db");
+    let mut payload = vec![0u8; 64];
+    payload[..16].copy_from_slice(snapshot::SQLITE_MAGIC);
+    std::fs::write(&staged, &payload).unwrap();
+    std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o000)).unwrap();
+
+    let manager = SqliteBackupManager::new(
+        Storage::local(root.join("backups").to_string_lossy()),
+        SqliteBackupConfig::new().with_max_backup_bytes(63),
+    )
+    .unwrap();
+    let result = snapshot::finalize_snapshot(&manager, &staged, "abcdef12").await;
+    std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(
+        result,
+        Err(SqliteBackupError::SizeLimit {
+            actual_bytes: 64,
+            max_bytes: 63
+        })
+    );
+
+    let _ = std::fs::remove_dir_all(root);
+}
