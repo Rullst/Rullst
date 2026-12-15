@@ -1357,7 +1357,9 @@ return: `LabError::StorageTimeout`, `MediaError::StorageTimeout`,
 `SupervisionError::StorageTimeout` (also from `upgrade_event_schema`, whose
 transaction starts the same way), `ConsentError::StoreTimeout` and
 `AgeError::StoreTimeout`. Nothing was changed, so the caller may try again
-later. Every other operation keeps the single 5-second bound and its `Busy` or
+later. Since 13.1 a Labs or Media `initialize` that fails before its schema
+commits removes the file it created, so it can be called again; a file that
+already existed is never removed. Every other operation keeps the single 5-second bound and its `Busy` or
 `Storage` result. Tests on every platform hold the file under SQLite's
 exclusive lock while `open` connects, with the waits shortened to fractions of
 a second and one of them much shorter than the other, so that which one runs

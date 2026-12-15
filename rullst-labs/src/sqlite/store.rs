@@ -145,29 +145,19 @@ impl<C: Clock> SqliteLabs<C> {
         clock: C,
     ) -> Result<Self, Error> {
         let path = resolved(path.as_ref())?;
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let file = options.open(&path).map_err(|_| Error::Configuration)?;
-        file.sync_all().map_err(|_| Error::Storage)?;
-        drop(file);
-        let store = Self::connect(&path, config, key, clock, Waits::STORE).await?;
-        let mut tx = super::establish::retry(|| store.pool.begin_with("BEGIN IMMEDIATE"))
+        new_file(&path)?;
+        // A failure before the schema commits leaves a file with nothing of
+        // anyone else's in it: remove it so `initialize` can run again (13.1).
+        let store = Self::connect(&path, config, key, clock, Waits::STORE)
             .await
-            .map_err(startup)?;
-        for (_, sql) in SCHEMA {
-            sqlx::query(*sql).execute(&mut *tx).await.map_err(storage)?;
-        }
-        sqlx::query("INSERT INTO labs_meta VALUES (1,1,?,?)")
-            .bind(store.config.binding(&store.key)?)
-            .bind(checked_time(store.clock.now()?)?)
-            .execute(&mut *tx)
-            .await
-            .map_err(storage)?;
+            .map_err(|error| abandon(&path, error))?;
+        let tx = match store.write_schema().await {
+            Err(error) => {
+                store.pool.close().await;
+                return Err(abandon(&path, error));
+            }
+            Ok(tx) => tx,
+        };
         tx.commit().await.map_err(|_| Error::Uncertain)?;
         store.validate().await?;
         super::transaction::Operation::bootstrap(&store)
@@ -175,6 +165,22 @@ impl<C: Clock> SqliteLabs<C> {
             .commit()
             .await?;
         Ok(store)
+    }
+    /// Creates the tables and writes the meta row; the caller commits.
+    async fn write_schema(&self) -> Result<sqlx::Transaction<'_, sqlx::Sqlite>, Error> {
+        let mut tx = super::establish::retry(|| self.pool.begin_with("BEGIN IMMEDIATE"))
+            .await
+            .map_err(startup)?;
+        for (_, sql) in SCHEMA {
+            sqlx::query(*sql).execute(&mut *tx).await.map_err(storage)?;
+        }
+        sqlx::query("INSERT INTO labs_meta VALUES (1,1,?,?)")
+            .bind(self.config.binding(&self.key)?)
+            .bind(checked_time(self.clock.now()?)?)
+            .execute(&mut *tx)
+            .await
+            .map_err(storage)?;
+        Ok(tx)
     }
     pub async fn open(
         path: impl AsRef<Path>,
@@ -292,6 +298,30 @@ pub(super) fn startup(error: sqlx::Error) -> Error {
         Error::Storage
     }
 }
+/// Makes the database file (mode 0600 on Unix), failing with
+/// `Configuration` when it exists: `abandon` never removes another file.
+fn new_file(path: &Path) -> Result<(), Error> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    match options.open(path).map(|file| file.sync_all()) {
+        Err(_) => Err(Error::Configuration),
+        Ok(Err(_)) => Err(abandon(path, Error::Storage)),
+        Ok(Ok(())) => Ok(()),
+    }
+}
+
+/// Removes the file `new_file` made and passes `error` on. A file that
+/// cannot be removed stays, as before 13.1, and `initialize` refuses it.
+fn abandon(path: &Path, error: Error) -> Error {
+    std::fs::remove_file(path).ok();
+    error
+}
+
 fn resolved(path: &Path) -> Result<PathBuf, Error> {
     let name = path
         .file_name()
@@ -324,6 +354,9 @@ fn verbatim_drive_path(text: &str) -> Option<&str> {
         .filter(|rest| rest.as_bytes().get(1) == Some(&b':'))
 }
 
+#[cfg(test)]
+#[path = "initialize_tests.rs"]
+mod initialize_tests;
 #[cfg(test)]
 #[path = "store_tests.rs"]
 mod tests;

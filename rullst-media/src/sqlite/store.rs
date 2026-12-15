@@ -91,33 +91,40 @@ impl<C: Clock> SqliteMedia<C> {
         clock: C,
     ) -> Result<Self, Error> {
         let path = resolved(path.as_ref())?;
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let file = options.open(&path).map_err(|_| Error::Configuration)?;
-        file.sync_all().map_err(|_| Error::Storage)?;
-        drop(file);
-        let store = Self::connect(&path, config, clock, Waits::STORE).await?;
-        let mut tx = super::establish::retry(|| store.pool.begin_with("BEGIN IMMEDIATE"))
+        create_new(&path)?;
+        // Until the schema commits, the file holds nothing but what this call
+        // wrote, so a failure removes it and `initialize` can run again (13.1).
+        let store = match Self::connect(&path, config, clock, Waits::STORE).await {
+            Ok(store) => store,
+            Err(error) => return Err(discard_new(&path, error)),
+        };
+        let tx = match store.schema().await {
+            Ok(tx) => tx,
+            Err(error) => {
+                store.pool.close().await;
+                return Err(discard_new(&path, error));
+            }
+        };
+        tx.commit().await.map_err(|_| Error::Uncertain)?;
+        store.validate().await?;
+        Ok(store)
+    }
+    /// The schema and the meta row, in a transaction left for the caller to commit.
+    async fn schema(&self) -> Result<sqlx::Transaction<'_, sqlx::Sqlite>, Error> {
+        let mut tx = super::establish::retry(|| self.pool.begin_with("BEGIN IMMEDIATE"))
             .await
             .map_err(startup)?;
         for (_, sql) in SCHEMA {
             sqlx::query(*sql).execute(&mut *tx).await.map_err(storage)?;
         }
-        let now = crate::contracts::checked_time(store.clock.now()?)?;
+        let now = crate::contracts::checked_time(self.clock.now()?)?;
         sqlx::query("INSERT INTO media_meta VALUES (1,1,?,?)")
-            .bind(store.config.key()?)
+            .bind(self.config.key()?)
             .bind(now)
             .execute(&mut *tx)
             .await
             .map_err(storage)?;
-        tx.commit().await.map_err(|_| Error::Uncertain)?;
-        store.validate().await?;
-        Ok(store)
+        Ok(tx)
     }
     pub async fn open(
         path: impl AsRef<Path>,
@@ -225,6 +232,27 @@ pub(super) fn storage(error: sqlx::Error) -> Error {
         Error::Storage
     }
 }
+/// Creates the store file, owner-only on Unix. An existing file is
+/// `Configuration`, so `discard_new` only ever removes a file made here.
+fn create_new(path: &Path) -> Result<(), Error> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let file = options.open(path).map_err(|_| Error::Configuration)?;
+    let synced = file.sync_all();
+    drop(file);
+    synced.map_err(|_| discard_new(path, Error::Storage))
+}
+/// Removes the file `create_new` made and returns `error`. Best effort: a
+/// file that cannot be removed stays, as it did before 13.1.
+fn discard_new(path: &Path, error: Error) -> Error {
+    let _ = std::fs::remove_file(path);
+    error
+}
 fn resolved(path: &Path) -> Result<PathBuf, Error> {
     let name = path
         .file_name()
@@ -239,3 +267,6 @@ fn resolved(path: &Path) -> Result<PathBuf, Error> {
         .map_err(|_| Error::Storage)?
         .join(name))
 }
+#[cfg(test)]
+#[path = "initialize_tests.rs"]
+mod initialize_tests;
