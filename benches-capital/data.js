@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797332736152,
+  "lastUpdate": 1797350890738,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -22604,6 +22604,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/status_as_str",
             "value": 5,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "90c6bb33a1aec760559cdd44c204d3c7007798bc",
+          "message": "Merge pull request #975 from Rullst/fix/v13-1-core-waf-gate\n\nfix(core): apply the WAF rules added in 13.1 under behavior 13.1 and close two inspection gaps",
+          "timestamp": "2026-12-15T12:42:41-03:00",
+          "tree_id": "382e567ad8d15a92e6dc6f077312ad1c28f2ff30",
+          "url": "https://github.com/Rullst/Rullst/commit/90c6bb33a1aec760559cdd44c204d3c7007798bc"
+        },
+        "date": 1797350889528,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 16,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 18,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 6,
             "range": "± 0",
             "unit": "ns/iter"
           }
