@@ -213,10 +213,10 @@ HSTS has no effect until the first HTTPS response reaches the browser.
 | | Core `waf_middleware` | `rullst_security::RaspSecurityLayer` |
 | :--- | :--- | :--- |
 | Mounted by | `Server` in staging/production; in development a report-only variant that logs instead of refusing | You |
-| Signatures | Injection structure, not keywords. SQL: a quote followed by `or`/`and` and a comparison or by a comment (`' or '1'='1`, `admin'--`), a `;` followed by a statement (`; drop table`, `; delete from`, `; select *`), `union [all] select`, and probes (`sleep(`, `benchmark(`, `waitfor delay`, `pg_sleep(`, `information_schema`, `@@version`, `xp_cmdshell`, `load_file(`, `into outfile`). Shell: `;`, `\|`, `&&`, a backtick or `$(` followed by a command name (`sh`, `bash`, `cat`, `ls`, `id`, `curl`, `wget`, `nc`, `rm`, `python`…). XSS (`<script`, `<svg`, `javascript:`, `document.cookie`, and `onload`/`onerror`/`onfocus`/`onmouseover` followed by optional spaces and `=`) and traversal (`../`, `..\`, `/etc/passwd`, `win.ini`) | More specific phrases: SQL (`union select`, `' or '1'='1`, `sleep(`, `information_schema`…), traversal, SSRF hosts (`169.254.169.254`, `metadata.google.internal`), shell (`cmd.exe`, `/bin/sh`…), JNDI (`${jndi:`…) |
+| Signatures | Injection structure, not keywords. SQL: a quote followed by `or`/`and` and a comparison or by a comment (`' or '1'='1`, `admin'--`), a `;` followed by a statement (`; drop table`, `; delete from`, `; select *`), `union [all] select`, and probes (`sleep(`, `benchmark(`, `waitfor delay`, `pg_sleep(`, `information_schema`, `@@version`, `xp_cmdshell`, `load_file(`, `into outfile`). Shell: `;`, `\|`, `&&`, a backtick or `$(` followed by a command name (`sh`, `bash`, `cat`, `ls`, `id`, `curl`, `wget`, `nc`, `rm`, `python`…). XSS (`<script`, `javascript:`, `onload=`, `onerror=`, `document.cookie`) and traversal (`../`, `..\`, `/etc/passwd`, `win.ini`). With `[app] behavior = "13.1"` also `<svg` followed by a space, `/`, `>` or the end of the text, and `onload`/`onerror`/`onfocus`/`onmouseover` at the start of a word followed by optional spaces and `=` ([rules added in 13.1](#waf-rules-added-in-131)) | More specific phrases: SQL (`union select`, `' or '1'='1`, `sleep(`, `information_schema`…), traversal, SSRF hosts (`169.254.169.254`, `metadata.google.internal`), shell (`cmd.exe`, `/bin/sh`…), JNDI (`${jndi:`…) |
 | Where it looks | Decoded path (traversal only), query, `Referer`, each cookie pair, `User-Agent` against a configurable blocklist (AI and SEO crawlers by default) | Full request target, every header except `Cookie` and `Authorization`, body; JSON keys and strings after decoding |
-| Bodies | `text/*`, JSON, XML, URL-encoded forms; identity encoding only (others get `415`); at most 1 MiB (`413`); invalid UTF-8 gets `400` | Same media types and limits |
-| Decoding | Up to two bounded percent-decoding passes, then lowercase with whitespace runs collapsed, checked with and without `/* … */` comments (unwrapping MySQL executable comments `/*!50000 … */` so payloads inside them stay visible), plus printable ASCII numeric HTML entity decoding when `&#` appears; JSON bodies are checked key by key and string by string | Raw text plus one percent-decoding pass |
+| Bodies | `text/*`, JSON, XML, URL-encoded forms; identity encoding only (others get `415`); at most 1 MiB (`413`); invalid UTF-8 gets `400`. Not the body of a [signed webhook that Core authenticated](#webhook-bodies) | Same media types and limits |
+| Decoding | One percent-decoding pass, then lowercase with whitespace runs collapsed, checked with each closed `/* … */` comment in place and again with it replaced by a space. With `[app] behavior = "13.1"` also a second percent-decoding pass, the text with the content of MySQL executable comments (`/*!50000 … */`) in place of the comment, and the text with numeric HTML character references of printable ASCII decoded (`&#106;`, `&#x6a;`, with leading zeros or without the `;`). JSON bodies are checked key by key and string by string, with their escapes decoded; a body `serde_json::Value` cannot parse is checked as raw text and, since 13.1.0, string by string as well | Raw text plus one percent-decoding pass |
 | Telemetry | None | `SecurityStore` interception counters, plus copies of its bans, honeypot route hits and events (`active_bans`, `honeypot_route_hits`, `live_events`) |
 
 The Core WAF is intentionally a fast, low-false-positive first filter rather
@@ -226,6 +226,82 @@ token") passes; only injection syntax around those words is refused.
 Strict nonce CSP and contextual `html!` output escaping are the primary
 defenses against XSS, parameterized SQL is the real defense against SQL
 injection, and shell-free process APIs against command injection.
+
+#### WAF rules added in 13.1
+
+Without `[app] behavior` in `Rullst.toml`, or with `behavior = "13.0"`, the
+Core WAF applies the signatures and the one percent-decoding pass of 13.0.0,
+so an application that upgrades from 13.0 keeps accepting what it accepted
+(the two exceptions are a
+[JSON body that cannot be parsed](#json-bodies-that-cannot-be-parsed) and a
+[signed webhook](#webhook-bodies)). `behavior = "13.1"`, which
+`cargo rullst new` writes for new projects, adds these rules to the ones of
+13.0.0; nothing 13.0.0 refused is accepted under either setting.
+
+| Added with `behavior = "13.1"` | Refuses | Also refuses ordinary content such as |
+| :--- | :--- | :--- |
+| `<svg` followed by a space, `/`, `>` or the end of the text | `<svg><animate …>`, `<svg/…>` (13.0.0 refused `<svg/onload=…>` by its `onload=`) | An inline SVG icon in a CMS or page-builder field; "wrap the icon in `<svg>`" in prose or Markdown |
+| `onload`, `onerror`, `onfocus`, `onmouseover` at the start of a word, then optional spaces and `=` | `<img src=x onerror = alert(1)>`, `<input onfocus=…>` | Code samples: `window.onload = init`, `img.onerror = fallback`, JSX `<input onFocus={…} />` |
+| Numeric character references decoded before matching | `&#106;avascript:…`, `&#60;script>` | Text whose references decode to a signature: `&#39; or &#39;1&#39;=&#39;1` |
+| A second percent-decoding pass (query, `Referer`, cookies, bodies, and the path for traversal) | `%253cscript`, `/files/..%252f..%252fetc%252fpasswd` | A pasted URL that is itself encoded, such as `?q=%22cats%22%20or%20dogs%20%3D%20love` in a form field |
+| The content of a MySQL executable comment, checked in place of the comment | `1 /*!50000 union*/ /*!50000 select*/ 1` | Text with a `/*! … */` comment that holds a signature |
+
+13.0.0 already matched `onload=` and `onerror=` anywhere in the text, treated
+every closed comment as a separator (`union/**/select`, and
+`union/*!99999 x*/select`, whose comment only a MySQL server of that version
+executes), and decoded once; that is unchanged under both settings.
+
+`Server` reads the setting from `Rullst.toml`. `waf_middleware` and
+`apply_security_baseline` mounted by hand read it from a
+`rullst::config::BehaviorVersion` request extension
+(`.layer(Extension(BehaviorVersion::V13_1))` outside them), or, without that
+extension, from `RullstConfig::global()`.
+
+Before switching an existing application to `behavior = "13.1"`, run it in
+development with the setting: the report-only WAF described below logs each
+request the added rules would refuse. A body rule can be accepted for one
+route with `waf_body_exempt_paths`; a match in the query string, the path, a
+cookie or the `Referer` has no exemption.
+
+#### JSON bodies that cannot be parsed
+
+A typed handler (`Json<T>`) still reads some bodies that `serde_json::Value`
+refuses: a number out of range, a lone surrogate escape or more than 128
+nested levels in a field the handler ignores, or a second document after the
+first for a streaming reader. 13.0.0 inspected such a body only as raw text,
+in which a string written with escapes (`\u003Cscript\u003E`, `\u0027 or …`) shows no
+signature, so one extra field let any signature pass the WAF on a JSON route.
+Since 13.1.0 the WAF also reads every JSON string of such a body, decodes its
+escapes and inspects it, under both `behavior` settings (a security fix, not
+an opt-in). A body is refused only when a decoded string carries a signature;
+a body that is not JSON at all and holds none still passes.
+
+#### Webhook bodies
+
+A provider's event carries text typed by third parties (a payer's name, an
+address line, a custom checkout field), and `"ACME; cat food"` or `x'--` in
+one of them is a body signature. The provider redelivers the same bytes, so
+the event would be refused every time. Since 13.1.0 a request that
+`Server::with_machine_endpoints` (or
+`apply_security_baseline_with_machine_endpoints`) matches as
+`MachineEndpoint::signed_webhook` is authenticated before the body rules, in
+the WAF step: when the verifier accepts it, its body is passed on without
+inspection, because the signature authenticates those bytes; when the
+verifier refuses it, it gets the machine endpoint's `401` and never reaches
+the handler. Its path, query string, cookies, `Referer` and `User-Agent` stay
+inspected, and the machine layer bounds the body at 1 MiB.
+
+Every other body stays inspected:
+
+- A path in `[security] csrf_signed_webhook_paths`, whose signature only the
+  handler checks, so Core cannot tell an authentic delivery from any other
+  `POST`. Register the route as a `MachineEndpoint::signed_webhook`, or list
+  its path in `waf_body_exempt_paths` as well and rely on the handler's
+  verification (anyone can then send that route a body the WAF has not
+  inspected, as with every exempt path).
+- `MachineEndpoint::address_token`, `bearer`, `verified_bearer` and
+  `mutual_tls` endpoints: their credential authenticates the caller or the
+  address, not the body.
 
 #### Seeing and accepting WAF false positives
 
@@ -262,15 +338,19 @@ and file names, multipart text fields that are not read with
 `rullst::uploads::Multipart` (which applies the Core WAF signatures to each
 field it reads; RASP does not inspect multipart at all; see
 [form uploads](form-uploads.md#waf)),
-triple-encoded or otherwise obfuscated payloads (named HTML entities, Unicode
-escapes outside JSON strings, and in RASP double encoding, HTML entities, and
-SQL comments between keywords),
+triple-encoded or otherwise obfuscated payloads (double-encoded ones and
+numeric HTML character references too without `[app] behavior = "13.1"`;
+named HTML entities, Unicode escapes outside JSON strings, and in RASP double
+encoding, HTML entities, and SQL comments between keywords),
 payloads split across fields, injections that need no quote, `;` or
 `union` (a bare numeric `1 or 1=1`), and every attack class without a listed
 signature. Both still produce false positives: the Core WAF refuses text in
 which a shell metacharacter precedes a command name (a Markdown cell
 `| id |`, inline code such as `` `ls` ``) or a quote precedes `or` and a
-comparison, and RASP refuses any field that contains `../` or `/bin/sh`.
+comparison, and with `[app] behavior = "13.1"` inline SVG markup and
+event-handler assignments in code samples
+([rules added in 13.1](#waf-rules-added-in-131)); RASP refuses any field that
+contains `../` or `/bin/sh`.
 Parameterized SQL, output encoding, typed validation and URL allowlists remain
 the actual defenses.
 

@@ -89,6 +89,7 @@ pub use headers::{
     CspNonce, DEFAULT_CSP_TEMPLATE, SecurityHeadersApplied, apply_referrer_policy,
     headers_middleware, render_csp_policy,
 };
+pub(crate) use machine::rejection as machine_rejection;
 pub use machine::{
     MachineAuthentication, MachineEndpoint, MachineEndpointError, MachineEndpointPolicy,
     MachineRequestVerifier,
@@ -108,4 +109,4 @@ pub use trusted_proxy::{
     TrustedProxyLayer, TrustedProxyService,
 };
 pub use waf::waf_middleware;
-pub(crate) use waf::{MultipartFieldInspection, multipart_field_refusal};
+pub(crate) use waf::{MultipartFieldInspection, Ruleset, multipart_field_refusal};

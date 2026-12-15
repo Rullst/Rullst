@@ -122,10 +122,7 @@ pub(crate) async fn with_csrf(mut req: Request, next: impl super::Run) -> Respon
     {
         return match policy.authenticate(req).await {
             Ok(request) => next.run(request).await,
-            Err(status) => crate::server::refused(
-                (status, "Machine request rejected").into_response(),
-                crate::server::Refusal::MACHINE_ENDPOINT,
-            ),
+            Err(status) => super::machine::rejection(status),
         };
     }
     if req.extensions().get::<CsrfMiddlewareApplied>().is_some() {

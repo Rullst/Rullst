@@ -321,6 +321,16 @@ impl MachineEndpointPolicy {
             .any(|e| e.method == request.method() && path_matches(&e.path, request.uri().path()))
     }
 
+    /// Whether `request` belongs to a signed-webhook endpoint, whose verifier
+    /// authenticates the body itself.
+    pub(crate) fn verifies_body_signature(&self, request: &Request) -> bool {
+        self.0.iter().any(|e| {
+            e.kind == MachineAuthentication::SignedWebhook
+                && e.method == request.method()
+                && path_matches(&e.path, request.uri().path())
+        })
+    }
+
     pub(crate) async fn authenticate(&self, mut request: Request) -> Result<Request, StatusCode> {
         if request
             .extensions()
@@ -382,6 +392,15 @@ impl MachineEndpointPolicy {
         });
         Ok(request)
     }
+}
+
+/// The response to a request that a machine endpoint does not authenticate,
+/// which the access log names ([`crate::server::Refusal::MACHINE_ENDPOINT`]).
+pub(crate) fn rejection(status: StatusCode) -> axum::response::Response {
+    crate::server::refused(
+        axum::response::IntoResponse::into_response((status, "Machine request rejected")),
+        crate::server::Refusal::MACHINE_ENDPOINT,
+    )
 }
 
 #[cfg(test)]

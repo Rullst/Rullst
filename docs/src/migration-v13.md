@@ -2060,6 +2060,60 @@ removes, renames and changes nothing in runtime behaviour or public APIs.
    and `.rullst/context-map.json`, run `cargo rullst generate:ai-context` and
    verify `cargo rullst generate:ai-context --check`, then run `cargo test`.
 
+## Upgrading a 13.0 application to 13.1
+
+### The Core WAF
+
+**Nothing to change for the WAF signatures.** Without `[app] behavior` in
+`Rullst.toml` (or with `behavior = "13.0"`) the WAF applies the signatures
+and the single percent-decoding pass of 13.0.0. The rules that 13.1.0 adds
+(inline `<svg`, `onload`/`onerror`/`onfocus`/`onmouseover` with spaces before
+`=`, numeric HTML character references, a second percent-decoding pass and
+the content of MySQL executable comments) apply only with
+`behavior = "13.1"`, because they refuse ordinary content that 13.0.0
+accepted: an inline SVG icon in a form field, `window.onload = init` in a
+code sample, a pasted URL that is already percent-encoded. Before opting in,
+run the application in development with `behavior = "13.1"` and read the
+`rullst::security::waf` warnings, which name the rule and path of each
+request staging and production would refuse; exempt a route's body with
+`[security] waf_body_exempt_paths` where the content is legitimate (a match
+in the query string, the path, a cookie or the `Referer` has no exemption).
+See [WAF rules added in 13.1](security-layers.md#waf-rules-added-in-131).
+An application that mounts `waf_middleware` or `apply_security_baseline`
+itself opts in with `.layer(Extension(BehaviorVersion::V13_1))` outside them.
+
+Two WAF changes apply to every application, whatever `behavior` says:
+
+- **A JSON body that cannot be parsed is inspected string by string
+  (security fix).** In 13.0.0, a body that `serde_json::Value` could not
+  parse was inspected only as raw text, so a signature written with JSON
+  escapes passed when the body also held something `Value` refuses and a
+  typed handler ignores (`"n":1e999`, a lone surrogate escape, more than 128
+  nested levels). Such a body is now refused with `403` in staging and
+  production when one of its strings, decoded, carries a signature. Requests
+  that carry no signature are unaffected. If a route must accept such text,
+  list its path in `waf_body_exempt_paths`. See
+  [JSON bodies that cannot be parsed](security-layers.md#json-bodies-that-cannot-be-parsed).
+- **A verified signed webhook is no longer refused for its text.** A request
+  matched by `MachineEndpoint::signed_webhook` is authenticated before the
+  body rules, and its body is not inspected once the verifier accepted it;
+  in 13.0.0 an event holding `"ACME; cat food"` or `x'--` in a payer-typed
+  field got `403` on every delivery. A request the verifier refuses gets
+  `401` where 13.0.0 answered `403` for a body with a signature. A webhook
+  route that is only listed in `csrf_signed_webhook_paths` (the handler
+  verifies the signature) is still inspected: add its path to
+  `waf_body_exempt_paths`, or register it as a `signed_webhook` machine
+  endpoint. See [webhook bodies](security-layers.md#webhook-bodies).
+
+### `Extension<SecurityConfig>` under `behavior = "13.1"`
+
+With `behavior = "13.1"`, `Server`'s security baseline installs only
+`Extension<Arc<SecurityConfig>>`. A handler or middleware of yours that
+extracts `Extension<SecurityConfig>` then finds no extension and its route
+answers `500` at request time; change it to
+`Extension<std::sync::Arc<SecurityConfig>>`. Without the setting both
+extensions are installed, so the change can be made first.
+
 <a id="why-the-candidate-uses-a-new-major"></a>
 
 ## Why v13 uses a new major

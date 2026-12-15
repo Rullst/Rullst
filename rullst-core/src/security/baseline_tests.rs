@@ -327,3 +327,76 @@ async fn shared_baseline_shares_arc_security_config_without_owned_clone() {
     let body = to_bytes(compat.into_body(), 1024).await.unwrap();
     assert_eq!(&body[..], b"owned=true|shared=Strict");
 }
+
+/// A `text/plain` write with a valid CSRF pair and a body the WAF refuses.
+fn script_post(path: &str) -> Request<Body> {
+    Request::post(path)
+        .header(header::CONTENT_TYPE, "text/plain")
+        .header(header::COOKIE, "rullst_csrf=nested-baseline-token")
+        .header("x-csrf-token", "nested-baseline-token")
+        .body(Body::from("<script>alert(1)</script>"))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_shared_baseline_reads_its_own_configuration_inside_an_owned_one() {
+    let mut outer = SecurityConfig::default();
+    outer.waf_body_exempt_paths = vec!["/notes".to_string()];
+    let notes = || Router::new().route("/notes", axum::routing::post(|| async { "saved" }));
+    let nested = |inner: Router| {
+        apply_security_baseline(inner, outer.clone(), Environment::Production)
+            .expect("outer baseline")
+    };
+
+    // The outer configuration alone exempts the body.
+    let outer_only = nested(notes());
+    let response = outer_only.oneshot(script_post("/notes")).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    // An inner baseline without the exemption inspects it, whichever way it
+    // carries its configuration: the innermost baseline's is the one read.
+    let owned_inner =
+        apply_security_baseline(notes(), SecurityConfig::default(), Environment::Production)
+            .expect("inner owned baseline");
+    let shared_inner = apply_security_baseline_shared(
+        notes(),
+        Arc::new(SecurityConfig::default()),
+        Environment::Production,
+    )
+    .expect("inner shared baseline");
+    for (name, inner) in [("owned", owned_inner), ("shared", shared_inner)] {
+        let response = nested(inner).oneshot(script_post("/notes")).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_shared_baseline_leaves_no_owned_configuration_to_extract() {
+    let handler =
+        |Extension(config): Extension<SecurityConfig>| async move { config.csrf_same_site };
+    let shared = apply_security_baseline_shared(
+        Router::new().route("/", get(handler)),
+        Arc::new(SecurityConfig::default()),
+        Environment::Production,
+    )
+    .expect("shared security baseline")
+    // An owned value from outside the baseline does not reach the handler.
+    .layer(Extension(SecurityConfig::default()));
+    let response = shared
+        .oneshot(Request::get("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    // axum's answer to a missing request extension.
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let owned = apply_security_baseline(
+        Router::new().route("/", get(handler)),
+        SecurityConfig::default(),
+        Environment::Production,
+    )
+    .expect("owned security baseline");
+    let response = owned
+        .oneshot(Request::get("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+}

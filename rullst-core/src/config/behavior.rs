@@ -14,6 +14,23 @@ use std::fmt;
 /// - shares [`SecurityConfig`](crate::config::SecurityConfig) through
 ///   `Extension<Arc<SecurityConfig>>` in [`Server`](crate::Server)'s security
 ///   baseline instead of cloning an owned `SecurityConfig` on every request.
+///   The baseline then installs no owned value: a handler that extracts
+///   `Extension<SecurityConfig>` must extract `Extension<Arc<SecurityConfig>>`
+///   instead, or its route answers `500` (a missing request extension);
+/// - adds the WAF rules introduced in 13.1.0 to the ones 13.0.0 applied: an
+///   inline `<svg` tag, the event-handler attributes `onload`, `onerror`,
+///   `onfocus` and `onmouseover` followed by optional spaces and `=`, numeric
+///   HTML character references, a second percent-decoding pass and the
+///   content of MySQL executable comments (`/*!50000 … */`). They refuse
+///   requests that 13.0.0 accepted, such as a form field holding an inline
+///   SVG icon or the text `window.onload = init`.
+///
+/// Outside [`Server`](crate::Server),
+/// [`waf_middleware`](crate::security::waf_middleware) and
+/// [`apply_security_baseline`](crate::security::apply_security_baseline) read
+/// the version from a `BehaviorVersion` request extension
+/// (`.layer(Extension(BehaviorVersion::V13_1))`), else from
+/// [`RullstConfig::global`](crate::config::RullstConfig::global).
 ///
 /// Added in 13.1.0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Deserialize)]
@@ -24,9 +41,11 @@ pub enum BehaviorVersion {
     #[serde(rename = "13.0")]
     V13_0,
     /// Opt-in defaults introduced in Rullst `13.1.0`: release builds refuse to
-    /// start unless `RULLST_ENV`, `APP_ENV`, or `[app].env` is set, and
+    /// start unless `RULLST_ENV`, `APP_ENV`, or `[app].env` is set,
     /// `Server`'s security baseline installs `Extension<Arc<SecurityConfig>>`
-    /// without cloning `SecurityConfig` per request.
+    /// without cloning `SecurityConfig` per request (and no owned
+    /// `Extension<SecurityConfig>`), and the WAF adds the rules introduced in
+    /// 13.1.0.
     #[serde(rename = "13.1")]
     V13_1,
 }

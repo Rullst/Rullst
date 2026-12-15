@@ -459,7 +459,8 @@ async fn a_token_the_csrf_check_cannot_read_is_refused_unless_a_header_is_sent()
 async fn text_fields_are_inspected_only_where_the_waf_marks_the_request() {
     let attack = form(&[field("comment", "<script>alert(1)</script>")]);
     let named = form(&[field("<script>x", "1")]);
-    let enforce = Some(MultipartFieldInspection::Enforce);
+    let rules = crate::security::Ruleset::V13_0;
+    let enforce = Some(MultipartFieldInspection::Enforce(rules));
     for body in [attack.clone(), named.clone()] {
         assert_eq!(
             read_with(body, false, enforce).await.unwrap_err(),
@@ -468,9 +469,13 @@ async fn text_fields_are_inspected_only_where_the_waf_marks_the_request() {
     }
     for body in [attack, named] {
         assert!(
-            read_with(body.clone(), false, Some(MultipartFieldInspection::Report))
-                .await
-                .is_ok()
+            read_with(
+                body.clone(),
+                false,
+                Some(MultipartFieldInspection::Report(rules))
+            )
+            .await
+            .is_ok()
         );
         assert!(read_with(body, false, None).await.is_ok());
     }

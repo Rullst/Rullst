@@ -2046,10 +2046,15 @@ the same server-authoritative controls.
   `config::BehaviorVersion` (`[app] behavior` in `Rullst.toml`) selects `"13.0"`
   (the default when omitted, keeping 13.0 startup defaults) or `"13.1"` (the
   default written by `cargo rullst new`, under which release builds refuse to
-  start unless `RULLST_ENV`, `APP_ENV`, or `[app].env` is set, and `Server`'s
+  start unless `RULLST_ENV`, `APP_ENV`, or `[app].env` is set, `Server`'s
   security baseline installs `Extension<Arc<SecurityConfig>>` without cloning
-  an owned `SecurityConfig` on every request; `apply_security_baseline_shared`
-  offers the same shared-`Arc` baseline for custom routers, and
+  an owned `SecurityConfig` on every request, so a handler that extracts
+  `Extension<SecurityConfig>` must extract `Extension<Arc<SecurityConfig>>`
+  or its route answers `500`, and the WAF adds the rules introduced in 13.1.0
+  (see WAF Rules by Behavior Version below); `apply_security_baseline_shared`
+  offers the same shared-`Arc` baseline for custom routers, and removes an
+  owned `SecurityConfig` that a layer outside it installed, so the innermost
+  baseline's configuration is the one its middlewares read;
   `cargo rullst upgrade` reports available opt-in behavior versions). Since 13.0.0-alpha.3, in
   Staging and Production a `/health` or `/ready` request with a status below
   400 is not printed (a failing probe still is); `RULLST_LOG_HEALTH_PROBES`
@@ -2170,6 +2175,33 @@ the same server-authoritative controls.
   WAF never reads a `multipart/form-data` body; it marks such a request on a
   non-exempt path so that `uploads::Multipart` inspects each text field it
   reads (see Multipart Form Uploads).
+* **WAF Rules by Behavior Version (13.1):** Without `[app] behavior = "13.1"`
+  the WAF accepts and refuses what 13.0.0 did: one percent-decoding pass,
+  the text checked with each closed `/* … */` comment in place and replaced
+  by a space, and the 13.0.0 signatures (`onload=` and `onerror=` as
+  substrings). `behavior = "13.1"` adds, without removing a 13.0.0 check:
+  `<svg` followed by a space, `/`, `>` or the end of the text;
+  `onload`/`onerror`/`onfocus`/`onmouseover` at a word start followed by
+  optional spaces and `=`; numeric HTML character references of printable
+  ASCII decoded as a browser reads them (leading zeros, optional `;`); a
+  second percent-decoding pass, also of the path; and the content of MySQL
+  executable comments (`/*!50000 … */`) checked in place of the comment.
+  These refuse ordinary content (inline SVG, `window.onload = init`), which
+  is why they are opt-in. `Server` passes the project's setting; outside it
+  `waf_middleware` and `apply_security_baseline` read a `BehaviorVersion`
+  request extension, else `RullstConfig::global()`; `uploads::Multipart`
+  inspects text fields with the rules of the request. Two changes apply
+  under every setting. A JSON body that `serde_json::Value` cannot parse (a
+  typed handler may still read it) is inspected as raw text, as before, and
+  since 13.1.0 also string by string with JSON escapes decoded, so an
+  escaped signature beside an out-of-range number, a lone surrogate or deep
+  nesting is refused. A request that the machine-endpoint policy matches as
+  `MachineEndpoint::signed_webhook` is authenticated in the WAF step before
+  the body rules: a verified one is passed on with its body uninspected (the
+  signature authenticates the bytes; path, query, cookies, `Referer` and
+  `User-Agent` stay inspected), a refused one gets the machine endpoint's
+  `401`. Bodies of `csrf_signed_webhook_paths` routes and of address-token,
+  bearer and mutual-TLS endpoints stay inspected.
 * **Double-Submit Form Contract:** `csrf_middleware` installs a
   request-scoped `CsrfToken` for the token of the CSRF cookie on eligible
   `GET` and `HEAD` requests (HEAD mirrors GET's headers, including a new

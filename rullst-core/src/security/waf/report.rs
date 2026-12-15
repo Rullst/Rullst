@@ -2,8 +2,9 @@
 //! logs the requests that staging and production would refuse.
 
 use super::{
-    MAX_INSPECTED_REQUEST_BYTES, MultipartFieldInspection, Rule, body_is_inspected,
+    MAX_INSPECTED_REQUEST_BYTES, MultipartFieldInspection, Rule, Ruleset, body_is_inspected,
     mark_multipart_fields, screen_body_bytes, screen_body_headers, screen_head,
+    signed_webhook_policy,
 };
 use axum::{
     body::{Body, Bytes},
@@ -25,13 +26,24 @@ use std::pin::Pin;
 /// in full. A body that fails to arrive gets `400`, as the handler could not
 /// read it either. [`crate::uploads::Multipart`] logs multipart text fields
 /// the same way.
-pub(crate) async fn with_waf_report(mut req: Request, next: impl crate::security::Run) -> Response {
-    mark_multipart_fields(&mut req, MultipartFieldInspection::Report);
-    if let Some(rule) = screen_head(&req) {
+///
+/// The body of a signed-webhook machine endpoint is not inspected, as in
+/// [`super::with_waf`]; here the CSRF layer inside the baseline authenticates
+/// the request.
+pub(crate) async fn with_waf_report(
+    mut req: Request,
+    rules: Ruleset,
+    next: impl crate::security::Run,
+) -> Response {
+    let signed_webhook = signed_webhook_policy(&req).is_some();
+    if !signed_webhook {
+        mark_multipart_fields(&mut req, MultipartFieldInspection::Report(rules));
+    }
+    if let Some(rule) = screen_head(&req, rules) {
         would_refuse(rule, req.uri().path());
         return next.run(req).await;
     }
-    if !body_is_inspected(&req) {
+    if signed_webhook || !body_is_inspected(&req) {
         return next.run(req).await;
     }
     if let Some(rule) = screen_body_headers(req.headers()) {
@@ -42,7 +54,7 @@ pub(crate) async fn with_waf_report(mut req: Request, next: impl crate::security
     let (parts, body) = req.into_parts();
     let body = match read_up_to(body, MAX_INSPECTED_REQUEST_BYTES).await {
         Read::Complete(bytes) => {
-            if let Some(rule) = screen_body_bytes(&parts.headers, &bytes) {
+            if let Some(rule) = screen_body_bytes(&parts.headers, &bytes, rules) {
                 would_refuse(rule, parts.uri.path());
             }
             Body::from(bytes)
