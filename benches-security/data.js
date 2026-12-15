@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797364453714,
+  "lastUpdate": 1797365849205,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -29882,6 +29882,60 @@ window.BENCHMARK_DATA = {
           {
             "name": "vault_secret/vault_secret_new_and_drop",
             "value": 10,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d79e8d7c7e0700b907a9dec4150d691d328951e3",
+          "message": "Merge pull request #976 from Rullst/fix/v13-1-core-backup-storage\n\nfix(core): harden SQLite backup/restore and Bunny Storage for 13.1",
+          "timestamp": "2026-12-15T16:56:23-03:00",
+          "tree_id": "fa3c58cb4f4eb8042bb69817f960d8609a7d125f",
+          "url": "https://github.com/Rullst/Rullst/commit/d79e8d7c7e0700b907a9dec4150d691d328951e3"
+        },
+        "date": 1797365848540,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 5649,
+            "range": "± 63",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 558,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 13,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 16,
             "range": "± 0",
             "unit": "ns/iter"
           }
