@@ -100,6 +100,8 @@ mod obscured;
 mod observations;
 #[path = "sqlite_cases/parental.rs"]
 mod parental;
+#[path = "sqlite_cases/reads.rs"]
+mod reads;
 #[path = "sqlite_cases/retention.rs"]
 mod retention;
 #[path = "sqlite_cases/rows.rs"]

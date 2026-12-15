@@ -149,7 +149,10 @@ assumption is required; the adapter is not a sandbox for hostile filesystem
 administrators or network filesystems.
 
 `BEGIN IMMEDIATE` serializes authority reads, state changes and clock/revision
-advancement. Check time after waits and before returning an authorized result.
+advancement, so reads such as `learning_access` also queue for the store's one
+write lock. A read writes to disk only when the clock has moved to a later
+second (the stored high-water mark), so at most once per second; within the
+same second it commits nothing. Check time after waits and before returning an authorized result.
 Clock rollback, malformed records, capacity exhaustion and uncertain commits
 fail closed. A failed or cancelled mutation can have an uncertain outcome;
 reload state before retrying, and never infer success from a timeout.
