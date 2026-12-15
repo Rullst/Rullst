@@ -17,7 +17,7 @@ generated-cargo = { max-threads = 2 }
 # These integration targets start independent Cargo builds for freshly
 # generated applications. Running two at once uses the hosted runner without
 # turning nested compiler fan-out into memory or disk contention.
-filter = 'binary_id(/^cargo-rullst::(privacy_scaffold_cli|age_gate_scaffold_cli|billing_scaffold_cli|chat_scaffold_cli|generated_cli_profiles|generated_saas_check|iot_scaffold_cli|mail_scaffold_cli|polyglot_scaffold_cli|upgrade_cli)$/)'
+filter = 'binary_id(/^cargo-rullst::(privacy_scaffold_cli|age_gate_scaffold_cli|billing_scaffold_cli|chat_scaffold_cli|generated_cli_profiles|generated_saas_check|iot_scaffold_cli|mail_scaffold_cli|polyglot_scaffold_cli|realtime_chat_scaffold_cli|upgrade_cli)$/)'
 test-group = "generated-cargo"
 slow-timeout = "60s"
 
@@ -31,6 +31,6 @@ final-status-level = "slow"
 slow-timeout = { period = "120s" }
 
 [[profile.ci.overrides]]
-filter = 'binary_id(/^cargo-rullst::(privacy_scaffold_cli|age_gate_scaffold_cli|billing_scaffold_cli|chat_scaffold_cli|generated_cli_profiles|generated_saas_check|iot_scaffold_cli|mail_scaffold_cli|polyglot_scaffold_cli|upgrade_cli)$/)'
+filter = 'binary_id(/^cargo-rullst::(privacy_scaffold_cli|age_gate_scaffold_cli|billing_scaffold_cli|chat_scaffold_cli|generated_cli_profiles|generated_saas_check|iot_scaffold_cli|mail_scaffold_cli|polyglot_scaffold_cli|realtime_chat_scaffold_cli|upgrade_cli)$/)'
 test-group = "generated-cargo"
 slow-timeout = { period = "120s" }

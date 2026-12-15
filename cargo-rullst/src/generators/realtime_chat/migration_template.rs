@@ -1,18 +1,20 @@
-//! Reversible schema migration templates for `cargo rullst make:chat`.
+//! Reversible schema migration template for `cargo rullst make:chat` (SQLx
+//! database layer).
 
-use crate::generators::ProjectOrmBackend;
-
-pub(crate) fn render(stem: &str, backend: ProjectOrmBackend) -> String {
-    match backend {
-        ProjectOrmBackend::Sqlx => SQLX_MIGRATION.replace("__MIGRATION_NAME__", stem),
-        ProjectOrmBackend::Turso => TURSO_MIGRATION.replace("__MIGRATION_NAME__", stem),
-    }
+pub(crate) fn render(stem: &str) -> String {
+    MIGRATION.replace("__MIGRATION_NAME__", stem)
 }
 
-const SQLX_MIGRATION: &str = r#"use rullst::db::async_trait;
-use rullst::db::schema::{Migration, Schema};
+const MIGRATION: &str = r#"use rullst::db::async_trait;
+use rullst::db::schema::{ForeignKeyAction, Migration, Schema};
 
 pub struct MigrationImpl;
+
+// Keyed text columns are bounded VARCHAR on every driver, because MySQL and
+// MariaDB cannot put a TEXT column in a key or an index. Tenant identifiers
+// are at most 128 bytes (`TenantContext::try_new`).
+const TENANT_ID: &str = "VARCHAR(128)";
+const USER_ID: &str = "VARCHAR(191)";
 
 #[async_trait]
 impl Migration for MigrationImpl {
@@ -21,40 +23,66 @@ impl Migration for MigrationImpl {
     async fn up(&self) -> Result<(), rullst::orm::Error> {
         Schema::create("realtime_chat_rooms", |table| {
             table.id();
-            table.string("tenant_id").not_null();
-            table.string("slug").not_null();
+            table.string("tenant_id").not_null().col_type = TENANT_ID.to_string();
+            table.string("slug").not_null().col_type = "VARCHAR(191)".to_string();
             table.string("title").not_null();
-            table.string("created_by").not_null();
+            table.string("created_by").not_null().col_type = USER_ID.to_string();
             table.big_integer("created_at").not_null();
+            table.unique(&["tenant_id", "slug"]).name("realtime_chat_rooms_slug_unique");
         }).await?;
         Schema::create("realtime_chat_members", |table| {
             table.id();
-            table.string("tenant_id").not_null();
-            table.integer("room_id").not_null();
-            table.string("user_id").not_null();
+            table.string("tenant_id").not_null().col_type = TENANT_ID.to_string();
+            table
+                .foreign_id("room_id", "realtime_chat_rooms")
+                .on_delete(ForeignKeyAction::Cascade);
+            table.string("user_id").not_null().col_type = USER_ID.to_string();
             table.enum_col("role", vec!["member", "moderator"]).not_null();
             table.big_integer("muted_until").not_null();
             table.integer("banned").not_null();
             table.big_integer("joined_at").not_null();
+            // One membership row per member and room, so a ban or a mute
+            // always changes the row every lookup reads.
+            table
+                .unique(&["tenant_id", "room_id", "user_id"])
+                .name("realtime_chat_members_member_unique");
         }).await?;
         Schema::create("realtime_chat_messages", |table| {
             table.id();
-            table.string("tenant_id").not_null();
-            table.integer("room_id").not_null();
-            table.string("sender_id").not_null();
+            table.string("tenant_id").not_null().col_type = TENANT_ID.to_string();
+            table
+                .foreign_id("room_id", "realtime_chat_rooms")
+                .on_delete(ForeignKeyAction::Cascade);
+            table.string("sender_id").not_null().col_type = USER_ID.to_string();
             table.string("body").not_null();
             table.integer("hidden").not_null();
             table.big_integer("created_at").not_null();
+            // Serves the room history: visible messages of a room, newest first.
+            table
+                .index(&["tenant_id", "room_id", "hidden", "id"])
+                .name("realtime_chat_messages_history_index");
         }).await?;
         Schema::create("realtime_chat_reports", |table| {
             table.id();
-            table.string("tenant_id").not_null();
-            table.integer("room_id").not_null();
-            table.integer("message_id").not_null();
-            table.string("reporter_id").not_null();
+            table.string("tenant_id").not_null().col_type = TENANT_ID.to_string();
+            table
+                .foreign_id("room_id", "realtime_chat_rooms")
+                .on_delete(ForeignKeyAction::Cascade);
+            table
+                .foreign_id("message_id", "realtime_chat_messages")
+                .on_delete(ForeignKeyAction::Cascade);
+            table.string("reporter_id").not_null().col_type = USER_ID.to_string();
             table.string("reason").not_null();
-            table.enum_col("status", vec!["open", "resolved"]).not_null();
+            table.string("status").not_null().col_type = "VARCHAR(16)".to_string();
             table.big_integer("created_at").not_null();
+            table.check("status IN ('open', 'resolved')");
+            // One report per member and message keeps reports bounded.
+            table
+                .unique(&["tenant_id", "message_id", "reporter_id"])
+                .name("realtime_chat_reports_reporter_unique");
+            table
+                .index(&["tenant_id", "room_id", "status"])
+                .name("realtime_chat_reports_status_index");
         }).await
     }
 
@@ -64,38 +92,5 @@ impl Migration for MigrationImpl {
         Schema::drop_if_exists("realtime_chat_members").await?;
         Schema::drop_if_exists("realtime_chat_rooms").await
     }
-}
-"#;
-
-const TURSO_MIGRATION: &str = r#"use rullst::orm::polyglot::{PolyglotError, TursoMigration, TursoStatement};
-
-pub fn migration() -> Result<TursoMigration, PolyglotError> {
-    TursoMigration::new(
-        "__MIGRATION_NAME__",
-        vec![
-            TursoStatement::new(
-                "CREATE TABLE realtime_chat_rooms (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL, slug TEXT NOT NULL, title TEXT NOT NULL, created_by TEXT NOT NULL, created_at INTEGER NOT NULL)",
-                vec![],
-            )?,
-            TursoStatement::new(
-                "CREATE TABLE realtime_chat_members (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL, room_id INTEGER NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('member', 'moderator')), muted_until INTEGER NOT NULL, banned INTEGER NOT NULL, joined_at INTEGER NOT NULL)",
-                vec![],
-            )?,
-            TursoStatement::new(
-                "CREATE TABLE realtime_chat_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL, room_id INTEGER NOT NULL, sender_id TEXT NOT NULL, body TEXT NOT NULL, hidden INTEGER NOT NULL, created_at INTEGER NOT NULL)",
-                vec![],
-            )?,
-            TursoStatement::new(
-                "CREATE TABLE realtime_chat_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL, room_id INTEGER NOT NULL, message_id INTEGER NOT NULL, reporter_id TEXT NOT NULL, reason TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('open', 'resolved')), created_at INTEGER NOT NULL)",
-                vec![],
-            )?,
-        ],
-    )?
-    .with_down(vec![
-        TursoStatement::new("DROP TABLE realtime_chat_reports", vec![])?,
-        TursoStatement::new("DROP TABLE realtime_chat_messages", vec![])?,
-        TursoStatement::new("DROP TABLE realtime_chat_members", vec![])?,
-        TursoStatement::new("DROP TABLE realtime_chat_rooms", vec![])?,
-    ])
 }
 "#;

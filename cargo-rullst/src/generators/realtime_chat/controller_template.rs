@@ -1,27 +1,14 @@
-//! Controller and SSE realtime delivery templates for `cargo rullst make:chat`.
+//! Controller and SSE realtime delivery template for `cargo rullst make:chat`
+//! (SQLx database layer).
 
-use crate::generators::ProjectOrmBackend;
-
-pub(crate) fn render(backend: ProjectOrmBackend) -> String {
-    let (id_type, snapshot_field) = match backend {
-        ProjectOrmBackend::Sqlx => (
-            "i32",
-            "\n        snapshot: rullst::db::RowSnapshot::default(),",
-        ),
-        ProjectOrmBackend::Turso => ("i64", ""),
-    };
-    CONTROLLER_TEMPLATE
-        .replace("__ID_TYPE__", id_type)
-        .replace("__SNAPSHOT_FIELD__", snapshot_field)
-}
-
-const CONTROLLER_TEMPLATE: &str = r#"//! Tenant-isolated realtime chat routes with SSE delivery, presence tracking,
+pub(crate) const CONTROLLER: &str = r#"//! Tenant-isolated realtime chat routes with SSE delivery, presence tracking,
 //! per-member rate limits, message reporting, and moderator controls.
 
 use crate::models::realtime_chat::{
     ChatMessageReport, ChatRoom, ChatRoomMember, ChatRoomMessage, MAX_CHAT_HISTORY, unix_timestamp,
 };
-use rullst::html::{Markup, html};
+use rullst::html;
+use rullst::html::Markup;
 use rullst::realtime::{
     BroadcastManager, PresenceTracker, RealtimeSse, RealtimeSseConfig, TenantPresence,
     TenantRealtime, revalidate_with,
@@ -36,20 +23,31 @@ use rullst::web::axum::{
     routing::{get, post},
 };
 use serde::Deserialize;
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 const MAX_MESSAGE_BYTES: usize = 2_000;
 const MAX_REPORT_REASON_BYTES: usize = 500;
 const DEFAULT_MUTE_SECONDS: i64 = 600;
+/// Live streams one member may hold open at once, across rooms and tabs.
+const MAX_STREAMS_PER_MEMBER: usize = 4;
 
 /// Shared process-local realtime state for chat rooms.
+///
+/// `sse` admits at most `RealtimeSseConfig::max_connections` streams (1,024
+/// by default) for the whole process, shared by every tenant and room. Each
+/// member holds at most `MAX_STREAMS_PER_MEMBER` of them, so one member
+/// cannot take every slot; raise the process limit with
+/// `RealtimeSseConfig::with_max_connections` when more members are online.
 #[derive(Clone)]
 pub struct ChatHub {
     pub channels: Arc<BroadcastManager>,
     pub presence: Arc<PresenceTracker>,
     pub sse: RealtimeSse,
     pub send_limiter: RateLimiter,
+    pub report_limiter: RateLimiter,
+    streams: StreamSlots,
 }
 
 impl Default for ChatHub {
@@ -59,13 +57,58 @@ impl Default for ChatHub {
 }
 
 impl ChatHub {
-    /// Creates a bounded chat hub (20 messages / 10s per member & room).
+    /// Creates a bounded chat hub: 20 messages per 10 s per member and room,
+    /// 10 reports per minute per member and `MAX_STREAMS_PER_MEMBER` open
+    /// streams per member.
     pub fn new() -> Self {
         Self {
             channels: Arc::new(BroadcastManager::new()),
             presence: Arc::new(PresenceTracker::new()),
             sse: RealtimeSse::new(RealtimeSseConfig::new()),
             send_limiter: RateLimiter::new(20, Duration::from_secs(10)),
+            report_limiter: RateLimiter::new(10, Duration::from_secs(60)),
+            streams: StreamSlots::default(),
+        }
+    }
+}
+
+/// Open streams of each member, keyed by `(tenant_id, user_id)`.
+#[derive(Clone, Default)]
+struct StreamSlots {
+    open: Arc<Mutex<HashMap<(String, String), usize>>>,
+}
+
+impl StreamSlots {
+    /// Takes one of the member's stream slots, or `None` when all are in use.
+    fn acquire(&self, tenant_id: &str, user_id: &str) -> Option<StreamSlot> {
+        let key = (tenant_id.to_owned(), user_id.to_owned());
+        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        let count = open.entry(key.clone()).or_insert(0);
+        if *count >= MAX_STREAMS_PER_MEMBER {
+            return None;
+        }
+        *count += 1;
+        Some(StreamSlot {
+            slots: self.clone(),
+            key,
+        })
+    }
+}
+
+/// One open stream of a member; dropping it frees the slot.
+struct StreamSlot {
+    slots: StreamSlots,
+    key: (String, String),
+}
+
+impl Drop for StreamSlot {
+    fn drop(&mut self) {
+        let mut open = self.slots.open.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(count) = open.get_mut(&self.key) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                open.remove(&self.key);
+            }
         }
     }
 }
@@ -88,7 +131,7 @@ pub struct ReportMessageForm {
 pub struct ModerateForm {
     pub action: String,
     #[serde(default)]
-    pub message_id: Option<__ID_TYPE__>,
+    pub message_id: Option<i32>,
     #[serde(default)]
     pub target_user_id: Option<String>,
     #[serde(default, rename = "_token")]
@@ -115,7 +158,7 @@ pub fn router(hub: ChatHub) -> Router {
         .with_state(hub)
 }
 
-fn logical_room(room_id: __ID_TYPE__) -> String {
+fn logical_room(room_id: i32) -> String {
     format!("chat/room/{room_id}")
 }
 
@@ -133,7 +176,7 @@ async fn show_room(
     Extension(tenant): Extension<TenantContext>,
     Extension(user): Extension<UserContext>,
     csrf: Option<Extension<CsrfToken>>,
-    Path(room_id): Path<__ID_TYPE__>,
+    Path(room_id): Path<i32>,
 ) -> Response {
     let Ok(Some(room)) = ChatRoom::find_for_tenant(&tenant.tenant_id, room_id).await else {
         return StatusCode::NOT_FOUND.into_response();
@@ -181,10 +224,13 @@ async fn show_room(
     Html(page.into_string()).into_response()
 }
 
+/// Leaves the room's presence and frees the member's stream slot when the
+/// stream ends.
 struct PresenceGuard {
     presence: TenantPresence,
     room_key: String,
     user_id: String,
+    _slot: StreamSlot,
 }
 
 impl Drop for PresenceGuard {
@@ -197,11 +243,14 @@ async fn room_events(
     State(hub): State<ChatHub>,
     Extension(tenant): Extension<TenantContext>,
     Extension(user): Extension<UserContext>,
-    Path(room_id): Path<__ID_TYPE__>,
+    Path(room_id): Path<i32>,
 ) -> Response {
     let Ok(Some(_)) = ChatRoom::active_member(&tenant.tenant_id, room_id, &user.user_id).await
     else {
         return StatusCode::FORBIDDEN.into_response();
+    };
+    let Some(slot) = hub.streams.acquire(&tenant.tenant_id, &user.user_id) else {
+        return (StatusCode::TOO_MANY_REQUESTS, "Too many open chat streams.").into_response();
     };
 
     let room_key = logical_room(room_id);
@@ -220,6 +269,7 @@ async fn room_events(
         presence,
         room_key,
         user_id: user.user_id.clone(),
+        _slot: slot,
     });
 
     let tenant_id = tenant.tenant_id.clone();
@@ -243,7 +293,7 @@ async fn post_message(
     State(hub): State<ChatHub>,
     Extension(tenant): Extension<TenantContext>,
     Extension(user): Extension<UserContext>,
-    Path(room_id): Path<__ID_TYPE__>,
+    Path(room_id): Path<i32>,
     Form(form): Form<PostMessageForm>,
 ) -> Response {
     let body = form.body.trim();
@@ -273,7 +323,8 @@ async fn post_message(
         sender_id: user.user_id.clone(),
         body: body.to_string(),
         hidden: 0,
-        created_at: now,__SNAPSHOT_FIELD__
+        created_at: now,
+        snapshot: rullst::db::RowSnapshot::default(),
     };
     if message.save().await.is_err() {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
@@ -288,9 +339,10 @@ async fn post_message(
 }
 
 async fn report_message(
+    State(hub): State<ChatHub>,
     Extension(tenant): Extension<TenantContext>,
     Extension(user): Extension<UserContext>,
-    Path((room_id, message_id)): Path<(__ID_TYPE__, __ID_TYPE__)>,
+    Path((room_id, message_id)): Path<(i32, i32)>,
     Form(form): Form<ReportMessageForm>,
 ) -> Response {
     let reason = form.reason.trim();
@@ -301,12 +353,12 @@ async fn report_message(
     else {
         return StatusCode::FORBIDDEN.into_response();
     };
-    let target = ChatRoomMessage::query()
-        .where_eq("tenant_id", &tenant.tenant_id)
-        .where_eq("room_id", room_id)
-        .where_eq("id", message_id)
-        .first()
-        .await;
+    let rate_key = format!("chat-report:{}:{}", tenant.tenant_id, user.user_id);
+    if hub.report_limiter.check(&rate_key) {
+        return (StatusCode::TOO_MANY_REQUESTS, "Slow down before filing another report.")
+            .into_response();
+    }
+    let target = ChatRoomMessage::find_in_room(&tenant.tenant_id, room_id, message_id).await;
     if !matches!(target, Ok(Some(_))) {
         return StatusCode::NOT_FOUND.into_response();
     }
@@ -319,19 +371,24 @@ async fn report_message(
         reporter_id: user.user_id.clone(),
         reason: reason.to_string(),
         status: "open".to_string(),
-        created_at: unix_timestamp(),__SNAPSHOT_FIELD__
+        created_at: unix_timestamp(),
+        snapshot: rullst::db::RowSnapshot::default(),
     };
-    if report.save().await.is_err() {
-        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    match report.save().await {
+        Ok(_) => StatusCode::CREATED.into_response(),
+        // The migration keeps one report per member and message.
+        Err(rullst::orm::Error::UniqueViolation { .. }) => {
+            (StatusCode::CONFLICT, "You already reported this message.").into_response()
+        }
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
-    StatusCode::CREATED.into_response()
 }
 
 async fn moderate_room(
     State(hub): State<ChatHub>,
     Extension(tenant): Extension<TenantContext>,
     Extension(user): Extension<UserContext>,
-    Path(room_id): Path<__ID_TYPE__>,
+    Path(room_id): Path<i32>,
     Form(form): Form<ModerateForm>,
 ) -> Response {
     let Ok(Some(actor)) = ChatRoom::active_member(&tenant.tenant_id, room_id, &user.user_id).await
@@ -350,12 +407,8 @@ async fn moderate_room(
             let Some(message_id) = form.message_id else {
                 return StatusCode::BAD_REQUEST.into_response();
             };
-            let Ok(Some(mut message)) = ChatRoomMessage::query()
-                .where_eq("tenant_id", &tenant.tenant_id)
-                .where_eq("room_id", room_id)
-                .where_eq("id", message_id)
-                .first()
-                .await
+            let Ok(Some(mut message)) =
+                ChatRoomMessage::find_in_room(&tenant.tenant_id, room_id, message_id).await
             else {
                 return StatusCode::NOT_FOUND.into_response();
             };
@@ -375,12 +428,8 @@ async fn moderate_room(
             let Some(target_user_id) = form.target_user_id.as_deref() else {
                 return StatusCode::BAD_REQUEST.into_response();
             };
-            let Ok(Some(mut target)) = ChatRoomMember::query()
-                .where_eq("tenant_id", &tenant.tenant_id)
-                .where_eq("room_id", room_id)
-                .where_eq("user_id", target_user_id)
-                .first()
-                .await
+            let Ok(Some(mut target)) =
+                ChatRoomMember::find_in_room(&tenant.tenant_id, room_id, target_user_id).await
             else {
                 return StatusCode::NOT_FOUND.into_response();
             };

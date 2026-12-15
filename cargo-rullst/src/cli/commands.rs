@@ -200,7 +200,7 @@ pub enum Commands {
         /// Name of the worker (e.g. Email or email_worker)
         name: String,
     },
-    /// Scaffolds tenant-isolated realtime chat rooms (SSE, presence, rate limits, moderation)
+    /// Scaffolds tenant-isolated realtime chat rooms (SSE, presence, rate limits, moderation); SQLx projects only, not Turso-primary ones
     #[command(name = "make:chat")]
     MakeChat,
     /// Scaffolds ChatSession and ChatMessage models for Conversational AI memory
