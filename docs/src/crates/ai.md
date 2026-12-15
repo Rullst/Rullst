@@ -23,8 +23,11 @@ Unsupported capabilities return `AiError::UnsupportedCapability`; the client doe
 switch to an unrelated endpoint or represent a fixture as a live-provider result.
 
 Anthropic requests allow up to 16,000 output tokens unless `AnthropicProvider::with_max_tokens`
-sets another limit (the Messages API requires one, and adaptive thinking counts toward it; a longer
-reply may also need a longer `with_request_timeout`). A reply the API reports as cut short (`stop_reason`
+sets another limit (the Messages API requires one, and adaptive thinking counts toward it). A
+non-streaming request must end within the request timeout (30 seconds by default), and a reply of
+thousands of tokens can take longer than that to generate; stream long replies with
+`StreamingAiClient`, whose body is bounded by the stream timeouts below, or raise
+`with_request_timeout`. A reply the API reports as cut short (`stop_reason`
 `max_tokens` or `model_context_window_exceeded`) or declined (`refusal`) returns
 `AiError::ApiError` instead of the partial text. `OpenAiProvider` sends no output limit on text or
 vision requests, so the model's own limit applies, and a reply whose `finish_reason` is `length` or
@@ -204,6 +207,30 @@ waiting for headers or another body chunk. That drops the local request future;
 it cannot prove that an upstream server stopped work or billing. The other
 built-in transports and ordinary non-streaming calls retain deadline/drop
 semantics until their different wire protocols have equivalent tests.
+
+### Stream timeouts (13.1)
+
+A streamed reply is not bounded by the whole-request deadline, because a
+healthy stream can last minutes. The Anthropic, Gemini and OpenAI-compatible
+streams apply three bounds instead:
+
+| Bound | What it limits | Default | Setting |
+|---|---|---|---|
+| Request timeout | From sending the request until the response headers arrive | 30 seconds | `with_request_timeout` |
+| Stream idle timeout | Each read of the body, the first one included | the request timeout | `with_stream_idle_timeout` |
+| Stream total timeout | From sending the request until the reply ends | 10 minutes, or the request timeout when that is longer | `with_stream_total_timeout` |
+
+A stream that passes one of them fails with `AiError::RequestError` whose
+`is_timeout()` is true and whose text names the bound, even after part of the
+reply reached the sink. An error status whose body does not arrive within the
+idle timeout is returned without the provider's message. Non-streaming
+requests keep the request timeout from start to end.
+
+Until 13.1 the request timeout bounded a whole stream, so a stream longer than
+30 seconds failed by default. An application that set `with_request_timeout`
+keeps that bound for the response headers and, unless it sets
+`with_stream_idle_timeout`, for each read of the body, while the whole stream
+may now run until the stream total timeout.
 
 ## Tenant-aware chat memory
 

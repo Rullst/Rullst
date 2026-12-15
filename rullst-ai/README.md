@@ -47,7 +47,8 @@ an unrelated endpoint or fabricate a live-provider result.
 The native OpenAI, Gemini and Anthropic adapters and the OpenAI-compatible adapter also disable
 HTTP redirects and ambient proxy settings. Their pooled HTTP transport has a
 five-second connection deadline, the existing configurable whole-request
-deadline (30 seconds by default), and a two-MiB JSON response ceiling enforced
+deadline (30 seconds by default; a stream has its own bounds, described under
+streaming below), and a two-MiB JSON response ceiling enforced
 while reading even when Content-Length is absent. Configure the final trusted
 endpoint directly; redirected prompts, credentials and bodies are not replayed.
 These are local transport invariants, not proof of provider availability,
@@ -55,8 +56,11 @@ prompt-injection immunity or upstream request cancellation.
 
 Anthropic requests allow up to 16,000 output tokens unless
 `AnthropicProvider::with_max_tokens` sets another limit (the Messages API
-requires one, and adaptive thinking counts toward it; a longer reply may also
-need a longer `with_request_timeout`). A reply the API reports as
+requires one, and adaptive thinking counts toward it). A non-streaming request
+must end within the request timeout (30 seconds by default), and a reply of
+thousands of tokens can take longer than that to generate; stream long replies
+with `StreamingAiClient`, whose body is bounded by the stream timeouts, or
+raise `with_request_timeout`. A reply the API reports as
 cut short (`stop_reason` `max_tokens` or `model_context_window_exceeded`) or
 declined (`refusal`) returns `AiError::ApiError` instead of the partial text.
 `OpenAiProvider` sends no output limit on text or vision requests, so the
@@ -269,6 +273,17 @@ the local transport future. It does not prove that an upstream server stopped
 generation or billing. Other built-in providers and ordinary non-streaming
 `AiProvider` calls retain deadline/drop semantics until their exact streaming
 protocols receive equivalent evidence.
+
+Since 13.1 a stream is not bounded by the whole-request deadline, which made
+every stream longer than 30 seconds fail by default. The Anthropic, Gemini and
+OpenAI-compatible streams wait for the response headers up to the request
+timeout (`with_request_timeout`, 30 seconds by default), for each read of the
+body up to the stream idle timeout (`with_stream_idle_timeout`, the request
+timeout by default), and for the whole reply up to the stream total timeout
+(`with_stream_total_timeout`, 10 minutes by default, or the request timeout
+when that is longer). Passing any of them is `AiError::RequestError` with
+`is_timeout()`, also after part of the reply reached the sink. Non-streaming
+requests keep the request timeout from start to end.
 
 ## Policy-bound vision sources
 

@@ -4705,6 +4705,17 @@ provider](capital-custom-provider.md)); the
   drops local transport work but does not prove upstream cancellation or stop
   provider billing. Non-compatible protocols and ordinary non-streaming calls
   retain deadline/drop semantics.
+* **Stream timeouts (13.1):** the Anthropic, Gemini and OpenAI-compatible
+  streams are not bounded by the whole-request deadline. The response headers
+  must arrive within the request timeout (`with_request_timeout`, 30 seconds by
+  default), each body read within the stream idle timeout
+  (`with_stream_idle_timeout`, the request timeout by default) and the whole
+  reply within the stream total timeout (`with_stream_total_timeout`, 10
+  minutes by default, or the request timeout when that is longer). Passing a
+  bound is `AiError::RequestError` with `is_timeout()`, also after partial
+  output; an error status whose body misses the idle timeout keeps its status
+  without the provider message. Non-streaming requests keep the request
+  timeout from start to end.
 
 ### 9.3. Bounded Tenant-Aware RAG
 * `RagPipeline::answer` requires a trusted Core `TenantContext` and composes
