@@ -986,9 +986,12 @@ rejects a name whose module or type would not be a non-keyword Rust identifier
 ### `cargo rullst make:chat`
 
 Scaffolds a tenant-isolated person-to-person realtime chat feature on Core's
-realtime engine and the project's primary ORM (distinct from
-`make:chat-session`, which scaffolds AI conversation memory, so both can coexist
-in one project). It generates and registers:
+realtime engine and the SQLx database layer (SQLite, PostgreSQL, MySQL or
+MariaDB; distinct from `make:chat-session`, which scaffolds AI conversation
+memory, so both can coexist in one project). A Turso-primary project is
+refused before anything is written: the generated models and controller use
+SQLx query builders, and there is no Turso version of them. It generates and
+registers:
 
 - `src/models/realtime_chat.rs` (`ChatRoom`, `ChatRoomMember`, `ChatRoomMessage`, `ChatMessageReport`),
 - `src/controllers/realtime_chat.rs` (`ChatHub`, SSR `html!` room view, live `RealtimeSse::subscribe_revalidated` stream, `TenantRealtime`, `TenantPresence`, per-member `RateLimiter`, message reporting, and moderator/admin actions), and
@@ -1005,6 +1008,17 @@ revalidates membership periodically while the SSE stream stays open). Mount
 behind your authenticated `TenantContext` and `UserContext` middleware. Like
 `make:chat-session`, the command enables the required `orm` and `security`
 umbrella features if needed and refuses to overwrite an existing scaffold.
+
+The migration keeps one room per tenant and slug, one membership per member
+and room, and one report per member and message (a second report answers
+`409 Conflict`); it indexes the visible history of a room and the report queue,
+and deleting a room deletes its members, messages and reports. Keyed text
+columns are `VARCHAR`, because MySQL and MariaDB cannot index `TEXT`. A member
+holds at most four live streams at once (`429 Too Many Requests` beyond that)
+and files at most 10 reports a minute. `RealtimeSse` admits 1,024 streams per
+process by default, shared by every tenant; raise it with
+`RealtimeSseConfig::with_max_connections` in `ChatHub::new` when more members
+are online at once.
 
 ### `cargo rullst make:chat-session`
 
