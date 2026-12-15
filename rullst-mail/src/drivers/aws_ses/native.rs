@@ -2,12 +2,14 @@
 
 use crate::error::MailError;
 use crate::message::Message;
+use aws_sdk_sesv2::config::{retry::RetryConfig, timeout::TimeoutConfig};
 use aws_sdk_sesv2::error::ProvideErrorMetadata;
 use aws_sdk_sesv2::types::{
     Attachment as SesAttachment, AttachmentContentDisposition, Body, Content, Destination,
     EmailContent, Message as SesMessage, MessageHeader,
 };
 use aws_sdk_sesv2::{Client, Config};
+use std::time::Duration;
 
 use super::limits::validate_message_limits;
 
@@ -16,9 +18,38 @@ pub(super) struct NativeSesConfig {
     endpoint_client: tokio::sync::OnceCell<Client>,
 }
 
+/// Connection deadline of a native send, as the REST transports' (`drivers/http.rs`).
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+/// Deadline of the whole `SendEmail` operation, as the REST transports' total
+/// request deadline.
+const OPERATION_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Adds the deadlines and the single attempt that `config` leaves unset. A
+/// `SendEmail` that timed out may have been accepted, so the SDK never sends
+/// it again; the caller's queue retries, as with the REST transports.
+fn bounded(config: Config) -> Config {
+    let defaults = TimeoutConfig::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .operation_timeout(OPERATION_TIMEOUT);
+    let timeouts = match config.timeout_config() {
+        Some(chosen) => chosen.to_builder().take_unset_from(defaults),
+        None => defaults,
+    }
+    .build();
+    let retry = config.retry_config().is_none();
+    let mut builder = config
+        .to_builder()
+        .behavior_version_latest()
+        .timeout_config(timeouts);
+    if retry {
+        builder = builder.retry_config(RetryConfig::disabled());
+    }
+    builder.build()
+}
+
 impl NativeSesConfig {
     pub(super) fn try_new(config: Config) -> Result<Self, MailError> {
-        let config = config.to_builder().behavior_version_latest().build();
+        let config = bounded(config);
         let client =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Client::from_conf(config)))
                 .map_err(|_| {

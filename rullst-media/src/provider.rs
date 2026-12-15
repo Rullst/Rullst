@@ -5,7 +5,8 @@ use crate::{
 use std::future::Future;
 
 /// One configured provider library. Implementations must bound I/O, validate
-/// response identity, preserve mode and never retry an ambiguous create.
+/// response identity, preserve mode and never retry an ambiguous create
+/// unless [`create_is_idempotent`](Self::create_is_idempotent) says it is safe.
 /// Trusted adapter contract, also usable for instrumentation wrappers. This
 /// candidate supplies Bunny Stream and S3-compatible object storage; the
 /// grant/notification wire formats are not a promise of compatibility with
@@ -13,6 +14,18 @@ use std::future::Future;
 pub trait VideoProvider: Send + Sync {
     fn binding(&self) -> ProviderBinding;
     fn create(&self, marker: &str) -> impl Future<Output = Result<RemoteVideo, MediaError>> + Send;
+    /// 13.1: whether sending [`create`](Self::create) again with the same
+    /// marker can never make a second video, because the marker alone fixes
+    /// the identity and content of what it writes (the S3 adapter's derived
+    /// object key). `MediaService` then sends a create again when
+    /// [`find_created`](Self::find_created) finds nothing after an earlier
+    /// attempt failed. The default, `false`, keeps the 13.0 rule that an
+    /// unconfirmed create is only searched for, never sent again, which a
+    /// provider that assigns its own identity (Bunny Stream) needs. A wrapper
+    /// around another provider should return the wrapped provider's answer.
+    fn create_is_idempotent(&self) -> bool {
+        false
+    }
     fn find_created(
         &self,
         marker: &str,

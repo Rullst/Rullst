@@ -60,7 +60,7 @@ H.264/AAC MP4).
 
 | Step | Mechanism |
 | --- | --- |
-| Create | The adapter derives the video id from the local creation marker and writes a small private `metadata.json` beside the object. |
+| Create | The adapter derives the video id from the local creation marker and writes a small private `metadata.json` beside the object. Writing it again with the same marker writes the same object, so the adapter declares `create_is_idempotent()`, and a create that failed transiently (a timeout, `503 SlowDown`, an R2 `429`) is sent again by the next `reconcile`, `retry_failed` or management call after its 45-second lease instead of stopping as `CreationUnconfirmed` (13.1). |
 | Upload | `MediaService::upload_declared` checks the host's `Authorization`, then signs a presigned `PUT` for `{prefix}{video}/original`. The signature binds the declared `Content-Type` and exact `Content-Length`; types outside `with_content_types` and sizes above `with_max_object_bytes` are refused before signing. |
 | Confirm | `refresh` or `publish` sends `HEAD`; a non-empty object within `with_max_object_bytes` whose type is accepted becomes `Ready`, anything else `Failed` (a new grant may then replace it). |
 | Playback | `playback(..., PlaybackKind::Original)` returns a presigned `GET` after the usual entitlement and publication checks. `Range` requests go directly to the bucket. |

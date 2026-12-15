@@ -263,9 +263,9 @@ ledger. API and webhook numeric status mappings differ and are handled separatel
 | Result/state | Required handling |
 | --- | --- |
 | `Conflict` | Reload current revision/state before a deliberate new action |
-| `Busy` | Respect the in-flight lease or local store contention; retry with bounded backoff |
+| `Busy` | Respect the in-flight lease (at most 45 seconds) or local store contention; retry with bounded backoff. Since 13.1, `update`, `delete`, `refresh` and `publish` drive an intent whose lease ran out, or that was never claimed, as `reconcile` does, and then return `Conflict` when it moved the revision: re-read the asset and repeat the call with the new revision |
 | `Unavailable`, `Uncertain`, timeout or process death | Inspect persisted intent; `reconcile` after its 45-second lease, rechecking management authorization |
-| Unknown create result | Search the persisted opaque marker; zero or multiple matches stop the intent as `CreationUnconfirmed`; never generate another create request automatically |
+| Unknown create result | Search the persisted opaque marker; multiple matches stop the intent as `CreationUnconfirmed`. Zero matches stop it too (Bunny Stream: never generate another create request automatically), unless the provider's `create_is_idempotent()` is `true`: the S3 adapter's create writes a key derived from the marker, so it is sent again (13.1) |
 | `Asset.failure` set (stopped create/update) | Never retried automatically; mutations, `reconcile` and upload return `Conflict` while withdrawal and playback still work. Fix the cause, then call `retry_failed` or `discard_failed` with the current revision |
 | Pending refresh | Upload or the same notification can resume it after lease expiry; they cannot take over pending update/delete/create. Playback neither takes nor waits for leases |
 | `Denied`, `Expired` | Reauthenticate/recheck entitlement; issue no capability |
@@ -281,6 +281,9 @@ seconds returns `Busy`, not `Storage`: nothing was committed, so retry. In
 `initialize` and `open` such a wait is tried again, three attempts in total,
 and then returns `StorageTimeout` (v13): another process kept the file locked
 or the disk stalled, nothing was changed, and startup can be tried again later.
+Since 13.1 an `initialize` that fails before its schema commits (this error,
+`Storage`, a clock error) removes the file it created, so it can be called
+again; a file that already existed is never removed.
 Remote metadata updates and deletions are reconciled using authoritative reads.
 Every public operation has a 20-second total timeout; provider calls have bounded
 request and response sizes, with at most one GET retry and no automatic mutation
@@ -295,7 +298,8 @@ definitive refusal; a refused create made no remote video), `CreationUnconfirmed
 `RemoteMissing`, `TagCapacity` or `VerificationMismatch`. Transient outcomes such
 as `Unavailable`, a timeout or a protocol violation keep the intent leased for
 `reconcile`. `retry_failed` resends a refused create, only searches the marker
-again for an unconfirmed one and re-executes a stopped update. `discard_failed`
+again for an unconfirmed one (and, with the S3 adapter since 13.1, sends its
+create again when the marker is not found) and re-executes a stopped update. `discard_failed`
 turns a stopped create into a local tombstone: retire its creation ID; a remote
 video carrying the marker that exists or appears later is neither owned nor
 deleted. A discarded update keeps the requested local metadata while the remote

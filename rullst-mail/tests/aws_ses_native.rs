@@ -316,8 +316,9 @@ fn fixture_server(
     let address = listener.local_addr().expect("fixture address");
     let (request_tx, request_rx) = mpsc::channel();
     let fixture = std::thread::spawn(move || {
-        let attempts = if status == 429 { 3 } else { 1 };
-        for attempt in 0..attempts {
+        // One request: the native driver never lets the SDK resend a send,
+        // not even after a 429 (13.1).
+        for attempt in 0..1 {
             let (mut socket, _) = listener.accept().expect("accept SES request");
             socket
                 .set_read_timeout(Some(Duration::from_secs(5)))

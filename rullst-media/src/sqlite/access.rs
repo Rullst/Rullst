@@ -1,6 +1,6 @@
 use super::{
     record::{Asset, Kind, Lifecycle},
-    service::{MediaService, bounded},
+    service::{MediaService, Planned, bounded},
     store::storage,
     transaction::Operation,
 };
@@ -60,17 +60,9 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         revision: i64,
     ) -> Result<Asset, Error> {
         bounded(async {
-            let permit = self.permit(auth, actor, scope, Action::Manage).await?;
-            self.plan(
-                scope,
-                id,
-                revision,
-                Kind::Refresh,
-                None,
-                Some(permit.expires_at()),
-            )
-            .await?;
-            let current = self.drive(auth, actor, scope, id).await?;
+            let current = self
+                .plan_and_drive(auth, actor, scope, id, revision, Kind::Refresh, None)
+                .await?;
             self.set_publication(auth, actor, scope, id, current.revision, true)
                 .await
         })
@@ -164,15 +156,14 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
             let permit = self.permit(auth, actor, scope, Action::Manage).await?;
             let before = self.load(scope, id).await?;
             if !before.pending {
-                self.plan(
-                    scope,
-                    id,
-                    before.revision,
-                    Kind::Refresh,
-                    None,
-                    Some(permit.expires_at()),
-                )
-                .await?;
+                let until = Some(permit.expires_at());
+                // An intent planned since by another call is not taken over.
+                if let Planned::Abandoned = self
+                    .plan(scope, id, before.revision, Kind::Refresh, None, until)
+                    .await?
+                {
+                    return Err(Error::Busy);
+                }
             }
             let lease = self
                 .claim(scope, id, Some(permit.expires_at()), Some(Kind::Refresh))

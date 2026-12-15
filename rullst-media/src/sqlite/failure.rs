@@ -45,7 +45,8 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
     /// Explicitly resumes a create or metadata update stopped with
     /// `Asset::failure`. A refused creation sends a new create request; an
     /// unconfirmed creation only repeats the persisted marker search and never
-    /// sends another create request.
+    /// sends another create request, unless the provider's create is
+    /// idempotent (`VideoProvider::create_is_idempotent`, the S3 adapter).
     pub async fn retry_failed<A: Authorization>(
         &self,
         auth: &A,

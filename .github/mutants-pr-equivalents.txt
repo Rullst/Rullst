@@ -267,21 +267,21 @@ rullst-mail/src/worker.rs:61:79: replace > with >= in prepare_claimed_message
 rullst-mail/src/facade/driver.rs:67:9: replace <impl Hasher for DigestHasher>::finish -> u64 with 1
 rullst-mail/src/facade/driver.rs:247:9: delete match arm (Some(_), Some(_)) in ses_credentials
 rullst-mail/src/drivers/resend.rs:64:60: replace > with >= in ResendDriver::send_request
-rullst-mail/src/security.rs:128:39: replace + with * in redact_labelled_private_keys
-rullst-mail/src/security.rs:214:52: replace + with - in href_values
-rullst-mail/src/security.rs:214:52: replace + with * in href_values
+rullst-mail/src/security.rs:109:39: replace + with * in redact_labelled_private_keys
+rullst-mail/src/security.rs:195:52: replace + with - in href_values
+rullst-mail/src/security.rs:195:52: replace + with * in href_values
 
 # rullst-media (13.0 campaign, targeted runs with the package's tests): each
 # name below has a row in docs/src/mutation-testing.md "Accepted equivalent
 # mutants".
 rullst-media/src/bunny/signatures.rs:182:51: replace | with ^ in BunnyStream::verify_notification
 rullst-media/src/s3/signing.rs:66:5: replace settings -> SigningSettings with Default::default()
-rullst-media/src/sqlite/access.rs:106:46: replace || with && in MediaService<P, C>::set_publication
-rullst-media/src/sqlite/access.rs:187:17: replace || with && in MediaService<P, C>::upload_with
-rullst-media/src/sqlite/access.rs:188:17: replace || with && in MediaService<P, C>::upload_with
-rullst-media/src/sqlite/failure.rs:125:44: replace > with >= in stopped
+rullst-media/src/sqlite/access.rs:98:46: replace || with && in MediaService<P, C>::set_publication
+rullst-media/src/sqlite/access.rs:178:17: replace || with && in MediaService<P, C>::upload_with
+rullst-media/src/sqlite/access.rs:179:17: replace || with && in MediaService<P, C>::upload_with
+rullst-media/src/sqlite/failure.rs:126:44: replace > with >= in stopped
 rullst-media/src/sqlite/retention.rs:53:21: replace || with && in MediaService<P, C>::purge_deleted
 rullst-media/src/sqlite/retention.rs:54:21: replace || with && in MediaService<P, C>::purge_deleted
 rullst-media/src/sqlite/transaction.rs:104:23: replace > with == in Operation<'a, C>::save
 rullst-media/src/sqlite/transaction.rs:104:23: replace > with >= in Operation<'a, C>::save
-rullst-media/src/sqlite/workflow.rs:209:37: replace || with && in MediaService<P, C>::finish
+rullst-media/src/sqlite/workflow.rs:216:37: replace || with && in MediaService<P, C>::finish

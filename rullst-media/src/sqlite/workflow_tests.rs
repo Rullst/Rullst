@@ -57,10 +57,13 @@ async fn superseded(dir: &tempfile::TempDir) -> (MediaService<BunnyStream, Fixed
     .await
     .unwrap();
     let (scope, id) = (&stored.asset.scope, &stored.asset.id);
-    service
-        .plan(scope, id, 5, Kind::Update, None, None)
-        .await
-        .unwrap();
+    assert!(matches!(
+        service
+            .plan(scope, id, 5, Kind::Update, None, None)
+            .await
+            .unwrap(),
+        super::super::service::Planned::Ready
+    ));
     let lease = service.claim(scope, id, None, None).await.unwrap().unwrap();
     assert_eq!(lease.record.asset.revision, 7);
     assert_ne!(lease.nonce, OTHER_NONCE);

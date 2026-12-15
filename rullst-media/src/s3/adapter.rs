@@ -107,6 +107,12 @@ impl VideoProvider for S3Storage {
         self.checked(self.remote(sidecar, Processing::AwaitingUpload))
     }
 
+    /// The marker fixes the object key and the sidecar body, so a create
+    /// sent again writes the same object.
+    fn create_is_idempotent(&self) -> bool {
+        true
+    }
+
     async fn find_created(&self, marker: &str) -> Result<Option<RemoteVideo>, Error> {
         if !marker_valid(marker) {
             return Err(Error::InvalidInput);

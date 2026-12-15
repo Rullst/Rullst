@@ -30,19 +30,53 @@ fn tokens(seed: &mut u64, alphabet: &[&str], count: usize) -> String {
     output
 }
 
-/// The previous quadratic redactor, kept only as a behavioural oracle.
+/// Whether the 13.1 masking rule masks the value `tail` of `marker`, which
+/// follows `before`: an independent, character-based statement of the rule.
+fn legacy_masks(marker: &str, before: &str, tail: &str) -> bool {
+    let prefix: Vec<char> = tail.chars().take(16).collect();
+    let rest = prefix.get(1..).unwrap_or_default();
+    let word = prefix.iter().all(char::is_ascii_alphabetic)
+        && (rest.iter().all(char::is_ascii_lowercase) || rest.iter().all(char::is_ascii_uppercase));
+    let token = prefix.len() == 16
+        && prefix
+            .iter()
+            .all(|c| c.is_ascii_alphanumeric() || "._-~+/".contains(*c))
+        && !word;
+    let before = before.to_ascii_lowercase();
+    if marker == "bearer " {
+        token || before.trim_end().ends_with("authorization:")
+    } else {
+        token
+            || before
+                .chars()
+                .next_back()
+                .is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+    }
+}
+
+/// The previous quadratic redactor, kept only as a behavioural oracle. It
+/// replaces in place and decides from the text the pass started with.
 fn legacy_redact(input: &str) -> String {
     fn values_after(output: &mut String, marker: &str, stop_at_ampersand: bool) {
+        let original = output.clone();
+        // `output.len() - original.len()` before the current offset.
+        let mut shift = 0isize;
         let mut offset = 0usize;
         loop {
             let lower = output.to_ascii_lowercase();
             let Some(relative) = lower.get(offset..).and_then(|tail| tail.find(marker)) else {
                 break;
             };
-            let start = offset + relative + marker.len();
+            let at = offset + relative;
+            let start = at + marker.len();
             let Some(tail) = output.get(start..) else {
                 break;
             };
+            let source_at = (at as isize - shift) as usize;
+            if !legacy_masks(marker, &original[..source_at], tail) {
+                offset = start;
+                continue;
+            }
             let end = tail
                 .find(|character: char| {
                     character.is_whitespace()
@@ -56,6 +90,7 @@ fn legacy_redact(input: &str) -> String {
             }
             if output.get(start..end) != Some("[REDACTED]") {
                 output.replace_range(start..end, "[REDACTED]");
+                shift += "[REDACTED]".len() as isize - (end - start) as isize;
             }
             offset = start + "[REDACTED]".len();
         }
@@ -135,6 +170,12 @@ fn linear_redaction_matches_the_previous_redactor() {
         "api_key=",
         "Bearer ",
         "bearer ",
+        "Authorization: ",
+        "sort",
+        "_",
+        "-",
+        "AbCdEfGh12345678",
+        "abcdefghijklmnop",
         "abc",
         " ",
         "&",

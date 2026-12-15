@@ -4,9 +4,19 @@ use crate::error::MailError;
 use std::collections::HashSet;
 
 mod homograph;
+mod markers;
 pub use homograph::is_homograph_domain;
 
 /// Sanitizes all recognized credentials, AWS access keys, and private-key blocks.
+///
+/// The values of `password=`, `secret=`, `api_key=`, `key=` and `token=`
+/// are masked when the marker starts the text or follows a character other
+/// than an ASCII letter, digit, `_` or `-` (`?key=`, `&token=`). A marker
+/// that ends a longer name (`sortkey=`, `client_secret=`) masks only a
+/// token-shaped value: 16 or more bytes of the base64url/JWT alphabet that
+/// are not a plain word. After `bearer `, a token-shaped value is masked, or
+/// any value of an `Authorization:` header; `the bearer of this card` is left
+/// alone (13.1).
 ///
 /// Private-key blocks are recognized by any `-----BEGIN <label>PRIVATE KEY-----`
 /// line (PKCS#8, RSA, EC, DSA, OpenSSH, encrypted and so on) and redacted
@@ -16,43 +26,14 @@ pub use homograph::is_homograph_domain;
 /// Every pass is one forward scan that builds its output incrementally, so the
 /// cost grows linearly with the input instead of with `matches * length`.
 pub fn redact_email_secrets(input: &str) -> String {
-    let mut output = redact_values_after(input, "bearer ", false);
+    let mut output = markers::redact_bearer(input);
     for key in ["password=", "secret=", "api_key=", "key=", "token="] {
-        output = redact_values_after(&output, key, true);
+        output = markers::redact_parameter(&output, key);
     }
     redact_aws_access_keys(&mut output);
     let output = redact_pem_blocks(&output, "PRIVATE KEY");
     let output = redact_pem_blocks(&output, "RSA PRIVATE KEY");
     redact_labelled_private_keys(&output)
-}
-
-fn redact_values_after(input: &str, marker: &str, stop_at_ampersand: bool) -> String {
-    // ASCII lowercasing preserves every byte offset and character boundary.
-    let lower = input.to_ascii_lowercase();
-    let mut output = String::with_capacity(input.len());
-    let mut copied = 0usize;
-    let mut offset = 0usize;
-    while let Some(relative) = lower.get(offset..).and_then(|tail| tail.find(marker)) {
-        let start = offset + relative + marker.len();
-        let Some(tail) = input.get(start..) else {
-            break;
-        };
-        let end = tail
-            .find(|character: char| {
-                character.is_whitespace()
-                    || matches!(character, '"' | '\'' | ',' | '<')
-                    || (stop_at_ampersand && character == '&')
-            })
-            .map_or(input.len(), |relative_end| start + relative_end);
-        if end > start {
-            output.push_str(input.get(copied..start).unwrap_or_default());
-            output.push_str("[REDACTED]");
-            copied = end;
-        }
-        offset = end;
-    }
-    output.push_str(input.get(copied..).unwrap_or_default());
-    output
 }
 
 /// Redacts long-term (`AKIA`) and temporary (`ASIA`) AWS access key IDs.
@@ -314,5 +295,7 @@ pub fn scan_content_security(content: &str) -> Result<(), MailError> {
     Ok(())
 }
 
+#[cfg(test)]
+mod masking_tests;
 #[cfg(test)]
 mod tests;

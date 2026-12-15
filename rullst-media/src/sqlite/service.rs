@@ -55,7 +55,8 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
     }
 
     /// Idempotent local creation ID, bound to the original owner and metadata.
-    /// Ambiguous provider creation is never retried as a new POST.
+    /// Ambiguous provider creation is never retried as a new request, unless
+    /// the provider's create is idempotent (`VideoProvider::create_is_idempotent`).
     pub async fn create<A: Authorization>(
         &self,
         auth: &A,
@@ -119,19 +120,15 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         id: &Reference,
         expected_revision: i64,
     ) -> Result<Asset, Error> {
-        bounded(async {
-            let permit = self.permit(auth, actor, scope, Action::Manage).await?;
-            self.plan(
-                scope,
-                id,
-                expected_revision,
-                Kind::Refresh,
-                None,
-                Some(permit.expires_at()),
-            )
-            .await?;
-            self.drive(auth, actor, scope, id).await
-        })
+        bounded(self.plan_and_drive(
+            auth,
+            actor,
+            scope,
+            id,
+            expected_revision,
+            Kind::Refresh,
+            None,
+        ))
         .await
     }
 
@@ -144,19 +141,15 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         expected_revision: i64,
         metadata: Metadata,
     ) -> Result<Asset, Error> {
-        bounded(async {
-            let permit = self.permit(auth, actor, scope, Action::Manage).await?;
-            self.plan(
-                scope,
-                id,
-                expected_revision,
-                Kind::Update,
-                Some(metadata),
-                Some(permit.expires_at()),
-            )
-            .await?;
-            self.drive(auth, actor, scope, id).await
-        })
+        bounded(self.plan_and_drive(
+            auth,
+            actor,
+            scope,
+            id,
+            expected_revision,
+            Kind::Update,
+            Some(metadata),
+        ))
         .await
     }
 
@@ -170,20 +163,52 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         id: &Reference,
         expected_revision: i64,
     ) -> Result<Asset, Error> {
-        bounded(async {
-            let permit = self.permit(auth, actor, scope, Action::Manage).await?;
-            self.plan(
-                scope,
-                id,
-                expected_revision,
-                Kind::Delete,
-                None,
-                Some(permit.expires_at()),
-            )
-            .await?;
-            self.drive(auth, actor, scope, id).await
-        })
+        bounded(self.plan_and_drive(
+            auth,
+            actor,
+            scope,
+            id,
+            expected_revision,
+            Kind::Delete,
+            None,
+        ))
         .await
+    }
+
+    /// Plans `kind` at `revision`, then drives it. An earlier intent whose
+    /// lease ran out, or that was never claimed, is driven first, as
+    /// `reconcile` would (13.1), and `kind` is then planned at the caller's
+    /// own `revision`: when that intent moved the revision the call returns
+    /// `Conflict`, so the caller re-reads before acting on a change it never
+    /// saw. An intent under a live lease is still `Busy`.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) async fn plan_and_drive<A: Authorization>(
+        &self,
+        auth: &A,
+        actor: &Reference,
+        scope: &Scope,
+        id: &Reference,
+        revision: i64,
+        kind: Kind,
+        metadata: Option<Metadata>,
+    ) -> Result<Asset, Error> {
+        let permit = self.permit(auth, actor, scope, Action::Manage).await?;
+        let until = Some(permit.expires_at());
+        if let Planned::Abandoned = self
+            .plan(scope, id, revision, kind, metadata.clone(), until)
+            .await?
+        {
+            self.drive(auth, actor, scope, id).await?;
+            let permit = self.permit(auth, actor, scope, Action::Manage).await?;
+            let until = Some(permit.expires_at());
+            if let Planned::Abandoned = self
+                .plan(scope, id, revision, kind, metadata, until)
+                .await?
+            {
+                return Err(Error::Busy);
+            }
+        }
+        self.drive(auth, actor, scope, id).await
     }
 
     pub(super) async fn plan(
@@ -194,20 +219,23 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         kind: Kind,
         metadata: Option<Metadata>,
         permission_until: Option<i64>,
-    ) -> Result<(), Error> {
+    ) -> Result<Planned, Error> {
         let mut tx = Operation::begin(&self.store).await?;
         tx.until(permission_until)?;
         let mut record = tx.get(scope, id).await?;
         if revision <= 0 || record.asset.revision != revision {
             return Err(Error::Conflict);
         }
-        if record.pending.is_some() {
+        if let Some(pending) = &record.pending {
             // A stopped intent needs a deliberate retry or discard, not backoff.
-            return Err(if record.asset.failure.is_some() {
-                Error::Conflict
-            } else {
-                Error::Busy
-            });
+            if record.asset.failure.is_some() {
+                return Err(Error::Conflict);
+            }
+            if pending.leased(tx.now) {
+                return Err(Error::Busy);
+            }
+            tx.commit().await?;
+            return Ok(Planned::Abandoned);
         }
         if record.asset.lifecycle != Lifecycle::Active {
             return Err(Error::Conflict);
@@ -222,8 +250,18 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         record.plan(kind);
         record.next(tx.now)?;
         tx.save(&record, revision).await?;
-        tx.commit().await
+        tx.commit().await?;
+        Ok(Planned::Ready)
     }
+}
+
+/// What [`MediaService::plan`] did.
+#[must_use]
+pub(super) enum Planned {
+    /// The intent is pending, to be driven.
+    Ready,
+    /// Nothing: an earlier intent is pending without a live lease.
+    Abandoned,
 }
 
 pub(super) async fn bounded<T>(work: impl Future<Output = Result<T, Error>>) -> Result<T, Error> {

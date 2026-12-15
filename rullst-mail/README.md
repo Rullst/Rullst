@@ -13,8 +13,10 @@ five-second connection deadline and a 30-second request deadline, including
 error-body reads. Error-body reads remain capped at four KiB; errors retain only status and
 retry metadata, omitting provider bodies that may echo personal data.
 Configure the final trusted endpoint directly. Native SES uses its separate
-AWS SDK transport and SMTP uses Lettre; the REST deadline claim does not
-describe those transports or prove provider acceptance.
+AWS SDK transport, with the same five-second connection deadline and a
+30-second deadline for the whole send, made once (13.1; see
+[Native AWS SES v2](#10-native-aws-ses-v2-with-sigv4)). SMTP uses Lettre; these
+deadlines do not describe it, and none of them proves provider acceptance.
 
 The optional SQLite suppression store uses SQLx transaction guards: dropping
 an uncommitted writer schedules rollback before the connection is reused.
@@ -118,7 +120,7 @@ larger backwards clock step fails closed as `SuppressionUnavailable`.
 - **↩️ Reply-To (`.reply_to()`):** Replies go to another mailbox than the sender, for example the visitor who filled in a contact form. The pipeline validates it like `from`, and Resend (`reply_to`), SendPulse (`reply_to` object), AWS SES (`ReplyToAddresses`, native and proxy) and SMTP (`Reply-To`) send it; the offline mock and memory drivers keep it for assertions (since 13.0.0-alpha.5).
 - **📜 RFC 8058 One-Click List-Unsubscribe:** Automatic compliant header injection (`List-Unsubscribe`, plus `List-Unsubscribe-Post: List-Unsubscribe=One-Click` only for an HTTPS unsubscribe URL, as RFC 8058 requires). The unsubscribe email must be one bare address and the URL may not contain whitespace, `<`, `>` or `"`, so neither value can add another header entry.
 - **🔤 Automatic Plain-Text Fallback:** Automatic HTML-to-plain-text conversion without manual duplication; an absolute HTTP(S) link keeps its target as `label <URL>` unless the label already is the URL.
-- **🔒 Outbound DLP Secret Scanner:** Proactive credential masking (whole-token `AKIA`/`ASIA` AWS access key IDs, passwords, API tokens, bearer tokens and PEM private-key blocks of any `<label>PRIVATE KEY` type, including OpenSSH, EC and encrypted keys) before emails leave your server.
+- **🔒 Outbound DLP Secret Scanner:** Proactive credential masking (whole-token `AKIA`/`ASIA` AWS access key IDs, passwords, API tokens, bearer tokens and PEM private-key blocks of any `<label>PRIVATE KEY` type, including OpenSSH, EC and encrypted keys) before emails leave your server. The values of `password=`, `secret=`, `api_key=`, `key=` and `token=` are masked when the name starts there (for example `?key=` or `&token=`); a name that only ends in one (`sortkey=`, `client_secret=`) is masked only when its value looks like a token (16 or more base64url/JWT characters that are not a plain word), and after `bearer ` only such a value or an `Authorization:` header value is masked, so `the bearer of this card` stays as written (13.1). In body links, only an opaque `token=` value of an action URL is kept; every other secret-named parameter, `?key=` included, is masked.
 - **📦 Async Background Worker Queues:** Native non-blocking dispatch via `rullst-core::queue`.
 - **🧪 Explicit offline provider mode:** empty or `mock_*` credentials select `DeliveryMode::OfflineMock`, never perform network I/O, and are inspectable through `OfflineMailMock`.
 - **🛠️ Safe CLI Scaffolding:** Generates registered, facade-based mailables for Welcome, Password Reset, OTP, Invoice, custom, bounded payment receipts, and explicit D+1/D+3/D+7 dunning; validates names, refuses collisions and escapes dynamic HTML.
@@ -550,6 +552,17 @@ driver.send(&Message::new()
 # }
 ```
 
+Every native send has a five-second connection deadline and a 30-second
+deadline for the whole `SendEmail` operation, the same values as the REST
+transports' connection and request deadlines, and is made once: SES may have
+accepted a send that timed out, so the SDK never sends it again, even after a
+5xx or 429 answer, and the error goes to the caller or the queue's retry. A
+config passed to `from_native_config` keeps the timeouts and the retry policy
+it sets and gets these for the ones it leaves unset; if it sets a policy that
+resends (AWS's standard policy makes up to three attempts), set
+`aws_ses_sdk::config::retry::RetryConfig::disabled()` on it to keep one
+attempt. (13.1)
+
 The application still owns AWS identity/domain verification, sandbox exit, IAM
 least privilege, quotas, reputation, bounce/complaint handling and monitoring.
 A successful `MessageId` is provider acceptance, not proof of inbox delivery.
@@ -606,7 +619,10 @@ The settings are read on every facade call, but the driver built from them is
 reused while they stay the same, so its connection pools and native SES client
 survive across messages and queue jobs. A changed setting builds a new driver
 for the next message, `Mail::reset_driver()` drops the reused one, and
-`MAIL_DRIVER=memory` still builds a fresh store per message. (v13)
+`MAIL_DRIVER=memory` builds a new `MemoryDriver` per message, which delivers
+into the process-wide `MailTrap` store that tests inspect. That store keeps
+every message until `MailTrap::clear()`, so a long-running process should not
+stay on `memory`. (v13)
 
 Environment variables:
 - `MAIL_DRIVER`: Select active driver (`log`, `memory`, `smtp`, `resend`,

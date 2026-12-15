@@ -3,6 +3,7 @@
 use super::super::limits::{MAX_SES_V2_MESSAGE_BYTES, add_size, message_size_error};
 use super::*;
 use crate::attachment::Attachment;
+use std::time::Duration;
 
 fn base_message() -> Message {
     Message::new()
@@ -12,6 +13,80 @@ fn base_message() -> Message {
         .html("<p>body</p>")
         .text("body")
         .unsubscribe_url("https://example.com/unsubscribe")
+}
+
+fn credentials() -> aws_sdk_sesv2::config::Credentials {
+    aws_sdk_sesv2::config::Credentials::new("AKIAIOSFODNN7EXAMPLE", "secret", None, None, "test")
+}
+
+#[test]
+fn rullst_built_configs_bound_a_send_and_never_resend_it() {
+    let native =
+        NativeSesConfig::try_new(config_with_provider("us-east-1", credentials())).unwrap();
+    let config = native.client.config();
+    let timeouts = config.timeout_config().unwrap();
+    assert_eq!(timeouts.connect_timeout(), Some(Duration::from_secs(5)));
+    assert_eq!(timeouts.operation_timeout(), Some(Duration::from_secs(30)));
+    assert_eq!(timeouts.operation_attempt_timeout(), None);
+    assert_eq!(timeouts.read_timeout(), None);
+    assert_eq!(config.retry_config().unwrap().max_attempts(), 1);
+    // A client for an endpoint override keeps them.
+    let endpoint = native.client_for_endpoint("http://127.0.0.1:9").unwrap();
+    let timeouts = endpoint.config().timeout_config().unwrap();
+    assert_eq!(timeouts.operation_timeout(), Some(Duration::from_secs(30)));
+    assert_eq!(endpoint.config().retry_config().unwrap().max_attempts(), 1);
+}
+
+#[test]
+fn caller_configs_keep_their_timeouts_and_retry_policy() {
+    use aws_sdk_sesv2::config::{retry::RetryConfig, timeout::TimeoutConfig};
+    let base = || {
+        Config::builder()
+            .behavior_version_latest()
+            .region(aws_sdk_sesv2::config::Region::new("eu-west-1"))
+            .credentials_provider(credentials())
+    };
+    // Only the operation deadline is missing: it is added.
+    let config = base()
+        .timeout_config(
+            TimeoutConfig::builder()
+                .connect_timeout(Duration::from_secs(1))
+                .build(),
+        )
+        .retry_config(RetryConfig::standard().with_max_attempts(4))
+        .build();
+    let native = NativeSesConfig::try_new(config).unwrap();
+    let config = native.client.config();
+    let timeouts = config.timeout_config().unwrap();
+    assert_eq!(timeouts.connect_timeout(), Some(Duration::from_secs(1)));
+    assert_eq!(timeouts.operation_timeout(), Some(Duration::from_secs(30)));
+    assert_eq!(config.retry_config().unwrap().max_attempts(), 4);
+    // An operation deadline the caller chose is kept.
+    let config = base()
+        .timeout_config(
+            TimeoutConfig::builder()
+                .operation_timeout(Duration::from_secs(2))
+                .operation_attempt_timeout(Duration::from_secs(1))
+                .build(),
+        )
+        .build();
+    let native = NativeSesConfig::try_new(config).unwrap();
+    let timeouts = native.client.config().timeout_config().unwrap();
+    assert_eq!(timeouts.connect_timeout(), Some(Duration::from_secs(5)));
+    assert_eq!(timeouts.operation_timeout(), Some(Duration::from_secs(2)));
+    assert_eq!(
+        timeouts.operation_attempt_timeout(),
+        Some(Duration::from_secs(1))
+    );
+    assert_eq!(
+        native
+            .client
+            .config()
+            .retry_config()
+            .unwrap()
+            .max_attempts(),
+        1
+    );
 }
 
 #[test]

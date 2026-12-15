@@ -25,7 +25,8 @@ pub enum LabError {
     Storage,
     /// `SqliteLabs::initialize` or `open` (v13): the file stayed locked by
     /// another connection, or its disk stalled, past every attempt's wait.
-    /// Nothing was changed; try again later.
+    /// Nothing was changed; try again later. Since 13.1 a failed
+    /// `initialize` removes the file it created, so it can run again.
     #[error("lab storage stayed locked or stalled while opening")]
     StorageTimeout,
     #[error("lab content or receipt integrity failed")]
