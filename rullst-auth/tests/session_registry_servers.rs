@@ -171,6 +171,7 @@ async fn mysql_session_registry_contract() {
         registry.revoke_session(202, issued.reference()).await,
         Ok(true)
     );
+    concurrent_first_sign_ins(&url).await;
 
     assert_cascading_fk(
         &pool,
@@ -180,4 +181,39 @@ async fn mysql_session_registry_contract() {
         302,
     )
     .await;
+}
+
+/// First sign-ins of accounts with no session row, all above every stored
+/// `user_id`, run at once: every one must be registered. Under REPEATABLE
+/// READ the per-account prune takes a gap lock, so these transactions can
+/// deadlock (SQLSTATE 40001) unless the registry retries.
+#[cfg(feature = "session-registry-mysql")]
+async fn concurrent_first_sign_ins(url: &str) {
+    use rullst_auth::session_registry::{MySqlSessionRegistry, NewSession};
+    const ROUNDS: i32 = 50;
+    const AT_ONCE: i32 = 8;
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(AT_ONCE.unsigned_abs())
+        .connect(url)
+        .await
+        .unwrap();
+    let registry = MySqlSessionRegistry::connect(pool).await.unwrap();
+    let mut failures = Vec::new();
+    for round in 0..ROUNDS {
+        let mut sign_ins = tokio::task::JoinSet::new();
+        for offset in 0..AT_ONCE {
+            let registry = registry.clone();
+            let user_id = 10_000 + round * AT_ONCE + offset;
+            sign_ins.spawn(async move {
+                registry
+                    .create_session(&NewSession::new(user_id, 0), contract::KEY, contract::NOW)
+                    .await
+                    .err()
+            });
+        }
+        while let Some(result) = sign_ins.join_next().await {
+            failures.extend(result.unwrap());
+        }
+    }
+    assert_eq!(failures, Vec::new(), "concurrent first sign-ins failed");
 }

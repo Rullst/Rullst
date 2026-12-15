@@ -268,22 +268,29 @@ where
         Ok(DB::rows_affected(&result))
     }
 
-    /// Prunes the account's expired sessions, evicts its least recently
-    /// used ones down to `per_user - 1` and inserts `row`, in one
-    /// transaction.
+    /// Prunes the account's expired sessions on its own, then evicts its
+    /// least recently used ones down to `per_user - 1` and inserts `row` in
+    /// one transaction.
+    ///
+    /// The prune commits first because, under InnoDB's REPEATABLE READ, a
+    /// `DELETE` by `user_id` that matches no row takes a gap lock on the
+    /// `(user_id, last_seen_at)` index. Two first sign-ins in the same gap
+    /// (new accounts) would each hold it and then wait for the other's
+    /// insert: a deadlock. Pruning first changes no result: no row inserted
+    /// in between can have expired before `created_at`.
     pub(crate) async fn insert(
         pool: &Pool<DB>,
         row: NewRow,
         per_user: u32,
     ) -> Result<(), SessionRegistryError> {
-        let mut transaction = pool
-            .begin_with(Self::SQL.begin)
-            .await
-            .map_err(unavailable)?;
         sqlx::query::<DB>(Self::SQL.prune_user)
             .bind(row.user_id)
             .bind(row.created_at)
-            .execute(&mut *transaction)
+            .execute(pool)
+            .await
+            .map_err(unavailable)?;
+        let mut transaction = pool
+            .begin_with(Self::SQL.begin)
             .await
             .map_err(unavailable)?;
         let (count,): (i64,) = sqlx::query_as::<DB, (i64,)>(Self::SQL.count_user)
