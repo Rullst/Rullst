@@ -182,7 +182,10 @@ fn rules_carry_the_release_of_their_change() {
             "V13-AUTH-SESSION-EPOCH-CALLS",
         ]
     );
-    assert_eq!(codes_introduced_in("13.1.0"), ["V13-WORKFLOW-CLI-PIN"]);
+    assert_eq!(
+        codes_introduced_in("13.1.0"),
+        ["V13-HTML-RAW-TEXT-INTERPOLATION", "V13-WORKFLOW-CLI-PIN"]
+    );
     let alpha4 = version("13.0.0-alpha.4");
     let alpha5 = version("13.0.0-alpha.5");
     for rule in CATALOG
