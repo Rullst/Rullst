@@ -33,9 +33,11 @@ fn write_line(output: &mut impl Write, line: Arguments<'_>) {
         .and_then(|()| output.write_all(b"\n"));
 }
 
-/// Development polling paths that would otherwise log twice a second per
-/// open page (and once a second for `cargo rullst dash`).
-const UNLOGGED_DEVELOPMENT_PATHS: [&str; 3] = [
+/// The development HMR channel, and the polling paths that would otherwise
+/// log twice a second per open page (and once a second for
+/// `cargo rullst dash`). Exact paths, as the routes are.
+const UNLOGGED_DEVELOPMENT_PATHS: [&str; 4] = [
+    "/_rullst_hmr",
     "/_rullst/dev-generation",
     "/_rullst/dev-reload.js",
     super::dev_telemetry::PATH,
@@ -180,7 +182,7 @@ impl std::fmt::Display for Milliseconds {
 
 /// Whether `path` is access-logged (and counted by development telemetry).
 pub(super) fn is_logged(path: &str) -> bool {
-    !path.starts_with("/_rullst_hmr") && !UNLOGGED_DEVELOPMENT_PATHS.contains(&path)
+    !UNLOGGED_DEVELOPMENT_PATHS.contains(&path)
 }
 
 /// Access-log middleware of the static and hot-reload servers. Installed
