@@ -151,8 +151,34 @@ impl BugReport {
     }
 }
 
+/// The packages Rullst publishes, in the order of `.github/release-order.json`
+/// (a test keeps the two equal). A package that only shares the `rullst-`
+/// prefix, such as an application named `rullst-<customer>`, is not one.
+const RELEASED_CRATES: [&str; 20] = [
+    "rullst-macros",
+    "rullst-orm-macros",
+    "rullst-orm",
+    "rullst-core",
+    "rullst-messaging",
+    "rullst-connect",
+    "rullst-iot",
+    "rullst-security",
+    "rullst-ai",
+    "rullst-capital",
+    "rullst-mail",
+    "rullst-auth",
+    "rullst-privacy",
+    "rullst-supervision",
+    "rullst-media",
+    "rullst-labs",
+    "rullst-nexus",
+    "rullst-studio",
+    "rullst",
+    "cargo-rullst",
+];
+
 fn is_rullst_crate(name: &str) -> bool {
-    name == "rullst" || name == "cargo-rullst" || name.starts_with("rullst-")
+    RELEASED_CRATES.contains(&name)
 }
 
 fn read_regular_file(path: &Path, max_bytes: u64) -> Option<String> {
@@ -361,6 +387,10 @@ pub(crate) fn run(matches: &ArgMatches) -> Result<(), Box<dyn Error>> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "bug_report_crate_tests.rs"]
+mod crate_tests;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

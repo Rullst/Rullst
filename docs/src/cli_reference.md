@@ -54,6 +54,7 @@ all of them:
 | `cargo rullst update project review --json` | `rullst.project-review-report.v1` |
 | `cargo rullst update project apply --json` and `recover --json` | `rullst.project-application.v1` |
 | `cargo rullst footprint --json` | `rullst.footprint.v1` |
+| `cargo rullst bug-report --json` | `rullst.cli-bug-report.v1` |
 
 `pkg list --json` prints `{"schema": "rullst.cli-pkg.v1", "table":
 "dependencies", "packages": ["rullst-auth"]}`; `table` is
@@ -199,6 +200,23 @@ cargo rullst completions zsh > ~/.zfunc/_rullst      # with fpath+=(~/.zfunc)
 cargo rullst completions fish > ~/.config/fish/completions/rullst.fish
 cargo rullst completions powershell >> $PROFILE
 ```
+
+### `cargo rullst bug-report [--no-open] [--json]`
+Collects what a bug report needs and opens a prefilled GitHub issue
+(`https://github.com/Rullst/Rullst/issues/new?template=bug_report.yml`) in the
+browser. It reads, from the current project, the versions in `Cargo.lock` and
+the dependency declarations and features in `Cargo.toml` of the packages
+Rullst publishes (the names in `.github/release-order.json`, carried in the
+CLI; another package whose name starts with `rullst-` is left out), plus
+the CLI version, the operating system, the architecture and the `rustc`
+version. Version requirements and feature names are copied; `path` and `git`
+values, source code and environment values are not.
+
+By default it prints the summary and the URL and then opens the browser at
+once, so the collected text reaches github.com before you have read it;
+nothing is submitted until you send the issue form. `--no-open` only prints
+the summary and the URL, and `--json` prints the same data as JSON
+(`rullst.cli-bug-report.v1`) without opening anything.
 
 ### `cargo rullst info [--json]` (alias `version`)
 Prints the CLI version, platform, `rustc`/`cargo` versions and the detected
