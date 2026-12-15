@@ -10,6 +10,38 @@
 
 use std::time::Duration;
 
+/// The two stream timeout setters, written once for the three providers.
+/// Each provider calls it inside its `impl` block; the provider needs a
+/// `stream_timeouts: StreamTimeouts` field.
+macro_rules! stream_timeout_setters {
+    () => {
+        /// Sets how long a stream may wait for each read of its body, the first
+        /// one included (13.1). It defaults to the request timeout, so a stream
+        /// that stalls after its headers fails like a request that times out.
+        /// A stream that passes it fails with an
+        /// [`AiError::RequestError`](crate::ai::AiError::RequestError) whose
+        /// `is_timeout()` is true, even after part of the reply reached the sink.
+        #[must_use]
+        pub fn with_stream_idle_timeout(mut self, idle_timeout: ::std::time::Duration) -> Self {
+            self.stream_timeouts = self.stream_timeouts.with_idle(idle_timeout);
+            self
+        }
+
+        /// Sets the longest a stream may take from the request to the end of the
+        /// reply (13.1): 10 minutes by default, or the request timeout when that
+        /// is longer. It bounds a server that keeps sending data too slowly to
+        /// pass the idle timeout. A stream that passes it fails with an
+        /// [`AiError::RequestError`](crate::ai::AiError::RequestError) whose
+        /// `is_timeout()` is true.
+        #[must_use]
+        pub fn with_stream_total_timeout(mut self, total_timeout: ::std::time::Duration) -> Self {
+            self.stream_timeouts = self.stream_timeouts.with_total(total_timeout);
+            self
+        }
+    };
+}
+pub(super) use stream_timeout_setters;
+
 /// The total timeout of a stream when neither `with_stream_total_timeout`
 /// nor a longer request timeout sets another.
 pub(super) const DEFAULT_STREAM_TOTAL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
