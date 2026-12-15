@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797285570627,
+  "lastUpdate": 1797293811490,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -29505,6 +29505,60 @@ window.BENCHMARK_DATA = {
             "name": "vault_secret/vault_secret_new_and_drop",
             "value": 8,
             "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "99ed6e57ae6168f9a7ded6fc0f7dd0a12e249dc9",
+          "message": "Merge pull request #970 from Rullst/fix/v13-1-threat-model-nexus-05-source\n\nfix(ci): point NEXUS-05 threat-model evidence at baseline_tests.rs",
+          "timestamp": "2026-12-14T20:54:33-03:00",
+          "tree_id": "bb0e69ddcb018552bf17435de9337ac6fb85438c",
+          "url": "https://github.com/Rullst/Rullst/commit/99ed6e57ae6168f9a7ded6fc0f7dd0a12e249dc9"
+        },
+        "date": 1797293810694,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 5616,
+            "range": "± 40",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 542,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 12,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 15,
+            "range": "± 1",
             "unit": "ns/iter"
           }
         ]
