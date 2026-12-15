@@ -60,6 +60,8 @@ fn create_in(root: &Path) -> Result<StagingDir, SqliteBackupError> {
     }
     let id = uuid::Uuid::new_v4().simple().to_string();
     let dir = root.join(format!("{STAGING_PREFIX}{id}"));
+    // Only Unix sets a mode on the builder.
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     {

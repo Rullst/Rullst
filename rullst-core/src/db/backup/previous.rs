@@ -161,11 +161,13 @@ async fn vacuum_into(
         return Err(SqliteBackupError::Database(error.to_string()));
     }
     let (target, copy) = (target.to_path_buf(), copy.to_path_buf());
-    blocking(move || {
-        std::fs::File::open(&copy)?.sync_all()?;
-        std::fs::set_permissions(&copy, std::fs::metadata(&target)?.permissions())
-    })
-    .await
+    blocking(move || finish_copy(&target, &copy)).await
+}
+
+/// Makes the written copy durable, then gives it the target's permissions.
+fn finish_copy(target: &Path, copy: &Path) -> std::io::Result<()> {
+    std::fs::File::open(copy)?.sync_all()?;
+    std::fs::set_permissions(copy, std::fs::metadata(target)?.permissions())
 }
 
 /// Copies the database and its sidecar files, byte for byte, to new files.
