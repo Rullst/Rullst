@@ -227,6 +227,25 @@ fn is_page_initiated(headers: &HeaderMap) -> bool {
     }
 }
 
+/// Whether the request is a navigation the person at the browser started:
+/// a link opened from a mail client, a chat application, a document or a QR
+/// code, an address typed into the browser or a bookmark.
+///
+/// Browsers mark such a load with `Sec-Fetch-Mode: navigate` and
+/// `Sec-Fetch-User: ?1`. Anyone can send a trap URL as a link, so opening it
+/// must not ban the person's address, or everyone behind their NAT. Both
+/// headers are client-controlled, like those [`is_page_initiated`] reads: a
+/// scanner that sends them avoids the ban, but not the refusal, and a
+/// scanner that drives a real browser sends them by itself.
+fn is_user_navigation(headers: &HeaderMap) -> bool {
+    let has = |name: &str, expected: &str| {
+        headers
+            .get(name)
+            .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(expected.as_bytes()))
+    };
+    has("sec-fetch-mode", "navigate") && has("sec-fetch-user", "?1")
+}
+
 #[derive(Clone)]
 pub struct HoneypotLayer {
     state: HoneypotState,
@@ -291,11 +310,13 @@ where
                 .map(|ip| ip.to_string())
                 .unwrap_or_else(|| "unknown".to_string());
             // Refuse every trap hit, but ban only a direct request: a page
-            // can make any visitor's browser load a trap URL.
+            // can make any visitor's browser load a trap URL, and a link can
+            // make any person open one.
             let page_initiated = is_page_initiated(req.headers());
+            let user_navigation = is_user_navigation(req.headers());
             let telemetry = crate::telemetry::SecurityStore::global();
             // Telemetry reports a ban only when one was actually stored.
-            let stored_ban = if page_initiated {
+            let stored_ban = if page_initiated || user_navigation {
                 None
             } else {
                 peer_ip.and_then(|ip| self.state.ban_peer(ip))
@@ -306,7 +327,7 @@ where
                 }
                 None => telemetry.record_honeypot_observation(&client_ip, &trap),
             }
-            tracing::warn!(target: "rullst_security::honey", ip = %client_ip, path = %path, trap = %trap, page_initiated, "Honeypot trap triggered");
+            tracing::warn!(target: "rullst_security::honey", ip = %client_ip, path = %path, trap = %trap, page_initiated, user_navigation, "Honeypot trap triggered");
             let response = (
                 StatusCode::FORBIDDEN,
                 "Access Denied: Honeypot Trap Triggered",
@@ -320,5 +341,7 @@ where
     }
 }
 
+#[cfg(test)]
+mod navigation_tests;
 #[cfg(test)]
 mod tests;
