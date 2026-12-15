@@ -185,6 +185,11 @@ impl ToolRegistry {
     }
 
     /// Executes a tool only after every authorization and validation gate passes.
+    ///
+    /// The tool runs synchronously on the caller's thread, so it must bound its
+    /// own I/O. A tool that panics is recorded as `Failed` and the call returns
+    /// [`ToolExecutionError::ExecutionFailed`] (13.1), unless the application
+    /// is built with `panic = "abort"`, which ends the process instead.
     pub fn execute(
         &self,
         name: &str,
@@ -294,9 +299,12 @@ impl ToolRegistry {
                 ))
                 .map_err(|error| unaudited_outcome(name, outcome, error))
         };
-        let output = match tool.execute(payload) {
-            Ok(output) => output,
-            Err(_) => {
+        // A panicking tool is a failed call: the unwind stops here so that
+        // its outcome is recorded and the caller gets `ExecutionFailed`.
+        let run = std::panic::AssertUnwindSafe(|| tool.execute(payload));
+        let output = match std::panic::catch_unwind(run) {
+            Ok(Ok(output)) => output,
+            Ok(Err(_)) | Err(_) => {
                 record_outcome(ToolAuditOutcome::Failed)?;
                 return Err(ToolExecutionError::ExecutionFailed {
                     tool: name.to_string(),
@@ -378,6 +386,8 @@ fn deny(
 
 #[cfg(test)]
 mod approval_tests;
+#[cfg(test)]
+mod outcome_tests;
 #[cfg(test)]
 mod tests;
 

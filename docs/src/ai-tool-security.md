@@ -126,6 +126,13 @@ and discards the tool output. The side effect may have happened in that case:
 make destructive and financial tools idempotent, or reconcile with the tool's
 own records before approving the same operation again.
 
+`execute` runs the tool synchronously on the caller's thread, so a tool must
+bound its own I/O. Since 13.1 a tool that panics is recorded as `Failed` and
+the call returns `ToolExecutionError::ExecutionFailed`; the panic no longer
+unwinds through `execute`, which left the trail with an `Authorized` record
+and no outcome. An application built with `panic = "abort"` still stops the
+process.
+
 ## Durable local evidence
 
 `InMemoryToolAuditTrail` is bounded and process-local; it is intended for local
