@@ -2064,6 +2064,44 @@ removes, renames and changes nothing in runtime behaviour or public APIs.
 
 ## Upgrading a 13.0 application to 13.1
 
+### Code the 13.0 CLI generated
+
+Run `cargo rullst upgrade --dry-run` with the 13.1 CLI: it reports the
+locations of the first two items below by rule code, and
+`rullst-upgrade: reviewed <CODE>` on the line, or alone on the line above it,
+records one you have checked.
+
+- **`html!` values in `<style>` and `<script>` (CI fails until changed).**
+  13.1.0 raises a `deprecated` warning for a `{…}` value inside an `html!`
+  `<script>` or `<style>` body that is not a `RawHtml` or `Markup`, and for a
+  dynamic `srcdoc` value that is not a `Markup`. The CI that
+  `cargo rullst new` writes runs `cargo clippy --all-targets -- -D warnings`,
+  so the warning fails it. The 13.0 CLI wrote such a value in the SaaS
+  starter's `src/pages/auth.rs` (`{CARD_STYLES}`), the pages of `make:mfa`
+  (`{STYLES}`) and the HTML views of `make:controller` (`{STYLES}`). Write the
+  application's own text as `{rullst::html::Markup::from_trusted(STYLES)}`;
+  pass request data to a script through `data-*` attributes instead
+  (`V13-HTML-RAW-TEXT-INTERPOLATION`).
+- **The SaaS starter's billing webhook (review).** The 13.0 starter lists
+  `/billing/webhook` only in `[security] csrf_signed_webhook_paths`, so in
+  staging and production the WAF inspects each Stripe event before its
+  signature is checked, and a customer name such as `ACME; cat food` refuses
+  that event with `403` on every delivery. A 13.1 SaaS project registers the
+  route as a signed machine endpoint: `src/controllers/billing_controller.rs`
+  has `webhook_endpoints(secret)` and `configured_webhook_endpoints()`, whose
+  verifier checks the single `Stripe-Signature` header with
+  `StripeProvider::verify_signature`, and `src/main.rs` installs them with
+  `.with_machine_endpoints(controllers::billing_controller::configured_webhook_endpoints()?)`.
+  Copy those functions from a new SaaS project or from `make:billing`, or
+  list the path in `waf_body_exempt_paths` as well
+  (`V13-SIGNED-WEBHOOK-WAF-BODY`). With the machine endpoint, an unsigned or
+  wrongly signed delivery gets `401` before it reaches the billing code.
+- **Graceful shutdown with server-sent events (review).** A
+  `run_with_shutdown` future that waits only for `tokio::signal::ctrl_c()`,
+  as tutorial 34 showed in 13.0, replaces the `SIGTERM` handling of
+  `Server::run`; wait for `rullst::server::builder::shutdown_signal()` before
+  `RealtimeSse::shutdown()` instead. No rule reports this.
+
 ### The Core WAF
 
 **Nothing to change for the WAF signatures.** Without `[app] behavior` in
