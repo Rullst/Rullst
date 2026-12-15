@@ -177,8 +177,10 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
 
     /// Plans `kind` at `revision`, then drives it. An earlier intent whose
     /// lease ran out, or that was never claimed, is driven first, as
-    /// `reconcile` would, and `kind` is then planned at the revision that
-    /// leaves (13.1); an intent under a live lease is still `Busy`.
+    /// `reconcile` would (13.1), and `kind` is then planned at the caller's
+    /// own `revision`: when that intent moved the revision the call returns
+    /// `Conflict`, so the caller re-reads before acting on a change it never
+    /// saw. An intent under a live lease is still `Busy`.
     #[allow(clippy::too_many_arguments)]
     pub(super) async fn plan_and_drive<A: Authorization>(
         &self,
@@ -196,11 +198,11 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
             .plan(scope, id, revision, kind, metadata.clone(), until)
             .await?
         {
-            let resumed = self.drive(auth, actor, scope, id).await?;
+            self.drive(auth, actor, scope, id).await?;
             let permit = self.permit(auth, actor, scope, Action::Manage).await?;
             let until = Some(permit.expires_at());
             if let Planned::Abandoned = self
-                .plan(scope, id, resumed.revision, kind, metadata, until)
+                .plan(scope, id, revision, kind, metadata, until)
                 .await?
             {
                 return Err(Error::Busy);

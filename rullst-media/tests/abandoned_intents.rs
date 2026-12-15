@@ -1,8 +1,10 @@
 #![cfg(all(feature = "bunny", feature = "sqlite"))]
 //! An intent left behind by a call that failed or timed out is driven by the
 //! next update, delete, refresh or publish once its lease ran out, instead of
-//! answering `Busy` until an explicit `reconcile` (13.1). Loopback Bunny
-//! protocol fixture only; no Bunny Stream account.
+//! answering `Busy` until an explicit `reconcile` (13.1). The call then keeps
+//! its own optimistic check: the driven intent moved the revision, so it
+//! returns `Conflict` and the caller re-reads. Loopback Bunny protocol
+//! fixture only; no Bunny Stream account.
 mod support;
 use rullst_media::{bunny::BunnyStream, sqlite::*, *};
 use support::*;
@@ -25,6 +27,22 @@ async fn service(
 
 fn fail_reads(fixture: &Fixture, fail: bool) {
     fixture.remote.lock().unwrap().fail_reads = fail;
+}
+
+/// Reads the asset after a call drove an abandoned intent and returned
+/// `Conflict`: the intent is done and the revision moved past `stale`.
+async fn driven(
+    app: &MediaService<BunnyStream, TestClock>,
+    auth: &Auth,
+    actor: &Reference,
+    scope: &Scope,
+    id: &Reference,
+    stale: i64,
+) -> Asset {
+    let current = app.get(auth, actor, scope, id).await.unwrap();
+    assert!(!current.pending);
+    assert!(current.revision > stale);
+    current
 }
 
 #[tokio::test]
@@ -63,8 +81,17 @@ async fn publish_drives_a_refresh_a_failed_notification_left() {
         MediaError::Busy
     );
     clock.advance(1);
+    assert_eq!(
+        app.publish(&auth, &teacher, &scope, &id, left.revision)
+            .await
+            .unwrap_err(),
+        MediaError::Conflict
+    );
+    let current = driven(&app, &auth, &teacher, &scope, &id, left.revision).await;
+    assert_eq!(current.processing, Processing::Ready);
+    assert!(!current.published);
     let published = app
-        .publish(&auth, &teacher, &scope, &id, left.revision)
+        .publish(&auth, &teacher, &scope, &id, current.revision)
         .await
         .unwrap();
     assert!(published.published);
@@ -108,8 +135,17 @@ async fn update_refresh_and_delete_drive_an_abandoned_metadata_update() {
         MediaError::Busy
     );
     clock.advance(46);
+    assert_eq!(
+        app.update(&auth, &teacher, &scope, &id, left.revision, renamed.clone())
+            .await
+            .unwrap_err(),
+        MediaError::Conflict
+    );
+    let current = driven(&app, &auth, &teacher, &scope, &id, left.revision).await;
+    // The driven intent was the create's own metadata, not the rename.
+    assert_eq!(current.metadata.title(), metadata().title());
     let updated = app
-        .update(&auth, &teacher, &scope, &id, left.revision, renamed)
+        .update(&auth, &teacher, &scope, &id, current.revision, renamed)
         .await
         .unwrap();
     assert!(!updated.pending);
@@ -130,13 +166,20 @@ async fn update_refresh_and_delete_drive_an_abandoned_metadata_update() {
     let left = app.get(&auth, &teacher, &scope, &id).await.unwrap();
     assert!(left.pending);
     clock.advance(46);
+    assert_eq!(
+        app.refresh(&auth, &teacher, &scope, &id, left.revision)
+            .await
+            .unwrap_err(),
+        MediaError::Conflict
+    );
+    let current = driven(&app, &auth, &teacher, &scope, &id, left.revision).await;
     let refreshed = app
-        .refresh(&auth, &teacher, &scope, &id, left.revision)
+        .refresh(&auth, &teacher, &scope, &id, current.revision)
         .await
         .unwrap();
     assert!(!refreshed.pending);
 
-    // A stale revision is still a conflict, abandoned intent or not.
+    // A stale revision is a conflict before anything is driven.
     fail_reads(&fixture, true);
     assert_eq!(
         app.refresh(&auth, &teacher, &scope, &id, refreshed.revision)
@@ -153,8 +196,17 @@ async fn update_refresh_and_delete_drive_an_abandoned_metadata_update() {
             .unwrap_err(),
         MediaError::Conflict
     );
+    assert!(app.get(&auth, &teacher, &scope, &id).await.unwrap().pending);
+    assert_eq!(
+        app.delete(&auth, &teacher, &scope, &id, left.revision)
+            .await
+            .unwrap_err(),
+        MediaError::Conflict
+    );
+    let current = driven(&app, &auth, &teacher, &scope, &id, left.revision).await;
+    assert_eq!(current.lifecycle, Lifecycle::Active);
     let deleted = app
-        .delete(&auth, &teacher, &scope, &id, left.revision)
+        .delete(&auth, &teacher, &scope, &id, current.revision)
         .await
         .unwrap();
     assert_eq!(deleted.lifecycle, Lifecycle::Deleted);
