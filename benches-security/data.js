@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797395421416,
+  "lastUpdate": 1797396691946,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -30189,6 +30189,60 @@ window.BENCHMARK_DATA = {
             "name": "html_sanitizer/sanitize_text_escape",
             "value": 446,
             "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 12,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 10,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 11,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0bcc4deca06beabc4740137603e8a39b0646a8f5",
+          "message": "Merge pull request #983 from Rullst/fix/v13-1-ai-guardrail-stream-limit\n\nfix(ai,security): refuse a remote Markdown image wherever it stands, raise the stream raw limit and mask adjacent database URLs",
+          "timestamp": "2026-12-16T01:34:25-03:00",
+          "tree_id": "59e78f6dafc4c90ae1e84cac742a3a5becde56e1",
+          "url": "https://github.com/Rullst/Rullst/commit/0bcc4deca06beabc4740137603e8a39b0646a8f5"
+        },
+        "date": 1797396691030,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 4341,
+            "range": "± 64",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 433,
+            "range": "± 8",
             "unit": "ns/iter"
           },
           {
