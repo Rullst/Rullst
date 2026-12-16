@@ -128,3 +128,86 @@ fn cargo_1_100_unit_outputs_named_after_their_hash_are_test_harnesses() {
         assert_eq!(is_test_harness(Some(Path::new(exe))), harness, "{exe}");
     }
 }
+
+#[test]
+fn replacing_an_unusable_key_file_creates_a_new_private_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("project.key");
+    fs::write(&file, "unusable").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    // Without `replace`, an existing file is never touched.
+    assert_eq!(
+        persist(&file, "first", false).unwrap_err().kind(),
+        std::io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), "unusable");
+
+    persist(&file, "replacement", true).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "replacement");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+    // Replacing a file that another process already removed also works.
+    fs::remove_file(&file).unwrap();
+    persist(&file, "again", true).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "again");
+}
+
+#[cfg(unix)]
+#[test]
+fn replacing_a_key_file_never_writes_through_a_symbolic_link() {
+    let directory = tempfile::tempdir().unwrap();
+    let elsewhere = directory.path().join("elsewhere");
+    fs::write(&elsewhere, "kept").unwrap();
+    let file = directory.path().join("project.key");
+    std::os::unix::fs::symlink(&elsewhere, &file).unwrap();
+
+    persist(&file, "replacement", true).unwrap();
+    assert_eq!(fs::read_to_string(&elsewhere).unwrap(), "kept");
+    assert!(fs::symlink_metadata(&file).unwrap().file_type().is_file());
+    assert_eq!(fs::read_to_string(&file).unwrap(), "replacement");
+}
+
+#[test]
+fn a_new_key_file_is_published_whole_and_private() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("project.key");
+    persist(&file, "created", false).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "created");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+    persist(&file, "replaced", true).unwrap();
+    // No temporary name is left behind by either publication.
+    let names: Vec<_> = fs::read_dir(directory.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(names, vec![std::ffi::OsString::from("project.key")]);
+    assert_eq!(fs::read_to_string(&file).unwrap(), "replaced");
+}
+
+#[test]
+fn temporary_names_stay_in_the_directory_and_differ() {
+    let file = Path::new("state").join("project.key");
+    let first = temporary_path(&file);
+    let second = temporary_path(&file);
+    assert_ne!(first, second);
+    assert_eq!(first.parent(), file.parent());
+    let name = first.file_name().unwrap().to_str().unwrap();
+    assert!(
+        name.starts_with(".project.key.") && name.ends_with(".tmp"),
+        "{name}"
+    );
+    assert_eq!(name.len(), ".project.key.".len() + 16 + ".tmp".len());
+}

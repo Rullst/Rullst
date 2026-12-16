@@ -64,6 +64,16 @@ impl<C: Clock> Operation<'_, C> {
         i64::try_from(removed).map_err(|_| Error::Configuration)
     }
 
+    /// Removes a bounded batch of grants that already expired, in any
+    /// tenant, so one tenant's expired authority never blocks another
+    /// tenant's provisioning. An expired grant authorizes nothing.
+    pub(super) async fn sweep_expired_grants(&mut self) -> Result<i64, Error> {
+        let removed = sqlx::query("DELETE FROM rullst_supervision_grants WHERE rowid IN (SELECT rowid FROM rullst_supervision_grants WHERE expires_at<=? ORDER BY expires_at,rowid LIMIT ?)")
+            .bind(self.now).bind(SWEEP_BATCH)
+            .execute(&mut *self.tx).await.map_err(storage)?.rows_affected();
+        i64::try_from(removed).map_err(|_| Error::Configuration)
+    }
+
     /// Removes a bounded batch of already expired events, which reads exclude.
     pub(super) async fn sweep_expired_events(&mut self) -> Result<i64, Error> {
         let removed = sqlx::query("DELETE FROM rullst_supervision_events WHERE rowid IN (SELECT rowid FROM rullst_supervision_events WHERE expires_at<=? ORDER BY expires_at,rowid LIMIT ?)")

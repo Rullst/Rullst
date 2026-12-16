@@ -31,6 +31,9 @@ impl Dialect for MySql {
         expired: "SELECT token_hash FROM rullst_auth_sessions WHERE expires_at < ? ORDER BY expires_at, token_hash LIMIT ?",
     };
 
+    // Table names ignore case under `lower_case_table_names`; columns always.
+    const ACCOUNTS_KEY: &'static str = "SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS c JOIN information_schema.KEY_COLUMN_USAGE k ON k.CONSTRAINT_SCHEMA = c.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME = c.CONSTRAINT_NAME AND k.TABLE_NAME = c.TABLE_NAME WHERE c.CONSTRAINT_SCHEMA = DATABASE() AND c.TABLE_NAME = 'rullst_auth_sessions' AND c.DELETE_RULE = 'CASCADE' AND k.COLUMN_NAME = 'user_id' AND k.REFERENCED_TABLE_SCHEMA = DATABASE() AND LOWER(k.REFERENCED_TABLE_NAME) = LOWER(?) AND LOWER(k.REFERENCED_COLUMN_NAME) = LOWER(?)";
+
     fn schema_with_accounts_table(table: &str, column: &str) -> Vec<String> {
         vec![format!(
             "CREATE TABLE IF NOT EXISTS rullst_auth_sessions (token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY, public_id CHAR(22) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, user_id INT NOT NULL, created_at BIGINT NOT NULL, last_seen_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, browser VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, platform VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, INDEX rullst_auth_sessions_user (user_id, last_seen_at), INDEX rullst_auth_sessions_expiry (expires_at), CONSTRAINT rullst_auth_sessions_user_id_foreign FOREIGN KEY (user_id) REFERENCES `{table}` (`{column}`) ON DELETE CASCADE)"

@@ -72,7 +72,10 @@ envelope with authenticated metadata and a random 96-bit nonce from the `rand` c
 thread-local generator (seeded from the operating system). `APP_KEY` must contain at least 32 bytes,
 must not be a documented placeholder, and must satisfy the entropy check.
 `get_app_key` reads it from the `APP_KEY` environment variable, then `.env`,
-then `Rullst.toml`. Without one, staging and production fail with
+then `Rullst.toml` (`app_key` or `key` at the top level or under `[app]` only;
+since 13.1.0 a `key` of another table is ignored, with a warning in the
+log). Without one, staging and
+production fail with
 `AuthError::MissingAppKey`; other environments use a development key kept
 outside the source tree (since 13.0.0-alpha.5). A `.rullst_dev_key` that an
 earlier version wrote into the current directory is still read, but none is

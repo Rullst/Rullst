@@ -446,6 +446,21 @@ control characters is recorded as absent instead of blocking the change. `verify
 `recent_nexus_audits()` reads at most 1,000 newest rows, optionally tenant
 filtered; the application must authorize that export separately.
 
+A dead-letter retry from the webhooks panel (`webhooks` feature) is audited as
+action `webhook_retry` on table `rullst_webhooks`, with the delivery ID as key
+and no tenant. The outbox is another database, so the retry and its row cannot
+commit in one transaction: since 13.1.0 the row is written first, the retry is
+queued only after that write succeeded (otherwise `503` and the delivery stays
+dead), and the row commits after the retry is queued or rolls back when the
+outbox refuses it. If that final commit fails, the delivery is already queued
+and the panel answers `500` saying the audit record was not committed. The
+retry and the commit run in a task of their own, so a client that disconnects
+does not stop them in between. When the outbox gives up after its 10-second
+deadline, the panel reads the delivery's state among the 100 most recent: found
+waiting, being sent or delivered, the row commits and the retry is reported
+queued; otherwise the row rolls back and the panel answers `504`. A commit that
+the outbox finishes after that reading is not audited.
+
 The table is neither append-only nor protected from a database administrator.
 It does not persist denied attempts, and automatically assigned create keys are
 not recovered uniformly across all supported SQL dialects. Protect database
@@ -507,8 +522,12 @@ the providers `rullst-ai` reads from the environment (`GEMINI_API_KEY`,
 offline schema helper when none is configured. The keys are read from the
 process environment only: a line in `.env` is not picked up, because `Server`
 and `cargo rullst dev` do not load `.env` into the process (the chat's setup
-answer says so since 13.0.0-rc.2; it used to send the reader to `.env`). Since 13.0.0-alpha.4 it is an
-optional feature:
+answer says so since 13.0.0-rc.2; it used to send the reader to `.env`). When
+a provider is configured but does not answer (a revoked key, a quota, an
+outage), or the provider settings cannot be read, the chat says so and a
+warning is logged with the provider names and the kind of failure, never the
+question; before 13.1.0 the offline helper answered instead and nothing was
+logged. Since 13.0.0-alpha.4 it is an optional feature:
 
 | Dependency | Feature that enables the assistant |
 | --- | --- |

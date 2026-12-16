@@ -131,7 +131,12 @@ long-lived responses below.
 `SessionRegistry::create_table` and `open` create `rullst_auth_sessions.user_id`
 with no foreign key of its own unless you pass
 `SessionRegistry::with_accounts_table("users", "id")` (which adds `ON DELETE
-CASCADE` on `user_id` across SQLite, PostgreSQL and MySQL/MariaDB). Deleting an
+CASCADE` on `user_id` across SQLite, PostgreSQL and MySQL/MariaDB when it
+creates the table; a table that already exists without that key, such as one
+`open` created, makes it fail with `SessionRegistryError::MissingForeignKey`
+and leaves it unchanged rather than leave the rows unlinked, so add the key in
+a migration as below first; on SQLite `REFERENCES users ON DELETE CASCADE`,
+without a column, counts for the primary key of `users`). Deleting an
 account through the application calls `revoke_all_sessions`, or
 `revoke_all_sessions_on` inside the deleting transaction. An account deleted
 with SQL, such as by a retention job or for a deletion request, would leave its

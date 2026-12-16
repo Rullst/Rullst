@@ -68,6 +68,9 @@ futures-util = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
 dotenvy = { workspace = true }
+# Locates the application key in `Rullst.toml` (`parse_app_key_from_toml`).
+toml = { workspace = true }
+tracing = { workspace = true }
 url = "2.5.8"
 jsonwebtoken = { workspace = true, optional = true }
 hex = { workspace = true, optional = true }

@@ -328,8 +328,9 @@ async fn chat_query_html(state: &NexusState, message: &str) -> Html<String> {
     let user_msg = rullst_core::html::escape_str(message);
 
     let ai_response = match provider_answer(message, state).await {
-        Some(answer) => answer,
-        None => generate_smart_nexus_ai_response(message, state),
+        Ok(Some(answer)) => answer,
+        Ok(None) => generate_smart_nexus_ai_response(message, state),
+        Err(notice) => format!("<p>{notice}</p>"),
     };
 
     // Provider output and schema-derived fallback output are both untrusted at this boundary.
@@ -349,27 +350,64 @@ async fn chat_query_html(state: &NexusState, message: &str) -> Html<String> {
     ))
 }
 
-/// The configured provider's answer: `None` without a provider or when the
-/// provider fails, so the offline schema assistant answers instead.
+/// The configured provider's answer, or `None` when no provider is
+/// configured, so the offline schema assistant answers. A configuration that
+/// cannot be read or a provider that fails is a notice (since 13.1.0;
+/// earlier versions answered with the offline assistant), logged without the
+/// prompt.
 #[cfg(feature = "ai")]
-async fn provider_answer(message: &str, state: &NexusState) -> Option<String> {
-    let config = rullst_ai::AutoAiConfig::from_env()
-        .ok()
-        .filter(|config| !config.provider_names().is_empty())?;
+async fn provider_answer(message: &str, state: &NexusState) -> Result<Option<String>, String> {
+    let Ok(config) = rullst_ai::AutoAiConfig::from_env() else {
+        tracing::warn!(
+            "Nexus AI assistant: the AI provider configuration is incomplete or invalid"
+        );
+        return Err(
+            "The AI provider configuration is incomplete or invalid; see the security page.".into(),
+        );
+    };
+    if config.provider_names().is_empty() {
+        return Ok(None);
+    }
+    let providers = config.provider_names().join(" -> ");
     let system_prompt = format!(
         "You are Nexus AI Assistant for a Rust web application built with Rullst Framework.\n\
          Database Schema:\n{}\n\
          Answer the user's question concisely using only simple semantic HTML such as <p>, <code>, <pre>, <ul>, <li>, and <strong>.",
         schema_summary(state)
     );
-    config
+    match config
         .into_client()
         .chat()
         .system(&system_prompt)
         .user(message)
         .send()
         .await
-        .ok()
+    {
+        Ok(answer) => Ok(Some(answer)),
+        Err(error) => {
+            let kind = failure_kind(&error);
+            tracing::warn!(
+                providers = %providers,
+                kind,
+                "Nexus AI assistant: the configured AI provider did not answer"
+            );
+            Err(format!(
+                "The configured AI provider did not answer ({kind}). Check its key, quota and status."
+            ))
+        }
+    }
+}
+
+/// What went wrong, in words that carry no provider message (which can quote
+/// a key) and no part of the prompt.
+#[cfg(feature = "ai")]
+fn failure_kind(error: &rullst_ai::AiError) -> &'static str {
+    match error {
+        rullst_ai::AiError::RequestError(_) => "no response",
+        rullst_ai::AiError::HttpStatus(_) => "error status",
+        rullst_ai::AiError::BlockedByFirewall(_) => "blocked by the AI firewall",
+        _ => "unusable answer",
+    }
 }
 
 #[cfg(all(test, feature = "ai"))]

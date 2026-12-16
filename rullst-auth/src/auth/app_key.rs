@@ -8,21 +8,20 @@ use std::fs;
 const MIN_APP_KEY_BYTES: usize = 32;
 const MIN_APP_KEY_ENTROPY_BITS: f64 = 128.0;
 
+mod toml_key;
+
 /// Parses the application key from a given TOML content string.
 ///
 /// This legacy parser keeps the value before the next `=` for compatibility
 /// with existing session keys. Prefer `APP_KEY` for values containing `=`.
+///
+/// Only `app_key` or `key` at the top level or in the `app` table is read
+/// (since 13.1.0): a `key` of another table, such as a provider's, is never
+/// taken for the application key. A file that is valid TOML is read with the
+/// TOML parser; in one that is not, every header other than `[app]` ends the
+/// application table.
 pub fn parse_app_key_from_toml(toml_content: &str) -> Option<Vec<u8>> {
-    for line in toml_content.lines() {
-        let trimmed = line.trim();
-        let mut assignment = trimmed.split('=');
-        if let (Some(name), Some(val)) = (assignment.next(), assignment.next())
-            && matches!(name.trim(), "app_key" | "key")
-        {
-            return Some(val.trim().trim_matches('"').as_bytes().to_vec());
-        }
-    }
-    None
+    toml_key::locate(toml_content).key
 }
 
 static CACHED_APP_KEY: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
@@ -193,10 +192,16 @@ pub fn get_app_key() -> Result<Vec<u8>, AuthError> {
         return cache_validated_app_key(dotenv_key.as_bytes().to_vec());
     }
 
-    if let Ok(toml_content) = fs::read_to_string("Rullst.toml")
-        && let Some(key) = parse_app_key_from_toml(&toml_content)
-    {
-        return cache_validated_app_key(key);
+    if let Ok(toml_content) = fs::read_to_string("Rullst.toml") {
+        let located = toml_key::locate(&toml_content);
+        if let Some(key) = located.key {
+            return cache_validated_app_key(key);
+        }
+        if located.ignored {
+            tracing::warn!(
+                "Rullst.toml has an `app_key` or `key` outside the top level and `[app]`; it is not used as APP_KEY"
+            );
+        }
     }
 
     // Enforce explicit APP_KEY when running in production.

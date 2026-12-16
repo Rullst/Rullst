@@ -4,6 +4,8 @@ pub(crate) mod disabled;
 #[cfg(feature = "webhooks")]
 mod handlers;
 #[cfg(feature = "webhooks")]
+mod retry;
+#[cfg(feature = "webhooks")]
 mod views;
 
 #[cfg(test)]

@@ -363,6 +363,33 @@ fn test_parse_app_key_from_toml() {
 }
 
 #[test]
+fn toml_app_key_is_read_only_at_the_top_level_or_under_app() {
+    let secret = "0123456789abcdefghijklmnopqrstuv";
+    for content in [
+        format!("[search]\nkey = \"{secret}\"\n"),
+        format!("[app]\nenv = \"production\"\n[search]\napp_key = \"{secret}\"\n"),
+        format!("[[mail.providers]]\nkey = \"{secret}\"\n"),
+        format!("[app.search]\nkey = \"{secret}\"\n"),
+        format!("[[app]]\nkey = \"{secret}\"\n"),
+    ] {
+        assert_eq!(parse_app_key_from_toml(&content), None, "{content}");
+    }
+    for content in [
+        format!("key = \"{secret}\"\n[search]\nkey = \"other\"\n"),
+        format!("[search]\nkey = \"other\"\n[app]\napp_key = \"{secret}\"\n"),
+        format!("[ app ] # application\nkey = \"{secret}\"\n"),
+        // Rows of a multi-line array are not table headers.
+        format!("hosts = [\n  [\"a\", \"b\"],\n  [1, 2]\n]\nkey = \"{secret}\"\n"),
+    ] {
+        assert_eq!(
+            parse_app_key_from_toml(&content).as_deref(),
+            Some(secret.as_bytes()),
+            "{content}"
+        );
+    }
+}
+
+#[test]
 fn weak_application_keys_are_rejected() {
     assert!(validate_app_key(b"").is_err());
     assert!(validate_app_key(b"short").is_err());
@@ -381,4 +408,18 @@ fn unversioned_session_tokens_are_rejected() {
         Err(AuthError::SessionDecryptionError(message))
             if message == "Unsupported session token version"
     ));
+}
+
+/// `dummy_verify(None)` does nothing if its hash stops parsing, which would
+/// reopen account enumeration by timing without another test failing.
+#[test]
+fn the_built_in_dummy_hash_parses_with_the_current_parameters() {
+    use argon2::password_hash::phc::PasswordHash;
+    let hash = super::password::DUMMY_PASSWORD_HASH;
+    let parsed = PasswordHash::new(hash).expect("the dummy hash must parse");
+    assert_eq!(parsed.algorithm.as_str(), "argon2id");
+    assert_eq!(parsed.params.get_decimal("m"), Some(19_456));
+    assert_eq!(parsed.params.get_decimal("t"), Some(2));
+    assert_eq!(parsed.params.get_decimal("p"), Some(1));
+    assert!(!needs_rehash(hash));
 }

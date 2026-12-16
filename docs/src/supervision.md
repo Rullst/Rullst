@@ -149,7 +149,10 @@ assumption is required; the adapter is not a sandbox for hostile filesystem
 administrators or network filesystems.
 
 `BEGIN IMMEDIATE` serializes authority reads, state changes and clock/revision
-advancement. Check time after waits and before returning an authorized result.
+advancement, so reads such as `learning_access` also queue for the store's one
+write lock. A read writes to disk only when the clock has moved to a later
+second (the stored high-water mark), so at most once per second; within the
+same second it commits nothing. Check time after waits and before returning an authorized result.
 Clock rollback, malformed records, capacity exhaustion and uncertain commits
 fail closed. A failed or cancelled mutation can have an uncertain outcome;
 reload state before retrying, and never infer success from a timeout.
@@ -168,7 +171,14 @@ store-wide event limit when lower; a further observation returns `Capacity`.
 `Limits::subject_events` selects another event bound that every opener must share.
 When a store-wide session or event limit is reached, admission first removes a
 bounded batch of rows already past retention in any tenant, so logically
-deleted state never blocks new work. Hosts should still rate-limit starts.
+deleted state never blocks new work. Since 13.1.0 the grant limit works the
+same way: a new grant at the limit first removes a bounded batch of grants
+that already expired, in any tenant, so one tenant's expired grants never
+refuse another tenant's `provision_authority` (before, only the owning
+tenant's `purge_expired` removed them). An expired grant authorizes nothing,
+and `authority` then returns `None` for it instead of the expired record.
+Schedule `purge_expired` for each tenant all the same, so that removal does
+not depend on the store filling up. Hosts should still rate-limit starts.
 SQL deletion does not erase copies in WAL, free pages or backups. Operators own
 file permissions, encryption, keys, backups and retention beyond these records.
 Restoring a stale database with its old epoch can restore revoked authority:

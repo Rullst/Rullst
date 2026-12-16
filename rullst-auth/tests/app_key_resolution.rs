@@ -168,6 +168,14 @@ fn app_key_resolution_is_fail_closed_and_durable() {
         )
         .expect("Rullst.toml fixture should be written");
     });
+    // A `key` of another table is not the application key (SEC-AU-02).
+    run_isolated_case("key_of_another_table_requires_key", |directory| {
+        fs::write(
+            directory.join("Rullst.toml"),
+            format!("[app]\nenv = \"production\"\n[search]\nkey = \"{VALID_KEY}\"\n"),
+        )
+        .expect("Rullst.toml fixture should be written");
+    });
     run_isolated_case("unreadable_toml_is_reported", |directory| {
         fs::create_dir(directory.join("Rullst.toml")).expect("directory fixture should be created");
     });
@@ -326,7 +334,7 @@ fn app_key_resolution_child() {
                 VALID_KEY.as_bytes()
             );
         }
-        "toml_environment_requires_key" => {
+        "toml_environment_requires_key" | "key_of_another_table_requires_key" => {
             assert!(matches!(get_app_key(), Err(AuthError::MissingAppKey(_))));
         }
         "unreadable_toml_is_reported" => {

@@ -174,6 +174,11 @@ pub trait SessionDatabase: sealed::Backend {}
 pub(crate) trait Dialect: Database {
     const STATEMENTS: Statements;
 
+    /// `table`, `column`: counts the foreign keys from
+    /// `rullst_auth_sessions.user_id` to that column with `ON DELETE
+    /// CASCADE`, read from the database's catalog.
+    const ACCOUNTS_KEY: &'static str;
+
     fn schema_with_accounts_table(table: &str, column: &str) -> Vec<String>;
 
     fn rows_affected(result: &Self::QueryResult) -> u64;
@@ -198,16 +203,34 @@ where
 {
     const SQL: Statements = DB::STATEMENTS;
 
+    /// Runs the schema statements in one transaction. With `accounts`, the
+    /// foreign key is checked right after `CREATE TABLE`, so a refused table
+    /// gets no index either (MySQL creates its indexes in that statement).
     async fn run_schema(
         pool: &Pool<DB>,
         statements: Vec<String>,
+        accounts: Option<(&str, &str)>,
     ) -> Result<(), SessionRegistryError> {
         let mut transaction = pool.begin().await.map_err(unavailable)?;
         for statement in statements {
+            let creates_table = statement.starts_with("CREATE TABLE");
             sqlx::query::<DB>(sqlx::AssertSqlSafe(statement))
                 .execute(&mut *transaction)
                 .await
                 .map_err(unavailable)?;
+            if let Some((table, column)) = accounts.filter(|_| creates_table) {
+                // `CREATE TABLE IF NOT EXISTS` keeps a table created without
+                // the key.
+                let (keys,): (i64,) = sqlx::query_as::<DB, (i64,)>(DB::ACCOUNTS_KEY)
+                    .bind(table.to_owned())
+                    .bind(column.to_owned())
+                    .fetch_one(&mut *transaction)
+                    .await
+                    .map_err(unavailable)?;
+                if keys == 0 {
+                    return Err(SessionRegistryError::MissingForeignKey);
+                }
+            }
         }
         transaction.commit().await.map_err(unavailable)
     }
@@ -218,7 +241,7 @@ where
             .iter()
             .map(|statement| (*statement).to_owned())
             .collect();
-        Self::run_schema(pool, statements).await
+        Self::run_schema(pool, statements, None).await
     }
 
     pub(crate) async fn prepare_with_accounts_table(
@@ -229,7 +252,7 @@ where
         validate_sql_identifier(&table, "accounts table")?;
         validate_sql_identifier(&column, "accounts column")?;
         let statements = DB::schema_with_accounts_table(&table, &column);
-        Self::run_schema(pool, statements).await
+        Self::run_schema(pool, statements, Some((&table, &column))).await
     }
 
     pub(crate) async fn probe(pool: &Pool<DB>) -> Result<(), SessionRegistryError> {
@@ -252,22 +275,29 @@ where
         Ok(DB::rows_affected(&result))
     }
 
-    /// Prunes the account's expired sessions, evicts its least recently
-    /// used ones down to `per_user - 1` and inserts `row`, in one
-    /// transaction.
+    /// Prunes the account's expired sessions on its own, then evicts its
+    /// least recently used ones down to `per_user - 1` and inserts `row` in
+    /// one transaction.
+    ///
+    /// The prune commits first because, under InnoDB's REPEATABLE READ, a
+    /// `DELETE` by `user_id` that matches no row takes a gap lock on the
+    /// `(user_id, last_seen_at)` index. Two first sign-ins in the same gap
+    /// (new accounts) would each hold it and then wait for the other's
+    /// insert: a deadlock. Pruning first changes no result: no row inserted
+    /// in between can have expired before `created_at`.
     pub(crate) async fn insert(
         pool: &Pool<DB>,
         row: NewRow,
         per_user: u32,
     ) -> Result<(), SessionRegistryError> {
-        let mut transaction = pool
-            .begin_with(Self::SQL.begin)
-            .await
-            .map_err(unavailable)?;
         sqlx::query::<DB>(Self::SQL.prune_user)
             .bind(row.user_id)
             .bind(row.created_at)
-            .execute(&mut *transaction)
+            .execute(pool)
+            .await
+            .map_err(unavailable)?;
+        let mut transaction = pool
+            .begin_with(Self::SQL.begin)
             .await
             .map_err(unavailable)?;
         let (count,): (i64,) = sqlx::query_as::<DB, (i64,)>(Self::SQL.count_user)

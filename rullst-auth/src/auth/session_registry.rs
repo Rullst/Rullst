@@ -164,6 +164,14 @@ pub enum SessionRegistryError {
     /// A stored row failed validation when it was read back.
     #[error("a stored session is corrupt")]
     Corrupt,
+    /// [`SessionRegistry::with_accounts_table`] found `rullst_auth_sessions`
+    /// already present without a foreign key from `user_id` to the given
+    /// table and column with `ON DELETE CASCADE` (for example a table that
+    /// [`SessionRegistry::open`] created): `CREATE TABLE IF NOT EXISTS`
+    /// keeps an existing table, so the key would be missing. Nothing was
+    /// changed; add the key in a migration first.
+    #[error("rullst_auth_sessions exists without the requested ON DELETE CASCADE foreign key")]
+    MissingForeignKey,
 }
 
 impl SessionRegistryError {

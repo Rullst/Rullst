@@ -27,6 +27,9 @@ impl Dialect for Sqlite {
         expired: "SELECT token_hash FROM rullst_auth_sessions WHERE expires_at < ? ORDER BY expires_at, token_hash LIMIT ?",
     };
 
+    // SQLite compares identifiers without case. `REFERENCES users` without a
+    // column names the parent's primary key, which the list reports as NULL.
+    const ACCOUNTS_KEY: &'static str = "SELECT COUNT(*) FROM pragma_foreign_key_list('rullst_auth_sessions') AS f WHERE f.\"from\" = 'user_id' AND f.\"table\" = ?1 COLLATE NOCASE AND f.on_delete = 'CASCADE' AND (f.\"to\" = ?2 COLLATE NOCASE OR (f.\"to\" IS NULL AND (SELECT COUNT(*) FROM pragma_table_info(?1) WHERE pk > 0) = 1 AND EXISTS (SELECT 1 FROM pragma_table_info(?1) WHERE pk = 1 AND name = ?2 COLLATE NOCASE)))";
     fn schema_with_accounts_table(table: &str, column: &str) -> Vec<String> {
         let mut statements = Vec::with_capacity(Self::STATEMENTS.schema.len());
         statements.push(format!(
