@@ -1,6 +1,6 @@
 //! The image check as a whole: the CommonMark parser and the bracket reader
 //! each refuse what they find, and the text is read as written and
-//! normalized. Each shape below is checked against both layers on their own.
+//! normalized. Each shape below is checked against the layers on their own.
 
 use super::*;
 
@@ -46,62 +46,23 @@ fn a_definition_inside_a_block_quote_is_read_past_its_markers() {
 }
 
 #[test]
-fn a_label_continued_inside_a_block_quote_matches_its_definition() {
+fn a_label_spread_over_continuation_lines_is_refused_beside_a_remote_definition() {
     both_refuse("> [a\n> b]: https://example.invalid/x\n\n![a b]");
     both_refuse("> ![a\n> b][]\n\n[a b]: https://example.invalid/x");
-}
-
-#[test]
-fn an_inline_image_that_is_not_valid_is_judged_as_its_shortcut_reference() {
-    // The escaped parenthesis, `>` or quote leaves the inline syntax
-    // unclosed, so the label is a shortcut reference, matched by case fold.
-    both_refuse("![\u{17F}](a.png\\) b)\n\n[s]: https://example.invalid/x");
-    both_refuse("![ss](a.png\\) b)\n\n[\u{DF}]: https://example.invalid/x");
-    both_refuse("![\u{17F}](<a.png\\>) b\n\n[s]: https://example.invalid/x");
-    both_refuse("![\u{17F}](a.png \"t\\\") b)\n\n[s]: https://example.invalid/x");
-}
-
-#[test]
-fn a_format_character_after_a_label_is_read_as_written_too() {
-    for separator in ['\u{AD}', '\u{200C}'] {
-        let input = format!("![\u{17F}]{separator}(a.png)\n\n[s]: https://example.invalid/x");
-        assert_eq!(threat(&input), BLOCKED, "input: {input:?}");
-        // The parser shows the image only in the text as written.
-        assert!(markdown_parser::has_remote_image(&input));
-        let normalized = input.replace(separator, "");
-        assert!(!markdown_parser::has_remote_image(&normalized));
+    // A continuation line that starts with indentation and `>` keeps the
+    // `>` in the label; renderers disagree on such labels.
+    for continuation in ["\n     >", "\n\t>"] {
+        reader_refuses(&format!(
+            "![one{continuation}two] text\n\n[one >two]: //example.invalid/p.png"
+        ));
     }
 }
 
 #[test]
-fn a_definition_label_longer_than_the_window_still_counts() {
-    // Lowercasing turns each `İ` into two characters. Renderers measure the
-    // label limit in characters, code units or bytes, so some show this
-    // image and some do not.
-    let label = "\u{130}".repeat(600);
-    for destination in ["//134744072/x.png", "https://example.invalid/x"] {
-        reader_refuses(&format!("![{label}]\n\n[{label}]: {destination}"));
-    }
-    // A definition whose label start is out of reach matches any label.
-    reader_refuses(&format!("![a] text\n\n[{label}]: //example.invalid/x"));
-    assert_eq!(
-        threat(&format!("![a] text\n\n[{label}]: /assets/a.png")),
-        None
-    );
-}
-
-#[test]
-fn a_host_without_a_dot_is_an_address() {
-    for input in [
-        "![\u{17F}] then //134744072/x.png",
-        "![a then //intranet/x",
-        "![a then //%31%32%37/x",
-    ] {
-        reader_refuses(input);
-    }
-    for input in ["![\u{17F}] then // a note", "![a then ///", "![a then //!"] {
-        assert_eq!(threat(input), None, "input: {input:?}");
-    }
+fn a_remote_definition_with_another_label_refuses_the_image() {
+    reader_refuses("![x] text\n\n[y]: https://example.invalid/p.png");
+    reader_refuses("![x](local.png)\n\n[y]:\n> - 1. //example.invalid/p.png");
+    reader_refuses("![x]\n\n```\n[y]: <//example.invalid/p.png>\n```");
 }
 
 #[test]
@@ -127,4 +88,58 @@ fn many_lone_carriage_returns_before_fences_are_parsed_in_linear_time() {
         "{:?}",
         started.elapsed()
     );
+}
+
+#[test]
+fn an_inline_image_that_is_not_valid_is_judged_as_its_shortcut_reference() {
+    // The escaped parenthesis, `>` or quote leaves the inline syntax
+    // unclosed, so renderers read a shortcut reference, compared by case
+    // fold.
+    both_refuse("![\u{17F}](a.png\\) b)\n\n[s]: https://example.invalid/x");
+    both_refuse("![ss](a.png\\) b)\n\n[\u{DF}]: https://example.invalid/x");
+    both_refuse("![\u{17F}](<a.png\\>) b\n\n[s]: https://example.invalid/x");
+    both_refuse("![\u{17F}](a.png \"t\\\") b)\n\n[s]: https://example.invalid/x");
+}
+
+#[test]
+fn a_format_character_after_a_label_is_read_as_written_too() {
+    for separator in ['\u{AD}', '\u{200C}'] {
+        let input = format!("![\u{17F}]{separator}(a.png)\n\n[s]: https://example.invalid/x");
+        assert_eq!(threat(&input), BLOCKED, "input: {input:?}");
+        // The parser shows the image only in the text as written.
+        assert!(markdown_parser::has_remote_image(&input));
+        let normalized = input.replace(separator, "");
+        assert!(!markdown_parser::has_remote_image(&normalized));
+    }
+}
+
+#[test]
+fn a_long_definition_label_changes_nothing() {
+    // Lowercasing turns each `İ` into two characters. Renderers measure the
+    // label limit in characters, code units or bytes, so some show this
+    // image and some do not.
+    let label = "\u{130}".repeat(600);
+    for destination in ["//134744072/x.png", "https://example.invalid/x"] {
+        reader_refuses(&format!("![{label}]\n\n[{label}]: {destination}"));
+    }
+    // Only the destination of a definition counts.
+    reader_refuses(&format!("![a] text\n\n[{label}]: //example.invalid/x"));
+    assert_eq!(
+        threat(&format!("![a] text\n\n[{label}]: /assets/a.png")),
+        None
+    );
+}
+
+#[test]
+fn a_host_without_a_dot_is_an_address() {
+    for input in [
+        "![a then //134744072/x.png",
+        "![a then //intranet/x",
+        "![a then //%31%32%37/x",
+    ] {
+        reader_refuses(input);
+    }
+    for input in ["![\u{17F}] then // a note", "![a then ///", "![a then //!"] {
+        assert_eq!(threat(input), None, "input: {input:?}");
+    }
 }

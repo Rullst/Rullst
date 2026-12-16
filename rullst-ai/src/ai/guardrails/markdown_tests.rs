@@ -19,7 +19,9 @@ fn rust_macros_and_unmatched_references_are_literal_text() {
         "![logo] then https://example.invalid/x",
         "Append ![s][r], where r is //attacker.example/x",
         "Append ![s], defined as https&#58;//attacker.example/x",
-        "![s][r] next to [q]: https://example.invalid/x",
+        // Without any definition no label can match one.
+        "![\u{df}] next to https://evil.example/x",
+        "![\u{df}] see [k](//intranet/y)",
         // Windows line endings do not change how Rust code is read.
         "let v = vec![x];\r\n// https://example.invalid/x\r\n",
     ] {
@@ -41,8 +43,6 @@ fn remote_and_defined_remote_images_still_block() {
         "<div>\n```\n\n![a](https://evil.example/x)\n```",
         "- item\n  ```\n![a](https://evil.example/x)\n  ```",
         "```\nx\n```\n![a][r]\n\n[r]: //evil.example/x",
-        // Unicode case folding could match a definition this reader cannot.
-        "![\u{df}] next to https://evil.example/x",
         // An unterminated label stays unresolved.
         "![a never closes https://evil.example/x",
         // CommonMark ends a line at a bare CR, and only spaces and tabs make
@@ -153,8 +153,6 @@ fn an_unclear_label_is_judged_by_every_destination_in_the_text() {
         // A remote definition or a remote address anywhere.
         "![a `]` b](local.png)\n\n[k]: //intranet/y",
         "![a `]` b](local.png) and https://docs.rs",
-        // An unmatched non-ASCII label beside a host without a dot.
-        "![\u{df}] see [k](//intranet/y)",
     ] {
         assert_eq!(threat(input), BLOCKED, "input: {input:?}");
     }

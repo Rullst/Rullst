@@ -406,7 +406,6 @@ mod tests {
             "![logo](assets/logo.png)",
             "![diagram](docs/arch.svg \"Overview\") and ![chart](./chart.png)",
             "![logo][l]\n\n[l]: assets/logo.png\n\nSee https://docs.rs for details.",
-            "Use ![logotipo da aplicação](assets/logo.png).\n\n[site]: https://rullst.dev",
             "let v = vec![1, 2]; // build the list",
             "let v = vec![1, 2]; //TODO use with_capacity\n// see docs.rs",
             "/// Docs\n//! Crate docs\nlet v = vec![x];",

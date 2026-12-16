@@ -27,15 +27,22 @@ fn an_unterminated_second_label_is_literal_text() {
 }
 
 #[test]
-fn a_definition_label_is_also_read_from_an_unescaped_bracket() {
-    // `[a\[b]:` defines `b` and `a\[b`; an inline image naming the remote
-    // one could fall back to it.
-    assert_eq!(
-        threat("![a\\[b](local.png)\n\n[a\\[b]: https://evil.example/x"),
-        BLOCKED
-    );
-    // Only an escaped nearest bracket starts a second candidate.
-    assert_eq!(threat("![x][y [a]\n\n[y [a]: https://evil.example/x"), None);
+fn a_remote_definition_refuses_an_image_whatever_its_label() {
+    for input in [
+        "![a\\[b](local.png)\n\n[a\\[b]: https://evil.example/x",
+        "![x][y [a]\n\n[y [a]: https://evil.example/x",
+        "![s][r] next to [q]: https://example.invalid/x",
+        "Use ![logotipo da aplica\u{e7}\u{e3}o](assets/logo.png).\n\n[site]: https://rullst.dev",
+    ] {
+        assert_eq!(threat(input), BLOCKED, "input: {input:?}");
+    }
+    // A local definition, or none, leaves a local image alone.
+    for input in [
+        "![a](local.png)\n\n[b]: /assets/b.png",
+        "![a][b] and ![c]\n\n[b]: <assets/b c.png> \"Title\"",
+    ] {
+        assert_eq!(threat(input), None, "input: {input:?}");
+    }
 }
 
 #[test]

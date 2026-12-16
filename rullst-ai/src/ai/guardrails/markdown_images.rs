@@ -10,8 +10,9 @@
 //! That is deliberate.
 //!
 //! Destinations are read with backslash escapes and entity or numeric
-//! character references decoded, and reference images with every link
-//! reference definition candidate in the text. A label is followed to its
+//! character references decoded. Reference images are not matched to
+//! definitions: any remote definition in a text with an image refuses it.
+//! A label is followed to its
 //! closing bracket only while nothing in it could hold a bracket of its own
 //! (code, raw HTML, an autolink, math, a nested link, an escaped bracket).
 //! Otherwise the image is judged by the whole text: any destination or
@@ -28,9 +29,6 @@ use inline::{LabelEnd, label_end};
 /// Most Markdown images inspected individually; more are treated as remote.
 pub(super) const MAX_INSPECTED_IMAGES: usize = 64;
 
-/// Most `]:` link reference definition candidates read; more are treated as remote.
-const MAX_DEFINITIONS: usize = 64;
-
 /// Most backtick, `$` or `<` constructs examined inside labels per text;
 /// more make the label unclear.
 const MAX_INLINE_CHECKS: usize = 64;
@@ -43,26 +41,24 @@ const MAX_SWEPT_DESTINATIONS: usize = 1_024;
 /// within it is treated as remote.
 const MAX_SWEPT_DESTINATION_BYTES: usize = 4_096;
 
-/// CommonMark's longest link label.
-const MAX_LABEL_CHARS: usize = 999;
-
 /// Whether the lowercased `text` contains a Markdown image that may load a
 /// remote resource, or one this check cannot classify. Code is not exempt.
 ///
-/// Inline images are judged by their destination. Reference images are judged
-/// by the matching definitions. An ASCII label that matches no definition is
-/// literal text, as in Rust's `vec![x]`. A label that never closes, or a
-/// non-ASCII label that Unicode case folding could match to a definition
-/// this reader does not reproduce, is remote when the text also names a
-/// remote destination. So is an unclear label, which is also remote when any
-/// `](` destination in the text is not certainly local.
+/// A text with an image and any link reference definition, or text shaped
+/// like one, whose destination is not certainly local is refused: no label
+/// is matched, because renderers delimit and compare labels differently.
+/// Otherwise a reference image cannot load anything remote, and an inline
+/// image is judged by its destination. A label that never closes is remote
+/// when the text also names a remote destination. So is an unclear label,
+/// which is also remote when any `](` destination in the text is not
+/// certainly local.
 pub(super) fn has_remote_image(text: &str) -> bool {
     if !text.contains("![") {
         return false;
     }
-    let Some(definitions) = Definitions::read(text) else {
+    if any_remote_definition(text) {
         return true;
-    };
+    }
     let mut unresolved = false;
     let mut remote_inline = None;
     let mut budget = MAX_INLINE_CHECKS;
@@ -70,7 +66,7 @@ pub(super) fn has_remote_image(text: &str) -> bool {
         if index >= MAX_INSPECTED_IMAGES {
             return true;
         }
-        match classify(&text[start + 2..], &definitions, &mut budget) {
+        match classify(&text[start + 2..], &mut budget) {
             Image::Remote => return true,
             Image::Unclear => {
                 if *remote_inline.get_or_insert_with(|| any_remote_inline(text)) {
@@ -79,10 +75,10 @@ pub(super) fn has_remote_image(text: &str) -> bool {
                 unresolved = true;
             }
             Image::Unresolved => unresolved = true,
-            Image::Local | Image::Literal => {}
+            Image::Local => {}
         }
     }
-    unresolved && (definitions.any_remote() || mentions_remote_url(text))
+    unresolved && mentions_remote_url(text)
 }
 
 /// Whether any `](` in `text` opens a destination that is not certainly
@@ -103,221 +99,60 @@ fn any_remote_inline(text: &str) -> bool {
 }
 
 enum Image {
+    /// An inline image with a local destination, or a reference image in a
+    /// text without a remote definition.
     Local,
     Remote,
     /// A label in which something could hold a bracket, so where it closes
     /// is not known: the whole text decides.
     Unclear,
-    /// A non-ASCII reference without a matching definition, or a label that
-    /// never closes.
+    /// A label that never closes.
     Unresolved,
-    /// Text CommonMark never renders as an image: an empty shortcut such as
-    /// `![]`, or an ASCII reference label that matches no definition.
-    Literal,
 }
 
-/// Classifies the image whose label starts at `label`.
-fn classify(label: &str, definitions: &Definitions, budget: &mut usize) -> Image {
+/// Classifies the image whose label starts at `label`. Only called when the
+/// text has no remote definition, so a reference image is local, and so is
+/// the shortcut reference that invalid inline syntax falls back to.
+fn classify(label: &str, budget: &mut usize) -> Image {
     let end = match label_end(label, budget) {
         LabelEnd::At(end) => end,
         LabelEnd::Open => return Image::Unresolved,
         LabelEnd::Unclear => return Image::Unclear,
     };
-    let (label, after) = (&label[..end], &label[end + 1..]);
-    if let Some(inline) = after.strip_prefix('(') {
-        // Invalid inline syntax leaves a shortcut reference, so the label
-        // must not name a remote definition either.
-        let Some(close) = inline.find(')') else {
-            return Image::Remote;
-        };
-        // CommonMark matches that shortcut with Unicode case folding, so a
-        // non-ASCII label may match any definition unless the inline syntax
-        // is certainly valid.
-        let fold = !inline::plain_inline_link(&inline[..close]);
-        return if local_destination(&inline[..close])
-            && !matches!(definitions.resolve(label, fold), Resolution::Remote)
-        {
-            Image::Local
-        } else {
-            Image::Remote
-        };
-    }
-    // `![a][b]` uses `b`, `![a][]` and `![a]` use `a`; both are checked. The
-    // second label ends at its first unescaped `]`, as in `[a\]b]`. White
-    // space may come before it, as the original Markdown syntax allows.
-    let reference = after
-        .trim_start()
-        .strip_prefix('[')
-        .and_then(|reference| reference.get(..unescaped_close(reference)?));
-    let labels = [Some(label), reference]
-        .into_iter()
-        .flatten()
-        .filter(|label| !label.trim().is_empty())
-        .collect::<Vec<_>>();
-    let resolutions = labels
-        .iter()
-        .map(|label| definitions.resolve(label, true))
-        .collect::<Vec<_>>();
-    if resolutions.is_empty() {
-        Image::Literal
-    } else if resolutions.contains(&Resolution::Remote) {
-        Image::Remote
-    } else if resolutions.contains(&Resolution::Local) {
-        Image::Local
-    } else if labels
-        .iter()
-        .all(|label| label.is_ascii() && !label.contains("\\[") && !label.contains("\\]"))
-    {
-        // An unmatched reference is literal text, not an image. A label with
-        // an escaped bracket could still match a definition this reader
-        // delimited differently, so it stays unresolved.
-        Image::Literal
-    } else {
-        Image::Unresolved
+    let Some(inline) = label[end + 1..].strip_prefix('(') else {
+        return Image::Local;
+    };
+    match inline.find(')') {
+        Some(close) if local_destination(&inline[..close]) => Image::Local,
+        _ => Image::Remote,
     }
 }
 
-/// The byte index of the first `]` that no backslash escapes.
-fn unescaped_close(text: &str) -> Option<usize> {
-    let bytes = text.as_bytes();
-    let mut index = 0;
-    while index < bytes.len() {
-        match bytes[index] {
-            b'\\' => index += 1,
-            b']' => return Some(index),
-            _ => {}
-        }
-        index += 1;
-    }
-    None
+/// Whether any `]:` in `text` is followed by a destination that is not
+/// certainly local, wherever it stands and whatever its label: inside a
+/// quote, a list item or code too.
+///
+/// Each destination is read once. One that holds a later `]:` holds a `:`,
+/// which is not local, so the reading stops there; otherwise the next `]:`
+/// lies after it, and the pass is linear.
+fn any_remote_definition(text: &str) -> bool {
+    text.match_indices("]:")
+        .any(|(colon, _)| !local_destination(definition_destination(&text[colon + 2..])))
 }
 
-/// Whether the byte at `index` follows an odd number of backslashes.
-fn escaped_at(text: &str, index: usize) -> bool {
-    text.as_bytes()[..index]
-        .iter()
-        .rev()
-        .take_while(|byte| **byte == b'\\')
-        .count()
-        % 2
-        == 1
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Resolution {
-    Missing,
-    Local,
-    Remote,
-}
-
-struct Definition {
-    /// `None` when no label start was found within [`MAX_LABEL_CHARS`]:
-    /// the definition may then match any label.
-    label: Option<String>,
-    local: bool,
-}
-
-/// Every `[label]: destination` candidate, wherever it appears. Reading more
-/// than CommonMark accepts (inside quotes, list items or code) only adds
-/// candidates, and a reference is local only when all of its candidates are.
-struct Definitions(Vec<Definition>);
-
-impl Definitions {
-    /// `None` when the text has more candidates than are inspected.
-    ///
-    /// A label starts at the nearest `[` before `]:` and, when that bracket
-    /// is escaped (`[a\[b]:`), also at the nearest unescaped one, so both
-    /// readings are candidates. Without an unescaped `[` within the window
-    /// (lowercasing can lengthen a label), the definition matches any label.
-    fn read(text: &str) -> Option<Self> {
-        let mut definitions = Vec::new();
-        for (count, (colon, _)) in text.match_indices("]:").enumerate() {
-            if count >= MAX_DEFINITIONS {
-                return None;
-            }
-            let destination = definition_destination(&text[colon + 2..]);
-            if destination.is_empty() {
-                continue;
-            }
-            let mut opens = text[..colon]
-                .char_indices()
-                .rev()
-                .take(MAX_LABEL_CHARS + 1)
-                .filter(|(_, character)| *character == '[')
-                .map(|(index, _)| index);
-            let nearest = opens.next();
-            let unescaped = match nearest {
-                Some(index) if escaped_at(text, index) => {
-                    opens.find(|index| !escaped_at(text, *index))
-                }
-                _ => None,
-            };
-            let local = local_destination(destination);
-            if unescaped
-                .or(nearest.filter(|index| !escaped_at(text, *index)))
-                .is_none()
-            {
-                definitions.push(Definition { label: None, local });
-            }
-            for start in [nearest, unescaped].into_iter().flatten() {
-                let label = &text[start + 1..colon];
-                if !label.trim().is_empty() {
-                    definitions.push(Definition {
-                        label: Some(normalize_label(label)),
-                        local,
-                    });
-                }
-            }
-        }
-        Some(Self(definitions))
-    }
-
-    fn any_remote(&self) -> bool {
-        self.0.iter().any(|definition| !definition.local)
-    }
-
-    /// Resolves `label` against every candidate. With `fold`, a non-ASCII
-    /// label matches any candidate, and any label a non-ASCII candidate,
-    /// because CommonMark compares Unicode case folds (`ß` matches `SS`),
-    /// which lowercasing does not reproduce. A candidate without a label
-    /// matches every label.
-    fn resolve(&self, label: &str, fold: bool) -> Resolution {
-        let label = normalize_label(label);
-        let mut resolution = Resolution::Missing;
-        for definition in &self.0 {
-            let matches = definition.label.as_ref().is_none_or(|candidate| {
-                *candidate == label || (fold && !(label.is_ascii() && candidate.is_ascii()))
-            });
-            if matches {
-                if !definition.local {
-                    return Resolution::Remote;
-                }
-                resolution = Resolution::Local;
-            }
-        }
-        resolution
-    }
-}
-
-/// Collapses white space, and drops the block quote markers and indentation
-/// that begin each line, as a renderer does inside a quote. A `>` that starts
-/// the label itself is dropped too, which can only match more definitions.
-fn normalize_label(label: &str) -> String {
-    label
-        .split('\n')
-        .flat_map(|line| line.trim_start_matches(is_line_prefix).split_whitespace())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// White space or a block quote marker.
+/// White space or a container marker that can stand before a destination on
+/// its own line: a block quote `>`, a list bullet or an ordered list number.
+/// None of them can begin a remote destination, so skipping them never
+/// hides one.
 fn is_line_prefix(character: char) -> bool {
-    character.is_whitespace() || character == '>'
+    character.is_whitespace()
+        || character.is_ascii_digit()
+        || matches!(character, '>' | '-' | '*' | '+' | '.' | ')')
 }
 
-/// The destination after `]:`: optional whitespace (a definition may continue
-/// on the next line, after block quote markers), then `<...>` up to its `>`
-/// or a run without whitespace.
+/// The destination after `]:`: optional white space and container markers (a
+/// definition may continue on the next line), then `<...>` up to its `>` or
+/// a run without white space.
 fn definition_destination(text: &str) -> &str {
     let text = text.trim_start_matches(is_line_prefix);
     let end = if text.starts_with('<') {
