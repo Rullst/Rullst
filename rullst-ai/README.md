@@ -203,7 +203,11 @@ blocked as `data_exfiltration`, as is an image the bounded reader cannot classif
 whose end a code span, raw HTML or autolink could move by hiding a bracket. Images and
 link reference definitions inside code spans and closed fenced or indented code blocks are ignored,
 as CommonMark never renders them; lines end at LF, CRLF or a bare CR and only spaces and tabs make a
-line blank, as in CommonMark. Code whose extent depends on an ambiguous layout (HTML blocks,
+line blank, as in CommonMark. Since 13.1.0 the image check reads the text as a Markdown renderer
+reads it and also in the normalized form used for phrase matching, and an image found in either
+reading is blocked; a backslash before a run of backticks escapes only the first one, as in
+CommonMark. A renderer that departs from CommonMark can still show an image this reader treats
+as code. Code whose extent depends on an ambiguous layout (HTML blocks,
 list or quote containers, unclosed fences, multi-line spans) is still read. A reference image whose
 ASCII label matches no definition renders as literal text and is not blocked (so `vec![x]` next to
 a link passes). Labels keep their backslash escapes (`[a\]b]` ends at its unescaped `]`); a
