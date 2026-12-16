@@ -14,6 +14,9 @@ use rullst::feature::{
 ))]
 use rullst_orm::Orm;
 use std::fs;
+
+#[path = "support/rullst_toml_lock.rs"]
+mod rullst_toml_lock;
 #[cfg(all(
     feature = "orm",
     not(feature = "strict-postgres"),
@@ -109,6 +112,7 @@ async fn test_env_feature_driver() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn test_toml_feature_driver() {
     let _guard = TOML_LOCK.lock().await;
+    let _file_lock = rullst_toml_lock::lock_rullst_toml().await;
     // Mock a Rullst.toml file
     let toml_mock = r#"
 [server]
@@ -142,6 +146,7 @@ home-ab = "control:40,treatment:60"
 #[tokio::test]
 async fn test_toml_feature_driver_edge_cases() {
     let _guard = TOML_LOCK.lock().await;
+    let _file_lock = rullst_toml_lock::lock_rullst_toml().await;
     let toml_mock = r#"
 [features]
 bad-pct = "not-a-number%"

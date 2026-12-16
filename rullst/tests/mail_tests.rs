@@ -2,6 +2,9 @@
 
 use rullst::mail::{Mail, MailDriver, MailError, Message, ResendDriver, SendPulseDriver};
 
+#[path = "support/rullst_toml_lock.rs"]
+mod rullst_toml_lock;
+
 #[tokio::test]
 async fn test_mail_resolution_flow() {
     // 1. Test log driver resolution and send
@@ -54,6 +57,7 @@ async fn test_mail_resolution_flow() {
     unsafe {
         std::env::remove_var("MAIL_DRIVER");
     }
+    let _file_lock = rullst_toml_lock::lock_rullst_toml().await;
     let has_original_toml = std::path::Path::new("Rullst.toml").exists();
     if has_original_toml {
         let _ = std::fs::rename("Rullst.toml", "Rullst.toml.bak");
