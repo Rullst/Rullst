@@ -414,8 +414,9 @@ async fn inspect_and_restore_body(req: Request, rules: Ruleset) -> Result<Reques
 /// request with the same `403`.
 ///
 /// On a Tokio runtime a body over 64 KiB is screened on the blocking pool,
-/// so the worker thread serves other requests meanwhile; a screening that
-/// does not finish refuses the request with `503`.
+/// so the worker thread serves other requests meanwhile, at most one such
+/// body per available CPU (at least two) at a time; a screening that does
+/// not finish refuses the request with `503`.
 ///
 /// The signatures are those of 13.0.0. The ones added in 13.1.0 (see
 /// [`BehaviorVersion`](crate::config::BehaviorVersion)) also apply when the

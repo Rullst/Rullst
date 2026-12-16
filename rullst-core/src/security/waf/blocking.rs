@@ -3,10 +3,15 @@
 
 use super::{Rule, Ruleset, screen_body_bytes};
 use axum::{body::Bytes, http::HeaderMap};
+use std::sync::OnceLock;
+use tokio::sync::Semaphore;
 
 /// The largest body screened on the worker thread that read it; a larger
 /// one is screened on Tokio's blocking pool.
 const INLINE_SCREEN_BYTES: usize = 64 * 1024;
+
+/// How many large bodies the process screens at once.
+static SCREENING_PERMITS: OnceLock<Semaphore> = OnceLock::new();
 
 /// The rule a complete inspected body breaks, as [`screen_body_bytes`]
 /// decides it. A body over 64 KiB is screened on Tokio's blocking pool when
@@ -16,25 +21,49 @@ pub(super) async fn screen_body(
     bytes: &Bytes,
     rules: Ruleset,
 ) -> Option<Rule> {
-    let runtime = tokio::runtime::Handle::try_current()
-        .ok()
-        .filter(|_| screens_off_worker(bytes.len()));
-    let Some(runtime) = runtime else {
-        return screen_body_bytes(headers, bytes, rules);
-    };
-    let (headers, bytes) = (headers.clone(), bytes.clone());
-    verdict(
-        runtime
-            .spawn_blocking(move || screen_body_bytes(&headers, &bytes, rules))
-            .await,
-    )
+    if screens_off_worker(bytes.len()) {
+        let (headers, bytes) = (headers.clone(), bytes.clone());
+        off_worker(move || screen_body_bytes(&headers, &bytes, rules)).await
+    } else {
+        screen_body_bytes(headers, bytes, rules)
+    }
 }
 
-/// Whether a body of `length` bytes is screened on the blocking pool. It
-/// chooses where the body is screened, never the verdict.
-#[cfg_attr(mutants, mutants::skip)]
+/// Whether a body of `length` bytes is screened on the blocking pool.
 fn screens_off_worker(length: usize) -> bool {
     length > INLINE_SCREEN_BYTES
+}
+
+/// One permit per available CPU (at least two): each screening on the
+/// blocking pool holds one until it finishes, so large bodies wait for a
+/// permit instead of filling the pool that Argon2 hashing and file access
+/// share, and at most that many body copies exist at once.
+fn screening_permits() -> &'static Semaphore {
+    SCREENING_PERMITS.get_or_init(|| {
+        let cpus = std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get);
+        Semaphore::new(cpus.clamp(2, 1024))
+    })
+}
+
+/// Runs `screen` on Tokio's blocking pool once a screening permit is free,
+/// or in place without a Tokio runtime. The permit is released when
+/// `screen` returns, even if the request was dropped meanwhile.
+async fn off_worker(screen: impl FnOnce() -> Option<Rule> + Send + 'static) -> Option<Rule> {
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return screen();
+    };
+    let Ok(permit) = screening_permits().acquire().await else {
+        return Some(Rule::BodyInspectionFailed);
+    };
+    verdict(
+        runtime
+            .spawn_blocking(move || {
+                let verdict = screen();
+                drop(permit);
+                verdict
+            })
+            .await,
+    )
 }
 
 /// The verdict of a screening task. A task that did not finish (it
@@ -118,5 +147,42 @@ mod tests {
         assert_eq!(verdict(failed), Some(Rule::BodyInspectionFailed));
         assert_eq!(verdict(Ok(None)), None);
         assert_eq!(verdict(Ok(Some(Rule::Body))), Some(Rule::Body));
+    }
+
+    #[test]
+    fn only_a_body_over_64_kib_leaves_the_worker() {
+        assert!(!screens_off_worker(INLINE_SCREEN_BYTES));
+        assert!(screens_off_worker(INLINE_SCREEN_BYTES + 1));
+    }
+
+    #[tokio::test]
+    async fn a_large_body_is_screened_on_another_thread() {
+        let caller = std::thread::current().id();
+        let elsewhere =
+            off_worker(move || (std::thread::current().id() != caller).then_some(Rule::Body)).await;
+        assert_eq!(elsewhere, Some(Rule::Body));
+    }
+
+    #[tokio::test]
+    async fn large_bodies_wait_for_a_screening_permit() {
+        let permits = screening_permits();
+        let all = std::thread::available_parallelism()
+            .map_or(2, std::num::NonZeroUsize::get)
+            .clamp(2, 1024);
+        let held = permits
+            .acquire_many(u32::try_from(all).unwrap())
+            .await
+            .unwrap();
+        let screened = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = std::sync::Arc::clone(&screened);
+        let waiting = tokio::spawn(off_worker(move || {
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            None
+        }));
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(!screened.load(std::sync::atomic::Ordering::SeqCst));
+        drop(held);
+        assert_eq!(waiting.await.unwrap(), None);
+        assert!(screened.load(std::sync::atomic::Ordering::SeqCst));
     }
 }
