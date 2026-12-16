@@ -616,8 +616,11 @@ malformed `.env` fails with `MailError::ConfigError` without echoing its
 content.
 
 The settings are read on every facade call, but the driver built from them is
-reused while they stay the same, so its connection pools and native SES client
-survive across messages and queue jobs. A changed setting builds a new driver
+reused while they stay the same, so its HTTP connection pools and native SES
+client survive across messages and queue jobs. The SMTP driver keeps no
+connection: each message opens its own (DNS lookup, TCP, TLS and `AUTH`) and
+closes it after sending, so a relay that limits connections or `AUTH`
+attempts sees one per message. A changed setting builds a new driver
 for the next message, `Mail::reset_driver()` drops the reused one, and
 `MAIL_DRIVER=memory` builds a new `MemoryDriver` per message, which delivers
 into the process-wide `MailTrap` store that tests inspect. That store keeps
