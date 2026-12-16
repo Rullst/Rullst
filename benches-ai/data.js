@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797392439195,
+  "lastUpdate": 1797395520815,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -26559,6 +26559,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 376,
             "range": "± 7",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ac3197ad652678f0b5ac9689899a221defe3aa98",
+          "message": "Merge pull request #984 from Rullst/perf/v13-1-waf-scan-cost\n\nperf(core): screen WAF bodies in one scan and off the async workers",
+          "timestamp": "2026-12-16T01:11:07-03:00",
+          "tree_id": "00a20c5e76c0f842f49963e15e48e0b84d79679f",
+          "url": "https://github.com/Rullst/Rullst/commit/ac3197ad652678f0b5ac9689899a221defe3aa98"
+        },
+        "date": 1797395519698,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1501,
+            "range": "± 21",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 256,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 278,
+            "range": "± 1",
             "unit": "ns/iter"
           }
         ]
