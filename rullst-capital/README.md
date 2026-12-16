@@ -200,6 +200,14 @@ can mark the order paid. A repeated notification only repeats the
 confirmation, so these bodies skip the replay store. Mark the order paid
 atomically and idempotently in the application.
 
+The route is unauthenticated, so anyone who knows an order reference (a
+buyer knows their own) can post notifications for it, and each one the
+handler confirms costs one outbound request to the provider (`payment_check`
+for InfinitePay, up to 20 seconds). Capital does not bound this. Rate-limit
+the notification route per client, and skip `confirm_one_off_payment` for an
+order already marked paid and for an order and transaction pair checked a
+moment ago.
+
 ### InfinitePay
 
 `InfinitePayProvider::checkout(handle)` targets InfinitePay's public
@@ -249,6 +257,15 @@ async fn link() -> Result<(), rullst_capital::CapitalError> {
   read is left out. Anyone can
   create a link for a public handle, so a paid link of another amount that
   reuses the reference fails with `InvalidCharge`.
+- A paid transaction cannot confirm another order through `payment_check`:
+  InfinitePay binds `order_nsu`, `transaction_nsu` and `slug` together. On
+  15 December 2026 a live R$ 1.00 Pix payment was checked with the public
+  `payment_check`: the paid transaction with its own order and slug answered
+  `paid: true`; with another order's `order_nsu` it answered `paid: false`;
+  with a wrong `slug`, `success: false`; and a wrong transaction with the
+  right order and slug answered `paid: false`. The adapter does not yet keep
+  the link's slug to compare it locally; that binding is planned as defence
+  in depth.
 - InfinitePay has no subscriptions, customer portal, metered usage, coupons,
   trials or sandbox: those operations return `UnsupportedOperation`. Refunds
   happen in InfinitePay's app.
