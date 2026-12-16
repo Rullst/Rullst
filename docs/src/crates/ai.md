@@ -312,7 +312,11 @@ credential is its valid loopback configuration. When credentials come from
 end users rather than operator configuration, check `rullst_ai::is_mock_key` or
 use the live-only constructors (`try_live`, `deepseek_live`, `ollama_live`,
 `try_cloud_live`, `try_local_with_bearer_live`) so an empty or `mock_*` input
-returns `AiError::ConfigError` instead of offline fixture text. Offline branches return before
+returns `AiError::ConfigError` instead of offline fixture text. An Ollama host is
+not such an input: it is the address the server sends its requests to, over
+plain HTTP and without refusing private or metadata addresses, so take it from
+the application's configuration or an allowlist the application owns, never
+from an end user. Offline branches return before
 HTTP dispatch and cover each capability the provider declares. Unsupported
 capabilities remain typed errors in offline mode.
 

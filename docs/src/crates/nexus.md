@@ -89,8 +89,12 @@ dashboard and its mutations.
   composite primary keys; typed date/time writes that native date/time columns
   accept; CSRF middleware; fail-closed loopback/Basic access and per-request
   access through the application's own sign-in; bounded Basic Auth failure throttling;
-  opt-in exact text-column tenant scope across every built-in read and mutation,
-  derived only from a trusted Core `TenantContext`; and opt-in
+  opt-in exact text-column tenant scope across every built-in model read and
+  mutation, derived only from a trusted Core `TenantContext` (the webhooks panel
+  is outside it: every administrator the access policy admits sees and may
+  retry every registered outbox, and a key entered on create shares one space
+  across tenants: see
+  [tenant-scoped administration](../4-rullst-nexus.md#tenant-scoped-administration)); and opt-in
   transaction-coupled minimized mutation audit with a fixed cross-database
   schema and bounded export API.
 - Batch boundary: at most 1,000 explicitly selected IDs; deactivation is

@@ -63,6 +63,18 @@ or per-row transactions compared to equivalent plain SQLx queries:
 - `delete()` (`1` `DELETE`, `1` transaction)
 - Batched updates inside `Orm::transaction` (`1` transaction total across N writes)
 
+What it does not count. SQLx emits no `sqlx::query` event for `BEGIN`,
+`SAVEPOINT`, `RELEASE`, `COMMIT` or `ROLLBACK`, so transaction control is
+counted only through the `rullst.orm.transaction.begin` span, and savepoints
+not at all. A "transaction" above is therefore two more round trips that plain
+SQLx does not send (`BEGIN` and `COMMIT`): `delete()`, `update_partial()` and,
+with the default 30-second query timeout, `save()` itself. Each `save()` inside
+`Orm::transaction` runs in a savepoint, so N saves there send N `SAVEPOINT` and
+N `RELEASE` statements besides `BEGIN`, the N writes and `COMMIT` (three saves:
+11 round trips, where plain SQLx in one transaction sends 5). The file runs on
+SQLite only (the driver contract's `save_paths` checks `save()` statements and
+transactions on PostgreSQL and MySQL too) and measures counts, not time.
+
 ## 4. Realtime SSE & WebSocket Load and Backpressure
 
 [`rullst-core/tests/realtime_load_test.rs`](https://github.com/Rullst/Rullst/blob/main/rullst-core/tests/realtime_load_test.rs)

@@ -91,11 +91,21 @@ enabled. Runtime needs:
 - SELECT/INSERT/DELETE on replay events.
 
 Keep CREATE/ALTER and recipient deletion with the deployment/operator role;
-revoke schema CREATE from untrusted roles. Namespace row locks serialize lookups,
-ingestion and retention. Quotas, clock observations and both event/recipient
-writes commit together. Cancellation before commit rolls back; an uncertain
-commit requires reconciliation. Storage/configuration failures make the guard
-return `SuppressionUnavailable` without invoking its transport. That error is
+revoke schema CREATE from untrusted roles. Namespace row locks serialize
+lookups, ingestion and retention. A pre-send lookup is a write transaction: it
+locks the namespace's control row (`FOR UPDATE`), advances its clock
+observation, reads the recipient and commits with a durable WAL flush: about a
+dozen round trips, most of them with the lock held. Every lookup of every host
+that shares the namespace therefore waits for the one before it, so a namespace
+admits roughly one lookup per (round trips × latency + WAL flush). A lookup
+that waits longer than the 5-second lock or pool timeout, or the 10-second
+operation deadline, returns `SuppressionUnavailable`, and the queue worker,
+which does not retry, fails that mail job (`Queue::retry_failed_job` runs it
+again). Size bursts, such as several workers draining a backlog, with this in
+mind. Quotas, clock observations and both event/recipient writes commit
+together. Cancellation before commit rolls back; an uncertain commit requires
+reconciliation. Storage/configuration failures make the guard return
+`SuppressionUnavailable` without invoking its transport. That error is
 classified `Transient`, so an outbox retries it later, but it is never
 failover-eligible: `FailoverDriver` does not hand the unchecked recipient to
 another provider.

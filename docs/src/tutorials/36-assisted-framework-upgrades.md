@@ -343,10 +343,15 @@ release:
 | 13.1.0 | `V13-HTML-RAW-TEXT-INTERPOLATION` (the `html!` raw-text deprecation) |
 | 13.1.0 | `V13-SIGNED-WEBHOOK-WAF-BODY` (signed webhooks authenticated before the WAF's body rules) |
 
-A rule is dated by the first release tag whose catalog contains its code
+A rule of the 13.0 line is dated by the first release tag whose catalog
+contains its code
 (`git show v13.0.0-alpha.2:cargo-rullst/src/generators/build/upgrade/rules/catalog.rs`,
 or `git log -S'"V13-..."'` on that file), checked against the CHANGELOG entry
-that names it; a new rule takes the next release. Unit tests check that every
+that names it; a new rule takes the next release. From 13.1 on, a rule takes
+the version of the minor release it belongs to (`13.1.0`), also in that
+release's candidates: an application that tried `13.1.0-rc.1` runs the 13.1
+rules again when it moves to `13.1.0`, because they were introduced after the
+version it uses. Unit tests check that every
 rule names one of these releases and that this table lists each release's
 rules. The release in preparation has one row per rule, so pull requests that
 add rules each add their own line.

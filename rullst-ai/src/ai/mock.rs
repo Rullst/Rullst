@@ -35,10 +35,15 @@ impl ProviderMode {
 /// mode in the built-in AI providers (empty, whitespace-only, or trimmed
 /// `mock_*` prefix).
 ///
-/// Applications that accept end-user-supplied API keys or Ollama hosts should
-/// reject credentials where `is_mock_key` returns `true`, or construct
-/// providers with their `try_live` / `*_live` constructors so a user typing
-/// `mock_...` cannot trigger deterministic mock output in production.
+/// Applications that accept end-user-supplied API keys should reject
+/// credentials where `is_mock_key` returns `true`, or construct providers
+/// with their `try_live` / `*_live` constructors so a user typing `mock_...`
+/// cannot trigger deterministic mock output in production.
+///
+/// An Ollama host is not such an input: the server sends its requests to that
+/// address, over plain HTTP to any host, without refusing private or metadata
+/// addresses. Take it from the application's configuration, or check it
+/// against an allowlist the application owns, never from an end user.
 pub fn is_mock_key(credential: &str) -> bool {
     ProviderMode::from_credential(credential).is_mock()
 }

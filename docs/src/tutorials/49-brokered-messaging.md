@@ -40,9 +40,24 @@ let broker = InMemoryBroker::new(config);
 # }
 ```
 
-The hard ceilings prevent an accidental configuration from turning the local
-broker into unbounded memory state. Capacity exhaustion fails closed until
-terminal messages are explicitly purged.
+The limits and their hard ceilings count messages, not bytes. The in-memory
+broker can hold up to retained messages × payload limit: about 10 GiB with the
+defaults (10,000 × 1 MiB) and far more at the ceilings (100,000 × 16 MiB), and
+a `receive` returns up to 100 messages with no byte cap. Choose the two numbers
+together for the memory the process may use. The Redis adapter has byte caps
+of its own; a `RedisBroker` built with `mock_*` credentials is an
+`InMemoryBroker` and has the same count-only limits.
+
+Capacity exhaustion fails closed until terminal messages are explicitly
+purged. The retained-message limit counts every topic of the namespace, and a
+message is terminal only when every consumer group registered on its topic has
+finished it. Consumer groups cannot be removed: a group that no consumer
+reads any more (a retired service, a mistyped name) keeps every later message
+of its topic from becoming terminal, and once the limit is reached `publish`
+fails with `CapacityExceeded` for every topic of the namespace. Keep a consumer
+draining each group you registered, acknowledging or dead-lettering what it
+does not need, or move to a new namespace with an application-owned republish.
+Subscription slots are permanent too.
 
 ### Persist the same contract locally
 
@@ -112,7 +127,11 @@ let keys = MessagingKeyring::new(MessagingStorageKey::try_new(
 
 New publications use the primary. Old records are not silently rewritten and
 their keys remain mandatory until those messages become terminal and are
-purged. Plaintext/encrypted profiles cannot be mixed or changed in place; move
+purged. When several processes share one SQLite file, roll a new key out in two
+steps: first deploy it to every process as a decryption key, then make it the
+primary. A running process that does not know the primary key cannot read the
+records sealed with it, and its `receive` (and `WebhookOutbox::dispatch_next`)
+fails while such a record is among its next due messages. Plaintext/encrypted profiles cannot be mixed or changed in place; move
 through a new namespace/database with an application-reviewed republish
 procedure. Passwords are not AES keys, and source literals are unsuitable for
 production key custody.

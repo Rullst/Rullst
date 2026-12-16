@@ -2064,6 +2064,57 @@ removes, renames and changes nothing in runtime behaviour or public APIs.
 
 ## Upgrading a 13.0 application to 13.1
 
+13.1 is a compatible minor release. It keeps the defaults of 13.0.0 for an
+existing application unless the application opts in with `[app] behavior`,
+apart from security fixes, which apply to every application, and the
+corrections listed below. This section lists everything a 13.0 application can
+notice, by crate, with what to do; most applications only change their pins.
+
+1. **Change the pins.** A requirement written `"13.0.0"` (caret) already
+   admits 13.1.0 once it is published, and `cargo update` moves the lock file
+   to it; replace an exact `"=13.0.0"` with `"=13.1.0"`. A release
+   candidate is used only with an exact requirement such as `"=13.1.0-rc.1"`
+   on every Rullst package. Install the matching CLI
+   (`cargo install cargo-rullst --locked --force`, with `--version 13.1.0-rc.1`
+   for the candidate) and update `RULLST_CLI_VERSION` in CI.
+2. **Run `cargo rullst upgrade --dry-run`** with the 13.1 CLI. It reports the
+   generated code listed under [Code the 13.0 CLI generated](#code-the-130-cli-generated)
+   and every workflow line that pins the CLI (`V13-WORKFLOW-CLI-PIN`).
+3. **Build with `-D warnings` and run the tests.** The new `html!` warnings,
+   the stricter mail mocks and the errors listed below show up there first.
+4. **Decide about `[app] behavior = "13.1"`** (next section). Nothing in it is
+   needed to run 13.1.
+
+### What `[app] behavior = "13.1"` switches
+
+`[app] behavior` in `Rullst.toml` selects the defaults of a release. Without it,
+or with `behavior = "13.0"`, an application keeps the defaults of 13.0.0. New
+projects that the 13.1 CLI creates set `behavior = "13.1"`, which switches
+exactly three things, all in `rullst-core`:
+
+- **Release builds need an explicit environment.** A release build refuses to
+  start unless `RULLST_ENV`, `APP_ENV` or `[app] env` selects the environment,
+  instead of defaulting to development. Set one of them in every deployment
+  before opting in.
+- **`Server` shares one `SecurityConfig`.** The security baseline installs only
+  `Extension<Arc<SecurityConfig>>` instead of cloning an owned
+  `SecurityConfig` into every request. A handler or middleware of yours that
+  extracts `Extension<SecurityConfig>` then finds no extension and its route
+  answers `500` at request time; change it to
+  `Extension<std::sync::Arc<SecurityConfig>>`. Without the setting both
+  extensions are installed, so the change can be made first.
+- **The WAF adds the rules introduced in 13.1.0** (see
+  [The Core WAF](#the-core-waf)). They refuse ordinary content that 13.0.0
+  accepted, in staging and production; run the application in development with
+  the setting first.
+
+`cargo rullst upgrade` lists the three items, and `deploy:doctor` accepts the
+key. `rullst-security`, `rullst-ai` and the other crates read no `[app]`
+setting, so their changes below apply whatever `behavior` says. An application
+that mounts `waf_middleware` or `apply_security_baseline` itself, outside
+`Server`, selects the 13.1 WAF rules with
+`.layer(Extension(BehaviorVersion::V13_1))` outside them.
+
 ### Code the 13.0 CLI generated
 
 Run `cargo rullst upgrade --dry-run` with the 13.1 CLI: it reports the
@@ -2081,7 +2132,8 @@ records one you have checked.
   (`{STYLES}`) and the HTML views of `make:controller` (`{STYLES}`). Write the
   application's own text as `{rullst::html::Markup::from_trusted(STYLES)}`;
   pass request data to a script through `data-*` attributes instead
-  (`V13-HTML-RAW-TEXT-INTERPOLATION`).
+  (`V13-HTML-RAW-TEXT-INTERPOLATION`). The same applies to the application's
+  own `html!` code; see [`html!`](#html-rullst-macros).
 - **The SaaS starter's billing webhook (review).** The 13.0 starter lists
   `/billing/webhook` only in `[security] csrf_signed_webhook_paths`, so in
   staging and production the WAF inspects each Stripe event before its
@@ -2101,26 +2153,38 @@ records one you have checked.
   as tutorial 34 showed in 13.0, replaces the `SIGTERM` handling of
   `Server::run`; wait for `rullst::server::builder::shutdown_signal()` before
   `RealtimeSse::shutdown()` instead. No rule reports this.
+- **Queue workers started as `make:worker` printed (review).** The 13.0 CLI
+  printed `let _worker_handle = workers::start_workers(worker)?;` and nothing
+  to stop it. Dropping the handle when `main` returns aborts the worker: a job
+  in flight stays `processing` until its lease stalls (`stalled_after`, 600
+  seconds by default), and the fifth stall fails it. Keep the handle and call
+  `worker_handle.shutdown().await?` after `Server::run` returns, as the 13.1
+  CLI prints; the job then goes back to the queue at once. No rule reports
+  this.
+- **JSON write routes of the API starter and `make:controller --api`.** A
+  write route that is not registered in `machine_endpoints()` is guarded only
+  by the browser CSRF check, which is not authentication: any client that
+  sends a `rullst_csrf` cookie and the same value in `X-CSRF-Token` passes it.
+  The 13.0 comments said such routes were reachable only with the bearer
+  token. Check that every write route under `/api/` is registered there, or
+  authenticates the request in its handler. No rule reports this.
 
 ### The Core WAF
 
-**Nothing to change for the WAF signatures.** Without `[app] behavior` in
-`Rullst.toml` (or with `behavior = "13.0"`) the WAF applies the signatures
-and the single percent-decoding pass of 13.0.0. The rules that 13.1.0 adds
-(inline `<svg`, `onload`/`onerror`/`onfocus`/`onmouseover` with spaces before
-`=`, numeric HTML character references, a second percent-decoding pass and
-the content of MySQL executable comments) apply only with
-`behavior = "13.1"`, because they refuse ordinary content that 13.0.0
-accepted: an inline SVG icon in a form field, `window.onload = init` in a
-code sample, a pasted URL that is already percent-encoded. Before opting in,
-run the application in development with `behavior = "13.1"` and read the
-`rullst::security::waf` warnings, which name the rule and path of each
-request staging and production would refuse; exempt a route's body with
-`[security] waf_body_exempt_paths` where the content is legitimate (a match
-in the query string, the path, a cookie or the `Referer` has no exemption).
-See [WAF rules added in 13.1](security-layers.md#waf-rules-added-in-131).
-An application that mounts `waf_middleware` or `apply_security_baseline`
-itself opts in with `.layer(Extension(BehaviorVersion::V13_1))` outside them.
+**Nothing to change for the WAF signatures.** Without `behavior = "13.1"` the
+WAF applies the signatures and the single percent-decoding pass of 13.0.0. The
+rules that 13.1.0 adds (inline `<svg`, `onload`/`onerror`/`onfocus`/`onmouseover`
+with spaces before `=`, numeric HTML character references, a second
+percent-decoding pass and the content of MySQL executable comments) apply only
+with that setting, because they refuse ordinary content that 13.0.0 accepted:
+an inline SVG icon in a form field, `window.onload = init` in a code sample, a
+pasted URL that is already percent-encoded. Before opting in, run the
+application in development with `behavior = "13.1"` and read the
+`rullst::security::waf` warnings, which name the rule and path of each request
+staging and production would refuse; exempt a route's body with
+`[security] waf_body_exempt_paths` where the content is legitimate (a match in
+the query string, the path, a cookie or the `Referer` has no exemption). See
+[WAF rules added in 13.1](security-layers.md#waf-rules-added-in-131).
 
 Two WAF changes apply to every application, whatever `behavior` says:
 
@@ -2145,14 +2209,95 @@ Two WAF changes apply to every application, whatever `behavior` says:
   `waf_body_exempt_paths`, or register it as a `signed_webhook` machine
   endpoint. See [webhook bodies](security-layers.md#webhook-bodies).
 
-### `Extension<SecurityConfig>` under `behavior = "13.1"`
+<!-- TODO(#984): the coordinator adds the migration entry of the WAF body-scan cost change here after #984 merges. -->
 
-With `behavior = "13.1"`, `Server`'s security baseline installs only
-`Extension<Arc<SecurityConfig>>`. A handler or middleware of yours that
-extracts `Extension<SecurityConfig>` then finds no extension and its route
-answers `500` at request time; change it to
-`Extension<std::sync::Arc<SecurityConfig>>`. Without the setting both
-extensions are installed, so the change can be made first.
+### `rullst-core`
+
+- **Machine endpoints with a placeholder (security fix).** A request that puts
+  `.` or `..` in a `{name}` placeholder's place, or an empty segment where
+  another segment follows (`/api/./posts/7`, `/api//posts/7`), now needs the
+  endpoint's credential and answers `401` without it; 13.0.0 checked such a
+  request only for the browser CSRF token while the router still ran the
+  handler. Routes without a placeholder are not affected. If a machine route's
+  handler uses a placeholder only as a label (a tenant or version beside the
+  real identifier), review what it accepted.
+- **Access log.** Only the exact path `/_rullst_hmr` is left out of the access
+  log and the development telemetry feed; an application route or a `404`
+  under that prefix is now logged.
+- **SQLite queue.** A claim whose commit fails (a reader holding a
+  rollback-journal database past the busy timeout, a full disk) is now the
+  claim's error, and the job stays `pending`; 13.0.0 handed such a job to a
+  worker and could run it again on every poll.
+- **Redis cache and queue.** After a reply that timed out (500 ms for the
+  cache, 10 s for the queue) or a `READONLY` reply, the driver replaces its
+  connection, so the next operation reconnects; the failing operation still
+  returns its error.
+- **ORM spans in logs.** The subscriber that `Server::run` and
+  `telemetry::init_telemetry` install creates `rullst.orm.*` spans only once
+  something records them (the development dashboard, the production monitor,
+  or a `telemetry` build). Until then a log line written during an ORM call
+  has no `rullst.orm.query{…}:` prefix. A `RUST_LOG` with a span directive,
+  such as `info,[rullst.orm.query]=debug`, keeps every ORM span; an
+  application that installs its own subscriber is not affected.
+- **Pools of Rullst's own stores.** The SQLx pools that the framework's stores
+  open outside `rullst_orm::Orm` (queue, sessions, passkeys, JWT revocation,
+  mail suppression, messaging, privacy, Capital, Media, Labs, Supervision) no
+  longer ping a connection on every acquire; on PostgreSQL they ping one that
+  was idle for at least 500 ms, as `Orm` does. A connection the server closed
+  within that time surfaces as the failing operation's error.
+- **`RealtimeSse::shutdown`** ends open streams; `Server` drains with no
+  deadline, so without it an open stream holds the shutdown until its
+  `max_lifetime` (30 minutes by default). See the shutdown item above.
+
+### `html!` (`rullst-macros`)
+
+- **Dynamic `hx-vals`, `hx-headers` and `hx-request` values.** A dynamic or
+  conditional value of these attributes (also with a `data-` prefix) that
+  starts with `js:` or `javascript:`, after the leading whitespace htmx trims,
+  is now written as `{}`, so htmx evaluates nothing. It compiles without a
+  warning, and the request then carries no values: code that built a `js:`
+  expression at run time (only possible with a CSP that allows
+  `'unsafe-eval'`) stops sending those values. JSON values are written as
+  before. A static literal, `hx-vals="js:{…}"`, is not changed. Send request
+  data as JSON in `hx-vals`, or put it in `data-*` attributes that a
+  same-origin script reads. `hx-vars` is written as given and is for trusted
+  values only.
+- **Deprecation warnings.** A `{…}` value inside `<script>` or `<style>` that
+  is not a `RawHtml` or `Markup`, and a dynamic `srcdoc` value that is not a
+  `Markup`, raise a `deprecated` warning, which fails a build with
+  `-D warnings`, also for a value that is safe, such as a number inside
+  `<style>`. Wrap the application's own text in
+  `rullst::html::Markup::from_trusted(…)` (or `RawHtml` in a `<script>` or
+  `<style>` body), and pass request data through `data-*` attributes or a
+  JSON endpoint; build a `srcdoc` document with `html!`.
+- **Rendering.** `html!` writes a page into one buffer; the output is the same
+  byte for byte. The compile error for a value whose type does not implement
+  `HtmlEscape` now names `push_escaped` instead of `escape`.
+
+### `rullst-orm`
+
+- **`save()` with the query timeout off.** An application that calls
+  `Orm::set_query_timeout(0)` gets the 13.1 single-statement save: a direct
+  `save()` that sends one statement (an insert, a full-row update, or a
+  tracked update that writes every column of a model without
+  `#[orm(db_default)]` columns or a soft-delete marker), for a model that is
+  not auditable and has no `before_save`/`after_save` hook, policy or
+  registered observer, no longer sends `BEGIN`/`COMMIT`, and no `rullst.orm.transaction.begin` span is recorded.
+  A rejected statement still persists nothing. Two outcomes differ: an insert
+  whose `id` column does not decode as the model's `i32` key keeps the row
+  when `save()` returns the decode error, and a save whose future is dropped
+  after its statement was sent (a request cancelled, a timeout around the
+  call) may still persist, as a dropped `COMMIT` may. This is selected by the
+  timeout setting, not by `[app] behavior`. Applications on the default
+  30-second timeout see no change; to keep the transaction with the timeout
+  off, call `save()` inside `Orm::transaction`.
+- **Tracked updates of every column** no longer read the row back
+  (`RETURNING *`, or a `SELECT` on MySQL and MariaDB), whatever the timeout, so
+  a stored row that fails to decode or decrypt no longer fails such a save.
+- **Added:** `TursoConfig::with_secure_defaults(bool)` and
+  `TursoOrm::init_from_env_with_secure_defaults(bool)`, which refuse an empty
+  `TURSO_DATABASE_URL` in staging and production. The 13.0 methods are
+  unchanged.
 
 ### `rullst-security` and the AI guardrail
 
@@ -2178,6 +2323,9 @@ Most applications have nothing to change.
   the 13.0 methods are unchanged. The `LOGIN_JAIL_TRIGGERED` event now names
   the identity by a 12-digit SHA-256 prefix, so code that read an account
   name or address out of the event text no longer finds it.
+- **Redis connections.** `RedisRateLimiter` and `RedisLoginGuard` replace their
+  connection after a command that got no reply in time or a `READONLY` reply,
+  so the next check reconnects.
 - **Prompt filters accept more.** `AiClient` (all calls, and the reply of a
   stateful chat), `AiGuardrails`, `LlmFirewall` and `ai_firewall_middleware`
   no longer refuse text with a zero-width joiner or non-joiner (joined emoji,
@@ -2209,6 +2357,170 @@ Most applications have nothing to change.
 - **`sri_script_tag_from_file` and `sri_link_tag_from_file`** return
   `SriError::NotRegularFile` for a path that opens but is not a regular
   file (on Unix a directory, a device or a pipe).
+- **`JsonSchemaPolicy`** validates with `jsonschema` 0.65.0 instead of
+  0.61.2. That crate's fixes between the two (regular expressions, formats,
+  `$ref` resolution) can change which request bodies a schema accepts; run
+  the application's schema tests.
+
+<!-- TODO(#983): the coordinator adds the migration entry of the rullst-ai guardrail, stream raw-response limit and DLP changes here after #983 merges. -->
+
+### `rullst-ai`
+
+- **Truncated replies are errors.** `OpenAiCompatibleProvider` (the DeepSeek
+  and Ollama presets, Groq and a custom `OPENAI_BASE_URL` in
+  `AiClient::auto()`) returns `AiError::ApiError` (`… reply is incomplete …`)
+  for a non-streaming reply that stopped at the output token limit or that a
+  content filter withheld, where 13.0.0 returned the partial text. DeepSeek's
+  JSON Schema output does the same when its response `status` is
+  `incomplete`. Raise the output token limit, or handle the error.
+- **Stream timeouts.** A stream from `AnthropicProvider`, `GeminiProvider` or
+  `OpenAiCompatibleProvider` waits for its response headers up to the request
+  timeout (30 seconds by default), for each read of the body up to the stream
+  idle timeout (the request timeout by default) and for the whole reply up to
+  the stream total timeout (10 minutes by default, or the request timeout when
+  that is longer). In 13.0.0 the whole stream was bounded by the request
+  timeout, so a healthy stream longer than 30 seconds failed. Set them with
+  `with_stream_idle_timeout` and `with_stream_total_timeout`. A bound that
+  passes is still `AiError::RequestError` with `is_timeout()`. Non-streaming
+  requests are unchanged. See
+  [stream timeouts](crates/ai.md#stream-timeouts-131).
+- **Longer streams.** `StreamingAiClient` accepts up to 65,536 chunks per
+  reply (`StreamLimits::default()` and the `try_new` ceiling), up from 4,096;
+  the 2 MiB byte limits are unchanged.
+- **Tools.** A tool that panics inside `ToolRegistry::execute` is recorded as
+  `Failed` and returns `ToolExecutionError::ExecutionFailed` instead of
+  unwinding (`panic = "abort"` still ends the process). A
+  `DurableToolAuditTrail` that cannot hold a call's outcome refuses the call
+  with `AuditUnavailable` before the tool runs, where 13.0.0 ran the tool and
+  then returned `OutcomeUnaudited`.
+- **Ollama hosts.** The documentation no longer lists an Ollama host among the
+  inputs an end user may supply: the host is where the server sends its
+  requests, so it comes from configuration.
+
+### `rullst-auth`
+
+- **Application key in `Rullst.toml` (security exception, fails closed).**
+  `get_app_key` and `parse_app_key_from_toml` read `app_key` or `key` only at
+  the top level of `Rullst.toml` or directly under `[app]`. A `key = …` in
+  another table (a provider's key, for example) supplied the application key in
+  13.0.0 when `APP_KEY` was not set; it is now ignored, with a `warn!` that
+  does not show the value. Such a deployment fails with
+  `AuthError::MissingAppKey` in staging and production, and gets a
+  development key in development and test, so sessions sealed with the old
+  value stop opening there. Set `APP_KEY`, or move the line to the top level
+  or `[app]`. Keys already there resolve as before.
+- **Session registry on MySQL and MariaDB.** Concurrent first sign-ins no
+  longer fail with `Unavailable`. On every database a sign-in now runs one
+  more statement, before its transaction.
+- **Session registry builder (new in 13.1).** `SessionRegistry::with_accounts_table(table, column)`
+  returns a builder whose `open` and `create_table` create the table with a
+  cascading foreign key on `user_id`, and refuse an existing table without
+  that key with the new `SessionRegistryError::MissingForeignKey`.
+  `SessionRegistry::open` and `create_table` behave as in 13.0.0.
+- **Development key file.** A development key file that has to be replaced is
+  written to a new owner-only file and moved into place (development and test
+  only).
+
+### `rullst-mail`
+
+- **Native AWS SES.** A send has a 5-second connection deadline and a
+  30-second deadline for the whole operation, and is made once: the AWS SDK no
+  longer resends after a timeout, a 5xx or a 429, so the error reaches the
+  caller or the queue's retry instead (a resend could deliver a message
+  twice). A config passed to `AwsSesDriver::from_native_config` keeps the
+  timeouts and retry policy it sets.
+- **Secret masking.** A value after a name that only ends in `key`, `token`,
+  `secret` or `password` (`?sortkey=price`, `client_secret=`) is masked only
+  when it looks like a token (16 or more base64url or JWT characters that are
+  not a plain word), and `bearer` followed by an ordinary word (`the bearer of
+  this card`) is no longer masked. Values after `key=`, `token=`, `password=`,
+  `secret=` and `api_key=` at the start of a name are still masked. The same
+  rule decides when an attachment is refused with `secret_detected` and when
+  an `ActionLink` is refused.
+- **SMTP and SES mocks refuse what delivery refuses.** `mock_smtp` and the SES
+  fixture now run the checks of live delivery before recording a message: a
+  message without a sender or a body, one scheduled for later, or (SES) one
+  with an address that is not 7-bit returns `MailError::ConfigError` or
+  `ValidationError` where 13.0.0 returned `Ok(())`. Tests or development
+  flows that sent such a message through these mocks now get the error
+  production would have returned; set `MAIL_FROM` (or `[mail] from`) or the
+  message's `from`, and a body.
+- **`lettre` 0.11.26** is the minimum, for its security advisories.
+
+### `rullst-media` and `rullst-labs`
+
+- **Abandoned intents (Media).** `update`, `delete`, `refresh` and `publish`
+  answered `Busy` on every retry while an intent of a failed or timed-out call
+  was left, until `reconcile` ran. Once the intent's 45-second lease has run
+  out, or when it was never claimed, they now drive it first and check the
+  caller's revision again: they return `Conflict` when the intent moved it
+  (re-read the asset and repeat the call with the new revision), or the
+  intent's own error (`Unavailable`, for example). An intent under a live
+  lease is still `Busy`.
+- **Resending a create (Media).** `VideoProvider::create_is_idempotent` is a
+  new provided method; its default, `false`, keeps the 13.0 rule that an
+  unconfirmed create is never sent again, so an application-owned provider
+  changes nothing unless it returns `true`. The S3 adapter returns `true`: a
+  create whose first metadata write failed transiently is sent again after its
+  lease by `reconcile`, `retry_failed` or the next management call, instead of
+  stopping the asset as `CreationUnconfirmed`. Bunny Stream creates are never
+  sent again.
+- **Failed `initialize` (Media and Labs).** `SqliteMedia::initialize` and
+  `SqliteLabs::initialize` remove the database file they created when they
+  fail before their schema commits, so the next call can succeed without
+  deleting it by hand.
+- **Added (Media):** `S3Credentials::from_env_with_secure_defaults(bool)`,
+  which refuses an unset AWS key pair in staging and production.
+- **Labs lease margin.** The documentation now says what the code did in
+  13.0.0: a job claimed close to its expiry gets a lease that can end 6
+  seconds after the wall limit, not 15. A runner reports `TimeLimit` before
+  `LeasedJob::expires_at()`.
+
+### `rullst-studio` and `rullst-nexus`
+
+- **Local access in a deployed debug build.** Building the local Studio
+  boundary (`LocalStudioAccess::protect_router`) or a loopback Nexus policy in
+  a debug build whose environment is staging, production or invalid, or whose
+  `.env` or `Rullst.toml` cannot be read, now fails with
+  `StudioBuildError::LocalAccessRequiresDevelopmentEnvironment` or
+  `NexusBuildError::LocalAccessRequiresDevelopmentEnvironment`.
+  `LocalAccessRequiresDebugBuild` now means a release build only. Start-up
+  code that matched `LocalAccessRequiresDebugBuild` to start without Studio or
+  Nexus, and returned every other error, stops at start-up in that
+  configuration: match the new variant too. This is not behind
+  `[app] behavior`. No rule reports it.
+- **Nexus AI assistant.** When a configured provider does not answer, or its
+  settings cannot be read, the assistant says so and logs a warning, instead
+  of answering with the offline schema helper.
+- **New in 13.1, nothing changes for 13.0 code:** `/studio/sql` (read-only SQL
+  with the `studio-ai` feature for drafts) and the Nexus webhooks panel
+  (`nexus-webhooks`). The panel is outside Nexus's tenant scope: every
+  administrator the access policy admits sees every registered outbox.
+
+### `rullst-connect` and `rullst-supervision`
+
+- **`SqliteChallengeStore`.** A consume whose commit fails returns
+  `ChallengeError::StorageUnavailable("consume challenge")`; 13.0.0 returned
+  the challenge although SQLite had undone its deletion.
+- **Supervision grants.** When the store-wide grant limit is reached, a new
+  grant first removes a bounded batch of expired grants of any tenant, so
+  `authority` returns `None` for a removed grant instead of the expired
+  record. An expired grant authorized nothing before either.
+
+### `cargo-rullst`
+
+- `cargo rullst audit` lists each advisory that cargo-audit reports (ID,
+  title, crate, version, fixed versions), at most 50; `--json` keeps its
+  summary unchanged and writes the list to standard error.
+- `make:worker` prints the worker's shutdown after `Server::run` (see above),
+  and the comments that `make:controller --api` and the API starter generate
+  say that a write route outside `machine_endpoints()` needs its own
+  authentication.
+- Docker images written by `cargo rullst new --docker` use Rust 1.100.1; the
+  Rust 1.96 minimum is unchanged.
+- The 13.1 upgrade rules carry the release `13.1.0`, also in its candidates,
+  so an application that tried `13.1.0-rc.1` runs them again when it moves to
+  `13.1.0`.
 
 <a id="why-the-candidate-uses-a-new-major"></a>
 

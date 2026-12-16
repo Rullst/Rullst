@@ -59,7 +59,10 @@ declares process-local durability. A declaration by a custom implementation is
 not an independent durability certification.
 
 Configuration supplies a separately retained opaque deployment epoch, a maximum
-of 1–100,000 pending challenges and a 1–600 second lifetime. PostgreSQL owns one
+of 1–100,000 pending challenges and a 1–600 second lifetime. The maximum is one
+limit for every user: when it is reached, issuing fails with `Capacity` until
+challenges expire, and starting a ceremony needs no authentication in an
+account-first sign-in, so rate-limit the routes that start one per client. PostgreSQL owns one
 fixed private schema with metadata and pending rows. All operations validate
 configuration and a persistent clock high-water mark under a transaction-level
 metadata lock. Clocks are trusted server clocks; hosts must synchronize them.

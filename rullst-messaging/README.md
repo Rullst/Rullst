@@ -122,7 +122,11 @@ removal of a prior key while any retained record still references it; it opens
 one retained record per referenced key ID, so a prior key with the right ID but
 wrong bytes fails at startup instead of blocking later receives. Rotation
 does not rewrite old messages: ACK and purge them under the complete keyring
-before retiring that key. Plaintext and encrypted profiles never mix silently;
+before retiring that key. Processes that share one SQLite file need a two-step
+rollout of a new key: deploy it to every process as a decryption key first,
+then make it the primary. A running process without the primary key fails
+`receive` (and `WebhookOutbox::dispatch_next`) while a record sealed with that
+key is among its next due messages. Plaintext and encrypted profiles never mix silently;
 migration requires an explicit new namespace/database and application-owned
 republishing. Key custody, file permissions, protected backups, rollback
 detection, retention, disk operations and tenant/topic authorization remain
@@ -211,7 +215,20 @@ key at the destination boundary.
 An exact publish replay returns the original message ID. Reusing the same
 topic/idempotency key with different content fails closed. Explicit terminal
 purge removes both the retained message and its idempotency
-record, so retention policy must be chosen deliberately.
+record, so retention policy must be chosen deliberately: a later publication
+with the same key, such as an outbox event reclaimed after a failed ORM
+acknowledgement, is a new message with a new envelope ID. Purge only after a
+period longer than the relay's claim lease plus its retry horizon, and
+deduplicate relayed events on a key their payload carries.
+
+Limits count messages, not bytes: the in-memory and SQLite brokers hold up to
+retained messages × payload limit (about 10 GiB with the defaults), and a
+`receive` returns up to 100 messages with no byte cap. The retained-message
+limit counts every topic of the namespace, and consumer groups cannot be
+removed: a group that nothing consumes keeps its topic's messages from becoming
+terminal, so `purge_terminal` cannot remove them, and once the limit is
+reached `publish` fails with `CapacityExceeded` for every topic. Keep a
+consumer draining every registered group.
 
 See the [crate roadmap](https://github.com/Rullst/Rullst/blob/main/rullst-messaging/ROADMAP.md) and the
 [brokered messaging tutorial](https://github.com/Rullst/Rullst/blob/main/docs/src/tutorials/49-brokered-messaging.md).

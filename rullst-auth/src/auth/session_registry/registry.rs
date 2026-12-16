@@ -451,6 +451,14 @@ impl<DB: SessionDatabase> SessionRegistry<DB> {
     /// deleted (an account deleted with SQL needs the foreign key described
     /// on [`create_table`](Self::create_table)). Returns how many were
     /// revoked.
+    ///
+    /// It deletes the rows present when it runs: a sign-in that verified the
+    /// old password before a reset and calls [`sign_in`](Self::sign_in)
+    /// after this is not stopped by it. The session epoch closes that
+    /// window: read it before the password check, pass it to
+    /// [`NewSession::new`], increment it in the reset's transaction and
+    /// verify it on every request with
+    /// [`SessionClaims::verify_epoch`](crate::SessionClaims::verify_epoch).
     pub async fn revoke_all_sessions(&self, user_id: i32) -> Result<u64, SessionRegistryError> {
         let deleted = bounded(DB::delete_user(&self.pool, user_id)).await?;
         announce(Revoked::All { user_id });

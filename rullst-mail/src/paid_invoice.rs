@@ -61,9 +61,13 @@ impl PaidInvoiceDelivery {
     /// Sets the application-owned verified sender and re-runs the pre-flight
     /// pipeline, which rejects a header-breaking or malformed address.
     ///
-    /// Real providers require a sender from a verified domain; without one,
-    /// some drivers fail with a configuration error and others fall back to a
-    /// placeholder address that providers reject. New in 13.0.
+    /// Real providers require a sender from a verified domain, and no
+    /// transport invents one: without a sender, a provider's driver passed to
+    /// [`Self::send_with`] fails with [`MailError::ConfigError`], while
+    /// [`Self::send`] and
+    /// [`Self::send_for_tenant`] go through the Mail facade, which uses its
+    /// default sender (`MAIL_FROM`, or `from` in `[mail]` of `Rullst.toml`).
+    /// New in 13.0.
     pub fn from(self, sender: impl Into<String>) -> Result<Self, MailError> {
         let mut message = self.prepared.into_message();
         message.from = Some(sender.into());

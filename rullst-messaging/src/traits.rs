@@ -60,6 +60,11 @@ pub trait MessageAdmin: MessageBroker {
     ) -> impl Future<Output = Result<Vec<DeadLetter>>> + Send;
 
     /// Removes retained messages terminal for every currently registered group.
+    ///
+    /// Groups cannot be removed, so a group that nothing consumes keeps the
+    /// later messages of its topic from becoming terminal. Purging also
+    /// removes each message's idempotency record: a later publication with
+    /// the same key is a new message with a new envelope ID.
     fn purge_terminal(
         &self,
         request: PurgeRequest,

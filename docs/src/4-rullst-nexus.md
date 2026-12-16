@@ -413,6 +413,22 @@ binary-string comparison on MySQL/MariaDB, whose default collations ignore
 case); missing context denies a scoped model. A model without the attribute remains global by
 design.
 
+Two limits of the scope:
+
+- **Entered keys share one space across tenants.** On create, the key
+  columns the administrator enters (a UUID, a code, every column of a
+  composite key; anything but a single integer key the database generates)
+  are written with the trusted tenant, and the tenant column cannot be part of
+  the key. When another tenant already holds that key, the create fails with
+  `500` ("The requested database operation could not be completed.") instead
+  of creating a row, so an administrator of one tenant can learn whether a key
+  exists in another. Prefer generated keys for tenant-scoped models.
+- **The webhooks panel is global.** `/nexus/webhooks` (`webhooks` feature)
+  does not apply `TenantContext`: every administrator the access policy
+  admits sees the delivery metadata of every registered outbox and may retry
+  any of its dead letters. Register an outbox that carries several tenants'
+  events only in a Nexus whose administrators may see all of them.
+
 `#[derive(Nexus)]` reads only `table` (or its ORM alias `table_name`) and
 `tenant` from a shared `#[orm(...)]` attribute. Other ORM options, such as
 `tenant_column`, `policy`, `soft_delete(...)` or a relation's `foreign_key`, are

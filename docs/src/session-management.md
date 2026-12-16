@@ -67,7 +67,13 @@ end every session of an account at once. The registry closes that gap.
 - **What a revocation does not reach.** Each request is authenticated when
   it starts, so a request already running when its session is revoked
   completes normally; the next one is refused. Long-lived responses are
-  covered below.
+  covered below. A sign-in that verified the old password before a reset and
+  registers its session after `revoke_all_sessions` keeps that session unless
+  the application also keeps a session epoch: read it before the password
+  check, pass it to `NewSession::new`, increment it in the reset's
+  transaction and verify it on every request, as the generated applications
+  do. With epoch 0, as below, a password reset does not end a sign-in that
+  was in flight.
 
 ```rust,no_run
 # #[cfg(feature = "auth-session-registry-sqlite")]
