@@ -983,7 +983,7 @@ automatically.
   module or type would not be a non-keyword Rust identifier (for example
   `Bad.Name`) is rejected before any file is edited.
 * **Optional Flags:**
-  * `--api`: Instead of returning HTML Views via the `html!` macro, the generated methods will automatically extract/return `Json<T>`. The command prints the `routes!` lines (`/api/<name>` and `/api/<name>/{id}`) and the `MachineEndpoint::bearer` lines for `machine_endpoints()` in `src/main.rs`: in staging and production JSON clients reach the write routes only as machine endpoints, or the browser CSRF check refuses them with 403 (see [which security layer to use](security-layers.md#what-generated-applications-already-have)).
+  * `--api`: Instead of returning HTML Views via the `html!` macro, the generated methods will automatically extract/return `Json<T>`. The command prints the `routes!` lines (`/api/<name>` and `/api/<name>/{id}`) and the `MachineEndpoint::bearer` lines for `machine_endpoints()` in `src/main.rs`: a write route registered there requires the bearer API token. A write route left out of `machine_endpoints()` is guarded only by the browser CSRF check, which refuses a plain request with 403 but is not authentication: any client that sends a `rullst_csrf` cookie and the same value in `X-CSRF-Token` passes it. Register every write route, or authenticate it in its handler (see [which security layer to use](security-layers.md#what-generated-applications-already-have)).
 
 ### `cargo rullst make:model <name>`
 Creates a model struct in `src/models/` with the ORM annotations. SQLx projects

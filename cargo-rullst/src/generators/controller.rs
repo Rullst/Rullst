@@ -150,9 +150,11 @@ fn mapping_instructions(snake_name: &str, api: bool) -> Vec<String> {
 pub fn render_controller_source(camel_name: &str, api: bool) -> String {
     if api {
         format!(
-            r#"//! JSON controller. In staging and production, JSON clients reach its write
-//! routes only through `machine_endpoints()` in `src/main.rs` (bearer API
-//! token); otherwise the browser CSRF check refuses them.
+            r#"//! JSON controller. Register each write route in `machine_endpoints()` in
+//! `src/main.rs` (bearer API token). A write route left out of it is guarded
+//! only by the browser CSRF check, which is not authentication: any client
+//! that sends a `rullst_csrf` cookie and the same value in `X-CSRF-Token`
+//! passes it. Authenticate such a route in its handler.
 
 use rullst::extract::{{Json, Path}};
 use rullst::response::IntoResponse;
