@@ -232,12 +232,12 @@ The rest of this tutorial covers the `axum-session` feature.
 
 ## Enable the session feature
 
-Use `rullst-connect` `13.0.0` (the v12 line reached end of life; see the
+Use `rullst-connect` `13.1.0-rc.1` (the v12 line reached end of life; see the
 [release record](../v12.md)):
 
 ```toml
 [dependencies]
-rullst-connect = { version = "13.0.0", features = ["axum-session"] }
+rullst-connect = { version = "=13.1.0-rc.1", features = ["axum-session"] }
 tower-sessions = "0.15"
 ```
 

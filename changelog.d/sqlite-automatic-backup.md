@@ -1,4 +1,0 @@
-### Added
-- Added `Storage::bunny_storage` (default region), `Storage::bunny_storage_in` (named region) and `CloudCredentials::access_key` in `rullst-core` (`storage-s3`) for Bunny Edge Storage zones, tested with offline mocks and loopback HTTP protocol fixtures.
-- Added `rullst::db::backup::SqliteBackupManager` (`VACUUM INTO` online SQLite snapshots of up to 256 MiB, 64 MiB by default, staged in a private directory, SHA-256 verification, configurable retention pruning, `Scheduler` integration, and fail-closed `from_project_dir` settings resolution) and a `PRAGMA integrity_check` restore that refuses a database another connection holds open and keeps a copy of the database it replaces.
-- Added Artisan `db:backup` and `db:restore` commands (`--latest`, `--force`, `--sha256`, `--no-previous-backup`) to the runtime binary.

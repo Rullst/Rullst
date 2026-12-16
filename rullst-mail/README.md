@@ -65,9 +65,9 @@ of life on 16 October 2026):
 
 ```toml
 [dependencies]
-rullst-mail = "13.0.0"
+rullst-mail = "=13.1.0-rc.1"
 # With SMTP delivery:
-# rullst-mail = { version = "13.0.0", features = ["mail-smtp"] }
+# rullst-mail = { version = "=13.1.0-rc.1", features = ["mail-smtp"] }
 ```
 
 The default build has no optional feature and includes the `Mail` facade, the
@@ -509,7 +509,7 @@ version pin):
 
 ```toml
 [dependencies]
-rullst-mail = { version = "13.0.0", features = ["aws-ses"] }
+rullst-mail = { version = "=13.1.0-rc.1", features = ["aws-ses"] }
 aws-config = "1.11"
 ```
 

@@ -1918,7 +1918,7 @@ dependencies = [
 
 [[package]]
 name = "rullst-ai"
-version = "13.0.0"
+version = "13.1.0-rc.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -1938,7 +1938,7 @@ dependencies = [
 
 [[package]]
 name = "rullst-auth"
-version = "13.0.0"
+version = "13.1.0-rc.1"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -1965,7 +1965,7 @@ dependencies = [
 
 [[package]]
 name = "rullst-core"
-version = "13.0.0"
+version = "13.1.0-rc.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -2006,7 +2006,7 @@ dependencies = [
 
 [[package]]
 name = "rullst-macros"
-version = "13.0.0"
+version = "13.1.0-rc.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2016,7 +2016,7 @@ dependencies = [
 
 [[package]]
 name = "rullst-nexus"
-version = "13.0.0"
+version = "13.1.0-rc.1"
 dependencies = [
  "ammonia",
  "axum",
@@ -2045,7 +2045,7 @@ dependencies = [
 
 [[package]]
 name = "rullst-orm"
-version = "13.0.0"
+version = "13.1.0-rc.1"
 dependencies = [
  "aes-gcm",
  "async-stream",
@@ -2070,7 +2070,7 @@ dependencies = [
 
 [[package]]
 name = "rullst-orm-macros"
-version = "13.0.0"
+version = "13.1.0-rc.1"
 dependencies = [
  "proc-macro2",
  "quote",

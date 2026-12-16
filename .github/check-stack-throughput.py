@@ -7,7 +7,9 @@ and serves `/json` two ways on one machine: `STACK=generated`
 (`Server::new(router()).run()` with `RULLST_ENV=production`, started in a
 directory with a `static/` folder as a generated project is, so `Server`
 mounts it: the production security baseline, the static mount and the access
-log, writing to a pipe like a container log driver) and `STACK=minimal` (the
+log, writing to a pipe like a container log driver; the directory has no
+`Rullst.toml`, so `Server` applies the 13.0 defaults, not the
+`behavior = "13.1"` that `cargo rullst new` writes) and `STACK=minimal` (the
 same routes through `axum::serve`, without any layer). Each request has no
 cookie, so the CSRF layer mints a token.
 
