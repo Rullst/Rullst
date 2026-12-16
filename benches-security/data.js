@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797400165273,
+  "lastUpdate": 1797402875462,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -30297,6 +30297,60 @@ window.BENCHMARK_DATA = {
             "name": "html_sanitizer/sanitize_text_escape",
             "value": 613,
             "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 11,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 13,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aa1f9c2f5a4b0c9fbd99fbb498e55f1ce9e748f6",
+          "message": "Merge pull request #987 from Rullst/chore/v13-release-13.1.0-rc.1\n\nchore(release): 13.1.0-rc.1",
+          "timestamp": "2026-12-16T03:16:52-03:00",
+          "tree_id": "df36cb2494dc2fdfb8991167b1c406f45cff1413",
+          "url": "https://github.com/Rullst/Rullst/commit/aa1f9c2f5a4b0c9fbd99fbb498e55f1ce9e748f6"
+        },
+        "date": 1797402874785,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 5777,
+            "range": "± 62",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 588,
+            "range": "± 5",
             "unit": "ns/iter"
           },
           {
