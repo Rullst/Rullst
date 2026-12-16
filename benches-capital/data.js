@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797400318246,
+  "lastUpdate": 1797403008418,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -22934,6 +22934,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/parse_status_past_due",
             "value": 18,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 6,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aa1f9c2f5a4b0c9fbd99fbb498e55f1ce9e748f6",
+          "message": "Merge pull request #987 from Rullst/chore/v13-release-13.1.0-rc.1\n\nchore(release): 13.1.0-rc.1",
+          "timestamp": "2026-12-16T03:16:52-03:00",
+          "tree_id": "df36cb2494dc2fdfb8991167b1c406f45cff1413",
+          "url": "https://github.com/Rullst/Rullst/commit/aa1f9c2f5a4b0c9fbd99fbb498e55f1ce9e748f6"
+        },
+        "date": 1797403007789,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 17,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 19,
             "range": "± 0",
             "unit": "ns/iter"
           },
