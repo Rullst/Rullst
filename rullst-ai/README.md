@@ -197,22 +197,19 @@ characters passes, so they can carry data a person does not see; encoded instruc
 detected. Check-digit-valid CPF/CNPJ numbers (canonical
 formatted or unformatted), card-like digit runs and email usernames are masked before outbound
 transmission; alphanumeric CNPJs and other identifiers are not recognized. Markdown images are
-judged wherever they stand in the text, after backslash escapes and character references are
-decoded: an inline or reference image whose destination has a scheme or a `//` (or backslash)
-authority is blocked as `data_exfiltration`. Since 13.1.0 that includes an image inside a code span,
-a fenced or indented code block or a table cell. This is deliberate: what a renderer shows as code
-depends on its whole grammar, and renderers differ, so the guardrail does not decide it, and a text
-that quotes a remote image as an example is refused (13.0 skipped images and link reference
-definitions it read as code). A reference image whose ASCII label matches no definition is literal
-text and is not blocked (so `vec![x]` next to a link passes). A label is followed to its closing
-bracket only while nothing in it could hold a bracket of its own. Code, math, raw HTML, an
-autolink, a nested link or an escaped bracket or parenthesis makes the label unclear, and an image
-with an unclear label is blocked when any `](` destination in the text is not certainly local, when
-the text has a remote link reference definition or when it names a remote URL. A non-ASCII label,
-which Unicode case folding could match to a definition, or an unterminated label is blocked when
-the text has a remote definition or names a remote URL. An inline
-image whose destination and title are not certainly valid (such as `![ß](x y)`) is also judged by
-the shortcut reference CommonMark falls back to, under Unicode case folding. Raw HTML `<img>` tags are not
+refused as `data_exfiltration` when a renderer could load them from a remote address. Since 13.1.0 the
+text is parsed with a CommonMark parser (`pulldown-cmark`), as plain CommonMark, with the GitHub
+Flavored Markdown extensions and with every extension of that parser (math, wikilinks and others), both
+as written and with the accepted invisible characters removed. Any image in any of these readings whose
+destination, after escapes and character references, has a scheme or a `//` (or backslash) authority
+is refused, whatever its link type (inline, reference, collapsed, shortcut). A second, independent
+reader refuses too: it judges every `![` in the text, inside a code span, a code block or a table cell
+as well, and when it cannot tell where an image label ends, it refuses the image if any destination,
+link reference definition or address in the text is remote. Code is therefore not exempt: a text that
+quotes a remote image as an example is refused (13.0 skipped images and definitions it read as code).
+A reference image whose ASCII label matches no definition is literal text and is not blocked (so
+`vec![x]` next to a link passes). Renderers that depart from CommonMark and GFM in ways neither
+reading reproduces can still differ from both. Raw HTML `<img>` tags are not
 inspected. Like all heuristic filters, this is one boundary in a
 defense-in-depth design; it is not a proof that arbitrary model output is safe.
 

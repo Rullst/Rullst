@@ -132,12 +132,12 @@ Call custom `AiProvider` implementations through `AiClient` when the application
 mandatory boundary.
 
 The current guardrail blocks deterministic injection patterns, provider delimiter tokens, external
-Markdown image beacons (inline or reference images with a remote or unclassifiable destination,
-read with CommonMark escapes and character references; since 13.1.0 also inside code spans, code
-blocks and table cells, deliberately, because the guardrail does not decide what a renderer shows
-as code, so a text that quotes a remote image as an example is refused;
-an unmatched ASCII reference such as `vec![x]` is literal text; raw HTML `<img>` is not
-inspected), and
+Markdown image beacons (images a renderer could load from a remote address: since 13.1.0 the text
+is parsed with a CommonMark parser, `pulldown-cmark`, as plain CommonMark, with the GFM extensions and
+with every extension of that parser, and a second reader refuses any image whose label or destination
+it cannot classify; code is not exempt, so a text that quotes a remote image as an example is refused;
+an unmatched ASCII reference such as `vec![x]` is literal text; raw HTML `<img>` is not inspected;
+a renderer that departs from CommonMark and GFM can still differ from both readings), and
 invisible Unicode controls with no ordinary use in text: zero-width spaces, bidirectional
 embeddings, overrides and isolates, word joiners, fillers, Unicode tag characters and the
 variation selectors supplement. Soft hyphens, bidirectional marks, emoji variation selectors and,
