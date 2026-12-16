@@ -2212,7 +2212,17 @@ Two WAF changes apply to every application, whatever `behavior` says:
   `waf_body_exempt_paths`, or register it as a `signed_webhook` machine
   endpoint. See [webhook bodies](security-layers.md#webhook-bodies).
 
-<!-- TODO(#984): the coordinator adds the migration entry of the WAF body-scan cost change here after #984 merges. -->
+- **Large bodies are screened on the blocking pool.** A textual body over
+  64 KiB is screened on Tokio's blocking pool instead of the async worker
+  that read it, and at most one such screening per available CPU (at least
+  two) runs at a time: a request waits for a free slot. Screening also takes
+  less CPU time, and the verdicts are unchanged. A screening that cannot
+  finish (it panicked, or the runtime is shutting down) refuses the request
+  with `503` and the `body-inspection-failed` rule in staging and production;
+  development logs the rule instead. The WAF still runs before
+  `Server::rate_limit` and Traffic Shield, so a request it screens has taken
+  no rate-limit token: limit request rates and body sizes in the reverse
+  proxy. See [the recommended production composition](security-layers.md#recommended-production-composition).
 
 ### `rullst-core`
 
