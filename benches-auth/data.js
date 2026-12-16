@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797402741297,
+  "lastUpdate": 1797448363787,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -29631,6 +29631,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 4227,
             "range": "± 19",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7d2e0d8fd7c722324fb7840fc70e3512009cc4a1",
+          "message": "Merge pull request #988 from Rullst/fix/v13-1-rc1-admission\n\nfix(ci): repair the 13.1.0-rc.1 admission failures",
+          "timestamp": "2026-12-16T15:57:10-03:00",
+          "tree_id": "1f408f0e9c1b135cde564addd53286274a7c04fa",
+          "url": "https://github.com/Rullst/Rullst/commit/7d2e0d8fd7c722324fb7840fc70e3512009cc4a1"
+        },
+        "date": 1797448362702,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 807,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 607,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1415,
+            "range": "± 21",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 2172,
+            "range": "± 224",
             "unit": "ns/iter"
           }
         ]
