@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797391340458,
+  "lastUpdate": 1797394540718,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -43163,6 +43163,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1812,
             "range": "± 27",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ac3197ad652678f0b5ac9689899a221defe3aa98",
+          "message": "Merge pull request #984 from Rullst/perf/v13-1-waf-scan-cost\n\nperf(core): screen WAF bodies in one scan and off the async workers",
+          "timestamp": "2026-12-16T01:11:07-03:00",
+          "tree_id": "00a20c5e76c0f842f49963e15e48e0b84d79679f",
+          "url": "https://github.com/Rullst/Rullst/commit/ac3197ad652678f0b5ac9689899a221defe3aa98"
+        },
+        "date": 1797394534852,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 541,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 720,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 196,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1196,
+            "range": "± 11",
             "unit": "ns/iter"
           }
         ]
