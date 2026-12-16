@@ -152,7 +152,10 @@ impl Nexus {
     /// starting with a letter or digit, and unique across registered outboxes
     /// (at most 16). Nexus renders minimized delivery metadata only and never
     /// displays payload bytes, destination URLs, or signing credentials.
-    /// Added in 13.1.0.
+    ///
+    /// The webhooks panel is global: every administrator admitted by the
+    /// access policy sees and may retry every registered outbox; it does not
+    /// apply `TenantContext`. Added in 13.1.0.
     #[cfg(feature = "webhooks")]
     pub fn with_webhook_outbox(
         mut self,
