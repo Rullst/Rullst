@@ -347,10 +347,8 @@ impl AiProvider for FallbackProvider {
         Err(Self::no_provider_error(last_error))
     }
 
-    /// Uses the first provider that supports embeddings and returns its error.
-    /// Vectors from different models are not comparable, so a failure never
-    /// falls back to another embedding model; only providers that report
-    /// `UnsupportedCapability` are skipped.
+    /// Tries each provider in order and moves to the next one after any
+    /// error, like `chat`, and returns the first reply with its token usage.
     async fn chat_with_usage(&self, messages: &[Message]) -> Result<ChatCompletion, AiError> {
         let messages = guardrails::prepare_messages(messages)?;
         let mut last_error = None;
@@ -363,6 +361,10 @@ impl AiProvider for FallbackProvider {
         Err(Self::no_provider_error(last_error))
     }
 
+    /// Uses the first provider that supports embeddings and returns its error.
+    /// Vectors from different models are not comparable, so a failure never
+    /// falls back to another embedding model; only providers that report
+    /// `UnsupportedCapability` are skipped.
     async fn embed(&self, text: &str) -> Result<Vec<f32>, AiError> {
         let text = AiGuardrails::prepare(text)?;
         let mut last_error = None;

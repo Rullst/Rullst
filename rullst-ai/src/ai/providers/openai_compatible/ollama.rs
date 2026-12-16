@@ -30,6 +30,12 @@ impl OpenAiCompatibleProvider {
     /// GPU server on the local network. An empty or `mock_*` host selects
     /// deterministic offline mode.
     ///
+    /// The host is where the server sends its requests, and no address is
+    /// refused (a private network, a loopback service or a cloud metadata
+    /// address included), so it must come from the application's
+    /// configuration or be checked against an allowlist the application
+    /// owns. Do not take it from an end user.
+    ///
     /// It declares chat, streaming with usage, JSON mode, JSON Schema output,
     /// image input (JPEG, PNG or WebP) and embeddings; whether the model
     /// supports each one is up to the model.
@@ -61,7 +67,9 @@ impl OpenAiCompatibleProvider {
     }
 
     /// An Ollama server in live mode only, refusing empty and `mock_*` hosts
-    /// with [`AiError::ConfigError`].
+    /// with [`AiError::ConfigError`]. Any other host is accepted as
+    /// [`Self::ollama`] accepts it, so the host must still come from the
+    /// application's configuration, not from an end user.
     pub fn ollama_live(host: impl Into<String>, model: impl Into<String>) -> Result<Self, AiError> {
         let host = host.into();
         reject_mock_credential("Ollama", &host)?;
