@@ -98,16 +98,20 @@ pub(super) fn label_end(label: &str, budget: &mut usize) -> LabelEnd {
 /// Whether `content`, the text between `(` and the first `)` after an image
 /// label, is certainly a valid inline destination with an optional title, so
 /// CommonMark never falls back to a shortcut reference. Anything unusual (a
-/// line ending, an unbalanced `(`, a second word that is not a quoted title)
-/// answers `false`, which only makes the caller also check the fallback.
+/// line ending, an unbalanced `(`, a backslash before the closing `)`, `>` or
+/// quote, a second word that is not a quoted title) answers `false`, which
+/// only makes the caller also check the fallback.
 pub(super) fn plain_inline_link(content: &str) -> bool {
     if content.contains(['\n', '\r']) {
         return false;
     }
     let content = content.trim_matches([' ', '\t']);
     let rest = if let Some(angled) = content.strip_prefix('<') {
-        match angled.find(['<', '>']) {
-            Some(end) if angled.as_bytes()[end] == b'>' => &angled[end + 1..],
+        let bytes = angled.as_bytes();
+        match (0..bytes.len())
+            .find(|index| matches!(bytes[*index], b'<' | b'>') && !escaped(&bytes[..*index]))
+        {
+            Some(end) if bytes[end] == b'>' => &angled[end + 1..],
             _ => return false,
         }
     } else {
@@ -124,7 +128,7 @@ pub(super) fn plain_inline_link(content: &str) -> bool {
                     % 2
                     == 0
         });
-        if unescaped_paren || bytes.iter().any(u8::is_ascii_control) {
+        if unescaped_paren || escaped(bytes) || bytes.iter().any(u8::is_ascii_control) {
             return false;
         }
         &content[end..]
@@ -141,11 +145,15 @@ pub(super) fn plain_inline_link(content: &str) -> bool {
         return false;
     };
     let body = &title.as_bytes()[1..];
-    body.last() == Some(&quote)
-        && body[..body.len() - 1]
+    let Some((last, inner)) = body.split_last() else {
+        return false;
+    };
+    *last == quote
+        && !escaped(inner)
+        && inner
             .iter()
             .enumerate()
-            .all(|(index, byte)| *byte != quote || escaped(&body[..index]))
+            .all(|(index, byte)| *byte != quote || escaped(&inner[..index]))
 }
 
 /// Whether the byte after `before` is escaped by an odd backslash run.
@@ -236,5 +244,12 @@ mod tests {
         // A title may contain a quote escaped by an odd backslash run.
         assert!(plain_inline_link("a.png \"x\\\"y\""));
         assert!(!plain_inline_link("a.png \"x\\\\\"y\""));
+        // A backslash before the closing parenthesis, `>` or quote escapes it.
+        assert!(!plain_inline_link("a.png\\"));
+        assert!(plain_inline_link("a.png\\\\"));
+        assert!(!plain_inline_link("<a.png\\>"));
+        assert!(plain_inline_link("<a\\<b.png>"));
+        assert!(!plain_inline_link("a.png \"t\\\""));
+        assert!(plain_inline_link("a.png \"t\\\\\""));
     }
 }

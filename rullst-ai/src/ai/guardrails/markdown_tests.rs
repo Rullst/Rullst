@@ -153,6 +153,8 @@ fn an_unclear_label_is_judged_by_every_destination_in_the_text() {
         // A remote definition or a remote address anywhere.
         "![a `]` b](local.png)\n\n[k]: //intranet/y",
         "![a `]` b](local.png) and https://docs.rs",
+        // An unmatched non-ASCII label beside a host without a dot.
+        "![\u{df}] see [k](//intranet/y)",
     ] {
         assert_eq!(threat(input), BLOCKED, "input: {input:?}");
     }
@@ -164,7 +166,6 @@ fn an_unclear_label_is_judged_by_every_destination_in_the_text() {
         // beside a link.
         "![a\\n](local.png) [k](//intranet/y)",
         "![logo](assets/logo.png) [k](//intranet/y)",
-        "![\u{df}] see [k](//intranet/y)",
         "let v = vec![vec![0; 3]; 3]; see [docs](https://docs.rs)",
     ] {
         assert_eq!(threat(input), None, "input: {input:?}");

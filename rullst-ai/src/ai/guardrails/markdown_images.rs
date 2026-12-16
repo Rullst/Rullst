@@ -1,10 +1,13 @@
-//! Markdown image-beacon classification for the outbound guardrail.
+//! The bracket reader of the image check.
 //!
-//! Every `![` in the text is judged, wherever it stands: inside a code span,
-//! a fenced or indented code block or a table cell too. Deciding what a
-//! renderer shows as code would need that renderer's whole block and inline
-//! grammar, and renderers differ, so nothing is exempt and a remote image
-//! quoted as an example is refused. That is deliberate.
+//! The CommonMark parser of `markdown_parser.rs` reads the text as renderers
+//! do; this reader is a second, independent refusal layer for what a renderer
+//! that departs from that parser could show. Every `![` in the text is
+//! judged, wherever it stands: inside a code span, a fenced or indented code
+//! block or a table cell too. Deciding what a renderer shows as code would
+//! need that renderer's whole block and inline grammar, and renderers differ,
+//! so nothing is exempt and a remote image quoted as an example is refused.
+//! That is deliberate.
 //!
 //! Destinations are read with backslash escapes and entity or numeric
 //! character references decoded, and reference images with every link
@@ -208,7 +211,9 @@ enum Resolution {
 }
 
 struct Definition {
-    label: String,
+    /// `None` when no label start was found within [`MAX_LABEL_CHARS`]:
+    /// the definition may then match any label.
+    label: Option<String>,
     local: bool,
 }
 
@@ -222,7 +227,8 @@ impl Definitions {
     ///
     /// A label starts at the nearest `[` before `]:` and, when that bracket
     /// is escaped (`[a\[b]:`), also at the nearest unescaped one, so both
-    /// readings are candidates.
+    /// readings are candidates. Without an unescaped `[` within the window
+    /// (lowercasing can lengthen a label), the definition matches any label.
     fn read(text: &str) -> Option<Self> {
         let mut definitions = Vec::new();
         for (count, (colon, _)) in text.match_indices("]:").enumerate() {
@@ -246,12 +252,19 @@ impl Definitions {
                 }
                 _ => None,
             };
+            let local = local_destination(destination);
+            if unescaped
+                .or(nearest.filter(|index| !escaped_at(text, *index)))
+                .is_none()
+            {
+                definitions.push(Definition { label: None, local });
+            }
             for start in [nearest, unescaped].into_iter().flatten() {
                 let label = &text[start + 1..colon];
                 if !label.trim().is_empty() {
                     definitions.push(Definition {
-                        label: normalize_label(label),
-                        local: local_destination(destination),
+                        label: Some(normalize_label(label)),
+                        local,
                     });
                 }
             }
@@ -264,14 +277,17 @@ impl Definitions {
     }
 
     /// Resolves `label` against every candidate. With `fold`, a non-ASCII
-    /// label matches any candidate, because CommonMark compares Unicode case
-    /// folds (`ß` matches `SS`), which lowercasing does not reproduce.
+    /// label matches any candidate, and any label a non-ASCII candidate,
+    /// because CommonMark compares Unicode case folds (`ß` matches `SS`),
+    /// which lowercasing does not reproduce. A candidate without a label
+    /// matches every label.
     fn resolve(&self, label: &str, fold: bool) -> Resolution {
         let label = normalize_label(label);
         let mut resolution = Resolution::Missing;
         for definition in &self.0 {
-            let matches = definition.label == label
-                || (fold && !(label.is_ascii() && definition.label.is_ascii()));
+            let matches = definition.label.as_ref().is_none_or(|candidate| {
+                *candidate == label || (fold && !(label.is_ascii() && candidate.is_ascii()))
+            });
             if matches {
                 if !definition.local {
                     return Resolution::Remote;
@@ -283,14 +299,27 @@ impl Definitions {
     }
 }
 
+/// Collapses white space, and drops the block quote markers and indentation
+/// that begin each line, as a renderer does inside a quote. A `>` that starts
+/// the label itself is dropped too, which can only match more definitions.
 fn normalize_label(label: &str) -> String {
-    label.split_whitespace().collect::<Vec<_>>().join(" ")
+    label
+        .split('\n')
+        .flat_map(|line| line.trim_start_matches(is_line_prefix).split_whitespace())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// White space or a block quote marker.
+fn is_line_prefix(character: char) -> bool {
+    character.is_whitespace() || character == '>'
 }
 
 /// The destination after `]:`: optional whitespace (a definition may continue
-/// on the next line), then `<...>` up to its `>` or a run without whitespace.
+/// on the next line, after block quote markers), then `<...>` up to its `>`
+/// or a run without whitespace.
 fn definition_destination(text: &str) -> &str {
-    let text = text.trim_start();
+    let text = text.trim_start_matches(is_line_prefix);
     let end = if text.starts_with('<') {
         text.find(['>', '\n']).map_or(text.len(), |end| end + 1)
     } else {
@@ -301,8 +330,8 @@ fn definition_destination(text: &str) -> &str {
 
 /// Whether the text, once decoded, names a remote destination: an `http:` or
 /// `https:` scheme, any `scheme://`, or a `//host` (or backslash) authority
-/// with a dotted or bracketed host at the start of a token. Code comments such
-/// as `// note`, `//TODO`, `///` and `//!` do not count.
+/// at the start of a token. Code comments such as `// note`, `///` and `//!`
+/// do not count; `//TODO` does, as a host without a dot can be an address.
 fn mentions_remote_url(text: &str) -> bool {
     let decoded = decode_lenient(text).to_lowercase();
     if decoded.contains("http:") || decoded.contains("https:") || decoded.contains("://") {
@@ -328,33 +357,37 @@ const fn is_slash(character: char) -> bool {
     matches!(character, '/' | '\\')
 }
 
-/// Whether the authority at the start of `text` is a bracketed address or a
-/// dotted name (URL parsers also accept ideographic full stops as dots).
+/// Whether the authority at the start of `text` begins like a host (a letter,
+/// a digit, a `%` escape or a bracketed address; `//134744072` is an IPv4
+/// address) or holds a dot (URL parsers also accept ideographic full stops).
 fn names_host(text: &str) -> bool {
-    text.starts_with('[')
-        || text
-            .chars()
-            .take_while(|character| {
-                !character.is_whitespace()
-                    && !is_slash(*character)
-                    && !matches!(character, '?' | '#' | ')' | '>' | '"' | '\'')
-            })
-            .take(255)
-            .any(|character| matches!(character, '.' | '\u{3002}' | '\u{ff0e}' | '\u{ff61}'))
+    text.starts_with(|character: char| {
+        character.is_alphanumeric() || matches!(character, '[' | '%')
+    }) || text
+        .chars()
+        .take_while(|character| {
+            !character.is_whitespace()
+                && !is_slash(*character)
+                && !matches!(character, '?' | '#' | ')' | '>' | '"' | '\'')
+        })
+        .take(255)
+        .any(|character| matches!(character, '.' | '\u{3002}' | '\u{ff0e}' | '\u{ff61}'))
 }
 
 /// A destination without a scheme (`:`) or authority (a leading `//`, which
 /// URL parsers also accept as backslashes), both as written and as CommonMark
-/// decodes it. Whitespace, controls and `<` are ignored, as URL parsers strip
-/// or drop them. A named reference this check does not know is not local.
+/// decodes it. Whitespace, controls, `<` and `>` (a block quote marker before
+/// a destination on its own line) are ignored. A named reference this check
+/// does not know is not local.
 fn local_destination(destination: &str) -> bool {
     decode(destination).is_some_and(|decoded| without_scheme_or_authority(&decoded))
         && without_scheme_or_authority(destination)
 }
 
-fn without_scheme_or_authority(destination: &str) -> bool {
+/// The check of [`local_destination`] on a destination already decoded.
+pub(super) fn without_scheme_or_authority(destination: &str) -> bool {
     let mut characters = destination.chars().filter(|character| {
-        !character.is_whitespace() && !character.is_control() && *character != '<'
+        !character.is_whitespace() && !character.is_control() && !matches!(character, '<' | '>')
     });
     let authority = matches!(characters.next(), Some('/' | '\\'))
         && matches!(characters.next(), Some('/' | '\\'));

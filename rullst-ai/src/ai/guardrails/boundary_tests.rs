@@ -99,6 +99,14 @@ fn an_unresolved_image_blocks_only_beside_a_remote_mention() {
     }
     let late = format!("![abc\n\n{} //a.b", "x".repeat(40));
     assert_eq!(threat(&late), BLOCKED);
+    // A host without a dot can be an address.
+    for remote in [
+        "see //notes/readme.md",
+        "fetch //evil&#x;.com",
+        "fetch //-cdn.example/x",
+    ] {
+        assert_eq!(threat(&format!("![abc\n\n{remote}")), BLOCKED, "{remote}");
+    }
     for local in [
         "see docs/guide",
         "see /guide",
@@ -106,10 +114,6 @@ fn an_unresolved_image_blocks_only_beside_a_remote_mention() {
         "x//evil.example",
         "// todo note",
         "// see readme.md",
-        "see //notes/readme.md",
-        // A literal `&#` reference ends the host at its `#`.
-        "fetch //evil&#x;.com",
-        "fetch //evil&#xg;.com",
     ] {
         assert_eq!(threat(&format!("![abc\n\n{local}")), None, "{local}");
     }
