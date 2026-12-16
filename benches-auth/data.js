@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797386061476,
+  "lastUpdate": 1797387161352,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -29343,6 +29343,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 3677,
             "range": "± 14",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "62a5471b027836ee97ac54beff3e10044f80e759",
+          "message": "Merge pull request #981 from Rullst/fix/v13-1-auth-nexus-supervision-findings\n\nfix(auth,nexus,supervision): close rc.1 audit findings in sessions, keys, webhook audit and grants",
+          "timestamp": "2026-12-15T22:56:32-03:00",
+          "tree_id": "b472e3f67aae350501bb6739b869e237e9c359a1",
+          "url": "https://github.com/Rullst/Rullst/commit/62a5471b027836ee97ac54beff3e10044f80e759"
+        },
+        "date": 1797387161011,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 721,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 549,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1288,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 1942,
+            "range": "± 8",
             "unit": "ns/iter"
           }
         ]
