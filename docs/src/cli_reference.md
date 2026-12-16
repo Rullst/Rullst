@@ -2593,7 +2593,10 @@ links with its bundled LLD by default.
 #### Doctor: project
 The enclosing Rullst project (a `Cargo.toml` that depends on `rullst`) and its
 `rullst` requirement compared with the CLI's major version; an older project
-suggests `cargo rullst upgrade --dry-run`. With the Tailwind kit of
+suggests `cargo rullst upgrade --dry-run`. Since 13.1, a requirement on the
+CLI's major whose lowest admitted minor is older than the CLI's (`13.0.0` or
+`13` with the 13.1 CLI) also warns: code that `make:*` generates may use items
+added in the CLI's minor, so update the pins (`rullst = "13.1"`) first. With the Tailwind kit of
 `cargo rullst add tailwind`, `project.tailwind` warns when `static/app.css` is
 missing or older than `assets/css/app.css` or a file under its
 `@source "<dir>/**/*.<ext>"` lines: plain `cargo build`/`cargo run` never

@@ -2076,7 +2076,10 @@ notice, by crate, with what to do; most applications only change their pins.
    candidate is used only with an exact requirement such as `"=13.1.0-rc.1"`
    on every Rullst package. Install the matching CLI
    (`cargo install cargo-rullst --locked --force`, with `--version 13.1.0-rc.1`
-   for the candidate) and update `RULLST_CLI_VERSION` in CI.
+   for the candidate) and update `RULLST_CLI_VERSION` in CI. Update the pins
+   before running `make:*` with the 13.1 CLI: the code it generates uses
+   `rullst::extract` and `rullst::middleware`, which 13.0 does not have, and
+   `cargo rullst doctor` warns while the `rullst` requirement admits 13.0.
 2. **Run `cargo rullst upgrade --dry-run`** with the 13.1 CLI. It reports the
    generated code listed under [Code the 13.0 CLI generated](#code-the-130-cli-generated)
    and every workflow line that pins the CLI (`V13-WORKFLOW-CLI-PIN`).
