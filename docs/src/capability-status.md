@@ -103,7 +103,7 @@ homologated.
 | M33 | Server-side declarative SaaS entitlements | 🟡 v13 foundation — typed current-state plan authorization with an authenticated SaaS consumer; the declarative `#[rullst::gate]`/`GateGuard` model remains open |
 | M34 | Schema-driven TypeScript/React/Dart/Swift SDKs | 🟡 v13 foundation — one bounded OpenAPI 3.1 profile generates Rust codecs and a strict TypeScript client; React, Dart and Swift remain open |
 | M35 | Distributed OpenTelemetry waterfall in Studio | 🟡 Still to implement — partial |
-| M36 | Read-only explainable natural-language SQL assistant | ⏳ Still to implement — not started |
+| M36 | Read-only explainable natural-language SQL assistant | 🟡 13.1 foundation — `/studio/sql` drafts one `SELECT` from a question (with the `ai` feature) or screens one typed by the developer, requires the developer's approval and runs it read-only in the database (at most 200 rows shown, 5-second wait); CI runs it against SQLite, PostgreSQL, MySQL and MariaDB. The guard is a word scan, not a SQL parser, and does not vet functions |
 | M37 | Reviewable one-click error-console patch workflow | 🟡 v13 preview — the error page records a bounded panic context, makes no network request and hands the error to the developer's own assistant through a copyable prompt and the recorded-context path (`cargo rullst ai fix` was removed in 13.0.0-alpha.4); a one-click flow and recording in the hot-reload mode remain open |
 | M38 | Vendor-specific SQLite replica/synchronization profile | ⏳ Still to implement — not started |
 | M39 | Optional self-hosted `rullst-gateway` load balancer | ⏳ Not implemented — abandoned on 8 October 2026 in favour of generated Caddy/nginx configuration; kept in the not-started count |
@@ -111,7 +111,7 @@ homologated.
 | M41 | Privacy controls and proportional age assurance | 🟡 v13 foundation — policy, signed evidence, asynchronous replay, SQLite and PostgreSQL adapters; combined hosted acceptance, consumer journeys and broader privacy work remain open |
 
 The labels match the milestone rows of the root roadmap: **5 implemented,
-25 partial, and 10 not started** inside the 40-milestone framework programme. M31 is excluded
+26 partial, and 9 not started** inside the 40-milestone framework programme. M31 is excluded
 because it is a separately governed safety-critical programme. The 35 milestones
 without strict closure have different sizes and overlap existing published
 capabilities; their count does not measure remaining engineering effort or
