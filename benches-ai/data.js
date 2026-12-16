@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797395520815,
+  "lastUpdate": 1797396743282,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -26607,6 +26607,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 278,
             "range": "± 1",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0bcc4deca06beabc4740137603e8a39b0646a8f5",
+          "message": "Merge pull request #983 from Rullst/fix/v13-1-ai-guardrail-stream-limit\n\nfix(ai,security): refuse a remote Markdown image wherever it stands, raise the stream raw limit and mask adjacent database URLs",
+          "timestamp": "2026-12-16T01:34:25-03:00",
+          "tree_id": "59e78f6dafc4c90ae1e84cac742a3a5becde56e1",
+          "url": "https://github.com/Rullst/Rullst/commit/0bcc4deca06beabc4740137603e8a39b0646a8f5"
+        },
+        "date": 1797396742384,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1457,
+            "range": "± 30",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 255,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 285,
+            "range": "± 10",
             "unit": "ns/iter"
           }
         ]
