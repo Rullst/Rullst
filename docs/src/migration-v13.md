@@ -2372,7 +2372,9 @@ Most applications have nothing to change.
   for a non-streaming reply that stopped at the output token limit or that a
   content filter withheld, where 13.0.0 returned the partial text. DeepSeek's
   JSON Schema output does the same when its response `status` is
-  `incomplete`. Raise the output token limit, or handle the error.
+  `incomplete`. Set a higher output limit with the new
+  `OpenAiCompatibleProvider::with_max_tokens` (without it no limit is sent
+  and the server's own default applies), or handle the error.
 - **Stream timeouts.** A stream from `AnthropicProvider`, `GeminiProvider` or
   `OpenAiCompatibleProvider` waits for its response headers up to the request
   timeout (30 seconds by default), for each read of the body up to the stream

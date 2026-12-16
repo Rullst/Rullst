@@ -15,7 +15,7 @@ pub(super) fn serve_once(
     serve_once_with_content_type(response_body, declared_length, "application/json")
 }
 
-fn serve_once_with_content_type(
+pub(super) fn serve_once_with_content_type(
     response_body: &'static str,
     declared_length: Option<usize>,
     content_type: &'static str,

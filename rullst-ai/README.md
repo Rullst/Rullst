@@ -71,6 +71,12 @@ their non-streaming requests (13.0 returned the partial text there), and
 DeepSeek's JSON Schema output through `/responses` fails when the response
 `status` is `incomplete`.
 
+`OpenAiCompatibleProvider` sends no output limit unless `with_max_tokens`
+(since 13.1.0) sets one, so the server's own default applies. A limit set
+there is sent as `max_tokens` on every Chat Completions request, streaming or
+not, and as `max_output_tokens` on DeepSeek's `/responses`; raise it when
+replies fail at the limit.
+
 `OpenAiCompatibleProvider` covers servers implementing the named OpenAI
 `/chat/completions` and optional `/embeddings` shapes. It defaults to chat-only;
 vision, embeddings, JSON mode, and JSON Schema must be declared for the exact

@@ -1404,6 +1404,7 @@ pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::try_lo
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::try_with_embedding_model(self, model: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::try_with_model(self, model: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::with_capabilities(self, capabilities: rullst_ai::providers::openai_compatible::OpenAiCompatibleCapabilities) -> Self
+pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::with_max_tokens(self, max_tokens: u32) -> Self
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::with_request_timeout(self, request_timeout: core::time::Duration) -> Self
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::with_stream_idle_timeout(self, idle_timeout: core::time::Duration) -> Self
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::with_stream_total_timeout(self, total_timeout: core::time::Duration) -> Self

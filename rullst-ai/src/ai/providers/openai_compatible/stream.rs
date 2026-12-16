@@ -45,6 +45,7 @@ impl StreamingAiProvider for OpenAiCompatibleProvider {
             "messages": messages,
             "stream": true,
         });
+        self.insert_output_limit(&mut body, "max_tokens");
         if self.capabilities.stream_usage {
             body["stream_options"] = serde_json::json!({"include_usage": true});
         }

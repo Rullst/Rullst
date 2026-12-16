@@ -1,4 +1,5 @@
-//! The model and timeout settings of a configured OpenAI-compatible provider.
+//! The model, timeout and output token settings of a configured
+//! OpenAI-compatible provider.
 
 use super::{OpenAiCompatibleProvider, validate_model};
 use crate::ai::AiError;
@@ -38,4 +39,27 @@ impl OpenAiCompatibleProvider {
     }
 
     crate::ai::providers::stream_timeouts::stream_timeout_setters!();
+
+    /// Sets the most output tokens one reply may use. Zero is raised to one.
+    ///
+    /// The limit is sent as `max_tokens` on every Chat Completions request,
+    /// streaming or not, and as `max_output_tokens` on the `/responses`
+    /// request of the [`Self::deepseek`] preset's JSON Schema output. Without
+    /// it (the default) no limit is sent and the server's own default
+    /// applies, as in 13.0. A server rejects a value above the model's output
+    /// limit, and a reply that reaches the limit fails with
+    /// [`AiError::ApiError`] rather than returning the partial text.
+    #[must_use]
+    pub fn with_max_tokens(mut self, max_tokens: u32) -> Self {
+        self.max_tokens = Some(max_tokens.max(1));
+        self
+    }
+
+    /// Adds the configured output token limit to a request body under
+    /// `field`; a provider without one leaves the body unchanged.
+    pub(super) fn insert_output_limit(&self, body: &mut serde_json::Value, field: &str) {
+        if let Some(max_tokens) = self.max_tokens {
+            body[field] = max_tokens.into();
+        }
+    }
 }
