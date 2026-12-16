@@ -2337,8 +2337,8 @@ Most applications have nothing to change.
   the identity by a 12-digit SHA-256 prefix, so code that read an account
   name or address out of the event text no longer finds it.
 - **Redis connections.** `RedisRateLimiter` (and the new `RedisLoginGuard`)
-  replaces its connection after a command that got no reply in time or a `READONLY` reply,
-  so the next check reconnects.
+  replaces its connection after a command that got no reply in time or a
+  `READONLY` reply, so the next check reconnects.
 - **Prompt filters accept more.** `AiClient` (all calls, and the reply of a
   stateful chat), `AiGuardrails`, `LlmFirewall` and `ai_firewall_middleware`
   no longer refuse text with a zero-width joiner or non-joiner (joined emoji,
@@ -2375,7 +2375,28 @@ Most applications have nothing to change.
   `$ref` resolution) can change which request bodies a schema accepts; run
   the application's schema tests.
 
-<!-- TODO(#983): the coordinator adds the migration entry of the rullst-ai guardrail, stream raw-response limit and DLP changes here after #983 merges. -->
+- **Markdown images in guardrail text (security fix).** The `rullst-ai`
+  guardrail (`AiGuardrails`, used by every `AiClient` call, the built-in
+  providers, RAG context selection and the reply check of `StatefulChat`)
+  parses text with a CommonMark parser, as plain CommonMark, with the GitHub
+  Flavored Markdown extensions and with the parser's other extensions. It
+  refuses a remote Markdown image wherever it appears, including in code
+  spans, code blocks and tables, and refuses a text that holds an image and a
+  link reference definition with a remote destination (for example a
+  citation list), whatever their labels. Such a text that 13.0.0 accepted,
+  such as a prompt or retrieved passage that quotes a remote image as an
+  example, now fails with `AiError::BlockedByFirewall("data_exfiltration")`.
+  See [Guarded client](crates/ai.md#guarded-client).
+- **Stream raw-response limit.** The streaming transports of `rullst-ai`
+  (OpenAI-compatible, Anthropic, Gemini) read up to 64 MiB of raw events for
+  one reply, where 13.0.0 stopped at 2 MiB; the limit is derived from the
+  caller's `StreamLimits` (1 KiB per allowed chunk plus the allowed text,
+  never less than 2 MiB). The output byte limit is unchanged (for the chunk
+  limit see Longer streams under `rullst-ai`), and responses that are not
+  streamed keep their 2 MiB limit.
+- **Adjacent database URLs.** Response DLP of `rullst-security` now masks the
+  password of a database URL that directly follows another database URL
+  without a password (`redis://a:6379,redis://user:secret@b:6379`).
 
 ### `rullst-ai`
 
