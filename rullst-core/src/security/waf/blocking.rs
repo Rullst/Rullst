@@ -153,6 +153,8 @@ mod tests {
     fn only_a_body_over_64_kib_leaves_the_worker() {
         assert!(!screens_off_worker(INLINE_SCREEN_BYTES));
         assert!(screens_off_worker(INLINE_SCREEN_BYTES + 1));
+        assert!(!screens_off_worker(65_536));
+        assert!(screens_off_worker(65_537));
     }
 
     #[tokio::test]

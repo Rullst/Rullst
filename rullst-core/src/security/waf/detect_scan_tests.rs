@@ -290,7 +290,7 @@ fn fragments() -> Vec<&'static str> {
         "javascript",
         "document.cooki",
         "sleep",
-        "slee(",
+        concat!("sle", "e("),
         "bas",
     ]);
     fragments
