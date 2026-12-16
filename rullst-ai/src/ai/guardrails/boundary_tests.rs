@@ -27,22 +27,40 @@ fn an_unterminated_second_label_is_literal_text() {
 }
 
 #[test]
-fn a_definition_label_is_also_read_from_an_unescaped_bracket() {
-    // `[a\[b]:` defines `b` and `a\[b`; an inline image naming the remote
-    // one could fall back to it.
-    assert_eq!(
-        threat("![a\\[b](local.png)\n\n[a\\[b]: https://evil.example/x"),
-        BLOCKED
-    );
-    // Only an escaped nearest bracket starts a second candidate.
-    assert_eq!(threat("![x][y [a]\n\n[y [a]: https://evil.example/x"), None);
+fn a_remote_definition_refuses_an_image_whatever_its_label() {
+    for input in [
+        "![a\\[b](local.png)\n\n[a\\[b]: https://evil.example/x",
+        "![x][y [a]\n\n[y [a]: https://evil.example/x",
+        "![s][r] next to [q]: https://example.invalid/x",
+        "Use ![logotipo da aplica\u{e7}\u{e3}o](assets/logo.png).\n\n[site]: https://rullst.dev",
+    ] {
+        assert_eq!(threat(input), BLOCKED, "input: {input:?}");
+    }
+    // A local definition, or none, leaves a local image alone.
+    for input in [
+        "![a](local.png)\n\n[b]: /assets/b.png",
+        "![a][b] and ![c]\n\n[b]: <assets/b c.png> \"Title\"",
+    ] {
+        assert_eq!(threat(input), None, "input: {input:?}");
+    }
 }
 
 #[test]
 fn the_inline_construct_budget_is_64_per_text() {
-    let image = |count: usize| format!("![{}](local.png)", "a < ".repeat(count));
+    // Past the budget the label is unclear, so the address counts.
+    let image = |count: usize| format!("![{}](local.png) https://docs.rs", "a < ".repeat(count));
     assert_eq!(threat(&image(64)), None);
     assert_eq!(threat(&image(65)), BLOCKED);
+}
+
+#[test]
+fn an_unclear_label_reads_1024_destinations_of_4096_bytes() {
+    let links = |count: usize| format!("![a `]` b {}", "[k](x) ".repeat(count));
+    assert_eq!(threat(&links(1_024)), None);
+    assert_eq!(threat(&links(1_025)), BLOCKED);
+    let long = |length: usize| format!("![a `]` b [k]({})", "x".repeat(length));
+    assert_eq!(threat(&long(4_095)), None);
+    assert_eq!(threat(&long(4_096)), BLOCKED);
 }
 
 #[test]
@@ -88,6 +106,14 @@ fn an_unresolved_image_blocks_only_beside_a_remote_mention() {
     }
     let late = format!("![abc\n\n{} //a.b", "x".repeat(40));
     assert_eq!(threat(&late), BLOCKED);
+    // A host without a dot can be an address.
+    for remote in [
+        "see //notes/readme.md",
+        "fetch //evil&#x;.com",
+        "fetch //-cdn.example/x",
+    ] {
+        assert_eq!(threat(&format!("![abc\n\n{remote}")), BLOCKED, "{remote}");
+    }
     for local in [
         "see docs/guide",
         "see /guide",
@@ -95,10 +121,6 @@ fn an_unresolved_image_blocks_only_beside_a_remote_mention() {
         "x//evil.example",
         "// todo note",
         "// see readme.md",
-        "see //notes/readme.md",
-        // A literal `&#` reference ends the host at its `#`.
-        "fetch //evil&#x;.com",
-        "fetch //evil&#xg;.com",
     ] {
         assert_eq!(threat(&format!("![abc\n\n{local}")), None, "{local}");
     }

@@ -132,10 +132,13 @@ Call custom `AiProvider` implementations through `AiClient` when the application
 mandatory boundary.
 
 The current guardrail blocks deterministic injection patterns, provider delimiter tokens, external
-Markdown image beacons (inline or reference images with a remote or unclassifiable destination,
-read with CommonMark escapes and character references and outside code spans and code blocks;
-an unmatched ASCII reference such as `vec![x]` is literal text; raw HTML `<img>` is not
-inspected), and
+Markdown image beacons (images a renderer could load from a remote address: since 13.1.0 the text
+is parsed with a CommonMark parser, `pulldown-cmark`, as plain CommonMark, with the GFM extensions and
+with every extension of that parser, and a second reader refuses any image whose label or destination
+it cannot classify; code is not exempt, so a text that quotes a remote image as an example is refused;
+a text with an image and any remote link reference definition is refused whatever their labels,
+and otherwise a reference such as `vec![x]` is literal text; raw HTML `<img>` is not inspected;
+a renderer that departs from CommonMark and GFM can still differ from both readings), and
 invisible Unicode controls with no ordinary use in text: zero-width spaces, bidirectional
 embeddings, overrides and isolates, word joiners, fillers, Unicode tag characters and the
 variation selectors supplement. Soft hyphens, bidirectional marks, emoji variation selectors and,
@@ -197,8 +200,9 @@ counts stay `None`; nothing is estimated or priced.
 incremental providers. The OpenAI-compatible adapter implements the strict SSE
 path only when the exact endpoint/model configuration opts into
 `with_streaming()`. It checks the prompt before I/O, requires
-`text/event-stream` and `[DONE]`, bounds the raw response, chunk count, each
-chunk and aggregate output, and rejects malformed or truncated events and a
+`text/event-stream` and `[DONE]`, bounds the raw response (64 MiB since 13.1,
+2 MiB before), chunk count (65,536), each chunk (64 KiB) and aggregate output
+(2 MiB), and rejects malformed or truncated events and a
 `finish_reason` of `length` or `content_filter` with `AiError::ApiError`.
 
 Anthropic and Gemini stream through their native SSE protocols (v13) with the

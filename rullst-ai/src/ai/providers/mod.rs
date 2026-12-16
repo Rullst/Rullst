@@ -13,6 +13,8 @@ mod http_error;
 mod http_error_tests;
 mod sse;
 #[cfg(test)]
+mod stream_raw_limit_tests;
+#[cfg(test)]
 mod stream_tests;
 #[cfg(test)]
 mod stream_timeout_tests;

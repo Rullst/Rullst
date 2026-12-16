@@ -197,20 +197,20 @@ characters passes, so they can carry data a person does not see; encoded instruc
 detected. Check-digit-valid CPF/CNPJ numbers (canonical
 formatted or unformatted), card-like digit runs and email usernames are masked before outbound
 transmission; alphanumeric CNPJs and other identifiers are not recognized. Markdown images are
-read the way CommonMark renders them, after backslash escapes and character references are decoded:
-an inline or reference image whose destination has a scheme or a `//` (or backslash) authority is
-blocked as `data_exfiltration`, as is an image the bounded reader cannot classify, including a label
-whose end a code span, raw HTML or autolink could move by hiding a bracket. Images and
-link reference definitions inside code spans and closed fenced or indented code blocks are ignored,
-as CommonMark never renders them; lines end at LF, CRLF or a bare CR and only spaces and tabs make a
-line blank, as in CommonMark. Code whose extent depends on an ambiguous layout (HTML blocks,
-list or quote containers, unclosed fences, multi-line spans) is still read. A reference image whose
-ASCII label matches no definition renders as literal text and is not blocked (so `vec![x]` next to
-a link passes). Labels keep their backslash escapes (`[a\]b]` ends at its unescaped `]`); a
-non-ASCII label, which Unicode case folding could match to a definition, a label with an escaped
-bracket, or an unterminated label is blocked when the text also names a remote URL. An inline
-image whose destination and title are not certainly valid (such as `![ß](x y)`) is also judged by
-the shortcut reference CommonMark falls back to, under Unicode case folding. Raw HTML `<img>` tags are not
+refused as `data_exfiltration` when a renderer could load them from a remote address. Since 13.1.0 the
+text is parsed with a CommonMark parser (`pulldown-cmark`), as plain CommonMark, with the GitHub
+Flavored Markdown extensions and with every extension of that parser (math, wikilinks and others), both
+as written and with the accepted invisible characters removed. Any image in any of these readings whose
+destination, after escapes and character references, has a scheme or a `//` (or backslash) authority
+is refused, whatever its link type (inline, reference, collapsed, shortcut). A second, independent
+reader refuses too: it judges every `![` in the text, inside a code span, a code block or a table cell
+as well, and when it cannot tell where an image label ends, it refuses the image if any destination,
+link reference definition or address in the text is remote. Labels are not matched to definitions:
+a text that holds an image and any link reference definition (or text shaped like one, in code too)
+with a remote destination is refused, whatever their labels. Code is therefore not exempt: a text that
+quotes a remote image as an example is refused (13.0 skipped images and definitions it read as code).
+Without such a definition a reference image is not blocked (so `vec![x]` next to a link passes). Renderers that depart from CommonMark and GFM in ways neither
+reading reproduces can still differ from both. Raw HTML `<img>` tags are not
 inspected. Like all heuristic filters, this is one boundary in a
 defense-in-depth design; it is not a proof that arbitrary model output is safe.
 
@@ -239,9 +239,21 @@ Rullst does not price tokens.
 genuine incremental `text/event-stream` output for an exact endpoint only after
 that configuration calls `with_streaming()`. It requires the `[DONE]` sentinel,
 accepts at most 65,536 non-empty chunks (4,096 before 13.1; a compatible
-server sends about one token per chunk), 64 KiB per chunk and 2 MiB of raw SSE
-and delivered UTF-8 output, and rejects malformed, truncated or incorrectly
+server sends about one token per chunk), 64 KiB per chunk and 2 MiB of
+delivered UTF-8 output, and rejects malformed, truncated or incorrectly
 typed responses and a `finish_reason` of `length` or `content_filter`.
+
+Every streaming transport (OpenAI-compatible, Anthropic, Gemini) also reads at
+most 64 MiB of raw SSE for one response, which is 1 KiB for each of the 65,536
+chunks. The limit was 2 MiB before 13.1. Each event repeats its envelope
+(`id`, `model`, `created` and other fields: 220 to 340 bytes on an
+OpenAI-compatible server, 115 on Anthropic, about 300 on Gemini), so 2 MiB
+ended a compatible stream after about 6,000 to 9,000 one-token events. A reply
+at both the chunk and the output limit is about 23 MiB on the wire in the
+largest of these shapes. With smaller `StreamLimits` the raw limit is 1 KiB for
+each chunk they allow plus the text they allow, and never below 2 MiB. Rullst
+buffers one pending event of at most 128 KiB, never the raw response;
+non-streaming responses keep their 2 MiB limit.
 
 ```rust,no_run
 # use rullst_ai::{AiCancellation, AiError, StreamingAiClient, providers::openai_compatible::{OpenAiCompatibleCapabilities, OpenAiCompatibleProvider}};

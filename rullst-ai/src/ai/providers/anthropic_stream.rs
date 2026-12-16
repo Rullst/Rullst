@@ -9,7 +9,7 @@
 //! non-streaming path.
 
 use super::super::sse::{self, Flow};
-use super::super::support::{MAX_RESPONSE_BYTES, endpoint, http_client};
+use super::super::support::{endpoint, http_client};
 use super::{AnthropicProvider, reject_incomplete};
 use crate::ai::{
     AiCancellation, AiError, AiProvider, AiStreamSink, Message, StreamLimits, StreamingAiProvider,
@@ -43,7 +43,7 @@ impl StreamingAiProvider for AnthropicProvider {
     async fn stream_chat<S>(
         &self,
         messages: &[Message],
-        _limits: StreamLimits,
+        limits: StreamLimits,
         cancellation: &AiCancellation,
         sink: &mut S,
     ) -> Result<(), AiError>
@@ -70,7 +70,7 @@ impl StreamingAiProvider for AnthropicProvider {
         let stopped = sse::read_stream(
             request,
             self.provider_name(),
-            MAX_RESPONSE_BYTES,
+            sse::stream_response_limit(limits),
             self.stream_timeouts.bounds(self.request_timeout),
             cancellation,
             |frame| {

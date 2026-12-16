@@ -104,10 +104,18 @@ static dispatch. For an exact OpenAI-compatible configuration that declares
 terminal `[DONE]` marker, rejects an incorrect media type, malformed/truncated
 events, a `finish_reason` of `length` or `content_filter` (the reply was cut
 short or withheld) and all configured byte/chunk overflows. The maximums are 65,536 chunks
-(4,096 before 13.1), 64 KiB per chunk and 2 MiB of raw response and delivered text.
-Compatible servers send about one token per chunk; there the 2 MiB
-raw-response limit ends a long reply before the chunk count does, since 65,536
-events of 32 bytes would already fill it.
+(4,096 before 13.1), 64 KiB per chunk and 2 MiB of delivered text.
+The streaming transports read at most 64 MiB of raw response (2 MiB before
+13.1), which is 1 KiB for each of the 65,536 chunks. Compatible servers send
+about one token per chunk and repeat 220 to 340 bytes of `id`, `model`,
+`created` and other fields in every event (Anthropic about 115 bytes, Gemini
+about 300), so 2 MiB ended a compatible stream after about 6,000 to 9,000
+events; a reply at both the chunk and the output limit is about 23 MiB on the
+wire in the largest of these shapes. The figures come from the providers'
+documented event formats, not from live calls. With smaller `StreamLimits`
+the raw limit is 1 KiB for each chunk they allow plus the text they allow,
+and never below 2 MiB. Only the pending event, at most 128 KiB, is buffered;
+non-streaming responses keep their 2 MiB limit.
 
 Anthropic and Gemini implement their native SSE protocols (v13) with the same
 bounds, guardrails and cancellation. Anthropic reads `message_start`,

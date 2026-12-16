@@ -4699,9 +4699,14 @@ provider](capital-custom-provider.md)); the
 * `StreamingAiClient<P>` preserves static dispatch, reapplies the mandatory
   input guardrails and enforces at most 65,536 non-empty chunks (4,096 before
   13.1), 64 KiB per chunk and 2 MiB aggregate output independently of the
-  provider. OpenAI-compatible servers send about one token per chunk; there
-  the 2 MiB raw-response limit ends a long reply before the chunk count does,
-  since 65,536 events of 32 bytes would already fill it.
+  provider. The built-in SSE transports read at most 64 MiB of raw response
+  (13.1; 2 MiB before), 1 KiB for each of the 65,536 chunks, and buffer one
+  pending event of at most 128 KiB. OpenAI-compatible servers send about one
+  token per chunk inside 220 to 340 bytes of repeated fields, so 2 MiB ended
+  such a stream after about 6,000 to 9,000 events; a reply at both limits is
+  about 23 MiB on the wire. Under smaller `StreamLimits` the raw limit is
+  1 KiB for each allowed chunk plus the allowed text, never below 2 MiB.
+  Non-streaming responses keep their 2 MiB limit.
 * An OpenAI-compatible configuration may explicitly declare SSE streaming. The
   transport requires `text/event-stream`, bounded raw bytes, supported chat
   deltas and `[DONE]`; malformed, truncated or oversized streams fail closed.

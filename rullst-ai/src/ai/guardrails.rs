@@ -9,6 +9,9 @@ use rullst_core::security::mask_pii;
 #[cfg(test)]
 mod boundary_tests;
 mod markdown_images;
+mod markdown_parser;
+#[cfg(test)]
+mod markdown_parser_tests;
 #[cfg(test)]
 mod markdown_tests;
 mod tax_ids;
@@ -16,7 +19,6 @@ mod unicode;
 #[cfg(test)]
 mod unicode_tests;
 
-use markdown_images::has_remote_image;
 use unicode::{contains_refused_invisible, is_ignorable_format};
 
 /// A prompt-injection class detected before an outbound provider request.
@@ -172,11 +174,11 @@ fn detect_threat(text: &str) -> Option<PromptThreat> {
 
     // Remaining ignorable format characters are deleted, not replaced by a
     // space, so they cannot split a trigger phrase or delimiter token.
-    let lowercase = text
+    let normalized = text
         .chars()
         .filter(|character| !is_ignorable_format(*character))
-        .collect::<String>()
-        .to_lowercase();
+        .collect::<String>();
+    let lowercase = normalized.to_lowercase();
     let canonical = canonical_words(&lowercase);
 
     if AiGuardrails::OVERRIDE_PATTERNS
@@ -197,11 +199,22 @@ fn detect_threat(text: &str) -> Option<PromptThreat> {
     {
         return Some(PromptThreat::DelimiterInjection);
     }
-    if has_remote_image(&lowercase) {
+    if has_remote_image(text, &normalized, &lowercase) {
         return Some(PromptThreat::DataExfiltration);
     }
 
     None
+}
+
+/// Whether a Markdown renderer could show an image loaded from a remote
+/// address. The CommonMark parser reads the text as written, which is what a
+/// renderer receives, and, when it differs, with the ignorable format
+/// characters removed; the bracket reader reads the lowercased normalized
+/// text. Any of them refuses.
+fn has_remote_image(text: &str, normalized: &str, lowercase: &str) -> bool {
+    markdown_parser::has_remote_image(text)
+        || (normalized != text && markdown_parser::has_remote_image(normalized))
+        || markdown_images::has_remote_image(lowercase)
 }
 
 fn canonical_words(text: &str) -> String {
@@ -393,7 +406,6 @@ mod tests {
             "![logo](assets/logo.png)",
             "![diagram](docs/arch.svg \"Overview\") and ![chart](./chart.png)",
             "![logo][l]\n\n[l]: assets/logo.png\n\nSee https://docs.rs for details.",
-            "Use ![logotipo da aplicação](assets/logo.png).\n\n[site]: https://rullst.dev",
             "let v = vec![1, 2]; // build the list",
             "let v = vec![1, 2]; //TODO use with_capacity\n// see docs.rs",
             "/// Docs\n//! Crate docs\nlet v = vec![x];",
