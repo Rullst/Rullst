@@ -17,7 +17,7 @@ below, also enable the facade's `security` feature.
 
 ```toml
 [dependencies]
-rullst = { version = "13.0.0", default-features = false, features = ["storage-s3", "security"] }
+rullst = { version = "=13.1.0-rc.1", default-features = false, features = ["storage-s3", "security"] }
 ```
 
 ```rust,no_run

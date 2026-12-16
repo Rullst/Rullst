@@ -1548,7 +1548,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "rullst-core"
-version = "13.0.0"
+version = "13.1.0-rc.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -1586,7 +1586,7 @@ dependencies = [
 
 [[package]]
 name = "rullst-macros"
-version = "13.0.0"
+version = "13.1.0-rc.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1596,7 +1596,7 @@ dependencies = [
 
 [[package]]
 name = "rullst-security"
-version = "13.0.0"
+version = "13.1.0-rc.1"
 dependencies = [
  "aes-gcm",
  "ammonia",
