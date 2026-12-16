@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797392101398,
+  "lastUpdate": 1797395230482,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -29439,6 +29439,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 4228,
             "range": "± 46",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ac3197ad652678f0b5ac9689899a221defe3aa98",
+          "message": "Merge pull request #984 from Rullst/perf/v13-1-waf-scan-cost\n\nperf(core): screen WAF bodies in one scan and off the async workers",
+          "timestamp": "2026-12-16T01:11:07-03:00",
+          "tree_id": "00a20c5e76c0f842f49963e15e48e0b84d79679f",
+          "url": "https://github.com/Rullst/Rullst/commit/ac3197ad652678f0b5ac9689899a221defe3aa98"
+        },
+        "date": 1797395229358,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 906,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 700,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1611,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 3729,
+            "range": "± 34",
             "unit": "ns/iter"
           }
         ]
