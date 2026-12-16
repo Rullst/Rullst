@@ -8,6 +8,8 @@ use rullst_core::security::mask_pii;
 
 #[cfg(test)]
 mod boundary_tests;
+#[cfg(test)]
+mod markdown_format_tests;
 mod markdown_images;
 #[cfg(test)]
 mod markdown_tests;
@@ -172,11 +174,11 @@ fn detect_threat(text: &str) -> Option<PromptThreat> {
 
     // Remaining ignorable format characters are deleted, not replaced by a
     // space, so they cannot split a trigger phrase or delimiter token.
-    let lowercase = text
+    let without_format = text
         .chars()
         .filter(|character| !is_ignorable_format(*character))
-        .collect::<String>()
-        .to_lowercase();
+        .collect::<String>();
+    let lowercase = without_format.to_lowercase();
     let canonical = canonical_words(&lowercase);
 
     if AiGuardrails::OVERRIDE_PATTERNS
@@ -197,7 +199,12 @@ fn detect_threat(text: &str) -> Option<PromptThreat> {
     {
         return Some(PromptThreat::DelimiterInjection);
     }
-    if has_remote_image(&lowercase) {
+    // The image check reads the text as a Markdown renderer reads it, and
+    // also the normalized text above. An image found in either reading is
+    // refused.
+    if has_remote_image(&lowercase)
+        || (without_format.len() != text.len() && has_remote_image(&text.to_lowercase()))
+    {
         return Some(PromptThreat::DataExfiltration);
     }
 
