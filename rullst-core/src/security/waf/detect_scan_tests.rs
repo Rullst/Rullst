@@ -7,17 +7,21 @@
 use super::super::text::url_decode;
 use super::*;
 
-/// The matcher of the 13.1 development line before the one-scan change,
-/// copied verbatim except for its substring search (the `contains` of
-/// that line, inlined); its helpers are the current ones.
+/// The matcher of the 13.1 development line before the one-scan change:
+/// every function it ran, copied verbatim from `detect.rs` at `49ab5b5fd`
+/// (the constants it reads did not change).
 mod reference {
-    use super::super::*;
+    use super::super::{
+        COMMAND_END, EVENT_HANDLER_SUBSTRINGS, EVENT_HANDLERS, OPERATOR_WINDOW, Ruleset,
+        SCHEMA_OBJECTS, SHELL_COMMANDS, SQL_PROBES, XSS_SIGNATURES,
+    };
 
     pub(super) fn matches_signature(text: &[u8], rules: Ruleset) -> bool {
-        XSS_SIGNATURES.iter().chain(SQL_PROBES).any(|signature| {
-            text.windows(signature.len())
-                .any(|window| window == signature.as_bytes())
-        }) || (0..text.len()).any(|at| structural_match(text, at, rules))
+        XSS_SIGNATURES
+            .iter()
+            .chain(SQL_PROBES)
+            .any(|signature| contains(text, signature.as_bytes()))
+            || (0..text.len()).any(|at| structural_match(text, at, rules))
     }
 
     fn structural_match(text: &[u8], at: usize, rules: Ruleset) -> bool {
@@ -40,6 +44,85 @@ mod reference {
             b'<' if rules.adds_13_1() => svg_tag(&text[at..]),
             _ => false,
         }
+    }
+
+    fn svg_tag(text: &[u8]) -> bool {
+        text.strip_prefix(b"<svg")
+            .is_some_and(|rest| rest.first().is_none_or(|b| matches!(b, b' ' | b'/' | b'>')))
+    }
+
+    fn event_handler_attr(text: &[u8]) -> bool {
+        EVENT_HANDLERS.iter().any(|handler| {
+            word_at(text, 0, handler)
+                .is_some_and(|end| text.get(skip_spaces(text, end)) == Some(&b'='))
+        })
+    }
+
+    fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+        haystack
+            .windows(needle.len())
+            .position(|window| window == needle)
+    }
+
+    fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+        find(haystack, needle).is_some()
+    }
+
+    fn is_word_byte(byte: u8) -> bool {
+        byte.is_ascii_alphanumeric() || byte == b'_' || !byte.is_ascii()
+    }
+
+    fn run_end(text: &[u8], at: usize, include: impl Fn(u8) -> bool) -> usize {
+        at + text.get(at..).map_or(0, |rest| {
+            rest.iter().take_while(|byte| include(**byte)).count()
+        })
+    }
+
+    fn skip_spaces(text: &[u8], at: usize) -> usize {
+        run_end(text, at, |byte| byte == b' ')
+    }
+
+    fn word_at(text: &[u8], at: usize, word: &str) -> Option<usize> {
+        let end = at + word.len();
+        let rest = text.get(at..)?;
+        (rest.starts_with(word.as_bytes()) && !text.get(end).is_some_and(|b| is_word_byte(*b)))
+            .then_some(end)
+    }
+
+    fn then_any_word(text: &[u8], at: usize, words: &[&str]) -> Option<usize> {
+        let at = skip_spaces(text, at);
+        words.iter().find_map(|word| word_at(text, at, word))
+    }
+
+    fn identifier_end(text: &[u8], at: usize) -> Option<usize> {
+        let length = text
+            .get(at..)?
+            .iter()
+            .take_while(|byte| is_word_byte(**byte) || **byte == b'.')
+            .count();
+        (length > 0).then_some(at + length)
+    }
+
+    fn quote_breaks_out(text: &[u8], quote: usize) -> bool {
+        let at = run_end(text, quote + 1, |byte| matches!(byte, b' ' | b')'));
+        let rest = &text[at.min(text.len())..];
+        if rest.starts_with(b"--") || rest.starts_with(b"/*") {
+            return true;
+        }
+        if rest.starts_with(b"#") {
+            // `#` opens a MySQL comment; `"#fff"` or `'#1'` open a value instead.
+            return quote > 0 && is_word_byte(text[quote - 1]);
+        }
+        let operator = then_any_word(text, at, &["or", "and", "xor"])
+            .or_else(|| (rest.starts_with(b"||") || rest.starts_with(b"&&")).then_some(at + 2));
+        operator.is_some_and(|end| {
+            let window = &text[end..text.len().min(end + OPERATOR_WINDOW)];
+            window
+                .iter()
+                .any(|byte| matches!(byte, b'=' | b'<' | b'>' | b'#'))
+                || contains(window, b"--")
+                || contains(window, b"like")
+        })
     }
 
     fn chains_statement(text: &[u8], at: usize) -> bool {
@@ -72,6 +155,40 @@ mod reference {
             return text.get(skip_spaces(text, end)) == Some(&b'@');
         }
         verb("shutdown").is_some() || verb("exec").is_some()
+    }
+
+    fn selects_columns(text: &[u8], at: usize) -> bool {
+        match text.get(at) {
+            Some(b'*' | b'@' | b'(' | b'\'' | b'"') => return true,
+            Some(byte) if byte.is_ascii_digit() => return true,
+            _ => {}
+        }
+        let Some(mut end) = identifier_end(text, at) else {
+            return false;
+        };
+        loop {
+            let next = skip_spaces(text, end);
+            if text.get(next) != Some(&b',') {
+                break;
+            }
+            match identifier_end(text, skip_spaces(text, next + 1)) {
+                Some(column) => end = column,
+                None => return false,
+            }
+        }
+        then_any_word(text, end, &["from"]).is_some()
+    }
+
+    fn unions_select(text: &[u8]) -> bool {
+        let Some(mut at) = word_at(text, 0, "union") else {
+            return false;
+        };
+        let skip_open = |at: usize| run_end(text, at, |byte| matches!(byte, b' ' | b'('));
+        at = skip_open(at);
+        if let Some(end) = word_at(text, at, "all").or_else(|| word_at(text, at, "distinct")) {
+            at = skip_open(end);
+        }
+        word_at(text, at, "select").is_some()
     }
 
     fn runs_command(text: &[u8], at: usize) -> bool {
@@ -153,6 +270,8 @@ fn fragments() -> Vec<&'static str> {
         "distinct",
         "or",
         "and",
+        "xor",
+        "||",
         "like",
         "onload",
         "onerror",
@@ -288,6 +407,31 @@ fn each_command_and_statement_verb_is_tried_after_a_separator() {
             "{statement}"
         );
         let other = statement.replacen("; ", "; b", 1);
+        assert!(
+            !matches_signature(other.as_bytes(), Ruleset::V13_0),
+            "{other}"
+        );
+    }
+}
+
+#[test]
+fn each_quote_breakout_is_tried_after_a_quote() {
+    for breakout in [
+        "' or 1=1",
+        "' and 1=1",
+        "' xor 1=1",
+        "' || 1=1",
+        "' && 1=1",
+        "') or ('a'='a",
+        "'--",
+        "'/*",
+        "a'#",
+    ] {
+        assert!(
+            matches_signature(breakout.as_bytes(), Ruleset::V13_0),
+            "{breakout}"
+        );
+        let other = breakout.replacen('\'', "' b", 1);
         assert!(
             !matches_signature(other.as_bytes(), Ruleset::V13_0),
             "{other}"
