@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797386115099,
+  "lastUpdate": 1797387217618,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -18177,6 +18177,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 379,
             "range": "± 4",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "62a5471b027836ee97ac54beff3e10044f80e759",
+          "message": "Merge pull request #981 from Rullst/fix/v13-1-auth-nexus-supervision-findings\n\nfix(auth,nexus,supervision): close rc.1 audit findings in sessions, keys, webhook audit and grants",
+          "timestamp": "2026-12-15T22:56:32-03:00",
+          "tree_id": "b472e3f67aae350501bb6739b869e237e9c359a1",
+          "url": "https://github.com/Rullst/Rullst/commit/62a5471b027836ee97ac54beff3e10044f80e759"
+        },
+        "date": 1797387217291,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 328,
+            "range": "± 2",
             "unit": "ns/iter"
           }
         ]
