@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797385387745,
+  "lastUpdate": 1797386508558,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -43055,6 +43055,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1375,
             "range": "± 8",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "62a5471b027836ee97ac54beff3e10044f80e759",
+          "message": "Merge pull request #981 from Rullst/fix/v13-1-auth-nexus-supervision-findings\n\nfix(auth,nexus,supervision): close rc.1 audit findings in sessions, keys, webhook audit and grants",
+          "timestamp": "2026-12-15T22:56:32-03:00",
+          "tree_id": "b472e3f67aae350501bb6739b869e237e9c359a1",
+          "url": "https://github.com/Rullst/Rullst/commit/62a5471b027836ee97ac54beff3e10044f80e759"
+        },
+        "date": 1797386504615,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 427,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 609,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 179,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1051,
+            "range": "± 7",
             "unit": "ns/iter"
           }
         ]
