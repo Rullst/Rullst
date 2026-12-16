@@ -120,8 +120,12 @@ fn startup_guidance(backend: QueueBackend) -> Vec<&'static str> {
     lines.extend_from_slice(queue);
     lines.extend([
         "     let worker = rullst::queue::Worker::new(&queue);",
-        "  2. Register the processors and start the processing loop:",
-        "     let _worker_handle = workers::start_workers(worker)?; // Keep this handle alive for the application lifetime",
+        "  2. Register the processors and start the processing loop before the server:",
+        "     let worker_handle = workers::start_workers(worker)?;",
+        "  3. After the server returns (Server::run ends on Ctrl+C or SIGTERM), stop the",
+        "     worker, so a job in flight goes back to the queue at once instead of waiting",
+        "     for its lease to stall (dropping the handle aborts the worker without that):",
+        "     worker_handle.shutdown().await?;",
     ]);
     lines
 }
@@ -381,8 +385,9 @@ mod tests {
     #[test]
     fn generated_startup_guidance_uses_the_fallible_worker_api() {
         let guidance = startup_guidance(QueueBackend::Sqlite).join("\n");
-        assert!(guidance.contains("start_workers(worker)?"));
-        assert!(guidance.contains("_worker_handle"));
+        assert!(guidance.contains("let worker_handle = workers::start_workers(worker)?;"));
+        assert!(guidance.contains("worker_handle.shutdown().await?;"));
+        assert!(!guidance.contains("_worker_handle"), "{guidance}");
         assert!(!guidance.contains("worker.run();"));
         assert!(WORKER_START_HELPER.contains("worker.run()?"));
         assert!(WORKER_START_HELPER.contains("Ok(handle)"));

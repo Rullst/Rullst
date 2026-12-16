@@ -1108,7 +1108,12 @@ jobs often carry addresses, tokens or other personal data. When the `rullst`
 dependency enables no queue backend, the command enables `queue-sqlite`, and it
 prints the startup lines: a SQLite queue in the application's `DATABASE_URL`
 (read with `rullst::config::project_setting`, so `.env` counts), or a Redis
-queue on `REDIS_URL` when `queue-redis` is enabled.
+queue on `REDIS_URL` when `queue-redis` is enabled, then the worker started
+before the server and `worker_handle.shutdown().await?` after `Server::run`
+returns. The 13.0 CLI printed a handle kept alive for the application's
+lifetime and never shut down: dropping it aborts the worker, so a job in flight
+at a restart stays `processing` until its lease stalls (`stalled_after`, 600
+seconds by default) and counts toward the five stalls that fail it.
 
 ### `cargo rullst make:migration <name>`
 Generates a timestamped reversible Rust migration for the project's primary
