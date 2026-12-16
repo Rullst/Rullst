@@ -243,9 +243,19 @@ Rullst does not price tokens.
 genuine incremental `text/event-stream` output for an exact endpoint only after
 that configuration calls `with_streaming()`. It requires the `[DONE]` sentinel,
 accepts at most 65,536 non-empty chunks (4,096 before 13.1; a compatible
-server sends about one token per chunk), 64 KiB per chunk and 2 MiB of raw SSE
-and delivered UTF-8 output, and rejects malformed, truncated or incorrectly
+server sends about one token per chunk), 64 KiB per chunk and 2 MiB of
+delivered UTF-8 output, and rejects malformed, truncated or incorrectly
 typed responses and a `finish_reason` of `length` or `content_filter`.
+
+Every streaming transport (OpenAI-compatible, Anthropic, Gemini) also reads at
+most 64 MiB of raw SSE for one response, which is 1 KiB for each of the 65,536
+chunks. The limit was 2 MiB before 13.1. Each event repeats its envelope
+(`id`, `model`, `created` and other fields: 220 to 340 bytes on an
+OpenAI-compatible server, 115 on Anthropic, about 300 on Gemini), so 2 MiB
+ended a compatible stream after about 6,000 to 9,000 one-token events. A reply
+at both the chunk and the output limit is about 23 MiB on the wire in the
+largest of these shapes. Rullst buffers one pending event of at most 128 KiB,
+never the raw response; non-streaming responses keep their 2 MiB limit.
 
 ```rust,no_run
 # use rullst_ai::{AiCancellation, AiError, StreamingAiClient, providers::openai_compatible::{OpenAiCompatibleCapabilities, OpenAiCompatibleProvider}};

@@ -8,12 +8,30 @@
 //! frames and decides how a stream must end.
 
 use super::stream_timeouts::StreamBounds;
-use crate::ai::{AiCancellation, AiError, AiHttpError, error::StreamTimeout};
+use crate::ai::{
+    AiCancellation, AiError, AiHttpError, error::StreamTimeout, streaming::MAX_STREAM_CHUNKS,
+};
 use futures_util::StreamExt;
 use reqwest::header::CONTENT_TYPE;
 
 /// Largest single event accepted.
 pub(super) const MAX_SSE_EVENT_BYTES: usize = 128 * 1_024;
+
+/// Most raw bytes read from one streamed response: 64 MiB, which is 1 KiB
+/// for each of the 65,536 chunks a reply may have.
+///
+/// Every event repeats its envelope. An OpenAI-compatible server sends about
+/// one token per event inside 220 to 340 bytes of `id`, `model`, `created`
+/// and other fields, so a reply at the chunk limit and the 2 MiB output
+/// limit is about 23 MiB on the wire (33 MiB when the server escapes every
+/// character); `stream_raw_limit_tests.rs` holds the measured shapes. The
+/// rest is room for events without text and for servers that add fields.
+///
+/// The limit bounds the bytes one response can make the client read and
+/// parse. Memory is bounded separately: only the pending event is buffered,
+/// at most [`MAX_SSE_EVENT_BYTES`], and the delivered text goes to the
+/// caller's sink under the output limits.
+pub(super) const MAX_STREAM_RESPONSE_BYTES: usize = MAX_STREAM_CHUNKS * 1_024;
 
 /// Longest event delimiter (`\r\n\r\n`) minus one byte: the part of a
 /// delimiter that can end one chunk and continue in the next.

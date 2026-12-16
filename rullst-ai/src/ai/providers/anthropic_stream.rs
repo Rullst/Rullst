@@ -9,7 +9,7 @@
 //! non-streaming path.
 
 use super::super::sse::{self, Flow};
-use super::super::support::{MAX_RESPONSE_BYTES, endpoint, http_client};
+use super::super::support::{endpoint, http_client};
 use super::{AnthropicProvider, reject_incomplete};
 use crate::ai::{
     AiCancellation, AiError, AiProvider, AiStreamSink, Message, StreamLimits, StreamingAiProvider,
@@ -70,7 +70,7 @@ impl StreamingAiProvider for AnthropicProvider {
         let stopped = sse::read_stream(
             request,
             self.provider_name(),
-            MAX_RESPONSE_BYTES,
+            sse::MAX_STREAM_RESPONSE_BYTES,
             self.stream_timeouts.bounds(self.request_timeout),
             cancellation,
             |frame| {

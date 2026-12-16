@@ -53,7 +53,7 @@ impl StreamingAiProvider for OpenAiCompatibleProvider {
         let done = sse::read_stream(
             request,
             self.provider_name(),
-            MAX_RESPONSE_BYTES,
+            sse::MAX_STREAM_RESPONSE_BYTES,
             self.stream_timeouts.bounds(self.request_timeout),
             cancellation,
             |frame| {

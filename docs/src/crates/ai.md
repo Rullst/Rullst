@@ -199,8 +199,9 @@ counts stay `None`; nothing is estimated or priced.
 incremental providers. The OpenAI-compatible adapter implements the strict SSE
 path only when the exact endpoint/model configuration opts into
 `with_streaming()`. It checks the prompt before I/O, requires
-`text/event-stream` and `[DONE]`, bounds the raw response, chunk count, each
-chunk and aggregate output, and rejects malformed or truncated events and a
+`text/event-stream` and `[DONE]`, bounds the raw response (64 MiB since 13.1,
+2 MiB before), chunk count (65,536), each chunk (64 KiB) and aggregate output
+(2 MiB), and rejects malformed or truncated events and a
 `finish_reason` of `length` or `content_filter` with `AiError::ApiError`.
 
 Anthropic and Gemini stream through their native SSE protocols (v13) with the

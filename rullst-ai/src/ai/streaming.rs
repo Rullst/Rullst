@@ -6,8 +6,8 @@ use tokio::sync::watch;
 
 /// Maximum number of text chunks accepted for one response: 65,536 since
 /// 13.1. It was 4,096, which cut the replies of OpenAI-compatible servers
-/// (about one token per chunk) after roughly 4,000 tokens. The 2 MiB raw
-/// response and output byte limits remain the resource bounds.
+/// (about one token per chunk) after roughly 4,000 tokens. The 2 MiB output
+/// limit and the built-in transports' 64 MiB raw limit bound the resources.
 pub const MAX_STREAM_CHUNKS: usize = 65_536;
 /// Maximum UTF-8 byte length accepted for one text chunk.
 pub const MAX_STREAM_CHUNK_BYTES: usize = 64 * 1_024;
