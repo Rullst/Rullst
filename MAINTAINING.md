@@ -23,13 +23,14 @@ wins; fix this guide.
 
 ## 1. Lines and versions
 
-- `main` is the v13 line. Prereleases are published from reviewed tags
-  (`v13.0.0-alpha.N`); a merge never publishes anything.
+- `main` is the v13 line. Releases and prereleases are published from
+  reviewed tags (`v13.0.0-alpha.N` for 13.0, `v13.1.0-rc.N` and `v13.1.0` for
+  13.1); a merge never publishes anything.
 - `v12` reached end of life on 16 October 2026 with 12.3.0. The branch is
   frozen: do not push to it, port fixes to it or keep Dependabot entries for it.
 - Every package in [`.github/release-order.json`](.github/release-order.json)
   shares one version. Prerelease internal requirements are exact
-  (`=13.0.0-alpha.N`): `html!` in `rullst-macros` emits code that only the
+  (`=13.0.0-alpha.N`, `=13.1.0-rc.N`): `html!` in `rullst-macros` emits code that only the
   matching `rullst-core` understands, and a caret requirement would let Cargo
   pair different alphas. The CLI writes the same exact pin into generated
   projects.
