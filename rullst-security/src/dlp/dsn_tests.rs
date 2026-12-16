@@ -211,3 +211,33 @@ fn the_scan_resumes_after_a_separator_that_is_no_database_url() {
     assert_eq!(masked("the scheme is written before ://"), None);
     assert_eq!(masked("https://"), None);
 }
+
+#[test]
+fn a_url_that_starts_inside_the_authority_of_another_is_masked() {
+    for (input, expected) in [
+        // No `@` before the second scheme.
+        ("redis://redis://u:p@h", "redis://redis://u:*****@h"),
+        (
+            "nodes=redis://a:6379,redis://u:secret@b:6379",
+            "nodes=redis://a:6379,redis://u:*****@b:6379",
+        ),
+        (
+            "postgres://db1;MYSQL://root:secret@db2/app",
+            "postgres://db1;MYSQL://root:*****@db2/app",
+        ),
+        // An `@` without a password before the second scheme.
+        (
+            "redis://user@a,rediss://u:secret@b",
+            "redis://user@a,rediss://u:*****@b",
+        ),
+        // Both have a password.
+        (
+            "redis://a:one@h1,redis://b:two@h2",
+            "redis://a:*****@h1,redis://b:*****@h2",
+        ),
+    ] {
+        assert_eq!(masked(input).as_deref(), Some(expected), "{input}");
+    }
+    // The first URL's own text is still not a password.
+    assert_eq!(masked("redis://redis://cache:6379/0"), None);
+}

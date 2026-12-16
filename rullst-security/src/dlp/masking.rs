@@ -164,12 +164,15 @@ fn mask_database_passwords(text: &str) -> Option<String> {
         let authority_end = authority_end(text, authority_start, quoted);
         let authority = &text[authority_start..authority_end];
         // The host cannot contain `@`, so the last one ends the userinfo.
+        // Without a password the search resumes inside the authority, whose
+        // last byte can be the `:` of the next `://`. An authority holds no
+        // `/`, so no authority is read twice and the pass stays linear.
         let Some(at_idx) = authority.rfind('@') else {
-            cursor = authority_end;
+            cursor = authority_start;
             continue;
         };
         let Some(colon_idx) = authority[..at_idx].find(':') else {
-            cursor = authority_end;
+            cursor = authority_start;
             continue;
         };
         let pass_start = authority_start + colon_idx + 1;
@@ -281,6 +284,12 @@ mod tests {
     fn repeated_schemes_without_credentials_are_scanned_in_linear_time() {
         let input = "redis://".repeat(262_144);
         let (masked, was_modified) = assert_fast("schemes without '@'", &input);
+        assert!(!was_modified);
+        assert_eq!(masked, input.as_bytes());
+
+        // A userinfo without a password does not restart a scan either.
+        let input = "redis://u@".repeat(209_715);
+        let (masked, was_modified) = assert_fast("userinfo without a password", &input);
         assert!(!was_modified);
         assert_eq!(masked, input.as_bytes());
 
