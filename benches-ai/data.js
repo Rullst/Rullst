@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797402967279,
+  "lastUpdate": 1797448652273,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -26751,6 +26751,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 397,
             "range": "± 4",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7d2e0d8fd7c722324fb7840fc70e3512009cc4a1",
+          "message": "Merge pull request #988 from Rullst/fix/v13-1-rc1-admission\n\nfix(ci): repair the 13.1.0-rc.1 admission failures",
+          "timestamp": "2026-12-16T15:57:10-03:00",
+          "tree_id": "1f408f0e9c1b135cde564addd53286274a7c04fa",
+          "url": "https://github.com/Rullst/Rullst/commit/7d2e0d8fd7c722324fb7840fc70e3512009cc4a1"
+        },
+        "date": 1797448651219,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1318,
+            "range": "± 30",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 241,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 284,
+            "range": "± 6",
             "unit": "ns/iter"
           }
         ]
