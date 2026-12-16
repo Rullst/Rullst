@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797365959154,
+  "lastUpdate": 1797379356467,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -26367,6 +26367,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 391,
             "range": "± 3",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ba03953f1b99ba90e724e11cc6eb61c191c93e82",
+          "message": "Merge pull request #982 from Rullst/fix/v13-1-mail-media-labs-findings\n\nfix(mail,media,labs): fix six 13.1 audit findings in mail, media and labs",
+          "timestamp": "2026-12-15T20:37:11-03:00",
+          "tree_id": "04f3ea997a565cde363ef40cdfae9c92d4170000",
+          "url": "https://github.com/Rullst/Rullst/commit/ba03953f1b99ba90e724e11cc6eb61c191c93e82"
+        },
+        "date": 1797379355681,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1644,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 326,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 2,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 395,
+            "range": "± 5",
             "unit": "ns/iter"
           }
         ]
