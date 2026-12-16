@@ -9,5 +9,7 @@
   deadline and a 30-second deadline for the whole send, the values of the
   REST transports, and are made once; the error goes to the caller or the
   queue's retry. A config passed to `AwsSesDriver::from_native_config` keeps
-  the timeouts and retry policy it sets and gets these for the ones it leaves
-  unset.
+  the timeouts it sets and gets these for the ones it leaves unset; its retry
+  policy, including the standard one `aws_config::load_defaults` sets, is
+  replaced by a single attempt, so a throttled or failed send that the SDK
+  retried in 13.0 now returns its error.

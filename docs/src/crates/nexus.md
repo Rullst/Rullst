@@ -78,6 +78,33 @@ header.
 application-owned operational routes, for example a whole back office: its
 dashboard and its mutations.
 
+## Outgoing webhooks panel
+
+With the `nexus-webhooks` facade feature (`webhooks` on `rullst-nexus`), pass
+each outbox the application opened with `WebhookOutbox::open` (see
+[outgoing webhooks](../outgoing-webhooks.md)) to `with_webhook_outbox`, under a
+name of 1 to 64 lowercase ASCII letters, digits, `-` or `_` (at most 16
+outboxes; an invalid or repeated name makes `try_build` return
+`NexusBuildError::InvalidWebhookOutbox`). `/nexus/webhooks` then shows its delivery counts and recent
+deliveries and retries a dead-lettered delivery, without payloads, destination
+URLs or signing keys. Every administrator the access policy admits sees and
+may retry every registered outbox. Without the feature, `/nexus/webhooks`
+answers `404` naming it.
+
+```rust
+# #[cfg(feature = "nexus-webhooks")]
+# fn build(outbox: rullst::messaging::webhooks::WebhookOutbox)
+#     -> Result<axum::Router, Box<dyn std::error::Error>> {
+use rullst_nexus::{Nexus, NexusAuthPolicy};
+
+let nexus = Nexus::new()
+    .with_auth_policy(NexusAuthPolicy::local_development_or_basic_from_env()?)
+    .with_webhook_outbox("school-webhooks", outbox)
+    .try_build()?;
+# Ok(nexus)
+# }
+```
+
 ## Capability boundary
 
 - Implemented: explicit model registration and a compile-tested derive;

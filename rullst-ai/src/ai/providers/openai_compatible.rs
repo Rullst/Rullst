@@ -61,6 +61,7 @@ pub struct OpenAiCompatibleProvider {
     client: reqwest::Client,
     request_timeout: Duration,
     stream_timeouts: StreamTimeouts,
+    max_tokens: Option<u32>,
 }
 
 impl OpenAiCompatibleProvider {
@@ -200,6 +201,7 @@ impl OpenAiCompatibleProvider {
             client,
             request_timeout: DEFAULT_REQUEST_TIMEOUT,
             stream_timeouts: StreamTimeouts::UNSET,
+            max_tokens: None,
         })
     }
 
@@ -258,8 +260,9 @@ impl OpenAiCompatibleProvider {
     /// an error, as on the streaming path.
     async fn send_chat_completion(
         &self,
-        body: serde_json::Value,
+        mut body: serde_json::Value,
     ) -> Result<ChatCompletion, AiError> {
+        self.insert_output_limit(&mut body, "max_tokens");
         let json = self.request_json("chat/completions", body).await?;
         super::support::reject_incomplete_choice(&json, self.provider_name())?;
         let text = super::support::openai_chat_content(&json, self.provider_name())?;
@@ -297,6 +300,7 @@ impl fmt::Debug for OpenAiCompatibleProvider {
             .field("capabilities", &self.capabilities)
             .field("request_timeout", &self.request_timeout)
             .field("stream_timeouts", &self.stream_timeouts)
+            .field("max_tokens", &self.max_tokens)
             .finish_non_exhaustive()
     }
 }
@@ -491,3 +495,7 @@ mod presets_tests;
 #[cfg(test)]
 #[path = "openai_compatible/incomplete_tests.rs"]
 mod incomplete_tests;
+
+#[cfg(test)]
+#[path = "openai_compatible/output_limit_tests.rs"]
+mod output_limit_tests;

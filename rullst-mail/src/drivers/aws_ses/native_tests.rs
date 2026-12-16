@@ -38,7 +38,7 @@ fn rullst_built_configs_bound_a_send_and_never_resend_it() {
 }
 
 #[test]
-fn caller_configs_keep_their_timeouts_and_retry_policy() {
+fn caller_configs_keep_their_timeouts_but_never_resend() {
     use aws_sdk_sesv2::config::{retry::RetryConfig, timeout::TimeoutConfig};
     let base = || {
         Config::builder()
@@ -60,7 +60,25 @@ fn caller_configs_keep_their_timeouts_and_retry_policy() {
     let timeouts = config.timeout_config().unwrap();
     assert_eq!(timeouts.connect_timeout(), Some(Duration::from_secs(1)));
     assert_eq!(timeouts.operation_timeout(), Some(Duration::from_secs(30)));
-    assert_eq!(config.retry_config().unwrap().max_attempts(), 4);
+    // A resending policy the caller chose is replaced: a resent `SendEmail`
+    // can deliver the message twice.
+    assert_eq!(config.retry_config().unwrap().max_attempts(), 1);
+    // `aws_config::load_defaults` sets AWS's standard policy (three attempts)
+    // and `Config::new(&shared)` copies it, as this builder does.
+    let config = base().retry_config(RetryConfig::standard()).build();
+    assert_eq!(config.retry_config().unwrap().max_attempts(), 3);
+    let native = NativeSesConfig::try_new(config).unwrap();
+    assert_eq!(
+        native
+            .client
+            .config()
+            .retry_config()
+            .unwrap()
+            .max_attempts(),
+        1
+    );
+    let endpoint = native.client_for_endpoint("http://127.0.0.1:9").unwrap();
+    assert_eq!(endpoint.config().retry_config().unwrap().max_attempts(), 1);
     // An operation deadline the caller chose is kept.
     let config = base()
         .timeout_config(

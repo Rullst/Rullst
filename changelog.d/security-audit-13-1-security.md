@@ -10,15 +10,15 @@
   `user_id` gets `false`, and the two guards return `Forbidden` unless a
   role allows the request.
 - `rullst-security`: the `LOGIN_JAIL_TRIGGERED` live event of `LoginGuard`
-  and `RedisLoginGuard` held the login identity in clear, usually an account
-  name or an e-mail address, and a password when one was typed into the
-  wrong field; Studio and Nexus show these events, and an application can
-  append them to a SIEM spool. The event now names the identity by the
-  first 12 hexadecimal digits of its SHA-256 digest (`Identity
-  sha256:ff8d9819fc0e placed in a 900s jail …`), the digest in the guard's
-  Redis key names. An identity that is an IP address is still the event's
-  client address. Code that read the identity out of the event text finds
-  the digest prefix instead.
+  (and of `RedisLoginGuard`, new in 13.1 and never released) held the login
+  identity in clear, usually an account name or an e-mail address, and a
+  password when one was typed into the wrong field; Studio and Nexus show
+  these events, and an application can append them to a SIEM spool. The event
+  now names the identity by the first 12 hexadecimal digits of its SHA-256
+  digest (`Identity sha256:ff8d9819fc0e placed in a 900s jail …`), the digest
+  in the guard's Redis key names. An identity that is an IP address is still
+  the event's client address. Code that read the identity out of the event
+  text finds the digest prefix instead.
 - `rullst-security`: `DurableSiemSpool` opened its journal following a
   symbolic link planted after its file-type check, and created it with the
   process's default mode (usually readable by every local user), while

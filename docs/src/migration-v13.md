@@ -2076,7 +2076,10 @@ notice, by crate, with what to do; most applications only change their pins.
    candidate is used only with an exact requirement such as `"=13.1.0-rc.1"`
    on every Rullst package. Install the matching CLI
    (`cargo install cargo-rullst --locked --force`, with `--version 13.1.0-rc.1`
-   for the candidate) and update `RULLST_CLI_VERSION` in CI.
+   for the candidate) and update `RULLST_CLI_VERSION` in CI. Update the pins
+   before running `make:*` with the 13.1 CLI: the code it generates uses
+   `rullst::extract` and `rullst::middleware`, which 13.0 does not have, and
+   `cargo rullst doctor` warns while the `rullst` requirement admits 13.0.
 2. **Run `cargo rullst upgrade --dry-run`** with the 13.1 CLI. It reports the
    generated code listed under [Code the 13.0 CLI generated](#code-the-130-cli-generated)
    and every workflow line that pins the CLI (`V13-WORKFLOW-CLI-PIN`).
@@ -2209,7 +2212,17 @@ Two WAF changes apply to every application, whatever `behavior` says:
   `waf_body_exempt_paths`, or register it as a `signed_webhook` machine
   endpoint. See [webhook bodies](security-layers.md#webhook-bodies).
 
-<!-- TODO(#984): the coordinator adds the migration entry of the WAF body-scan cost change here after #984 merges. -->
+- **Large bodies are screened on the blocking pool.** A textual body over
+  64 KiB is screened on Tokio's blocking pool instead of the async worker
+  that read it, and at most one such screening per available CPU (at least
+  two) runs at a time: a request waits for a free slot. Screening also takes
+  less CPU time, and the verdicts are unchanged. A screening that cannot
+  finish (it panicked, or the runtime is shutting down) refuses the request
+  with `503` and the `body-inspection-failed` rule in staging and production;
+  development logs the rule instead. The WAF still runs before
+  `Server::rate_limit` and Traffic Shield, so a request it screens has taken
+  no rate-limit token: limit request rates and body sizes in the reverse
+  proxy. See [the recommended production composition](security-layers.md#recommended-production-composition).
 
 ### `rullst-core`
 
@@ -2323,9 +2336,9 @@ Most applications have nothing to change.
   the 13.0 methods are unchanged. The `LOGIN_JAIL_TRIGGERED` event now names
   the identity by a 12-digit SHA-256 prefix, so code that read an account
   name or address out of the event text no longer finds it.
-- **Redis connections.** `RedisRateLimiter` and `RedisLoginGuard` replace their
-  connection after a command that got no reply in time or a `READONLY` reply,
-  so the next check reconnects.
+- **Redis connections.** `RedisRateLimiter` (and the new `RedisLoginGuard`)
+  replaces its connection after a command that got no reply in time or a
+  `READONLY` reply, so the next check reconnects.
 - **Prompt filters accept more.** `AiClient` (all calls, and the reply of a
   stateful chat), `AiGuardrails`, `LlmFirewall` and `ai_firewall_middleware`
   no longer refuse text with a zero-width joiner or non-joiner (joined emoji,
@@ -2362,7 +2375,28 @@ Most applications have nothing to change.
   `$ref` resolution) can change which request bodies a schema accepts; run
   the application's schema tests.
 
-<!-- TODO(#983): the coordinator adds the migration entry of the rullst-ai guardrail, stream raw-response limit and DLP changes here after #983 merges. -->
+- **Markdown images in guardrail text (security fix).** The `rullst-ai`
+  guardrail (`AiGuardrails`, used by every `AiClient` call, the built-in
+  providers, RAG context selection and the reply check of `StatefulChat`)
+  parses text with a CommonMark parser, as plain CommonMark, with the GitHub
+  Flavored Markdown extensions and with the parser's other extensions. It
+  refuses a remote Markdown image wherever it appears, including in code
+  spans, code blocks and tables, and refuses a text that holds an image and a
+  link reference definition with a remote destination (for example a
+  citation list), whatever their labels. Such a text that 13.0.0 accepted,
+  such as a prompt or retrieved passage that quotes a remote image as an
+  example, now fails with `AiError::BlockedByFirewall("data_exfiltration")`.
+  See [Guarded client](crates/ai.md#guarded-client).
+- **Stream raw-response limit.** The streaming transports of `rullst-ai`
+  (OpenAI-compatible, Anthropic, Gemini) read up to 64 MiB of raw events for
+  one reply, where 13.0.0 stopped at 2 MiB; the limit is derived from the
+  caller's `StreamLimits` (1 KiB per allowed chunk plus the allowed text,
+  never less than 2 MiB). The output byte limit is unchanged (for the chunk
+  limit see Longer streams under `rullst-ai`), and responses that are not
+  streamed keep their 2 MiB limit.
+- **Adjacent database URLs.** Response DLP of `rullst-security` now masks the
+  password of a database URL that directly follows another database URL
+  without a password (`redis://a:6379,redis://user:secret@b:6379`).
 
 ### `rullst-ai`
 
@@ -2372,7 +2406,9 @@ Most applications have nothing to change.
   for a non-streaming reply that stopped at the output token limit or that a
   content filter withheld, where 13.0.0 returned the partial text. DeepSeek's
   JSON Schema output does the same when its response `status` is
-  `incomplete`. Raise the output token limit, or handle the error.
+  `incomplete`. Set a higher output limit with the new
+  `OpenAiCompatibleProvider::with_max_tokens` (without it no limit is sent
+  and the server's own default applies), or handle the error.
 - **Stream timeouts.** A stream from `AnthropicProvider`, `GeminiProvider` or
   `OpenAiCompatibleProvider` waits for its response headers up to the request
   timeout (30 seconds by default), for each read of the body up to the stream
@@ -2428,7 +2464,8 @@ Most applications have nothing to change.
   longer resends after a timeout, a 5xx or a 429, so the error reaches the
   caller or the queue's retry instead (a resend could deliver a message
   twice). A config passed to `AwsSesDriver::from_native_config` keeps the
-  timeouts and retry policy it sets.
+  timeouts it sets, but its retry policy (including the standard one
+  `aws_config::load_defaults` sets) is replaced by a single attempt.
 - **Secret masking.** A value after a name that only ends in `key`, `token`,
   `secret` or `password` (`?sortkey=price`, `client_secret=`) is masked only
   when it looks like a token (16 or more base64url or JWT characters that are

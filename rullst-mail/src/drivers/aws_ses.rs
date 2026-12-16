@@ -112,7 +112,9 @@ impl AwsSesDriver {
     /// Wraps a caller-built official SES SDK config.
     ///
     /// This is the integration point for `aws-config` default chains, IAM role
-    /// credentials, custom retry/timeout policy and refreshing providers.
+    /// credentials, custom timeouts and refreshing providers. The driver adds
+    /// the timeouts the config leaves unset and, since 13.1, makes every send
+    /// one attempt whatever retry policy the config carries.
     #[cfg(feature = "aws-ses")]
     pub fn from_native_config(config: aws_sdk_sesv2::Config) -> Result<Self, MailError> {
         let region = config

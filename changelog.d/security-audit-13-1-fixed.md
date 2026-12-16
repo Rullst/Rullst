@@ -21,7 +21,8 @@
   accepted invisible characters can carry data a person does not see (a run
   of joiners can encode bits, as a run of the variation selectors U+FE00 to
   U+FE0F already could); the filters do not detect encoded instructions.
-- `rullst-security`: `RedisRateLimiter` and `RedisLoginGuard` kept their
+- `rullst-security`: `RedisRateLimiter` (and `RedisLoginGuard`, new in 13.1
+  and never released) kept their
   shared Redis connection after a command got no reply within the response
   timeout and after a `READONLY` reply. After a host lost without a reset,
   or a primary demoted to replica, every check then failed on the dead

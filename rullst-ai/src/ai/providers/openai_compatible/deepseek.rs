@@ -62,20 +62,17 @@ pub(super) async fn structured_output(
     text: &str,
     schema: &StructuredOutputSchema,
 ) -> Result<String, AiError> {
-    let json = provider
-        .request_json(
-            "responses",
-            serde_json::json!({
-                "model": provider.model,
-                "input": text,
-                "text": {"format": {
-                    "type": "json_schema",
-                    "name": schema.name(),
-                    "schema": schema.schema()
-                }}
-            }),
-        )
-        .await?;
+    let mut body = serde_json::json!({
+        "model": provider.model,
+        "input": text,
+        "text": {"format": {
+            "type": "json_schema",
+            "name": schema.name(),
+            "schema": schema.schema()
+        }}
+    });
+    provider.insert_output_limit(&mut body, "max_output_tokens");
+    let json = provider.request_json("responses", body).await?;
     reject_incomplete_response(&json)?;
     output_text(&json)
         .ok_or_else(|| AiError::ApiError("DeepSeek returned no structured output text".to_string()))
