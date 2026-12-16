@@ -3,7 +3,7 @@
 Beyond the cross-framework [Benchmarks](https://github.com/Rullst/Benchmarks)
 suite and the blocking PR/main ratio guard in
 [`.github/check-stack-throughput.py`](https://github.com/Rullst/Rullst/blob/main/.github/check-stack-throughput.py),
-Rullst maintains four reproducible internal diagnostic suites inside `Rullst/Rullst`
+Rullst maintains five reproducible internal diagnostic suites inside `Rullst/Rullst`
 to isolate middleware cost, verify heap allocation overhead, guard ORM query
 efficiency, and stress realtime backpressure without relaxing security layers.
 
@@ -24,7 +24,13 @@ efficiency, and stress realtime backpressure without relaxing security layers.
 | `generated` | Full `cargo rullst new` `Server` stack (cookieless `/json`) |
 | `generated-cookie` | Full `Server` stack sending a pre-minted `rullst_csrf` cookie |
 
-Run all eight stacks with `bombardier` 2.0.2 pinned across separate CPU pairs:
+`--layers` measures throughput for the eight stacks other than
+`layer:baseline-shared`, which only the allocation profiler (section 2) runs:
+no throughput figure exists yet for the `behavior = "13.1"` mode
+([#966](https://github.com/Rullst/Rullst/issues/966)). The `generated*` stacks
+start `Server` in a directory without `Rullst.toml`, so they measure the 13.0
+defaults, not the `behavior = "13.1"` that `cargo rullst new` writes. Run the
+eight stacks with `bombardier` 2.0.2 pinned across separate CPU pairs:
 
 ```bash
 python3 .github/check-stack-throughput.py --layers --report-only \
@@ -37,9 +43,17 @@ python3 .github/check-stack-throughput.py --layers --report-only \
 
 Hosted CI runner CPUs vary across models; heap allocation counts do not. The
 `alloc_profile` binary inside `.github/stack-throughput` installs a counting
-`GlobalAlloc` wrapper and drives `minimal`, each individual `layer:*`, and
-`layer:baseline` (with and without `rullst_csrf`) through `tower::ServiceExt::oneshot`
-on a single-threaded Tokio runtime over `/text`, `/json`, and `/html`:
+`GlobalAlloc` wrapper and drives `minimal`, each individual `layer:*`,
+`layer:baseline` and `layer:baseline-shared` (each with and without
+`rullst_csrf`) through `tower::ServiceExt::oneshot` on a single-threaded Tokio
+runtime over `/text`, `/json`, and `/html`. It measures the router in process:
+no `Server`, access log, socket or request body. The 13.1 changelog's figures
+for `layer:baseline-shared` (23 to 25 fewer allocations per request than the
+same stack before the change, 53.3 % to 54.5 % of the allocations it added
+over `minimal`) come from the
+[#958](https://github.com/Rullst/Rullst/pull/958) pull request, 2,000 requests
+per stack; no `perf-profile.yml` run has recorded them on a release candidate
+yet:
 
 ```bash
 cp Cargo.lock .github/stack-throughput/Cargo.lock

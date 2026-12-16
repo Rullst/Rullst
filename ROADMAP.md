@@ -215,9 +215,13 @@ In this order (decided 21 November 2026), with no new crate:
    - **Shared `Arc<SecurityConfig>` under `behavior = "13.1"` & CSRF/nonce allocation cuts**
      (merged in [#958](https://github.com/Rullst/Rullst/pull/958), part of
      [#832](https://github.com/Rullst/Rullst/issues/832)): reduces per-request
-     middleware heap allocations by 23–25 allocs/req (-53.3% to -54.5% in
-     `alloc_profile`) while preserving `13.0` `Extension<SecurityConfig>`
-     compatibility.
+     middleware heap allocations by 23–25 allocs/req (53.3% to 54.5% of the
+     allocations the stack added over a router without layers, in
+     `alloc_profile`: in process, without `Server`, the access log or a
+     socket; figures from the pull request, not from a recorded
+     `perf-profile.yml` run) while preserving `13.0` `Extension<SecurityConfig>`
+     compatibility. Request throughput under `behavior = "13.1"` is not
+     measured yet ([#966](https://github.com/Rullst/Rullst/issues/966)).
    - **Core WAF hardening & security-oracle fuzzing** (merged in [#960](https://github.com/Rullst/Rullst/pull/960);
      fuzzing oracles in [#968](https://github.com/Rullst/Rullst/pull/968), closing
      [#964](https://github.com/Rullst/Rullst/issues/964)):
