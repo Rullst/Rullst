@@ -174,3 +174,40 @@ fn replacing_a_key_file_never_writes_through_a_symbolic_link() {
     assert!(fs::symlink_metadata(&file).unwrap().file_type().is_file());
     assert_eq!(fs::read_to_string(&file).unwrap(), "replacement");
 }
+
+#[test]
+fn a_new_key_file_is_published_whole_and_private() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("project.key");
+    persist(&file, "created", false).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "created");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+    persist(&file, "replaced", true).unwrap();
+    // No temporary name is left behind by either publication.
+    let names: Vec<_> = fs::read_dir(directory.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(names, vec![std::ffi::OsString::from("project.key")]);
+    assert_eq!(fs::read_to_string(&file).unwrap(), "replaced");
+}
+
+#[test]
+fn temporary_names_stay_in_the_directory_and_differ() {
+    let file = Path::new("state").join("project.key");
+    let first = temporary_path(&file);
+    let second = temporary_path(&file);
+    assert_ne!(first, second);
+    assert_eq!(first.parent(), file.parent());
+    let name = first.file_name().unwrap().to_str().unwrap();
+    assert!(
+        name.starts_with(".project.key.") && name.ends_with(".tmp"),
+        "{name}"
+    );
+    assert_eq!(name.len(), ".project.key.".len() + 16 + ".tmp".len());
+}

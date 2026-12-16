@@ -84,7 +84,11 @@ pub(super) fn resolve() -> std::io::Result<(Vec<u8>, Origin)> {
                 return Ok((winner, Origin::Existing));
             }
             persist(&file, &encoded, true)?;
-            Ok((key, Origin::Persisted(file)))
+            // Another process may have replaced it too: use what the file holds.
+            match read_key(&file) {
+                Some(stored) if stored != key => Ok((stored, Origin::Existing)),
+                _ => Ok((key, Origin::Persisted(file))),
+            }
         }
         Err(error) => Err(error),
     }
@@ -162,15 +166,36 @@ fn create_private_directory(path: &Path) -> std::io::Result<()> {
     builder.create(path)
 }
 
-/// Creates the key file, or with `replace` first removes an unusable one, so
-/// the new file is always created owner-only and a link is never followed.
+/// Publishes the key file whole, so no reader sees a partly written one.
+/// The key is first written to a new owner-only file next to `path`; that
+/// file is then linked to `path` only if nothing is there (`AlreadyExists`
+/// otherwise), or with `replace` renamed over `path`, which replaces a link
+/// at `path` instead of following it.
 fn persist(path: &Path, encoded_key: &str, replace: bool) -> std::io::Result<()> {
-    if replace {
-        match fs::remove_file(path) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
-            _ => {}
-        }
-    }
+    let temporary = temporary_path(path);
+    write_private(&temporary, encoded_key)?;
+    let published = if replace {
+        fs::rename(&temporary, path)
+    } else {
+        fs::hard_link(&temporary, path)
+    };
+    // Gone after a rename; a second name of the key after a link or a failure.
+    let _ = fs::remove_file(&temporary);
+    published
+}
+
+/// A name in the directory of `path` that no other writer uses.
+fn temporary_path(path: &Path) -> PathBuf {
+    let mut nonce = [0u8; 8];
+    rand::fill(&mut nonce);
+    let nonce: String = nonce.iter().map(|byte| format!("{byte:02x}")).collect();
+    let name = path
+        .file_name()
+        .map_or_else(Default::default, |name| name.to_string_lossy().into_owned());
+    path.with_file_name(format!(".{name}.{nonce}.tmp"))
+}
+
+fn write_private(path: &Path, encoded_key: &str) -> std::io::Result<()> {
     let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -179,7 +204,9 @@ fn persist(path: &Path, encoded_key: &str, replace: bool) -> std::io::Result<()>
         options.mode(0o600);
     }
     use std::io::Write;
-    options.open(path)?.write_all(encoded_key.as_bytes())
+    let mut file = options.open(path)?;
+    file.write_all(encoded_key.as_bytes())?;
+    file.sync_all()
 }
 
 #[cfg(test)]
