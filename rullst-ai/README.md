@@ -205,10 +205,11 @@ destination, after escapes and character references, has a scheme or a `//` (or 
 is refused, whatever its link type (inline, reference, collapsed, shortcut). A second, independent
 reader refuses too: it judges every `![` in the text, inside a code span, a code block or a table cell
 as well, and when it cannot tell where an image label ends, it refuses the image if any destination,
-link reference definition or address in the text is remote. Code is therefore not exempt: a text that
+link reference definition or address in the text is remote. Labels are not matched to definitions:
+a text that holds an image and any link reference definition (or text shaped like one, in code too)
+with a remote destination is refused, whatever their labels. Code is therefore not exempt: a text that
 quotes a remote image as an example is refused (13.0 skipped images and definitions it read as code).
-A reference image whose ASCII label matches no definition is literal text and is not blocked (so
-`vec![x]` next to a link passes). Renderers that depart from CommonMark and GFM in ways neither
+Without such a definition a reference image is not blocked (so `vec![x]` next to a link passes). Renderers that depart from CommonMark and GFM in ways neither
 reading reproduces can still differ from both. Raw HTML `<img>` tags are not
 inspected. Like all heuristic filters, this is one boundary in a
 defense-in-depth design; it is not a proof that arbitrary model output is safe.
