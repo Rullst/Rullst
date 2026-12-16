@@ -17,10 +17,11 @@ use super::{
     anthropic::AnthropicProvider,
     gemini::GeminiProvider,
     openai_compatible::{OpenAiCompatibleCapabilities, OpenAiCompatibleProvider},
-    sse::MAX_STREAM_RESPONSE_BYTES,
+    sse::{MAX_STREAM_RESPONSE_BYTES, stream_response_limit},
 };
 use crate::ai::{
-    AiCancellation, AiError, Message, StreamSummary, StreamingAiClient, StreamingAiProvider,
+    AiCancellation, AiError, Message, StreamLimits, StreamSummary, StreamingAiClient,
+    StreamingAiProvider,
 };
 use std::{
     io::{Read, Write},
@@ -58,6 +59,29 @@ fn event(shape: &str, text: &str) -> String {
 fn the_limit_is_one_kibibyte_for_each_chunk_of_the_chunk_limit() {
     assert_eq!(MAX_STREAM_RESPONSE_BYTES, 67_108_864);
     assert_eq!(MAX_STREAM_RESPONSE_BYTES, CHUNK_LIMIT * 1_024);
+}
+
+fn limits(chunks: usize, chunk_bytes: usize, output_bytes: usize) -> StreamLimits {
+    StreamLimits::try_new(chunks, chunk_bytes, output_bytes).expect("valid limits")
+}
+
+#[test]
+fn smaller_caller_limits_lower_the_limit_down_to_two_mebibytes() {
+    // 1 KiB for each chunk plus the text, between 2 MiB and 64 MiB.
+    assert_eq!(stream_response_limit(StreamLimits::default()), 67_108_864);
+    assert_eq!(
+        stream_response_limit(limits(60_000, 65_536, 2_097_152)),
+        63_537_152
+    );
+    assert_eq!(
+        stream_response_limit(limits(2_048, 65_536, 2_097_152)),
+        4_194_304
+    );
+    assert_eq!(
+        stream_response_limit(limits(1_024, 1_024, 1_048_576)),
+        2_097_152
+    );
+    assert_eq!(stream_response_limit(limits(1, 1, 1)), 2_097_152);
 }
 
 #[test]
@@ -139,9 +163,17 @@ fn compatible(url: &str) -> OpenAiCompatibleProvider {
         .with_capabilities(OpenAiCompatibleCapabilities::chat_only().with_streaming())
 }
 
-/// Streams one prompt and returns the summary and a checksum of the text.
+/// Streams one prompt under the default limits.
 async fn stream<P: StreamingAiProvider>(provider: P) -> Result<(StreamSummary, usize), AiError> {
-    let client = StreamingAiClient::new(provider);
+    stream_within(provider, StreamLimits::default()).await
+}
+
+/// Streams one prompt and returns the summary and a checksum of the text.
+async fn stream_within<P: StreamingAiProvider>(
+    provider: P,
+    limits: StreamLimits,
+) -> Result<(StreamSummary, usize), AiError> {
+    let client = StreamingAiClient::new(provider).with_limits(limits);
     let mut letters = 0;
     let mut sink = |chunk: &str| {
         letters += chunk.bytes().filter(|byte| *byte == b'x').count();
@@ -231,25 +263,38 @@ fn declared(length: usize) -> String {
 #[tokio::test]
 async fn every_transport_refuses_a_declared_length_past_the_limit() {
     const PAST: &str = "declared response length exceeds the stream byte limit";
-    for provider in 0..3 {
-        let run = |length: usize| async move {
-            let url = declared(length);
-            match provider {
-                0 => stream(compatible(&url)).await,
-                1 => stream(AnthropicProvider::new("sk-test").with_base_url(url)).await,
-                _ => stream(GeminiProvider::new("g-test").with_base_url(url)).await,
-            }
-        };
-        let error = run(67_108_865).await.expect_err("one byte past the limit");
-        assert!(
-            matches!(error, AiError::StreamProtocol(PAST)),
-            "{provider}: {error:?}"
-        );
-        // Exactly the limit passes the header check; the body then ends short.
-        let error = run(67_108_864).await.expect_err("the body ends short");
-        assert!(
-            !matches!(error, AiError::StreamProtocol(PAST)),
-            "{provider}: {error:?}"
-        );
+    // The default limits, then a caller's own: 60,000 KiB plus 2 MiB of text.
+    for (within, limit) in [
+        (StreamLimits::default(), 67_108_864),
+        (limits(60_000, 65_536, 2_097_152), 63_537_152),
+    ] {
+        for provider in 0..3 {
+            let run = |length: usize| async move {
+                let url = declared(length);
+                match provider {
+                    0 => stream_within(compatible(&url), within).await,
+                    1 => {
+                        let provider = AnthropicProvider::new("sk-test").with_base_url(url);
+                        stream_within(provider, within).await
+                    }
+                    _ => {
+                        let provider = GeminiProvider::new("g-test").with_base_url(url);
+                        stream_within(provider, within).await
+                    }
+                }
+            };
+            let error = run(limit + 1).await.expect_err("one byte past the limit");
+            assert!(
+                matches!(error, AiError::StreamProtocol(PAST)),
+                "{provider}: {error:?}"
+            );
+            // Exactly the limit passes the header check; the body then ends
+            // short.
+            let error = run(limit).await.expect_err("the body ends short");
+            assert!(
+                !matches!(error, AiError::StreamProtocol(PAST)),
+                "{provider}: {error:?}"
+            );
+        }
     }
 }

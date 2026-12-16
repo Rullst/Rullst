@@ -252,8 +252,10 @@ chunks. The limit was 2 MiB before 13.1. Each event repeats its envelope
 OpenAI-compatible server, 115 on Anthropic, about 300 on Gemini), so 2 MiB
 ended a compatible stream after about 6,000 to 9,000 one-token events. A reply
 at both the chunk and the output limit is about 23 MiB on the wire in the
-largest of these shapes. Rullst buffers one pending event of at most 128 KiB,
-never the raw response; non-streaming responses keep their 2 MiB limit.
+largest of these shapes. With smaller `StreamLimits` the raw limit is 1 KiB for
+each chunk they allow plus the text they allow, and never below 2 MiB. Rullst
+buffers one pending event of at most 128 KiB, never the raw response;
+non-streaming responses keep their 2 MiB limit.
 
 ```rust,no_run
 # use rullst_ai::{AiCancellation, AiError, StreamingAiClient, providers::openai_compatible::{OpenAiCompatibleCapabilities, OpenAiCompatibleProvider}};

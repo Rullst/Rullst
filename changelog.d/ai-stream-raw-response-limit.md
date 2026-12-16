@@ -8,6 +8,8 @@
   `AiError::StreamProtocol("response bytes exceed the stream byte limit")`
   after about 6,000 to 9,000 events, well before the 65,536 chunks and 2 MiB of
   text that `StreamLimits` allows. 64 MiB is 1 KiB for each of the 65,536
-  chunks; a reply at both limits is about 23 MiB on the wire. Memory use does
+  chunks; a reply at both limits is about 23 MiB on the wire. A caller with
+  smaller `StreamLimits` gets a smaller raw limit: 1 KiB for each chunk they
+  allow plus the text they allow, and never less than 2 MiB. Memory use does
   not change: only the pending event (at most 128 KiB) is buffered. Responses
   that are not streamed keep their 2 MiB limit.

@@ -4695,7 +4695,9 @@ provider](capital-custom-provider.md)); the
   pending event of at most 128 KiB. OpenAI-compatible servers send about one
   token per chunk inside 220 to 340 bytes of repeated fields, so 2 MiB ended
   such a stream after about 6,000 to 9,000 events; a reply at both limits is
-  about 23 MiB on the wire. Non-streaming responses keep their 2 MiB limit.
+  about 23 MiB on the wire. Under smaller `StreamLimits` the raw limit is
+  1 KiB for each allowed chunk plus the allowed text, never below 2 MiB.
+  Non-streaming responses keep their 2 MiB limit.
 * An OpenAI-compatible configuration may explicitly declare SSE streaming. The
   transport requires `text/event-stream`, bounded raw bytes, supported chat
   deltas and `[DONE]`; malformed, truncated or oversized streams fail closed.

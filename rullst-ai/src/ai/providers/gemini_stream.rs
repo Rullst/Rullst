@@ -36,7 +36,7 @@ impl StreamingAiProvider for GeminiProvider {
     async fn stream_chat<S>(
         &self,
         messages: &[Message],
-        _limits: StreamLimits,
+        limits: StreamLimits,
         cancellation: &AiCancellation,
         sink: &mut S,
     ) -> Result<(), AiError>
@@ -61,7 +61,7 @@ impl StreamingAiProvider for GeminiProvider {
         sse::read_stream(
             request,
             self.provider_name(),
-            sse::MAX_STREAM_RESPONSE_BYTES,
+            sse::stream_response_limit(limits),
             self.stream_timeouts.bounds(self.request_timeout),
             cancellation,
             |frame| {

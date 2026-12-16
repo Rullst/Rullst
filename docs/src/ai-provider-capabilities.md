@@ -112,8 +112,10 @@ about one token per chunk and repeat 220 to 340 bytes of `id`, `model`,
 about 300), so 2 MiB ended a compatible stream after about 6,000 to 9,000
 events; a reply at both the chunk and the output limit is about 23 MiB on the
 wire in the largest of these shapes. The figures come from the providers'
-documented event formats, not from live calls. Only the pending event, at
-most 128 KiB, is buffered; non-streaming responses keep their 2 MiB limit.
+documented event formats, not from live calls. With smaller `StreamLimits`
+the raw limit is 1 KiB for each chunk they allow plus the text they allow,
+and never below 2 MiB. Only the pending event, at most 128 KiB, is buffered;
+non-streaming responses keep their 2 MiB limit.
 
 Anthropic and Gemini implement their native SSE protocols (v13) with the same
 bounds, guardrails and cancellation. Anthropic reads `message_start`,
