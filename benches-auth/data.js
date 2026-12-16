@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797380400019,
+  "lastUpdate": 1797386061476,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -29295,6 +29295,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 4162,
             "range": "± 43",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ac8d2279d3b493f4fecb775e700fe4e7183cd3d1",
+          "message": "Merge pull request #980 from Rullst/fix/v13-1-cli-upgrade-rules-html-guards\n\nfix(cli): 13.1 upgrade rules, signed SaaS webhook, make:chat shutdown and html! guards",
+          "timestamp": "2026-12-15T22:34:21-03:00",
+          "tree_id": "9697ba08e573f4e7794de3ec62f187ff855a36ef",
+          "url": "https://github.com/Rullst/Rullst/commit/ac8d2279d3b493f4fecb775e700fe4e7183cd3d1"
+        },
+        "date": 1797386060647,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 862,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 638,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1491,
+            "range": "± 26",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 3677,
+            "range": "± 14",
             "unit": "ns/iter"
           }
         ]
