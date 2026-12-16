@@ -122,3 +122,27 @@ fn bracket_free_generics_and_code_inside_labels_are_not_ambiguous() {
         );
     }
 }
+
+#[test]
+fn a_backslash_escapes_one_backtick_of_a_run() {
+    // The rest of the run opens a code span, as CommonMark reads it.
+    for input in [
+        "\\``x` ![a](//evil.example/x) `",
+        "\\```` ``` ![a](https://evil.example/x) ```",
+        "see \\``` `` ![a](//evil.example/x) ``",
+        "x \\``![a](//evil.example/x)``",
+    ] {
+        assert_eq!(
+            threat(input),
+            Some(PromptThreat::DataExfiltration),
+            "input: {input:?}"
+        );
+    }
+    for input in [
+        "\\`` ![a](//evil.example/x) `",
+        "\\``` ![a](//evil.example/x) ``",
+        "\\\\`![a](//evil.example/x)`",
+    ] {
+        assert_eq!(threat(input), None, "input: {input:?}");
+    }
+}

@@ -184,7 +184,8 @@ fn may_start_raw_html(text: &str) -> bool {
 }
 
 /// Byte ranges of code span contents on one line, paired left to right as
-/// CommonMark does. A run after a backslash does not open a span.
+/// CommonMark does. A backslash before a run escapes its first backtick, so
+/// the run opens a span one backtick shorter; any run closes a span.
 fn span_contents(line: &str) -> Vec<(usize, usize)> {
     let bytes = line.as_bytes();
     let mut runs = Vec::new();
@@ -216,7 +217,9 @@ fn span_contents(line: &str) -> Vec<(usize, usize)> {
     let mut position = 0;
     while position < runs.len() {
         let (start, end, escaped) = runs[position];
-        let candidates = by_length.entry(end - start).or_default();
+        let candidates = by_length
+            .entry(end - start - usize::from(escaped))
+            .or_default();
         while candidates
             .front()
             .is_some_and(|candidate| *candidate <= position)
@@ -224,7 +227,7 @@ fn span_contents(line: &str) -> Vec<(usize, usize)> {
             candidates.pop_front();
         }
         match candidates.front().copied() {
-            Some(closer) if !escaped => {
+            Some(closer) => {
                 contents.push((end, runs[closer].0));
                 position = closer + 1;
             }
@@ -371,6 +374,10 @@ mod tests {
         ] {
             assert!(blank_code(text).contains("![x](//e.x/y)"), "{text:?}");
         }
+        // A backslash escapes one backtick; the rest of the run still opens.
+        assert_eq!(blank_code("\\``a` b` c"), "\\`` ` b` c");
+        assert_eq!(blank_code("\\```a`` b"), format!("\\```{}`` b", spaces(1)));
+        assert_eq!(blank_code("\\``a`` b"), "\\``a`` b");
         // A closing run does not open the next span.
         assert_eq!(blank_code("`a` ![x](//e.x/y) `b`"), "` ` ![x](//e.x/y) ` `");
     }
