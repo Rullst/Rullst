@@ -122,3 +122,41 @@ fn character_reference(text: &str) -> Option<Option<(char, usize)>> {
         .find(|(known, _)| *known == name)
         .map(|(_, value)| Some((*value, length)))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numeric_references_decode_within_their_digit_limits() {
+        // Each reference is consumed whole, so the next one decodes too.
+        assert_eq!(decode("&#47;&#x2F;x").as_deref(), Some("//x"));
+        // Seven decimal and six hexadecimal digits are the most read.
+        assert_eq!(decode("&#0000047;").as_deref(), Some("/"));
+        assert_eq!(decode("&#x00002f;").as_deref(), Some("/"));
+        assert_eq!(decode("&#00000047;").as_deref(), Some("&#00000047;"));
+        assert_eq!(decode("&#x000002f;").as_deref(), Some("&#x000002f;"));
+        // Digits outside the radix leave the ampersand literal.
+        assert_eq!(decode("&#x2g;").as_deref(), Some("&#x2g;"));
+        assert_eq!(decode("&#4a;").as_deref(), Some("&#4a;"));
+        assert_eq!(decode("&#;").as_deref(), Some("&#;"));
+        // Zero and values that are not characters become U+FFFD.
+        assert_eq!(decode("&#0;").as_deref(), Some("\u{FFFD}"));
+        assert_eq!(decode("&#xD800;").as_deref(), Some("\u{FFFD}"));
+    }
+
+    #[test]
+    fn named_references_decode_when_known() {
+        assert_eq!(decode("&sol;&sol;x").as_deref(), Some("//x"));
+        assert_eq!(decode("a&colon;b").as_deref(), Some("a:b"));
+        // An unknown name is not decoded and is not trusted.
+        assert_eq!(decode("&unknown;"), None);
+        assert_eq!(decode_lenient("&unknown;"), "&unknown;");
+        // Not a name: a literal ampersand.
+        assert_eq!(decode("&1a;").as_deref(), Some("&1a;"));
+        assert_eq!(decode("&a-b;").as_deref(), Some("&a-b;"));
+        assert_eq!(decode("& no semicolon").as_deref(), Some("& no semicolon"));
+        // Backslash escapes apply to punctuation only.
+        assert_eq!(decode("\\/\\a").as_deref(), Some("/\\a"));
+    }
+}

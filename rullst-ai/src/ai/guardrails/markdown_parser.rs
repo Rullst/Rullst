@@ -17,11 +17,15 @@ use std::borrow::Cow;
 fn readings() -> [Options; 3] {
     [
         Options::empty(),
-        Options::ENABLE_TABLES
-            | Options::ENABLE_STRIKETHROUGH
-            | Options::ENABLE_TASKLISTS
-            | Options::ENABLE_FOOTNOTES
-            | Options::ENABLE_GFM,
+        [
+            Options::ENABLE_TABLES,
+            Options::ENABLE_STRIKETHROUGH,
+            Options::ENABLE_TASKLISTS,
+            Options::ENABLE_FOOTNOTES,
+            Options::ENABLE_GFM,
+        ]
+        .into_iter()
+        .collect(),
         Options::all(),
     ]
 }
