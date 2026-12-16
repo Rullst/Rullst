@@ -54,6 +54,7 @@ impl StreamingAiProvider for OpenAiCompatibleProvider {
             request,
             self.provider_name(),
             MAX_RESPONSE_BYTES,
+            self.stream_timeouts.bounds(self.request_timeout),
             cancellation,
             |frame| {
                 let Some(chunk) = interpret(&frame, self.provider_name())? else {

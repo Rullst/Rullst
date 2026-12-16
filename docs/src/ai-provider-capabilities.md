@@ -81,7 +81,8 @@ implicitly; requiring an IP literal avoids trusting host-name resolution.
 select the offline fixture. All constructors reject URL credentials, query
 strings, and fragments, disable redirects and environment proxies, cap images
 at 10 MiB and JSON responses at 2 MiB, and retain the ordinary 30-second
-configurable request deadline.
+configurable request deadline (for a stream, see
+[Timeouts and cancellation](#timeouts-and-cancellation)).
 
 This adapter covers `/chat/completions`, optional `/embeddings`, OpenAI-shaped
 image content, the declared response-format modes, and opt-in strict
@@ -102,8 +103,11 @@ static dispatch. For an exact OpenAI-compatible configuration that declares
 `with_streaming()`, Rullst parses incremental UTF-8 SSE deltas, requires the
 terminal `[DONE]` marker, rejects an incorrect media type, malformed/truncated
 events, a `finish_reason` of `length` or `content_filter` (the reply was cut
-short or withheld) and all configured byte/chunk overflows. The maximums are 4,096 chunks,
-64 KiB per chunk and 2 MiB of raw response and delivered text.
+short or withheld) and all configured byte/chunk overflows. The maximums are 65,536 chunks
+(4,096 before 13.1), 64 KiB per chunk and 2 MiB of raw response and delivered text.
+Compatible servers send about one token per chunk; there the 2 MiB
+raw-response limit ends a long reply before the chunk count does, since 65,536
+events of 32 bytes would already fill it.
 
 Anthropic and Gemini implement their native SSE protocols (v13) with the same
 bounds, guardrails and cancellation. Anthropic reads `message_start`,
@@ -138,7 +142,23 @@ Every built-in live transport applies a 30-second request deadline by default.
 Each provider exposes `with_request_timeout(Duration)` to select a stricter or
 longer deadline, and a loopback regression proves timeout classification on the
 OpenAI-compatible transport. This bounds the local request future; it is not
-proof that an upstream provider stopped work or billing. The adapters still do
+proof that an upstream provider stopped work or billing.
+
+Since 13.1 the deadline bounds a non-streaming request from start to end but
+not a stream, which can stay healthy for minutes. The Anthropic, Gemini and
+OpenAI-compatible streams use three bounds:
+
+| Bound | What it limits | Default | Setting |
+| --- | --- | --- | --- |
+| Request timeout | From sending the request until the response headers arrive | 30 seconds | `with_request_timeout` |
+| Stream idle timeout | Each read of the body, the first one included | the request timeout | `with_stream_idle_timeout` |
+| Stream total timeout | From sending the request until the reply ends | 10 minutes, or the request timeout when that is longer | `with_stream_total_timeout` |
+
+Passing any of them is `AiError::RequestError` with `is_timeout()`, whose
+text names the bound, also after part of the reply reached the sink. Loopback
+fixtures for each of the three streams cover a stream that outlives the
+request timeout and completes, headers followed by silence, missing headers
+and a slow drip that passes the total timeout. The adapters still do
 not expose cancellation for ordinary `AiProvider` calls. `AiCancellation`
 provides an explicit cloneable signal for `StreamingAiClient`; the compatible
 transport and the Anthropic and Gemini streams race it against both the initial

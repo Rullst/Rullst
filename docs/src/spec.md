@@ -4688,8 +4688,11 @@ provider](capital-custom-provider.md)); the
 
 ### 9.2. Bounded Streaming and Cancellation
 * `StreamingAiClient<P>` preserves static dispatch, reapplies the mandatory
-  input guardrails and enforces at most 4,096 non-empty chunks, 64 KiB per
-  chunk and 2 MiB aggregate output independently of the provider.
+  input guardrails and enforces at most 65,536 non-empty chunks (4,096 before
+  13.1), 64 KiB per chunk and 2 MiB aggregate output independently of the
+  provider. OpenAI-compatible servers send about one token per chunk; there
+  the 2 MiB raw-response limit ends a long reply before the chunk count does,
+  since 65,536 events of 32 bytes would already fill it.
 * An OpenAI-compatible configuration may explicitly declare SSE streaming. The
   transport requires `text/event-stream`, bounded raw bytes, supported chat
   deltas and `[DONE]`; malformed, truncated or oversized streams fail closed.
@@ -4699,11 +4702,25 @@ provider](capital-custom-provider.md)); the
   are ignored and error events expose only their type. Truncated or withheld
   replies (Anthropic `max_tokens`/`model_context_window_exceeded`/`refusal`,
   Gemini `MAX_TOKENS` or safety-class reasons) fail in streaming and
-  non-streaming paths alike.
+  non-streaming paths alike. So does an OpenAI-compatible `finish_reason` of
+  `length` or `content_filter` (the non-streaming path since 13.1.0), as on
+  the native OpenAI transport, and since 13.1.0 a DeepSeek `/responses`
+  answer whose `status` is `incomplete`.
 * `AiCancellation` races the initial request and every streamed body read. It
   drops local transport work but does not prove upstream cancellation or stop
   provider billing. Non-compatible protocols and ordinary non-streaming calls
   retain deadline/drop semantics.
+* **Stream timeouts (13.1):** the Anthropic, Gemini and OpenAI-compatible
+  streams are not bounded by the whole-request deadline. The response headers
+  must arrive within the request timeout (`with_request_timeout`, 30 seconds by
+  default), each body read within the stream idle timeout
+  (`with_stream_idle_timeout`, the request timeout by default) and the whole
+  reply within the stream total timeout (`with_stream_total_timeout`, 10
+  minutes by default, or the request timeout when that is longer). Passing a
+  bound is `AiError::RequestError` with `is_timeout()`, also after partial
+  output; an error status whose body misses the idle timeout keeps its status
+  without the provider message. Non-streaming requests keep the request
+  timeout from start to end.
 
 ### 9.3. Bounded Tenant-Aware RAG
 * `RagPipeline::answer` requires a trusted Core `TenantContext` and composes

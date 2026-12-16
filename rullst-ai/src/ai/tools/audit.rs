@@ -1,6 +1,6 @@
 use super::{ToolExecutionError, ToolRisk};
 use crate::ai::durable_audit::{
-    DurableAuditError, DurableAuditLog, DurableAuditRecord, DurableAuditSnapshot,
+    DurableAuditError, DurableAuditLog, DurableAuditRecord, DurableAuditSnapshot, Reservation,
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::VecDeque, path::PathBuf, sync::Mutex};
@@ -78,7 +78,10 @@ impl DurableAuditRecord for ToolAuditEvent {
 
 /// Bounded single-process durable tool audit trail.
 ///
-/// The file is synchronously appended and validated on restart. It is not a
+/// The file is synchronously appended and validated on restart. An
+/// `Authorized` record keeps room for its outcome (one record, and as many
+/// bytes as the `Authorized` record), so a full quota refuses a call before
+/// its tool runs rather than after. It is not a
 /// multi-process writer, external SIEM, retention service, or authenticity
 /// proof; the host owns directory permissions, rotation, backup, and delivery.
 pub struct DurableToolAuditTrail {
@@ -121,10 +124,17 @@ impl DurableToolAuditTrail {
     }
 }
 
+/// An `Authorized` record keeps room for the call's outcome, which uses it, so
+/// a tool never runs when its outcome could not be recorded.
 impl ToolAuditSink for DurableToolAuditTrail {
     fn record(&self, event: ToolAuditEvent) -> Result<(), ToolExecutionError> {
+        let reservation = match event.outcome {
+            ToolAuditOutcome::Authorized => Reservation::Keep,
+            ToolAuditOutcome::Succeeded | ToolAuditOutcome::Failed => Reservation::Use,
+            ToolAuditOutcome::Denied => Reservation::None,
+        };
         self.log
-            .append(event)
+            .append_reserving(event, reservation)
             .map_err(|error| ToolExecutionError::AuditUnavailable(error.to_string()))
     }
 }

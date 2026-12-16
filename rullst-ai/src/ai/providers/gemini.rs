@@ -1,3 +1,4 @@
+use super::stream_timeouts::StreamTimeouts;
 use super::support::{
     DEFAULT_REQUEST_TIMEOUT, embedding_values, endpoint, image_mime_type, success_response,
 };
@@ -20,6 +21,7 @@ pub struct GeminiProvider {
     base_url: String,
     pub(super) mode: ProviderMode,
     request_timeout: Duration,
+    stream_timeouts: StreamTimeouts,
 }
 
 /// Generation model used when [`GeminiProvider::with_model`] is not called:
@@ -51,6 +53,7 @@ impl GeminiProvider {
             base_url: "https://generativelanguage.googleapis.com/v1beta".to_string(),
             mode,
             request_timeout: DEFAULT_REQUEST_TIMEOUT,
+            stream_timeouts: StreamTimeouts::UNSET,
         }
     }
 
@@ -72,11 +75,21 @@ impl GeminiProvider {
         self
     }
 
-    /// Sets the deadline applied to every live Gemini transport request.
+    /// Sets the request timeout (30 seconds by default), which bounds every
+    /// live non-streaming Gemini request from start to end.
+    ///
+    /// A stream is bounded differently since 13.1 (13.0 bounded a whole
+    /// stream by this timeout): its response headers must arrive within this
+    /// timeout; unless [`Self::with_stream_idle_timeout`] sets another, each
+    /// read of its body must also return within it; and unless
+    /// [`Self::with_stream_total_timeout`] sets another, a timeout longer than
+    /// ten minutes is also the stream total timeout.
     pub fn with_request_timeout(mut self, request_timeout: Duration) -> Self {
         self.request_timeout = request_timeout;
         self
     }
+
+    crate::ai::providers::stream_timeouts::stream_timeout_setters!();
 
     /// Builds a Gemini chat payload after the caller has applied guardrails.
     ///

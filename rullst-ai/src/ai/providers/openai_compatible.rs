@@ -1,6 +1,7 @@
 //! Capability-declared transport for OpenAI-compatible local and cloud APIs,
 //! with presets for DeepSeek and Ollama.
 
+use super::stream_timeouts::StreamTimeouts;
 use super::support::{DEFAULT_REQUEST_TIMEOUT, embedding_values, endpoint, image_mime_type};
 use crate::ai::{
     AiError, AiGuardrails, AiProvider, ChatCompletion, Message, ProviderCapabilities,
@@ -18,6 +19,7 @@ mod capabilities;
 mod config;
 mod deepseek;
 mod ollama;
+mod settings;
 mod stream;
 pub use capabilities::OpenAiCompatibleCapabilities;
 use config::{EndpointScope, validate_api_key, validate_base_url, validate_model};
@@ -58,6 +60,7 @@ pub struct OpenAiCompatibleProvider {
     capabilities: OpenAiCompatibleCapabilities,
     client: reqwest::Client,
     request_timeout: Duration,
+    stream_timeouts: StreamTimeouts,
 }
 
 impl OpenAiCompatibleProvider {
@@ -164,36 +167,12 @@ impl OpenAiCompatibleProvider {
         self
     }
 
-    /// Selects the generation model, for example `deepseek-v4-pro` on the
-    /// [`Self::deepseek`] preset. The embedding model is unchanged.
-    pub fn try_with_model(mut self, model: impl Into<String>) -> Result<Self, AiError> {
-        let model = model.into();
-        validate_model("generation model", &model)?;
-        self.model = model;
-        Ok(self)
-    }
-
-    /// Selects the model sent to the `/embeddings` endpoint.
-    pub fn try_with_embedding_model(mut self, model: impl Into<String>) -> Result<Self, AiError> {
-        let model = model.into();
-        validate_model("embedding model", &model)?;
-        self.embedding_model = model;
-        Ok(self)
-    }
-
     /// Points a preset at a local fixture server, skipping the scope check.
     #[cfg(test)]
     pub(in crate::ai::providers) fn with_test_base_url(mut self, base_url: &str) -> Self {
         base_url
             .trim_end_matches('/')
             .clone_into(&mut self.base_url);
-        self
-    }
-
-    /// Sets the deadline applied to every live transport request.
-    #[must_use]
-    pub fn with_request_timeout(mut self, request_timeout: Duration) -> Self {
-        self.request_timeout = request_timeout;
         self
     }
 
@@ -220,6 +199,7 @@ impl OpenAiCompatibleProvider {
             capabilities: OpenAiCompatibleCapabilities::chat_only(),
             client,
             request_timeout: DEFAULT_REQUEST_TIMEOUT,
+            stream_timeouts: StreamTimeouts::UNSET,
         })
     }
 
@@ -273,12 +253,15 @@ impl OpenAiCompatibleProvider {
             .map(ChatCompletion::into_text)
     }
 
-    /// The answer plus the `usage` object a compatible server may send.
+    /// The answer plus the `usage` object a compatible server may send. A
+    /// reply cut at the output token limit or withheld by a content filter is
+    /// an error, as on the streaming path.
     async fn send_chat_completion(
         &self,
         body: serde_json::Value,
     ) -> Result<ChatCompletion, AiError> {
         let json = self.request_json("chat/completions", body).await?;
+        super::support::reject_incomplete_choice(&json, self.provider_name())?;
         let text = super::support::openai_chat_content(&json, self.provider_name())?;
         Ok(ChatCompletion::new(
             text,
@@ -313,6 +296,7 @@ impl fmt::Debug for OpenAiCompatibleProvider {
             .field("mode", &self.mode)
             .field("capabilities", &self.capabilities)
             .field("request_timeout", &self.request_timeout)
+            .field("stream_timeouts", &self.stream_timeouts)
             .finish_non_exhaustive()
     }
 }
@@ -503,3 +487,7 @@ mod tests;
 #[cfg(test)]
 #[path = "openai_compatible/presets_tests.rs"]
 mod presets_tests;
+
+#[cfg(test)]
+#[path = "openai_compatible/incomplete_tests.rs"]
+mod incomplete_tests;

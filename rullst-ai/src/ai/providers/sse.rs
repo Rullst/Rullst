@@ -7,7 +7,8 @@
 //! the optional `event:` line names the event. Each protocol interprets the
 //! frames and decides how a stream must end.
 
-use crate::ai::{AiCancellation, AiError};
+use super::stream_timeouts::StreamBounds;
+use crate::ai::{AiCancellation, AiError, AiHttpError, error::StreamTimeout};
 use futures_util::StreamExt;
 use reqwest::header::CONTENT_TYPE;
 
@@ -177,21 +178,48 @@ fn validate_headers(
 /// Sends `request`, racing `cancellation` against the request and every body
 /// read, and passes each frame to `handle`. Returns `Ok(true)` when the
 /// handler stopped the stream and `Ok(false)` when the body ended cleanly.
+///
+/// The response headers must arrive within `bounds.headers`, each body read
+/// (the first one, and an error status's body, included) must return within
+/// `bounds.idle`, and the exchange must end within `bounds.total`. A passed
+/// bound is a timeout [`AiError::RequestError`] naming it, even after part of
+/// the reply reached `handle`; an error body that does not arrive in time
+/// leaves the status without the provider's message.
 pub(super) async fn read_stream(
     request: reqwest::RequestBuilder,
     provider: &'static str,
     max_response_bytes: usize,
+    bounds: StreamBounds,
     cancellation: &AiCancellation,
     mut handle: impl FnMut(SseFrame) -> Result<Flow, AiError> + Send,
 ) -> Result<bool, AiError> {
+    // Started before the request, so it never ends after the transport's own
+    // deadline: that one replaces the client's whole-request default and is
+    // set to the same length only as a backstop. The biased selects poll it
+    // before the transport.
+    let total = tokio::time::sleep(bounds.total);
+    tokio::pin!(total);
+    let total_timeout = || AiError::stream_timeout(StreamTimeout::Total(bounds.total));
+    let request = request.timeout(bounds.total);
     let response = tokio::select! {
+        biased;
         () = cancellation.cancelled() => return Err(AiError::Cancelled),
-        response = request.send() => response.map_err(transport_error)?,
+        () = &mut total => return Err(total_timeout()),
+        response = tokio::time::timeout(bounds.headers, request.send()) => response
+            .map_err(|_| AiError::stream_timeout(StreamTimeout::Headers(bounds.headers)))?
+            .map_err(transport_error)?,
     };
     if !response.status().is_success() {
+        let status = response.status().as_u16();
+        let body = tokio::time::timeout(
+            bounds.idle,
+            super::http_error::status_error(response, provider),
+        );
         return Err(tokio::select! {
+            biased;
             () = cancellation.cancelled() => AiError::Cancelled,
-            error = super::http_error::status_error(response, provider) => error,
+            error = body => error
+                .unwrap_or_else(|_| AiError::HttpStatus(AiHttpError::new(provider, status))),
         });
     }
     validate_headers(&response, max_response_bytes)?;
@@ -199,8 +227,11 @@ pub(super) async fn read_stream(
     let mut stream = response.bytes_stream();
     loop {
         let next = tokio::select! {
+            biased;
             () = cancellation.cancelled() => return Err(AiError::Cancelled),
-            next = stream.next() => next,
+            () = &mut total => return Err(total_timeout()),
+            next = tokio::time::timeout(bounds.idle, stream.next()) => next
+                .map_err(|_| AiError::stream_timeout(StreamTimeout::Idle(bounds.idle)))?,
         };
         let Some(chunk) = next else {
             break;
@@ -397,6 +428,7 @@ mod tests {
                 client.get(url),
                 "fixture",
                 max_response_bytes,
+                super::super::stream_timeouts::StreamTimeouts::UNSET.bounds(Duration::from_secs(5)),
                 &AiCancellation::new(),
                 |frame| {
                     seen.push(frame.data);

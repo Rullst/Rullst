@@ -119,12 +119,24 @@ avoid duplicating secrets or personal data in the audit trail.
 The sink is called before and after execution. If it rejects the `Authorized`
 record, the tool does not run, a matching approval stays in the context for a
 retry after the sink recovers, and the call returns
-`ToolExecutionError::AuditUnavailable`. If it rejects the outcome record after
-the tool ran, for example because a durable trail reached its record quota, the
+`ToolExecutionError::AuditUnavailable`. `DurableToolAuditTrail` keeps room
+for the outcome when it records `Authorized` (one record, and as many bytes as
+the `Authorized` record), and records other events only outside that room, so
+a full record or byte quota refuses the call before the tool runs (since 13.1;
+13.0 ran the tool and could not record its outcome). If a sink still rejects
+the outcome record after the tool ran, for example after an I/O error or in an
+application's own sink, the
 call returns `ToolExecutionError::OutcomeUnaudited` with the unrecorded outcome
 and discards the tool output. The side effect may have happened in that case:
 make destructive and financial tools idempotent, or reconcile with the tool's
 own records before approving the same operation again.
+
+`execute` runs the tool synchronously on the caller's thread, so a tool must
+bound its own I/O. Since 13.1 a tool that panics is recorded as `Failed` and
+the call returns `ToolExecutionError::ExecutionFailed`; the panic no longer
+unwinds through `execute`, which left the trail with an `Authorized` record
+and no outcome. An application built with `panic = "abort"` still stops the
+process.
 
 ## Durable local evidence
 

@@ -10,6 +10,11 @@ use std::{
     sync::Mutex,
 };
 
+#[path = "durable_audit_room.rs"]
+mod room;
+use room::KeptRoom;
+pub(crate) use room::Reservation;
+
 /// Maximum supported size for one durable local AI audit file (16 MiB).
 pub const MAX_AI_AUDIT_BYTES: u64 = 16 * 1024 * 1024;
 /// Maximum number of events retained in one durable local AI audit file.
@@ -124,6 +129,7 @@ struct AuditState {
     bytes: u64,
     records: usize,
     healthy: bool,
+    kept: KeptRoom,
 }
 
 pub(crate) struct DurableAuditLog<E> {
@@ -177,6 +183,7 @@ where
                 bytes,
                 records,
                 healthy: true,
+                kept: KeptRoom::default(),
             }),
             max_bytes,
             event: PhantomData,
@@ -184,6 +191,15 @@ where
     }
 
     pub(crate) fn append(&self, event: E) -> Result<(), DurableAuditError> {
+        self.append_reserving(event, Reservation::None)
+    }
+
+    /// Appends `event` with `reservation`; see [`Reservation`].
+    pub(crate) fn append_reserving(
+        &self,
+        event: E,
+        reservation: Reservation,
+    ) -> Result<(), DurableAuditError> {
         event
             .validate()
             .map_err(|reason| DurableAuditError::InvalidEvent { reason })?;
@@ -193,7 +209,7 @@ where
             .state
             .lock()
             .map_err(|_| DurableAuditError::LockUnavailable)?;
-        ensure_writer_state(&state, self.max_bytes, frame.len())?;
+        ensure_writer_state(&state, self.max_bytes, frame.len(), reservation)?;
 
         let previous_bytes = state.bytes;
         #[cfg(windows)]
@@ -206,6 +222,7 @@ where
             .checked_add(frame.len() as u64)
             .ok_or(DurableAuditError::CapacityExceeded)?;
         state.records = state.records.saturating_add(1);
+        state.kept = state.kept.after(frame.len() as u64, reservation);
         if state.file.sync_data().is_err() {
             state.healthy = false;
             return Err(DurableAuditError::DurabilityUncertain);
@@ -302,22 +319,19 @@ fn ensure_writer_state(
     state: &AuditState,
     max_bytes: u64,
     frame_bytes: usize,
+    reservation: Reservation,
 ) -> Result<(), DurableAuditError> {
     if !state.healthy {
         return Err(DurableAuditError::UnhealthyWriter);
     }
     verify_unchanged(state)?;
-    if state.records >= MAX_AI_AUDIT_RECORDS {
-        return Err(DurableAuditError::RecordCapacityExceeded);
-    }
-    let final_bytes = state
-        .bytes
-        .checked_add(frame_bytes as u64)
-        .ok_or(DurableAuditError::CapacityExceeded)?;
-    if final_bytes > max_bytes {
-        return Err(DurableAuditError::CapacityExceeded);
-    }
-    Ok(())
+    state.kept.check(
+        state.records,
+        state.bytes,
+        max_bytes,
+        frame_bytes as u64,
+        reservation,
+    )
 }
 
 fn verify_unchanged(state: &AuditState) -> Result<(), DurableAuditError> {

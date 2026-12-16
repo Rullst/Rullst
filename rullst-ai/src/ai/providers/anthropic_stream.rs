@@ -62,7 +62,6 @@ impl StreamingAiProvider for AnthropicProvider {
         body["stream"] = serde_json::Value::Bool(true);
         let request = http_client()?
             .post(endpoint(&self.base_url, "messages"))
-            .timeout(self.request_timeout)
             .header("x-api-key", &self.api_key)
             .header("anthropic-version", "2023-06-01")
             .json(&body);
@@ -72,6 +71,7 @@ impl StreamingAiProvider for AnthropicProvider {
             request,
             self.provider_name(),
             MAX_RESPONSE_BYTES,
+            self.stream_timeouts.bounds(self.request_timeout),
             cancellation,
             |frame| {
                 let event: serde_json::Value = serde_json::from_str(&frame.data).map_err(|_| {

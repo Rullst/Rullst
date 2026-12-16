@@ -227,6 +227,7 @@ fn a_failed_write_is_rolled_back_or_marks_the_writer_unhealthy() {
         bytes: 6,
         records: 0,
         healthy: true,
+        kept: KeptRoom::default(),
     };
     assert_eq!(
         recover_partial_write(&mut writable, 6, &failure),
@@ -244,6 +245,7 @@ fn a_failed_write_is_rolled_back_or_marks_the_writer_unhealthy() {
         bytes: 6,
         records: 0,
         healthy: true,
+        kept: KeptRoom::default(),
     };
     assert_eq!(
         recover_partial_write(&mut read_only, 3, &failure),

@@ -1325,6 +1325,8 @@ pub fn rullst_ai::providers::anthropic::AnthropicProvider::with_base_url(self, b
 pub fn rullst_ai::providers::anthropic::AnthropicProvider::with_max_tokens(self, max_tokens: u32) -> Self
 pub fn rullst_ai::providers::anthropic::AnthropicProvider::with_model(self, model: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst_ai::providers::anthropic::AnthropicProvider::with_request_timeout(self, request_timeout: core::time::Duration) -> Self
+pub fn rullst_ai::providers::anthropic::AnthropicProvider::with_stream_idle_timeout(self, idle_timeout: core::time::Duration) -> Self
+pub fn rullst_ai::providers::anthropic::AnthropicProvider::with_stream_total_timeout(self, total_timeout: core::time::Duration) -> Self
 impl rullst_ai::AiProvider for rullst_ai::providers::anthropic::AnthropicProvider
 impl rullst_ai::StreamingAiProvider for rullst_ai::providers::anthropic::AnthropicProvider
 impl core::marker::Send for rullst_ai::providers::anthropic::AnthropicProvider
@@ -1342,6 +1344,8 @@ pub fn rullst_ai::providers::gemini::GeminiProvider::with_base_url(self, base_ur
 pub fn rullst_ai::providers::gemini::GeminiProvider::with_embedding_model(self, model: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst_ai::providers::gemini::GeminiProvider::with_model(self, model: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst_ai::providers::gemini::GeminiProvider::with_request_timeout(self, request_timeout: core::time::Duration) -> Self
+pub fn rullst_ai::providers::gemini::GeminiProvider::with_stream_idle_timeout(self, idle_timeout: core::time::Duration) -> Self
+pub fn rullst_ai::providers::gemini::GeminiProvider::with_stream_total_timeout(self, total_timeout: core::time::Duration) -> Self
 impl rullst_ai::AiProvider for rullst_ai::providers::gemini::GeminiProvider
 impl rullst_ai::StreamingAiProvider for rullst_ai::providers::gemini::GeminiProvider
 impl core::marker::Send for rullst_ai::providers::gemini::GeminiProvider
@@ -1401,6 +1405,8 @@ pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::try_wi
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::try_with_model(self, model: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_ai::AiError>
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::with_capabilities(self, capabilities: rullst_ai::providers::openai_compatible::OpenAiCompatibleCapabilities) -> Self
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::with_request_timeout(self, request_timeout: core::time::Duration) -> Self
+pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::with_stream_idle_timeout(self, idle_timeout: core::time::Duration) -> Self
+pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::with_stream_total_timeout(self, total_timeout: core::time::Duration) -> Self
 impl core::fmt::Debug for rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider
 impl rullst_ai::AiProvider for rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider
 impl rullst_ai::StreamingAiProvider for rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider

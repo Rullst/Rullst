@@ -66,7 +66,14 @@ pub enum AiError {
 impl AiError {
     /// A transport failure, without the request URL (it can carry a key).
     pub(crate) fn request(error: reqwest::Error) -> Self {
-        Self::RequestError(AiRequestError(error.without_url()))
+        Self::RequestError(AiRequestError(RequestFailure::Transport(
+            error.without_url(),
+        )))
+    }
+
+    /// A streamed request that passed one of its time bounds.
+    pub(crate) fn stream_timeout(bound: StreamTimeout) -> Self {
+        Self::RequestError(AiRequestError(RequestFailure::StreamTimeout(bound)))
     }
 
     pub(crate) fn json(error: serde_json::Error) -> Self {
@@ -78,32 +85,77 @@ impl AiError {
 /// TLS, a timeout or reading the body.
 ///
 /// `Display` is the HTTP client's message, without the request URL; the
-/// client's own causes follow as [`source`](std::error::Error::source).
+/// client's own causes follow as [`source`](std::error::Error::source). A
+/// stream that passed one of its time bounds names the bound instead and has
+/// no source.
 #[derive(Debug)]
-pub struct AiRequestError(reqwest::Error);
+pub struct AiRequestError(RequestFailure);
+
+#[derive(Debug)]
+enum RequestFailure {
+    Transport(reqwest::Error),
+    StreamTimeout(StreamTimeout),
+}
+
+/// The time bound a streamed request passed, with its configured length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StreamTimeout {
+    /// No response headers within the request timeout.
+    Headers(Duration),
+    /// No body data within the stream idle timeout.
+    Idle(Duration),
+    /// The reply did not end within the stream total timeout.
+    Total(Duration),
+}
 
 impl AiRequestError {
-    /// Whether the request timed out (see `with_request_timeout` on the
-    /// providers).
+    /// Whether the request timed out: a non-streaming request passed its
+    /// request timeout, or a stream passed one of its bounds (see
+    /// `with_request_timeout`, `with_stream_idle_timeout` and
+    /// `with_stream_total_timeout` on the providers). A stream can time out
+    /// after part of the reply reached the sink.
     pub fn is_timeout(&self) -> bool {
-        self.0.is_timeout()
+        match &self.0 {
+            RequestFailure::Transport(error) => error.is_timeout(),
+            RequestFailure::StreamTimeout(_) => true,
+        }
     }
 
     /// Whether the connection to the provider could not be established.
     pub fn is_connect(&self) -> bool {
-        self.0.is_connect()
+        match &self.0 {
+            RequestFailure::Transport(error) => error.is_connect(),
+            RequestFailure::StreamTimeout(_) => false,
+        }
     }
 }
 
 impl fmt::Display for AiRequestError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt(formatter)
+        match &self.0 {
+            RequestFailure::Transport(error) => error.fmt(formatter),
+            RequestFailure::StreamTimeout(StreamTimeout::Headers(limit)) => write!(
+                formatter,
+                "no response headers within the request timeout of {limit:?}"
+            ),
+            RequestFailure::StreamTimeout(StreamTimeout::Idle(limit)) => write!(
+                formatter,
+                "no stream data within the stream idle timeout of {limit:?}"
+            ),
+            RequestFailure::StreamTimeout(StreamTimeout::Total(limit)) => write!(
+                formatter,
+                "the stream did not end within the stream total timeout of {limit:?}"
+            ),
+        }
     }
 }
 
 impl std::error::Error for AiRequestError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        self.0.source()
+        match &self.0 {
+            RequestFailure::Transport(error) => error.source(),
+            RequestFailure::StreamTimeout(_) => None,
+        }
     }
 }
 
