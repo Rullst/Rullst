@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797402107855,
+  "lastUpdate": 1797447711047,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -43379,6 +43379,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1553,
             "range": "± 15",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7d2e0d8fd7c722324fb7840fc70e3512009cc4a1",
+          "message": "Merge pull request #988 from Rullst/fix/v13-1-rc1-admission\n\nfix(ci): repair the 13.1.0-rc.1 admission failures",
+          "timestamp": "2026-12-16T15:57:10-03:00",
+          "tree_id": "1f408f0e9c1b135cde564addd53286274a7c04fa",
+          "url": "https://github.com/Rullst/Rullst/commit/7d2e0d8fd7c722324fb7840fc70e3512009cc4a1"
+        },
+        "date": 1797447704934,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 487,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 700,
+            "range": "± 17",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 200,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1092,
+            "range": "± 63",
             "unit": "ns/iter"
           }
         ]
