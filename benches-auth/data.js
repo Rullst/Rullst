@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797379021613,
+  "lastUpdate": 1797380400019,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -29247,6 +29247,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 4285,
             "range": "± 49",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "49ab5b5fdcb1f33508148fa228bdcbdeb7ac7344",
+          "message": "Merge pull request #979 from Rullst/fix/v13-1-ai-stream-bounds-finish-reason\n\nfix(ai): bound streams by idle and total timeouts and refuse truncated compatible replies",
+          "timestamp": "2026-12-15T21:03:14-03:00",
+          "tree_id": "b63d2abee8bc2083042e0a3491c760bd84ebbc92",
+          "url": "https://github.com/Rullst/Rullst/commit/49ab5b5fdcb1f33508148fa228bdcbdeb7ac7344"
+        },
+        "date": 1797380399107,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 1003,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 706,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1687,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 4162,
+            "range": "± 43",
             "unit": "ns/iter"
           }
         ]
