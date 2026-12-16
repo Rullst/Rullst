@@ -307,10 +307,14 @@ impl RealtimeSse {
     }
 
     /// Ends every open stream and refuses new ones (see [`Self::channel`]).
-    /// Call it when the server starts draining (for example in the future
-    /// passed to `Server::run_with_shutdown`), so that open streams do not
-    /// hold the graceful shutdown until its timeout; their browsers reconnect
-    /// after [`RealtimeSseConfig::reconnect_delay`]. It cannot be undone.
+    /// Call it when the server starts draining: in the future passed to
+    /// `Server::run_with_shutdown`, after
+    /// [`shutdown_signal().await`](crate::server::builder::shutdown_signal)
+    /// (Ctrl+C or, on Unix, `SIGTERM`). `Server` drains with no deadline, so
+    /// without this call an open stream holds the shutdown until its
+    /// [`max_lifetime`](RealtimeSseConfig::max_lifetime) ends it (30 minutes
+    /// by default). Their browsers reconnect after
+    /// [`RealtimeSseConfig::reconnect_delay`]. It cannot be undone.
     pub fn shutdown(&self) {
         self.shutdown.send_replace(true);
     }
