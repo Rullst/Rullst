@@ -198,7 +198,7 @@ const FRAGMENTS: &[&str] = &[
 
 /// The corpus: every fragment, every pair of fragments, and pseudo-random
 /// sequences of three to eight of them (a fixed xorshift sequence).
-fn corpus() -> Vec<String> {
+pub(super) fn corpus() -> Vec<String> {
     let mut texts: Vec<String> = FRAGMENTS.iter().map(|text| (*text).to_owned()).collect();
     for first in FRAGMENTS {
         for second in FRAGMENTS {

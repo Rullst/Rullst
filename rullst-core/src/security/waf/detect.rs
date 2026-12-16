@@ -18,6 +18,7 @@
 
 use super::Ruleset;
 use super::entities::decode_ascii_html_entities;
+use super::first_byte::FirstByteIndex;
 
 /// Cross-site scripting signatures, matched as substrings.
 const XSS_SIGNATURES: &[&str] = &["<script", "javascript:", "document.cookie"];
@@ -151,13 +152,33 @@ pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
     false
 }
 
+/// One scan of `text`: at each offset, the substring signatures and the
+/// structures that start there.
 fn matches_signature(text: &[u8], rules: Ruleset) -> bool {
-    XSS_SIGNATURES
-        .iter()
-        .chain(SQL_PROBES)
-        .any(|signature| contains(text, signature.as_bytes()))
-        || (0..text.len()).any(|at| structural_match(text, at, rules))
+    (0..text.len()).any(|at| substring_at(text, at) || structural_match(text, at, rules))
 }
+
+/// Whether one of [`XSS_SIGNATURES`] or [`SQL_PROBES`] starts at `at`; the
+/// byte there selects the only ones that can.
+fn substring_at(text: &[u8], at: usize) -> bool {
+    let rest = &text[at..];
+    [&XSS_INDEX, &SQL_PROBE_INDEX].into_iter().any(|index| {
+        index
+            .starting_with(text[at])
+            .any(|signature| rest.starts_with(signature.as_bytes()))
+    })
+}
+
+static XSS_INDEX: FirstByteIndex = FirstByteIndex::of(XSS_SIGNATURES);
+static SQL_PROBE_INDEX: FirstByteIndex = FirstByteIndex::of(SQL_PROBES);
+static SHELL_COMMAND_INDEX: FirstByteIndex = FirstByteIndex::of(SHELL_COMMANDS);
+
+/// The first bytes of what [`quote_breaks_out`] recognises after a quote:
+/// `--`, `/*`, `#`, `or`, `and`, `xor`, `||` and `&&`.
+const QUOTE_BREAKOUT_STARTS: &[u8] = b"-/#aox|&";
+
+/// The first bytes of the statements [`chains_statement`] recognises.
+const STATEMENT_VERB_STARTS: &[u8] = b"acdeistu";
 
 /// Checks the structures that start at `at`.
 fn structural_match(text: &[u8], at: usize, rules: Ruleset) -> bool {
@@ -265,13 +286,15 @@ fn push_space(out: &mut Vec<u8>) {
     }
 }
 
-fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+/// The offset of the first `needle` in `haystack`. The needle's length is a
+/// constant, so each window is compared in place rather than by a call.
+fn find<const N: usize>(haystack: &[u8], needle: &[u8; N]) -> Option<usize> {
     haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
+        .windows(N)
+        .position(|window| window == needle.as_slice())
 }
 
-fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+fn contains<const N: usize>(haystack: &[u8], needle: &[u8; N]) -> bool {
     find(haystack, needle).is_some()
 }
 
@@ -295,8 +318,11 @@ fn skip_spaces(text: &[u8], at: usize) -> usize {
 fn word_at(text: &[u8], at: usize, word: &str) -> Option<usize> {
     let end = at + word.len();
     let rest = text.get(at..)?;
-    (rest.starts_with(word.as_bytes()) && !text.get(end).is_some_and(|b| is_word_byte(*b)))
-        .then_some(end)
+    // The first byte rules out most words without comparing the rest.
+    (rest.first() == word.as_bytes().first()
+        && rest.starts_with(word.as_bytes())
+        && !text.get(end).is_some_and(|b| is_word_byte(*b)))
+    .then_some(end)
 }
 
 /// The offset after the next word when, after optional spaces, it is one of `words`.
@@ -320,6 +346,12 @@ fn identifier_end(text: &[u8], at: usize) -> Option<usize> {
 fn quote_breaks_out(text: &[u8], quote: usize) -> bool {
     let at = run_end(text, quote + 1, |byte| matches!(byte, b' ' | b')'));
     let rest = &text[at.min(text.len())..];
+    if !rest
+        .first()
+        .is_some_and(|byte| QUOTE_BREAKOUT_STARTS.contains(byte))
+    {
+        return false;
+    }
     if rest.starts_with(b"--") || rest.starts_with(b"/*") {
         return true;
     }
@@ -343,6 +375,12 @@ fn quote_breaks_out(text: &[u8], quote: usize) -> bool {
 /// a `;`, recognised by its verb and the clause that must follow it.
 fn chains_statement(text: &[u8], at: usize) -> bool {
     let at = skip_spaces(text, at);
+    if !text
+        .get(at)
+        .is_some_and(|byte| STATEMENT_VERB_STARTS.contains(byte))
+    {
+        return false;
+    }
     let verb = |word| word_at(text, at, word);
     if let Some(end) = verb("drop")
         .or_else(|| verb("create"))
@@ -424,7 +462,10 @@ fn runs_command(text: &[u8], at: usize) -> bool {
         .iter()
         .rposition(|byte| *byte == b'/')
         .map_or(start, |slash| start + slash + 1);
-    SHELL_COMMANDS.iter().any(|command| {
+    let Some(&first) = text.get(name) else {
+        return false;
+    };
+    SHELL_COMMAND_INDEX.starting_with(first).any(|command| {
         if !text[name..].starts_with(command.as_bytes()) {
             return false;
         }
@@ -436,3 +477,7 @@ fn runs_command(text: &[u8], at: usize) -> bool {
 #[cfg(test)]
 #[path = "detect_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "detect_scan_tests.rs"]
+mod scan_tests;

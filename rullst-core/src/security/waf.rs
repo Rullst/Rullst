@@ -18,6 +18,7 @@ use axum::{
 
 mod detect;
 mod entities;
+mod first_byte;
 mod json;
 mod report;
 mod ruleset;
@@ -40,6 +41,9 @@ mod limits_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod multipart_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod scan_cost_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod signed_webhook_tests;
