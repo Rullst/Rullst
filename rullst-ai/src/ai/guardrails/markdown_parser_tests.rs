@@ -103,3 +103,28 @@ fn a_host_without_a_dot_is_an_address() {
         assert_eq!(threat(input), None, "input: {input:?}");
     }
 }
+
+#[test]
+fn line_endings_are_unified_before_parsing() {
+    for ending in ["\r", "\r\n"] {
+        let input = format!("![x]{ending}```{ending}```\n\n[x]: //example.invalid/p.png");
+        assert!(
+            markdown_parser::has_remote_image(&input),
+            "input: {input:?}"
+        );
+    }
+}
+
+#[test]
+fn many_lone_carriage_returns_before_fences_are_parsed_in_linear_time() {
+    // About 1 MiB. Parsed with its lone `\r` kept, this shape takes time
+    // that grows with the square of its length.
+    let input = format!("![a](b)\n{}", "\r```".repeat(1 << 18));
+    let started = std::time::Instant::now();
+    assert!(!markdown_parser::has_remote_image(&input));
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(20),
+        "{:?}",
+        started.elapsed()
+    );
+}

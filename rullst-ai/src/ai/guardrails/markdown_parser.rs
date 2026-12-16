@@ -11,6 +11,7 @@
 //! already applied backslash escapes and character references to it.
 
 use pulldown_cmark::{Event, Options, Parser, Tag};
+use std::borrow::Cow;
 
 /// The option sets the text is parsed with.
 fn readings() -> [Options; 3] {
@@ -29,10 +30,25 @@ fn readings() -> [Options; 3] {
 /// destination is not certainly local.
 pub(super) fn has_remote_image(text: &str) -> bool {
     // An image starts with `!` directly followed by `[` in every reading.
-    text.contains("![")
-        && readings()
-            .into_iter()
-            .any(|options| Parser::new_ext(text, options).any(|event| remote_image(&event)))
+    if !text.contains("![") {
+        return false;
+    }
+    let text = unify_line_endings(text);
+    readings()
+        .into_iter()
+        .any(|options| Parser::new_ext(&text, options).any(|event| remote_image(&event)))
+}
+
+/// `text` with every `\r\n` and lone `\r` turned into `\n`. CommonMark reads
+/// all three as line endings, but the parser reads a lone `\r` next to a
+/// fence differently from other renderers, and in time that grows with the
+/// square of the text; with `\n` it is linear.
+fn unify_line_endings(text: &str) -> Cow<'_, str> {
+    if text.contains('\r') {
+        Cow::Owned(text.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        Cow::Borrowed(text)
+    }
 }
 
 fn remote_image(event: &Event<'_>) -> bool {
