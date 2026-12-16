@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797379717063,
+  "lastUpdate": 1797385387745,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -43001,6 +43001,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1782,
             "range": "± 25",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ac8d2279d3b493f4fecb775e700fe4e7183cd3d1",
+          "message": "Merge pull request #980 from Rullst/fix/v13-1-cli-upgrade-rules-html-guards\n\nfix(cli): 13.1 upgrade rules, signed SaaS webhook, make:chat shutdown and html! guards",
+          "timestamp": "2026-12-15T22:34:21-03:00",
+          "tree_id": "9697ba08e573f4e7794de3ec62f187ff855a36ef",
+          "url": "https://github.com/Rullst/Rullst/commit/ac8d2279d3b493f4fecb775e700fe4e7183cd3d1"
+        },
+        "date": 1797385382782,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 547,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 724,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 203,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1375,
+            "range": "± 8",
             "unit": "ns/iter"
           }
         ]
