@@ -197,22 +197,20 @@ characters passes, so they can carry data a person does not see; encoded instruc
 detected. Check-digit-valid CPF/CNPJ numbers (canonical
 formatted or unformatted), card-like digit runs and email usernames are masked before outbound
 transmission; alphanumeric CNPJs and other identifiers are not recognized. Markdown images are
-read the way CommonMark renders them, after backslash escapes and character references are decoded:
-an inline or reference image whose destination has a scheme or a `//` (or backslash) authority is
-blocked as `data_exfiltration`, as is an image the bounded reader cannot classify, including a label
-whose end a code span, raw HTML or autolink could move by hiding a bracket. Images and
-link reference definitions inside code spans and closed fenced or indented code blocks are ignored,
-as CommonMark never renders them; lines end at LF, CRLF or a bare CR and only spaces and tabs make a
-line blank, as in CommonMark. Since 13.1.0 the image check reads the text as a Markdown renderer
-reads it and also in the normalized form used for phrase matching, and an image found in either
-reading is blocked; a backslash before a run of backticks escapes only the first one, as in
-CommonMark. A renderer that departs from CommonMark can still show an image this reader treats
-as code. Code whose extent depends on an ambiguous layout (HTML blocks,
-list or quote containers, unclosed fences, multi-line spans) is still read. A reference image whose
-ASCII label matches no definition renders as literal text and is not blocked (so `vec![x]` next to
-a link passes). Labels keep their backslash escapes (`[a\]b]` ends at its unescaped `]`); a
-non-ASCII label, which Unicode case folding could match to a definition, a label with an escaped
-bracket, or an unterminated label is blocked when the text also names a remote URL. An inline
+judged wherever they stand in the text, after backslash escapes and character references are
+decoded: an inline or reference image whose destination has a scheme or a `//` (or backslash)
+authority is blocked as `data_exfiltration`. Since 13.1.0 that includes an image inside a code span,
+a fenced or indented code block or a table cell. This is deliberate: what a renderer shows as code
+depends on its whole grammar, and renderers differ, so the guardrail does not decide it, and a text
+that quotes a remote image as an example is refused (13.0 skipped images and link reference
+definitions it read as code). A reference image whose ASCII label matches no definition is literal
+text and is not blocked (so `vec![x]` next to a link passes). A label is followed to its closing
+bracket only while nothing in it could hold a bracket of its own. Code, math, raw HTML, an
+autolink, a nested link or an escaped bracket or parenthesis makes the label unclear, and an image
+with an unclear label is blocked when any `](` destination in the text is not certainly local, when
+the text has a remote link reference definition or when it names a remote URL. A non-ASCII label,
+which Unicode case folding could match to a definition, or an unterminated label is blocked when
+the text has a remote definition or names a remote URL. An inline
 image whose destination and title are not certainly valid (such as `![ß](x y)`) is also judged by
 the shortcut reference CommonMark falls back to, under Unicode case folding. Raw HTML `<img>` tags are not
 inspected. Like all heuristic filters, this is one boundary in a

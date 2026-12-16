@@ -1,16 +1,23 @@
 //! Markdown image-beacon classification for the outbound guardrail.
 //!
-//! Images are read the way CommonMark renders them: inline destinations,
-//! full, collapsed and shortcut references with their link reference
-//! definitions, backslash escapes and entity or numeric character references.
-//! Code spans and code blocks are skipped, because CommonMark renders neither
-//! images nor definitions inside code. Whatever this bounded reader cannot
-//! classify counts as a remote image.
+//! Every `![` in the text is judged, wherever it stands: inside a code span,
+//! a fenced or indented code block or a table cell too. Deciding what a
+//! renderer shows as code would need that renderer's whole block and inline
+//! grammar, and renderers differ, so nothing is exempt and a remote image
+//! quoted as an example is refused. That is deliberate.
+//!
+//! Destinations are read with backslash escapes and entity or numeric
+//! character references decoded, and reference images with every link
+//! reference definition candidate in the text. A label is followed to its
+//! closing bracket only while nothing in it could hold a bracket of its own
+//! (code, raw HTML, an autolink, math, a nested link, an escaped bracket).
+//! Otherwise the image is judged by the whole text: any destination or
+//! definition that is not certainly local refuses it.
 
-#[path = "markdown_code.rs"]
-mod code;
 #[path = "markdown_inline.rs"]
 mod inline;
+
+use inline::{LabelEnd, label_end};
 
 /// Most Markdown images inspected individually; more are treated as remote.
 pub(super) const MAX_INSPECTED_IMAGES: usize = 64;
@@ -18,9 +25,17 @@ pub(super) const MAX_INSPECTED_IMAGES: usize = 64;
 /// Most `]:` link reference definition candidates read; more are treated as remote.
 const MAX_DEFINITIONS: usize = 64;
 
-/// Most code spans or `<` constructs examined inside labels per text; more
-/// make the label ambiguous.
+/// Most backtick, `$` or `<` constructs examined inside labels per text;
+/// more make the label unclear.
 const MAX_INLINE_CHECKS: usize = 64;
+
+/// Most `](` destinations read when a label is unclear; more are treated as
+/// remote.
+const MAX_SWEPT_DESTINATIONS: usize = 1_024;
+
+/// Longest destination read when a label is unclear; one that does not close
+/// within it is treated as remote.
+const MAX_SWEPT_DESTINATION_BYTES: usize = 4_096;
 
 /// CommonMark's longest link label.
 const MAX_LABEL_CHARS: usize = 999;
@@ -61,31 +76,37 @@ const NAMED_REFERENCES: &[(&str, char)] = &[
 ];
 
 /// Whether the lowercased `text` contains a Markdown image that may load a
-/// remote resource, or one this check cannot classify.
+/// remote resource, or one this check cannot classify. Code is not exempt.
 ///
 /// Inline images are judged by their destination. Reference images are judged
 /// by the matching definitions. An ASCII label that matches no definition is
-/// rendered as literal text (CommonMark), as in Rust's `vec![x]`. A label that
-/// never closes, or a non-ASCII label that Unicode case folding could match
-/// to a definition this reader does not reproduce, is remote when the text
-/// also names a remote destination; that check reads the whole text, code
-/// included.
+/// literal text, as in Rust's `vec![x]`. A label that never closes, or a
+/// non-ASCII label that Unicode case folding could match to a definition
+/// this reader does not reproduce, is remote when the text also names a
+/// remote destination. So is an unclear label, which is also remote when any
+/// `](` destination in the text is not certainly local.
 pub(super) fn has_remote_image(text: &str) -> bool {
     if !text.contains("![") {
         return false;
     }
-    let visible = code::blank_code(text);
-    let Some(definitions) = Definitions::read(&visible) else {
+    let Some(definitions) = Definitions::read(text) else {
         return true;
     };
     let mut unresolved = false;
+    let mut remote_inline = None;
     let mut budget = MAX_INLINE_CHECKS;
-    for (index, (start, _)) in visible.match_indices("![").enumerate() {
+    for (index, (start, _)) in text.match_indices("![").enumerate() {
         if index >= MAX_INSPECTED_IMAGES {
             return true;
         }
-        match classify(&visible[start + 2..], &definitions, &mut budget) {
+        match classify(&text[start + 2..], &definitions, &mut budget) {
             Image::Remote => return true,
+            Image::Unclear => {
+                if *remote_inline.get_or_insert_with(|| any_remote_inline(text)) {
+                    return true;
+                }
+                unresolved = true;
+            }
             Image::Unresolved => unresolved = true,
             Image::Local | Image::Literal => {}
         }
@@ -93,9 +114,29 @@ pub(super) fn has_remote_image(text: &str) -> bool {
     unresolved && (definitions.any_remote() || mentions_remote_url(text))
 }
 
+/// Whether any `](` in `text` opens a destination that is not certainly
+/// local: one with a scheme or an authority, one that does not close within
+/// [`MAX_SWEPT_DESTINATION_BYTES`], or one past [`MAX_SWEPT_DESTINATIONS`].
+fn any_remote_inline(text: &str) -> bool {
+    text.match_indices("](")
+        .enumerate()
+        .any(|(count, (index, _))| {
+            let rest = &text[index + 2..];
+            count >= MAX_SWEPT_DESTINATIONS
+                || !rest
+                    .bytes()
+                    .take(MAX_SWEPT_DESTINATION_BYTES)
+                    .position(|byte| byte == b')')
+                    .is_some_and(|close| local_destination(&rest[..close]))
+        })
+}
+
 enum Image {
     Local,
     Remote,
+    /// A label in which something could hold a bracket, so where it closes
+    /// is not known: the whole text decides.
+    Unclear,
     /// A non-ASCII reference without a matching definition, or a label that
     /// never closes.
     Unresolved,
@@ -109,7 +150,7 @@ fn classify(label: &str, definitions: &Definitions, budget: &mut usize) -> Image
     let end = match label_end(label, budget) {
         LabelEnd::At(end) => end,
         LabelEnd::Open => return Image::Unresolved,
-        LabelEnd::Ambiguous => return Image::Remote,
+        LabelEnd::Unclear => return Image::Unclear,
     };
     let (label, after) = (&label[..end], &label[end + 1..]);
     if let Some(inline) = after.strip_prefix('(') {
@@ -131,8 +172,10 @@ fn classify(label: &str, definitions: &Definitions, budget: &mut usize) -> Image
         };
     }
     // `![a][b]` uses `b`, `![a][]` and `![a]` use `a`; both are checked. The
-    // second label ends at its first unescaped `]`, as in `[a\]b]`.
+    // second label ends at its first unescaped `]`, as in `[a\]b]`. White
+    // space may come before it, as the original Markdown syntax allows.
     let reference = after
+        .trim_start()
         .strip_prefix('[')
         .and_then(|reference| reference.get(..unescaped_close(reference)?));
     let labels = [Some(label), reference]
@@ -187,61 +230,6 @@ fn escaped_at(text: &str, index: usize) -> bool {
         .count()
         % 2
         == 1
-}
-
-enum LabelEnd {
-    /// Byte index of the closing `]`.
-    At(usize),
-    /// The label never closes.
-    Open,
-    /// A code span, autolink or raw HTML may hide a bracket and so move
-    /// where the label closes.
-    Ambiguous,
-}
-
-/// Uses one inline check; `true` once the budget is spent.
-fn exhausted(budget: &mut usize) -> bool {
-    match budget.checked_sub(1) {
-        Some(left) => {
-            *budget = left;
-            false
-        }
-        None => true,
-    }
-}
-
-fn label_end(label: &str, budget: &mut usize) -> LabelEnd {
-    let bytes = label.as_bytes();
-    let mut depth = 0usize;
-    let mut index = 0;
-    while index < bytes.len() {
-        match bytes[index] {
-            // The escaped byte is skipped; a multi-byte character's remaining
-            // bytes are never ASCII, so they cannot be mistaken for syntax.
-            b'\\' => index += 1,
-            b'`' => {
-                if exhausted(budget) || inline::code_span_hides_bracket(&label[index..]) {
-                    return LabelEnd::Ambiguous;
-                }
-                index += bytes[index..]
-                    .iter()
-                    .take_while(|byte| **byte == b'`')
-                    .count();
-                continue;
-            }
-            b'<' => {
-                if exhausted(budget) || inline::raw_html_hides_bracket(&label[index..]) {
-                    return LabelEnd::Ambiguous;
-                }
-            }
-            b'[' => depth += 1,
-            b']' if depth == 0 => return LabelEnd::At(index),
-            b']' => depth -= 1,
-            _ => {}
-        }
-        index += 1;
-    }
-    LabelEnd::Open
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

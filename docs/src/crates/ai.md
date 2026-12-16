@@ -133,9 +133,9 @@ mandatory boundary.
 
 The current guardrail blocks deterministic injection patterns, provider delimiter tokens, external
 Markdown image beacons (inline or reference images with a remote or unclassifiable destination,
-read with CommonMark escapes and character references and outside code spans and code blocks,
-since 13.1.0 both in the text as a Markdown renderer reads it and in the normalized form used for
-phrase matching;
+read with CommonMark escapes and character references; since 13.1.0 also inside code spans, code
+blocks and table cells, deliberately, because the guardrail does not decide what a renderer shows
+as code, so a text that quotes a remote image as an example is refused;
 an unmatched ASCII reference such as `vec![x]` is literal text; raw HTML `<img>` is not
 inspected), and
 invisible Unicode controls with no ordinary use in text: zero-width spaces, bidirectional

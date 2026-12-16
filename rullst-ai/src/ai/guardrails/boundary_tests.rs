@@ -40,9 +40,20 @@ fn a_definition_label_is_also_read_from_an_unescaped_bracket() {
 
 #[test]
 fn the_inline_construct_budget_is_64_per_text() {
-    let image = |count: usize| format!("![{}](local.png)", "a < ".repeat(count));
+    // Past the budget the label is unclear, so the address counts.
+    let image = |count: usize| format!("![{}](local.png) https://docs.rs", "a < ".repeat(count));
     assert_eq!(threat(&image(64)), None);
     assert_eq!(threat(&image(65)), BLOCKED);
+}
+
+#[test]
+fn an_unclear_label_reads_1024_destinations_of_4096_bytes() {
+    let links = |count: usize| format!("![a `]` b {}", "[k](x) ".repeat(count));
+    assert_eq!(threat(&links(1_024)), None);
+    assert_eq!(threat(&links(1_025)), BLOCKED);
+    let long = |length: usize| format!("![a `]` b [k]({})", "x".repeat(length));
+    assert_eq!(threat(&long(4_095)), None);
+    assert_eq!(threat(&long(4_096)), BLOCKED);
 }
 
 #[test]
