@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797395904779,
+  "lastUpdate": 1797399254371,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -43271,6 +43271,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1214,
             "range": "± 25",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b1f3e8d65ed1f67477efe7c67d266a1f549272d5",
+          "message": "Merge pull request #986 from Rullst/fix/v13-1-rc1-skeptic-follow-ups\n\nfix(ai,mail,cli): close the 13.1.0-rc.1 skeptic review follow-ups",
+          "timestamp": "2026-12-16T02:29:16-03:00",
+          "tree_id": "e493eaf6f599869efe651b517ffd4099cd2f654a",
+          "url": "https://github.com/Rullst/Rullst/commit/b1f3e8d65ed1f67477efe7c67d266a1f549272d5"
+        },
+        "date": 1797399248436,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 709,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 931,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 250,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1513,
+            "range": "± 19",
             "unit": "ns/iter"
           }
         ]
