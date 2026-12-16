@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797378242022,
+  "lastUpdate": 1797379717063,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -42947,6 +42947,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1794,
             "range": "± 26",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "49ab5b5fdcb1f33508148fa228bdcbdeb7ac7344",
+          "message": "Merge pull request #979 from Rullst/fix/v13-1-ai-stream-bounds-finish-reason\n\nfix(ai): bound streams by idle and total timeouts and refuse truncated compatible replies",
+          "timestamp": "2026-12-15T21:03:14-03:00",
+          "tree_id": "b63d2abee8bc2083042e0a3491c760bd84ebbc92",
+          "url": "https://github.com/Rullst/Rullst/commit/49ab5b5fdcb1f33508148fa228bdcbdeb7ac7344"
+        },
+        "date": 1797379710841,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 716,
+            "range": "± 21",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 939,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 245,
+            "range": "± 34",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1782,
+            "range": "± 25",
             "unit": "ns/iter"
           }
         ]
