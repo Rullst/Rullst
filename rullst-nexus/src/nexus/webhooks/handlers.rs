@@ -12,6 +12,7 @@ use serde::Deserialize;
 use std::sync::Arc;
 
 use super::WebhookRegistry;
+use super::retry::{RetryOutcome, spawn_retry};
 use super::views::{OutboxSnapshot, RetryFeedback, render_webhooks_page};
 use crate::nexus::{
     NexusAuditPolicy, NexusPrincipal,
@@ -46,7 +47,7 @@ pub(crate) fn retry_error_response(error: &WebhookError) -> (StatusCode, &'stati
         ),
         WebhookError::Timeout => (
             StatusCode::GATEWAY_TIMEOUT,
-            "Outbox storage timed out while queuing the retry; try again.",
+            "Outbox storage timed out while queuing the retry; check the delivery's state before trying again.",
         ),
         _ => (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -122,7 +123,9 @@ pub(crate) async fn nexus_webhook_retry(
     let corr = correlation_id(&headers);
     // Under required audit the row is written first, in a transaction that
     // commits only if the retry is queued: the outbox is another database,
-    // so the two cannot commit atomically, but no retry runs unaudited.
+    // so the two cannot commit atomically. Both steps run in a task the
+    // request does not own (`spawn_retry`), and a timeout after which the
+    // delivery is found queued is audited as queued.
     let audit = if state.audit_policy == NexusAuditPolicy::Required {
         let Some(Extension(ref actor)) = principal else {
             let snapshots = collect_snapshots(&registry).await;
@@ -148,8 +151,9 @@ pub(crate) async fn nexus_webhook_retry(
         None
     };
 
-    let (status, feedback) = match entry.outbox.retry_failed(delivery_id).await {
-        Ok(()) => {
+    let outcome = spawn_retry(entry.outbox.clone(), delivery_id.to_owned(), audit).await;
+    let (status, feedback) = match outcome {
+        RetryOutcome::Queued { audited } => {
             tracing::info!(
                 outbox = %entry.name,
                 namespace = %entry.outbox.namespace(),
@@ -158,10 +162,6 @@ pub(crate) async fn nexus_webhook_retry(
                 correlation_id = corr.as_deref().unwrap_or(""),
                 "nexus operator queued dead-letter webhook delivery for retry"
             );
-            let audited = match audit {
-                Some(transaction) => transaction.commit().await.is_ok(),
-                None => true,
-            };
             if audited {
                 (
                     StatusCode::OK,
@@ -185,13 +185,16 @@ pub(crate) async fn nexus_webhook_retry(
                 )
             }
         }
-        Err(error) => {
-            if let Some(transaction) = audit {
-                let _ = transaction.rollback().await;
-            }
+        RetryOutcome::Refused(error) => {
             let (code, msg) = retry_error_response(&error);
             (code, RetryFeedback::Err(msg.to_string()))
         }
+        RetryOutcome::Interrupted => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            RetryFeedback::Err(
+                "The retry stopped before it reported; check the delivery's state.".to_string(),
+            ),
+        ),
     };
 
     let snapshots = collect_snapshots(&registry).await;

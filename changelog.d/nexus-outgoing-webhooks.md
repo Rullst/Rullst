@@ -4,4 +4,7 @@
   Under `Nexus::with_required_audit()` a retry writes its `webhook_retry`
   audit row before the retry and commits it once the retry is queued: when
   the row cannot be written the panel answers `503` and the delivery stays
-  dead, and a retry the outbox refuses rolls the row back.
+  dead, and a retry the outbox refuses rolls the row back. The retry and the
+  commit run in a task of their own, so a client that disconnects does not
+  stop them in between; when the outbox times out, the delivery's state
+  decides: found queued, the row commits and the panel reports it queued.

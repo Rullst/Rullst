@@ -453,7 +453,13 @@ commit in one transaction: since 13.1.0 the row is written first, the retry is
 queued only after that write succeeded (otherwise `503` and the delivery stays
 dead), and the row commits after the retry is queued or rolls back when the
 outbox refuses it. If that final commit fails, the delivery is already queued
-and the panel answers `500` saying the audit record was not committed.
+and the panel answers `500` saying the audit record was not committed. The
+retry and the commit run in a task of their own, so a client that disconnects
+does not stop them in between. When the outbox gives up after its 10-second
+deadline, the panel reads the delivery's state among the 100 most recent: found
+waiting, being sent or delivered, the row commits and the retry is reported
+queued; otherwise the row rolls back and the panel answers `504`. A commit that
+the outbox finishes after that reading is not audited.
 
 The table is neither append-only nor protected from a database administrator.
 It does not persist denied attempts, and automatically assigned create keys are
