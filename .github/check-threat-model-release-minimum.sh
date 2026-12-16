@@ -3,9 +3,17 @@ set -euo pipefail
 
 shard_index=0
 shard_count=1
+rows_only=false
+# --rows-only validates every evidence row (source file, marker, model case)
+# without building or running tests; workflow-lint runs it on every PR, so a
+# moved test is caught before the post-merge and release runs.
+if [[ $# -eq 1 && "$1" == "--rows-only" ]]; then
+  rows_only=true
+  set --
+fi
 if [[ $# -ne 0 ]]; then
   if [[ $# -ne 2 || "$1" != "--shard" || ! "$2" =~ ^([0-9]+)/([1-9][0-9]*)$ ]]; then
-    echo "usage: $0 [--shard INDEX/COUNT]" >&2
+    echo "usage: $0 [--shard INDEX/COUNT | --rows-only]" >&2
     exit 2
   fi
   shard_index="${BASH_REMATCH[1]}"
@@ -142,6 +150,11 @@ evidence_rows="$(jq -r '.cases[] | [.id, .crate, .target_kind, .target, .test_fi
 while IFS=$'\t' read -r case_id crate target_kind target test_filter source marker; do
   validate_evidence_row
 done <<<"$evidence_rows"
+
+if [[ "$rows_only" == true ]]; then
+  echo "All threat-model evidence rows reference their markers."
+  exit 0
+fi
 
 # Generated application negatives compile offline. Populate the reviewed lock
 # after preflight, without relying on another isolated shard's package cache.
