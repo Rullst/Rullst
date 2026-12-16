@@ -51,7 +51,10 @@ topic and must make external effects idempotent.
 
 Delivery is at least once. A valid acknowledgement consumes its lease exactly
 once, but no local ACK can make an arbitrary remote side effect atomic. Use the
-stable envelope ID at the side-effect boundary.
+stable envelope ID at the side-effect boundary. The envelope ID is stable while
+the broker retains the message: `purge_terminal` also removes the message's
+idempotency record, so a later publication with the same idempotency key is a
+new message with a new envelope ID.
 
 `SqliteBroker::connect` keeps the compatible plaintext profile. Every
 constructor opens the file within a 10-second deadline, three attempts in
@@ -67,9 +70,18 @@ Reopening a namespace with different limits or a different storage profile
 fails closed instead of silently changing retained semantics.
 
 The outbox relay does not make ORM and broker state one atomic transaction. It
-uses the committed event key for exact broker replay, publishes first and ACKs
-the exact ORM lease second. The application still supervises workers, retries,
-dead letters, cleanup, tenant/topic authorization and destination idempotency.
+uses the committed event key for broker replay, publishes first and ACKs the
+exact ORM lease second. The replay is exact only while the broker still retains
+the first publication. When the ORM acknowledgement fails or the worker stops,
+the claim is reclaimed after its lease; if every group has meanwhile finished
+the first message and `purge_terminal` removed it, the event is published again
+as a new message with a new envelope ID, and consumers receive it a second
+time. Purge terminal messages only after a period longer than the relay's claim
+lease plus its retry horizon, and have consumers of relayed events deduplicate
+on a key the event carries in its payload (such as the identifier the
+application wrote into the outbox event), not on the envelope ID. The
+application still supervises workers, retries, dead letters, cleanup,
+tenant/topic authorization and destination idempotency.
 
 Continue with the [brokered messaging tutorial](../tutorials/49-brokered-messaging.md)
 or inspect the [crate roadmap](https://github.com/Rullst/Rullst/blob/main/rullst-messaging/ROADMAP.md).

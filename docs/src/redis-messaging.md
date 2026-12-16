@@ -165,7 +165,13 @@ Add `messaging-orm-outbox`, with the application's database feature
 committed relational events through the existing `OrmOutboxRelay<RedisBroker>`.
 Commit the domain write and event in the same ORM transaction. A worker publishes the stream-scoped durable event key, then ACKs its
 exact outbox claim. Crashing between these operations produces an exact broker
-replay when reclaimed. This still does not create a distributed transaction.
+replay when reclaimed, while the stream still retains the first publication:
+once every group has finished it and `purge_terminal` removed it with its
+idempotency record, the reclaimed event becomes a new message with a new
+envelope ID. Purge only after a period longer than the relay's claim lease plus
+its retry horizon, and deduplicate relayed events on a key their payload
+carries rather than on the envelope ID. This still does not create a
+distributed transaction.
 
 The [disposable service runner](../../.github/check-messaging-redis.py) executes
 the common broker contract, competing clients, exact/conflicting replay,

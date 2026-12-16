@@ -73,7 +73,13 @@ impl OrmOutboxRelayError {
 /// and ORM acknowledgement are necessarily two operations. A crash between
 /// them republishes the same event under the same broker idempotency key,
 /// which the broker treats as an exact idempotent replay when its content is
-/// unchanged.
+/// unchanged, while it still retains the first publication.
+/// [`purge_terminal`](crate::MessageAdmin::purge_terminal) also removes the
+/// idempotency record, so an event reclaimed after its first message was
+/// consumed and purged is published as a new message with a new envelope ID.
+/// Purge only after a period longer than the claim lease plus the relay's
+/// retry horizon, and have consumers deduplicate on a key the event's payload
+/// carries rather than on the envelope ID.
 ///
 /// The ORM makes `event_key` unique only within its stream, while a broker
 /// deduplicates per topic. The broker idempotency key is therefore the
