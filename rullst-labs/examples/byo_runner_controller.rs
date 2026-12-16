@@ -139,8 +139,10 @@ async fn execute_claimed(
 /// At the wall limit the worker is stopped and, once its teardown is
 /// confirmed, the limit itself is the attempt's outcome:
 /// `Rejected(TimeLimit)`, which `complete` records as a `Failed` job, so the
-/// learner sees a time limit rather than a cancellation. The lease still has
-/// 15 seconds left for that. When teardown cannot be confirmed, the error
+/// learner sees a time limit rather than a cancellation. The report must
+/// reach `complete` before `job.expires_at()`: up to 15 seconds after the
+/// wall limit, but as little as 6 for a job claimed close to its expiry.
+/// When teardown cannot be confirmed, the error
 /// takes the abandon/reconcile path instead.
 async fn attempt(
     store: &SqliteLabs,

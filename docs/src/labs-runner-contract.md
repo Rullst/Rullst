@@ -114,9 +114,14 @@ removed candidate polled every 200 ms; choose an interval that bounds wasted wor
 
 When the wall limit elapses, stop the worker at once and tear it down. Once
 its absence is confirmed, report the limit itself: sign `Rejected(TimeLimit)`
-for the attempt's binding and send it to `complete` (step 6). The lease ends
-15 seconds after the wall limit, which leaves time for that. The job becomes
-`Failed` with `JobResult::Rejected { failure: TimeLimit, .. }`, so the learner
+for the attempt's binding and send it to `complete` (step 6) before the lease
+ends (`job.expires_at()`). The lease ends 15 seconds after the wall limit when
+the job has that much lifetime left, but a job claimed close to its expiry gets
+a lease capped at that expiry, which can be as little as 6 seconds after the
+wall limit; `claim_next` takes the job closest to expiry first, so under a
+backlog this is common. Budget the stop, teardown, signing and `complete` call
+from `job.expires_at()`, not from a fixed 15 seconds. Reported in time, the job
+becomes `Failed` with `JobResult::Rejected { failure: TimeLimit, .. }`, so the learner
 and the application can tell a time limit from the learner's own
 cancellation, which ends `Cancelled` without a result. When teardown cannot be
 confirmed in time, take step 7 instead; the attempt is then fenced like any
