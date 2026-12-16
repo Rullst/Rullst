@@ -1600,7 +1600,9 @@ dependencies = [
  "subtle",
  "thiserror",
  "tokio",
+ "toml",
  "tower",
+ "tracing",
  "url",
  "zeroize",
 ]
