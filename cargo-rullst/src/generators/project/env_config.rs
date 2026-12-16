@@ -95,6 +95,8 @@ url = "{db_url}"
             r#"
 [security]
 # This exact path must also remain wrapped by rullst-capital signature verification.
+# src/main.rs registers it as a signed machine endpoint, so the WAF does not
+# refuse a verified Stripe event for text a payer typed.
 csrf_signed_webhook_paths = ["/billing/webhook"]
 # Matches the starter's explicit Stripe selection. Review this exact origin when
 # changing providers; never use https: or a wildcard for hosted checkout.

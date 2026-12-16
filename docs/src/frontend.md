@@ -54,6 +54,15 @@ same rules with the nonce. What htmx evaluates as JavaScript (`hx-on*`,
 `click[ctrlKey]`) is refused by the strict CSP, in htmx 1 and 2 alike: use a
 same-origin script that listens to htmx's events instead.
 
+An application that relaxes the CSP with `'unsafe-eval'` should know what
+`html!` guards there. A dynamic `hx-vals`, `hx-headers` or `hx-request` value
+(also `data-` prefixed) that starts with `js:` or `javascript:`, after any
+whitespace htmx trims, is written as `{}`; JSON passes unchanged. `hx-vars`
+is not guarded: htmx evaluates its whole value, so give it only values the
+application wrote itself, and send request data with `hx-vals` as JSON.
+Trigger filters (`hx-trigger="click[expr]"`) are evaluated too and are
+trusted-only in the same way.
+
 **Applications created before 13.0.0-alpha.5** vendor htmx 1.9.12 in
 `static/htmx-1.9.12.min.js`. They keep working without a change:
 `render_page*` load that file, with htmx 1.9.12's indicator rules, while the

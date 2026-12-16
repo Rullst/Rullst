@@ -1,0 +1,53 @@
+
+/// A `BILLING_WEBHOOK_SECRET` for these tests only. A `mock_` secret, which
+/// production refuses, accepts its own value as the `Stripe-Signature`.
+const TEST_WEBHOOK_SECRET: &str = "mock_test_webhook_secret";
+
+/// A Stripe event whose customer name a payer typed: the WAF reads `; cat`
+/// in it as a shell command.
+const TYPED_NAME: &str = r#"{"data":{"object":{"customer_name":"ACME; cat food"}}}"#;
+/// The same event with a name the WAF has no rule for.
+const PLAIN_NAME: &str = r#"{"data":{"object":{"customer_name":"ACME Corporation"}}}"#;
+
+/// A delivery of `body` to the billing webhook, signed with `signature`.
+fn webhook(body: &str, signature: Option<&str>) -> Request<Body> {
+    let mut request =
+        Request::post("/billing/webhook").header(header::CONTENT_TYPE, "application/json");
+    if let Some(signature) = signature {
+        request = request.header("stripe-signature", signature);
+    }
+    request
+        .body(Body::from(body.to_owned()))
+        .expect("webhook request")
+}
+
+#[tokio::test]
+async fn signed_webhooks_are_not_refused_for_text_a_payer_typed() {
+    let token = csrf_token().await;
+    let browser = Request::post("/logout")
+        .header(header::HOST, "localhost:3000")
+        .header(header::ORIGIN, "http://localhost:3000")
+        .header(header::COOKIE, format!("rullst_csrf={token}"))
+        .header("x-csrf-token", &token)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(TYPED_NAME))
+        .expect("JSON form request");
+    // On a browser route the WAF refuses this text as a shell command.
+    assert_eq!(send(browser).await.status(), StatusCode::FORBIDDEN);
+    let typed = send(webhook(TYPED_NAME, Some(TEST_WEBHOOK_SECRET))).await.status();
+    let plain = send(webhook(PLAIN_NAME, Some(TEST_WEBHOOK_SECRET))).await.status();
+    // A signed delivery is authenticated before the WAF reads its body, so a
+    // payer's name never makes the provider's retries fail.
+    assert_eq!(typed, plain);
+    // Neither the WAF (403) nor the signature check (401) refused it.
+    assert!(typed != StatusCode::FORBIDDEN && typed != StatusCode::UNAUTHORIZED, "{typed}");
+}
+
+#[tokio::test]
+async fn unsigned_or_wrongly_signed_webhooks_are_refused() {
+    // Without a signature the delivery never reaches the billing code.
+    assert_eq!(send(webhook(PLAIN_NAME, None)).await.status(), StatusCode::UNAUTHORIZED);
+    let forged = send(webhook(TYPED_NAME, Some("mock_another_secret"))).await;
+    // A signature made with another secret is refused the same way.
+    assert_eq!(forged.status(), StatusCode::UNAUTHORIZED);
+}

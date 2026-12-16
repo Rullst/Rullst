@@ -8,7 +8,10 @@
 //! the middle of a node. Each node used to build its own `String`, so the
 //! node they cut short wrote nothing; a top-level body node that mentions
 //! either keyword still writes into a buffer of its own, which is appended
-//! only when the node completes.
+//! only when the node completes. So does a body node with a macro call
+//! (`skip!()`), whose expansion may hold either keyword without spelling it
+//! in the template: such a node costs one `String` allocation and one copy
+//! of its bytes per iteration, as every node did before the single buffer.
 
 use proc_macro2::{Span, TokenStream, TokenTree};
 use quote::{ToTokens, quote};
@@ -118,7 +121,8 @@ pub(super) fn escaped_attribute(buffer: &Ident, value: &Ident) -> TokenStream {
 }
 
 /// Writes the nodes of an `@for` body. A node that mentions `continue` or
-/// `break` writes into a buffer of its own, appended when it completes.
+/// `break`, or calls a macro, writes into a buffer of its own, appended when
+/// it completes.
 pub(super) fn write_loop_body(
     body: &[HtmlNode],
     out: &mut Writer,
@@ -147,18 +151,40 @@ pub(super) fn write_loop_body(
     }
 }
 
-/// Whether `expr` contains the keyword `continue` or `break` anywhere, even
-/// where it leaves a loop of its own.
+/// Whether `expr` contains the keyword `continue` or `break`, or a macro call
+/// whose expansion may contain one, anywhere, even where it leaves a loop of
+/// its own.
 pub(super) fn expr_mentions_loop_exit(expr: &Expr) -> bool {
     mentions_loop_exit(expr.to_token_stream())
 }
 
+/// Keywords that a prefix `!` can follow (`if !(ready)`): not macro calls.
+const KEYWORDS_BEFORE_NOT: [&str; 11] = [
+    "if", "while", "match", "return", "in", "yield", "become", "else", "let", "as", "mut",
+];
+
 fn mentions_loop_exit(tokens: TokenStream) -> bool {
-    tokens.into_iter().any(|token| match token {
-        TokenTree::Ident(ident) => ident == "continue" || ident == "break",
+    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+    tokens.iter().enumerate().any(|(index, token)| match token {
+        TokenTree::Ident(ident) => {
+            ident == "continue"
+                || ident == "break"
+                || (is_macro_call(tokens.get(index + 1..).unwrap_or_default())
+                    && !KEYWORDS_BEFORE_NOT.iter().any(|keyword| ident == keyword))
+        }
         TokenTree::Group(group) => mentions_loop_exit(group.stream()),
         TokenTree::Punct(_) | TokenTree::Literal(_) => false,
     })
+}
+
+/// Whether the tokens after an identifier are a macro call's `!` and
+/// delimited input (`!(..)`, `![..]`, `!{..}`). In `a != b` a `=` follows
+/// the `!`.
+fn is_macro_call(rest: &[TokenTree]) -> bool {
+    matches!(
+        rest,
+        [TokenTree::Punct(bang), TokenTree::Group(_), ..] if bang.as_char() == '!'
+    )
 }
 
 #[cfg(test)]

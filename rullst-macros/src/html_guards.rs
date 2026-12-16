@@ -1,9 +1,12 @@
 //! Context-specific runtime guards and compile-time probes for `html!`.
 //!
 //! `html!` applies HTML escaping everywhere, which does not protect:
-//! - htmx `hx-vals` / `hx-headers` (`data-` prefixed too), where htmx runs
-//!   a `js:` or `javascript:` prefix as JavaScript (`rullst_htmx_json_attr`
-//!   replaces such prefixes with `{}` at runtime while keeping valid JSON);
+//! - htmx `hx-vals`, `hx-headers` and `hx-request` (`data-` prefixed too),
+//!   where htmx runs a `js:` or `javascript:` prefix as JavaScript
+//!   (`rullst_htmx_json_attr` replaces such prefixes with `{}` at runtime
+//!   while keeping valid JSON). htmx evaluates the whole of `hx-vars`, prefix
+//!   or not, so no replacement could keep a dynamic value working: it is an
+//!   attribute for trusted values only and is written as given;
 //! - `srcdoc` attributes, whose value the browser entity-decodes and parses
 //!   as an HTML document (non-`Markup` dynamic values raise a deprecation
 //!   warning at the expression);
@@ -13,13 +16,13 @@
 use proc_macro2::TokenStream;
 use quote::quote;
 
-/// Whether `name` is an htmx JSON payload attribute (`hx-vals`, `hx-headers`,
-/// or their `data-` prefixed forms) where htmx evaluates a `js:` or
-/// `javascript:` prefix as JavaScript.
+/// Whether `name` is an htmx JSON attribute (`hx-vals`, `hx-headers`,
+/// `hx-request`, or their `data-` prefixed forms) where htmx evaluates a
+/// `js:` or `javascript:` prefix as JavaScript.
 pub fn is_htmx_json_attribute(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let unprefixed = lower.strip_prefix("data-").unwrap_or(&lower);
-    unprefixed == "hx-vals" || unprefixed == "hx-headers"
+    matches!(unprefixed, "hx-vals" | "hx-headers" | "hx-request")
 }
 
 /// Whether `name` is the `srcdoc` attribute (any ASCII case).
@@ -33,10 +36,17 @@ pub fn is_raw_text_element(tag: &str) -> bool {
     tag.eq_ignore_ascii_case("script") || tag.eq_ignore_ascii_case("style")
 }
 
-/// Local helper emitted once into an expansion with dynamic `hx-vals` or
-/// `hx-headers` attributes. The escaped value has just been written to
-/// `buffer` from `start`; a `js:` or `javascript:` prefix (ignoring leading
-/// C0 controls/spaces and embedded tab/LF/CR) is replaced with `{}`.
+/// Local helper emitted once into an expansion with dynamic `hx-vals`,
+/// `hx-headers` or `hx-request` attributes. The escaped value has just been
+/// written to `buffer` from `start`; a `js:` or `javascript:` prefix is
+/// replaced with `{}`. Before the prefix it skips C0 controls, spaces and
+/// every other character JavaScript's `String.prototype.trim()` strips
+/// (U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F,
+/// U+3000, U+FEFF, and U+180E, which engines with Unicode tables older than
+/// 6.3 also strip), because htmx 2.0.11 reads the value with `trim()` before
+/// it looks for the prefix; inside the prefix it ignores tab, LF and CR.
+/// Entity references written inside an explicit `RawHtml` value are not
+/// decoded, so such a value is trusted as written.
 pub fn htmx_json_guard_tokens() -> TokenStream {
     quote! {
         #[inline]
@@ -44,7 +54,23 @@ pub fn htmx_json_guard_tokens() -> TokenStream {
             let mut prefix = [0u8; 10];
             let mut len = 0usize;
             let value = buffer.get(start..).unwrap_or_default();
-            for byte in value.bytes().skip_while(|byte| *byte <= b' ') {
+            let value = value.trim_start_matches(|c: char| {
+                c <= ' '
+                    || ::core::matches!(
+                        c,
+                        '\u{a0}'
+                            | '\u{1680}'
+                            | '\u{180e}'
+                            | '\u{2000}'..='\u{200a}'
+                            | '\u{2028}'
+                            | '\u{2029}'
+                            | '\u{202f}'
+                            | '\u{205f}'
+                            | '\u{3000}'
+                            | '\u{feff}'
+                    )
+            });
+            for byte in value.bytes() {
                 match byte {
                     b'\t' | b'\n' | b'\r' => {}
                     b':' => {
@@ -144,10 +170,22 @@ mod tests {
             "hx-headers",
             "Hx-Headers",
             "data-hx-headers",
+            "hx-request",
+            "HX-Request",
+            "data-hx-request",
         ] {
             assert!(is_htmx_json_attribute(name), "{name}");
         }
-        for name in ["hx-val", "hx-vals-extra", "headers", "data-vals", "x-vals"] {
+        for name in [
+            "hx-val",
+            "hx-vals-extra",
+            "headers",
+            "data-vals",
+            "x-vals",
+            "hx-vars",
+            "hx-requests",
+            "request",
+        ] {
             assert!(!is_htmx_json_attribute(name), "{name}");
         }
 

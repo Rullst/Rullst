@@ -140,6 +140,17 @@ mod require_role_tests;
 /// a browser or Alpine.js runs as JavaScript: `on*`, `hx-on`, `hx-on-*`,
 /// `hx-on:*` (also `data-` prefixed), `x-*`, `@*` and `:*`.
 ///
+/// htmx evaluates some other attributes as JavaScript, which a CSP without
+/// `'unsafe-eval'` refuses. A dynamic `hx-vals`, `hx-headers` or `hx-request`
+/// value (also `data-` prefixed) that starts with `js:` or `javascript:`,
+/// after any whitespace JavaScript's `trim()` removes, is written as `{}`;
+/// JSON is written unchanged. `hx-vars` is for trusted values only: htmx
+/// evaluates its whole value, with or without a prefix, so `html!` writes a
+/// dynamic value as given (escaped). Send request data with `hx-vals` as JSON.
+/// `hx-trigger` is for trusted values too: htmx compiles a `[…]` event
+/// filter in it as JavaScript. Entity references inside an explicit
+/// `RawHtml` value are not decoded by these checks.
+///
 /// # Control flow
 ///
 /// `@if`/`@else if`/`@else` (including `@if let`), `@for pattern in
@@ -148,6 +159,12 @@ mod require_role_tests;
 /// guards; each body is in braces and the commas between arms are optional.
 /// Rust checks the patterns and exhaustiveness as for its own `match`. For
 /// other control flow, interpolate a Rust expression that returns `Markup`.
+///
+/// A `continue` or `break` in an `@for` body leaves out the node it cuts
+/// short, also when a macro call expands to it: a body node that spells either
+/// keyword or calls a macro (`format!` included) is built in a `String` of its
+/// own and appended when it completes, one allocation and copy per iteration;
+/// the other nodes write straight into the page's buffer.
 ///
 /// ```rust,ignore
 /// use rullst::html;

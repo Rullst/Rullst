@@ -32,6 +32,7 @@ mod functions;
 mod limits;
 mod markup;
 mod non_exhaustive_globs;
+mod raw_text;
 mod rc1_experimental;
 mod rc1_gaps;
 mod releases;
@@ -40,6 +41,7 @@ mod scanner;
 mod session_epoch;
 mod syntax;
 mod test_code;
+mod webhook_waf;
 
 /// Codes and lines found in one Rust source.
 fn scan_with(source: &str, file_name: &str, facts: &WorkspaceFacts) -> Vec<(&'static str, usize)> {

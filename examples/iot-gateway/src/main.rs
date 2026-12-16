@@ -115,8 +115,10 @@ async fn migrated_registry() -> Result<(), Box<dyn std::error::Error>> {
 async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let app = server::app(server::nexus()?)?;
     let sse: RealtimeSse = app.sse.clone();
+    // Ctrl+C or SIGTERM, as `Server::run`, then end the open streams so they
+    // do not hold the graceful drain.
     let shutdown = async move {
-        let _ = rullst::async_runtime::tokio::signal::ctrl_c().await;
+        rullst::server::builder::shutdown_signal().await;
         sse.shutdown();
     };
     rullst::Server::new(app.router)

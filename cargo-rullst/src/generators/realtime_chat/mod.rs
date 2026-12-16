@@ -25,6 +25,13 @@ use std::path::{Path, PathBuf};
 const MODEL_PATH: &str = "src/models/realtime_chat.rs";
 const CONTROLLER_PATH: &str = "src/controllers/realtime_chat.rs";
 
+/// What the application adds after `make:chat`, printed as next steps.
+pub(crate) const NEXT_STEPS: [&str; 3] = [
+    "Create a `ChatHub::new()`, keep a clone, and mount `controllers::realtime_chat::router(hub.clone())` behind your authenticated TenantContext + UserContext middleware.",
+    "Serve with `Server::new(app).run_with_shutdown(3000, hub.shutdown_signal())`: it drains on Ctrl+C and SIGTERM like `Server::run`, and ends the open chat streams first, which would otherwise hold the drain for up to 30 minutes.",
+    "Rooms and memberships are yours to create (`ChatRoom`, `ChatRoomMember` with role `member` or `moderator`); every chat route answers 403 or 404 until they exist. `/chat/rooms/{id}` renders a page that loads htmx and /static/htmx-ext-sse-2.2.4.js.",
+];
+
 /// Why `make:chat` refuses a Turso-primary project.
 pub(crate) const TURSO_REFUSAL: &str = "make:chat needs the SQLx database layer (SQLite, PostgreSQL, MySQL or MariaDB): its models and controller use SQLx query builders, and there is no Turso version of them. Realtime chat cannot be generated in this Turso-primary project; nothing was written";
 
@@ -83,9 +90,9 @@ pub(crate) fn scaffold_realtime_chat_in(root: &Path) -> Result<(), Box<dyn std::
     println!(
         "👉 Generated {MODEL_PATH}, {CONTROLLER_PATH}, and reversible migration {migration_stem}."
     );
-    println!(
-        "👉 Mount `controllers::realtime_chat::router(controllers::realtime_chat::ChatHub::new())` behind your authenticated TenantContext + UserContext middleware."
-    );
+    for step in NEXT_STEPS {
+        println!("👉 {step}");
+    }
     Ok(())
 }
 

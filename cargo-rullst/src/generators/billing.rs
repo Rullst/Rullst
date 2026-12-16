@@ -181,6 +181,9 @@ pub fn scaffold_billing_system(model: &str) -> Result<(), Box<dyn std::error::Er
     );
     println!("👉 Mount authenticated checkout/portal routes and the exact signed webhook route.");
     println!(
+        "👉 Install `billing_controller::configured_webhook_endpoints()?` with `Server::with_machine_endpoints`: a signed event is then authenticated before the WAF reads its body."
+    );
+    println!(
         "👉 BILLING_PROVIDER accepts stripe; implement the Capital provider traits for other gateways."
     );
     println!(

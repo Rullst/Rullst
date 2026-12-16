@@ -198,4 +198,11 @@ fn srcdoc_double_escapes_markup_and_htmx_json_guards_js_prefix() {
         button,
         "<button hx-vals=\"{}\" hx-headers=\"{&quot;X-CSRF-Token&quot;:&quot;abc&quot;}\">Send</button>"
     );
+
+    // Whitespace JavaScript's `trim()` strips does not hide the prefix, and
+    // `hx-request` is guarded like `hx-vals` (13.1).
+    let padded = "\u{a0}js:alert(1)";
+    let request = "javascript:alert(1)";
+    let guarded = html! { <div hx-vals={padded} hx-request={request}></div> };
+    assert_eq!(guarded, "<div hx-vals=\"{}\" hx-request=\"{}\"></div>");
 }
