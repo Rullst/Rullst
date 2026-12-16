@@ -24,9 +24,11 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// request deadline.
 const OPERATION_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Adds the deadlines and the single attempt that `config` leaves unset. A
-/// `SendEmail` that timed out may have been accepted, so the SDK never sends
-/// it again; the caller's queue retries, as with the REST transports.
+/// Adds the deadlines that `config` leaves unset and always makes a send a
+/// single attempt, replacing any retry policy `config` carries (the one
+/// `aws_config::load_defaults` sets makes up to three). A `SendEmail` that
+/// timed out may have been accepted, so the SDK never sends it again; the
+/// caller's queue retries, as with the REST transports.
 fn bounded(config: Config) -> Config {
     let defaults = TimeoutConfig::builder()
         .connect_timeout(CONNECT_TIMEOUT)
@@ -36,15 +38,12 @@ fn bounded(config: Config) -> Config {
         None => defaults,
     }
     .build();
-    let retry = config.retry_config().is_none();
-    let mut builder = config
+    config
         .to_builder()
         .behavior_version_latest()
-        .timeout_config(timeouts);
-    if retry {
-        builder = builder.retry_config(RetryConfig::disabled());
-    }
-    builder.build()
+        .timeout_config(timeouts)
+        .retry_config(RetryConfig::disabled())
+        .build()
 }
 
 impl NativeSesConfig {

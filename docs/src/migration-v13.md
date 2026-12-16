@@ -2430,7 +2430,8 @@ Most applications have nothing to change.
   longer resends after a timeout, a 5xx or a 429, so the error reaches the
   caller or the queue's retry instead (a resend could deliver a message
   twice). A config passed to `AwsSesDriver::from_native_config` keeps the
-  timeouts and retry policy it sets.
+  timeouts it sets, but its retry policy (including the standard one
+  `aws_config::load_defaults` sets) is replaced by a single attempt.
 - **Secret masking.** A value after a name that only ends in `key`, `token`,
   `secret` or `password` (`?sortkey=price`, `client_secret=`) is masked only
   when it looks like a token (16 or more base64url or JWT characters that are
