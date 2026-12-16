@@ -179,17 +179,24 @@ table, as the one `cargo rullst auth` generates does
 # #[cfg(feature = "session-registry-sqlite")]
 # async fn example(pool: sqlx::SqlitePool, headers: axum::http::HeaderMap, stored_epoch: u64)
 # -> Result<(), rullst_auth::session_registry::SessionRegistryError> {
-use rullst_auth::session_registry::{DeviceSummary, NewSession, SessionRegistry, unix_now};
+use rullst_auth::session_registry::{
+    DeviceSummary, NewSession, SessionRegistry, SessionRegistryError, unix_now,
+};
 
 // `open` creates the table on first use; with a migration that calls
 // `SessionRegistry::create_table`, use `SessionRegistry::connect(pool)`.
 let sessions = SessionRegistry::open(pool).await?;
-// Sign-in: the `Set-Cookie` value of a new registered session.
+// Sign-in: the `Set-Cookie` value of a new registered session, at the epoch
+// read before the password check.
 let login = NewSession::new(42, stored_epoch).with_device(DeviceSummary::from_headers(&headers));
 let set_cookie = sessions.sign_in(&login).await?;
-// Every request: one primary-key lookup; then compare the epoch as above.
+// Every request: one primary-key lookup; then compare the epoch as above and
+// refuse a session of an older epoch.
 let session = sessions.authenticate_request(&headers).await?;
-session.claims().verify_epoch(stored_epoch).ok();
+session
+    .claims()
+    .verify_epoch(stored_epoch)
+    .map_err(|_| SessionRegistryError::Revoked)?;
 // "Your devices", "sign out this device", "sign out of all other devices":
 let devices = sessions.list_sessions(session.user_id(), unix_now()?).await?;
 sessions.revoke_session(session.user_id(), devices[0].reference()).await?;
@@ -230,6 +237,14 @@ sessions.revoke_all_sessions(42).await?;
   the revalidation interval (15 seconds by default) when another one does.
 - `revoke_all_sessions_on(&mut *transaction, user_id)` revokes inside the
   caller's transaction, for example with a password removal.
+- `revoke_all_sessions` deletes the rows that exist when it runs. A sign-in
+  that verified the old password before a reset and registers its session
+  after it is not stopped by the registry alone: nothing compares the new row
+  with the reset. The session epoch closes that window: read it before the
+  password check, pass it to `NewSession::new`, increment it in the reset's
+  transaction and verify it on every request, as the generated applications
+  do. An application that passes epoch 0 keeps that window open for the
+  duration of a password check.
 
 `cargo rullst auth` and the SaaS starter generate the wiring: a migration owns
 the table, registration and sign-in register a session, `auth_middleware` inserts the
@@ -304,6 +319,17 @@ Challenge state remains process-local inside `PasskeyAuth`, so a multi-instance
 deployment using that API needs sticky ceremony routing or a custom shared challenge layer.
 The optional `passkey-postgres` feature (added in v13) adds a separately bound shared manager
 with real PostgreSQL/browser evidence; see [shared passkey ceremonies](../shared-passkey-ceremonies.md).
+
+The number of outstanding challenges is one limit for the whole application
+(10,000 by default in `PasskeyAuth`, `with_max_pending_challenges`; 1 to
+100,000 in the shared store), and a full store refuses every new ceremony
+until challenges expire (300 seconds by default). Starting a ceremony needs no
+authentication in an account-first sign-in, so about 34 starts per second from
+any number of clients keep the default store full and every other user's
+passkey sign-in fails at its first step; passwords and other factors are not
+affected. Rate-limit the routes that start a registration or an
+authentication per client, for example with Core's
+`rullst::rate_limit_middleware` and a `RateLimiter` of their own.
 The adapter does not establish normative WebAuthn conformance, encrypt or
 replicate the database, or replace application device-ownership policy.
 
@@ -327,7 +353,13 @@ Both bundled stores cap token-ID rows at three quarters of the quota and at 64
 active rows per subject. Past either cap, `revoke_token` records a subject cutoff
 that rejects every token of that subject issued no later than the revoked one,
 so one principal cannot exhaust capacity for others and subject revocations keep
-a reserve. Subject entries are never pruned. Opening an existing SQLite file adds
+a reserve. Subject entries are never pruned: once token and subject rows fill
+the quota, revoking a token or a subject of an account that has no subject row
+yet fails with `JwtError::RevocationStoreCapacity` and revokes nothing, and its
+tokens stay valid until they expire. A widened `revoke_token` writes such a row
+too, so ordinary sign-outs consume the reserve over time. Size `max_entries`
+for every subject that may revoke, monitor the store, and treat
+`RevocationStoreCapacity` on a sign-out as an incident. Opening an existing SQLite file adds
 two backward-compatible columns; earlier releases ignore subject cutoffs, so
 upgrade every process sharing the file.
 

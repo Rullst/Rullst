@@ -82,6 +82,11 @@ impl NewSession {
     /// A login of `user_id` at its current session `epoch` (pass 0 when the
     /// application keeps no epoch), valid for
     /// [`DEFAULT_SESSION_MAX_AGE`] on an unknown device.
+    ///
+    /// Read the epoch before the password check. Without an epoch (0), a
+    /// sign-in that verified the old password before a password reset keeps
+    /// the session it registers after
+    /// [`revoke_all_sessions`](super::SessionRegistry::revoke_all_sessions).
     pub fn new(user_id: i32, epoch: u64) -> Self {
         Self {
             user_id,
