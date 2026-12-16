@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797366005353,
+  "lastUpdate": 1797380630782,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -22671,6 +22671,48 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/Rullst/Rullst/commit/d79e8d7c7e0700b907a9dec4150d691d328951e3"
         },
         "date": 1797366004622,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 16,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 18,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 6,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "49ab5b5fdcb1f33508148fa228bdcbdeb7ac7344",
+          "message": "Merge pull request #979 from Rullst/fix/v13-1-ai-stream-bounds-finish-reason\n\nfix(ai): bound streams by idle and total timeouts and refuse truncated compatible replies",
+          "timestamp": "2026-12-15T21:03:14-03:00",
+          "tree_id": "b63d2abee8bc2083042e0a3491c760bd84ebbc92",
+          "url": "https://github.com/Rullst/Rullst/commit/49ab5b5fdcb1f33508148fa228bdcbdeb7ac7344"
+        },
+        "date": 1797380629843,
         "tool": "cargo",
         "benches": [
           {
