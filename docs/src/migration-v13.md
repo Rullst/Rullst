@@ -2336,8 +2336,8 @@ Most applications have nothing to change.
   the 13.0 methods are unchanged. The `LOGIN_JAIL_TRIGGERED` event now names
   the identity by a 12-digit SHA-256 prefix, so code that read an account
   name or address out of the event text no longer finds it.
-- **Redis connections.** `RedisRateLimiter` and `RedisLoginGuard` replace their
-  connection after a command that got no reply in time or a `READONLY` reply,
+- **Redis connections.** `RedisRateLimiter` (and the new `RedisLoginGuard`)
+  replaces its connection after a command that got no reply in time or a `READONLY` reply,
   so the next check reconnects.
 - **Prompt filters accept more.** `AiClient` (all calls, and the reply of a
   stateful chat), `AiGuardrails`, `LlmFirewall` and `ai_firewall_middleware`
