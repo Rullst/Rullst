@@ -2,8 +2,8 @@
 //! logs the requests that staging and production would refuse.
 
 use super::{
-    MAX_INSPECTED_REQUEST_BYTES, MultipartFieldInspection, Rule, Ruleset, body_is_inspected,
-    mark_multipart_fields, screen_body_bytes, screen_body_headers, screen_head,
+    MAX_INSPECTED_REQUEST_BYTES, MultipartFieldInspection, Rule, Ruleset, blocking::screen_body,
+    body_is_inspected, mark_multipart_fields, screen_body_headers, screen_head,
     signed_webhook_policy,
 };
 use axum::{
@@ -54,7 +54,7 @@ pub(crate) async fn with_waf_report(
     let (parts, body) = req.into_parts();
     let body = match read_up_to(body, MAX_INSPECTED_REQUEST_BYTES).await {
         Read::Complete(bytes) => {
-            if let Some(rule) = screen_body_bytes(&parts.headers, &bytes, rules) {
+            if let Some(rule) = screen_body(&parts.headers, &bytes, rules).await {
                 would_refuse(rule, parts.uri.path());
             }
             Body::from(bytes)
