@@ -170,7 +170,7 @@
       "target_kind": "lib",
       "target": "lib",
       "test_filter": "login_guard::tests::test_login_guard_tarpit_and_jail",
-      "source": "rullst-security/src/login_guard.rs",
+      "source": "rullst-security/src/login_guard/tests.rs",
       "marker": "TM-AUTH-07"
     },
     {

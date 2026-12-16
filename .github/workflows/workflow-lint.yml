@@ -120,6 +120,11 @@ jobs:
           python3 .github/test-check-fail-closed.py
           python3 .github/check-fail-closed.py
 
+      - name: Keep threat-model evidence rows pointing at their tests
+        # The release-negative minimum itself runs after merge and before a
+        # release; this checks only that every row's source names its marker.
+        run: bash .github/check-threat-model-release-minimum.sh --rows-only
+
       - name: Parse workflows and enforce immutable Action references
         uses: zgosalvez/github-actions-ensure-sha-pinned-actions@b1c29001515a670b71d489c8165e7ce1c27fd27a # v5.0.12
 

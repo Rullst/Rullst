@@ -115,9 +115,12 @@ const IMPLIED_ELEMENTS: [&str; 4] = ["tbody", "tr", "colgroup", "p"];
 /// directly after `<pre>`, and reads a carriage return as a line feed, while
 /// the serializer writes all of them back as they are in the tree. So
 /// `<pre>\n\nx</pre>` loses one line feed per pass and `&#13;` becomes a
-/// line feed on the second pass. None of this changes markup: the text drops
-/// leading byte order marks and the line breaks that follow `<pre>`, and
-/// the text and the URL values read every carriage return as a line feed.
+/// line feed on the second pass. When the parser closes an `<a>` before
+/// `<pre>` and reopens it inside, the line breaks that followed `<pre>` end
+/// up after, or split around, the reopened anchors, so which of them the
+/// parser drops cannot be read from the output. None of this changes markup:
+/// the text drops leading byte order marks and every line break, and the URL
+/// values read every carriage return as a line feed.
 fn checked_shape(cleaned: &str) -> Shape {
     let mut shape = Shape {
         elements: BTreeSet::new(),
@@ -127,9 +130,7 @@ fn checked_shape(cleaned: &str) -> Shape {
     };
     let mut rest = cleaned.trim_start_matches('\u{FEFF}');
     while let Some(open) = rest.find('<') {
-        // Each run of text on its own: a carriage return and a line feed
-        // on two sides of a tag are two line breaks.
-        shape.text.push_str(&line_feeds_only(&rest[..open]));
+        shape.text.push_str(&without_line_breaks(&rest[..open]));
         rest = &rest[open..];
         if rest.starts_with("</") {
             let end = rest.find('>').map_or(rest.len(), |index| index + 1);
@@ -160,13 +161,15 @@ fn checked_shape(cleaned: &str) -> Shape {
             shape.attributes.insert((element.clone(), name));
         }
         rest = &rest[tag.end..];
-        if element == "pre" {
-            rest = rest.trim_start_matches(['\n', '\r']);
-        }
         shape.elements.insert(element);
     }
-    shape.text.push_str(&line_feeds_only(rest));
+    shape.text.push_str(&without_line_breaks(rest));
     shape
+}
+
+/// Text without its line breaks (line feeds and carriage returns).
+fn without_line_breaks(text: &str) -> String {
+    text.chars().filter(|c| !matches!(c, '\n' | '\r')).collect()
 }
 
 /// Reads every carriage return, alone or before a line feed, as the line
@@ -215,7 +218,7 @@ fn assert_sanitized(input: &str) {
     }
     assert_eq!(
         second.text, first.text,
-        "a second HtmlSanitizer::sanitize pass changed text; first pass: `{cleaned}`"
+        "a second HtmlSanitizer::sanitize pass changed text; first pass: `{cleaned}`; second pass: `{recleaned}`"
     );
 }
 
