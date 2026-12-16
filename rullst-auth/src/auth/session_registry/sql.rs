@@ -203,16 +203,34 @@ where
 {
     const SQL: Statements = DB::STATEMENTS;
 
+    /// Runs the schema statements in one transaction. With `accounts`, the
+    /// foreign key is checked right after `CREATE TABLE`, so a refused table
+    /// gets no index either (MySQL creates its indexes in that statement).
     async fn run_schema(
         pool: &Pool<DB>,
         statements: Vec<String>,
+        accounts: Option<(&str, &str)>,
     ) -> Result<(), SessionRegistryError> {
         let mut transaction = pool.begin().await.map_err(unavailable)?;
         for statement in statements {
+            let creates_table = statement.starts_with("CREATE TABLE");
             sqlx::query::<DB>(sqlx::AssertSqlSafe(statement))
                 .execute(&mut *transaction)
                 .await
                 .map_err(unavailable)?;
+            if let Some((table, column)) = accounts.filter(|_| creates_table) {
+                // `CREATE TABLE IF NOT EXISTS` keeps a table created without
+                // the key.
+                let (keys,): (i64,) = sqlx::query_as::<DB, (i64,)>(DB::ACCOUNTS_KEY)
+                    .bind(table.to_owned())
+                    .bind(column.to_owned())
+                    .fetch_one(&mut *transaction)
+                    .await
+                    .map_err(unavailable)?;
+                if keys == 0 {
+                    return Err(SessionRegistryError::MissingForeignKey);
+                }
+            }
         }
         transaction.commit().await.map_err(unavailable)
     }
@@ -223,7 +241,7 @@ where
             .iter()
             .map(|statement| (*statement).to_owned())
             .collect();
-        Self::run_schema(pool, statements).await
+        Self::run_schema(pool, statements, None).await
     }
 
     pub(crate) async fn prepare_with_accounts_table(
@@ -234,18 +252,7 @@ where
         validate_sql_identifier(&table, "accounts table")?;
         validate_sql_identifier(&column, "accounts column")?;
         let statements = DB::schema_with_accounts_table(&table, &column);
-        Self::run_schema(pool, statements).await?;
-        // `CREATE TABLE IF NOT EXISTS` keeps a table created without the key.
-        let (keys,): (i64,) = sqlx::query_as::<DB, (i64,)>(DB::ACCOUNTS_KEY)
-            .bind(table)
-            .bind(column)
-            .fetch_one(pool)
-            .await
-            .map_err(unavailable)?;
-        if keys == 0 {
-            return Err(SessionRegistryError::MissingForeignKey);
-        }
-        Ok(())
+        Self::run_schema(pool, statements, Some((&table, &column))).await
     }
 
     pub(crate) async fn probe(pool: &Pool<DB>) -> Result<(), SessionRegistryError> {

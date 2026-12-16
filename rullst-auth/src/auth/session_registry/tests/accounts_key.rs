@@ -93,6 +93,51 @@ async fn a_table_a_migration_created_with_the_key_is_accepted() {
     );
 }
 
+const SESSIONS_REFERENCING_USERS: &str = "CREATE TABLE rullst_auth_sessions (token_hash TEXT PRIMARY KEY NOT NULL, public_id TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, browser TEXT NOT NULL, platform TEXT NOT NULL)";
+
+/// `REFERENCES users` without a column names the parent's primary key.
+#[tokio::test]
+async fn a_key_to_the_parents_primary_key_without_a_column_name_is_accepted() {
+    let pool = pool().await;
+    execute(&pool, USERS).await;
+    execute(&pool, SESSIONS_REFERENCING_USERS).await;
+    assert_eq!(builder_create(&pool).await, Ok(()));
+
+    // It names the primary key, not another column.
+    let pool = super::pool().await;
+    execute(
+        &pool,
+        "CREATE TABLE users (id INTEGER PRIMARY KEY NOT NULL, code INTEGER UNIQUE NOT NULL)",
+    )
+    .await;
+    execute(&pool, SESSIONS_REFERENCING_USERS).await;
+    assert_eq!(
+        SessionRegistry::<sqlx::Sqlite>::with_accounts_table("users", "code")
+            .create_table(&pool)
+            .await,
+        Err(SessionRegistryError::MissingForeignKey)
+    );
+}
+
+/// A refused table is left as it was: the indexes are not added either.
+#[tokio::test]
+async fn a_refused_table_gets_no_index() {
+    let pool = pool().await;
+    execute(&pool, USERS).await;
+    execute(&pool, "CREATE TABLE rullst_auth_sessions (token_hash TEXT PRIMARY KEY NOT NULL, public_id TEXT NOT NULL, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, browser TEXT NOT NULL, platform TEXT NOT NULL)").await;
+    assert_eq!(
+        builder_create(&pool).await,
+        Err(SessionRegistryError::MissingForeignKey)
+    );
+    let (indexes,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name LIKE 'rullst_auth_sessions_%'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(indexes, 0);
+}
+
 #[test]
 fn the_error_names_the_missing_key() {
     let error = SessionRegistryError::MissingForeignKey;
