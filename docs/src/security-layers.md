@@ -82,6 +82,16 @@ you add 7 to 11 to your router. The [canonical production preset](security-archi
 is the full machine-readable ordering contract, including request-body
 limits, request IDs and tracing.
 
+Layers 2 to 5 run before layer 6. A request that the WAF or CSRF refuses
+never takes a rate-limit token, and the WAF reads and screens a textual body
+of up to 1 MiB before Traffic Shield or the rate limiter sees the request.
+Screening a body costs CPU time in proportion to its size. A body over
+64 KiB is screened on Tokio's blocking pool, so the async workers keep
+serving other requests meanwhile; the process screens at most one such body
+per available CPU (at least two) at a time, and the others wait. Rullst does not limit how many bodies one
+client may send for screening: when that matters, limit request rates and
+body sizes in the reverse proxy.
+
 ```rust,ignore
 use axum::{Extension, Router, middleware::from_fn};
 use rullst::security::TrustedProxyConfig;

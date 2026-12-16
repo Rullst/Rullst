@@ -16,8 +16,10 @@ use axum::{
     response::Response,
 };
 
+mod blocking;
 mod detect;
 mod entities;
+mod first_byte;
 mod json;
 mod report;
 mod ruleset;
@@ -40,6 +42,9 @@ mod limits_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod multipart_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod scan_cost_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod signed_webhook_tests;
@@ -88,6 +93,8 @@ enum Rule {
     BodyUnreadable,
     /// The textual body is not UTF-8.
     BodyNotUtf8,
+    /// The body's screening did not finish.
+    BodyInspectionFailed,
     /// A `multipart/form-data` text field carries a signature.
     MultipartField,
 }
@@ -105,6 +112,7 @@ impl Rule {
             Self::BodyEncoding => "body-encoding",
             Self::BodyTooLarge | Self::BodyUnreadable => "body-too-large",
             Self::BodyNotUtf8 => "body-not-utf8",
+            Self::BodyInspectionFailed => "body-inspection-failed",
             Self::MultipartField => "multipart-field-signature",
         }
     }
@@ -140,6 +148,10 @@ impl Rule {
             Self::BodyNotUtf8 => (
                 StatusCode::BAD_REQUEST,
                 "Declared textual request body is not valid UTF-8.",
+            ),
+            Self::BodyInspectionFailed => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "The WAF could not inspect the request body.",
             ),
         };
         crate::server::refused(plain_response(status, message), crate::server::Refusal::WAF)
@@ -379,7 +391,7 @@ async fn inspect_and_restore_body(req: Request, rules: Ruleset) -> Result<Reques
     let bytes = axum::body::to_bytes(body, MAX_INSPECTED_REQUEST_BYTES)
         .await
         .map_err(|_| Rule::BodyUnreadable)?;
-    match screen_body_bytes(&parts.headers, &bytes, rules) {
+    match blocking::screen_body(&parts.headers, &bytes, rules).await {
         Some(rule) => Err(rule),
         None => Ok(Request::from_parts(parts, Body::from(bytes))),
     }
@@ -400,6 +412,11 @@ async fn inspect_and_restore_body(req: Request, rules: Ruleset) -> Result<Reques
 /// `waf_body_exempt_paths` does not list, [`crate::uploads::Multipart`]
 /// applies the same signatures to each text field it reads and refuses the
 /// request with the same `403`.
+///
+/// On a Tokio runtime a body over 64 KiB is screened on the blocking pool,
+/// so the worker thread serves other requests meanwhile, at most one such
+/// body per available CPU (at least two) at a time; a screening that does
+/// not finish refuses the request with `503`.
 ///
 /// The signatures are those of 13.0.0. The ones added in 13.1.0 (see
 /// [`BehaviorVersion`](crate::config::BehaviorVersion)) also apply when the

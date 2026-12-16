@@ -1,0 +1,139 @@
+//! What screening a one-mebibyte body costs (SEC-CS-05). Run in release:
+//! `cargo test -p rullst-core --release --lib scan_cost -- --ignored --nocapture`.
+
+use super::*;
+use std::time::{Duration, Instant};
+
+const LIMIT: usize = MAX_INSPECTED_REQUEST_BYTES;
+
+fn padded(prefix: &str, unit: &str) -> String {
+    let mut body = String::from(prefix);
+    while body.len() + unit.len() <= LIMIT {
+        body.push_str(unit);
+    }
+    body
+}
+
+fn json_strings(unit: &str) -> String {
+    let mut body = String::from("[");
+    while body.len() + unit.len() + 4 <= LIMIT {
+        body.push('"');
+        body.push_str(unit);
+        body.push_str("\",");
+    }
+    body.push_str("\"\"]");
+    body
+}
+
+fn benign_json() -> String {
+    let mut body = String::from("[");
+    let mut n = 0_u32;
+    loop {
+        let item = format!(
+            r#"{{"id":{n},"name":"User {n}","email":"user{n}@example.com","active":true,"bio":"Lorem ipsum dolor sit amet, consectetur adipiscing elit; sed do eiusmod tempor (incididunt) ut labore et dolore magna aliqua.","tags":["alpha","beta"]}},"#
+        );
+        if body.len() + item.len() + 2 > LIMIT {
+            break;
+        }
+        body.push_str(&item);
+        n += 1;
+    }
+    body.pop();
+    body.push(']');
+    body
+}
+
+fn shapes() -> Vec<(&'static str, &'static str, String)> {
+    let audit = "%25 /*x*/ &#65; \u{e9}";
+    vec![
+        ("audit: prefix + ';'", "text/plain", padded(audit, ";")),
+        ("prefix + '|'", "text/plain", padded(audit, "|")),
+        ("prefix + \"'\"", "text/plain", padded(audit, "'")),
+        ("prefix + \"' \"", "text/plain", padded(audit, "' ")),
+        ("prefix + 'o '", "text/plain", padded(audit, "o ")),
+        ("prefix + 'u '", "text/plain", padded(audit, "u ")),
+        ("prefix + '<s'", "text/plain", padded(audit, "<s")),
+        ("prefix + '$('", "text/plain", padded(audit, "$(")),
+        ("prefix + '; '", "text/plain", padded(audit, "; ")),
+        ("prefix + ';s'", "text/plain", padded(audit, ";s")),
+        ("'%25' repeated", "text/plain", padded("", "%25")),
+        ("'%3b' repeated", "text/plain", padded("", "%3b")),
+        ("'&#59;' repeated", "text/plain", padded("&#59;", "&#59;")),
+        ("'/*x*/;' repeated", "text/plain", padded("&#65;", "/*x*/;")),
+        ("plain ';' (ASCII fast path)", "text/plain", padded("", ";")),
+        (
+            "form: a=prefix + ';'",
+            "application/x-www-form-urlencoded",
+            padded("a=%25+/*x*/+&#65;+\u{e9}", ";"),
+        ),
+        ("json: one string, prefix + ';'", "application/json", {
+            let mut s = padded("{\"k\":\"%25 /*x*/ &#65; \u{e9}", ";");
+            s.truncate(LIMIT - 2);
+            s.push_str("\"}");
+            s
+        }),
+        (
+            "json: strings '%25;'",
+            "application/json",
+            json_strings("%25;"),
+        ),
+        (
+            "json: strings '%25 /*x*/ &#65; ;'",
+            "application/json",
+            json_strings("%25 /*x*/ &#65; ;"),
+        ),
+        ("json invalid: strings '%25;' + '}'", "application/json", {
+            let mut s = json_strings("%25;");
+            s.pop();
+            s.pop();
+            s.push('}');
+            s
+        }),
+        ("benign json", "application/json", benign_json()),
+        (
+            "benign text (lorem)",
+            "text/plain",
+            padded(
+                "",
+                "Lorem ipsum dolor sit amet, consectetur adipiscing elit. ",
+            ),
+        ),
+    ]
+}
+
+fn median(mut runs: Vec<Duration>) -> Duration {
+    runs.sort();
+    runs[runs.len() / 2]
+}
+
+#[test]
+#[ignore = "measurement; run in release with --ignored --nocapture"]
+fn scan_cost_per_mebibyte() {
+    for rules in [Ruleset::V13_1, Ruleset::V13_0] {
+        for (name, content_type, body) in shapes() {
+            assert!(body.len() <= LIMIT, "{name}");
+            let mut headers = HeaderMap::new();
+            headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+            let mut verdict = None;
+            let runs = (0..9)
+                .map(|_| {
+                    let start = Instant::now();
+                    verdict = std::hint::black_box(screen_body_bytes(
+                        &headers,
+                        std::hint::black_box(body.as_bytes()),
+                        rules,
+                    ));
+                    start.elapsed()
+                })
+                .collect::<Vec<_>>();
+            let mib = body.len() as f64 / LIMIT as f64;
+            let ms = median(runs).as_secs_f64() * 1000.0;
+            println!(
+                "{rules:?}\t{name}\t{:.3} MiB\t{:.1} ms\t{:.1} ms/MiB\t{verdict:?}",
+                mib,
+                ms,
+                ms / mib
+            );
+        }
+    }
+}

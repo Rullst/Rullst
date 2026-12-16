@@ -41,6 +41,18 @@ async fn bodies_up_to_one_mebibyte_are_inspected() {
 }
 
 #[tokio::test]
+async fn a_signature_at_the_end_of_a_mebibyte_is_refused() {
+    let signature = "; cat /etc/hosts";
+    let mut body = "a ".repeat(MAX_INSPECTED_REQUEST_BYTES / 2);
+    body.truncate(MAX_INSPECTED_REQUEST_BYTES - signature.len());
+    body.push_str(signature);
+    assert_eq!(
+        status("text/plain", None, body).await,
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[tokio::test]
 async fn only_declared_textual_bodies_are_inspected_and_only_json_by_value() {
     assert_eq!(
         status("application/octet-stream", None, "../../etc/passwd").await,
