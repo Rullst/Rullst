@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797544572805,
+  "lastUpdate": 1797550546266,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -43649,6 +43649,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1203,
             "range": "± 28",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0950704f735658ae68cda7734cd5d20d2145f4fb",
+          "message": "Merge pull request #1004 from Rullst/perf/v13-1-hot-path-benches\n\nperf(core): benchmark the 13.1 hot paths with a same-run ratio gate",
+          "timestamp": "2026-12-17T20:30:46-03:00",
+          "tree_id": "0d91134cbefa7347097a14b8ed2f3d5ececbb147",
+          "url": "https://github.com/Rullst/Rullst/commit/0950704f735658ae68cda7734cd5d20d2145f4fb"
+        },
+        "date": 1797550540856,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 544,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 725,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 194,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1206,
+            "range": "± 19",
             "unit": "ns/iter"
           }
         ]
