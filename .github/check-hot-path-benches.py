@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Gate the 13.1 hot-path benchmarks with ratios measured in one job.
+
+Reads the Criterion `--output-format bencher` output of the `rullst-core`
+benches `waf_bench` and `security_baseline_bench` (`test <id> ... bench: <n>
+ns/iter (+/- <sd>)`, the median of the samples) and divides each figure that
+.github/hot-path-benches/budget.toml lists by its denominator, a benchmark of
+the same run: the same request without the layer, the 13.0 rules, or a
+`reference/*` workload that does not call Rullst. Absolute times vary between
+shared hosted runners; these ratios vary much less.
+
+Blocking: a ratio above its `max`; a benchmark the budget names that the
+output lacks (it no longer runs, or was renamed). The job summary lists every
+ratio, its limit and the runner's CPU model, on which the ratios depend.
+
+Usage: check-hot-path-benches.py BENCH_OUTPUT... [--budget PATH]
+                                 [--json PATH] [--report-only]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+from pathlib import Path
+import re
+import sys
+import tomllib
+
+HERE = Path(__file__).resolve().parent
+BUDGET = HERE / "hot-path-benches" / "budget.toml"
+UNKNOWN_CPU = "unknown CPU"
+# Margin of a suggested limit over the measured ratio (--report-only).
+MARGIN = 1.10
+
+LINE = re.compile(r"^test (?P<id>\S+) \.\.\. bench:\s+(?P<value>[\d,]+) ns/iter")
+
+
+def parse(text: str) -> dict[str, float]:
+    """Benchmark ID to nanoseconds per iteration; a repeated ID keeps its last figure."""
+    figures = {}
+    for line in text.splitlines():
+        match = LINE.match(line.strip())
+        if match:
+            figures[match["id"]] = float(match["value"].replace(",", ""))
+    return figures
+
+
+def limits(budget: dict) -> list[dict]:
+    """The `[[ratio]]` entries of the budget, each checked for its keys."""
+    entries = budget.get("ratio", [])
+    if not entries:
+        raise ValueError("the budget lists no [[ratio]]")
+    for entry in entries:
+        missing = {"numerator", "denominator", "max"} - entry.keys()
+        if missing:
+            raise ValueError(f"a [[ratio]] lacks {', '.join(sorted(missing))}: {entry}")
+        if not entry["max"] > 0:
+            raise ValueError(f"max must be positive: {entry}")
+    return entries
+
+
+def label(entry: dict) -> str:
+    return f"{entry['numerator']} / {entry['denominator']}"
+
+
+def suggested(ratio: float) -> float:
+    """The measured ratio plus the margin, rounded up to three significant digits."""
+    raw = ratio * MARGIN
+    scale = 10 ** (math.floor(math.log10(raw)) - 2)
+    return math.ceil(raw / scale) * scale
+
+
+def verdict(figures: dict[str, float], entries: list[dict],
+            report_only: bool = False) -> tuple[list[dict], list[str]]:
+    """Each entry's measured ratio, and the problems that fail the job."""
+    rows, problems = [], []
+    for entry in entries:
+        numerator = figures.get(entry["numerator"])
+        denominator = figures.get(entry["denominator"])
+        absent = [name for name, value in ((entry["numerator"], numerator),
+                                           (entry["denominator"], denominator)) if value is None]
+        if absent or not denominator:
+            reason = f"missing {', '.join(absent)}" if absent else "denominator is 0 ns"
+            problems.append(f"{label(entry)}: {reason}")
+            rows.append({"ratio": label(entry), "value": None, "max": entry["max"], "ok": False})
+            continue
+        value = numerator / denominator
+        ok = report_only or value <= entry["max"]
+        if not ok:
+            problems.append(f"{label(entry)} = {value:.3f}, above its limit {entry['max']}")
+        rows.append({"ratio": label(entry), "value": value, "max": entry["max"], "ok": ok,
+                     "suggested": suggested(value)})
+    return rows, problems
+
+
+def cpu_model(cpuinfo: str) -> str:
+    for line in cpuinfo.splitlines():
+        key, _, value = line.partition(":")
+        if key.strip() == "model name" and value.strip():
+            return value.strip()
+    return UNKNOWN_CPU
+
+
+def summary(rows: list[dict], problems: list[str], cpu: str, report_only: bool) -> str:
+    lines = ["### 13.1 hot-path benchmark ratios", "",
+             f"Runner CPU: {cpu}. Each ratio divides two medians of this run.", "",
+             "| Ratio | Measured | Limit | Suggested limit | |", "|---|---:|---:|---:|---|"]
+    for row in rows:
+        value = "missing" if row["value"] is None else f"{row['value']:.3f}"
+        hint = "" if row["value"] is None else f"{row['suggested']:g}"
+        mark = "ok" if row["ok"] else "**over**"
+        lines.append(f"| `{row['ratio']}` | {value} | {row['max']:g} | {hint} | {mark} |")
+    lines.append("")
+    if report_only:
+        lines.append("Report only: no limit was enforced.")
+    elif problems:
+        lines.extend(["Failed:", *[f"- {problem}" for problem in problems]])
+    else:
+        lines.append("Every ratio is within its limit.")
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("outputs", nargs="+", type=Path, help="bencher output files")
+    parser.add_argument("--budget", type=Path, default=BUDGET)
+    parser.add_argument("--json", type=Path, help="write the figures and ratios here")
+    parser.add_argument("--report-only", action="store_true", help="enforce no limit")
+    args = parser.parse_args(argv)
+
+    figures: dict[str, float] = {}
+    for output in args.outputs:
+        figures.update(parse(output.read_text(encoding="utf-8")))
+    entries = limits(tomllib.loads(args.budget.read_text(encoding="utf-8")))
+    rows, problems = verdict(figures, entries, args.report_only)
+    try:
+        cpu = cpu_model(Path("/proc/cpuinfo").read_text(encoding="utf-8"))
+    except OSError:
+        cpu = UNKNOWN_CPU
+    report = summary(rows, problems, cpu, args.report_only)
+    print(report)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as handle:
+            handle.write(report)
+    if args.json:
+        args.json.write_text(json.dumps({"cpu": cpu, "figures": figures, "ratios": rows},
+                                        indent=2) + "\n", encoding="utf-8")
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,166 @@
+# Placeholder limits for the calibration runs; replaced by calibrated figures.
+
+[[ratio]]
+numerator = "waf_body/benign_form_small/13.0"
+denominator = "waf_body/benign_form_small/no_waf"
+max = 1000.0
+
+[[ratio]]
+numerator = "waf_body/benign_form_small/13.1"
+denominator = "waf_body/benign_form_small/no_waf"
+max = 1000.0
+
+[[ratio]]
+numerator = "waf_body_large/benign_json_96kib/13.0"
+denominator = "reference/fnv_table_1mib"
+max = 1000.0
+
+[[ratio]]
+numerator = "waf_body_large/benign_json_96kib/13.1"
+denominator = "reference/fnv_table_1mib"
+max = 1000.0
+
+[[ratio]]
+numerator = "waf_body_large/crafted_text_96kib/13.0"
+denominator = "reference/fnv_table_1mib"
+max = 1000.0
+
+[[ratio]]
+numerator = "waf_body_large/crafted_text_96kib/13.1"
+denominator = "reference/fnv_table_1mib"
+max = 1000.0
+
+[[ratio]]
+numerator = "waf_body_large/benign_json_1mib/13.0"
+denominator = "reference/fnv_table_1mib"
+max = 1000.0
+
+[[ratio]]
+numerator = "waf_body_large/benign_json_1mib/13.1"
+denominator = "reference/fnv_table_1mib"
+max = 1000.0
+
+[[ratio]]
+numerator = "waf_body_large/crafted_text_1mib/13.0"
+denominator = "reference/fnv_table_1mib"
+max = 1000.0
+
+[[ratio]]
+numerator = "waf_body_large/crafted_text_1mib/13.1"
+denominator = "reference/fnv_table_1mib"
+max = 1000.0
+
+[[ratio]]
+numerator = "waf_body_large/crafted_text_1mib_s/13.0"
+denominator = "reference/fnv_table_1mib"
+max = 1000.0
+
+[[ratio]]
+numerator = "waf_body_large/crafted_text_1mib_s/13.1"
+denominator = "reference/fnv_table_1mib"
+max = 1000.0
+
+[[ratio]]
+numerator = "waf_body_large/crafted_text_1mib_s/13.1"
+denominator = "waf_body_large/crafted_text_1mib_s/13.0"
+max = 1000.0
+
+[[ratio]]
+numerator = "waf_body_large/crafted_text_1mib/13.1"
+denominator = "waf_body_large/crafted_text_1mib/13.0"
+max = 1000.0
+
+[[ratio]]
+numerator = "csrf/generate_csrf_token"
+denominator = "reference/rng_base64_64b"
+max = 1000.0
+
+[[ratio]]
+numerator = "csrf/mask_csrf_token"
+denominator = "reference/rng_base64_64b"
+max = 1000.0
+
+[[ratio]]
+numerator = "csp_nonce/generate"
+denominator = "reference/rng_base64_64b"
+max = 1000.0
+
+[[ratio]]
+numerator = "csp_nonce/get_or_insert_and_read"
+denominator = "reference/rng_base64_64b"
+max = 1000.0
+
+[[ratio]]
+numerator = "csrf_middleware/text_mint"
+denominator = "security_stack/text_mint/no_layers"
+max = 1000.0
+
+[[ratio]]
+numerator = "csrf_middleware/text_cookie"
+denominator = "security_stack/text_cookie/no_layers"
+max = 1000.0
+
+[[ratio]]
+numerator = "csrf_middleware/post_verify"
+denominator = "security_stack/post_verify/no_layers"
+max = 1000.0
+
+[[ratio]]
+numerator = "security_stack/text_mint/13.0"
+denominator = "security_stack/text_mint/no_layers"
+max = 1000.0
+
+[[ratio]]
+numerator = "security_stack/text_mint/13.1"
+denominator = "security_stack/text_mint/no_layers"
+max = 1000.0
+
+[[ratio]]
+numerator = "security_stack/text_mint/13.1"
+denominator = "security_stack/text_mint/13.0"
+max = 1000.0
+
+[[ratio]]
+numerator = "security_stack/text_cookie/13.0"
+denominator = "security_stack/text_cookie/no_layers"
+max = 1000.0
+
+[[ratio]]
+numerator = "security_stack/text_cookie/13.1"
+denominator = "security_stack/text_cookie/no_layers"
+max = 1000.0
+
+[[ratio]]
+numerator = "security_stack/text_cookie/13.1"
+denominator = "security_stack/text_cookie/13.0"
+max = 1000.0
+
+[[ratio]]
+numerator = "security_stack/html_cookie/13.0"
+denominator = "security_stack/html_cookie/no_layers"
+max = 1000.0
+
+[[ratio]]
+numerator = "security_stack/html_cookie/13.1"
+denominator = "security_stack/html_cookie/no_layers"
+max = 1000.0
+
+[[ratio]]
+numerator = "security_stack/html_cookie/13.1"
+denominator = "security_stack/html_cookie/13.0"
+max = 1000.0
+
+[[ratio]]
+numerator = "security_stack/post_verify/13.0"
+denominator = "security_stack/post_verify/no_layers"
+max = 1000.0
+
+[[ratio]]
+numerator = "security_stack/post_verify/13.1"
+denominator = "security_stack/post_verify/no_layers"
+max = 1000.0
+
+[[ratio]]
+numerator = "security_stack/post_verify/13.1"
+denominator = "security_stack/post_verify/13.0"
+max = 1000.0

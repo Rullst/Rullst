@@ -134,3 +134,11 @@ tokio-tungstenite = { version = "0.30.0", default-features = false, features = [
 [[bench]]
 name = "core_bench"
 harness = false
+
+[[bench]]
+name = "waf_bench"
+harness = false
+
+[[bench]]
+name = "security_baseline_bench"
+harness = false
