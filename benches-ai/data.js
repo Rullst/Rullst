@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797539190305,
+  "lastUpdate": 1797543340910,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -26895,6 +26895,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 393,
             "range": "± 15",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a9654752bb7cae01b8fdfc395de117ce056c2634",
+          "message": "Merge pull request #1001 from Rullst/docs/site-13-1-rc1-laravel-rust\n\nchore(site): build the site with 13.1.0-rc.1 and show Laravel for Rust",
+          "timestamp": "2026-12-17T18:12:40-03:00",
+          "tree_id": "91a919ea9f7602fc660cfbb818bf987a561251fb",
+          "url": "https://github.com/Rullst/Rullst/commit/a9654752bb7cae01b8fdfc395de117ce056c2634"
+        },
+        "date": 1797543340216,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1738,
+            "range": "± 16",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 325,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 3,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 417,
+            "range": "± 6",
             "unit": "ns/iter"
           }
         ]
