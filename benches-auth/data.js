@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797538867386,
+  "lastUpdate": 1797543007656,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -29775,6 +29775,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 4239,
             "range": "± 57",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a9654752bb7cae01b8fdfc395de117ce056c2634",
+          "message": "Merge pull request #1001 from Rullst/docs/site-13-1-rc1-laravel-rust\n\nchore(site): build the site with 13.1.0-rc.1 and show Laravel for Rust",
+          "timestamp": "2026-12-17T18:12:40-03:00",
+          "tree_id": "91a919ea9f7602fc660cfbb818bf987a561251fb",
+          "url": "https://github.com/Rullst/Rullst/commit/a9654752bb7cae01b8fdfc395de117ce056c2634"
+        },
+        "date": 1797543006933,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 1023,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 736,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1824,
+            "range": "± 29",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 4249,
+            "range": "± 51",
             "unit": "ns/iter"
           }
         ]
