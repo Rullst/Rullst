@@ -94,7 +94,7 @@ enum Probe {
     /// `GET /html` as a browser sends it: a query string, `User-Agent`,
     /// `Accept*` and `Referer` headers, and three cookies.
     BrowserGet,
-    /// `POST /text` of a URL-encoded form of about 100 bytes carrying the
+    /// `POST /text` of a URL-encoded form of 162 bytes carrying the
     /// masked token in `_token`, with the browser's headers and cookies.
     BrowserForm,
 }

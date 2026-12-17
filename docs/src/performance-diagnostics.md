@@ -161,15 +161,17 @@ and a body over 64 KiB over the FNV reference.
 - On another model, the first two kinds of ratio (up to 1.37 times apart
   between models, at most 1.16 times within one) use one limit about 10 %
   above the highest figure of all runners. A ratio to the reference differs
-  up to 1.69 times between models (at most 1.13 times within one), so on a
+  up to 1.69 times between models (at most 1.13 times within one for the
+  gated ones), so on a
   model without a row it is reported in the job summary, not enforced, and
   the summary says so.
 - The 13.1 rules over the 13.0 ones on a crafted body also have a lower
   bound, so a benchmark that stopped running the 13.1 rules fails.
 - Reported only, on every model: 1 MiB of benign JSON, which varied up to
-  1.15 times between runners of one model and depends on what ran before it
-  in the process (the same binary started for the JSON benchmarks alone, on
-  the same runner, took 1.07 to 1.35 times as long; the cause is not
+  1.15 times between runners of one model and also moved between runs on
+  one runner (the same binary started later for the JSON benchmarks alone,
+  on the same runner, took 1.07 to 1.35 times as long; whether what ran
+  before it in the process or the later start explains this is not
   established), and the CSRF and nonce primitives (31 to 137 ns, printed in
   whole nanoseconds, about 3 % per step at 31 ns, and up to 1.23 times apart
   on one model). `csrf_middleware/*` and `security_stack/*` gate
@@ -183,7 +185,11 @@ Calibration ran the steps of the job itself (`cargo bench` after building,
 the same actions and environment) with `--report-only` on 32 runners in four
 batches started between 21:23 and 22:30 UTC on 17 December 2026
 ([A](https://github.com/venelouis/rullst-ci/actions/runs/50160979732), [B](https://github.com/venelouis/rullst-ci/actions/runs/50163250088), [C](https://github.com/venelouis/rullst-ci/actions/runs/50165977757),
-[D](https://github.com/venelouis/rullst-ci/actions/runs/50173444593)): one evening, not a spread of days. `budget.toml` lists
+[D](https://github.com/venelouis/rullst-ci/actions/runs/50173444593)): one evening, not a spread of days. On the gate's first run
+after calibration, six ratios on an AMD EPYC 9V74 were already 0.2 to 2.3 %
+above that model's highest calibrated figure (within the limit), so the gate
+may fail on a day the runners are slower without a real regression; a failed
+run is worth one rerun before it is read as one. `budget.toml` lists
 the runners per CPU model; a model with fewer than three has no row. An
 earlier calibration ([1](https://github.com/venelouis/rullst-ci/actions/runs/50147408730), [2](https://github.com/venelouis/rullst-ci/actions/runs/50149396211),
 [3](https://github.com/venelouis/rullst-ci/actions/runs/50149599458)) ran a binary built once and downloaded to each runner;
@@ -214,13 +220,13 @@ are per runner.
   `SecurityConfig`: a `behavior = "13.1"` request took 0.78 to 0.94 of
   the time of the same request under 13.0 for the four requests that carry
   only a path, the CSRF cookie or header and an empty body (0.17 to 0.94 µs
-  less, which we attribute to the per-request copy of `SecurityConfig` that
-  13.1 no longer makes), and 0.80 to 0.93 for `browser_get` (0.36 to 1.16 µs less). For
+  less; 13.1 no longer copies `SecurityConfig` per request, but it also
+  changes the WAF rules, and no benchmark separates the two), and 0.80 to 0.93 for `browser_get` (0.36 to 1.16 µs less). For
   `browser_form` it took 1.04 to 1.09 times as long (0.32 to 0.86 µs more):
-  the 13.1 rules screen its 162-byte form body. On the 90-byte form alone the
-  13.1 rules cost 0.42 to 1.00 µs more than the 13.0 ones, so a request with
-  a textual body of about 100 bytes comes out about even, and a larger body
-  makes 13.1 slower.
+  the 13.1 rules screen its 162-byte form body. Not measured, but inferred
+  from the 90-byte form (where the 13.1 WAF rules alone cost 0.42 to
+  1.00 µs more): a request with a textual body of about 100 bytes likely
+  comes out about even, and a larger body likely makes 13.1 slower.
 - `mask_csrf_token`: 71-130 ns; `CspNonce::generate`: 31-51 ns.
 
 The gate's own runs in `Rullst/Rullst` are listed in the pull requests that

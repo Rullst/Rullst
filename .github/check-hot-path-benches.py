@@ -10,7 +10,7 @@ the same run: the same request without the layer, the 13.0 rules, or a
 shared hosted runners; these ratios vary much less.
 
 The ratios still depend on the runner's CPU model (a ratio to a `reference/*`
-workload differed up to 1.5 times between the hosted models calibrated), so an
+workload differed up to 1.69 times between the hosted models calibrated), so an
 entry sets its upper limit per model in a `cpu` table, keyed by the
 `model name` of /proc/cpuinfo. On a model the table does not list, the
 entry's `max` applies if it has one; an entry without `max` (the ratios to a

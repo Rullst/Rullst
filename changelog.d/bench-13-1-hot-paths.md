@@ -21,7 +21,9 @@
   `Referer`, `User-Agent` or body, the 13.1 baseline took 0.17 to 0.94 µs
   less than the 13.0 one (0.78 to 0.94 of its time); with a browser's
   headers, query string and cookies, 0.36 to 1.16 µs less; but a 162-byte
-  form took 0.32 to 0.86 µs more, because the 13.1 rules cost 0.42 to
-  1.00 µs more on a 90-byte form.
+  form took 0.32 to 0.86 µs more (separately, the 13.1 WAF rules alone cost
+  0.42 to 1.00 µs more on a 90-byte form). On a CPU model the calibration
+  has no row for, the ratios of the WAF on a crafted body are reported, not
+  enforced.
   [Performance diagnostics](https://github.com/Rullst/Rullst/blob/main/docs/src/performance-diagnostics.md#6-131-hot-path-benchmarks-and-their-ratio-gate)
   lists what they do not measure.
