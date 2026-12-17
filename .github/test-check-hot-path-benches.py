@@ -48,6 +48,30 @@ class HotPathBenchesTest(unittest.TestCase):
         self.assertIn("above its limit 89.9 on unknown CPU", problems[0])
         self.assertFalse(rows[0]["ok"])
 
+    def test_a_ratio_without_max_is_only_reported_on_an_uncalibrated_model(self):
+        figures = CHECK.parse(OUTPUT)
+        ratio = entry("waf_body_large/crafted_text_1mib/13.1", "reference/fnv_table_1mib", 1.0)
+        del ratio["max"]
+        ratio["cpu"] = {"AMD EPYC 7763 64-Core Processor": 80.0}
+        rows, problems = CHECK.verdict(figures, [ratio], "AMD EPYC 9V45 96-Core Processor")
+        self.assertEqual(problems, [])
+        self.assertIsNone(rows[0]["max"])
+        self.assertEqual(rows[0]["source"], "report only: CPU model not calibrated")
+        self.assertTrue(rows[0]["ok"])
+        report = CHECK.summary(rows, problems, "AMD EPYC 9V45 96-Core Processor", False)
+        self.assertIn("1 ratio(s) only reported", report)
+        _, problems = CHECK.verdict(figures, [ratio], "AMD EPYC 7763 64-Core Processor")
+        self.assertEqual(len(problems), 1)
+
+    def test_a_ratio_below_its_min_fails_on_every_model(self):
+        figures = {"a": 2.0, "b": 1.0}
+        ratio = dict(entry("a", "b", 3.0), min=2.5)
+        rows, problems = CHECK.verdict(figures, [ratio], "any")
+        self.assertEqual(problems, ["a / b = 2.000, below its minimum 2.5"])
+        self.assertIn("2.5 to 3", CHECK.summary(rows, problems, "any", False))
+        _, problems = CHECK.verdict(figures, [dict(ratio, min=1.5)], "any")
+        self.assertEqual(problems, [])
+
     def test_a_cpu_model_limit_replaces_max_on_that_model_only(self):
         figures = CHECK.parse(OUTPUT)
         ratio = entry("waf_body_large/crafted_text_1mib/13.1", "reference/fnv_table_1mib", 99.0)
@@ -57,7 +81,7 @@ class HotPathBenchesTest(unittest.TestCase):
         self.assertEqual(problems, ["waf_body_large/crafted_text_1mib/13.1 / reference/fnv_table_1mib = 90.000, "
                                     "above its limit 80 on AMD EPYC 7763 64-Core Processor"])
         rows, problems = CHECK.verdict(figures, [ratio], "Intel(R) Xeon(R) 6975P-C")
-        self.assertEqual((rows[0]["max"], problems), (99.0, []))
+        self.assertEqual((rows[0]["max"], rows[0]["source"], problems), (99.0, "any model", []))
 
     def test_report_only_enforces_no_limit_but_still_needs_every_benchmark(self):
         figures = CHECK.parse(OUTPUT)
@@ -90,6 +114,10 @@ class HotPathBenchesTest(unittest.TestCase):
             CHECK.limits({"ratio": [dict(entry("a", "b", 1), cpu={"x": -1})]})
         with self.assertRaises(ValueError):
             CHECK.limits({"ratio": [dict(entry("a", "b", 1), cpu=2)]})
+        with self.assertRaises(ValueError):
+            CHECK.limits({"ratio": [{"numerator": "a", "denominator": "b", "min": 1.0}]})
+        with self.assertRaises(ValueError):
+            CHECK.limits({"ratio": [dict(entry("a", "b", 1), min=0)]})
 
     def test_files_are_read_and_written_in_the_current_directory_only(self):
         self.assertEqual(CHECK.in_current_directory("../../etc/bench.txt"), Path.cwd() / "bench.txt")

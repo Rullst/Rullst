@@ -5,10 +5,12 @@
 //! request from a client does: the body is buffered, screened (on Tokio's
 //! blocking pool above 64 KiB) and handed back to the route. The rules come
 //! from a `BehaviorVersion` request extension, so each benchmark ID ends in
-//! the rules it measured (`13.0` or `13.1`).
+//! the rules it measured (`13.0` or `13.1`). Before timing, each router is
+//! sent a body that only the 13.1 rules refuse, so a benchmark named `13.1`
+//! cannot silently run the 13.0 rules (or the reverse).
 //!
 //! `.github/check-hot-path-benches.py` gates the bencher output of this file
-//! and `csrf_bench` with ratios measured in the same job, against the limits
+//! and `security_baseline_bench` with ratios measured in the same job, against the limits
 //! in `.github/hot-path-benches/budget.toml`. The `reference/*` workloads do
 //! not call Rullst: they scale the gate's WAF ratios to the runner's CPU.
 
@@ -16,6 +18,7 @@ use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::Request;
 use axum::http::{StatusCode, header};
+use axum::middleware::Next;
 use axum::routing::post;
 use criterion::{BenchmarkId, Criterion, SamplingMode, criterion_group, criterion_main};
 use rullst_core::config::{BehaviorVersion, SecurityConfig};
@@ -117,21 +120,35 @@ fn large_shapes() -> Vec<Shape> {
     ]
 }
 
-/// A route that answers `204`, behind the WAF with `behavior`'s rules, or
-/// without any layer when `behavior` is `None`.
+/// A body that the 13.1 rules refuse (an event-handler attribute) and the
+/// 13.0 rules accept (`behavior_tests.rs` in the WAF's tests).
+const ONLY_13_1_REFUSES: &str = "window.onload = init";
+
+/// A browser's `User-Agent`, so the WAF's blocklist check runs.
+const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:135.0) Gecko/20100101 Firefox/135.0";
+
+/// What stands where the WAF would: nothing but `from_fn`'s plumbing.
+async fn pass_through(req: Request, next: Next) -> axum::response::Response {
+    next.run(req).await
+}
+
+/// A route that answers `204`, behind the WAF with `behavior`'s rules, or,
+/// for `None`, behind a pass-through middleware: the same `from_fn` and
+/// extension layers without the WAF, so a ratio isolates the WAF's work.
 fn app(behavior: Option<BehaviorVersion>) -> Router {
     let routes = Router::new().route("/submit", post(|| async { StatusCode::NO_CONTENT }));
-    match behavior {
-        None => routes,
-        Some(behavior) => routes
-            .layer(axum::middleware::from_fn(waf_middleware))
-            .layer(axum::Extension(behavior))
-            .layer(axum::Extension(Arc::new(SecurityConfig::default()))),
-    }
+    let routes = match behavior {
+        None => routes.layer(axum::middleware::from_fn(pass_through)),
+        Some(_) => routes.layer(axum::middleware::from_fn(waf_middleware)),
+    };
+    routes
+        .layer(axum::Extension(behavior.unwrap_or(BehaviorVersion::V13_0)))
+        .layer(axum::Extension(Arc::new(SecurityConfig::default())))
 }
 
 fn request(shape: &Shape) -> Request {
     Request::post("/submit")
+        .header(header::USER_AGENT, USER_AGENT)
         .header(header::CONTENT_TYPE, shape.content_type)
         .header(header::CONTENT_LENGTH, shape.body.len())
         .body(Body::from(shape.body.clone()))
@@ -161,6 +178,26 @@ fn assert_passes(rt: &tokio::runtime::Runtime, app: &Router, shape: &Shape, rule
     );
 }
 
+/// Checks that `app` applies `behavior`'s rules: [`ONLY_13_1_REFUSES`] is
+/// refused under 13.1 and passed under 13.0.
+fn assert_rules(rt: &tokio::runtime::Runtime, app: &Router, behavior: BehaviorVersion) {
+    let probe = Shape {
+        name: "only_13_1_refuses",
+        content_type: "text/plain",
+        body: Bytes::from_static(ONLY_13_1_REFUSES.as_bytes()),
+    };
+    let status = rt
+        .block_on(app.clone().oneshot(request(&probe)))
+        .expect("infallible router")
+        .status();
+    let expected = if behavior == BehaviorVersion::V13_0 {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::FORBIDDEN
+    };
+    assert_eq!(status, expected, "the rules applied under {behavior}");
+}
+
 fn bench_shapes(c: &mut Criterion, group_name: &str, shapes: &[Shape], heavy: bool) {
     let rt = runtime();
     let mut group = c.benchmark_group(group_name);
@@ -174,6 +211,7 @@ fn bench_shapes(c: &mut Criterion, group_name: &str, shapes: &[Shape], heavy: bo
     for shape in shapes {
         for (behavior, rules) in RULES {
             let app = app(Some(behavior));
+            assert_rules(&rt, &app, behavior);
             assert_passes(&rt, &app, shape, rules);
             group.bench_function(BenchmarkId::new(shape.name, rules), |b| {
                 b.to_async(&rt)
@@ -185,12 +223,14 @@ fn bench_shapes(c: &mut Criterion, group_name: &str, shapes: &[Shape], heavy: bo
 }
 
 /// Small bodies, screened on the worker, and the same request on the same
-/// route without the WAF (`no_waf`), the denominator of their gate ratio.
+/// layers with a pass-through in place of the WAF (`no_waf`), the
+/// denominator of their gate ratio.
 fn bench_small_bodies(c: &mut Criterion) {
     let shapes = small_shapes();
     bench_shapes(c, "waf_body", &shapes, false);
     let rt = runtime();
     let bare = app(None);
+    assert_passes(&rt, &bare, &shapes[0], "no_waf");
     let mut group = c.benchmark_group("waf_body");
     group.bench_function(BenchmarkId::new(shapes[0].name, "no_waf"), |b| {
         b.to_async(&rt)
@@ -256,6 +296,7 @@ fn bench_concurrent_screening(c: &mut Criterion) {
         .measurement_time(Duration::from_secs(6));
     for (behavior, rules) in RULES {
         let app = app(Some(behavior));
+        assert_rules(&rt, &app, behavior);
         group.bench_function(BenchmarkId::new("8x_crafted_text_1mib", rules), |b| {
             b.to_async(&rt).iter(|| async {
                 let requests = (0..8).map(|_| {

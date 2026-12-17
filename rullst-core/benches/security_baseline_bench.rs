@@ -11,7 +11,11 @@
 //!   `apply_security_baseline_shared`, which shares one
 //!   `Arc<SecurityConfig>`, with the 13.1 WAF rules, as `Server` builds them
 //!   for each `[app] behavior`. `no_layers` is the same request on the same
-//!   routes without any layer.
+//!   routes without any layer. `browser_get` and `browser_form` carry what a
+//!   browser sends (query string, `User-Agent`, `Accept*`, `Referer`, three
+//!   cookies, a form body), so the WAF has more to screen than in the other
+//!   probes. Before timing, each stack is sent a query only the 13.1 rules
+//!   refuse, so a stack named `13.1` cannot run the 13.0 rules.
 //! - `reference/*` does not call Rullst; the gate divides the primitives'
 //!   figures by it.
 //!
@@ -87,14 +91,44 @@ enum Probe {
     HtmlCookie,
     /// `POST /text` with the cookie and the masked header: verification.
     PostVerify,
+    /// `GET /html` as a browser sends it: a query string, `User-Agent`,
+    /// `Accept*` and `Referer` headers, and three cookies.
+    BrowserGet,
+    /// `POST /text` of a URL-encoded form of about 100 bytes carrying the
+    /// masked token in `_token`, with the browser's headers and cookies.
+    BrowserForm,
 }
 
+/// Headers a browser sends with every request of these probes.
+const BROWSER_HEADERS: [(&str, &str); 5] = [
+    (
+        "user-agent",
+        "Mozilla/5.0 (X11; Linux x86_64; rv:135.0) Gecko/20100101 Firefox/135.0",
+    ),
+    (
+        "accept",
+        "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    ),
+    ("accept-language", "en-US,en;q=0.5"),
+    ("accept-encoding", "gzip, deflate, br, zstd"),
+    (
+        "referer",
+        "https://app.example.com/reports?page=1&sort=name",
+    ),
+];
+
+/// A query that only the 13.1 rules refuse (an inline `<svg`, from
+/// `behavior_tests.rs` in the WAF's tests).
+const ONLY_13_1_REFUSES: &str = "/text?icon=%3Csvg%3E";
+
 impl Probe {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 6] = [
         Self::TextMint,
         Self::TextCookie,
         Self::HtmlCookie,
         Self::PostVerify,
+        Self::BrowserGet,
+        Self::BrowserForm,
     ];
 
     fn name(self) -> &'static str {
@@ -103,36 +137,90 @@ impl Probe {
             Self::TextCookie => "text_cookie",
             Self::HtmlCookie => "html_cookie",
             Self::PostVerify => "post_verify",
+            Self::BrowserGet => "browser_get",
+            Self::BrowserForm => "browser_form",
         }
     }
 
     fn expected(self) -> StatusCode {
         match self {
-            Self::PostVerify => StatusCode::NO_CONTENT,
+            Self::PostVerify | Self::BrowserForm => StatusCode::NO_CONTENT,
             _ => StatusCode::OK,
         }
     }
 
     fn request(self, token: &Token) -> Request {
-        let builder = match self {
-            Self::TextMint => return get_request("/text"),
-            Self::TextCookie => Request::get("/text"),
-            Self::HtmlCookie => Request::get("/html"),
-            Self::PostVerify => Request::post("/text")
-                .header("x-csrf-token", token.masked.as_str())
-                .header(header::CONTENT_LENGTH, 0),
+        let with_cookie = |builder: axum::http::request::Builder| {
+            builder.header(header::COOKIE, token.cookie.as_str())
         };
-        builder
-            .header(header::COOKIE, token.cookie.as_str())
-            .body(Body::empty())
-            .expect("valid request")
+        let (builder, body) = match self {
+            Self::TextMint => (Request::get("/text"), Body::empty()),
+            Self::TextCookie => (with_cookie(Request::get("/text")), Body::empty()),
+            Self::HtmlCookie => (with_cookie(Request::get("/html")), Body::empty()),
+            Self::PostVerify => (
+                with_cookie(Request::post("/text"))
+                    .header("x-csrf-token", token.masked.as_str())
+                    .header(header::CONTENT_LENGTH, 0),
+                Body::empty(),
+            ),
+            Self::BrowserGet => (
+                browser(
+                    Request::get("/html?page=2&sort=name&q=quarterly+report"),
+                    token,
+                ),
+                Body::empty(),
+            ),
+            Self::BrowserForm => {
+                let form = format!(
+                    "_token={}&title=Quarterly+report&body=Revenue+grew+4%25+over+the+last+quarter.",
+                    token.masked
+                );
+                (
+                    browser(Request::post("/text"), token)
+                        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                        .header(header::CONTENT_LENGTH, form.len()),
+                    Body::from(form),
+                )
+            }
+        };
+        builder.body(body).expect("valid request")
     }
 }
 
-fn get_request(uri: &str) -> Request {
-    Request::get(uri)
+/// `builder` with the browser's headers and three cookies: the CSRF cookie,
+/// a session cookie and a preference.
+fn browser(builder: axum::http::request::Builder, token: &Token) -> axum::http::request::Builder {
+    let builder = BROWSER_HEADERS
+        .iter()
+        .fold(builder, |builder, (name, value)| {
+            builder.header(*name, *value)
+        });
+    builder.header(
+        header::COOKIE,
+        format!(
+            "{}; rullst_session=3q2-7wQxV9mZ0aLk1nYb8cEr5tUo4sHi6gFd2jPw0vB; theme=dark",
+            token.cookie
+        ),
+    )
+}
+
+/// Checks that `app` applies `mode`'s WAF rules: [`ONLY_13_1_REFUSES`] is
+/// refused under 13.1 only.
+fn assert_rules(rt: &tokio::runtime::Runtime, app: &Router, token: &Token, mode: &str) {
+    let request = Request::get(ONLY_13_1_REFUSES)
+        .header(header::COOKIE, token.cookie.as_str())
         .body(Body::empty())
-        .expect("valid request")
+        .expect("valid request");
+    let status = rt
+        .block_on(app.clone().oneshot(request))
+        .expect("infallible router")
+        .status();
+    let expected = if mode == "13.1" {
+        StatusCode::FORBIDDEN
+    } else {
+        StatusCode::OK
+    };
+    assert_eq!(status, expected, "the WAF rules applied under {mode}");
 }
 
 /// Sends `probe` once and checks its status, so a refused request (a much
@@ -233,6 +321,9 @@ fn bench_security_stack(c: &mut Criterion) {
         ("13.1", baseline(BehaviorVersion::V13_1)),
     ];
     let mut group = c.benchmark_group("security_stack");
+    for (mode, app) in &stacks {
+        assert_rules(&rt, app, &token, mode);
+    }
     for probe in Probe::ALL {
         for (mode, app) in &stacks {
             assert_status(&rt, app, probe, &token, mode);

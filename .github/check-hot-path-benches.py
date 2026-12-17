@@ -9,14 +9,19 @@ the same run: the same request without the layer, the 13.0 rules, or a
 `reference/*` workload that does not call Rullst. Absolute times vary between
 shared hosted runners; these ratios vary much less.
 
-A ratio to a `reference/*` workload depends on the runner's CPU model
-(hosted runners of four models gave figures up to 1.5 times apart, each model
-within 3 %), so its entry may set a limit per model in a `cpu` table, keyed by
-the `model name` of /proc/cpuinfo; `max` applies to any other model.
+The ratios still depend on the runner's CPU model (a ratio to a `reference/*`
+workload differed up to 1.5 times between the hosted models calibrated), so an
+entry sets its upper limit per model in a `cpu` table, keyed by the
+`model name` of /proc/cpuinfo. On a model the table does not list, the
+entry's `max` applies if it has one; an entry without `max` (the ratios to a
+`reference/*` workload) is then reported, not enforced. An optional `min`
+applies on every model: it catches a benchmark that stopped doing its work
+(for example 13.1 rules that no longer cost more than the 13.0 ones).
 
-Blocking: a ratio above its limit; a benchmark the budget names that the
-output lacks (it no longer runs, or was renamed). The job summary lists every
-ratio, the limit applied and the runner's CPU model.
+Blocking: a ratio above its upper limit or below its `min`; a benchmark the
+budget names that the output lacks (it no longer runs, or was renamed). The
+job summary lists every ratio, the limit applied and where it came from, and
+the runner's CPU model.
 
 Usage: check-hot-path-benches.py BENCH_OUTPUT... [--json NAME] [--report-only]
 
@@ -60,21 +65,29 @@ def limits(budget: dict) -> list[dict]:
     if not entries:
         raise ValueError("the budget lists no [[ratio]]")
     for entry in entries:
-        missing = {"numerator", "denominator", "max"} - entry.keys()
+        missing = {"numerator", "denominator"} - entry.keys()
         if missing:
             raise ValueError(f"a [[ratio]] lacks {', '.join(sorted(missing))}: {entry}")
         per_cpu = entry.get("cpu", {})
         if not isinstance(per_cpu, dict):
             raise ValueError(f"cpu must be a table of CPU models: {entry}")
-        if not all(isinstance(value, (int, float)) and value > 0
-                   for value in (entry["max"], *per_cpu.values())):
+        if not per_cpu and "max" not in entry:
+            raise ValueError(f"a [[ratio]] needs a cpu table or a max: {entry}")
+        bounds = [*per_cpu.values(), *(entry[key] for key in ("max", "min") if key in entry)]
+        if not all(isinstance(value, (int, float)) and value > 0 for value in bounds):
             raise ValueError(f"every limit must be a positive number: {entry}")
     return entries
 
 
-def limit(entry: dict, cpu: str) -> float:
-    """The entry's limit for a runner whose CPU model is `cpu`."""
-    return entry.get("cpu", {}).get(cpu, entry["max"])
+def limit(entry: dict, cpu: str) -> tuple[float | None, str]:
+    """The entry's upper limit for a runner whose CPU model is `cpu`, and its
+    source; `None` when the ratio is only reported on that model."""
+    per_cpu = entry.get("cpu", {})
+    if cpu in per_cpu:
+        return per_cpu[cpu], "CPU model"
+    if "max" in entry:
+        return entry["max"], "any model"
+    return None, "report only: CPU model not calibrated"
 
 
 def in_current_directory(name: str) -> Path:
@@ -99,7 +112,8 @@ def verdict(figures: dict[str, float], entries: list[dict], cpu: str = UNKNOWN_C
     """Each entry's measured ratio on `cpu`, and the problems that fail the job."""
     rows, problems = [], []
     for entry in entries:
-        maximum = limit(entry, cpu)
+        maximum, source = limit(entry, cpu)
+        minimum = entry.get("min")
         numerator = figures.get(entry["numerator"])
         denominator = figures.get(entry["denominator"])
         absent = [name for name, value in ((entry["numerator"], numerator),
@@ -107,13 +121,18 @@ def verdict(figures: dict[str, float], entries: list[dict], cpu: str = UNKNOWN_C
         if absent or not denominator:
             reason = f"missing {', '.join(absent)}" if absent else "denominator is 0 ns"
             problems.append(f"{label(entry)}: {reason}")
-            rows.append({"ratio": label(entry), "value": None, "max": maximum, "ok": False})
+            rows.append({"ratio": label(entry), "value": None, "max": maximum, "min": minimum,
+                         "source": source, "ok": False})
             continue
         value = numerator / denominator
-        ok = report_only or value <= maximum
-        if not ok:
+        over = maximum is not None and value > maximum
+        under = minimum is not None and value < minimum
+        if over and not report_only:
             problems.append(f"{label(entry)} = {value:.3f}, above its limit {maximum:g} on {cpu}")
-        rows.append({"ratio": label(entry), "value": value, "max": maximum, "ok": ok,
+        if under and not report_only:
+            problems.append(f"{label(entry)} = {value:.3f}, below its minimum {minimum:g}")
+        rows.append({"ratio": label(entry), "value": value, "max": maximum, "min": minimum,
+                     "source": source, "ok": report_only or not (over or under),
                      "suggested": suggested(value)})
     return rows, problems
 
@@ -129,15 +148,23 @@ def cpu_model(cpuinfo: str) -> str:
 def summary(rows: list[dict], problems: list[str], cpu: str, report_only: bool) -> str:
     lines = ["### 13.1 hot-path benchmark ratios", "",
              f"Runner CPU: {cpu} ({os.cpu_count()} logical CPUs). Each ratio divides two "
-             "medians of this run; the limit is the one the budget sets for this CPU model, "
-             "else its `max`.", "",
-             "| Ratio | Measured | Limit | Suggested limit | |", "|---|---:|---:|---:|---|"]
+             "medians of this run. The limit is the one the budget sets for this CPU model, "
+             "else its `max` for any model; a ratio without either is reported only.", "",
+             "| Ratio | Measured | Limit | Limit from | Suggested limit | |",
+             "|---|---:|---:|---|---:|---|"]
     for row in rows:
         value = "missing" if row["value"] is None else f"{row['value']:.3f}"
         hint = "" if row["value"] is None else f"{row['suggested']:g}"
-        mark = "ok" if row["ok"] else "**over**"
-        lines.append(f"| `{row['ratio']}` | {value} | {row['max']:g} | {hint} | {mark} |")
+        bound = "-" if row["max"] is None else f"{row['max']:g}"
+        if row["min"] is not None:
+            bound = f"{row['min']:g} to {bound}"
+        mark = "ok" if row["ok"] else "**out of bounds**"
+        lines.append(f"| `{row['ratio']}` | {value} | {bound} | {row['source']} | {hint} | {mark} |")
     lines.append("")
+    reported = sum(1 for row in rows if row["max"] is None)
+    if reported:
+        lines.extend([f"{reported} ratio(s) only reported: the budget has no limit for {cpu}. "
+                      "Add the model's rows from the suggested limits after calibrating it.", ""])
     if report_only:
         lines.append("Report only: no limit was enforced.")
     elif problems:
