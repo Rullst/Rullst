@@ -568,6 +568,56 @@ def validate_static_page(path: Path, lang: str, page: str, pt_page: str | None, 
     return privacy, source
 
 
+# A "checked" date older than this, or a newer crates.io release than the
+# version a line names, prints a warning (never a failure): the comparison
+# and the landing claims about other frameworks are then due a fresh check.
+STALE_CHECK_DAYS = 60
+CHECKED_LINE = re.compile(r'<p class="(?:compare-checked|landing-checked|security-compare)" id="([a-z-]+)">(.*?)</p>', re.DOTALL)
+
+
+def warn(message: str) -> None:
+    """A GitHub annotation in CI, a plain line locally; never fails the run."""
+    prefix = "::warning title=Comparison freshness::" if os.environ.get("GITHUB_ACTIONS") == "true" else "warning: "
+    print(prefix + message)
+
+
+def newest_release(package: str, prerelease: bool) -> str | None:
+    """The highest crates.io version (stable only unless `prerelease`), or None offline."""
+    import urllib.request
+    request = urllib.request.Request(
+        f"https://crates.io/api/v1/crates/{package}", headers={"User-Agent": "rullst-site-freshness/1"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            crate = json.load(response)["crate"]
+    except (OSError, ValueError, KeyError) as error:
+        warn(f"could not ask crates.io for {package}: {error}")
+        return None
+    return crate.get("max_version") if prerelease else crate.get("max_stable_version")
+
+
+def warn_stale_checks(sources: dict[str, str], today: date, ask_crates_io: bool) -> list[str]:
+    """Warnings for checked lines older than STALE_CHECK_DAYS or behind crates.io."""
+    warnings, asked = [], {}
+    for name, source in sources.items():
+        for ident, body in CHECKED_LINE.findall(source):
+            day = re.search(r'<time datetime="(\d{4}-\d{2}-\d{2})">', body)
+            if day and (age := (today - date.fromisoformat(day[1])).days) > STALE_CHECK_DAYS:
+                warnings.append(f"{name} #{ident} was checked {age} days ago ({day[1]}); check the facts again")
+            if not ask_crates_io:
+                continue
+            for code in re.findall(r"<code>(.*?)</code>", body):
+                if not (match := CHECKED_PACKAGE_VERSION.fullmatch(code)):
+                    continue
+                package, version = match[1], code.split(" ", 1)[1]
+                key = (package, "-" in version)
+                if key not in asked:
+                    asked[key] = newest_release(package, prerelease="-" in version)
+                if asked[key] and asked[key] != version:
+                    warnings.append(f"{name} #{ident} names {code}; crates.io now has {package} {asked[key]}")
+    return warnings
+
+
 COMPARE_PAGE = "compare/index.html"
 CHECKED_CODE = re.compile(r'<p class="compare-checked" id="([a-z-]+)">(.*?)</p>', re.DOTALL)
 # Each "checked" line, in page order, and the crates.io packages whose
@@ -1142,6 +1192,12 @@ def validate(site: Path) -> None:
     privacy_pt, privacy_source_pt = validate_privacy("pt-BR", home_pt)
     validate_translation(privacy, privacy_source, privacy_pt, privacy_source_pt, PRIVACY_PT_BR.name)
     validate_comparison(home, home_pt)
+    sample = {"sample": '<p class="compare-checked" id="checked">"On "<time datetime="2026-01-01">"1 Jan"</time></p>'}
+    assert not warn_stale_checks(sample, date(2026, 3, 2), False), "a check 60 days old must not warn"
+    assert len(warn_stale_checks(sample, date(2026, 3, 3), False)) == 1, "a check 61 days old must warn"
+    checked_sources = {HOME.name: source, COMPARE.name: COMPARE.read_text(encoding="utf-8")}
+    for message in warn_stale_checks(checked_sources, date.today(), os.environ.get("RULLST_SITE_CHECK_RELEASES") == "1"):
+        warn(message)
 
     slogan = LANGUAGES["en"]["slogan"]
     assert all(link in readme for link in DEMO_LINKS), "README is missing a published example link"
