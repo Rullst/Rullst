@@ -1,10 +1,16 @@
 # v13 delivery plan and evidence
 
-**13.1.0-rc.1 prepared on December 16, 2026, for a tag on December 17 or
-later.** The release-preparation pull request sets all twenty packages of the
-release order to `13.1.0-rc.1`; the coordinator records the tag, the
-exact-SHA admission and the release run here after publication. It is the
-first release candidate for 13.1.0, a compatible minor release: the
+**13.1.0-rc.1 published on December 17, 2026.** All twenty packages were
+published from tag `v13.1.0-rc.1` at `7d2e0d8f`
+([release run 50124145633](https://github.com/Rullst/Rullst/actions/runs/50124145633))
+after the 23 required workflows passed on that exact commit. Admission of the
+first candidate, `aa1f9c2f`, found a stale threat-model source path, a test
+that raced on a shared `Rullst.toml` across nextest processes and a
+`fuzz_sanitizer` oracle that compared line breaks the HTML parser moves around
+a reopened anchor; [#988](https://github.com/Rullst/Rullst/pull/988) fixed
+them, and a `fuzz_schema` job whose hosted runner lost contact was run again.
+Ten security advisories for 13.0.0 and earlier, fixed in this release, were
+published the same day. It is the first release candidate for 13.1.0, a compatible minor release: the
 `[app] behavior = "13.1"` opt-in, the 13.1 features and the fixes of the 13.1
 audit ([#969](https://github.com/Rullst/Rullst/issues/969)). The
 [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1310-rc1---2026-12-17)

@@ -7,14 +7,15 @@ limits of each capability, and [`CHANGELOG.md`](CHANGELOG.md) what shipped.
 
 ## In one minute
 
-- **Where v13 is (4 December 2026):** `13.0.0-alpha.1` to `alpha.6`,
+- **Where v13 is (17 December 2026):** `13.0.0-alpha.1` to `alpha.6`,
   `13.0.0-rc.1` and `13.0.0-rc.2` were published from 11 October to 1 December
   2026, and stable **`13.0.0`** was published on 4 December 2026 with the same
   Rust code as `13.0.0-rc.2` (evaluated across four applications and two
-  repository examples).
-- **Next:** [13.1](#next-131); its first release candidate, `13.1.0-rc.1`,
-  was prepared on 16 December 2026. v12 reached end of life on 16 October
-  2026 (12.3.0).
+  repository examples). `13.1.0-rc.1`, the first release candidate for
+  [13.1](#next-131), was published on 17 December 2026.
+- **Next:** `13.1.0-rc.2`, which works on every known limitation of rc.1 and
+  runs the remaining audit passes ([#934](https://github.com/Rullst/Rullst/issues/934#issuecomment-7770203047)),
+  then `13.1.0`. v12 reached end of life on 16 October 2026 (12.3.0).
 - **Rule:** additive work in 13.x minors, breaking changes avoided, no v14 by
   choice ([release rule](#release-rule)).
 - **Next twelve months (November 2026 – November 2027):** 13.0.0, 13.1, later
@@ -476,7 +477,8 @@ after its tag.
 | **v13.0.0-rc.1** | `[x] Published release candidate` | All twenty packages were published on 26 November 2026 from tag `v13.0.0-rc.1` at `9ea50d98` ([release run 45837583222](https://github.com/Rullst/Rullst/actions/runs/45837583222)) after all 23 required workflows passed on that commit; its changelog section keeps the date it was prepared for, 24 November. Admission of the first candidate, `1be0033f`, found a stale threat-model source path and `RUSTSEC-2026-0592` (`url`), fixed by [#862](https://github.com/Rullst/Rullst/pull/862); the fuzzing run of the second, `7ecad3bc`, was cancelled on GitHub's side, and `RUSTSEC-2026-0594` (`cookie`) appeared meanwhile, fixed by [#867](https://github.com/Rullst/Rullst/pull/867). The first release candidate for 13.0.0: fixes, documentation and the changes the maintainer approved after the alpha.6 feature and API freeze. See [Planned after 13.0.0-alpha.6](#planned-after-1300-alpha6) and the [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1300-rc1---2026-11-24). |
 | **v13.0.0-rc.2** | `[x] Published release candidate` | All twenty packages were published on 1 December 2026 from tag `v13.0.0-rc.2` at `77277a5a` ([release run 46725503968](https://github.com/Rullst/Rullst/actions/runs/46725503968)) after all 23 required workflows passed on that commit; its changelog section keeps the date it was prepared for, 29 November. It fixes [#858](https://github.com/Rullst/Rullst/issues/858) and [#860](https://github.com/Rullst/Rullst/issues/860), found in rc.1, three upgrade-tooling issues ([#894](https://github.com/Rullst/Rullst/issues/894)–[#896](https://github.com/Rullst/Rullst/issues/896)) and `RUSTSEC-2026-0620` (`curve25519-dalek` 5.1.0). See [Merged into `main` for rc.2](#merged-into-main-for-rc2) and the [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1300-rc2---2026-11-29). |
 | **v13.0.0** | `[x] Latest published stable` | All twenty packages were published on 4 December 2026 from tag `v13.0.0` at `e83c54f7` ([release run 47252913047](https://github.com/Rullst/Rullst/actions/runs/47252913047)) after all 23 required workflows passed on that commit (its changelog section keeps the date it was prepared for, 2 December); twenty packages, Rust code identical to `13.0.0-rc.2`. Admission of the first candidate, `47915058` ([#912](https://github.com/Rullst/Rullst/pull/912)), hit upstream yank of `pin-project-lite 0.2.17` in packaged offline resolution; [#913](https://github.com/Rullst/Rullst/pull/913) updated root `Cargo.lock` to `0.2.19` and reused the completed `fuzzing.yml` campaign. The [maturity tiers](docs/src/maturity.md) and 13.x support window apply from publication. See [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1300---2026-12-02). |
-| **v13.1.0-rc.1** | `[ ] Release candidate` | Prepared on 16 December 2026 and not yet published; the coordinator records the tag, release run and publication here. Twenty packages; the first release candidate for 13.1.0, a compatible minor: `[app] behavior = "13.1"`, the 13.1 features under [Next: 13.1](#next-131) and the fixes of the 13.1 audit ([#969](https://github.com/Rullst/Rullst/issues/969)). See the [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1310-rc1---2026-12-17). |
+| **v13.1.0-rc.1** | `[x] Published release candidate` | All twenty packages were published on 17 December 2026 from tag `v13.1.0-rc.1` at `7d2e0d8f` ([release run 50124145633](https://github.com/Rullst/Rullst/actions/runs/50124145633)) after all 23 required workflows passed on that commit. Admission of the first candidate, `aa1f9c2f`, found a stale threat-model source path, a test that raced on a shared `Rullst.toml` and a `fuzz_sanitizer` oracle that compared line breaks the HTML parser moves; [#988](https://github.com/Rullst/Rullst/pull/988) fixed them. Ten security advisories for 13.0.0 and earlier, fixed in this release, were published the same day. The first release candidate for 13.1.0, a compatible minor: `[app] behavior = "13.1"`, the 13.1 features under [Next: 13.1](#next-131) and the fixes of the 13.1 audit ([#969](https://github.com/Rullst/Rullst/issues/969)). See the [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1310-rc1---2026-12-17). |
+| **v13.1.0-rc.2** | `[ ] Release candidate` | Planned. Works on every known limitation of rc.1 (the plan is in [#934](https://github.com/Rullst/Rullst/issues/934#issuecomment-7770203047)), runs audit passes C and E, and adds the two compatibility groups behind `[app] behavior = "13.1"` and opt-in APIs. |
 | **v13.x** | `[ ] After 13.0.0` | Compatible minors after 13.0.0: 13.1 is planned under [Next: 13.1](#next-131) and later ideas under [Later](#later-13x-no-date); breaking changes are avoided ([release rule](#release-rule)). |
 
 ## History
