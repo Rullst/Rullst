@@ -36,7 +36,7 @@ pub fn page(cx: &Context, proof: Markup, summary: Markup) -> Markup {
             <body>
                 <a class="skip-link" href="#main">"Skip to content"</a>" "
                 <div class="ambient-scene" aria-hidden="true"><span></span><span></span><span></span></div>
-                <aside class="release-banner" aria-label="Rullst release status"><span class="status-dot" aria-hidden="true"></span>" "<strong>"Rullst 13.0.0"</strong>" "<span>"13.0.0, published on 4 December 2026, is the stable v13 release; 13.x is the active line and 13.1 is next. v12 reached end of life on 16 October 2026."</span>" "<a href="/Rullst/book/compatibility-policy.html#source-branches">"Release status ↗"</a></aside>
+                <aside class="release-banner" aria-label="Rullst release status"><span class="status-dot" aria-hidden="true"></span>" "<strong>"Rullst 13.1.0-rc.1"</strong>" "<span>"The release candidate for 13.1, published on 17 December 2026, fixes ten security advisories that affect 13.0.0 and earlier, so it is the version to install. 13.0.0 (4 December 2026) is the latest stable release. v12 reached end of life on 16 October 2026."</span>" "<a href="/Rullst/book/compatibility-policy.html#source-branches">"Release status ↗"</a></aside>
                 {nav()}
                 <main id="main">
                     {hero(proof)}
@@ -114,11 +114,11 @@ fn hero(proof: Markup) -> Markup {
                 </div>
             </div>
             <div class="hero-install">
-                <p class="install-label"><span class="status-dot" aria-hidden="true"></span>" INSTALL RULLST 13.0.0"</p>
-                <div class="terminal" aria-label="Install commands for Rullst 13.0.0">
+                <p class="install-label"><span class="status-dot" aria-hidden="true"></span>" INSTALL RULLST 13.1.0-rc.1"</p>
+                <div class="terminal" aria-label="Install commands for Rullst 13.1.0-rc.1">
                     <div class="terminal-bar"><span class="terminal-dots" aria-hidden="true"><span></span><span></span><span></span></span>" "<span>"~/your-next-idea"</span><span class="terminal-mode">"Rust 1.96+"</span></div>
                     <div class="terminal-body">
-                        <p class="terminal-comment">"# Install the 13.0.0 CLI (or omit --version for latest stable)"</p>
+                        <p class="terminal-comment">"# Install the 13.1.0-rc.1 CLI, the release candidate with the latest security fixes"</p>
                         <div class="command-row"><code><span class="prompt">"$"</span>" "<span id="install-command">"cargo install cargo-rullst --version ="{INSTALL_VERSION}" --locked"</span></code><button class="copy-command" type="button" data-copy-command="install-command" aria-label="Copy CLI install command">"Copy"</button></div>
                         <p class="terminal-comment">"# Then choose the Blank, API or SaaS starter"</p>
                         <div class="command-row"><code><span class="prompt">"$"</span>" "<span id="new-command">"cargo rullst new my_app"</span></code><button class="copy-command" type="button" data-copy-command="new-command" aria-label="Copy project creation command">"Copy"</button></div>

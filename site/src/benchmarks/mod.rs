@@ -29,10 +29,11 @@ pub const MAX_AGE_DAYS: i64 = 90;
 /// diagnostic row without a position, shown only when the data has it.
 pub const MINIMAL: &str = "rullst-minimal";
 /// The rows shown (Rullst/Benchmarks slug, name), in their fixed order.
-pub const ROWS: [(&str, &str); 6] = [
+pub const ROWS: [(&str, &str); 7] = [
     ("rullst", "Rullst"),
     ("loco", "Loco"),
     ("topcoat", "Topcoat"),
+    ("laravel-rust", "Laravel for Rust"),
     ("actix", "Actix Web"),
     ("gin", "Gin"),
     (MINIMAL, "Rullst (minimal)"),
