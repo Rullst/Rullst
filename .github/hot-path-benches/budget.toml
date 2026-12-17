@@ -1,166 +1,294 @@
-# Placeholder limits for the calibration runs; replaced by calibrated figures.
+# Limits of .github/check-hot-path-benches.py (the "13.1 hot-path benchmarks"
+# job of .github/workflows/bench.yml, issue #1002).
+#
+# Each [[ratio]] divides the Criterion median of `numerator` by that of
+# `denominator`, both from the same run of the rullst-core benches
+# `waf_bench` and `security_baseline_bench` on a GitHub-hosted ubuntu-latest
+# runner. The job fails when a ratio exceeds its limit.
+#
+# - A layer over the same request without it (`no_waf`, `no_layers`), and
+#   13.1 over 13.0: the CPU model moves these little (all models within
+#   about 20 %), so one `max` applies, about 10 % above the highest figure
+#   calibrated.
+# - A ratio to `reference/*`, a workload that does not call Rullst: the WAF
+#   over 64 KiB divided by `reference/fnv_table_1mib` differs by up to 1.5x
+#   between CPU models, but by less than 10 % (mostly 3 %) within one. Each
+#   calibrated model (the `model name` of /proc/cpuinfo, printed in the job
+#   summary) has its own limit, about 10 % above its highest figure; `max`,
+#   about 25 % above the highest figure of any model, applies to a model not
+#   calibrated yet. The CSRF and nonce primitives divided by
+#   `reference/rng_base64_64b` vary as much within a model (tens of
+#   nanoseconds), so they have one `max` like the same-run ratios.
+#
+# Calibration: the rullst-core benches of commit 6ff8b7c16 (this file's
+# placeholder version), built once per run in release mode and run on eight
+# runners per run, in three venelouis/rullst-ci runs:
+# https://github.com/venelouis/rullst-ci/actions/runs/50147408730
+# https://github.com/venelouis/rullst-ci/actions/runs/50149396211
+# https://github.com/venelouis/rullst-ci/actions/runs/50149599458
+# 24 runners: AMD EPYC 7763 (7), AMD EPYC 9V45 (6), Intel Xeon 6975P-C (4),
+# AMD EPYC 9V74 (3), Intel Xeon Platinum 8573C (2) and 8370C (2).
+# Each entry's comment gives the lowest and highest figure measured.
+#
+# Lower a limit in the pull request that makes a path faster; raise one only
+# with the reason in that pull request (a new check the path must run), never
+# to pass a slowdown nobody can explain. A new runner model: add its row from
+# the job summary's "Suggested limit" after two runs on it.
 
+# 3.395-3.982
 [[ratio]]
 numerator = "waf_body/benign_form_small/13.0"
 denominator = "waf_body/benign_form_small/no_waf"
-max = 1000.0
+max = 4.38
 
+# 4.346-5.181
 [[ratio]]
 numerator = "waf_body/benign_form_small/13.1"
 denominator = "waf_body/benign_form_small/no_waf"
-max = 1000.0
+max = 5.7
 
+# 0.665-0.937
 [[ratio]]
 numerator = "waf_body_large/benign_json_96kib/13.0"
 denominator = "reference/fnv_table_1mib"
-max = 1000.0
+max = 1.18
+cpu."AMD EPYC 7763 64-Core Processor" = 1.01  # 0.903-0.916
+cpu."AMD EPYC 9V45 96-Core Processor" = 0.75  # 0.665-0.682
+cpu."AMD EPYC 9V74 80-Core Processor" = 0.887  # 0.786-0.806
+cpu."INTEL(R) XEON(R) PLATINUM 8573C" = 0.924  # 0.819-0.839
+cpu."Intel(R) Xeon(R) 6975P-C" = 0.882  # 0.759-0.801
+cpu."Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz" = 1.04  # 0.921-0.937
 
+# 0.698-0.983
 [[ratio]]
 numerator = "waf_body_large/benign_json_96kib/13.1"
 denominator = "reference/fnv_table_1mib"
-max = 1000.0
+max = 1.23
+cpu."AMD EPYC 7763 64-Core Processor" = 1.07  # 0.946-0.966
+cpu."AMD EPYC 9V45 96-Core Processor" = 0.787  # 0.698-0.715
+cpu."AMD EPYC 9V74 80-Core Processor" = 0.926  # 0.829-0.841
+cpu."INTEL(R) XEON(R) PLATINUM 8573C" = 0.97  # 0.853-0.881
+cpu."Intel(R) Xeon(R) 6975P-C" = 0.914  # 0.820-0.830
+cpu."Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz" = 1.09  # 0.967-0.983
 
+# 1.439-2.156
 [[ratio]]
 numerator = "waf_body_large/crafted_text_96kib/13.0"
 denominator = "reference/fnv_table_1mib"
-max = 1000.0
+max = 2.7
+cpu."AMD EPYC 7763 64-Core Processor" = 2.38  # 2.141-2.156
+cpu."AMD EPYC 9V45 96-Core Processor" = 1.66  # 1.439-1.503
+cpu."AMD EPYC 9V74 80-Core Processor" = 2.14  # 1.929-1.945
+cpu."INTEL(R) XEON(R) PLATINUM 8573C" = 2.06  # 1.829-1.868
+cpu."Intel(R) Xeon(R) 6975P-C" = 2.05  # 1.806-1.859
+cpu."Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz" = 2.34  # 2.117-2.124
 
+# 4.174-6.355
 [[ratio]]
 numerator = "waf_body_large/crafted_text_96kib/13.1"
 denominator = "reference/fnv_table_1mib"
-max = 1000.0
+max = 7.95
+cpu."AMD EPYC 7763 64-Core Processor" = 7  # 6.202-6.355
+cpu."AMD EPYC 9V45 96-Core Processor" = 4.65  # 4.174-4.221
+cpu."AMD EPYC 9V74 80-Core Processor" = 6.14  # 5.562-5.574
+cpu."INTEL(R) XEON(R) PLATINUM 8573C" = 5.59  # 5.067-5.075
+cpu."Intel(R) Xeon(R) 6975P-C" = 5.64  # 4.991-5.124
+cpu."Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz" = 6.68  # 6.059-6.066
 
+# 8.861-11.625
 [[ratio]]
 numerator = "waf_body_large/benign_json_1mib/13.0"
 denominator = "reference/fnv_table_1mib"
-max = 1000.0
+max = 14.6
+cpu."AMD EPYC 7763 64-Core Processor" = 12.8  # 11.423-11.625
+cpu."AMD EPYC 9V45 96-Core Processor" = 10.7  # 8.861-9.659
+cpu."AMD EPYC 9V74 80-Core Processor" = 11.8  # 10.404-10.649
+cpu."INTEL(R) XEON(R) PLATINUM 8573C" = 10.9  # 9.743-9.846
+cpu."Intel(R) Xeon(R) 6975P-C" = 10.4  # 9.271-9.436
+cpu."Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz" = 12.5  # 10.951-11.346
 
+# 9.119-12.435
 [[ratio]]
 numerator = "waf_body_large/benign_json_1mib/13.1"
 denominator = "reference/fnv_table_1mib"
-max = 1000.0
+max = 15.6
+cpu."AMD EPYC 7763 64-Core Processor" = 13.7  # 11.824-12.435
+cpu."AMD EPYC 9V45 96-Core Processor" = 11.2  # 9.119-10.097
+cpu."AMD EPYC 9V74 80-Core Processor" = 12.1  # 10.786-10.997
+cpu."INTEL(R) XEON(R) PLATINUM 8573C" = 12  # 10.167-10.870
+cpu."Intel(R) Xeon(R) 6975P-C" = 11  # 9.641-9.944
+cpu."Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz" = 13.2  # 11.443-11.958
 
+# 15.868-23.826
 [[ratio]]
 numerator = "waf_body_large/crafted_text_1mib/13.0"
 denominator = "reference/fnv_table_1mib"
-max = 1000.0
+max = 29.8
+cpu."AMD EPYC 7763 64-Core Processor" = 26.3  # 23.577-23.826
+cpu."AMD EPYC 9V45 96-Core Processor" = 18.7  # 15.868-16.985
+cpu."AMD EPYC 9V74 80-Core Processor" = 23.6  # 21.258-21.421
+cpu."INTEL(R) XEON(R) PLATINUM 8573C" = 22.3  # 20.115-20.193
+cpu."Intel(R) Xeon(R) 6975P-C" = 21.4  # 19.314-19.406
+cpu."Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz" = 25.9  # 22.991-23.476
 
+# 45.279-67.108
 [[ratio]]
 numerator = "waf_body_large/crafted_text_1mib/13.1"
 denominator = "reference/fnv_table_1mib"
-max = 1000.0
+max = 83.9
+cpu."AMD EPYC 7763 64-Core Processor" = 73.9  # 66.820-67.108
+cpu."AMD EPYC 9V45 96-Core Processor" = 51.1  # 45.279-46.407
+cpu."AMD EPYC 9V74 80-Core Processor" = 65.9  # 59.593-59.894
+cpu."INTEL(R) XEON(R) PLATINUM 8573C" = 60.6  # 54.932-55.071
+cpu."Intel(R) Xeon(R) 6975P-C" = 59.5  # 53.689-54.089
+cpu."Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz" = 72.2  # 65.217-65.627
 
+# 18.012-26.957
 [[ratio]]
 numerator = "waf_body_large/crafted_text_1mib_s/13.0"
 denominator = "reference/fnv_table_1mib"
-max = 1000.0
+max = 33.7
+cpu."AMD EPYC 7763 64-Core Processor" = 29.7  # 26.665-26.957
+cpu."AMD EPYC 9V45 96-Core Processor" = 20.6  # 18.012-18.692
+cpu."AMD EPYC 9V74 80-Core Processor" = 26.1  # 22.789-23.719
+cpu."INTEL(R) XEON(R) PLATINUM 8573C" = 27  # 23.979-24.472
+cpu."Intel(R) Xeon(R) 6975P-C" = 23.1  # 20.564-20.963
+cpu."Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz" = 28.1  # 25.131-25.533
 
+# 50.611-76.708
 [[ratio]]
 numerator = "waf_body_large/crafted_text_1mib_s/13.1"
 denominator = "reference/fnv_table_1mib"
-max = 1000.0
+max = 95.9
+cpu."AMD EPYC 7763 64-Core Processor" = 84.4  # 76.219-76.708
+cpu."AMD EPYC 9V45 96-Core Processor" = 58  # 50.611-52.677
+cpu."AMD EPYC 9V74 80-Core Processor" = 73.9  # 64.829-67.137
+cpu."INTEL(R) XEON(R) PLATINUM 8573C" = 74.8  # 66.683-67.991
+cpu."Intel(R) Xeon(R) 6975P-C" = 63.7  # 57.246-57.896
+cpu."Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz" = 79.2  # 71.173-71.983
 
+# 2.751-2.866
 [[ratio]]
 numerator = "waf_body_large/crafted_text_1mib_s/13.1"
 denominator = "waf_body_large/crafted_text_1mib_s/13.0"
-max = 1000.0
+max = 3.16
 
+# 2.720-2.873
 [[ratio]]
 numerator = "waf_body_large/crafted_text_1mib/13.1"
 denominator = "waf_body_large/crafted_text_1mib/13.0"
-max = 1000.0
+max = 3.17
 
+# 1.154-1.519
 [[ratio]]
 numerator = "csrf/generate_csrf_token"
 denominator = "reference/rng_base64_64b"
-max = 1000.0
+max = 1.68
 
+# 1.049-1.382
 [[ratio]]
 numerator = "csrf/mask_csrf_token"
 denominator = "reference/rng_base64_64b"
-max = 1000.0
+max = 1.53
 
+# 0.374-0.588
 [[ratio]]
 numerator = "csp_nonce/generate"
 denominator = "reference/rng_base64_64b"
-max = 1000.0
+max = 0.648
 
+# 0.951-1.374
 [[ratio]]
 numerator = "csp_nonce/get_or_insert_and_read"
 denominator = "reference/rng_base64_64b"
-max = 1000.0
+max = 1.52
 
+# 2.782-3.078
 [[ratio]]
 numerator = "csrf_middleware/text_mint"
 denominator = "security_stack/text_mint/no_layers"
-max = 1000.0
+max = 3.39
 
+# 2.264-2.543
 [[ratio]]
 numerator = "csrf_middleware/text_cookie"
 denominator = "security_stack/text_cookie/no_layers"
-max = 1000.0
+max = 2.8
 
+# 2.368-2.581
 [[ratio]]
 numerator = "csrf_middleware/post_verify"
 denominator = "security_stack/post_verify/no_layers"
-max = 1000.0
+max = 2.84
 
+# 5.027-5.717
 [[ratio]]
 numerator = "security_stack/text_mint/13.0"
 denominator = "security_stack/text_mint/no_layers"
-max = 1000.0
+max = 6.29
 
+# 4.042-4.626
 [[ratio]]
 numerator = "security_stack/text_mint/13.1"
 denominator = "security_stack/text_mint/no_layers"
-max = 1000.0
+max = 5.09
 
+# 0.791-0.832
 [[ratio]]
 numerator = "security_stack/text_mint/13.1"
 denominator = "security_stack/text_mint/13.0"
-max = 1000.0
+max = 0.916
 
+# 5.063-5.840
 [[ratio]]
 numerator = "security_stack/text_cookie/13.0"
 denominator = "security_stack/text_cookie/no_layers"
-max = 1000.0
+max = 6.43
 
+# 4.171-4.874
 [[ratio]]
 numerator = "security_stack/text_cookie/13.1"
 denominator = "security_stack/text_cookie/no_layers"
-max = 1000.0
+max = 5.37
 
+# 0.818-0.854
 [[ratio]]
 numerator = "security_stack/text_cookie/13.1"
 denominator = "security_stack/text_cookie/13.0"
-max = 1000.0
+max = 0.94
 
+# 5.108-5.871
 [[ratio]]
 numerator = "security_stack/html_cookie/13.0"
 denominator = "security_stack/html_cookie/no_layers"
-max = 1000.0
+max = 6.46
 
+# 4.301-4.910
 [[ratio]]
 numerator = "security_stack/html_cookie/13.1"
 denominator = "security_stack/html_cookie/no_layers"
-max = 1000.0
+max = 5.41
 
+# 0.825-0.864
 [[ratio]]
 numerator = "security_stack/html_cookie/13.1"
 denominator = "security_stack/html_cookie/13.0"
-max = 1000.0
+max = 0.951
 
+# 4.581-5.485
 [[ratio]]
 numerator = "security_stack/post_verify/13.0"
 denominator = "security_stack/post_verify/no_layers"
-max = 1000.0
+max = 6.04
 
+# 3.714-4.500
 [[ratio]]
 numerator = "security_stack/post_verify/13.1"
 denominator = "security_stack/post_verify/no_layers"
-max = 1000.0
+max = 4.95
 
+# 0.788-0.846
 [[ratio]]
 numerator = "security_stack/post_verify/13.1"
 denominator = "security_stack/post_verify/13.0"
-max = 1000.0
+max = 0.931

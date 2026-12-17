@@ -9,9 +9,14 @@ the same run: the same request without the layer, the 13.0 rules, or a
 `reference/*` workload that does not call Rullst. Absolute times vary between
 shared hosted runners; these ratios vary much less.
 
-Blocking: a ratio above its `max`; a benchmark the budget names that the
+A ratio to a `reference/*` workload depends on the runner's CPU model
+(hosted runners of four models gave figures up to 1.5 times apart, each model
+within 3 %), so its entry may set a limit per model in a `cpu` table, keyed by
+the `model name` of /proc/cpuinfo; `max` applies to any other model.
+
+Blocking: a ratio above its limit; a benchmark the budget names that the
 output lacks (it no longer runs, or was renamed). The job summary lists every
-ratio, its limit and the runner's CPU model, on which the ratios depend.
+ratio, the limit applied and the runner's CPU model.
 
 Usage: check-hot-path-benches.py BENCH_OUTPUT... [--budget PATH]
                                  [--json PATH] [--report-only]
@@ -56,9 +61,18 @@ def limits(budget: dict) -> list[dict]:
         missing = {"numerator", "denominator", "max"} - entry.keys()
         if missing:
             raise ValueError(f"a [[ratio]] lacks {', '.join(sorted(missing))}: {entry}")
-        if not entry["max"] > 0:
-            raise ValueError(f"max must be positive: {entry}")
+        per_cpu = entry.get("cpu", {})
+        if not isinstance(per_cpu, dict):
+            raise ValueError(f"cpu must be a table of CPU models: {entry}")
+        if not all(isinstance(value, (int, float)) and value > 0
+                   for value in (entry["max"], *per_cpu.values())):
+            raise ValueError(f"every limit must be a positive number: {entry}")
     return entries
+
+
+def limit(entry: dict, cpu: str) -> float:
+    """The entry's limit for a runner whose CPU model is `cpu`."""
+    return entry.get("cpu", {}).get(cpu, entry["max"])
 
 
 def label(entry: dict) -> str:
@@ -68,15 +82,17 @@ def label(entry: dict) -> str:
 def suggested(ratio: float) -> float:
     """The measured ratio plus the margin, rounded up to three significant digits."""
     raw = ratio * MARGIN
-    scale = 10 ** (math.floor(math.log10(raw)) - 2)
-    return math.ceil(raw / scale) * scale
+    digits = 2 - math.floor(math.log10(raw))
+    # round() first, so that 90 x 1.1 = 99.00000000000001 suggests 99.
+    return math.ceil(round(raw * 10 ** digits, 6)) / 10 ** digits
 
 
-def verdict(figures: dict[str, float], entries: list[dict],
+def verdict(figures: dict[str, float], entries: list[dict], cpu: str = UNKNOWN_CPU,
             report_only: bool = False) -> tuple[list[dict], list[str]]:
-    """Each entry's measured ratio, and the problems that fail the job."""
+    """Each entry's measured ratio on `cpu`, and the problems that fail the job."""
     rows, problems = [], []
     for entry in entries:
+        maximum = limit(entry, cpu)
         numerator = figures.get(entry["numerator"])
         denominator = figures.get(entry["denominator"])
         absent = [name for name, value in ((entry["numerator"], numerator),
@@ -84,13 +100,13 @@ def verdict(figures: dict[str, float], entries: list[dict],
         if absent or not denominator:
             reason = f"missing {', '.join(absent)}" if absent else "denominator is 0 ns"
             problems.append(f"{label(entry)}: {reason}")
-            rows.append({"ratio": label(entry), "value": None, "max": entry["max"], "ok": False})
+            rows.append({"ratio": label(entry), "value": None, "max": maximum, "ok": False})
             continue
         value = numerator / denominator
-        ok = report_only or value <= entry["max"]
+        ok = report_only or value <= maximum
         if not ok:
-            problems.append(f"{label(entry)} = {value:.3f}, above its limit {entry['max']}")
-        rows.append({"ratio": label(entry), "value": value, "max": entry["max"], "ok": ok,
+            problems.append(f"{label(entry)} = {value:.3f}, above its limit {maximum:g} on {cpu}")
+        rows.append({"ratio": label(entry), "value": value, "max": maximum, "ok": ok,
                      "suggested": suggested(value)})
     return rows, problems
 
@@ -105,7 +121,9 @@ def cpu_model(cpuinfo: str) -> str:
 
 def summary(rows: list[dict], problems: list[str], cpu: str, report_only: bool) -> str:
     lines = ["### 13.1 hot-path benchmark ratios", "",
-             f"Runner CPU: {cpu}. Each ratio divides two medians of this run.", "",
+             f"Runner CPU: {cpu} ({os.cpu_count()} logical CPUs). Each ratio divides two "
+             "medians of this run; the limit is the one the budget sets for this CPU model, "
+             "else its `max`.", "",
              "| Ratio | Measured | Limit | Suggested limit | |", "|---|---:|---:|---:|---|"]
     for row in rows:
         value = "missing" if row["value"] is None else f"{row['value']:.3f}"
@@ -134,11 +152,11 @@ def main(argv: list[str] | None = None) -> int:
     for output in args.outputs:
         figures.update(parse(output.read_text(encoding="utf-8")))
     entries = limits(tomllib.loads(args.budget.read_text(encoding="utf-8")))
-    rows, problems = verdict(figures, entries, args.report_only)
     try:
         cpu = cpu_model(Path("/proc/cpuinfo").read_text(encoding="utf-8"))
     except OSError:
         cpu = UNKNOWN_CPU
+    rows, problems = verdict(figures, entries, cpu, args.report_only)
     report = summary(rows, problems, cpu, args.report_only)
     print(report)
     if os.environ.get("GITHUB_STEP_SUMMARY"):

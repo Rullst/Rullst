@@ -306,12 +306,13 @@
       <a class="suite-card" href="/Rullst/benches/security/"><strong>Security</strong><span>Selected RASP, ownership/RBAC and Vault operations.</span></a>
       <a class="suite-card" href="/Rullst/benches/ai/"><strong>AI</strong><span>Guardrails, PII masking and bounded token-context work.</span></a>
       <a class="suite-card" href="/Rullst/benches/capital/"><strong>Capital</strong><span>Webhook validation and subscription parsing.</span></a>
+      <a class="suite-card" href="/Rullst/benches/hot-paths/"><strong>13.1 hot paths</strong><span>WAF body screening, CSRF, CSP nonce and the security baseline under the 13.0 rules and behavior 13.1, with a ratio gate.</span></a>
     </nav>
 
     <div class="info-grid">
       <div class="info-card">
         <h3>⚡ Continuous Benchmarking</h3>
-        <p>Pushes to the active <code>main</code> branch and the weekly schedule run Criterion suites. Alerts are informational and do not currently block a merge.</p>
+        <p>Pushes to the active <code>main</code> branch and the weekly schedule run Criterion suites. Alerts are informational; only the 13.1 hot-path suite fails its job, on ratios of figures from one run, and it also runs on pull requests that change those paths.</p>
       </div>
       <div class="info-card">
         <h3>📊 Selected Request Operations</h3>

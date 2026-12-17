@@ -206,8 +206,10 @@ fn bench_large_bodies(c: &mut Criterion) {
 
 /// A 1 MiB pass that does not call Rullst: an FNV-1a hash of the crafted
 /// body's bytes through a lookup table, a serial dependency of one multiply
-/// per byte. The gate divides the 1 MiB WAF figures by it, so a slower or
-/// faster runner moves both.
+/// per byte. The gate divides the WAF figures over 64 KiB by it, so a slower
+/// or faster runner moves both. `ascii_lowercase_1mib` (vectorized by the
+/// standard library) is reported only: its ratios varied as much between
+/// CPU models.
 fn fnv_table_hash(bytes: &[u8], table: &[u8; 256]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
         (hash ^ u64::from(table[usize::from(*byte)])).wrapping_mul(0x0000_0100_0000_01b3)

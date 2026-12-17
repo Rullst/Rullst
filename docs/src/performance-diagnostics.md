@@ -3,9 +3,10 @@
 Beyond the cross-framework [Benchmarks](https://github.com/Rullst/Benchmarks)
 suite and the blocking PR/main ratio guard in
 [`.github/check-stack-throughput.py`](https://github.com/Rullst/Rullst/blob/main/.github/check-stack-throughput.py),
-Rullst maintains five reproducible internal diagnostic suites inside `Rullst/Rullst`
+Rullst maintains six reproducible internal diagnostic suites inside `Rullst/Rullst`
 to isolate middleware cost, verify heap allocation overhead, guard ORM query
-efficiency, and stress realtime backpressure without relaxing security layers.
+efficiency, stress realtime backpressure without relaxing security layers, and
+time the paths 13.1 changed under both `[app] behavior` settings.
 
 ## 1. Middleware Layer-by-Layer Isolation
 
@@ -111,3 +112,78 @@ artifact bundle (`perf-profile-results-<sha>`). Per `MAINTAINING.md`, heavy
 diagnostic and profiling runs may be dispatched on a synced maintainer fork
 (such as `venelouis/rullst-ci`) to preserve organization runner headroom, while
 recording the exact commit SHA and run URL for any resulting optimization.
+
+## 6. 13.1 Hot-Path Benchmarks and Their Ratio Gate
+
+Two Criterion benches of `rullst-core` time the paths that 13.1 changed, each
+under the 13.0 rules and under `[app] behavior = "13.1"` (the last part of
+each benchmark name). The `13.1 hot-path benchmarks` job of
+[`bench.yml`](https://github.com/Rullst/Rullst/blob/main/.github/workflows/bench.yml)
+runs them on every push to `main`, weekly, and on pull requests that change
+the security middleware, the configuration, the benches or the gate, and
+publishes them on the
+[13.1 hot paths dashboard](https://rullst.github.io/Rullst/benches/hot-paths/).
+
+| Bench | Groups | What one iteration is |
+| :--- | :--- | :--- |
+| `waf_bench` | `waf_body`, `waf_body_large` | One `POST` through `waf_middleware` with the rules in a `BehaviorVersion` extension: a small form, 96 KiB and 1 MiB of benign JSON, and 96 KiB and 1 MiB text bodies built like the slowest shapes of [#984](https://github.com/Rullst/Rullst/pull/984), which give the 13.1 decoding passes work. The bench refuses to measure a body the WAF refuses. `no_waf` is the same request without the layer. |
+| `waf_bench` | `waf_concurrent` | Eight crafted 1 MiB bodies at once on a four-worker runtime: the screening slots on Tokio's blocking pool. |
+| `security_baseline_bench` | `csrf`, `csp_nonce` | `generate_csrf_token`, `mask_csrf_token`, `CspNonce::generate`, and the deferred nonce the header layer stores and a page reads. |
+| `security_baseline_bench` | `csrf_middleware` | `csrf_middleware` alone: minting a token (no cookie), masking it (cookie sent) and verifying a masked `X-CSRF-Token` on a `POST`. |
+| `security_baseline_bench` | `security_stack` | One request through the production baseline: `13.0` is `apply_security_baseline`, which clones an owned `SecurityConfig` per request, with the 13.0 WAF rules; `13.1` is `apply_security_baseline_shared` ([#958](https://github.com/Rullst/Rullst/pull/958)) with the 13.1 rules, as `Server` builds them; `no_layers` is the same request on the same routes. |
+| both | `reference` | Work that does not call Rullst: an FNV-1a hash of 1 MiB, and 64 random bytes in base64. |
+
+```bash
+cargo bench -p rullst-core --bench waf_bench -- --output-format bencher | tee hot.txt
+cargo bench -p rullst-core --bench security_baseline_bench -- --output-format bencher | tee -a hot.txt
+python3 .github/check-hot-path-benches.py hot.txt --report-only
+```
+
+**The gate.** Absolute times on shared hosted runners depend on the CPU model
+GitHub assigns, so
+[`.github/check-hot-path-benches.py`](https://github.com/Rullst/Rullst/blob/main/.github/check-hot-path-benches.py)
+limits ratios of two medians of the same run, listed in
+[`.github/hot-path-benches/budget.toml`](https://github.com/Rullst/Rullst/blob/main/.github/hot-path-benches/budget.toml):
+a layer over the same request without it, the 13.1 path over the 13.0 one,
+and a body over 64 KiB over the FNV reference. The first two vary little
+between CPU models; the third varies up to 1.5 times between models and
+mostly within 3 % on one model, so each calibrated model has its own limit.
+The limits are about 10 % above the highest figure of 24 runners of six CPU
+models in three calibration runs
+([1](https://github.com/venelouis/rullst-ci/actions/runs/50147408730), [2](https://github.com/venelouis/rullst-ci/actions/runs/50149396211), [3](https://github.com/venelouis/rullst-ci/actions/runs/50149599458)).
+The job fails on a ratio above its limit or a benchmark that no longer runs,
+and its summary suggests a limit for a CPU model the budget does not list.
+
+**What the calibration runs measured** (lowest to highest over the 24
+runners; the ratios are per runner):
+
+- The crafted 1 MiB text body of the 13.1.0-rc.1 Known limitations, which
+  measured about 30 ms under the 13.0 rules and 95 ms under 13.1 on a laptop
+  CPU: 17-35 ms and 48-100 ms (AMD EPYC 7763: 35 ms and 100 ms), the 13.1
+  rules costing 2.75 to 2.87 times the 13.0 ones. 1 MiB of benign JSON:
+  8.7-15.7 ms and 9.1-16.2 ms.
+- Eight such bodies sent at once finished about twice as fast as one after
+  another (1.9 to 2.1 times; 1.5 on Intel Xeon Platinum 8370C).
+- A small form: the WAF made the in-process request 3.4 to 4.0 times as long
+  as without it under the 13.0 rules, 4.3 to 5.2 times under 13.1 (1.2-2.2 µs
+  and 1.6-3.1 µs added).
+- The production baseline: a `behavior = "13.1"` request took 0.79 to 0.86
+  of the time of the same request under 13.0, for each of the four requests,
+  although 13.1 also applies more WAF rules.
+- `mask_csrf_token`: 71-129 ns; `CspNonce::generate`: 31-50 ns.
+
+**What it does not measure.** No network, socket, `Server`, access log, rate
+limiter or Traffic Shield: the figures are in-process router calls on a
+single-threaded runtime, so they say what a layer adds to a request, not how
+many requests a server answers (section 1 measures that, still without a
+`behavior = "13.1"` row). One run gives one median per benchmark: no tail
+latency, no memory or allocation figure (section 2 counts allocations; the
+23 to 25 fewer allocations of #958 are still not a tracked run). Only text
+bodies are crafted, not JSON, form or multipart ones, and only one
+`SecurityConfig` (the default). Each figure depends on the runner's CPU
+model, printed in the job summary. Not yet benchmarked from
+[#1002](https://github.com/Rullst/Rullst/issues/1002): the
+`rullst-security` rate limiter and its IPv6 /48 ceiling, the AI guardrail on
+Markdown and HTML replies, `html!` loops and `save()` without a per-row
+transaction, `RedisLoginGuard`, and the stack-throughput rows with
+`behavior = "13.1"`.
