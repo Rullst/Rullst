@@ -331,7 +331,7 @@ try {
       const page = await evaluate(`(() => ({
         overflow: document.documentElement.scrollWidth > innerWidth,
         topics: document.querySelectorAll('.compare-topic').length,
-        columns: [...document.querySelectorAll('.compare-topic')].every(topic => topic.querySelectorAll('dt').length === 3),
+        columns: [...document.querySelectorAll('.compare-topic')].every(topic => topic.querySelectorAll('dt').length === 4),
         uiFrameworks: document.querySelectorAll('#ui-frameworks .compare-checked code').length,
         // The pending text, or the results of an --organization-site assembled with --benchmarks.
         benchmarks: document.querySelectorAll('.benchmark-pending').length + Math.min(1, document.querySelectorAll('.benchmark-table').length),

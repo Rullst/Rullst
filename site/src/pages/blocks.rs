@@ -68,14 +68,14 @@ pub struct Choice {
     pub minus: Markup,
 }
 
-/// One comparison topic: a plain-words introduction, then what Rullst, Loco and Topcoat each
-/// chose and the advantage and cost of each choice.
+/// One comparison topic: a plain-words introduction, then what Rullst, Loco, Topcoat and
+/// Laravel for Rust each chose and the advantage and cost of each choice.
 pub fn topic(
     lang: Lang,
     id: &str,
     title: &str,
     plain: Markup,
-    [rullst, loco, topcoat]: [Choice; 3],
+    [rullst, loco, topcoat, laravel]: [Choice; 4],
 ) -> Markup {
     let (chose, plus, minus) = if lang.is_pt() {
         ("Escolheu", "Vantagem", "Custo")
@@ -97,6 +97,7 @@ pub fn topic(
                 <div><dt>"Rullst"</dt><dd>{cell(rullst)}</dd></div>
                 <div><dt>"Loco"</dt><dd>{cell(loco)}</dd></div>
                 <div><dt>"Topcoat"</dt><dd>{cell(topcoat)}</dd></div>
+                <div><dt>"Laravel for Rust"</dt><dd>{cell(laravel)}</dd></div>
             </dl>
         </div>
     }
