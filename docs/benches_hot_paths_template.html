@@ -58,7 +58,7 @@
     <div class="grid">
       <div class="card"><div class="ic">🧱</div><h3>WAF bodies</h3><p><code>waf_middleware</code> on a small form, 96 KiB and 1 MiB JSON, and text bodies built to exercise the 13.1 decoding passes; bodies over 64 KiB are screened on Tokio's blocking pool. <code>waf_concurrent</code> sends eight 1 MiB bodies at once.</p></div>
       <div class="card"><div class="ic">🔑</div><h3>CSRF and CSP nonce</h3><p>Token generation, <code>mask_csrf_token</code>, <code>CspNonce</code>, and <code>csrf_middleware</code> minting, masking and verifying a token.</p></div>
-      <div class="card"><div class="ic">🧰</div><h3>Security baseline</h3><p>One request through <code>apply_security_baseline</code> (13.0: an owned <code>SecurityConfig</code> per request) and <code>apply_security_baseline_shared</code> (13.1: one shared <code>Arc</code>), against the same routes with no layer.</p></div>
+      <div class="card"><div class="ic">🧰</div><h3>Security baseline</h3><p>Six requests, two of them shaped like a browser's (query string, headers, three cookies, a form), through <code>apply_security_baseline</code> (13.0: an owned <code>SecurityConfig</code> per request) and <code>apply_security_baseline_shared</code> (13.1: one shared <code>Arc</code>), against the same routes with no layer. "13.0" is the compatibility mode of the same build.</p></div>
     </div>
     <div id="loading">⏳ Loading primitives benchmark data...</div>
     <div id="dashboard" style="display:none">
