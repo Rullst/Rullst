@@ -91,6 +91,10 @@ class HotPathBenchesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             CHECK.limits({"ratio": [dict(entry("a", "b", 1), cpu=2)]})
 
+    def test_files_are_read_and_written_in_the_current_directory_only(self):
+        self.assertEqual(CHECK.in_current_directory("../../etc/bench.txt"), Path.cwd() / "bench.txt")
+        self.assertEqual(CHECK.in_current_directory("bench.txt"), Path.cwd() / "bench.txt")
+
     def test_cpu_model(self):
         self.assertEqual(CHECK.cpu_model("processor : 0\nmodel name\t: AMD EPYC 7763 64-Core Processor\n"),
                          "AMD EPYC 7763 64-Core Processor")

@@ -18,8 +18,10 @@ Blocking: a ratio above its limit; a benchmark the budget names that the
 output lacks (it no longer runs, or was renamed). The job summary lists every
 ratio, the limit applied and the runner's CPU model.
 
-Usage: check-hot-path-benches.py BENCH_OUTPUT... [--budget PATH]
-                                 [--json PATH] [--report-only]
+Usage: check-hot-path-benches.py BENCH_OUTPUT... [--json NAME] [--report-only]
+
+The bencher outputs and the JSON report are files of the current directory,
+named without a directory.
 """
 
 from __future__ import annotations
@@ -73,6 +75,11 @@ def limits(budget: dict) -> list[dict]:
 def limit(entry: dict, cpu: str) -> float:
     """The entry's limit for a runner whose CPU model is `cpu`."""
     return entry.get("cpu", {}).get(cpu, entry["max"])
+
+
+def in_current_directory(name: str) -> Path:
+    """The file `name` of the current directory; a directory part is dropped."""
+    return Path.cwd() / os.path.basename(name)
 
 
 def label(entry: dict) -> str:
@@ -142,16 +149,15 @@ def summary(rows: list[dict], problems: list[str], cpu: str, report_only: bool) 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("outputs", nargs="+", type=Path, help="bencher output files")
-    parser.add_argument("--budget", type=Path, default=BUDGET)
-    parser.add_argument("--json", type=Path, help="write the figures and ratios here")
+    parser.add_argument("outputs", nargs="+", help="bencher output files in this directory")
+    parser.add_argument("--json", help="write the figures and ratios to this file of this directory")
     parser.add_argument("--report-only", action="store_true", help="enforce no limit")
     args = parser.parse_args(argv)
 
     figures: dict[str, float] = {}
     for output in args.outputs:
-        figures.update(parse(output.read_text(encoding="utf-8")))
-    entries = limits(tomllib.loads(args.budget.read_text(encoding="utf-8")))
+        figures.update(parse(in_current_directory(output).read_text(encoding="utf-8")))
+    entries = limits(tomllib.loads(BUDGET.read_text(encoding="utf-8")))
     try:
         cpu = cpu_model(Path("/proc/cpuinfo").read_text(encoding="utf-8"))
     except OSError:
@@ -163,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as handle:
             handle.write(report)
     if args.json:
-        args.json.write_text(json.dumps({"cpu": cpu, "figures": figures, "ratios": rows},
+        in_current_directory(args.json).write_text(json.dumps({"cpu": cpu, "figures": figures, "ratios": rows},
                                         indent=2) + "\n", encoding="utf-8")
     if problems:
         print("\n".join(problems), file=sys.stderr)

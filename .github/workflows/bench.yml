@@ -150,7 +150,7 @@ jobs:
   hot-paths-publish:
     name: Publish the 13.1 hot-path benchmarks
     needs: hot-paths
-    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.hot-paths.outputs.measured == 'true' }}
+    if: (success() || failure()) && github.event_name != 'pull_request' && needs.hot-paths.outputs.measured == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
