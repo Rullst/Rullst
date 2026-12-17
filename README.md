@@ -437,7 +437,7 @@ green main gates:
 
 | Deep evidence | Trigger and enforcement |
 | :--- | :--- |
-| [Benchmark regression](https://github.com/Rullst/Rullst/actions/workflows/bench.yml) | Weekly, `main` push, or manual; eight published groups backed by nine Criterion benchmark binaries emit non-blocking alerts at a 20% regression, and the generated application's production stack must keep its throughput ratio to the same routes without layers. |
+| [Benchmark regression](https://github.com/Rullst/Rullst/actions/workflows/bench.yml) | Weekly, `main` push, or manual; nine published groups backed by eleven Criterion benchmark binaries emit non-blocking alerts at a 20% regression, the generated application's production stack must keep its throughput ratio to the same routes without layers, and the 13.1 hot-path benchmarks (also run on pull requests that change them) must keep their same-run ratios within `.github/hot-path-benches/budget.toml`. |
 | [Deep performance diagnostics](https://github.com/Rullst/Rullst/actions/workflows/perf-profile.yml) | Manual (`workflow_dispatch`); measures middleware layers one at a time, counts per-request heap allocations deterministically, and captures `perf` CPU hotspots under `bombardier` load (`docs/src/performance-diagnostics.md`). |
 | [Property testing](https://github.com/Rullst/Rullst/actions/workflows/proptest.yml) | Weekly/manual release-mode invariant testing with `PROPTEST_CASES=10000`; properties that set their own count (some ORM ones run 512 or 2,048 cases) keep it. |
 | [TSan and ASan](https://github.com/Rullst/Rullst/actions/workflows/sanitizers.yml) | Daily/manual package matrices on a pinned verifier-only nightly. |
@@ -676,8 +676,8 @@ reports the ones your application uses.
 
 ## ⚡ Performance you can inspect
 
-The [benchmark hub](https://rullst.github.io/Rullst/benches/) publishes eight
-Criterion groups backed by nine benchmark binaries. They measure specific
+The [benchmark hub](https://rullst.github.io/Rullst/benches/) publishes nine
+Criterion groups backed by eleven benchmark binaries. They measure specific
 workloads and regressions — not universal speed or a ranking of frameworks.
 Read the [methodology](https://rullst.github.io/Rullst/book/tutorials/35-high-performance-benchmarking.html)
 alongside the results.

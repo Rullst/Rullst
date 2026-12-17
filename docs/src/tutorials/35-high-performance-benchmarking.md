@@ -71,9 +71,11 @@ cross-framework comparisons, follow the method in the
 [v13 framework comparison plan](../v13-framework-comparison.md).
 
 The [public benchmark hub](https://rullst.github.io/Rullst/benches/) links the
-eight published groups: facade/HTTP, Core primitives, ORM, Auth, Connect,
-Security, AI and Capital. Nine Criterion binaries back those groups because ORM
-has both local and cross-ORM inputs. A crate without a microbenchmark is not
+nine published groups: facade/HTTP, Core primitives, ORM, Auth, Connect,
+Security, AI, Capital and the 13.1 hot paths. Eleven Criterion binaries back
+those groups because ORM has both local and cross-ORM inputs and the 13.1 hot
+paths have two (`waf_bench` and `security_baseline_bench`, see
+[Performance diagnostics](../performance-diagnostics.md#6-131-hot-path-benchmarks-and-their-ratio-gate)). A crate without a microbenchmark is not
 automatically less mature: protocol vectors, generated-project compilation,
 restart/failure contracts, no_std target builds or whole-request tests can fit
 its dominant risk better. Add a new benchmark only with a stable operation,
