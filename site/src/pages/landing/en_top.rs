@@ -134,6 +134,11 @@ fn hero(proof: Markup) -> Markup {
                             <div class="dev-loop"><span>"EDIT"</span><b aria-hidden="true">"→"</b><span>"BUILD"</span><b aria-hidden="true">"→"</b><span>"RESTART"</span><b aria-hidden="true">"→"</b><span>"REFRESH"</span></div>
                             <p class="terminal-comment terminal-caption">"Workflow illustration · SaaS starter layout · the first build compiles the dependencies and can take a few minutes"</p>
                         </details>
+                        <details class="workflow-details upgrade-details">
+                            <summary>"Already on 13.0? Upgrade in four steps "<span aria-hidden="true">"↗"</span></summary>
+                            <p><code><span class="prompt">"$"</span>" cargo rullst upgrade --dry-run"<br /><span class="prompt">"$"</span>" cargo rullst upgrade"<br /><span class="prompt">"$"</span>" cargo test"</code></p>
+                            <p class="terminal-comment terminal-caption">"With the 13.1.0-rc.1 CLI installed above: review the report, let it change the pins, build with -D warnings and run your tests. Then decide about "<code>"[app] behavior = \"13.1\""</code>": its stricter WAF rules refuse some content that 13.0 accepted, so run the application in development with it first. "<a href="/Rullst/book/migration-v13.html#upgrading-a-130-application-to-131">"Full checklist"</a></p>
+                        </details>
                     </div>
                 </div>
             </div>
@@ -187,7 +192,7 @@ fn performance(summary: Markup) -> Markup {
                 {summary}
             </div>
             <a class="compare-callout" href="/compare/"><span class="compare-callout-index">"SIDE BY SIDE"</span><strong>"Rullst, Loco, Topcoat and Laravel for Rust compared"</strong><span>"What each one chose, the advantage and the cost of each choice, with the version and date every fact was checked "<span aria-hidden="true">"↗"</span></span></a>
-            <div class="performance-links"><a href="/compare/">"Rullst, Loco, Topcoat and Laravel for Rust compared, with the full table "<span aria-hidden="true">"↗"</span></a>" "<a href="/Benchmarks/">"Full results, method and limitations "<span aria-hidden="true">"↗"</span></a>" "<a href="/Rullst/benches/">"Microbenchmark history on "<code>"main"</code>" (regression checks, not a ranking) "<span aria-hidden="true">"↗"</span></a></div>
+            <div class="performance-links"><a href="/compare/">"Rullst, Loco, Topcoat and Laravel for Rust compared, with the full table "<span aria-hidden="true">"↗"</span></a>" "<a href="/Benchmarks/">"Full results, method and limitations "<span aria-hidden="true">"↗"</span></a>" "<a href="/Rullst/benches/">"Microbenchmark history on "<code>"main"</code>" (regression checks, not a ranking) "<span aria-hidden="true">"↗"</span></a>" "<a href="/Rullst/benches/hot-paths/">"13.1 security hot paths: WAF and CSRF cost, gated on each pull request "<span aria-hidden="true">"↗"</span></a></div>
         </section>
     }
 }
