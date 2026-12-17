@@ -19,7 +19,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { "Server-rendered HTML from the "<code>"html!"</code>" macro, escaped by default, with htmx and the CSP build of Alpine.js for interactivity. No client bundle by default. Since 13.1.0-rc.1, "<code>"html!"</code>" writes a page into one "<code>"String"</code>" instead of allocating one for every element." },
-                        plus: html! { "You build the interface in Rust without maintaining Node.js, npm or a separate frontend build; pages arrive lightweight and ready to render (working with little or no JavaScript), and automatic escaping blocks common script-injection (XSS) attacks on user input unless you explicitly mark content as trusted." },
+                        plus: html! { "The interface is written in Rust without Node.js, npm or a separate frontend build; pages work with little or no JavaScript, and escaping by default helps prevent script injection (XSS) unless you mark content as trusted." },
                         minus: html! { "Rich in-browser behaviour beyond htmx and Alpine is more work." },
                     },
                     Choice {
@@ -45,7 +45,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { "Its own ORM ("<code>"#[derive(Orm)]"</code>") on SQLx for SQLite, PostgreSQL and MySQL/MariaDB, with "<code>"Schema"</code>" migrations. Turso/libSQL, SurrealDB and Redis data structures through separate adapters." },
-                        plus: html! { "You model data as Rust structs with one ORM and one migration system — start simple on SQLite locally and move to PostgreSQL or MySQL/MariaDB without switching frameworks, backed by parameterized SQLx queries that prevent SQL injection by default." },
+                        plus: html! { "One ORM and one migration system from SQLite on your machine to PostgreSQL or MySQL/MariaDB, with parameterized SQLx queries." },
                         minus: html! { "An ORM written for Rullst rather than an established third-party one, so you learn its API, and it has one maintainer." },
                     },
                     Choice {
@@ -71,7 +71,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { "Argon2 password hashing and encrypted sessions in "<code>"rullst-auth"</code>"; passkeys, RBAC and OAuth2/OIDC sign-in when you need them. In every generated starter, "<code>"Server"</code>" mounts secure headers and double-submit CSRF protection in every environment, and a WAF that refuses suspicious requests in staging and production and only logs them in development (it does not run in the test environment); "<code>"rullst-security"</code>" adds a login jail and more layers." },
-                        plus: html! { "You do not have to assemble baseline web security by hand: every generated app starts with secure headers, CSRF protection and a WAF wired in, plus a generated test that catches accidental regressions — and password login, passkeys, RBAC and OAuth2/OIDC ship in the same coordinated release." },
+                        plus: html! { "Every generated app starts with secure headers, CSRF protection and a WAF wired in, and a generated test that fails if they are removed; password login, passkeys, RBAC and OAuth2/OIDC ship in the same release." },
                         minus: html! { "Every request pays for them, which lowers throughput (see "<a href="#benchmarks">"Performance"</a>"). One maintainer, no external audit, and the authorization rules of your application stay yours." },
                     },
                     Choice {
@@ -87,7 +87,7 @@ pub fn topics() -> Markup {
                     Choice {
                         chose: html! { "Session authentication with remember-me cookies, bcrypt password hashing (cost 12 by default), password resets, email verification, login throttling and policies for authorization; social login with Google, GitHub and Microsoft; API tokens through a request guard you write. On by default: encrypted cookies, sessions (stored in the database in new applications), CSRF protection on web routes (a same-origin "<code>"Sec-Fetch-Site"</code>" check, otherwise the session's token), "<code>"X-Frame-Options: SAMEORIGIN"</code>" and "<code>"X-Content-Type-Options: nosniff"</code>" on every response, and a trusted-hosts check. A WAF is not documented." },
                         plus: html! { "Password sign-in, resets, email verification and CSRF protection are part of the framework, and CSRF protection is on by default for browser routes." },
-                        minus: html! { "New applications have no sign-in, registration or logout pages: you write those routes. Two security headers are on by default (a Content-Security-Policy is middleware you write), and no WAF is documented." },
+                        minus: html! { "New applications have no sign-in, registration or logout pages: you write those routes (the Laravel organization publishes a starter kit with registration, login, logout and password reset, "<a href="https://github.com/laravel/laravel-rust-flux-react">"laravel-rust-flux-react"</a>", pinned to "<code>"laravel-rust"</code>" 0.1 and not offered by "<code>"laravel new"</code>"). Two security headers are on by default (a Content-Security-Policy is middleware you write), and no WAF is documented." },
                     },
                 ])}
             {blocks::topic(Lang::En,
@@ -97,7 +97,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { "Queues in "<code>"rullst-core"</code>" (in-process, SQLite and Redis). "<code>"rullst-messaging"</code>" adds retries, dead-letter queues, an outbox relay and Redis Streams messaging." },
-                        plus: html! { "Slow work (like sending email or calling external APIs) runs off the request path so visitors do not wait, works right away with no extra infrastructure (in-process or SQLite), and with "<code>"rullst-messaging"</code>" adds automatic retries and dead-letter queues so failing jobs are preserved for inspection instead of disappearing." },
+                        plus: html! { "In-process and SQLite queues need no extra service, and "<code>"rullst-messaging"</code>" retries failed jobs and keeps the ones that keep failing in dead-letter queues for inspection." },
                         minus: html! { "Redis Streams is the only remote broker adapter, and the outbox relay does not make the database and the broker one atomic transaction." },
                     },
                     Choice {
@@ -123,7 +123,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { <code>"rullst-mail"</code>": templated mail through Resend, AWS SES, SendPulse or SMTP, delivered in the background, with recipient suppression and a conformance kit for your own transport." },
-                        plus: html! { "You integrate email once and can switch providers (Resend, SMTP, AWS SES or SendPulse) through configuration instead of rewriting code; recipient suppression stops repeat sends to blocked or opted-out addresses, and staging/production fail closed if a provider key is missing instead of silently faking delivery." },
+                        plus: html! { "Switching between Resend, SMTP, AWS SES and SendPulse is configuration, recipient suppression stops sends to blocked or opted-out addresses, and staging and production fail closed when a provider key is missing instead of faking delivery." },
                         minus: html! { "Resend and SMTP are used by the maintainer's production applications; AWS SES and SendPulse have only been tested offline." },
                     },
                     Choice {
@@ -149,7 +149,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { <code>"rullst-capital"</code>": Stripe and InfinitePay adapters, verified webhooks with replay protection, quotas, entitlements and invoices." },
-                        plus: html! { "Saves weeks of sensitive billing code where bugs cost money: Stripe integration (verified webhook signatures and replay protection) and Pix and credit card via InfinitePay (confirmed directly with InfinitePay) come ready to use, alongside quotas, entitlements and minor-unit invoices that avoid rounding errors." },
+                        plus: html! { "Stripe (verified webhook signatures, replay protection) and Pix and credit card through InfinitePay (each payment confirmed with InfinitePay) are ready to use, with quotas, entitlements and invoices in minor units." },
                         minus: html! { "Stripe has real purchases in the maintainer's SaaS but no automated test against a live account; InfinitePay was validated with a real Pix payment and a real credit card payment. Another gateway means writing an adapter." },
                     },
                     Choice {
@@ -175,7 +175,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { "Nexus, an admin generated for registered models; Studio, a local developer control room; OpenTelemetry export for distributed traces, tested in CI against an OpenTelemetry Collector in a local container." },
-                        plus: html! { "Staff get a working admin panel (Nexus) as soon as you register your models, without hand-building internal CRUD screens; locally you get a live developer control room (Studio) for inspecting tables, queues, requests and security events, and production traces export in the standard OpenTelemetry format." },
+                        plus: html! { "Staff get an admin (Nexus) for the models you register, Studio shows tables, queues, requests and security events while you develop, and traces export as OpenTelemetry." },
                         minus: html! { "Studio is a local development tool, not a production dashboard, and the admin is one more surface to protect with roles." },
                     },
                     Choice {
@@ -201,7 +201,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { <code>"cargo rullst new"</code>" (Blank, API and SaaS starters) and "<code>"make:*"</code>" generators for models, migrations, controllers, resources, workers, mail, billing, MFA, OAuth and more; "<code>"dev"</code>", "<code>"doctor"</code>" and assisted "<code>"upgrade"</code>"." },
-                        plus: html! { "One command scaffolds a working Blank, API or SaaS app with tests and CI already wired, and "<code>"make:*"</code>" generators speed up CRUD, login, OAuth, MFA and billing as plain Rust you own in your repo — no black box — while "<code>"cargo rullst upgrade"</code>" guides version updates line by line." },
+                        plus: html! { "One command creates a Blank, API or SaaS app with tests and CI, "<code>"make:*"</code>" writes plain Rust into your repository, and "<code>"cargo rullst upgrade"</code>" lists each change an upgrade needs, line by line." },
                         minus: html! { "Many commands to learn, and the generated code is yours to maintain." },
                     },
                     Choice {
@@ -215,9 +215,9 @@ pub fn topics() -> Markup {
                         minus: html! { "You write models and controllers by hand." },
                     },
                     Choice {
-                        chose: html! { "The Laravel CLI, installed with a script from laravel.com: "<code>"laravel new"</code>" (a new application comes with Inertia, React, TypeScript and Tailwind, on PostgreSQL by default), "<code>"laravel dev"</code>" and the application's own commands ("<code>"migrate"</code>", "<code>"route:list"</code>", "<code>"queue:work"</code>", "<code>"schedule:run"</code>" and more). The only generator its documentation describes is "<code>"make:migration"</code>"." },
-                        plus: html! { <code>"laravel dev"</code>" runs the server, a queue worker and Vite Plus together and rebuilds the application when its code changes." },
-                        minus: html! { "You write models, handlers and policies by hand." },
+                        chose: html! { "The Laravel CLI, installed with a script from laravel.com, has three commands: "<code>"laravel new"</code>" downloads the latest release of the "<code>"laravel/rust"</code>" starter (Inertia, React, TypeScript and Tailwind, on PostgreSQL by default), "<code>"laravel dev"</code>" runs it, and any other name runs one of the application's own commands ("<code>"migrate"</code>", "<code>"route:list"</code>", "<code>"queue:work"</code>" and more). The CLI has no "<code>"make:*"</code>" generators; the application's only one is "<code>"make:migration"</code>". Every new application ships an "<code>"AGENTS.md"</code>" and eight Agent Skills for coding agents, and the starter has tests and a CI workflow." },
+                        plus: html! { <code>"laravel dev"</code>" runs the server, a queue worker and Vite Plus together and rebuilds the application when its code changes; the bundled skills tell a coding agent the framework's conventions." },
+                        minus: html! { "No generators for models, handlers or policies: you or a coding agent write them." },
                     },
                 ])}
             {blocks::topic(Lang::En,
@@ -227,7 +227,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { "Guides for DigitalOcean, Hetzner, Oracle Cloud and Google Cloud, and a generated Dockerfile, Compose and Caddy setup. CI tests the generated VM deployment of the Blank and SaaS starters, on SQLite, with Docker and Podman on an x86_64 runner only. The maintainer's production applications, Academy, capoeira and vene.win, run on one Oracle Ampere A1 Arm machine behind a shared Caddy with Let's Encrypt certificates; no CI test runs on Arm. The provider guides were written from the providers' documentation, not followed end to end on real accounts." },
-                        plus: html! { "You do not have to build deployment plumbing from scratch to go live: projects generate a Dockerfile, Compose and Caddy setup (automatic HTTPS) suited to an ordinary VPS, with a CI-tested container flow (Docker and Podman) and the same setup running the maintainer's production apps." },
+                        plus: html! { "Projects generate a Dockerfile, Compose and Caddy setup (automatic HTTPS) for an ordinary VPS, the container flow is tested in CI with Docker and Podman, and the maintainer's production applications run the same setup." },
                         minus: html! { "Arm machines, real domains and Let's Encrypt, provider accounts, reboots and PostgreSQL or MySQL deployments are not tested in CI, and the provider guides have not been tried on real accounts." },
                     },
                     Choice {
@@ -252,9 +252,9 @@ pub fn topics() -> Markup {
                 html! { <strong>"In plain words: "</strong>"how much an upgrade may break your code, and for how long a version keeps receiving fixes." },
                 [
                     Choice {
-                        chose: html! { "13.0.0 is stable (published on 4 December 2026), keeping the same Rust code as 13.0.0-rc.2 after the 13.0.0-alpha.6 freeze and two release candidates. 13.1.0-rc.1, the first release candidate of the compatible 13.1 minor release, was published on 17 December 2026; a 13.0 application keeps the 13.0 defaults unless it sets "<code>"[app] behavior = \"13.1\""</code>". The maintainer intends to keep 13.x the active line for 12 months, then give it security fixes for 1 to 3 more months after 14.0.0 (an intention, not a guarantee). Semantic Versioning; MSRV Rust 1.96." },
-                        plus: html! { "You get a clear maintenance plan up front (stated 12-month active window for 13.x plus follow-on security fixes), Semantic Versioning, an explicit v12-to-v13 migration checklist and "<code>"cargo rullst upgrade"</code>" to take the guesswork out of upgrading." },
-                        minus: html! { "13.0 is the line's first stable release, and the support window is an intention, not a guarantee." },
+                        chose: html! { "13.0.0 is stable (published on 4 December 2026), keeping the same Rust code as 13.0.0-rc.2 after the 13.0.0-alpha.6 freeze and two release candidates. 13.1.0-rc.1, the first release candidate of the compatible 13.1 minor release, was published on 17 December 2026; a 13.0 application keeps the 13.0 defaults unless it sets "<code>"[app] behavior = \"13.1\""</code>". Ten "<a href="https://github.com/Rullst/Rullst/security/advisories">"security advisories"</a>" published on 17 December 2026 affect versions up to 13.0.0 and are fixed only in 13.1.0-rc.1; one is rated high (machine endpoints with path placeholders skipped authentication for dot and empty segments), and one is a Core WAF bypass (escaped strings in JSON bodies that "<code>"serde_json::Value"</code>" cannot parse were not inspected). Its security policy says 13.0.0 is not patched for them, so the version to install today is 13.1.0-rc.1, a release candidate. The maintainer intends to keep 13.x the active line for 12 months, then give it security fixes for 1 to 3 more months after 14.0.0 (an intention, not a guarantee). Semantic Versioning; MSRV Rust 1.96." },
+                        plus: html! { "A written support window (an intention, not a guarantee), Semantic Versioning, a v12-to-v13 migration checklist and "<code>"cargo rullst upgrade"</code>"." },
+                        minus: html! { "13.0 is the line's first stable release, and the fixes for the 17 December advisories are only in a release candidate. Before 13.x, crates.io shows 54 releases of "<code>"rullst"</code>" since 25 May 2026 across majors 0, 1, 2, 3, 4, 5, 12 and 13: 1.0.0 on the first day, and 12.x from 13 September 2026 to its end of life on 16 October 2026." },
                     },
                     Choice {
                         chose: html! { "1.0.0 (July 2026) was its first stable release; 1.4.0 was published on 30 November 2026. Upgrade notes list breaking changes; a semver statement and a support window are not documented. MSRV Rust 1.94." },
@@ -278,22 +278,22 @@ pub fn topics() -> Markup {
                 html! { <strong>"In plain words: "</strong>"a bigger community means more answers, examples and people fixing bugs; a smaller one means you may be on your own." },
                 [
                     Choice {
-                        chose: html! { "First published in May 2026. MIT license. 21 GitHub stars and 8 contributors on 17 December 2026; two of the contributors are AI coding agents (one of them a bot account), and Dependabot and GitHub Actions are bot accounts; Rullst has one maintainer." },
-                        plus: html! { "Permissive MIT license (straightforward commercial use) and uncommon transparency about every package's maturity tier (Core vs. Extension) and test evidence, so you adopt based on facts instead of hidden surprises." },
+                        chose: html! { "First published on 25 May 2026. MIT license. 21 GitHub stars and 8 contributors on 17 December 2026: the maintainer, two AI coding agents (one of them a bot account), two bot accounts (Dependabot and GitHub Actions) and three other people. The maintainer wrote 5,506 of the 5,641 commits GitHub counts." },
+                        plus: html! { "MIT license, and each package's maturity tier (Core or Extension) and test evidence are documented." },
                         minus: html! { "The smallest community of the four, one maintainer who is a single point of failure, and no external audit." },
                     },
                     Choice {
                         chose: html! { "First release in November 2023. Apache-2.0 license. 9,809 GitHub stars and 157 contributors on 17 December 2026." },
                         plus: html! { "The largest community of the four and the longest release history." },
-                        minus: html! { "Two contributors wrote 1,384 of the 1,885 commits GitHub counts, so much of the work rests on them." },
+                        minus: html! { "Two contributors wrote 1,384 of the 1,885 commits GitHub counts." },
                     },
                     Choice {
-                        chose: html! { "Repository created in April 2026, first functional release in July 2026, in the tokio-rs GitHub organization. MIT license. 7,591 GitHub stars and 42 contributors on 17 December 2026." },
+                        chose: html! { "Repository created in April 2026, first functional release in July 2026, in the tokio-rs GitHub organization. MIT license. 7,592 GitHub stars and 42 contributors on 17 December 2026." },
                         plus: html! { "Maintained inside the tokio-rs organization, with a growing contributor base." },
                         minus: html! { "A young 0.x project; one contributor wrote 973 of the 1,072 commits GitHub counts." },
                     },
                     Choice {
-                        chose: html! { "From the Laravel organization on GitHub, which also publishes the PHP framework Laravel. Repository created in October 2026, first published on crates.io on 29 November 2026. MIT license. 1,379 GitHub stars and 76 contributors on 17 December 2026 (3,643 stars for the application skeleton, "<code>"laravel/rust"</code>"). It does not accept pull requests from outside contributors: the Laravel team approves issues, and an agent writes each change." },
+                        chose: html! { "From the Laravel organization on GitHub, which also publishes the PHP framework Laravel. Repository created in October 2026, first published on crates.io on 29 November 2026. MIT license. 1,379 GitHub stars and 76 contributors on 17 December 2026 (3,647 stars for the starter, "<code>"laravel/rust"</code>", which "<code>"laravel new"</code>" offers to star through the GitHub CLI, so star counts are not comparable). Two accounts wrote 2,436 of the 2,595 commits GitHub counts: "<code>"ampagent"</code>" (1,837) and "<code>"taylorotwell"</code>" (599). The 76 contributors include outside authors of pull requests merged in December 2026; the contribution guide added on 15 December 2026 says it no longer accepts pull requests from outside contributors: the Laravel team approves issues, and an agent writes each change." },
                         plus: html! { "Backed by the team behind Laravel, with 70 guides that ship inside the crate, matched to its version." },
                         minus: html! { "The youngest of the four, and outside contributors can open issues but not pull requests." },
                     },

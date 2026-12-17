@@ -19,7 +19,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { "HTML renderizado no servidor pela macro "<code>"html!"</code>", com escape por padrão, e htmx e a build CSP do Alpine.js para interatividade. Sem bundle no cliente por padrão. Desde a 13.1.0-rc.1, a "<code>"html!"</code>" escreve a página numa única "<code>"String"</code>" em vez de alocar uma para cada elemento." },
-                        plus: html! { "Você escreve a interface em Rust sem precisar manter Node.js, npm ou um segundo projeto de frontend; as páginas chegam prontas e leves ao navegador (funcionam com pouco ou nenhum JavaScript) e o escape automático barra ataques comuns de injeção de script (XSS) em textos digitados por usuários, a menos que você marque o conteúdo como confiável." },
+                        plus: html! { "A interface é escrita em Rust sem Node.js, npm ou um build de frontend separado; as páginas funcionam com pouco ou nenhum JavaScript, e o escape por padrão ajuda a evitar injeção de script (XSS), a menos que você marque o conteúdo como confiável." },
                         minus: html! { "Comportamento rico no navegador além de htmx e Alpine dá mais trabalho." },
                     },
                     Choice {
@@ -45,7 +45,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { "ORM próprio ("<code>"#[derive(Orm)]"</code>") sobre o SQLx para SQLite, PostgreSQL e MySQL/MariaDB, com migrações "<code>"Schema"</code>". Turso/libSQL, SurrealDB e estruturas de dados do Redis por adaptadores separados." },
-                        plus: html! { "Você modela seus dados em structs Rust com um só ORM e um só sistema de migrações — pode começar simples em SQLite no seu computador e subir para PostgreSQL ou MySQL/MariaDB sem trocar de framework nem reescrever o acesso a dados, com consultas parametrizadas pelo SQLx que evitam SQL injection por padrão." },
+                        plus: html! { "Um só ORM e um só sistema de migrações, do SQLite no seu computador ao PostgreSQL ou MySQL/MariaDB, com consultas parametrizadas pelo SQLx." },
                         minus: html! { "Um ORM escrito para o Rullst, e não um ORM de terceiros já estabelecido, então você aprende a API dele, e ele tem um único mantenedor." },
                     },
                     Choice {
@@ -71,7 +71,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { "Hash de senhas com Argon2 e sessões criptografadas no "<code>"rullst-auth"</code>"; passkeys, RBAC e login OAuth2/OIDC quando você precisar. Em todo starter gerado, o "<code>"Server"</code>" monta cabeçalhos seguros e proteção CSRF com double-submit em todos os ambientes, e um WAF que recusa requisições suspeitas em staging e produção e só as registra em desenvolvimento (no ambiente de teste ele não roda); o "<code>"rullst-security"</code>" acrescenta um bloqueio de tentativas de login (login jail) e mais camadas." },
-                        plus: html! { "Você não precisa ser especialista em segurança web para começar protegido: toda aplicação gerada já nasce com cabeçalhos seguros, proteção contra falsificação de formulário (CSRF) e WAF ativos, além de um teste automatizado que avisa se alguém desligar essas barreiras por acidente — e login com senha, passkeys, RBAC e OAuth2/OIDC já vêm integrados na mesma versão." },
+                        plus: html! { "Toda aplicação gerada começa com cabeçalhos seguros, proteção CSRF e um WAF ligados, e um teste gerado que falha se eles forem removidos; login com senha, passkeys, RBAC e OAuth2/OIDC saem na mesma versão." },
                         minus: html! { "Toda requisição paga por elas, o que reduz a vazão (veja "<a href="#benchmarks">"Desempenho"</a>"). Um único mantenedor, nenhuma auditoria externa, e as regras de autorização da sua aplicação continuam sendo suas." },
                     },
                     Choice {
@@ -87,7 +87,7 @@ pub fn topics() -> Markup {
                     Choice {
                         chose: html! { "Autenticação por sessão com cookies de \"lembrar de mim\", hash de senhas com bcrypt (custo 12 por padrão), redefinição de senha, verificação de e-mail, limite de tentativas de login e policies para autorização; login social com Google, GitHub e Microsoft; tokens de API por um request guard que você escreve. Ligados por padrão: cookies criptografados, sessões (guardadas no banco de dados nas aplicações novas), proteção CSRF nas rotas web (uma checagem de mesma origem pelo "<code>"Sec-Fetch-Site"</code>", senão o token da sessão), "<code>"X-Frame-Options: SAMEORIGIN"</code>" e "<code>"X-Content-Type-Options: nosniff"</code>" em toda resposta, e uma checagem de hosts confiáveis. Um WAF não é documentado." },
                         plus: html! { "Login com senha, redefinição, verificação de e-mail e proteção CSRF fazem parte do framework, e a proteção CSRF vem ligada por padrão nas rotas do navegador." },
-                        minus: html! { "Aplicações novas não têm páginas de login, cadastro ou logout: você escreve essas rotas. Dois cabeçalhos de segurança vêm ligados por padrão (uma Content-Security-Policy é um middleware que você escreve), e nenhum WAF é documentado." },
+                        minus: html! { "Aplicações novas não têm páginas de login, cadastro ou logout: você escreve essas rotas (a organização Laravel publica um starter kit com cadastro, login, logout e redefinição de senha, "<a href="https://github.com/laravel/laravel-rust-flux-react">"laravel-rust-flux-react"</a>", fixado no "<code>"laravel-rust"</code>" 0.1 e não oferecido pelo "<code>"laravel new"</code>"). Dois cabeçalhos de segurança vêm ligados por padrão (uma Content-Security-Policy é um middleware que você escreve), e nenhum WAF é documentado." },
                     },
                 ])}
             {blocks::topic(Lang::PtBr,
@@ -97,7 +97,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { "Filas no "<code>"rullst-core"</code>" (em processo, SQLite e Redis). O "<code>"rullst-messaging"</code>" acrescenta novas tentativas, filas de mensagens mortas, um relay de outbox e mensageria com Redis Streams." },
-                        plus: html! { "Tarefas lentas (como enviar e-mails ou chamar APIs) rodam fora da requisição para o usuário não ficar esperando, funcionam desde o início sem instalar infraestrutura extra (em processo ou SQLite) e, com o "<code>"rullst-messaging"</code>", têm novas tentativas automáticas e fila de mensagens mortas para não perder trabalho quando um serviço externo falha." },
+                        plus: html! { "Filas em processo e em SQLite não exigem outro serviço, e o "<code>"rullst-messaging"</code>" tenta de novo os jobs que falham e guarda os que continuam falhando em filas de mensagens mortas para inspeção." },
                         minus: html! { "Redis Streams é o único adaptador de broker remoto, e o relay de outbox não faz do banco e do broker uma única transação atômica." },
                     },
                     Choice {
@@ -123,7 +123,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { <code>"rullst-mail"</code>": e-mail com templates por Resend, AWS SES, SendPulse ou SMTP, entregue em segundo plano, com supressão de destinatários e um kit de conformidade para o seu próprio transporte." },
-                        plus: html! { "Você escreve o envio de e-mail uma única vez e pode trocar de provedor (Resend, SMTP, AWS SES ou SendPulse) só ajustando a configuração; a lista de supressão evita reenviar para endereços bloqueados, e em staging e produção o framework recusa rodar sem chave configurada em vez de fingir que enviou." },
+                        plus: html! { "Trocar entre Resend, SMTP, AWS SES e SendPulse é configuração, a supressão de destinatários impede envios para endereços bloqueados ou descadastrados, e staging e produção falham fechados quando falta a chave do provedor, em vez de fingir a entrega." },
                         minus: html! { "Resend e SMTP são usados pelas aplicações em produção do mantenedor; AWS SES e SendPulse só foram testados offline." },
                     },
                     Choice {
@@ -149,7 +149,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { <code>"rullst-capital"</code>": adaptadores de Stripe e InfinitePay, webhooks verificados com proteção contra repetição, cotas, direitos de uso e faturas." },
-                        plus: html! { "Economiza semanas de código financeiro sensível onde um bug gera prejuízo: já entrega integração pronta com Stripe (assinatura de webhook e proteção contra evento duplicado) e Pix e cartão de crédito pela InfinitePay (confirmado direto com a InfinitePay), além de cotas, planos e faturas calculadas em centavos para evitar erro de arredondamento." },
+                        plus: html! { "Stripe (assinaturas de webhook verificadas, proteção contra repetição) e Pix e cartão de crédito pela InfinitePay (cada pagamento confirmado com a InfinitePay) estão prontos para uso, com cotas, direitos de uso e faturas em unidades menores da moeda." },
                         minus: html! { "O Stripe tem compras reais no SaaS do mantenedor, mas nenhum teste automatizado contra uma conta real; o InfinitePay foi validado com um pagamento Pix real e um pagamento real no cartão de crédito. Outro gateway significa escrever um adaptador." },
                     },
                     Choice {
@@ -175,7 +175,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { "Nexus, um admin gerado para os modelos registrados; Studio, uma sala de controle local para desenvolvimento; exportação OpenTelemetry para traces distribuídos, testada na CI contra um OpenTelemetry Collector em um contêiner local." },
-                        plus: html! { "Sua equipe ganha um painel de admin pronto (Nexus) assim que você registra seus modelos, sem programar telas internas de CRUD; no desenvolvimento você tem uma sala de controle local (Studio) para ver banco, filas, requisições e alertas de segurança ao vivo, e em produção exporta traces no padrão OpenTelemetry." },
+                        plus: html! { "A equipe ganha um admin (Nexus) para os modelos que você registra, o Studio mostra tabelas, filas, requisições e eventos de segurança durante o desenvolvimento, e os traces são exportados em OpenTelemetry." },
                         minus: html! { "O Studio é uma ferramenta local de desenvolvimento, não um painel de produção, e o admin é mais uma superfície a proteger com papéis." },
                     },
                     Choice {
@@ -201,7 +201,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { <code>"cargo rullst new"</code>" (starters Blank, API e SaaS) e geradores "<code>"make:*"</code>" para modelos, migrações, controllers, resources, workers, e-mail, cobrança, MFA, OAuth e mais; "<code>"dev"</code>", "<code>"doctor"</code>" e "<code>"upgrade"</code>" assistido." },
-                        plus: html! { "Um único comando cria um projeto completo (Blank, API ou SaaS) já com testes e CI, e os geradores "<code>"make:*"</code>" aceleram CRUD, login, OAuth, MFA e cobrança gerando Rust comum que fica no seu repositório — sem caixa-preta — enquanto "<code>"cargo rullst upgrade"</code>" aponta linha por linha o que mudar ao atualizar de versão." },
+                        plus: html! { "Um comando cria uma aplicação Blank, API ou SaaS com testes e CI, o "<code>"make:*"</code>" escreve Rust comum no seu repositório, e o "<code>"cargo rullst upgrade"</code>" lista, linha por linha, cada mudança que uma atualização exige." },
                         minus: html! { "Muitos comandos para aprender, e o código gerado é seu para manter." },
                     },
                     Choice {
@@ -215,9 +215,9 @@ pub fn topics() -> Markup {
                         minus: html! { "Você escreve modelos e controllers à mão." },
                     },
                     Choice {
-                        chose: html! { "A CLI do Laravel, instalada por um script do laravel.com: "<code>"laravel new"</code>" (uma aplicação nova vem com Inertia, React, TypeScript e Tailwind, em PostgreSQL por padrão), "<code>"laravel dev"</code>" e os comandos da própria aplicação ("<code>"migrate"</code>", "<code>"route:list"</code>", "<code>"queue:work"</code>", "<code>"schedule:run"</code>" e outros). O único gerador que a documentação descreve é o "<code>"make:migration"</code>"." },
-                        plus: html! { "O "<code>"laravel dev"</code>" roda o servidor, um worker da fila e o Vite Plus juntos e recompila a aplicação quando o código muda." },
-                        minus: html! { "Você escreve modelos, handlers e policies à mão." },
+                        chose: html! { "A CLI do Laravel, instalada por um script do laravel.com, tem três comandos: o "<code>"laravel new"</code>" baixa a versão mais recente do starter "<code>"laravel/rust"</code>" (Inertia, React, TypeScript e Tailwind, em PostgreSQL por padrão), o "<code>"laravel dev"</code>" o executa, e qualquer outro nome roda um dos comandos da própria aplicação ("<code>"migrate"</code>", "<code>"route:list"</code>", "<code>"queue:work"</code>" e outros). A CLI não tem geradores "<code>"make:*"</code>"; o único da aplicação é o "<code>"make:migration"</code>". Toda aplicação nova traz um "<code>"AGENTS.md"</code>" e oito Agent Skills para agentes de programação, e o starter tem testes e um workflow de CI." },
+                        plus: html! { "O "<code>"laravel dev"</code>" roda o servidor, um worker da fila e o Vite Plus juntos e recompila a aplicação quando o código muda; as skills incluídas dizem a um agente de programação as convenções do framework." },
+                        minus: html! { "Sem geradores de modelos, handlers ou policies: você ou um agente de programação os escrevem." },
                     },
                 ])}
             {blocks::topic(Lang::PtBr,
@@ -227,7 +227,7 @@ pub fn topics() -> Markup {
                 [
                     Choice {
                         chose: html! { "Guias para DigitalOcean, Hetzner, Oracle Cloud e Google Cloud, e um Dockerfile, Compose e Caddy gerados. A CI testa o deploy em VM gerado dos starters Blank e SaaS, em SQLite, com Docker e Podman somente em um runner x86_64. As aplicações em produção do mantenedor, Academy, capoeira e vene.win, rodam em uma máquina Arm Oracle Ampere A1, atrás de um Caddy compartilhado com certificados Let's Encrypt; nenhum teste da CI roda em Arm. Os guias de provedores foram escritos a partir da documentação dos provedores, sem serem seguidos de ponta a ponta em contas reais." },
-                        plus: html! { "Você não precisa montar a infraestrutura do zero para colocar o site no ar: o projeto já gera Dockerfile, Compose e Caddy (com HTTPS automático) prontos para uma VPS comum, com o fluxo testado na CI (Docker e Podman) e a mesma base rodando nas aplicações em produção do mantenedor." },
+                        plus: html! { "Os projetos geram um Dockerfile, Compose e Caddy (HTTPS automático) para uma VPS comum, o fluxo de contêiner é testado na CI com Docker e Podman, e as aplicações em produção do mantenedor rodam a mesma configuração." },
                         minus: html! { "Máquinas Arm, domínios reais e Let's Encrypt, contas de provedores, reinicializações e deploys com PostgreSQL ou MySQL não são testados na CI, e os guias de provedores não foram experimentados em contas reais." },
                     },
                     Choice {
@@ -252,9 +252,9 @@ pub fn topics() -> Markup {
                 html! { <strong>"Em palavras simples: "</strong>"o quanto uma atualização pode quebrar o seu código e por quanto tempo uma versão continua recebendo correções." },
                 [
                     Choice {
-                        chose: html! { "A 13.0.0 está estável (publicada em 4 de dezembro de 2026), mantendo o mesmo código Rust da 13.0.0-rc.2 depois do congelamento na 13.0.0-alpha.6 e de dois release candidates. A 13.1.0-rc.1, primeiro release candidate da versão menor compatível 13.1, foi publicada em 17 de dezembro de 2026; uma aplicação 13.0 mantém os padrões da 13.0 a menos que defina "<code>"[app] behavior = \"13.1\""</code>". O mantenedor pretende manter a 13.x como linha ativa por 12 meses e depois dar correções de segurança por mais 1 a 3 meses após a 14.0.0 (uma intenção, não uma garantia). Versionamento Semântico; MSRV Rust 1.96." },
-                        plus: html! { "Você sabe de antemão o plano de manutenção da 13.x (intenção declarada de 12 meses de linha ativa + correções de segurança depois), tem Versionamento Semântico, checklist explícito de migração v12 → v13 e apoio da CLI "<code>"cargo rullst upgrade"</code>" para reduzir atrito nas atualizações." },
-                        minus: html! { "A 13.0 é o primeiro lançamento estável da linha, e a janela de suporte é uma intenção, não uma garantia." },
+                        chose: html! { "A 13.0.0 está estável (publicada em 4 de dezembro de 2026), mantendo o mesmo código Rust da 13.0.0-rc.2 depois do congelamento na 13.0.0-alpha.6 e de dois release candidates. A 13.1.0-rc.1, primeiro release candidate da versão menor compatível 13.1, foi publicada em 17 de dezembro de 2026; uma aplicação 13.0 mantém os padrões da 13.0 a menos que defina "<code>"[app] behavior = \"13.1\""</code>". Dez "<a href="https://github.com/Rullst/Rullst/security/advisories">"alertas de segurança"</a>" publicados em 17 de dezembro de 2026 afetam as versões até a 13.0.0 e só estão corrigidos na 13.1.0-rc.1; um tem gravidade alta (endpoints de máquina com placeholders no caminho pulavam a autenticação para segmentos com ponto ou vazios), e um é um desvio do WAF do Core (strings escapadas em corpos JSON que o "<code>"serde_json::Value"</code>" não consegue ler não eram inspecionadas). A política de segurança dele diz que a 13.0.0 não recebe correção para eles, então a versão a instalar hoje é a 13.1.0-rc.1, um release candidate. O mantenedor pretende manter a 13.x como linha ativa por 12 meses e depois dar correções de segurança por mais 1 a 3 meses após a 14.0.0 (uma intenção, não uma garantia). Versionamento Semântico; MSRV Rust 1.96." },
+                        plus: html! { "Uma janela de suporte escrita (uma intenção, não uma garantia), Versionamento Semântico, um checklist de migração da v12 para a v13 e o "<code>"cargo rullst upgrade"</code>"." },
+                        minus: html! { "A 13.0 é o primeiro lançamento estável da linha, e as correções dos alertas de 17 de dezembro só estão num release candidate. Antes da 13.x, o crates.io mostra 54 versões do "<code>"rullst"</code>" desde 25 de maio de 2026, nas versões maiores 0, 1, 2, 3, 4, 5, 12 e 13: a 1.0.0 no primeiro dia, e a 12.x de 13 de setembro de 2026 até o fim do suporte em 16 de outubro de 2026." },
                     },
                     Choice {
                         chose: html! { "A 1.0.0 (julho de 2026) foi a primeira versão estável; a 1.4.0 foi publicada em 30 de novembro de 2026. As notas de atualização listam as mudanças que quebram a compatibilidade; uma declaração de semver e uma janela de suporte não são documentadas. MSRV Rust 1.94." },
@@ -278,22 +278,22 @@ pub fn topics() -> Markup {
                 html! { <strong>"Em palavras simples: "</strong>"uma comunidade maior significa mais respostas, exemplos e gente corrigindo bugs; uma menor significa que você pode ficar por conta própria." },
                 [
                     Choice {
-                        chose: html! { "Publicado pela primeira vez em maio de 2026. Licença MIT. 21 estrelas no GitHub e 8 colaboradores em 17 de dezembro de 2026; dois dos colaboradores são agentes de programação de IA (um deles uma conta de bot), e o Dependabot e o GitHub Actions são contas de bot; o Rullst tem um único mantenedor." },
-                        plus: html! { "Licença MIT permissiva (livre para uso comercial sem burocracia) e transparência incomum sobre o estado real de cada pacote (Core vs. Extension) e de cada integração, para você decidir com base em fatos e evitar surpresas em produção." },
+                        chose: html! { "Publicado pela primeira vez em 25 de maio de 2026. Licença MIT. 21 estrelas no GitHub e 8 colaboradores em 17 de dezembro de 2026: o mantenedor, dois agentes de programação de IA (um deles uma conta de bot), duas contas de bot (Dependabot e GitHub Actions) e outras três pessoas. O mantenedor escreveu 5.506 dos 5.641 commits que o GitHub conta." },
+                        plus: html! { "Licença MIT, e o nível de maturidade de cada pacote (Core ou Extension) e as evidências de teste são documentados." },
                         minus: html! { "A menor comunidade dos quatro, um único mantenedor que é um ponto único de falha e nenhuma auditoria externa." },
                     },
                     Choice {
                         chose: html! { "Primeira versão em novembro de 2023. Licença Apache-2.0. 9.809 estrelas no GitHub e 157 colaboradores em 17 de dezembro de 2026." },
                         plus: html! { "A maior comunidade dos quatro e o histórico de versões mais longo." },
-                        minus: html! { "Dois colaboradores escreveram 1.384 dos 1.885 commits que o GitHub conta, então boa parte do trabalho depende deles." },
+                        minus: html! { "Dois colaboradores escreveram 1.384 dos 1.885 commits que o GitHub conta." },
                     },
                     Choice {
-                        chose: html! { "Repositório criado em abril de 2026, primeira versão funcional em julho de 2026, na organização tokio-rs do GitHub. Licença MIT. 7.591 estrelas no GitHub e 42 colaboradores em 17 de dezembro de 2026." },
+                        chose: html! { "Repositório criado em abril de 2026, primeira versão funcional em julho de 2026, na organização tokio-rs do GitHub. Licença MIT. 7.592 estrelas no GitHub e 42 colaboradores em 17 de dezembro de 2026." },
                         plus: html! { "Mantido dentro da organização tokio-rs, com uma base de colaboradores crescente." },
                         minus: html! { "Um projeto jovem na versão 0.x; um colaborador escreveu 973 dos 1.072 commits que o GitHub conta." },
                     },
                     Choice {
-                        chose: html! { "Da organização Laravel no GitHub, que também publica o framework PHP Laravel. Repositório criado em outubro de 2026, publicado pela primeira vez no crates.io em 29 de novembro de 2026. Licença MIT. 1.379 estrelas no GitHub e 76 colaboradores em 17 de dezembro de 2026 (3.643 estrelas para o esqueleto de aplicação, "<code>"laravel/rust"</code>"). Ele não aceita pull requests de colaboradores externos: a equipe do Laravel aprova issues, e um agente escreve cada mudança." },
+                        chose: html! { "Da organização Laravel no GitHub, que também publica o framework PHP Laravel. Repositório criado em outubro de 2026, publicado pela primeira vez no crates.io em 29 de novembro de 2026. Licença MIT. 1.379 estrelas no GitHub e 76 colaboradores em 17 de dezembro de 2026 (3.647 estrelas para o starter, "<code>"laravel/rust"</code>", que o "<code>"laravel new"</code>" oferece marcar com estrela pela CLI do GitHub, então as contagens de estrelas não são comparáveis). Duas contas escreveram 2.436 dos 2.595 commits que o GitHub conta: "<code>"ampagent"</code>" (1.837) e "<code>"taylorotwell"</code>" (599). Os 76 colaboradores incluem autores externos de pull requests aceitos em dezembro de 2026; o guia de contribuição adicionado em 15 de dezembro de 2026 diz que ele não aceita mais pull requests de colaboradores externos: a equipe do Laravel aprova issues, e um agente escreve cada mudança." },
                         plus: html! { "Apoiado pela equipe por trás do Laravel, com 70 guias que vêm dentro do crate, na versão correspondente." },
                         minus: html! { "O mais novo dos quatro, e colaboradores externos podem abrir issues, mas não pull requests." },
                     },
