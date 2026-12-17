@@ -38,8 +38,8 @@ pub fn page(cx: &Context, lang: Lang, blocks: Option<Blocks>) -> Markup {
     }
 }
 
-/// One card of "Included in Rullst": its label, title, what it does, what Loco and Topcoat
-/// document when the card compares them, and a link (address, text) to its guide.
+/// One card of "Included in Rullst": its label, title, what it does, what Loco, Topcoat and
+/// Laravel for Rust document when the card compares them, and a link (address, text) to its guide.
 pub fn included_card(
     index: &str,
     title: Markup,

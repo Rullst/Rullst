@@ -387,6 +387,10 @@ LANGUAGES = {
               "banned": ("revolucionári", "o melhor", "nenhum outro framework", "o único framework", "framework único",
                          "mais seguro", "experimental", "de classe mundial")},
 }
+# The frameworks the comparison covers besides Rullst, as the topics name them, and their
+# crates.io packages, which every "checked" line names with the version it checked.
+COMPARED_NAMES = ("Loco", "Topcoat", "Laravel for Rust")
+COMPARED_PACKAGES = ("loco-rs", "topcoat", "laravel-rust")
 # The landing sections, in page order.
 LANDING_SECTIONS = ("live-applications", "performance", "security", "included", "integrations", "examples", "academy", "community")
 LANDING_CHECKED = re.compile(r'<p class="(?:landing-checked|security-compare)" id="(checked-[a-z]+)">(.*?)</p>', re.DOTALL)
@@ -515,14 +519,14 @@ def validate_landing_sections(path: Path, source: str, home: Document, facts: di
     # A statement about another framework names the version and the day it was checked.
     for ident in ("security", "included"):
         body = section_text(source, ident)
-        if "Loco" in plain_html(body) or "Topcoat" in plain_html(body):
+        if any(name in plain_html(body) for name in COMPARED_NAMES):
             checked = LANDING_CHECKED.search(body)
             assert checked and re.search(r'<time datetime="\d{4}-\d{2}-\d{2}">', checked[2]), (
                 f"{path.name}: #{ident} mentions other frameworks without the date it checked them"
             )
-            versions = re.findall(r"<code>((?:loco-rs|topcoat) [0-9][^<]*)</code>", checked[2])
-            assert {version.split()[0] for version in versions} == {"loco-rs", "topcoat"}, (
-                f"{path.name}: #{ident} must name the loco-rs and topcoat versions it checked: {versions}"
+            versions = re.findall(r"<code>((?:loco-rs|topcoat|laravel-rust) [0-9][^<]*)</code>", checked[2])
+            assert {version.split()[0] for version in versions} == set(COMPARED_PACKAGES), (
+                f"{path.name}: #{ident} must name the {COMPARED_PACKAGES} versions it checked: {versions}"
             )
 
 
@@ -569,7 +573,7 @@ CHECKED_CODE = re.compile(r'<p class="compare-checked" id="([a-z-]+)">(.*?)</p>'
 # Each "checked" line, in page order, and the crates.io packages whose
 # versions it must name: the topic-by-topic comparison, then the
 # "Why not Leptos or Dioxus?" section.
-CHECKED_PACKAGES = {"checked": ("loco-rs", "topcoat"), "checked-ui": ("leptos", "dioxus")}
+CHECKED_PACKAGES = {"checked": ("rullst", *COMPARED_PACKAGES), "checked-ui": ("leptos", "dioxus")}
 CHECKED_PACKAGE_VERSION = re.compile(r"([a-z0-9_-]+) [0-9][0-9A-Za-z.+-]*")
 UI_FRAMEWORKS = re.compile(r'<section id="ui-frameworks" [^>]*>(.*?)</section>', re.DOTALL)
 
@@ -606,9 +610,18 @@ def validate_comparison(home: Document, home_pt: Document) -> None:
     assert len(topics[0]) >= 11 and topics[0] == topics[1], f"comparison topics differ: {topics}"
     for text, name in ((source, COMPARE.name), (source_pt, COMPARE_PT_BR.name)):
         for topic in re.findall(r'<div class="compare-topic" id="[a-z-]+">(.*?)</dl>', text, re.DOTALL):
-            assert re.findall(r"<dt>(.*?)</dt>", topic) == ["Rullst", "Loco", "Topcoat"], f"{name}: each topic covers the three"
+            assert re.findall(r"<dt>(.*?)</dt>", topic) == ["Rullst", *COMPARED_NAMES], f"{name}: each topic covers the four"
             assert len(re.findall(r'<p class="compare-chose">', topic)) == len(re.findall(r'<p class="compare-plus">', topic)) == len(
-                re.findall(r'<p class="compare-minus">', topic)) == 3, f"{name}: each framework needs its choice, advantage and cost"
+                re.findall(r'<p class="compare-minus">', topic)) == 4, f"{name}: each framework needs its choice, advantage and cost"
+        glance = re.search(r'<div class="compare-glance"[^>]*>(.*?)</div>', text, re.DOTALL)
+        assert glance and re.findall(r'<th scope="col">(.*?)</th>', glance[1])[1:] == ["Rullst", *COMPARED_NAMES], (
+            f"{name}: the at-a-glance table needs one column per framework"
+        )
+        rows = re.findall(r"<tr><th scope=\"row\">.*?</tr>", glance[1], re.DOTALL)
+        assert rows and all(row.count("<td>") == 4 for row in rows), f"{name}: each at-a-glance row needs four cells"
+        assert len(re.findall(r"<h3>", re.search(r'<ul class="compare-fit">(.*?)</section>', text, re.DOTALL)[1])) == 4, (
+            f"{name}: needs a when-to-choose card per framework"
+        )
         assert text.count('<p class="compare-plain">') == len(re.findall(r'<div class="compare-topic" id=', text)), (
             f"{name}: each topic opens with its plain-words explanation"
         )
