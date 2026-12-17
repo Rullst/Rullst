@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797545334024,
+  "lastUpdate": 1797551365887,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -30621,6 +30621,60 @@ window.BENCHMARK_DATA = {
             "name": "html_sanitizer/sanitize_text_escape",
             "value": 439,
             "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 12,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 10,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 11,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0950704f735658ae68cda7734cd5d20d2145f4fb",
+          "message": "Merge pull request #1004 from Rullst/perf/v13-1-hot-path-benches\n\nperf(core): benchmark the 13.1 hot paths with a same-run ratio gate",
+          "timestamp": "2026-12-17T20:30:46-03:00",
+          "tree_id": "0d91134cbefa7347097a14b8ed2f3d5ececbb147",
+          "url": "https://github.com/Rullst/Rullst/commit/0950704f735658ae68cda7734cd5d20d2145f4fb"
+        },
+        "date": 1797551364893,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 4234,
+            "range": "± 136",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 446,
+            "range": "± 24",
             "unit": "ns/iter"
           },
           {
