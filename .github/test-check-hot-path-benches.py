@@ -63,6 +63,18 @@ class HotPathBenchesTest(unittest.TestCase):
         _, problems = CHECK.verdict(figures, [ratio], "AMD EPYC 7763 64-Core Processor")
         self.assertEqual(len(problems), 1)
 
+    def test_a_report_only_ratio_is_never_enforced(self):
+        ratio = {"numerator": "a", "denominator": "b", "report_only": True}
+        self.assertEqual(CHECK.limits({"ratio": [ratio]}), [ratio])
+        rows, problems = CHECK.verdict({"a": 50.0, "b": 1.0}, [ratio], "any")
+        self.assertEqual((problems, rows[0]["max"], rows[0]["ok"]), ([], None, True))
+        self.assertEqual(rows[0]["source"], "report only: too noisy for a limit")
+        self.assertNotIn("only reported", CHECK.summary(rows, problems, "any", False))
+        with self.assertRaises(ValueError):
+            CHECK.limits({"ratio": [dict(ratio, max=2.0)]})
+        with self.assertRaises(ValueError):
+            CHECK.limits({"ratio": [dict(ratio, report_only="yes")]})
+
     def test_a_ratio_below_its_min_fails_on_every_model(self):
         figures = {"a": 2.0, "b": 1.0}
         ratio = dict(entry("a", "b", 3.0), min=2.5)

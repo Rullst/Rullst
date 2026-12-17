@@ -16,7 +16,9 @@ entry sets its upper limit per model in a `cpu` table, keyed by the
 entry's `max` applies if it has one; an entry without `max` (the ratios to a
 `reference/*` workload) is then reported, not enforced. An optional `min`
 applies on every model: it catches a benchmark that stopped doing its work
-(for example 13.1 rules that no longer cost more than the 13.0 ones).
+(for example 13.1 rules that no longer cost more than the 13.0 ones). An
+entry with `report_only = true` is always reported, never enforced: its
+ratio varied too much on one CPU model for a limit (see the budget).
 
 Blocking: a ratio above its upper limit or below its `min`; a benchmark the
 budget names that the output lacks (it no longer runs, or was renamed). The
@@ -71,8 +73,12 @@ def limits(budget: dict) -> list[dict]:
         per_cpu = entry.get("cpu", {})
         if not isinstance(per_cpu, dict):
             raise ValueError(f"cpu must be a table of CPU models: {entry}")
+        if entry.get("report_only", False) is not False:
+            if entry["report_only"] is not True or {"cpu", "max", "min"} & entry.keys():
+                raise ValueError(f"report_only = true takes no limit: {entry}")
+            continue
         if not per_cpu and "max" not in entry:
-            raise ValueError(f"a [[ratio]] needs a cpu table or a max: {entry}")
+            raise ValueError(f"a [[ratio]] needs a cpu table, a max or report_only: {entry}")
         bounds = [*per_cpu.values(), *(entry[key] for key in ("max", "min") if key in entry)]
         if not all(isinstance(value, (int, float)) and value > 0 for value in bounds):
             raise ValueError(f"every limit must be a positive number: {entry}")
@@ -82,6 +88,8 @@ def limits(budget: dict) -> list[dict]:
 def limit(entry: dict, cpu: str) -> tuple[float | None, str]:
     """The entry's upper limit for a runner whose CPU model is `cpu`, and its
     source; `None` when the ratio is only reported on that model."""
+    if entry.get("report_only"):
+        return None, "report only: too noisy for a limit"
     per_cpu = entry.get("cpu", {})
     if cpu in per_cpu:
         return per_cpu[cpu], "CPU model"
@@ -161,9 +169,9 @@ def summary(rows: list[dict], problems: list[str], cpu: str, report_only: bool) 
         mark = "ok" if row["ok"] else "**out of bounds**"
         lines.append(f"| `{row['ratio']}` | {value} | {bound} | {row['source']} | {hint} | {mark} |")
     lines.append("")
-    reported = sum(1 for row in rows if row["max"] is None)
-    if reported:
-        lines.extend([f"{reported} ratio(s) only reported: the budget has no limit for {cpu}. "
+    uncalibrated = sum(1 for row in rows if row["source"].endswith("not calibrated"))
+    if uncalibrated:
+        lines.extend([f"{uncalibrated} ratio(s) only reported: the budget has no limit for {cpu}. "
                       "Add the model's rows from the suggested limits after calibrating it.", ""])
     if report_only:
         lines.append("Report only: no limit was enforced.")
