@@ -378,6 +378,15 @@ A 14.0 would also remove what 13.x deprecated:
 - the legacy cron syntax of messaging schedules;
 - the third-party public types that Rullst-owned types replaced.
 
+It would also make the 13.x opt-ins the default (decided 16 December 2026):
+
+- the defaults selected by `[app] behavior = "13.1"` (and by any later
+  behavior version) apply without the setting, and its older values are
+  removed;
+- the opt-in APIs that 13.1 adds where a new default would break 13.0 code
+  become the default behaviour; the 13.1 migration guide lists each one when
+  it ships.
+
 ## Long-term vision (no date)
 
 Kept as future planning, outside the 13.x promise:
@@ -478,7 +487,7 @@ after its tag.
 | **v13.0.0-rc.2** | `[x] Published release candidate` | All twenty packages were published on 1 December 2026 from tag `v13.0.0-rc.2` at `77277a5a` ([release run 46725503968](https://github.com/Rullst/Rullst/actions/runs/46725503968)) after all 23 required workflows passed on that commit; its changelog section keeps the date it was prepared for, 29 November. It fixes [#858](https://github.com/Rullst/Rullst/issues/858) and [#860](https://github.com/Rullst/Rullst/issues/860), found in rc.1, three upgrade-tooling issues ([#894](https://github.com/Rullst/Rullst/issues/894)–[#896](https://github.com/Rullst/Rullst/issues/896)) and `RUSTSEC-2026-0620` (`curve25519-dalek` 5.1.0). See [Merged into `main` for rc.2](#merged-into-main-for-rc2) and the [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1300-rc2---2026-11-29). |
 | **v13.0.0** | `[x] Latest published stable` | All twenty packages were published on 4 December 2026 from tag `v13.0.0` at `e83c54f7` ([release run 47252913047](https://github.com/Rullst/Rullst/actions/runs/47252913047)) after all 23 required workflows passed on that commit (its changelog section keeps the date it was prepared for, 2 December); twenty packages, Rust code identical to `13.0.0-rc.2`. Admission of the first candidate, `47915058` ([#912](https://github.com/Rullst/Rullst/pull/912)), hit upstream yank of `pin-project-lite 0.2.17` in packaged offline resolution; [#913](https://github.com/Rullst/Rullst/pull/913) updated root `Cargo.lock` to `0.2.19` and reused the completed `fuzzing.yml` campaign. The [maturity tiers](docs/src/maturity.md) and 13.x support window apply from publication. See [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1300---2026-12-02). |
 | **v13.1.0-rc.1** | `[x] Published release candidate` | All twenty packages were published on 17 December 2026 from tag `v13.1.0-rc.1` at `7d2e0d8f` ([release run 50124145633](https://github.com/Rullst/Rullst/actions/runs/50124145633)) after all 23 required workflows passed on that commit. Admission of the first candidate, `aa1f9c2f`, found a stale threat-model source path, a test that raced on a shared `Rullst.toml` and a `fuzz_sanitizer` oracle that compared line breaks the HTML parser moves; [#988](https://github.com/Rullst/Rullst/pull/988) fixed them. Ten security advisories for 13.0.0 and earlier, fixed in this release, were published the same day. The first release candidate for 13.1.0, a compatible minor: `[app] behavior = "13.1"`, the 13.1 features under [Next: 13.1](#next-131) and the fixes of the 13.1 audit ([#969](https://github.com/Rullst/Rullst/issues/969)). See the [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1310-rc1---2026-12-17). |
-| **v13.1.0-rc.2** | `[ ] Release candidate` | Planned. Works on every known limitation of rc.1 (the plan is in [#934](https://github.com/Rullst/Rullst/issues/934#issuecomment-7770203047)), runs audit passes C and E, and adds the two compatibility groups behind `[app] behavior = "13.1"` and opt-in APIs. |
+| **v13.1.0-rc.2** | `[ ] Release candidate` | Planned. Works on every known limitation of rc.1 (the plan is in [#934](https://github.com/Rullst/Rullst/issues/934#issuecomment-7770203047), tracked in [#990](https://github.com/Rullst/Rullst/issues/990)–[#999](https://github.com/Rullst/Rullst/issues/999) and [#966](https://github.com/Rullst/Rullst/issues/966)), runs audit passes C and E, and adds the two compatibility groups behind `[app] behavior = "13.1"` and opt-in APIs, which become the default in a future 14.0 ([If a major version is ever needed](#if-a-major-version-is-ever-needed)). |
 | **v13.x** | `[ ] After 13.0.0` | Compatible minors after 13.0.0: 13.1 is planned under [Next: 13.1](#next-131) and later ideas under [Later](#later-13x-no-date); breaking changes are avoided ([release rule](#release-rule)). |
 
 ## History
