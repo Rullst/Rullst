@@ -29,6 +29,7 @@ extend-exclude = [
     "site/src/pages/landing/pt_top.rs",
     "site/src/pages/landing/pt_bottom.rs",
     "site/src/pages/compare/pt.rs",
+    "site/src/pages/compare/pt_topics.rs",
     "site/src/pages/privacy/pt.rs",
     # Brazilian Portuguese book pages; their code blocks match the English
     # pages, which are checked (.github/check-translations.py).
