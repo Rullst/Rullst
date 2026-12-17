@@ -163,7 +163,15 @@ runners; the ratios are per runner):
   rules costing 2.75 to 2.87 times the 13.0 ones. 1 MiB of benign JSON:
   8.7-15.7 ms and 9.1-16.2 ms.
 - Eight such bodies sent at once finished about twice as fast as one after
-  another (1.9 to 2.1 times; 1.5 on Intel Xeon Platinum 8370C).
+  another (1.9 to 2.1 times; 1.5 on Intel Xeon Platinum 8370C), on runners
+  with four logical CPUs.
+
+The gate's first run in `Rullst/Rullst`, on the pull request that added it
+([run](https://github.com/Rullst/Rullst/actions/runs/50152485753), Intel Xeon
+6975P-C, four logical CPUs), measured that crafted body at 21.8 ms under the
+13.0 rules and 61.6 ms under 13.1 (2.82 times), and a `behavior = "13.1"`
+baseline request at 0.80 to 0.85 of the 13.0 one; every ratio was within its
+limit.
 - A small form: the WAF made the in-process request 3.4 to 4.0 times as long
   as without it under the 13.0 rules, 4.3 to 5.2 times under 13.1 (1.2-2.2 µs
   and 1.6-3.1 µs added).
