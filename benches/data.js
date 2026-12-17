@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797538156855,
+  "lastUpdate": 1797542241051,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -43541,6 +43541,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1508,
             "range": "± 31",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a9654752bb7cae01b8fdfc395de117ce056c2634",
+          "message": "Merge pull request #1001 from Rullst/docs/site-13-1-rc1-laravel-rust\n\nchore(site): build the site with 13.1.0-rc.1 and show Laravel for Rust",
+          "timestamp": "2026-12-17T18:12:40-03:00",
+          "tree_id": "91a919ea9f7602fc660cfbb818bf987a561251fb",
+          "url": "https://github.com/Rullst/Rullst/commit/a9654752bb7cae01b8fdfc395de117ce056c2634"
+        },
+        "date": 1797542235244,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 714,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 918,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 265,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1551,
+            "range": "± 15",
             "unit": "ns/iter"
           }
         ]
