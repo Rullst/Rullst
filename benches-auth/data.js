@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797553331512,
+  "lastUpdate": 1797619439945,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -29967,6 +29967,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 2443,
             "range": "± 17",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "527e2e054925d4b739c674ee59bde7459baa29d8",
+          "message": "chore(github): list the Rullst organization in GitHub Sponsors funding (#1024)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-18T15:27:05-03:00",
+          "tree_id": "63cf742393bd2ce95a2bcbf458ec4f731b0bf64e",
+          "url": "https://github.com/Rullst/Rullst/commit/527e2e054925d4b739c674ee59bde7459baa29d8"
+        },
+        "date": 1797619438954,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 674,
+            "range": "± 28",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 512,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1215,
+            "range": "± 45",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 3125,
+            "range": "± 63",
             "unit": "ns/iter"
           }
         ]
