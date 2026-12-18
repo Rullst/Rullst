@@ -34,6 +34,9 @@ extend-exclude = [
     # Brazilian Portuguese book pages; their code blocks match the English
     # pages, which are checked (.github/check-translations.py).
     "docs/src/pt-BR/",
+    # The short Portuguese README; its code block matches the English
+    # quickstart, which is checked (.github/check-translations.py).
+    "README.pt-BR.md",
     # Golden cron vectors: random field-shaped strings recorded from the
     # `cron` crate (`Nd-Ow`, `/yor`), which must stay as generated.
     "rullst-core/src/scheduler_cron_golden/",
@@ -50,6 +53,8 @@ extend-ignore-re = [
 ]
 
 [default.extend-words]
+# "Tio Vené", the name of a site built with Rullst that README.md lists.
+tio = "tio"
 # Eclipse Mosquitto, the MQTT broker.
 Mosquitto = "Mosquitto"
 # Standard in-toto signed provenance filename suffix (.intoto.jsonl).
