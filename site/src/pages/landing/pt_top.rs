@@ -135,6 +135,11 @@ fn hero(proof: Markup) -> Markup {
                             <div class="dev-loop"><span>"EDITAR"</span><b aria-hidden="true">"→"</b><span>"COMPILAR"</span><b aria-hidden="true">"→"</b><span>"REINICIAR"</span><b aria-hidden="true">"→"</b><span>"ATUALIZAR"</span></div>
                             <p class="terminal-comment terminal-caption">"Ilustração do fluxo · estrutura do starter SaaS · a primeira compilação compila as dependências e pode levar alguns minutos"</p>
                         </details>
+                        <details class="workflow-details upgrade-details">
+                            <summary>"Já está na 13.0? Atualize em quatro passos "<span aria-hidden="true">"↗"</span></summary>
+                            <p><code><span class="prompt">"$"</span>" cargo rullst upgrade --dry-run"<br /><span class="prompt">"$"</span>" cargo rullst upgrade"<br /><span class="prompt">"$"</span>" cargo test"</code></p>
+                            <p class="terminal-comment terminal-caption">"Com a CLI 13.1.0-rc.1 instalada acima: revise o relatório, deixe-o trocar as versões fixadas, compile com -D warnings e rode seus testes. Depois decida sobre "<code>"[app] behavior = \"13.1\""</code>": as regras mais rígidas do WAF recusam alguns conteúdos que a 13.0 aceitava, então rode a aplicação em desenvolvimento com ele primeiro. "<a href="/Rullst/book/migration-v13.html#upgrading-a-130-application-to-131">"Lista completa (em inglês)"</a></p>
+                        </details>
                     </div>
                 </div>
             </div>
@@ -188,7 +193,7 @@ fn performance(summary: Markup) -> Markup {
                 {summary}
             </div>
             <a class="compare-callout" href="/pt-br/comparar/"><span class="compare-callout-index">"LADO A LADO"</span><strong>"Rullst, Loco, Topcoat e Laravel for Rust comparados"</strong><span>"O que cada um escolheu, a vantagem e o custo de cada escolha, com a versão e a data em que cada fato foi verificado "<span aria-hidden="true">"↗"</span></span></a>
-            <div class="performance-links"><a href="/pt-br/comparar/">"Rullst, Loco, Topcoat e Laravel for Rust comparados, com a tabela completa "<span aria-hidden="true">"↗"</span></a>" "<a href="/Benchmarks/">"Resultados completos, método e limitações (em inglês) "<span aria-hidden="true">"↗"</span></a>" "<a href="/Rullst/benches/">"Histórico de microbenchmarks no "<code>"main"</code>" (verificação de regressões, não um ranking) "<span aria-hidden="true">"↗"</span></a></div>
+            <div class="performance-links"><a href="/pt-br/comparar/">"Rullst, Loco, Topcoat e Laravel for Rust comparados, com a tabela completa "<span aria-hidden="true">"↗"</span></a>" "<a href="/Benchmarks/">"Resultados completos, método e limitações (em inglês) "<span aria-hidden="true">"↗"</span></a>" "<a href="/Rullst/benches/">"Histórico de microbenchmarks no "<code>"main"</code>" (verificação de regressões, não um ranking) "<span aria-hidden="true">"↗"</span></a>" "<a href="/Rullst/benches/hot-paths/">"Caminhos quentes de segurança da 13.1: custo do WAF e do CSRF, verificado em cada pull request (em inglês) "<span aria-hidden="true">"↗"</span></a></div>
         </section>
     }
 }
