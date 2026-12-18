@@ -183,3 +183,26 @@ fn only_the_review_findings_of_rewritten_pins_are_dropped() {
         ]
     );
 }
+
+/// A workflow of up to 1 MiB is read; a larger one is left alone.
+#[test]
+fn workflows_up_to_one_mebibyte_are_read() {
+    let pin = "RULLST_CLI_VERSION: 13.0.0\n";
+    let sized = |bytes: usize| format!("{pin}#{}\n", "x".repeat(bytes - pin.len() - 2));
+    let root = project(&[
+        (".github/workflows/a.yml", &sized(4096)),
+        (".github/workflows/b.yml", &sized(1024 * 1024)),
+        (".github/workflows/c.yml", &sized(1024 * 1024 + 1)),
+    ]);
+    let planned: Vec<String> = plan(root.path(), Some(&v("13.0.0")), &v("13.1.0"))
+        .into_iter()
+        .map(|edit| {
+            edit.path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(planned, ["a.yml", "b.yml"]);
+}
