@@ -22,7 +22,7 @@
   <a href="https://crates.io/crates/rullst"><img src="https://img.shields.io/crates/v/rullst?style=for-the-badge&color=10b981&logo=rust" alt="Crates.io"></a>
   <a href="https://crates.io/crates/rullst"><img src="https://img.shields.io/crates/d/rullst?style=for-the-badge&color=blue" alt="Crates.io Downloads"></a>
   <a href="https://docs.rs/rullst"><img src="https://img.shields.io/docsrs/rullst?style=for-the-badge&logo=docsdotrs" alt="Docs.rs"></a>
-  <a href="https://github.com/Rullst/Rullst/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/Rullst/Rullst/ci.yml?branch=main&style=for-the-badge&label=Main%20Build" alt="Main Rust CI"></a>
+  <a href="https://github.com/Rullst/Rullst/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/Rullst/Rullst/ci.yml?branch=main&event=push&style=for-the-badge&label=Main%20Build" alt="Main Rust CI"></a>
   <img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge" alt="License: MIT">
 </p>
 
@@ -77,12 +77,12 @@ documents, in short:
 | CSRF protection | On in every starter | Off by default; on in its server-rendered starter | An origin check, on by default | On by default for browser routes |
 | Secure headers | On in every starter | Available, off by default | Not documented | Two on by default |
 | Filter for hostile requests (WAF) | Refuses them in staging and production, logs in development | Not documented | Not documented | Not documented |
-| Accounts and passwords | Argon2 and encrypted sessions; opt-in passkeys, OAuth2/OIDC | JWT and Argon2id; opt-in sessions, OAuth2 | Sessions; authentication is on its roadmap | Sessions, bcrypt, password resets, social login; you write the sign-in pages |
+| Accounts and passwords | Argon2 and encrypted sessions; opt-in passkeys, OAuth2/OIDC | JWT and Argon2id; registration, login, email verification, password reset and magic links in database starters; opt-in sessions, OAuth2 | Sessions; authentication is on its roadmap | Sessions, bcrypt, password resets, social login; you write the sign-in pages |
 | Payments and webhooks | Stripe, InfinitePay | Not documented; a signed-webhook extractor | Not documented | Not documented |
 | Admin for your data | Nexus, for the models you register | Not documented | Not built in | Not documented |
 | Background jobs | In-process, SQLite or Redis queues, cron scheduler | In-process, Redis, PostgreSQL or SQLite, scheduler | On its roadmap | Database, Redis, Amazon SQS or Laravel Cloud, scheduler |
 | Mail services | Resend, AWS SES, SendPulse, SMTP (AWS SES and SendPulse tested offline only) | SMTP | SMTP | Resend, Amazon SES (no SMTP transport) |
-| Databases | SQLite, PostgreSQL, MySQL/MariaDB | SQLite, PostgreSQL | SQLite, through Toasty | PostgreSQL, MySQL/MariaDB, SQLite |
+| Databases | SQLite, PostgreSQL, MySQL/MariaDB | SQLite, PostgreSQL | SQLite, through Toasty (Toasty itself also supports PostgreSQL, MySQL and DynamoDB) | PostgreSQL, MySQL/MariaDB, SQLite |
 | Browser behaviour written in Rust | No: htmx and Alpine.js | No: Tera templates or a React SPA | Yes: `$(...)` expressions become JavaScript | No: Inertia (React, Vue or Svelte) or Jinja |
 | Stable release | 13.0.0; ten advisories of 17 December 2026 are fixed only in 13.1.0-rc.1 | 1.x since July 2026 | No: 0.x | No: 0.x, which its documentation calls beta |
 | Community | The smallest of the four; one maintainer | The largest of the four | Growing, in the tokio-rs organization | New, from the Laravel organization |
@@ -313,6 +313,11 @@ Real applications running today, every one of them built with Rullst. Click to e
 > time. The **SaaS checkout is live and charges real money**; the Showcase
 > payment demos are not.
 
+Also in production with Rullst: [Rullst Academy](https://academy.rullst.win/),
+the free Rust and Rullst course; [Capoeira Vene](https://capoeira.vene.win/),
+a capoeira school's website with sign-in and payments; and
+[Tio Vené](https://vene.win/), a site for private technology classes.
+
 ▶️ **[Watch: how to build a SaaS with Rullst](https://www.youtube.com/watch?v=nDXLeNM327g)**
 
 <a id="where-the-examples-live"></a>
@@ -524,9 +529,9 @@ results.
 ## 🎓 Learn with Rullst Academy
 
 [Rullst Academy](https://academy.rullst.win/) is a free learning platform — built
-with Rullst — where you can learn Rust, Rullst, Git/GitHub, web development,
-databases and more through short lessons and practical projects, in Portuguese,
-English or Spanish.
+with Rullst — where anyone aged 13 or over can learn Rust and Rullst from zero to
+deployment, with the Git/GitHub, web and database basics an application needs,
+through short lessons and practical projects, in Portuguese or English.
 
 **[Start learning at Rullst Academy ↗](https://academy.rullst.win/)**
 
@@ -541,6 +546,9 @@ with the Rullst version, enabled features, platform and a minimal reproduction,
 without secrets or private data. Report security vulnerabilities privately as
 described in [`SECURITY.md`](https://github.com/Rullst/Rullst/blob/main/SECURITY.md),
 never in a public issue.
+
+Rullst is maintained by one person. If it helps you, you can support its work on
+[GitHub Sponsors](https://github.com/sponsors/Rullst).
 
 [Contributing](https://github.com/Rullst/Rullst/blob/main/CONTRIBUTING.md)
 · [Issues](https://github.com/Rullst/Rullst/issues)
