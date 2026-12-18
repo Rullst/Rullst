@@ -25,8 +25,16 @@ fn nested() -> Markup {
 fn fine(body: Markup) -> Html<String> {
     Html(studio_layout(body.into_string(), None, &[]))
 }
+fn wrapped(a: String, b: String, title: &str) -> Markup {
+    html! {
+        <main>{(studio_layout(a, None, &[]))}</main>
+        <aside>{&studio_layout(b, None, &[])}</aside>
+        <p>{title}</p>
+    }
+}
 "#;
-    assert_eq!(codes(source, STUDIO), [3, 6]);
+    // Other interpolations of the same `html!` body are not reported.
+    assert_eq!(codes(source, STUDIO), [3, 6, 13, 14]);
     // A `let` of `html!` output passed on is located too.
     let bound = "use rullst_studio::data_browser;\nfn p() -> String {\n    let body = html! { <p>\"x\"</p> };\n    data_browser::studio_layout(body, None, &[])\n}\n";
     assert_eq!(codes(bound, STUDIO), [4]);
