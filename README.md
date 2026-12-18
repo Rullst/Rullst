@@ -40,7 +40,8 @@
   <a href="https://academy.rullst.win/"><strong>Rullst Academy</strong></a> ·
   <a href="#live-examples"><strong>Live examples</strong></a> ·
   <a href="https://rullst.github.io/Rullst/book/"><strong>Documentation</strong></a> ·
-  <a href="https://discord.com/invite/2ntKFtsSjw"><strong>Discord</strong></a>
+  <a href="https://discord.com/invite/2ntKFtsSjw"><strong>Discord</strong></a> ·
+  <a href="README.pt-BR.md"><strong>🇧🇷 Em português</strong></a>
 </p>
 
 <p align="center">
@@ -66,34 +67,7 @@ Axum, so an `axum::Router` still mounts in it
   </picture>
 </p>
 
-### What comes in the box
-
-Rullst, Loco, Topcoat and Laravel for Rust all build web applications in Rust
-on Tokio, and each one is the better fit for some projects. What each one
-documents, in short:
-
-| You need | Rullst | Loco | Topcoat | Laravel for Rust |
-| :--- | :--- | :--- | :--- | :--- |
-| CSRF protection | On in every starter | Off by default; on in its server-rendered starter | An origin check, on by default | On by default for browser routes |
-| Secure headers | On in every starter | Available, off by default | Not documented | Two on by default |
-| Filter for hostile requests (WAF) | Refuses them in staging and production, logs in development | Not documented | Not documented | Not documented |
-| Accounts and passwords | Argon2 and encrypted sessions; opt-in passkeys, OAuth2/OIDC | JWT and Argon2id; registration, login, email verification, password reset and magic links in database starters; opt-in sessions, OAuth2 | Sessions; authentication is on its roadmap | Sessions, bcrypt, password resets, social login; you write the sign-in pages |
-| Payments and webhooks | Stripe, InfinitePay | Not documented; a signed-webhook extractor | Not documented | Not documented |
-| Admin for your data | Nexus, for the models you register | Not documented | Not built in | Not documented |
-| Background jobs | In-process, SQLite or Redis queues, cron scheduler | In-process, Redis, PostgreSQL or SQLite, scheduler | On its roadmap | Database, Redis, Amazon SQS or Laravel Cloud, scheduler |
-| Mail services | Resend, AWS SES, SendPulse, SMTP (AWS SES and SendPulse tested offline only) | SMTP | SMTP | Resend, Amazon SES (no SMTP transport) |
-| Databases | SQLite, PostgreSQL, MySQL/MariaDB | SQLite, PostgreSQL | SQLite, through Toasty (Toasty itself also supports PostgreSQL, MySQL and DynamoDB) | PostgreSQL, MySQL/MariaDB, SQLite |
-| Browser behaviour written in Rust | No: htmx and Alpine.js | No: Tera templates or a React SPA | Yes: `$(...)` expressions become JavaScript | No: Inertia (React, Vue or Svelte) or Jinja |
-| Stable release | 13.0.0; ten advisories of 17 December 2026 are fixed only in 13.1.0-rc.1 | 1.x since July 2026 | No: 0.x | No: 0.x, which its documentation calls beta |
-| Community | The smallest of the four; one maintainer | The largest of the four | Growing, in the tokio-rs organization | New, from the Laravel organization |
-
-<sub>Checked on 17 December 2026 against `rullst 13.1.0-rc.1`, `loco-rs 1.4.0`,
-`topcoat 0.12.1` and `laravel-rust 0.4.0`. "Not documented" means the
-project's documentation does not describe it; you can still add it yourself.
-Rullst's maintainer wrote this summary. Sources, topic-by-topic detail and
-when to choose each one: [rullst.win/compare](https://rullst.win/compare/)
-([em português](https://rullst.win/pt-br/comparar/)). See also
-[when another choice may be better](https://rullst.github.io/Rullst/book/why-Rullst.html#when-another-choice-may-be-better).</sub>
+How it compares with Loco, Topcoat and Laravel for Rust: [what comes in the box](#compare).
 
 <a id="quickstart"></a>
 
@@ -248,6 +222,37 @@ the files `cargo rullst deploy` writes set `RULLST_ENV=production`.
 · [Why Rullst?](https://rullst.github.io/Rullst/book/why-Rullst.html)
 · [An AI assistant's candid evaluation](https://rullst.github.io/Rullst/book/ai-evaluation.html)
 · [What is new in v13](https://rullst.github.io/Rullst/book/whats-new-v13.html)
+
+<a id="compare"></a>
+
+## ⚖️ What comes in the box
+
+Rullst, Loco, Topcoat and Laravel for Rust all build web applications in Rust
+on Tokio, and each one is the better fit for some projects. What each one
+documents, in short:
+
+| You need | Rullst | Loco | Topcoat | Laravel for Rust |
+| :--- | :--- | :--- | :--- | :--- |
+| CSRF protection | On in every starter | Off by default; on in its server-rendered starter | An origin check, on by default | On by default for browser routes |
+| Secure headers | On in every starter | Available, off by default | Not documented | Two on by default |
+| Filter for hostile requests (WAF) | Refuses them in staging and production, logs in development | Not documented | Not documented | Not documented |
+| Accounts and passwords | Argon2 and encrypted sessions; opt-in passkeys, OAuth2/OIDC | JWT and Argon2id; registration, login, email verification, password reset and magic links in database starters; opt-in sessions, OAuth2 | Sessions; authentication is on its roadmap | Sessions, bcrypt, password resets, social login; you write the sign-in pages |
+| Payments and webhooks | Stripe, InfinitePay | Not documented; a signed-webhook extractor | Not documented | Not documented |
+| Admin for your data | Nexus, for the models you register | Not documented | Not built in | Not documented |
+| Background jobs | In-process, SQLite or Redis queues, cron scheduler | In-process, Redis, PostgreSQL or SQLite, scheduler | On its roadmap | Database, Redis, Amazon SQS or Laravel Cloud, scheduler |
+| Mail services | Resend, AWS SES, SendPulse, SMTP (AWS SES and SendPulse tested offline only) | SMTP | SMTP | Resend, Amazon SES (no SMTP transport) |
+| Databases | SQLite, PostgreSQL, MySQL/MariaDB | SQLite, PostgreSQL | SQLite, through Toasty (Toasty itself also supports PostgreSQL, MySQL and DynamoDB) | PostgreSQL, MySQL/MariaDB, SQLite |
+| Browser behaviour written in Rust | No: htmx and Alpine.js | No: Tera templates or a React SPA | Yes: `$(...)` expressions become JavaScript | No: Inertia (React, Vue or Svelte) or Jinja |
+| Stable release | 13.0.0; ten advisories of 17 December 2026 are fixed only in 13.1.0-rc.1 | 1.x since July 2026 | No: 0.x | No: 0.x, which its documentation calls beta |
+| Community | The smallest of the four; one maintainer | The largest of the four | Growing, in the tokio-rs organization | New, from the Laravel organization |
+
+<sub>Checked on 17 December 2026 against `rullst 13.1.0-rc.1`, `loco-rs 1.4.0`,
+`topcoat 0.12.1` and `laravel-rust 0.4.0`. "Not documented" means the
+project's documentation does not describe it; you can still add it yourself.
+Rullst's maintainer wrote this summary. Sources, topic-by-topic detail and
+when to choose each one: [rullst.win/compare](https://rullst.win/compare/)
+([em português](https://rullst.win/pt-br/comparar/)). See also
+[when another choice may be better](https://rullst.github.io/Rullst/book/why-Rullst.html#when-another-choice-may-be-better).</sub>
 
 <a id="integrations"></a>
 

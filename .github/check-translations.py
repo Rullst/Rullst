@@ -46,6 +46,10 @@ TRANSLATIONS: dict[str, tuple[str, str | None, str]] = {
                      "05-migrations-and-seeds", "11-authentication-system")
     },
 }
+# The short Portuguese README at the repository root: not a page of the book, so it
+# carries no translation note, but its code blocks must stay the English
+# quickstart's (the install pin moves with every release) and README.md must link it.
+ROOT_README = ("README.pt-BR.md", "README.md", "## ⚡ Rullst in 30 seconds")
 FENCE = re.compile(r"^(?P<indent> *)(?P<fence>`{3,}|~{3,})")
 NOTE = re.compile(r"^> \*\*Tradução\*\* .*\]\((?P<source>[^)\s]+)\).*\[`(?P<short>[0-9a-f]{7,40})`\]"
                   r"\(https://github\.com/Rullst/Rullst/commit/(?P<commit>[0-9a-f]{40})\)")
@@ -153,7 +157,22 @@ def check(root: Path) -> list[str]:
         notice = stale_notice(root, page, source, commit)
         if notice:
             notices.append(notice)
+    check_root_readme(root)
     return notices
+
+
+def check_root_readme(root: Path) -> None:
+    """README.pt-BR.md, when present, repeats the English quickstart's code blocks and is linked."""
+    page, source, heading = ROOT_README
+    if not (root / page).is_file():
+        return
+    english = (root / source).read_text(encoding="utf-8")
+    text = (root / page).read_text(encoding="utf-8")
+    difference = first_difference(code_blocks(section(english, heading)), code_blocks(text))
+    if difference:
+        raise Failure(f"{page}: {difference}; copy the English quickstart blocks unchanged")
+    if f"]({page})" not in english and f'href="{page}"' not in english:
+        raise Failure(f"{source} no longer links {page}")
 
 
 def main(argv: list[str] | None = None) -> int:

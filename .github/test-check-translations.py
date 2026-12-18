@@ -124,6 +124,21 @@ class CheckTranslations(unittest.TestCase):
         self.write("docs/src/pt-BR/tutorials/page.md", TRANSLATED.replace(f"[`{COMMIT[:9]}`]", "[`fedcba987`]"))
         self.assertIn("translation note", self.failure())
 
+    def test_the_root_portuguese_readme_repeats_the_quickstart_and_is_linked(self):
+        saved = CHECK.ROOT_README
+        CHECK.ROOT_README = ("README.pt-BR.md", "README.md", "## ⚡ Quickstart")
+        try:
+            self.write("README.md", README + '<a href="README.pt-BR.md">Em português</a>\n')
+            self.write("README.pt-BR.md", "# Projeto\n\n```bash\ncargo install x\n```\n")
+            self.assertEqual(CHECK.check(self.root), [])
+            self.write("README.pt-BR.md", "# Projeto\n\n```bash\ncargo install y\n```\n")
+            self.assertIn("README.pt-BR.md: code block 1 differs", self.failure())
+            self.write("README.pt-BR.md", "# Projeto\n\n```bash\ncargo install x\n```\n")
+            self.write("README.md", README)
+            self.assertIn("no longer links README.pt-BR.md", self.failure())
+        finally:
+            CHECK.ROOT_README = saved
+
     def test_links_listing_and_inventory(self):
         self.write("docs/src/tutorials/page.md", ENGLISH.replace("> 🇧🇷 [Leia", "> [Leia").replace(
             "](../pt-BR/tutorials/page.md)", "](elsewhere.md)"))
