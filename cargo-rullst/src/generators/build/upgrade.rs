@@ -153,14 +153,7 @@ fn plan_project(
     let from = from_version(from, current.as_ref())?;
     scan.workflow_pins = workflows::plan(root, current.as_ref(), &target);
     scan.select(current, from, all_rules);
-    // A pin the upgrade rewrites needs no review.
-    scan.findings.retain(|finding| {
-        finding.rule.code != rules::WORKFLOW_CLI_PIN.code
-            || !scan
-                .workflow_pins
-                .iter()
-                .any(|pin| pin.path == finding.path && pin.line == finding.line)
-    });
+    workflows::drop_rewritten(&mut scan.findings, &scan.workflow_pins);
     Ok(Planned {
         target,
         plans,

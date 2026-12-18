@@ -4,6 +4,7 @@
 //! CLI of the release the project moves to; `V13-WORKFLOW-CLI-PIN` keeps
 //! reporting every other pin for review.
 
+use super::rules::{SourceFinding, WORKFLOW_CLI_PIN};
 use semver::Version;
 use std::path::{Path, PathBuf};
 
@@ -124,6 +125,17 @@ pub(super) fn plan(
         }
     }
     edits
+}
+
+/// Drops the `V13-WORKFLOW-CLI-PIN` findings at the pins the upgrade
+/// rewrites, which need no review; every other finding stays.
+pub(super) fn drop_rewritten(findings: &mut Vec<SourceFinding>, pins: &[WorkflowPinEdit]) {
+    findings.retain(|finding| {
+        finding.rule.code != WORKFLOW_CLI_PIN.code
+            || !pins
+                .iter()
+                .any(|pin| pin.path == finding.path && pin.line == finding.line)
+    });
 }
 
 /// Rewrites the planned pins, file by file, keeping line endings. A file

@@ -54,7 +54,7 @@ fn project(files: &[(&str, &str)]) -> tempfile::TempDir {
     root
 }
 
-const FOOTPRINT: &str = "env:\r\n  RULLST_CLI_VERSION: \"13.0.0\"\r\njobs:\r\n  x:\r\n    env:\r\n      RULLST_CLI_VERSION: \"12.3.0\"\r\n";
+const FOOTPRINT: &str = "env:\r\n  RULLST_CLI_VERSION: \"13.0.0\"\r\njobs:\r\n  x:\r\n    env:\r\n      RULLST_CLI_VERSION: \"13.0.0\"\r\n      RULLST_CLI_VERSION: \"12.3.0\"\r\n";
 
 #[test]
 fn planned_pins_are_rewritten_keeping_the_rest_of_the_file() {
@@ -83,6 +83,12 @@ fn planned_pins_are_rewritten_keeping_the_rest_of_the_file() {
             WorkflowPinEdit {
                 path: workflows.join("footprint.yml"),
                 line: 2,
+                from: "13.0.0".into(),
+                to: "13.1.0-rc.2".into(),
+            },
+            WorkflowPinEdit {
+                path: workflows.join("footprint.yml"),
+                line: 6,
                 from: "13.0.0".into(),
                 to: "13.1.0-rc.2".into(),
             },
@@ -119,7 +125,7 @@ fn planned_pins_are_rewritten_keeping_the_rest_of_the_file() {
         ".github/workflows/security.yaml changed after the upgrade was planned; review it and run the upgrade again"
     );
     std::fs::write(workflows.join("security.yaml"), "env:\n").unwrap();
-    assert!(apply(root.path(), &stale[1..]).is_err());
+    assert!(apply(root.path(), &stale[2..]).is_err());
     assert_eq!(
         std::fs::read_to_string(workflows.join("security.yaml")).unwrap(),
         "env:\n"
@@ -137,4 +143,43 @@ fn linked_workflows_are_left_alone() {
     )
     .unwrap();
     assert_eq!(plan(root.path(), Some(&v("13.0.0")), &v("13.1.0")), []);
+}
+
+#[test]
+fn only_the_review_findings_of_rewritten_pins_are_dropped() {
+    use super::super::rules::{CATALOG, SourceFinding};
+    let rule = |code: &str| *CATALOG.iter().find(|rule| rule.code == code).unwrap();
+    let ci = PathBuf::from("/p/.github/workflows/ci.yml");
+    let other = PathBuf::from("/p/.github/workflows/other.yml");
+    let finding = |code: &str, path: &PathBuf, line: usize| SourceFinding {
+        rule: rule(code),
+        path: path.clone(),
+        line,
+        note: None,
+    };
+    let pins = [WorkflowPinEdit {
+        path: ci.clone(),
+        line: 4,
+        from: "13.0.0".into(),
+        to: "13.1.0".into(),
+    }];
+    let mut findings = vec![
+        finding("V13-WORKFLOW-CLI-PIN", &ci, 4),
+        finding("V13-WORKFLOW-CLI-PIN", &ci, 5),
+        finding("V13-WORKFLOW-CLI-PIN", &other, 4),
+        finding("V13-CLI-AI-REMOVED", &ci, 4),
+    ];
+    drop_rewritten(&mut findings, &pins);
+    let kept: Vec<(&str, &Path, usize)> = findings
+        .iter()
+        .map(|finding| (finding.rule.code, finding.path.as_path(), finding.line))
+        .collect();
+    assert_eq!(
+        kept,
+        [
+            ("V13-WORKFLOW-CLI-PIN", ci.as_path(), 5),
+            ("V13-WORKFLOW-CLI-PIN", other.as_path(), 4),
+            ("V13-CLI-AI-REMOVED", ci.as_path(), 4),
+        ]
+    );
 }
