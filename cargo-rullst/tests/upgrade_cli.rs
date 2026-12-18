@@ -48,13 +48,23 @@ impl Fixture {
     }
 
     fn run_at(&self, directory: &Path, arguments: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_cargo-rullst"))
+        self.command(directory, arguments)
+            .output()
+            .expect("upgrade command")
+    }
+
+    /// The command in `directory`, with the fixture's own `target/` (the
+    /// test runner's `CARGO_TARGET_DIR` is not inherited).
+    fn command(&self, directory: &Path, arguments: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_cargo-rullst"));
+        command
             .args(arguments)
             .current_dir(directory)
             .env("RULLST_DISABLE_UPDATE_CHECK", "1")
             .env("CARGO_NET_OFFLINE", "true")
-            .output()
-            .expect("upgrade command")
+            .env_remove("CARGO_TARGET_DIR")
+            .env_remove("CARGO_BUILD_TARGET_DIR");
+        command
     }
 }
 
@@ -311,6 +321,48 @@ fn virtual_workspace_updates_only_cargo_metadata_members() {
         std::fs::read_to_string(fixture.root.join("excluded/Cargo.toml"))
             .expect("excluded manifest after")
             .contains("rullst = \"4\"")
+    );
+}
+
+/// #1022: the backup follows `CARGO_TARGET_DIR`, and `--restore` finds it.
+#[test]
+fn the_backup_goes_to_cargos_target_directory() {
+    let fixture = Fixture::new(
+        "target-dir",
+        env!("CARGO_PKG_VERSION"),
+        env!("CARGO_PKG_VERSION"),
+        "fn main() {}\n",
+    );
+    let target_dir = fixture.root.join("shared-target");
+    let run = |arguments: &[&str]| {
+        fixture
+            .command(&fixture.app(), arguments)
+            .env("CARGO_TARGET_DIR", &target_dir)
+            .output()
+            .expect("upgrade command")
+    };
+    let output = run(&["upgrade"]);
+    assert!(output.status.success(), "{}", output_text(&output));
+    let upgrades = target_dir.join("rullst-upgrades");
+    assert!(
+        output_text(&output).contains("Writing the upgrade backup and report under "),
+        "{}",
+        output_text(&output)
+    );
+    assert!(contains_report(&upgrades));
+    assert!(!fixture.app().join("target").exists());
+    let backup = first_backup(&upgrades);
+    std::fs::write(fixture.app().join("Cargo.toml"), "corrupted\n").expect("corrupt manifest");
+    let restore = run(&[
+        "upgrade",
+        "--restore",
+        backup.to_str().expect("UTF-8 backup path"),
+    ]);
+    assert!(restore.status.success(), "{}", output_text(&restore));
+    assert!(
+        std::fs::read_to_string(fixture.app().join("Cargo.toml"))
+            .expect("restored manifest")
+            .contains("name = \"upgrade-fixture\"")
     );
 }
 

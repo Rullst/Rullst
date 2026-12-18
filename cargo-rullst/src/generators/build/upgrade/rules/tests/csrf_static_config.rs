@@ -40,7 +40,7 @@ fn reviewed(rullst_toml: Option<&str>) -> Vec<(usize, Option<String>)> {
         std::fs::write(root.join("Rullst.toml"), text).unwrap();
     }
     let plans = [plan(root.join("Cargo.toml"), PACKAGE)];
-    scan_workspace(root, &plans, TARGET_MAJOR)
+    scan_workspace(root, &plans, &semver::Version::new(13, 1, 0))
         .unwrap()
         .findings
         .into_iter()

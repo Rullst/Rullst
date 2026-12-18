@@ -360,7 +360,7 @@ fn the_backup_directory_itself_is_not_a_backup() {
     .unwrap_err();
     assert_eq!(
         error.to_string(),
-        "invalid upgrade backup: backup must be inside this project's target/rullst-upgrades directory"
+        "invalid upgrade backup: backup must be inside this project's target/rullst-upgrades directory or Cargo's target directory"
     );
 }
 

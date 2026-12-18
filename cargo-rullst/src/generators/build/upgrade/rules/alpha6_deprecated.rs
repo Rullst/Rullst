@@ -6,9 +6,11 @@
 //! with each `use` path and the attribute rule with each function attribute.
 //!
 //! Distinctive paths such as `ResendDriver::new` are must-change rules. A
-//! method with a common name (`.build()`, `.is_safe()`, `.commit_update(..)`)
+//! method with a common name (`.is_safe()`, `.commit_update(..)`)
 //! counts only in a file that names its type, and its rule is a review rule,
-//! because another type in that file can have a method of that name.
+//! because another type in that file can have a method of that name. Nexus's
+//! `.build()` and `.into_router()` are located on the syntax tree, by their
+//! receiver (`rust/nexus_build.rs`).
 
 use super::Rule;
 use super::catalog::{
@@ -124,9 +126,6 @@ pub(super) fn method_rule(name: &str, no_arguments: bool, text: &str) -> Option<
     match name {
         "verify_signature" | "commit_update" if text.contains("OtaManager") => {
             Some(&IOT_OTA_LEGACY_REMOVED)
-        }
-        "build" | "into_router" if no_arguments && text.contains("Nexus") => {
-            Some(&NEXUS_INFALLIBLE_BUILD_REMOVED)
         }
         "is_safe" if no_arguments && text.contains("Guardrail") => Some(&AI_DEPRECATED_REMOVED),
         "with_distributed" if no_arguments && text.contains("RateLimiter") => {

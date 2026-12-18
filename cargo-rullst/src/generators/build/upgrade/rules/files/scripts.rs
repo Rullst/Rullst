@@ -55,18 +55,42 @@ fn runs_omni(line: &str) -> bool {
 
 /// A script line running a command that 13.0.0-alpha.4 removed (`rullst ai`)
 /// or changed (`rullst footprint`, `green` in alpha.4 and `footprint` again,
-/// with other flags and report, since alpha.5), as a whole word.
+/// with other flags and report, since alpha.5), as a whole word, in a part of
+/// the line that runs commands (see [`command_parts`]).
 pub(in super::super) fn runs_removed_cli_command(line: &str) -> bool {
-    ["rullst footprint", "rullst ai"].iter().any(|command| {
-        line.match_indices(command).any(|(index, _)| {
-            line[index + command.len()..]
-                .chars()
-                .next()
-                .is_none_or(|next| {
-                    !(next.is_ascii_alphanumeric() || matches!(next, '-' | '_' | ':'))
-                })
+    command_parts(line).into_iter().any(|part| {
+        ["rullst footprint", "rullst ai"].iter().any(|command| {
+            part.match_indices(command).any(|(index, _)| {
+                part[index + command.len()..]
+                    .chars()
+                    .next()
+                    .is_none_or(|next| {
+                        !(next.is_ascii_alphanumeric() || matches!(next, '-' | '_' | ':'))
+                    })
+            })
         })
     })
+}
+
+/// The parts of a script line that run commands: none for a comment line or
+/// a YAML `name:` value; otherwise the text before a ` #` comment, split at
+/// `&`, `|` and `;`, without a YAML `run:` key or a Makefile `@` prefix,
+/// leaving out the parts that only print text with `echo` or `printf`.
+fn command_parts(line: &str) -> Vec<&str> {
+    let line = line.trim_start();
+    let line = line.strip_prefix("- ").unwrap_or(line).trim_start();
+    if line.starts_with('#') || line.starts_with("name:") {
+        return Vec::new();
+    }
+    let code = line.split(" #").next().unwrap_or(line);
+    code.split(['&', '|', ';'])
+        .map(|part| {
+            let part = part.trim_start();
+            let part = part.strip_prefix("run:").unwrap_or(part).trim_start();
+            part.strip_prefix('@').unwrap_or(part)
+        })
+        .filter(|part| !(part.starts_with("echo ") || part.starts_with("printf ")))
+        .collect()
 }
 
 /// A script line running the self-updater removed in 13.0.0-alpha.4:
@@ -165,24 +189,27 @@ pub(in super::super) fn runs_academy_doctor(line: &str) -> bool {
     runs_command(line, "academy:doctor")
 }
 
-/// Whether `raw` holds a literal version pin rather than an expression such as
-/// `${{ inputs.version }}` or `$VAR`.
-fn has_literal_version_value(raw: &str) -> bool {
+/// The literal version pin `raw` holds, without quotes, rather than an
+/// expression such as `${{ inputs.version }}` or `$VAR`.
+fn literal_version(raw: &str) -> Option<&str> {
     let before_comment = raw.split('#').next().unwrap_or("");
-    let trimmed = before_comment
-        .trim()
-        .trim_matches(['"', '\''])
-        .trim_start_matches(['=', '^', '~']);
-    trimmed.as_bytes().first().is_some_and(u8::is_ascii_digit)
+    let trimmed = before_comment.trim().trim_matches(['"', '\'']);
+    trimmed
+        .trim_start_matches(['=', '^', '~'])
+        .as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_digit)
+        .then_some(trimmed)
 }
 
-/// Whether a workflow line assigns or passes a pinned `cargo-rullst` version:
+/// The literal `cargo-rullst` versions a workflow line pins:
 /// `RULLST_CLI_VERSION`, `cargo install cargo-rullst --version …`, or
 /// `cargo-rullst@…`.
-pub(in super::super) fn pins_cli_version(line: &str) -> bool {
+pub(in super::super) fn cli_pins(line: &str) -> Vec<&str> {
+    let mut pins = Vec::new();
     let trimmed = line.trim_start();
     if trimmed.is_empty() || trimmed.starts_with('#') {
-        return false;
+        return pins;
     }
     let key = "RULLST_CLI_VERSION";
     for (index, _) in line.match_indices(key) {
@@ -193,25 +220,23 @@ pub(in super::super) fn pins_cli_version(line: &str) -> bool {
         }
         let after = line[index + key.len()..].trim_start();
         if let Some(value) = after.strip_prefix(':').or_else(|| after.strip_prefix('='))
-            && has_literal_version_value(value)
+            && let Some(version) = literal_version(value)
         {
-            return true;
+            pins.push(version);
         }
     }
     if !line.contains("cargo-rullst") {
-        return false;
+        return pins;
     }
     for (index, _) in line.match_indices("cargo-rullst@") {
         let token = line[index + "cargo-rullst@".len()..]
             .split_whitespace()
             .next()
             .unwrap_or("");
-        if has_literal_version_value(token) {
-            return true;
-        }
+        pins.extend(literal_version(token));
     }
     let parts: Vec<&str> = line.split_whitespace().collect();
-    parts.iter().enumerate().any(|(i, part)| {
+    for (i, part) in parts.iter().enumerate() {
         let raw = if let Some(val) = part.strip_prefix("--version=") {
             Some(val)
         } else if *part == "--version" {
@@ -219,15 +244,32 @@ pub(in super::super) fn pins_cli_version(line: &str) -> bool {
         } else {
             None
         };
-        raw.is_some_and(has_literal_version_value)
-    })
+        pins.extend(raw.and_then(literal_version));
+    }
+    pins
 }
 
-/// Matching unreviewed lines in a GitHub workflow that pin a CLI version.
+/// Whether a workflow line pins a `cargo-rullst` version other than exactly
+/// `target` (`13.1.0`, `"13.1.0"` or `=13.1.0`); a line already pinned to
+/// the target needs no update.
+pub(in super::super) fn pins_other_cli_version(line: &str, target: &str) -> bool {
+    cli_pins(line)
+        .into_iter()
+        .any(|pin| pin.strip_prefix('=').unwrap_or(pin) != target)
+}
+
+/// Matching unreviewed lines in a GitHub workflow that pin a CLI version
+/// other than `target`.
 pub(in super::super) fn workflow_cli_pin_findings(
     text: &str,
+    target: &str,
     reviewed: &mut Vec<&'static Rule>,
 ) -> Vec<usize> {
     let lines: Vec<&str> = text.lines().collect();
-    super::super::reviewed::unreviewed_lines(&lines, &WORKFLOW_CLI_PIN, pins_cli_version, reviewed)
+    super::super::reviewed::unreviewed_lines(
+        &lines,
+        &WORKFLOW_CLI_PIN,
+        |line| pins_other_cli_version(line, target),
+        reviewed,
+    )
 }

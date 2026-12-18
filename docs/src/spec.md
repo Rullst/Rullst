@@ -5311,8 +5311,11 @@ assistant, not a claim that compilation proves production compatibility.
 * 🟢 **`[Implemented / Bounded]` Transaction:** the default target is the exact
   installed `cargo-rullst` version; `--to` accepts only the same major train as
   that CLI. Before writes, the command snapshots workspace manifests, the root
-  lockfile and Rust sources under `target/rullst-upgrades`. It applies only
-  dependency edits and compiler-provided `cargo fix` changes, then requires
+  lockfile, Rust sources and the workflows it edits under `rullst-upgrades`
+  in Cargo's target directory (`cargo metadata`'s `target_directory`, else
+  `target`). It applies only dependency edits, `RULLST_CLI_VERSION` pins in
+  `.github/workflows` that name exactly the project's previous version, and
+  compiler-provided `cargo fix` changes, then requires
   `cargo check --workspace --all-targets --locked` to pass. Managed version
   requirements are exact `=VERSION` pins, so an explicitly selected release
   cannot silently resolve a later patch/minor release. `cargo fix` resolves

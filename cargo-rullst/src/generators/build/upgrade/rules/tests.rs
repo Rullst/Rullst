@@ -35,6 +35,7 @@ mod non_exhaustive_globs;
 mod raw_text;
 mod rc1_experimental;
 mod rc1_gaps;
+mod rc2_upgrade;
 mod releases;
 mod reviewed;
 mod scanner;

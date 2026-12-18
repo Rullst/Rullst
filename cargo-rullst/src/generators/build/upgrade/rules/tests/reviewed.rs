@@ -30,7 +30,7 @@ fn scan_project(
     manifest: &str,
 ) -> (Vec<(String, &'static str, usize)>, Vec<&'static str>) {
     let plans = [package(root, manifest)];
-    let scan = scan_workspace(root, &plans, TARGET_MAJOR).unwrap();
+    let scan = scan_workspace(root, &plans, &semver::Version::new(13, 1, 0)).unwrap();
     let findings = scan
         .findings
         .iter()
@@ -250,7 +250,7 @@ fn scripts_ci_container_files_and_docs_running_green_are_reviewed() {
     .collect();
     assert_eq!(found, expected);
     let plans = vec![package(project.root(), MANIFEST)];
-    let (_, reviewed) = project_findings(project.root(), &plans);
+    let (_, reviewed) = project_findings(project.root(), &plans, &semver::Version::new(13, 1, 0));
     let reviewed: Vec<&str> = reviewed.iter().map(|rule| rule.code).collect();
     assert_eq!(reviewed, [GREEN, GREEN]);
     let rule = CATALOG.iter().find(|rule| rule.code == GREEN).unwrap();

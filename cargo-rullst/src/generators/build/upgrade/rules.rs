@@ -43,7 +43,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
-pub(crate) use catalog::{CATALOG, REMOVED_API_RULES};
+pub(crate) use catalog::{CATALOG, REMOVED_API_RULES, WORKFLOW_CLI_PIN};
 pub(crate) use reviewed::MARKER as REVIEWED_MARKER;
 pub(crate) use selection::{RuleSelection, release_before};
 
@@ -145,6 +145,8 @@ pub(crate) struct SourceScan {
     /// The rule of each review location a `rullst-upgrade: reviewed` marker
     /// left out.
     pub reviewed: Vec<&'static Rule>,
+    /// The workflow CLI pins the upgrade rewrites to the target.
+    pub workflow_pins: Vec<super::workflows::WorkflowPinEdit>,
 }
 
 impl SourceScan {
@@ -330,10 +332,10 @@ pub(super) struct WorkspaceFacts {
 pub(super) fn scan_workspace(
     root: &Path,
     plans: &[ManifestUpgradePlan],
-    target_major: u64,
+    target: &Version,
 ) -> Result<SourceScan, Box<dyn std::error::Error>> {
     let mut scan = SourceScan::default();
-    if target_major != TARGET_MAJOR {
+    if target.major != TARGET_MAJOR {
         return Ok(scan);
     }
     let (mut manifest_findings, mut facts) = files::manifest_findings(plans);
@@ -351,7 +353,7 @@ pub(super) fn scan_workspace(
     for package_root in &package_roots {
         scan_package(package_root, &facts, &mut scan)?;
     }
-    let (mut project, marked) = files::project_findings(root, plans);
+    let (mut project, marked) = files::project_findings(root, plans, target);
     scan.reviewed.extend(marked);
     scan.reviewed.extend(reviewed::drop_reviewed(&mut project));
     scan.findings.extend(project);

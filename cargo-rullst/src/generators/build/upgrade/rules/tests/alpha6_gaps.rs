@@ -423,7 +423,12 @@ fn a_journal_mode_or_another_database_is_not_reviewed() {
         "[database]\n# rullst-upgrade: reviewed V13-SQLITE-WAL-AVAILABLE on NFS\nurl = \"sqlite://db.sqlite\"\n",
     );
     let plans = vec![plan(marked.root().join("Cargo.toml"), PACKAGE)];
-    let mut found = super::super::files::project_findings(marked.root(), &plans).0;
+    let mut found = super::super::files::project_findings(
+        marked.root(),
+        &plans,
+        &semver::Version::new(13, 1, 0),
+    )
+    .0;
     let reviewed = super::super::reviewed::drop_reviewed(&mut found);
     assert!(found.is_empty(), "{found:?}");
     assert_eq!(reviewed.len(), 1);

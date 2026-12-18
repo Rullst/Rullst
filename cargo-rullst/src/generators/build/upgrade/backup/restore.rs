@@ -30,17 +30,67 @@ struct Entry {
     snapshot: Option<(PathBuf, u64)>,
 }
 
+#[cfg(test)]
 pub(super) fn restore_from(root: &Path, requested: &Path) -> Result<PathBuf, RestoreError> {
-    let root = root.canonicalize()?;
-    let relative = project_relative_path(&root, requested)?;
-    validate_directory_creation(&root, &relative)?;
-    let backup = root.join(relative).canonicalize()?;
-    let allowed = root.join("target/rullst-upgrades");
+    restore_from_in(root, None, requested)
+}
+
+/// The backup at `requested` inside `<target_dir>/rullst-upgrades`, when that
+/// directory exists outside `<root>/target/rullst-upgrades` and holds it;
+/// `None` sends the request to the project's own directory. No component
+/// below the upgrades directory may be a symlink.
+fn target_dir_backup(
+    root: &Path,
+    target_dir: &Path,
+    requested: &Path,
+) -> Result<Option<PathBuf>, RestoreError> {
+    let Ok(allowed) = target_dir.join("rullst-upgrades").canonicalize() else {
+        return Ok(None);
+    };
+    if allowed == root.join("target/rullst-upgrades") {
+        return Ok(None);
+    }
+    let requested = root.join(requested);
+    let Ok(relative) = project_relative_path(&allowed, &requested) else {
+        return Ok(None);
+    };
+    validate_directory_creation(&allowed, &relative)?;
+    let backup = allowed.join(relative).canonicalize()?;
     if !backup.starts_with(&allowed) || backup == allowed {
         return Err(RestoreError::Invalid(
-            "backup must be inside this project's target/rullst-upgrades directory",
+            "backup must be inside a run directory of the rullst-upgrades directory",
         ));
     }
+    Ok(Some(backup))
+}
+
+/// Restores the backup at `requested`: inside `<root>/target/rullst-upgrades`
+/// or, when given, `<target_dir>/rullst-upgrades`.
+pub(super) fn restore_from_in(
+    root: &Path,
+    target_dir: Option<&Path>,
+    requested: &Path,
+) -> Result<PathBuf, RestoreError> {
+    let root = root.canonicalize()?;
+    let external = match target_dir {
+        Some(target_dir) => target_dir_backup(&root, target_dir, requested)?,
+        None => None,
+    };
+    let backup = match external {
+        Some(backup) => backup,
+        None => {
+            let relative = project_relative_path(&root, requested)?;
+            validate_directory_creation(&root, &relative)?;
+            let backup = root.join(relative).canonicalize()?;
+            let allowed = root.join("target/rullst-upgrades");
+            if !backup.starts_with(&allowed) || backup == allowed {
+                return Err(RestoreError::Invalid(
+                    "backup must be inside this project's target/rullst-upgrades directory or Cargo's target directory",
+                ));
+            }
+            backup
+        }
+    };
     validate_directory_creation(&backup, Path::new("files"))?;
     let files = backup.join("files");
     let index_meta = validate_file(&backup, Path::new("index.tsv"))?
@@ -218,12 +268,24 @@ pub(super) fn validate_relative_restore_path(path: &Path) -> Result<(), RestoreE
     if path != Path::new("Cargo.lock")
         && path.file_name().and_then(|name| name.to_str()) != Some("Cargo.toml")
         && path.extension().and_then(|ext| ext.to_str()) != Some("rs")
+        && !is_workflow(path)
     {
         return Err(RestoreError::Invalid(
             "file outside the upgrade snapshot contract",
         ));
     }
     Ok(())
+}
+
+/// A GitHub workflow, `.github/workflows/<name>.yml` or `.yaml`, whose
+/// `RULLST_CLI_VERSION` pin an upgrade can rewrite.
+fn is_workflow(path: &Path) -> bool {
+    let parts: Vec<&std::ffi::OsStr> = path.components().map(Component::as_os_str).collect();
+    matches!(parts.as_slice(), [github, workflows, _] if *github == ".github" && *workflows == "workflows")
+        && matches!(
+            path.extension().and_then(|extension| extension.to_str()),
+            Some("yml" | "yaml")
+        )
 }
 
 pub(super) fn validate_file(

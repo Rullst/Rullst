@@ -4,6 +4,9 @@ use walkdir::{DirEntry, WalkDir};
 
 #[path = "backup/restore.rs"]
 mod restore;
+#[cfg(test)]
+#[path = "backup/target_dir_tests.rs"]
+mod target_dir_tests;
 
 #[derive(Debug)]
 pub(super) struct UpgradeBackup {
@@ -12,10 +15,77 @@ pub(super) struct UpgradeBackup {
     report_path: PathBuf,
 }
 
+/// The directory, under Cargo's target directory, that holds the backups.
+const UPGRADES: &str = "rullst-upgrades";
+
+/// The Cargo target directory of the project at `root`: `cargo metadata`'s
+/// `target_directory`, which follows `CARGO_TARGET_DIR` and
+/// `build.target-dir`; when Cargo cannot say (a manifest a failed upgrade
+/// left broken), `CARGO_TARGET_DIR` or `<root>/target`.
+pub(super) fn cargo_target_dir(root: &Path) -> PathBuf {
+    std::process::Command::new("cargo")
+        .args(["metadata", "--format-version", "1", "--no-deps"])
+        .current_dir(root)
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| target_directory(&output.stdout))
+        .unwrap_or_else(|| fallback_target_dir(root, std::env::var_os("CARGO_TARGET_DIR")))
+}
+
+/// `configured` (`CARGO_TARGET_DIR`, relative to `root`) unless empty, else
+/// `<root>/target`.
+fn fallback_target_dir(root: &Path, configured: Option<std::ffi::OsString>) -> PathBuf {
+    configured
+        .filter(|configured| !configured.is_empty())
+        .map_or_else(|| root.join("target"), |configured| root.join(configured))
+}
+
+/// The absolute `target_directory` of a `cargo metadata` document.
+fn target_directory(metadata: &[u8]) -> Option<PathBuf> {
+    let document: serde_json::Value = serde_json::from_slice(metadata).ok()?;
+    let directory = PathBuf::from(document.get("target_directory")?.as_str()?);
+    directory.is_absolute().then_some(directory)
+}
+
+/// The directory that holds the backups for `target_dir`, created if
+/// missing, and checked to contain no symlink: from the project root when
+/// the target directory is inside the project, else from the target
+/// directory itself.
+fn upgrades_directory(
+    project_root: &Path,
+    target_dir: &Path,
+) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    if let Ok(inside) = target_dir.strip_prefix(project_root) {
+        let relative = inside.join(UPGRADES);
+        restore::validate_directory_creation(project_root, &relative)?;
+        return Ok(project_root.join(relative));
+    }
+    std::fs::create_dir_all(target_dir)?;
+    let target_dir = target_dir.canonicalize()?;
+    restore::validate_directory_creation(&target_dir, Path::new(UPGRADES))?;
+    Ok(target_dir.join(UPGRADES))
+}
+
 impl UpgradeBackup {
+    #[cfg(test)]
     pub(super) fn create(
         project_root: &Path,
         plans: &[ManifestUpgradePlan],
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        let target_dir = project_root.canonicalize()?.join("target");
+        Self::create_in(project_root, &target_dir, plans, &[])
+    }
+
+    /// Snapshots the manifests of `plans`, `Cargo.lock`, the packages' Rust
+    /// sources and `extra` files of the project into a new directory under
+    /// `<target_dir>/rullst-upgrades`.
+    pub(super) fn create_in(
+        project_root: &Path,
+        target_dir: &Path,
+        plans: &[ManifestUpgradePlan],
+        extra: &[PathBuf],
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let project_root = project_root.canonicalize()?;
         let run_id = format!(
@@ -23,12 +93,8 @@ impl UpgradeBackup {
             crate::clock::compact_utc(crate::clock::now()?),
             rand::random::<u64>()
         );
-        let root = project_root
-            .join("target")
-            .join("rullst-upgrades")
-            .join(run_id);
+        let root = upgrades_directory(&project_root, target_dir)?.join(run_id);
         let files_root = root.join("files");
-        restore::validate_directory_creation(&project_root, Path::new("target/rullst-upgrades"))?;
         let mut builder = std::fs::DirBuilder::new();
         builder.recursive(true);
         #[cfg(unix)]
@@ -54,6 +120,11 @@ impl UpgradeBackup {
             .filter_map(|(path, _)| path.parent().map(Path::to_path_buf))
             .collect::<Vec<_>>();
         originals.push(project_root.join("Cargo.lock"));
+        for path in extra {
+            let relative = restore::project_relative_path(&project_root, path)?;
+            restore::validate_relative_restore_path(&relative)?;
+            originals.push(project_root.join(relative));
+        }
         for package_root in package_roots {
             originals.extend(rust_sources(&package_root)?);
         }
@@ -107,15 +178,31 @@ impl UpgradeBackup {
     }
 
     pub(super) fn restore(&self) -> Result<(), Box<dyn std::error::Error>> {
-        Self::restore_from(&self.project_root, &self.root)?;
+        let parent = self.root.parent().and_then(Path::parent);
+        restore::restore_from_in(&self.project_root, parent, &self.root)?;
         Ok(())
     }
 
+    #[cfg(test)]
     pub(super) fn restore_from(
         project_root: &Path,
         requested: &Path,
     ) -> Result<PathBuf, Box<dyn std::error::Error>> {
         Ok(restore::restore_from(project_root, requested)?)
+    }
+
+    /// Restores the backup at `requested`, which must be inside
+    /// `<project>/target/rullst-upgrades` or `<target_dir>/rullst-upgrades`.
+    pub(super) fn restore_from_in(
+        project_root: &Path,
+        target_dir: &Path,
+        requested: &Path,
+    ) -> Result<PathBuf, Box<dyn std::error::Error>> {
+        Ok(restore::restore_from_in(
+            project_root,
+            Some(target_dir),
+            requested,
+        )?)
     }
 
     pub(super) fn write_reports(

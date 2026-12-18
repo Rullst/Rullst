@@ -529,8 +529,11 @@ cargo rullst upgrade --restore target/rullst-upgrades/<run-id>
 The CLI uses Cargo metadata to scope workspace manifests, preserves TOML
 comments/order, updates normal, inline, workspace, target-specific and renamed
 Rullst dependencies, and reports unversioned path/git entries. Before applying,
-it snapshots workspace manifests, the root `Cargo.lock`, and Rust sources under
-`target/rullst-upgrades/`; a failed Cargo gate restores them by default. The
+it snapshots workspace manifests, the root `Cargo.lock`, Rust sources and the
+workflows whose `RULLST_CLI_VERSION` it rewrites under `rullst-upgrades/` in
+Cargo's target directory (`target/` unless `CARGO_TARGET_DIR` or
+`build.target-dir` moves it; the plan prints the directory before writing);
+a failed Cargo gate restores them by default. The
 reports use the `rullst.upgrade-plan.v1` schema and include version-selected
 source findings.
 

@@ -3,11 +3,13 @@
 mod backup;
 mod behavior;
 mod current;
+mod downgrade;
 mod isolated;
 mod manifest;
 mod report;
 mod rules;
 mod scan;
+mod workflows;
 
 pub(crate) use isolated::{
     prepare_manifests, validate_prepared_manifests, validate_prepared_resolution,
@@ -16,6 +18,9 @@ pub(crate) use isolated::{
 use crate::term::display_path;
 use crate::ui::spinner::with_spinner;
 use colored::Colorize;
+use downgrade::reject_downgrade;
+#[cfg(test)]
+use downgrade::requirement_exceeds;
 use manifest::ManifestUpgradePlan;
 use rules::{FindingKind, SourceScan};
 use semver::Version;
@@ -143,10 +148,19 @@ fn plan_project(
 
     reject_downgrade(root, &target, &plans)?;
     scan::reject_symlinked_sources(&package_roots)?;
-    let mut scan = rules::scan_workspace(root, &plans, target.major)?;
+    let mut scan = rules::scan_workspace(root, &plans, &target)?;
     let current = current::application_version(root, &plans)?;
     let from = from_version(from, current.as_ref())?;
+    scan.workflow_pins = workflows::plan(root, current.as_ref(), &target);
     scan.select(current, from, all_rules);
+    // A pin the upgrade rewrites needs no review.
+    scan.findings.retain(|finding| {
+        finding.rule.code != rules::WORKFLOW_CLI_PIN.code
+            || !scan
+                .workflow_pins
+                .iter()
+                .any(|pin| pin.path == finding.path && pin.line == finding.line)
+    });
     Ok(Planned {
         target,
         plans,
@@ -248,7 +262,8 @@ fn findings_hint(root: &Path, scan: &SourceScan) -> String {
 pub fn run_upgrade(options: UpgradeOptions) -> Result<(), Box<dyn std::error::Error>> {
     let root = std::env::current_dir()?.canonicalize()?;
     if let Some(backup_path) = options.restore.as_deref() {
-        let restored = backup::UpgradeBackup::restore_from(&root, backup_path)?;
+        let target_dir = backup::cargo_target_dir(&root);
+        let restored = backup::UpgradeBackup::restore_from_in(&root, &target_dir, backup_path)?;
         println!(
             "{}",
             format!(
@@ -295,7 +310,7 @@ pub fn run_upgrade(options: UpgradeOptions) -> Result<(), Box<dyn std::error::Er
         return Err(refusal.into());
     }
 
-    if changed == 0 {
+    if changed == 0 && scan.workflow_pins.is_empty() {
         println!(
             "{}",
             "\nNo version edits are required. Review any path/git warnings while the current graph is validated."
@@ -303,7 +318,17 @@ pub fn run_upgrade(options: UpgradeOptions) -> Result<(), Box<dyn std::error::Er
         );
     }
 
-    let backup = backup::UpgradeBackup::create(&root, &plans)?;
+    let target_dir = backup::cargo_target_dir(&root);
+    println!(
+        "Writing the upgrade backup and report under {}",
+        display_path(&target_dir.join("rullst-upgrades"))
+    );
+    let workflow_files: Vec<PathBuf> = scan
+        .workflow_pins
+        .iter()
+        .map(|pin| pin.path.clone())
+        .collect();
+    let backup = backup::UpgradeBackup::create_in(&root, &target_dir, &plans, &workflow_files)?;
     let report_path = backup.write_reports(
         &report::render_report(&root, &target, &plans, &scan),
         &json_report,
@@ -313,6 +338,14 @@ pub fn run_upgrade(options: UpgradeOptions) -> Result<(), Box<dyn std::error::Er
         let recovery = recover_after_failure(&backup, options.keep_on_failure)?;
         return Err(UpgradeError::CommandFailed {
             command: "writing Cargo.toml",
+            recovery: format!("{recovery}; original error: {error}"),
+        }
+        .into());
+    }
+    if let Err(error) = workflows::apply(&root, &scan.workflow_pins) {
+        let recovery = recover_after_failure(&backup, options.keep_on_failure)?;
+        return Err(UpgradeError::CommandFailed {
+            command: "updating RULLST_CLI_VERSION in .github/workflows",
             recovery: format!("{recovery}; original error: {error}"),
         }
         .into());
@@ -412,58 +445,6 @@ fn target_version(requested: Option<&str>) -> Result<Version, UpgradeError> {
         return Err(UpgradeError::IncompatibleCli { target, cli });
     }
     Ok(target)
-}
-
-/// Rejects a plan that would pin a requirement, or move `Cargo.lock`, below
-/// `target`, as an older CLI (or `--to`) would otherwise do silently.
-fn reject_downgrade(
-    root: &Path,
-    target: &Version,
-    plans: &[ManifestUpgradePlan],
-) -> Result<(), Box<dyn std::error::Error>> {
-    for change in plans.iter().flat_map(|plan| &plan.changes) {
-        if requirement_exceeds(&change.from, target) {
-            return Err(UpgradeError::Downgrade {
-                package: change.package.clone(),
-                current: format!("requirement `{}`", change.from),
-                target: target.clone(),
-            }
-            .into());
-        }
-    }
-    if let Some((package, version)) = isolated::locked_above(root, target)? {
-        return Err(UpgradeError::Downgrade {
-            package,
-            current: format!("{version} in Cargo.lock"),
-            target: target.clone(),
-        }
-        .into());
-    }
-    Ok(())
-}
-
-/// Whether any lower bound of `requirement` admits only versions above `target`.
-fn requirement_exceeds(requirement: &str, target: &Version) -> bool {
-    let Ok(requirement) = semver::VersionReq::parse(requirement) else {
-        return false;
-    };
-    requirement.comparators.iter().any(|comparator| {
-        let mut minimum = Version::new(
-            comparator.major,
-            comparator.minor.unwrap_or(0),
-            comparator.patch.unwrap_or(0),
-        );
-        minimum.pre = comparator.pre.clone();
-        match comparator.op {
-            semver::Op::Greater => minimum >= *target,
-            semver::Op::Exact
-            | semver::Op::GreaterEq
-            | semver::Op::Tilde
-            | semver::Op::Caret
-            | semver::Op::Wildcard => minimum > *target,
-            _ => false,
-        }
-    })
 }
 
 fn cargo_command(root: &Path, args: &[&str]) -> bool {

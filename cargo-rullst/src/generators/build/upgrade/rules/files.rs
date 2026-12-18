@@ -5,6 +5,7 @@
 use super::alpha6_passkeys::passkey_features;
 use super::catalog::*;
 use super::{ManifestUpgradePlan, Rule, SourceFinding, WorkspaceFacts};
+use semver::Version;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
@@ -19,6 +20,8 @@ mod deploy;
 mod features;
 #[path = "files/footprint.rs"]
 mod footprint;
+#[path = "files/gitignore.rs"]
+mod gitignore;
 #[path = "files/htmx.rs"]
 mod htmx;
 #[path = "files/script_tokens.rs"]
@@ -383,6 +386,7 @@ fn dns_label(name: &str) -> bool {
 pub(super) fn project_findings(
     root: &Path,
     plans: &[ManifestUpgradePlan],
+    target: &Version,
 ) -> (Vec<SourceFinding>, Vec<&'static Rule>) {
     let mut findings = Vec::new();
     let mut push = |rule: &'static Rule, relative: &str, line: usize| {
@@ -415,9 +419,7 @@ pub(super) fn project_findings(
         }
     }
     if let Some(text) = &gitignore {
-        for line in lines_of(text, |line| {
-            matches!(line.trim(), "Cargo.lock" | "/Cargo.lock" | "**/Cargo.lock")
-        }) {
+        for line in gitignore::lock_ignoring_lines(text) {
             push(&CARGO_LOCK_IGNORED, ".gitignore", line);
         }
     }
@@ -566,7 +568,9 @@ pub(super) fn project_findings(
         if script.starts_with(".github/workflows/")
             && (script.ends_with(".yml") || script.ends_with(".yaml"))
         {
-            for line in scripts::workflow_cli_pin_findings(&text, &mut reviewed) {
+            for line in
+                scripts::workflow_cli_pin_findings(&text, &target.to_string(), &mut reviewed)
+            {
                 push(&WORKFLOW_CLI_PIN, &script, line);
             }
         }

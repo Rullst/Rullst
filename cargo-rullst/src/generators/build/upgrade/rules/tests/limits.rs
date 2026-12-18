@@ -81,11 +81,11 @@ fn a_workspace_may_hold_at_most_10_000_findings() {
             .collect::<String>()
     };
     std::fs::write(root.join("src/views.rs"), handlers(MAX_FINDINGS)).unwrap();
-    let scan = scan_workspace(root, &plans, TARGET_MAJOR).unwrap();
+    let scan = scan_workspace(root, &plans, &semver::Version::new(13, 1, 0)).unwrap();
     assert_eq!(scan.findings.len(), MAX_FINDINGS);
     std::fs::write(root.join("src/views.rs"), handlers(MAX_FINDINGS + 1)).unwrap();
     assert_eq!(
-        scan_workspace(root, &plans, TARGET_MAJOR)
+        scan_workspace(root, &plans, &semver::Version::new(13, 1, 0))
             .unwrap_err()
             .to_string(),
         "migration findings exceed 10,000 entries; review a smaller project first"
