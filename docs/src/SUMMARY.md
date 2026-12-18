@@ -7,7 +7,6 @@
 - [Database Support](database-support.md)
 - [API Reference & REST Learning Path](api-reference.md)
 - [Why Rullst?](why-Rullst.md)
-  - [What Comes in the Box: Rullst, Axum, Actix Web and Loco](comparison.md)
 - [An AI Assistant's Evaluation](ai-evaluation.md)
 - [💡 The Rullst Philosophy](philosophy.md)
 - [Simple Capability Status](capability-status.md)

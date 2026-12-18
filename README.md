@@ -68,38 +68,32 @@ Axum, so an `axum::Router` still mounts in it
 
 ### What comes in the box
 
-| | Rullst | Axum | Actix Web | Loco |
-| :--- | :---: | :---: | :---: | :---: |
-| Project generator with starters | ✅ | — | — | ✅ |
-| Tests and a CI workflow in each new project | ✅ | — | — | ✅ |
-| CSRF protection | ✅ on | — | — | ⚙️ off¹ |
-| Secure headers (Rullst: with a per-request CSP nonce) | ✅ on | 🧩 | ⚙️ you set them | ⚙️ off |
-| Request filter (WAF) | ✅ on² | — | — | — |
-| ORM and migrations | ✅ | — | — | ✅ |
-| Background jobs | ✅ | — | — | ✅ |
-| Sign-in (Rullst: passkeys and OAuth2/OIDC opt-in) | ✅ | — | 🧩 sessions | ✅ JWT |
-| Admin panel for your models | ✅ opt-in | — | — | — |
-| Billing (Stripe, InfinitePay) | ✅ opt-in | — | — | — |
-| Transactional mail | ✅ opt-in | — | — | ✅ SMTP |
-| LLM client | ✅ opt-in | — | — | — |
-| Resource and carbon report (`cargo rullst footprint`) | ✅ | — | — | — |
-| Assisted upgrade (`cargo rullst upgrade`) | ✅ | — | — | guide + `doctor` |
+Rullst, Loco, Topcoat and Laravel for Rust all build web applications in Rust
+on Tokio, and each one is the better fit for some projects. What each one
+documents, in short:
 
-✅ built in · ⚙️ built in, off by default · 🧩 through an add-on crate
-(`tower-http`, `actix-session`) · — not part of the framework or its documentation ·
-*opt-in*: an optional Rullst package or generator.
-¹ On in Loco's server-rendered starter. ² Refuses requests in staging and
-production; only logs in development.
+| You need | Rullst | Loco | Topcoat | Laravel for Rust |
+| :--- | :--- | :--- | :--- | :--- |
+| CSRF protection | On in every starter | Off by default; on in its server-rendered starter | An origin check, on by default | On by default for browser routes |
+| Secure headers | On in every starter | Available, off by default | Not documented | Two on by default |
+| Filter for hostile requests (WAF) | Refuses them in staging and production, logs in development | Not documented | Not documented | Not documented |
+| Accounts and passwords | Argon2 and encrypted sessions; opt-in passkeys, OAuth2/OIDC | JWT and Argon2id; opt-in sessions, OAuth2 | Sessions; authentication is on its roadmap | Sessions, bcrypt, password resets, social login; you write the sign-in pages |
+| Payments and webhooks | Stripe, InfinitePay | Not documented; a signed-webhook extractor | Not documented | Not documented |
+| Admin for your data | Nexus, for the models you register | Not documented | Not built in | Not documented |
+| Background jobs | In-process, SQLite or Redis queues, cron scheduler | In-process, Redis, PostgreSQL or SQLite, scheduler | On its roadmap | Database, Redis, Amazon SQS or Laravel Cloud, scheduler |
+| Mail services | Resend, AWS SES, SendPulse, SMTP (AWS SES and SendPulse tested offline only) | SMTP | SMTP | Resend, Amazon SES (no SMTP transport) |
+| Databases | SQLite, PostgreSQL, MySQL/MariaDB | SQLite, PostgreSQL | SQLite, through Toasty | PostgreSQL, MySQL/MariaDB, SQLite |
+| Browser behaviour written in Rust | No: htmx and Alpine.js | No: Tera templates or a React SPA | Yes: `$(...)` expressions become JavaScript | No: Inertia (React, Vue or Svelte) or Jinja |
+| Stable release | 13.0.0; ten advisories of 17 December 2026 are fixed only in 13.1.0-rc.1 | 1.x since July 2026 | No: 0.x | No: 0.x, which its documentation calls beta |
+| Community | The smallest of the four; one maintainer | The largest of the four | Growing, in the tokio-rs organization | New, from the Laravel organization |
 
-<sub>Checked on 18 December 2026 against `rullst 13.1.0-rc.1`, `axum 0.8.9`,
-`actix-web 4.24.2` and `loco-rs 1.4.0`. Axum and Actix Web are deliberately
-minimal HTTP frameworks that leave these choices to you, so this compares
-scope, not quality or speed. Every cell is sourced on the
-[comparison page](https://rullst.github.io/Rullst/book/comparison.html); the
-[rullst.win comparison](https://rullst.win/compare/) covers Loco, Topcoat and
-Laravel for Rust topic by topic, and
-[when another choice may be better](https://rullst.github.io/Rullst/book/why-Rullst.html#when-another-choice-may-be-better)
-is part of [Why Rullst?](https://rullst.github.io/Rullst/book/why-Rullst.html).</sub>
+<sub>Checked on 17 December 2026 against `rullst 13.1.0-rc.1`, `loco-rs 1.4.0`,
+`topcoat 0.12.1` and `laravel-rust 0.4.0`. "Not documented" means the
+project's documentation does not describe it; you can still add it yourself.
+Rullst's maintainer wrote this summary. Sources, topic-by-topic detail and
+when to choose each one: [rullst.win/compare](https://rullst.win/compare/)
+([em português](https://rullst.win/pt-br/comparar/)). See also
+[when another choice may be better](https://rullst.github.io/Rullst/book/why-Rullst.html#when-another-choice-may-be-better).</sub>
 
 <a id="quickstart"></a>
 
