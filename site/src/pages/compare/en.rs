@@ -4,7 +4,7 @@
 use rullst::html;
 use rullst::html::Markup;
 
-use super::{en_topics, glossary};
+use super::en_topics;
 use crate::pages::blocks;
 use crate::pages::{Context, Lang, made_with};
 
@@ -146,7 +146,7 @@ pub fn page(cx: &Context, summary: Option<Markup>, results: Markup) -> Markup {
                         <p>"As UI frameworks, neither ships an ORM, migrations or authentication, and neither documents mail, background jobs or an admin panel. The Leptos book says Leptos itself provides neither the HTTP server nor the database; the Dioxus documentation says Dioxus does not provide a built-in way of managing authentication, and its database tutorial uses "<code>"rusqlite"</code>" and names SQLx and SeaORM among the alternatives. Applications assemble these parts from other crates: the Leptos authentication example and the Dioxus authentication guide both use "<code>"axum_session_auth"</code>" with SQLx."</p>
                         <p>"They are not in the Performance section because it measures equivalent applications serving HTTP requests. The server side of a Leptos application runs on Actix Web or Axum through Leptos's integrations, and Dioxus Fullstack is built on Axum, which is already the benchmark's baseline; an equivalent application would also need its ORM and authentication assembled by hand. The approaches are complementary: a Leptos or Dioxus interface can call a Rullst HTTP API."</p>
                     </section>
-                    {glossary::section(Lang::En)}
+                    {en_topics::glossary()}
                     <section id="sources" aria-labelledby="sources-heading">
                         <h2 id="sources-heading">"Sources"</h2>
                         <ul>

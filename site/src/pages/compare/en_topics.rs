@@ -1,5 +1,5 @@
 //! The topics of the English comparison page: what Rullst, Loco, Topcoat and Laravel for Rust
-//! each chose, with the advantage and the cost of each choice.
+//! each chose, with the advantage and the cost of each choice; and the page's glossary.
 
 use rullst::html;
 use rullst::html::Markup;
@@ -298,6 +298,43 @@ pub fn topics() -> Markup {
                         minus: html! { "The youngest of the four, and outside contributors can open issues but not pull requests." },
                     },
                 ])}
+        </section>
+    }
+}
+
+/// The glossary of `/compare/`: one plain line for each technical term, with the same entry ids
+/// (`term-…`) as the Portuguese page.
+pub fn glossary() -> Markup {
+    html! {
+        <section id="glossary" aria-labelledby="glossary-heading">
+            <h2 id="glossary-heading">"Glossary"</h2>
+            <p>"One plain line for each technical term on this page."</p>
+            <dl class="compare-glossary">
+                <div id="term-csrf"><dt>"CSRF"</dt><dd>"Cross-site request forgery: another website makes a signed-in visitor's browser submit a form to your site without the visitor knowing. CSRF protection refuses those forged submissions."</dd></div>
+                <div id="term-waf"><dt>"WAF"</dt><dd>"Web application firewall: a filter that looks at each request and blocks the ones that match known attack patterns, such as SQL injection."</dd></div>
+                <div id="term-headers"><dt>"Security headers and CSP"</dt><dd>"Instructions sent with every page that tell the browser to apply safety rules; the Content Security Policy (CSP) lists where the page may load scripts, styles and images from."</dd></div>
+                <div id="term-xss"><dt>"XSS and escaping"</dt><dd>"Cross-site scripting: an attacker's script runs in your page, usually through text a user typed. Escaping turns such text into harmless characters before the page shows it."</dd></div>
+                <div id="term-session"><dt>"Session"</dt><dd>"How a site remembers that you signed in, usually with a cookie your browser sends back with every request."</dd></div>
+                <div id="term-jwt"><dt>"JWT"</dt><dd>"JSON Web Token: a signed token a client sends with each request to prove who it is, common for mobile apps and APIs."</dd></div>
+                <div id="term-orm"><dt>"ORM"</dt><dd>"Object-relational mapper: code that maps database tables to types in your program, so you write less SQL by hand."</dd></div>
+                <div id="term-migration"><dt>"Migration"</dt><dd>"A versioned script that changes the structure of the database (a new table or column) the same way on every machine."</dd></div>
+                <div id="term-queue"><dt>"Queue and dead-letter queue"</dt><dd>"A queue holds work to run in the background; a dead-letter queue keeps the jobs that kept failing, so someone can look at them."</dd></div>
+                <div id="term-scheduler"><dt>"Scheduler and cron"</dt><dd>"A scheduler runs a task at set times, such as every night at 2:00; cron is the classic Unix tool for this, and its way of writing those times."</dd></div>
+                <div id="term-spa"><dt>"SPA"</dt><dd>"Single-page application: the browser downloads a JavaScript program that builds every page itself and talks to the server through an API."</dd></div>
+                <div id="term-inertia"><dt>"Inertia"</dt><dd>"A library that lets server code hand pages to a React, Vue or Svelte interface without a separate API."</dd></div>
+                <div id="term-htmx"><dt>"htmx and Alpine.js"</dt><dd>"Two small JavaScript libraries driven by HTML attributes: htmx fetches HTML from the server and replaces part of the page; Alpine.js adds small interactions such as menus and toggles."</dd></div>
+                <div id="term-wasm"><dt>"Wasm"</dt><dd>"WebAssembly: a format that lets code compiled from languages such as Rust run inside the browser."</dd></div>
+                <div id="term-sse"><dt>"SSE and WebSockets"</dt><dd>"Server-sent events: a connection the browser keeps open so the server can push updates, such as a new message, to the page. A WebSocket is a similar connection that carries messages both ways."</dd></div>
+                <div id="term-tokio"><dt>"Tokio"</dt><dd>"The Rust library that runs many network tasks at the same time (an asynchronous runtime); all four frameworks are built on it."</dd></div>
+                <div id="term-rc"><dt>"Release candidate"</dt><dd>"A preview of the next version, published so people can test it before the final release; it can still change."</dd></div>
+                <div id="term-semver"><dt>"Breaking change and semver"</dt><dd>"A breaking change is an update that makes you change your own code. Semantic Versioning (semver) announces one by raising the first number (2.0.0 after 1.x); before 1.0, any release may break."</dd></div>
+                <div id="term-msrv"><dt>"MSRV"</dt><dd>"Minimum supported Rust version: the oldest Rust compiler that can build the framework."</dd></div>
+                <div id="term-ci"><dt>"CI"</dt><dd>"Continuous integration: builds and tests that run automatically on every change to the code."</dd></div>
+                <div id="term-vps"><dt>"VPS"</dt><dd>"Virtual private server: a rented virtual machine where you install and run your application yourself."</dd></div>
+                <div id="term-proxy"><dt>"Reverse proxy and HTTPS"</dt><dd>"A reverse proxy (such as Caddy or nginx) receives visitors' requests in front of the application and passes them on; it usually handles HTTPS, the encrypted connection behind the browser's padlock."</dd></div>
+                <div id="term-openapi"><dt>"OpenAPI"</dt><dd>"A standard, machine-readable description of an HTTP API, from which documentation and client code can be generated."</dd></div>
+                <div id="term-axum"><dt>"Axum"</dt><dd>"A small Rust web framework from the Tokio project. Rullst and Loco are built on it, and the Performance section uses it as the reference (1.00×)."</dd></div>
+            </dl>
         </section>
     }
 }

@@ -248,10 +248,10 @@ paragraph and the `checked` line with the authorship disclosure, the
 "where each one fits" cards followed by the at-a-glance table (`fit`), the
 topics, Performance, "what this page leaves out" (`not-covered`), the
 Leptos and Dioxus section and the glossary (`glossary`) before the Sources.
-The glossary (`site/src/pages/compare/glossary.rs`, both languages in one
-list so the ids match) gives one plain line per term; jargon in the
-at-a-glance table links its entry (`#term-…`), and the validator fails on a
-link to a missing entry.
+The glossary (`glossary()` in `en_topics.rs` and `pt_topics.rs`, with the
+same entry ids in both, which the validator compares) gives one plain line
+per term; jargon in the at-a-glance table links its entry (`#term-…`), and
+the validator fails on a link to a missing entry.
 
 A "Why not Leptos or Dioxus?" / "Por que não Leptos ou Dioxus?" section
 (`ui-frameworks`, after Performance and "what this page leaves out") explains why the page
