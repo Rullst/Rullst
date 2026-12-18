@@ -1,5 +1,5 @@
 //! Os temas da página de comparação em português: o que o Rullst, o Loco, o Topcoat e o Laravel
-//! for Rust escolheram, com a vantagem e o custo de cada escolha.
+//! for Rust escolheram, com a vantagem e o custo de cada escolha; e o glossário da página.
 
 use rullst::html;
 use rullst::html::Markup;
@@ -56,7 +56,7 @@ pub fn topics() -> Markup {
                     Choice {
                         chose: html! { "Sem ORM no crate "<code>"topcoat"</code>". "<code>"topcoat new --database toasty"</code>" gera uma aplicação que usa o Toasty sobre SQLite, com as migrações do Toasty." },
                         plus: html! { "Um projeto novo já começa com uma camada de banco e migrações ligadas." },
-                        minus: html! { "Documentado só para SQLite pelo Toasty; uma integração melhor com o Toasty está no roadmap." },
+                        minus: html! { "Documentado só para SQLite pelo Toasty (o próprio Toasty também suporta PostgreSQL, MySQL e DynamoDB); uma integração melhor com o Toasty está no roadmap." },
                     },
                     Choice {
                         chose: html! { "ORM próprio (structs "<code>"#[model]"</code>"), um query builder e SQL puro, para PostgreSQL (o padrão das aplicações novas), MySQL/MariaDB e SQLite, cada um uma feature do Cargo, sobre os drivers "<code>"tokio-postgres"</code>", "<code>"mysql_async"</code>" e "<code>"rusqlite"</code>". As migrações usam um schema builder e são compiladas dentro do binário." },
@@ -75,8 +75,8 @@ pub fn topics() -> Markup {
                         minus: html! { "Toda requisição paga por elas, o que reduz a vazão (veja "<a href="#benchmarks">"Desempenho"</a>"). Um único mantenedor, nenhuma auditoria externa, e as regras de autorização da sua aplicação continuam sendo suas." },
                     },
                     Choice {
-                        chose: html! { "JWT por padrão, com hash Argon2id e chaves de API. Sessões opcionais, guardadas num cookie assinado ou criptografado ou, desde a 1.3.0, num armazenamento em banco de dados ou Redis com \"lembrar de mim\", e OAuth2 com presets de GitHub e Google. O middleware de cabeçalhos seguros (presets como "<code>"github"</code>" e "<code>"owasp"</code>") existe, mas vem desativado por padrão. Desde a 1.4.0, o middleware "<code>"forgery_protection"</code>" recusa requisições de outros sites que alteram estado (pelo "<code>"Sec-Fetch-Site"</code>", ou comparando "<code>"Origin"</code>" com "<code>"Host"</code>", com um modo opcional por token); ele vem desligado por padrão e ligado no starter com renderização no servidor. Ligados por padrão: limite de payload, captura de panics, ETag, ids de requisição, logs, um cabeçalho "<code>"X-Powered-By"</code>" e, fora de produção, uma página de fallback." },
-                        plus: html! { "Tokens sem estado servem bem a clientes de API, o starter com renderização no servidor recusa envios de formulário vindos de outros sites, e os cabeçalhos seguros têm presets prontos que você pode ligar." },
+                        chose: html! { "JWT por padrão, com hash Argon2id e chaves de API. Todo app gerado com banco de dados já vem com cadastro, login, verificação de e-mail, redefinição de senha e magic links, como endpoints de uma API JSON em "<code>"/api/auth"</code>". Sessões opcionais, guardadas num cookie assinado ou criptografado ou, desde a 1.3.0, num armazenamento em banco de dados ou Redis com \"lembrar de mim\", e OAuth2 com presets de GitHub e Google. O middleware de cabeçalhos seguros (presets como "<code>"github"</code>" e "<code>"owasp"</code>") existe, mas vem desativado por padrão. Desde a 1.4.0, o middleware "<code>"forgery_protection"</code>" recusa requisições de outros sites que alteram estado (pelo "<code>"Sec-Fetch-Site"</code>", ou comparando "<code>"Origin"</code>" com "<code>"Host"</code>", com um modo opcional por token); ele vem desligado por padrão e ligado no starter com renderização no servidor. Ligados por padrão: limite de payload, captura de panics, ETag, ids de requisição, logs, um cabeçalho "<code>"X-Powered-By"</code>" e, fora de produção, uma página de fallback." },
+                        plus: html! { "Cadastro, login, verificação de e-mail, redefinição de senha e magic links funcionam desde a primeira execução de um app com banco de dados, tokens sem estado servem bem a clientes de API, o starter com renderização no servidor recusa envios de formulário vindos de outros sites, e os cabeçalhos seguros têm presets prontos que você pode ligar." },
                         minus: html! { "Os cabeçalhos seguros ficam desligados até você ligá-los, os outros starters e as aplicações existentes não têm checagem de CSRF até você ligá-la, e nenhum WAF é documentado." },
                     },
                     Choice {
@@ -254,7 +254,7 @@ pub fn topics() -> Markup {
                     Choice {
                         chose: html! { "A 13.0.0 está estável (publicada em 4 de dezembro de 2026), mantendo o mesmo código Rust da 13.0.0-rc.2 depois do congelamento na 13.0.0-alpha.6 e de dois release candidates. A 13.1.0-rc.1, primeiro release candidate da versão menor compatível 13.1, foi publicada em 17 de dezembro de 2026; uma aplicação 13.0 mantém os padrões da 13.0 a menos que defina "<code>"[app] behavior = \"13.1\""</code>". Dez "<a href="https://github.com/Rullst/Rullst/security/advisories">"alertas de segurança"</a>" publicados em 17 de dezembro de 2026 afetam as versões até a 13.0.0 e só estão corrigidos na 13.1.0-rc.1; um tem gravidade alta (endpoints de máquina com placeholders no caminho pulavam a autenticação para segmentos com ponto ou vazios), e um é um desvio do WAF do Core (strings escapadas em corpos JSON que o "<code>"serde_json::Value"</code>" não consegue ler não eram inspecionadas). A política de segurança dele diz que a 13.0.0 não recebe correção para eles, então a versão a instalar hoje é a 13.1.0-rc.1, um release candidate. O mantenedor pretende manter a 13.x como linha ativa por 12 meses e depois dar correções de segurança por mais 1 a 3 meses após a 14.0.0 (uma intenção, não uma garantia). Versionamento Semântico; MSRV Rust 1.96." },
                         plus: html! { "Uma janela de suporte escrita (uma intenção, não uma garantia), Versionamento Semântico, um checklist de migração da v12 para a v13 e o "<code>"cargo rullst upgrade"</code>"." },
-                        minus: html! { "A 13.0 é o primeiro lançamento estável da linha, e as correções dos alertas de 17 de dezembro só estão num release candidate. Antes da 13.x, o crates.io mostra 54 versões do "<code>"rullst"</code>" desde 25 de maio de 2026, nas versões maiores 0, 1, 2, 3, 4, 5, 12 e 13: a 1.0.0 no primeiro dia, e a 12.x de 13 de setembro de 2026 até o fim do suporte em 16 de outubro de 2026." },
+                        minus: html! { "A 13.0 é o primeiro lançamento estável da linha, e as correções dos alertas de 17 de dezembro só estão num release candidate. O crates.io mostra 54 versões do "<code>"rullst"</code>" desde 25 de maio de 2026 (44 delas antes da 13.x), nas versões maiores 0, 1, 2, 3, 4, 5, 12 e 13: a 1.0.0 no primeiro dia, e a 12.x de 13 de setembro de 2026 até o fim do suporte em 16 de outubro de 2026." },
                     },
                     Choice {
                         chose: html! { "A 1.0.0 (julho de 2026) foi a primeira versão estável; a 1.4.0 foi publicada em 30 de novembro de 2026. As notas de atualização listam as mudanças que quebram a compatibilidade; uma declaração de semver e uma janela de suporte não são documentadas. MSRV Rust 1.94." },
@@ -298,6 +298,43 @@ pub fn topics() -> Markup {
                         minus: html! { "O mais novo dos quatro, e colaboradores externos podem abrir issues, mas não pull requests." },
                     },
                 ])}
+        </section>
+    }
+}
+
+/// The glossary of `/pt-br/comparar/`: one plain line for each technical term, with the same entry
+/// ids (`term-…`) as the English page.
+pub fn glossary() -> Markup {
+    html! {
+        <section id="glossary" aria-labelledby="glossary-heading">
+            <h2 id="glossary-heading">"Glossário"</h2>
+            <p>"Uma linha simples para cada palavra técnica desta página."</p>
+            <dl class="compare-glossary">
+                <div id="term-csrf"><dt>"CSRF"</dt><dd>"Falsificação de requisição entre sites: outro site faz o navegador de um visitante autenticado enviar um formulário para o seu site sem que ele saiba. A proteção contra CSRF recusa esses envios forjados."</dd></div>
+                <div id="term-waf"><dt>"WAF"</dt><dd>"Firewall de aplicação web: um filtro que examina cada requisição e bloqueia as que seguem padrões conhecidos de ataque, como injeção de SQL."</dd></div>
+                <div id="term-headers"><dt>"Cabeçalhos de segurança e CSP"</dt><dd>"Instruções enviadas com cada página que mandam o navegador aplicar regras de segurança; a Content Security Policy (CSP) lista de onde a página pode carregar scripts, estilos e imagens."</dd></div>
+                <div id="term-xss"><dt>"XSS e escape"</dt><dd>"Cross-site scripting: o script de um atacante roda na sua página, geralmente por meio de um texto que alguém digitou. O escape torna esse texto inofensivo antes de a página mostrá-lo."</dd></div>
+                <div id="term-session"><dt>"Sessão"</dt><dd>"Como um site lembra que você entrou na sua conta, geralmente com um cookie que o navegador devolve a cada requisição."</dd></div>
+                <div id="term-jwt"><dt>"JWT"</dt><dd>"JSON Web Token: um token assinado que um cliente envia em cada requisição para provar quem é, comum em apps móveis e APIs."</dd></div>
+                <div id="term-orm"><dt>"ORM"</dt><dd>"Mapeamento objeto-relacional: código que liga as tabelas do banco de dados a tipos do seu programa, para você escrever menos SQL à mão."</dd></div>
+                <div id="term-migration"><dt>"Migração"</dt><dd>"Um script versionado que muda a estrutura do banco de dados (uma tabela ou coluna nova) do mesmo jeito em todas as máquinas."</dd></div>
+                <div id="term-queue"><dt>"Fila e fila de mensagens mortas"</dt><dd>"Uma fila guarda trabalho para rodar em segundo plano; uma fila de mensagens mortas (dead-letter queue) guarda os jobs que continuaram falhando, para alguém examiná-los."</dd></div>
+                <div id="term-scheduler"><dt>"Agendador e cron"</dt><dd>"Um agendador roda uma tarefa em horários definidos, como toda noite às 2h; o cron é a ferramenta clássica do Unix para isso, e o seu jeito de escrever esses horários."</dd></div>
+                <div id="term-spa"><dt>"SPA"</dt><dd>"Aplicação de página única: o navegador baixa um programa JavaScript que monta todas as páginas sozinho e conversa com o servidor por uma API."</dd></div>
+                <div id="term-inertia"><dt>"Inertia"</dt><dd>"Uma biblioteca que permite ao código do servidor entregar páginas a uma interface em React, Vue ou Svelte sem uma API separada."</dd></div>
+                <div id="term-htmx"><dt>"htmx e Alpine.js"</dt><dd>"Duas bibliotecas JavaScript pequenas, controladas por atributos HTML: o htmx busca HTML no servidor e troca uma parte da página; o Alpine.js adiciona pequenas interações, como menus que abrem e fecham."</dd></div>
+                <div id="term-wasm"><dt>"Wasm"</dt><dd>"WebAssembly: um formato que permite rodar no navegador código compilado de linguagens como Rust."</dd></div>
+                <div id="term-sse"><dt>"SSE e WebSockets"</dt><dd>"Server-sent events: uma conexão que o navegador mantém aberta para o servidor enviar atualizações à página, como uma mensagem nova. Um WebSocket é uma conexão parecida que leva mensagens nos dois sentidos."</dd></div>
+                <div id="term-tokio"><dt>"Tokio"</dt><dd>"A biblioteca Rust que roda muitas tarefas de rede ao mesmo tempo (um runtime assíncrono); os quatro frameworks são construídos sobre ela."</dd></div>
+                <div id="term-rc"><dt>"Release candidate"</dt><dd>"Uma prévia da próxima versão, publicada para as pessoas testarem antes da versão final; ela ainda pode mudar."</dd></div>
+                <div id="term-semver"><dt>"Mudança incompatível e semver"</dt><dd>"Uma mudança incompatível (breaking change) é uma atualização que obriga você a mudar o seu próprio código. O Versionamento Semântico (semver) a anuncia aumentando o primeiro número (2.0.0 depois da 1.x); antes da 1.0, qualquer versão pode quebrar."</dd></div>
+                <div id="term-msrv"><dt>"MSRV"</dt><dd>"Versão mínima suportada do Rust: o compilador Rust mais antigo que consegue compilar o framework."</dd></div>
+                <div id="term-ci"><dt>"CI"</dt><dd>"Integração contínua: builds e testes que rodam automaticamente a cada mudança no código."</dd></div>
+                <div id="term-vps"><dt>"VPS"</dt><dd>"Servidor virtual privado: uma máquina virtual alugada onde você mesmo instala e roda a sua aplicação."</dd></div>
+                <div id="term-proxy"><dt>"Proxy reverso e HTTPS"</dt><dd>"Um proxy reverso (como o Caddy ou o nginx) recebe as requisições dos visitantes na frente da aplicação e as repassa; ele costuma cuidar do HTTPS, a conexão criptografada por trás do cadeado do navegador."</dd></div>
+                <div id="term-openapi"><dt>"OpenAPI"</dt><dd>"Uma descrição padrão de uma API HTTP, legível por máquinas, a partir da qual se pode gerar documentação e código de cliente."</dd></div>
+                <div id="term-axum"><dt>"Axum"</dt><dd>"Um framework web Rust pequeno, do projeto Tokio. O Rullst e o Loco são construídos sobre ele, e a seção Desempenho o usa como referência (1,00×)."</dd></div>
+            </dl>
         </section>
     }
 }
