@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797551462710,
+  "lastUpdate": 1797553542619,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -27039,6 +27039,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 281,
             "range": "± 1",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1c14698cc6a3e5f04f72fd90b403d1c230361b85",
+          "message": "Merge pull request #1009 from Rullst/docs/site-upgrade-steps-hot-paths\n\ndocs(site): add the 13.0 to 13.1 upgrade steps and the hot-path benchmark link",
+          "timestamp": "2026-12-17T21:04:16-03:00",
+          "tree_id": "d6db18f08e91b9df4207dc768b3223d9edfe7d55",
+          "url": "https://github.com/Rullst/Rullst/commit/1c14698cc6a3e5f04f72fd90b403d1c230361b85"
+        },
+        "date": 1797553541635,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1551,
+            "range": "± 28",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 269,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 2,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 328,
+            "range": "± 3",
             "unit": "ns/iter"
           }
         ]
