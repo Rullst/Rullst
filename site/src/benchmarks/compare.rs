@@ -4,9 +4,12 @@
 use rullst::html;
 use rullst::html::Markup;
 
+use std::cmp::Ordering;
+
 use super::format::{number, render_note, score};
+use super::landing::{group, positions};
 use super::text::{self, words};
-use super::{Cell, FLAGS, MINIMAL, ROWS, Results, Row, known_rows};
+use super::{Cell, FLAGS, MINIMAL, ROWS, Results, Row, SPEED, known_rows};
 use crate::pages::Lang;
 
 /// Measurement runs of Rullst/Benchmarks whose results an automatic run would not
@@ -253,6 +256,104 @@ fn memory_table(results: &Results, order: &[&str], lang: Lang) -> Markup {
             <table aria-labelledby="benchmark-memory-caption"><thead><tr>{head}</tr></thead><tbody>{lines}</tbody></table>
         </div>
     }
+}
+
+/// The ‡ sign of a score raised by a PUT that mostly did not write, which the legend explains;
+/// the other signs are left to the table.
+fn unwritten(cell: &Cell) -> &'static str {
+    if cell.has("put_not_written") {
+        " ‡"
+    } else {
+        ""
+    }
+}
+
+/// The plain summary that opens the Performance section, from the same data as the results
+/// block: where the generated Rullst application ranks overall and who shares that range, then
+/// the lowest and highest speed scores of the minimal build against Axum. None when the data
+/// has neither.
+pub fn summary(results: &Results, lang: Lang) -> Option<Markup> {
+    let pt = lang.is_pt();
+    let ranking = results
+        .row("rullst")
+        .and_then(|row| row.overall.as_ref())
+        .filter(|cell| {
+            results.overall_published && cell.score.is_some() && cell.position.is_some()
+        })
+        .map(|overall| {
+            let place = positions(overall, results.ranked, lang);
+            let value = score(overall, lang, false);
+            let caveat = unwritten(overall);
+            let shared = group(results, overall, lang);
+            if pt {
+                let article = if place.starts_with("posições") {
+                    "nas"
+                } else {
+                    "na"
+                };
+                html! { " O Rullst como o "<code>"cargo rullst new"</code>" o gera ficou "{article}" "{place}" na pontuação geral ("{value}" a do Axum"{caveat}"). "{shared} }
+            } else {
+                html! { " Rullst as "<code>"cargo rullst new"</code>" generates it is in "{place}" in the overall score ("{value}" Axum's"{caveat}"). "{shared} }
+            }
+        });
+    let speed: Vec<(&str, &Cell)> = results
+        .row(MINIMAL)
+        .map(|row| {
+            SPEED
+                .iter()
+                .filter_map(|key| {
+                    row.category(key)
+                        .filter(|cell| cell.score.is_some())
+                        .map(|cell| (*key, cell))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let lowest = speed
+        .iter()
+        .min_by(|a, b| a.1.score.partial_cmp(&b.1.score).unwrap_or(Ordering::Equal));
+    let highest = speed
+        .iter()
+        .max_by(|a, b| a.1.score.partial_cmp(&b.1.score).unwrap_or(Ordering::Equal));
+    let minimal = lowest.zip(highest).map(|((_, low), (_, high))| {
+        let (low, high) = (
+            score(low, lang, false) + unwritten(low),
+            score(high, lang, false) + unwritten(high),
+        );
+        let names: Vec<&str> = speed
+            .iter()
+            .map(|(key, _)| words(lang).category(key))
+            .collect();
+        let categories = match names.split_last() {
+            Some((last, rest)) if !rest.is_empty() => {
+                format!("{} {} {last}", rest.join(", "), if pt { "e" } else { "and" })
+            }
+            _ => names.concat(),
+        };
+        let range = if low == high {
+            low
+        } else if pt {
+            format!("entre {low} e {high}")
+        } else {
+            format!("between {low} and {high}")
+        };
+        let text = if pt {
+            format!(" O Rullst (mínimo), o mesmo framework sem a pilha de segurança que toda aplicação gerada tem ligada, pontua {range} do Axum em {categories}.")
+        } else {
+            format!(" Rullst (minimal), the same framework without the security stack every generated application has on, scores {range} of Axum's in {categories}.")
+        };
+        html! { {text} }
+    });
+    if ranking.is_none() && minimal.is_none() {
+        return None;
+    }
+    let date = measured_date(results, lang);
+    let lead = if pt {
+        html! { <strong>"Em resumo"</strong>", pela rodada de "{date}" mostrada abaixo." }
+    } else {
+        html! { <strong>"In short"</strong>", from the run of "{date}" shown below." }
+    };
+    Some(html! { <p class="benchmark-summary">{lead}{ranking}{minimal}</p> })
 }
 
 /// The comparison page's results block, every value escaped by `html!`.

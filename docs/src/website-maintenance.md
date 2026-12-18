@@ -240,8 +240,21 @@ are the author's reading, not a measurement. Say
 "not documented" rather than guessing, and keep the "where each one fits"
 section fair to all three.
 
+The page reads in this order, which the validator checks (`COMPARE_ORDER`):
+"In one minute" (`in-one-minute`, five plain points for a reader who is not
+a developer: what the four have in common, Rullst's defaults, what else it
+includes, what to weigh, and one line on each of the others), the method
+paragraph and the `checked` line with the authorship disclosure, the
+"where each one fits" cards followed by the at-a-glance table (`fit`), the
+topics, Performance, "what this page leaves out" (`not-covered`), the
+Leptos and Dioxus section and the glossary (`glossary`) before the Sources.
+The glossary (`site/src/pages/compare/glossary.rs`, both languages in one
+list so the ids match) gives one plain line per term; jargon in the
+at-a-glance table links its entry (`#term-…`), and the validator fails on a
+link to a missing entry.
+
 A "Why not Leptos or Dioxus?" / "Por que não Leptos ou Dioxus?" section
-(`ui-frameworks`, between the topics and Performance) explains why the page
+(`ui-frameworks`, after Performance and "what this page leaves out") explains why the page
 leaves those two out: they are UI frameworks whose components render on the
 server and run in the browser as WebAssembly, with server functions; they ship
 no ORM, migrations or authentication; their server side runs on Axum (and, for
@@ -323,12 +336,18 @@ version and its source, Axum's version and links the measurement run and the
 [full results](https://rullst.win/Benchmarks/).
 
 Above the results, a static "How to read these numbers" block on each
-comparison page (`benchmark-howto`, six points: 1.00× is Axum, ties and ±, the
-categories, the database usually comes first, the overall score is a summary
-with the 2:2:2:1:1 weights, and the two Rullst rows) follows the "How to read
-these results" section of the Rullst/Benchmarks README; the validator requires
-it in both languages, before the results block, naming the minimal row as the
-generator labels it. Rullst's maintainer also maintains that benchmark: the
+comparison page (`benchmark-howto`, seven points: 1.00× is Axum, ties and ±,
+the categories, a general note on databases that says it is not a result of
+the benchmark, the overall score is a summary with the 2:2:2:1:1 weights, the
+two Rullst rows and the database pools) follows the "How to read these
+results" section of the Rullst/Benchmarks README; the validator requires it
+in both languages, before the results block, naming the minimal row as the
+generator labels it. A number this block quotes from one run names that run's
+date. Above it, a plain summary (`benchmark-summary`,
+`benchmarks::compare::summary`) is generated from the same data: the date of
+the run, the overall position range of the generated application and who
+shares it, and the lowest and highest speed scores of the minimal row; it is
+absent whenever the pending text is shown. Rullst's maintainer also maintains that benchmark: the
 section says so above the results and the reading ends with the same
 disclosure. Show Rullst's weaker results as plainly as its better ones; do
 not add wording that ranks or praises a framework beyond the data.

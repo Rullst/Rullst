@@ -626,6 +626,10 @@ CHECKED_CODE = re.compile(r'<p class="compare-checked" id="([a-z-]+)">(.*?)</p>'
 CHECKED_PACKAGES = {"checked": ("rullst", *COMPARED_PACKAGES), "checked-ui": ("leptos", "dioxus")}
 CHECKED_PACKAGE_VERSION = re.compile(r"([a-z0-9_-]+) [0-9][0-9A-Za-z.+-]*")
 UI_FRAMEWORKS = re.compile(r'<section id="ui-frameworks" [^>]*>(.*?)</section>', re.DOTALL)
+# The comparison page's parts in reading order: the one-minute summary, the method and
+# checked line, the cards and the at-a-glance table, the topics, Performance, what the page
+# leaves out, the Leptos and Dioxus section, the glossary and the sources.
+COMPARE_ORDER = ("in-one-minute", "checked", "fit", "topics", "benchmarks", "not-covered", "ui-frameworks", "glossary", "sources")
 
 
 def validate_comparison(home: Document, home_pt: Document) -> None:
@@ -647,15 +651,22 @@ def validate_comparison(home: Document, home_pt: Document) -> None:
         for package in named:
             for document, name in ((compare, COMPARE.name), (compare_pt, COMPARE_PT_BR.name)):
                 assert f"https://crates.io/crates/{package}" in document.links, f"{name}: Sources must link {package} on crates.io"
-    # "Why not Leptos or Dioxus?": its own checked line, between the topics and Performance.
+    # "Why not Leptos or Dioxus?": its own checked line, after Performance.
     for text, name in ((source, COMPARE.name), (source_pt, COMPARE_PT_BR.name)):
         section = UI_FRAMEWORKS.search(text)
         assert section and 'id="checked-ui"' in section[1], f"{name}: needs the ui-frameworks section with its checked line"
         heading = re.search(r"<h2 [^>]*>(.*?)</h2>", section[1])
         assert heading and "Leptos" in heading[1] and "Dioxus" in heading[1], f"{name}: ui-frameworks heading must name Leptos and Dioxus"
-        assert text.index('id="topics"') < section.start() < text.index('id="benchmarks"'), (
-            f"{name}: the ui-frameworks section goes between the topics and Performance"
+        found = [text.find(f'id="{ident}"') for ident in COMPARE_ORDER]
+        assert -1 not in found and found == sorted(found), (
+            f"{name}: the page's parts must all be present, in this order: {COMPARE_ORDER}"
         )
+        minute = re.search(r'<section id="in-one-minute"[^>]*>(.*?)</section>', text, re.DOTALL)
+        assert minute and len(re.findall(r"<li>", minute[1])) == 5, f"{name}: the one-minute summary needs its five points"
+        terms = re.findall(r'<div id="(term-[a-z]+)"><dt>', text)
+        assert len(terms) >= 20 and len(terms) == len(set(terms)), f"{name}: the glossary needs its entries, each once"
+        linked = set(re.findall(r'href="#(term-[a-z]+)"', text))
+        assert linked and linked <= set(terms), f"{name}: glossary links without an entry: {sorted(linked - set(terms))}"
     topics = [re.findall(r'<div class="compare-topic" id="([a-z-]+)">', text) for text in (source, source_pt)]
     assert len(topics[0]) >= 11 and topics[0] == topics[1], f"comparison topics differ: {topics}"
     for text, name in ((source, COMPARE.name), (source_pt, COMPARE_PT_BR.name)):
@@ -708,6 +719,8 @@ FIXTURE_RENDERING = {
         '<td>1,045 <span class="benchmark-axum">(929)</span></td>', "Peak after the 125 logins",
         '<p class="benchmark-note">Fixture note: a note about this Rullst version.</p>',
         "<h3>What this means for Rullst</h3>",
+        "in positions 3–4 of 14 in the overall score (0.61× Axum's ‡). It shares positions 3–4 with Loco (0.63×).",
+        "scores between 0.87× and 1.00× of Axum&#x27;s in Hello world, Database and Application.",
         '<p class="benchmark-reading">Fixture reading: these numbers are not measurements of <code>cargo rullst new</code> starters; '
         "`&lt;b&gt;` and a lone ` stay text.</p>",
     )),
@@ -722,6 +735,8 @@ FIXTURE_RENDERING = {
         '<td>1.045 <span class="benchmark-axum">(929)</span></td>', "Pico depois dos 125 logins",
         '<p class="benchmark-note" lang="en">Fixture note: a note about this Rullst version.</p>',
         "<h3>O que isto significa para o Rullst</h3>",
+        "ficou nas posições 3–4 de 14 na pontuação geral (0,61× a do Axum ‡). Divide as posições 3–4 com Loco (0,63×).",
+        "pontua entre 0,87× e 1,00× do Axum em Hello world, Banco de dados e Aplicação.",
         '<p class="benchmark-reading">Leitura do fixture: estes números não são medições de projetos <code>cargo rullst new</code>; '
         "`&lt;b&gt;` e uma ` sozinha ficam como texto.</p>",
     )),
@@ -910,7 +925,9 @@ def validate_benchmark_rendering() -> None:
             assert warning in warnings, f"{label}: expected a warning with {warning!r}, got {warnings!r}"
             for page in FIXTURE_RENDERING:
                 rendered = (site / page).read_text(encoding="utf-8")
-                assert PENDING in rendered and "benchmark-table" not in rendered, f"{label}: {page} must keep the pending text"
+                assert PENDING in rendered and "benchmark-table" not in rendered and "benchmark-summary" not in rendered, (
+                    f"{label}: {page} must keep the pending text"
+                )
             for page in LANDING_RENDERING:
                 rendered = (site / page).read_text(encoding="utf-8")
                 assert landing_pending(rendered, "proof") and landing_pending(rendered, "summary"), f"{label}: {page} must keep the pending text"
