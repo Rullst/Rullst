@@ -7,6 +7,7 @@
 - [Database Support](database-support.md)
 - [API Reference & REST Learning Path](api-reference.md)
 - [Why Rullst?](why-Rullst.md)
+  - [What Comes in the Box: Rullst, Axum, Actix Web and Loco](comparison.md)
 - [An AI Assistant's Evaluation](ai-evaluation.md)
 - [💡 The Rullst Philosophy](philosophy.md)
 - [Simple Capability Status](capability-status.md)
@@ -95,6 +96,7 @@
 
 # 🚀 v13 Guides
 
+- [What Is New in v13](whats-new-v13.md)
 - [Preparing Applications for v13](migration-v13.md)
 - [Generated Project Instructions & Context](project-context.md)
 - [Testing Your Application](testing-your-app.md)
