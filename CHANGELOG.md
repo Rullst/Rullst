@@ -885,7 +885,7 @@ specific to this release.
   `InvalidEnvelope`.
 - **Dependencies (`serde_json`):** Raised the minimum `serde_json` dependency to `1.0.157` and updated all workspace, fuzz, site, and firmware fixture lockfiles to resolve `RUSTSEC-2026-0649` and `RUSTSEC-2026-0650`.
 
-## [13.0.0] - 2026-12-02
+## [13.0.0] - 2026-12-04
 
 First stable release of the Rullst v13 line, publishing all twenty crates in
 the synchronized release train. Its Rust library and CLI code is identical to

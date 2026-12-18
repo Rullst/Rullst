@@ -20,14 +20,14 @@ lists every change and the known limitations.
 from tag `v13.0.0` at `e83c54f7`
 ([release run 47252913047](https://github.com/Rullst/Rullst/actions/runs/47252913047))
 after all 23 required workflows passed on that exact commit; its changelog
-section keeps the date it was prepared for, December 2. Rust library and CLI
+section gives the publication date. Rust library and CLI
 code is identical to `13.0.0-rc.2`. Admission of the first candidate,
 `47915058` ([#912](https://github.com/Rullst/Rullst/pull/912)), found that
 upstream `pin-project-lite` `0.2.17` had been yanked on crates.io when `0.2.19`
 was published on December 2; [#913](https://github.com/Rullst/Rullst/pull/913)
 updated root `Cargo.lock` to `0.2.19` and reused the completed `fuzzing.yml`
 campaign on the resulting `main` commit. The
-[changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1300---2026-12-02)
+[changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1300---2026-12-04)
 lists every change and the known limitations. Compatible additive work
 continues in `13.1`.
 
