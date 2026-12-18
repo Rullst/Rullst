@@ -23,6 +23,23 @@ documents the end-of-life 12.x line.
 | **5.0.0** | :x: | Frozen legacy release; no routine maintenance. |
 | < 5.0.0 | :x: | End of life. |
 
+### Published advisories at a glance
+
+Every security advisory published for Rullst is **fixed**. An advisory in the
+repository's [Security tab](https://github.com/Rullst/Rullst/security/advisories)
+records a problem that was found, fixed and then disclosed so that users of the
+affected versions know to upgrade; it does not mean the problem is still open.
+
+| Published | Advisories | Affected versions | Fixed in |
+| :--- | :--- | :--- | :--- |
+| 17 December 2026 | 10: 1 high, 2 medium, 7 low (`rullst-core`, `rullst-security`, `rullst-auth`, `rullst-ai`, `rullst-connect`) | `13.0.0` and earlier | `13.1.0-rc.1`, and the coming `13.1.0` |
+| 10 October 2026 | 1 high ([GHSA-qp42-2pjm-8x2g](https://github.com/Rullst/Rullst/security/advisories/GHSA-qp42-2pjm-8x2g), `rullst-auth`) | 12.x before `12.1.1` | `12.1.1` |
+
+What to do: install `13.1.0-rc.1` (`cargo install cargo-rullst --version
+=13.1.0-rc.1 --locked`, then `cargo rullst upgrade` in a project) until
+`13.1.0` is published. The `rullst*` entries of a project's `Cargo.lock` show
+the version it uses.
+
 Individual crates have historically used different version numbers. Before
 reporting an issue, confirm the exact package and version from `Cargo.lock`.
 Security fixes are issued on the current supported line rather than by
