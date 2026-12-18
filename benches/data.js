@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797622569446,
+  "lastUpdate": 1797623213550,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -43865,6 +43865,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 826,
             "range": "± 17",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dc97b77baf876550ddd3c8605282ae83ed778195",
+          "message": "docs(readme): lead with Why Rullst, add an in-the-box comparison and move long sections to the book (#1023)\n\n* docs(book): add the in-the-box comparison and the v13 what's-new page\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(readme): add the request-pipeline diagram and its generator\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(readme): lead with Why Rullst and move long sections to the book\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(readme): compare with Loco, Topcoat and Laravel for Rust from the site's table\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(readme): correct the Academy languages, list production sites, add Sponsors and align two comparison cells\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(readme): move the comparison after the quickstart and add a short Portuguese README\n\nREADME.pt-BR.md summarises why Rullst, the quickstart, sites built with it,\nthe Academy and how to take part. check-translations.py now fails when its\ncode blocks differ from the English quickstart's or README.md stops linking it.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* ci(typos): exclude the Portuguese README and accept the site name Tio Vené\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-18T19:41:46Z",
+          "tree_id": "5e9c572313d359b3052fbc4d1ccdfddbebe2c87b",
+          "url": "https://github.com/Rullst/Rullst/commit/dc97b77baf876550ddd3c8605282ae83ed778195"
+        },
+        "date": 1797623207372,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 693,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 916,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 245,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1559,
+            "range": "± 22",
             "unit": "ns/iter"
           }
         ]
