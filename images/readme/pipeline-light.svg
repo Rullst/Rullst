@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="330" viewBox="0 0 1440 330" role="img" aria-labelledby="t d">
+<title id="t">What a request passes through in a new Rullst project</title>
+<desc id="d">A request passes through secure headers with a per-request CSP nonce, the WAF, which refuses suspicious requests in staging and production, and CSRF protection before it reaches your handler, where your own authentication and ownership rules run. Server applies these layers in every starter. In development the WAF only logs; CORS is added when you configure origins. Generated with every project: a smoke test of each page, security tests and a CI workflow (Clippy, tests, cargo audit, secret scan; skip it with --no-ci).</desc>
+<style>text{font-family:Inter,"Segoe UI",-apple-system,"Helvetica Neue",Arial,sans-serif}</style>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f1f5f9"/></linearGradient><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#94a3b8"/></marker></defs>
+<rect width="1440" height="330" rx="24" fill="url(#bg)"/>
+<text x="720" y="52" text-anchor="middle" font-size="26" font-weight="800" fill="#0f172a">What a request passes through in a new Rullst project</text>
+<rect x="27" y="92" width="250" height="112" rx="16" fill="#ffffff" stroke="#cbd5e1"/>
+<rect x="45" y="92" width="214" height="4" rx="2" fill="#64748b"/>
+<text x="152" y="140" text-anchor="middle" font-size="21" font-weight="700" fill="#0f172a">Request</text>
+<text x="152" y="172" text-anchor="middle" font-size="14" fill="#334155">browser or API client</text>
+<rect x="311" y="92" width="250" height="112" rx="16" fill="#ffffff" stroke="#cbd5e1"/>
+<rect x="329" y="92" width="214" height="4" rx="2" fill="#f97316"/>
+<text x="436" y="140" text-anchor="middle" font-size="21" font-weight="700" fill="#0f172a">Secure headers</text>
+<text x="436" y="172" text-anchor="middle" font-size="14" fill="#334155">CSP with a nonce per request</text>
+<line x1="283" y1="148" x2="305" y2="148" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#a)"/>
+<rect x="595" y="92" width="250" height="112" rx="16" fill="#ffffff" stroke="#cbd5e1"/>
+<rect x="613" y="92" width="214" height="4" rx="2" fill="#ef4444"/>
+<text x="720" y="140" text-anchor="middle" font-size="21" font-weight="700" fill="#0f172a">WAF</text>
+<text x="720" y="172" text-anchor="middle" font-size="14" fill="#334155">refuses in staging and production</text>
+<line x1="567" y1="148" x2="589" y2="148" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#a)"/>
+<rect x="879" y="92" width="250" height="112" rx="16" fill="#ffffff" stroke="#cbd5e1"/>
+<rect x="897" y="92" width="214" height="4" rx="2" fill="#eab308"/>
+<text x="1004" y="140" text-anchor="middle" font-size="21" font-weight="700" fill="#0f172a">CSRF</text>
+<text x="1004" y="172" text-anchor="middle" font-size="14" fill="#334155">double-submit token on writes</text>
+<line x1="851" y1="148" x2="873" y2="148" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#a)"/>
+<rect x="1163" y="92" width="250" height="112" rx="16" fill="#ffffff" stroke="#cbd5e1"/>
+<rect x="1181" y="92" width="214" height="4" rx="2" fill="#22c55e"/>
+<text x="1288" y="140" text-anchor="middle" font-size="21" font-weight="700" fill="#0f172a">Your handler</text>
+<text x="1288" y="172" text-anchor="middle" font-size="14" fill="#334155">your auth and ownership rules</text>
+<line x1="1135" y1="148" x2="1157" y2="148" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#a)"/>
+<text x="720" y="248" text-anchor="middle" font-size="15.5" fill="#64748b">Server applies these layers in every starter. In development the WAF only logs; CORS is added when you configure origins.</text>
+<rect x="27" y="274" width="1386" height="44" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="720" y="302" text-anchor="middle" font-size="15.5" font-weight="600" fill="#334155">Generated with every project: a smoke test of each page, security tests and a CI workflow (Clippy, tests, cargo audit, secret scan; skip it with --no-ci)</text>
+</svg>
