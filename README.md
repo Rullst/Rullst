@@ -14,6 +14,11 @@
 <h3 align="center"><i>Intelligent, Security-Conscious, and Designed for Effortless Productivity — Because With Rullst, We Rule!</i></h3>
 
 <p align="center">
+  <b>A batteries-included web framework for Rust:</b> server-rendered pages, an ORM, sign-in, jobs, mail, billing and an admin panel,<br>
+  with secure headers and CSRF protection on from the first request and a WAF in production — built on Axum, Tokio and SQLx.
+</p>
+
+<p align="center">
   <a href="https://crates.io/crates/rullst"><img src="https://img.shields.io/crates/v/rullst?style=for-the-badge&color=10b981&logo=rust" alt="Crates.io"></a>
   <a href="https://crates.io/crates/rullst"><img src="https://img.shields.io/crates/d/rullst?style=for-the-badge&color=blue" alt="Crates.io Downloads"></a>
   <a href="https://docs.rs/rullst"><img src="https://img.shields.io/docsrs/rullst?style=for-the-badge&logo=docsdotrs" alt="Docs.rs"></a>
@@ -30,6 +35,7 @@
 
 <p align="center">
   <a href="#quickstart"><strong>Quickstart</strong></a> ·
+  <a href="#why-rullst"><strong>Why Rullst</strong></a> ·
   <a href="https://rullst.github.io/Rullst/book/start-here.html"><strong>Start building</strong></a> ·
   <a href="https://academy.rullst.win/"><strong>Rullst Academy</strong></a> ·
   <a href="#live-examples"><strong>Live examples</strong></a> ·
@@ -40,6 +46,60 @@
 <p align="center">
   <img src="https://raw.githubusercontent.com/Rullst/Rullst/main/images/readme/terminal.svg" alt="Terminal: cargo rullst new asks for the project name, starter, database and optional features, creates a SaaS starter with SQLite, then cargo rullst dev builds it and serves it at http://localhost:3000." width="92%">
 </p>
+
+<a id="why-rullst"></a>
+
+## 🧭 Why Rullst
+
+Rust gives you excellent building blocks; Rullst puts them together for you.
+One CLI generates a project whose security layers, tests and CI are already in
+place, and the pieces a product needs (data, sign-in, jobs, mail, billing,
+admin) come from one coordinated, versioned workspace. It is ordinary Rust on
+Axum, so an `axum::Router` still mounts in it
+([Axum and SQLx escape hatches](https://rullst.github.io/Rullst/book/axum-sqlx-migration.html)).
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Rullst/Rullst/main/images/readme/pipeline-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Rullst/Rullst/main/images/readme/pipeline-light.svg">
+    <img src="https://raw.githubusercontent.com/Rullst/Rullst/main/images/readme/pipeline-dark.svg" alt="What a request passes through in a new Rullst project: secure headers with a per-request CSP nonce, then the WAF (it refuses suspicious requests in staging and production and only logs in development), then CSRF protection, then your handler with your own authentication and ownership rules. Server applies these layers in every starter; CORS is added when you configure origins. Every generated project also has a smoke test of each page, security tests and a CI workflow with Clippy, tests, cargo audit and a secret scan (skip it with --no-ci)." width="100%">
+  </picture>
+</p>
+
+### What comes in the box
+
+| | Rullst | Axum | Actix Web | Loco |
+| :--- | :---: | :---: | :---: | :---: |
+| Project generator with starters | ✅ | — | — | ✅ |
+| Tests and a CI workflow in each new project | ✅ | — | — | ✅ |
+| CSRF protection | ✅ on | — | — | ⚙️ off¹ |
+| Secure headers (Rullst: with a per-request CSP nonce) | ✅ on | 🧩 | ⚙️ you set them | ⚙️ off |
+| Request filter (WAF) | ✅ on² | — | — | — |
+| ORM and migrations | ✅ | — | — | ✅ |
+| Background jobs | ✅ | — | — | ✅ |
+| Sign-in (Rullst: passkeys and OAuth2/OIDC opt-in) | ✅ | — | 🧩 sessions | ✅ JWT |
+| Admin panel for your models | ✅ opt-in | — | — | — |
+| Billing (Stripe, InfinitePay) | ✅ opt-in | — | — | — |
+| Transactional mail | ✅ opt-in | — | — | ✅ SMTP |
+| LLM client | ✅ opt-in | — | — | — |
+| Resource and carbon report (`cargo rullst footprint`) | ✅ | — | — | — |
+| Assisted upgrade (`cargo rullst upgrade`) | ✅ | — | — | guide + `doctor` |
+
+✅ built in · ⚙️ built in, off by default · 🧩 through an add-on crate
+(`tower-http`, `actix-session`) · — not part of the framework or its documentation ·
+*opt-in*: an optional Rullst package or generator.
+¹ On in Loco's server-rendered starter. ² Refuses requests in staging and
+production; only logs in development.
+
+<sub>Checked on 18 December 2026 against `rullst 13.1.0-rc.1`, `axum 0.8.9`,
+`actix-web 4.24.2` and `loco-rs 1.4.0`. Axum and Actix Web are deliberately
+minimal HTTP frameworks that leave these choices to you, so this compares
+scope, not quality or speed. Every cell is sourced on the
+[comparison page](https://rullst.github.io/Rullst/book/comparison.html); the
+[rullst.win comparison](https://rullst.win/compare/) covers Loco, Topcoat and
+Laravel for Rust topic by topic, and
+[when another choice may be better](https://rullst.github.io/Rullst/book/why-Rullst.html#when-another-choice-may-be-better)
+is part of [Why Rullst?](https://rullst.github.io/Rullst/book/why-Rullst.html).</sub>
 
 <a id="quickstart"></a>
 
@@ -154,6 +214,8 @@ curl http://127.0.0.1:3000/api/health
 
 <a id="features"></a>
 
+## ✨ What you get
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Rullst/Rullst/main/images/readme/features-dark.webp">
@@ -162,53 +224,50 @@ curl http://127.0.0.1:3000/api/health
   </picture>
 </p>
 
-What a new project mounts: in every starter, `Server` applies secure headers,
-CSRF protection and the WAF, and the SaaS starter adds password sign-in
-(Argon2id) with sessions and a rate limit on the sign-in routes. Passkeys,
-OAuth2/OIDC sign-in, two-step verification and the login jail are opt-in
-([what each starter mounts](https://rullst.github.io/Rullst/book/security-layers.html#what-generated-applications-already-have)).
-Without `RULLST_ENV=production` (or `APP_ENV`, or `env` under `[app]` in
-`Rullst.toml`), Rullst runs as development: the WAF only logs what it would
-refuse, and `Strict-Transport-Security` is sent only to requests that arrive
-over HTTPS. The generated `Dockerfile` and the `compose.yaml` of
-`cargo rullst deploy` set `RULLST_ENV=production`.
-
-Every capability has a documented boundary — security middleware does not
-replace your authorization rules, and databases are not interchangeable. See the
-[capability ledger](https://rullst.github.io/Rullst/book/capability-ledger.html)
-· [Why Rullst?](https://rullst.github.io/Rullst/book/why-Rullst.html)
-· [An AI assistant's candid evaluation](https://rullst.github.io/Rullst/book/ai-evaluation.html)
-· [Axum & SQLx escape hatches](https://rullst.github.io/Rullst/book/axum-sqlx-migration.html)
-
 <a id="highlights"></a>
 
-## 🔎 Highlights
+The SaaS starter adds password sign-in (Argon2id) with sessions and a rate
+limit on the sign-in routes; passkeys, OAuth2/OIDC, two-step verification and
+the login jail are opt-in ([what each starter mounts](https://rullst.github.io/Rullst/book/security-layers.html#what-generated-applications-already-have)).
+Without `RULLST_ENV=production` (or `APP_ENV`, or `env` under `[app]` in
+`Rullst.toml`) an application runs as development, where the WAF only logs;
+the files `cargo rullst deploy` writes set `RULLST_ENV=production`.
 
-**Software has an environmental cost:** the energy of the servers that run it, of the networks that carry its pages and of the devices that open them. Rullst takes that cost seriously, which is why it ships `cargo rullst footprint`. It measures what your application uses (binary size, memory, CPU time per request and page weight) and estimates its carbon with the SCI method. You can see the numbers, set budgets that fail CI when they grow, and publish them. The report is a measurement and an estimate, not a certification.
-Rullst's own CI holds the Blank, API and SaaS starters to such budgets
-([how](https://rullst.github.io/Rullst/book/footprint.html#budgets-in-ci)).
-[Footprint guide](https://rullst.github.io/Rullst/book/footprint.html).
+- 🌱 **Resource figures:** `cargo rullst footprint` measures binary size,
+  memory, CPU time per request and page weight, and estimates carbon with the
+  SCI method; budgets can fail CI. A measurement and an estimate, not a
+  certification ([footprint guide](https://rullst.github.io/Rullst/book/footprint.html)).
+- 🧪 **Tests from the first commit:** a smoke test of every page, security
+  tests and a CI workflow in each new project; `cargo rullst add browser-tests`
+  adds Chromium, Firefox and WebKit with axe-core
+  ([testing your application](https://rullst.github.io/Rullst/book/testing-your-app.html)).
+- 🎨 **Frontend without a bundler:** htmx under a strict CSP with a nonce per
+  request; Tailwind CSS (no Node.js), Alpine.js's CSP build and accessible
+  `cargo rullst ui add` components are opt-in ([frontend guide](https://rullst.github.io/Rullst/book/frontend.html)).
+- 🤖 **For AI assistants:** the site publishes [`llms.txt`](https://rullst.github.io/Rullst/llms.txt)
+  and [`llms-full.txt`](https://rullst.github.io/Rullst/llms-full.txt); each new
+  project gets `AGENTS.md`, `.llms.txt` and `.rullst/context-map.json`
+  ([project context](https://rullst.github.io/Rullst/book/project-context.html)),
+  and commands whose result is data accept `--json`.
 
-**Tests from the first commit:** every project that `cargo rullst new`
-creates has a smoke test of each page (status, security headers, HTML
-hygiene and htmx history restores) and, unless you pass `--no-ci`, a CI
-workflow with Clippy, tests, `cargo audit` and a secret scan. `make:mfa`, `make:privacy` and `make:pwa`
-add their pages to that test, `cargo rullst add browser-tests` opens every
-page in Chromium, Firefox and WebKit with axe-core, and `rullst::testing`
-gives your own tests the same HTML and header checks.
-[Testing your application](https://rullst.github.io/Rullst/book/testing-your-app.html).
-
-**Frontend without a bundler:** pages are rendered on the server and use
-htmx, under a strict Content-Security-Policy with a nonce per request.
-Tailwind CSS (through its pinned standalone CLI, no Node.js), Alpine.js's
-CSP build and accessible components from `cargo rullst ui add` are opt-in.
-[Frontend guide](https://rullst.github.io/Rullst/book/frontend.html).
+[Capability ledger](https://rullst.github.io/Rullst/book/capability-ledger.html)
+· [Why Rullst?](https://rullst.github.io/Rullst/book/why-Rullst.html)
+· [An AI assistant's candid evaluation](https://rullst.github.io/Rullst/book/ai-evaluation.html)
+· [What is new in v13](https://rullst.github.io/Rullst/book/whats-new-v13.html)
 
 <a id="integrations"></a>
 
 ## 🔌 Integrations
 
-How far each built-in integration has been tested:
+Each built-in integration says how far it has been tested: **used with real
+accounts** (for example Stripe, InfinitePay, Resend, Gemini, PostgreSQL and
+SQLite), **tested in CI against local containers** (for example MySQL, Redis
+and S3-compatible storage) or **offline only**. Help move one up a level:
+[issue #801](https://github.com/Rullst/Rullst/issues/801) lists one issue per
+provider that has never run against a real account.
+
+<details>
+<summary><strong>See every integration and its evidence level</strong></summary>
 
 | Status | Integrations |
 | :--- | :--- |
@@ -216,17 +275,15 @@ How far each built-in integration has been tested:
 | **Tested in CI against servers in local containers** | MySQL and MariaDB; Redis (cache, queues, rate limits, ORM data structures and Redis Streams messaging); SurrealDB; Turso/libSQL (the `libsql-server` image, which is `sqld`); Meilisearch search; pgvector; S3-compatible storage (a Garage server) |
 | **Offline only: mock mode, local fixtures or a [conformance kit](https://rullst.github.io/Rullst/book/provider-conformance.html)** | AWS SES and SendPulse mail; OpenAI and Anthropic Claude, and the DeepSeek and Ollama presets of the OpenAI-compatible adapter; Microsoft, Apple, Auth0, AWS Cognito, Facebook, X (Twitter), Discord, LinkedIn and generic OpenID Connect sign-in; the S3/R2 adapter of `rullst-media` |
 
-Help move an integration up a level: the tracking issue
-[#801](https://github.com/Rullst/Rullst/issues/801) lists one issue per provider
-that has never run against a real account. If you have one, pick an issue, say you
-will take it and report what happened; a successful run is recorded in the
-documentation and on the website with its date. Questions and company are welcome
-in the [Rullst community on Discord](https://discord.com/invite/2ntKFtsSjw).
+A successful run is recorded in the documentation and on the website with its
+date. Questions and company are welcome in the
+[Rullst community on Discord](https://discord.com/invite/2ntKFtsSjw).
+
+</details>
 
 Other services are application code: write an adapter on the provider trait
 (payments, mail, video) or follow a
-[recipe](https://rullst.github.io/Rullst/book/recipes/index.html) such as the
-MongoDB, DuckDB and Qdrant ones.
+[recipe](https://rullst.github.io/Rullst/book/recipes/index.html) such as the MongoDB, DuckDB and Qdrant ones.
 
 <a id="live-examples"></a>
 
@@ -268,23 +325,16 @@ Real applications running today, every one of them built with Rullst. Click to e
 
 ### Where the examples live
 
-Rullst's examples have two homes:
-
-- **The live demos above** — their code and deployment recipes are in the
-  [Rullst/examples](https://github.com/Rullst/examples) repository. They are
-  upgraded on their own schedule, so a demo can run an earlier Rullst release
-  than the one this page describes.
+- **The live demos above:** code and deployment recipes in
+  [Rullst/examples](https://github.com/Rullst/examples), upgraded on their own
+  schedule, so a demo can run an earlier Rullst release than this page describes.
 - **[`examples/`](https://github.com/Rullst/Rullst/tree/main/examples) in this
-  repository** — applications built and tested with the current framework
-  source: the complete [LMS](https://github.com/Rullst/Rullst/tree/main/examples/lms)
-  application (a former starter of `cargo rullst new`), the
-  [blog showcase](https://github.com/Rullst/Rullst/tree/main/examples/blog) and
-  a [WebGPU wave demo](https://github.com/Rullst/Rullst/tree/main/examples/webgpu).
-  The [SaaS recipe](https://github.com/Rullst/Rullst/tree/main/examples/saas)
-  generates the SaaS starter and runs its sign-in and tenant-scoped notes on a
-  disposable SQLite database (Linux). Copy any of them to start from it; the
-  [examples guide](https://rullst.github.io/Rullst/book/examples.html) shows
-  how to run each one.
+  repository:** built and tested with the current source: the complete
+  [LMS](https://github.com/Rullst/Rullst/tree/main/examples/lms), the
+  [blog showcase](https://github.com/Rullst/Rullst/tree/main/examples/blog), a
+  [WebGPU demo](https://github.com/Rullst/Rullst/tree/main/examples/webgpu) and
+  the [SaaS recipe](https://github.com/Rullst/Rullst/tree/main/examples/saas)
+  ([how to run each one](https://rullst.github.io/Rullst/book/examples.html)).
 
 <a id="the-rullst-ecosystem"></a>
 
@@ -300,21 +350,14 @@ Rullst's examples have two homes:
 
 Rullst is a family of focused crates in one versioned workspace: v13 publishes
 20 packages with the same version, and the `rullst` facade compiles only the
-features you select. Each package has a maturity tier. *Core* packages are
-needed by every application. *Extensions* are optional and supported. Each
-package's documentation states what it is tested against and what has never
-run against a live service; the S3/R2 adapter of `rullst-media`, for example,
-is tested offline only. The
-[maturity tiers](https://rullst.github.io/Rullst/book/maturity.html) page
-defines each promise, and the
-[specification](https://rullst.github.io/Rullst/book/spec.html) records the
-detailed feature and provider boundaries.
-[Scope and limits](https://rullst.github.io/Rullst/book/scope-and-limits.html)
-lists what Rullst does not do by design and what its own tests cannot
-establish. [How Rullst is verified](https://rullst.github.io/Rullst/book/how-rullst-is-verified.html)
-lists the checks that run before a release, their evidence, and what they do
-not prove: no external security review has happened, and no automated test
-runs against a live provider account.
+features you select. *Core* packages are needed by every application;
+*Extensions* are optional and supported ([maturity tiers](https://rullst.github.io/Rullst/book/maturity.html)).
+Each package's documentation states what it is tested against and what has
+never run against a live service; the S3/R2 adapter of `rullst-media`, for
+example, is tested offline only.
+[Specification](https://rullst.github.io/Rullst/book/spec.html)
+· [Scope and limits](https://rullst.github.io/Rullst/book/scope-and-limits.html)
+· [How Rullst is verified](https://rullst.github.io/Rullst/book/how-rullst-is-verified.html)
 
 <details>
 <summary><strong>Browse the 20 packages</strong></summary>
@@ -344,51 +387,22 @@ runs against a live provider account.
 
 </details>
 
-## 🤖 For AI assistants
-
-The documentation site publishes [`llms.txt`](https://rullst.github.io/Rullst/llms.txt)
-(an index of every book page in reading order) and
-[`llms-full.txt`](https://rullst.github.io/Rullst/llms-full.txt) (the full
-Markdown of those pages in one file). Projects created with Rullst get their own
-`AGENTS.md`, `.llms.txt` and `.rullst/context-map.json`
-([`cargo rullst generate:ai-context`](https://rullst.github.io/Rullst/book/project-context.html)),
-and commands whose result is data accept `--json`
-([machine-readable output](https://rullst.github.io/Rullst/book/cli_reference.html#machine-readable-output)).
-Use them with the coding assistant you already have: 13.0 has no built-in
-terminal assistant (the `cargo rullst ai` command of earlier prereleases was
-removed). The `rullst-ai` crate, which adds AI features to your application, is
-not affected.
-
-## 🎓 Learn with Rullst Academy
-
-[Rullst Academy](https://academy.rullst.win/) is a free learning platform — built
-with Rullst — where you can learn Rust, Rullst, Git/GitHub, web development,
-databases and more through short lessons and practical projects, in Portuguese,
-English or Spanish.
-
-**[Start learning at Rullst Academy ↗](https://academy.rullst.win/)**
-
 ## 🛡️ Engineered like critical infrastructure
 
 Rullst has one maintainer, and pull requests need no second reviewer
 ([governance](https://github.com/Rullst/Rullst/blob/main/GOVERNANCE.md)).
 What CI checks:
 
-- **No `unwrap`, `expect`, `panic!`, `todo!` or `unimplemented!` in
-  production code** of the published crates, denied by Clippy. Indexing,
-  slicing and arithmetic overflow are not linted.
-- **No new `unsafe`** outside a reviewed OS/FFI allowlist.
-- **At least 90% line coverage**, enforced on every push to `main` (pull
-  requests to `main` do not run the coverage job), plus 42 fuzz targets,
-  property tests, sanitizers and Kani/Miri checks on selected critical code.
-- **Supply-chain hygiene**: RustSec and license policy on every change,
-  SHA-pinned Actions, and an SBOM with build-provenance attestation for every
-  release. Advisory exceptions are listed with an expiry in a
-  [ledger](https://rullst.github.io/Rullst/book/security-advisory-exceptions.html);
-  one, `RUSTSEC-2026-0459`, covers the bundled SQLite of every SQLite feature
-  until SQLx accepts the fixed release.
-- **A fast Linux gate on every pull request**, with the complete
-  Linux/macOS/Windows matrix every night and before every release.
+| Check | What it enforces |
+| :--- | :--- |
+| 🚫 **No panics in production code** | `unwrap`, `expect`, `panic!`, `todo!` and `unimplemented!` denied by Clippy in the published crates (indexing, slicing and overflow are not linted); no new `unsafe` outside a reviewed OS/FFI allowlist |
+| 📈 **Coverage and deep testing** | At least 90% line coverage on every push to `main` (pull requests do not run the coverage job); 42 fuzz targets, property tests, sanitizers and Kani/Miri checks on selected critical code |
+| 🔗 **Supply chain** | RustSec and license policy on every change, SHA-pinned Actions, an SBOM with build-provenance attestation for every release; advisory exceptions expire in a [ledger](https://rullst.github.io/Rullst/book/security-advisory-exceptions.html) (one, `RUSTSEC-2026-0459`, covers the bundled SQLite until SQLx accepts the fixed release) |
+| 🖥️ **Platforms** | A fast Linux gate on every pull request; the complete Linux/macOS/Windows matrix every night and before every release |
+
+No external security review has happened yet, and no automated test runs
+against a live provider account
+([what the checks do not prove](https://rullst.github.io/Rullst/book/how-rullst-is-verified.html)).
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Rullst/Rullst/main/images/readme/security-radar.webp" alt="Nexus SOC Threat Radar with WAF, honeypot, prompt-injection and audit counters" width="100%"/>
@@ -460,54 +474,32 @@ The branch-protection profiles and the exact scope of all
 
 </details>
 
-- 📖 **[CI/CD and security workflows](https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md)**:
-  the exact scope of all 38 workflow definitions and the branch-protection profiles.
-- 🧰 **[How the repository is maintained](https://github.com/Rullst/Rullst/blob/main/MAINTAINING.md)**:
-  workstation rules, CI gates, fuzzing evidence and release admission.
-- 📋 [Capability status](https://rullst.github.io/Rullst/book/capability-status.html)
-  · [capability ledger](https://rullst.github.io/Rullst/book/capability-ledger.html)
-  · [per-commit quality scorecard](https://rullst.github.io/Rullst/book/quality-scorecard.html)
-  · [OpenSSF Scorecard evidence](https://rullst.github.io/Rullst/book/openssf-scorecard.html)
-  · [v12 release audit](https://rullst.github.io/Rullst/book/v12-release-audit.html)
-
-## 🔄 Upgrade with a preview
-
-To move an existing application to a newer Rullst, install the newer CLI and
-run, from the application's root:
-
-```bash
-cargo rullst upgrade --dry-run
-cargo rullst upgrade
-```
-
-The CLI coordinates dependency updates, reports the source changes a release
-needs at `file:line`, backs up controlled files and runs compiler checks.
-Review the plan and your application's behavior; it does not migrate
-production data. [Assisted upgrade tutorial](https://rullst.github.io/Rullst/book/tutorials/36-assisted-framework-upgrades.html)
-· [v12 → v13 adoption guide](https://rullst.github.io/Rullst/book/migration-v13.html)
+[CI/CD and security workflows](https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md)
+· [How the repository is maintained](https://github.com/Rullst/Rullst/blob/main/MAINTAINING.md)
+· [Capability status](https://rullst.github.io/Rullst/book/capability-status.html)
+· [Per-commit quality scorecard](https://rullst.github.io/Rullst/book/quality-scorecard.html)
+· [OpenSSF Scorecard evidence](https://rullst.github.io/Rullst/book/openssf-scorecard.html)
+· [v12 release audit](https://rullst.github.io/Rullst/book/v12-release-audit.html)
 
 <a id="versions"></a>
 
 ## 🚀 Versions: v13 (`13.0.0`, `13.1.0-rc.1`)
 
-`13.0.0` (published on 4 December 2026) is the latest stable release of the
-Rullst v13 line, and a plain `cargo install cargo-rullst --locked` installs
-it. `13.1.0-rc.1` is the release candidate for `13.1.0`, a compatible minor
-release: it changes no default of a 13.0 application unless the application
-opts in with `[app] behavior = "13.1"`, apart from the documented security
-fixes ([upgrading a 13.0 application to 13.1](https://rullst.github.io/Rullst/book/migration-v13.html#upgrading-a-130-application-to-131)).
-This README describes `main`, the 13.1 source. Cargo never selects a
-prerelease on its own, so name the exact version:
+| Line | Status | Install the CLI |
+| :--- | :--- | :--- |
+| **13.1** | `13.1.0-rc.1`, release candidate; this README describes `main`, the 13.1 source | `cargo install cargo-rullst --version =13.1.0-rc.1 --locked` |
+| **13.0** | `13.0.0`, latest stable release (4 December 2026) | `cargo install cargo-rullst --locked` |
+| **12.x** | End of life since 16 October 2026; the [`v12`](https://github.com/Rullst/Rullst/tree/v12) branch is frozen | Move to v13 with the [adoption guide](https://rullst.github.io/Rullst/book/migration-v13.html) |
 
-```bash
-cargo install cargo-rullst --version =13.1.0-rc.1 --locked
-```
-
-Projects generated by `cargo rullst new` already pin the framework with
-`=13.1.0-rc.1`. In a hand-written `Cargo.toml`, use `=` too: a plain
-`"13.1.0-rc.1"` also accepts later prereleases, whose API may change.
-`rullst` has no default features, so name the database profile you use and
-capabilities such as `auth` or `nexus`
+13.1 is a compatible minor release: it changes no default of a 13.0
+application unless the application opts in with `[app] behavior = "13.1"`,
+apart from the documented security fixes
+([upgrading a 13.0 application to 13.1](https://rullst.github.io/Rullst/book/migration-v13.html#upgrading-a-130-application-to-131)).
+Cargo never selects a prerelease on its own, so name the exact version.
+Projects generated by `cargo rullst new` already pin `=13.1.0-rc.1`; in a
+hand-written `Cargo.toml` use `=` too (a plain `"13.1.0-rc.1"` also accepts
+later prereleases, whose API may change). `rullst` has no default features,
+so name the database profile and capabilities you use
 ([feature matrix](https://rullst.github.io/Rullst/book/feature-matrix.html)):
 
 ```toml
@@ -515,172 +507,34 @@ capabilities such as `auth` or `nexus`
 rullst = { version = "=13.1.0-rc.1", features = ["strict-postgres"] }
 ```
 
-**The v12 line reached end of life on 16 October 2026**: 12.3.0 is its last
-release and the [`v12`](https://github.com/Rullst/Rullst/tree/v12) branch is
-frozen (v5 is no longer maintained either). crates.io has since yanked the
-`zip` releases that 12.x's Studio needs, so a new 12.x project no longer
-resolves its dependencies; existing projects with a `Cargo.lock` keep
-building. Start new work on v13, and move existing applications with the
-[v12 → v13 adoption guide](https://rullst.github.io/Rullst/book/migration-v13.html).
+**Upgrading?** Run `cargo rullst upgrade --dry-run`, then `cargo rullst upgrade`:
+it updates dependencies, reports needed source changes at `file:line`, backs up
+the files it changes and runs compiler checks; it does not migrate production
+data ([assisted upgrade tutorial](https://rullst.github.io/Rullst/book/tutorials/36-assisted-framework-upgrades.html)).
 
-### What is new in v13
-
-Since 12.x. The [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md)
-and the [v13 adoption guide](https://rullst.github.io/Rullst/book/migration-v13.html)
-list every change.
-
-- **Three starters and complete examples:** `cargo rullst new` offers Blank,
-  API and SaaS through a wizard that previews the files and commands before
-  writing anything (`--dry-run` without prompts) and initializes a Git
-  repository (`--vcs none` skips it). The LMS and blog applications are in
-  [`examples/`](https://github.com/Rullst/Rullst/tree/main/examples) to copy
-  from.
-- **A friendlier CLI:** `cargo rullst tour` (a guided walkthrough of the main
-  commands), a searchable command list on the `cargo rullst` home screen, live
-  request metrics in `cargo rullst dash`, toolchain, project, database,
-  migration and disk checks with fixes in `cargo rullst doctor`,
-  `cargo rullst completions <shell>`, and `cargo rullst add <capability>` to
-  enable mail, auth, AI, Nexus or Studio in an existing project.
-- **One deployment path:** `cargo rullst deploy` writes a Dockerfile,
-  `compose.yaml` and `Caddyfile` for any Linux VM with Docker or Podman. CI
-  builds and starts them with both engines for the Blank and SaaS starters on
-  SQLite, on an x86_64 Ubuntu runner; Arm machines and PostgreSQL/MySQL
-  deployments are not tested. The guides for Hetzner Cloud, DigitalOcean,
-  Oracle Cloud and Google Cloud were written from the providers'
-  documentation, not followed end to end on real accounts
-  ([guide](https://rullst.github.io/Rullst/book/vm-deployment.html)).
-- **Security evidence report:** `cargo rullst audit --report` writes a
-  Markdown, HTML or JSON report mapped to OWASP ASVS 5.0 Level 1, with a
-  personal-data inventory and accessibility checks — evidence for a reviewer,
-  not a certification ([guide](https://rullst.github.io/Rullst/book/security-report.html)).
-- **Resource figures:** `cargo rullst footprint` reports
-  measured binary and image size, idle memory, dependency count, CPU time and
-  bytes per request, and a page's weight on a first and a repeat visit (on
-  Linux, macOS and Windows), each with its method, and a carbon figure only as
-  a labelled SCI estimate from your own inputs: a measurement and an estimate,
-  not a certification or an environmental claim ([guide](https://rullst.github.io/Rullst/book/footprint.html)).
-- **For AI assistants:** every `--json` output follows one contract with a
-  `schema` id, the site publishes `llms.txt` and `llms-full.txt`, and the
-  development error page gives your own assistant a ready prompt.
-- **Faster development builds:** generated projects get a development profile
-  that shortened their first build by 15 to 19 % and a rebuild after an edit by
-  about half on the measuring machine, and they no longer compile SQLx's
-  macros, which took another 15 % (Blank) and 10 % (SaaS) off the first build
-  ([build times](https://rullst.github.io/Rullst/book/build-times.html)).
-- **A stable 13.x API:** each crate's documented API is recorded and checked
-  in CI, and the compatibility policy names the third-party crates the API
-  exposes and the intended 13.x support window
-  ([compatibility policy](https://rullst.github.io/Rullst/book/compatibility-policy.html)).
-- **One TLS provider:** aws-lc-rs is the rustls crypto provider for every TLS
-  connection Rullst makes, with the post-quantum hybrid `X25519MLKEM768` key
-  exchange among its default groups (no post-quantum signatures); ring remains
-  only for primitives such as HMAC and digests
-  ([cryptography providers](https://rullst.github.io/Rullst/book/security-architecture.html#cryptography-providers)).
-- **Progressive web apps:** `cargo rullst make:pwa` (manifest, service worker,
-  offline page), a Google Play Trusted Web Activity configuration and a
-  Microsoft Store guide ([guide](https://rullst.github.io/Rullst/book/tutorials/43-progressive-web-apps.html)).
-- **Frontend tools, opt-in:** `rullst::assets::url("app.css")` links static
-  files under a content-hashed name served `immutable`; `cargo rullst add
-  tailwind` sets up Tailwind CSS v4 through its pinned, checksum-verified
-  standalone CLI (no Node.js) in `dev`, `build` and the Dockerfile; `cargo
-  rullst add alpine` vendors Alpine.js's CSP build for client-only state under
-  the strict CSP; `cargo rullst ui add` copies accessible `html!` components
-  (button, form fields, table, dialog, menu, tabs, toasts and more) styled
-  with Tailwind into `src/ui/` ([guide](https://rullst.github.io/Rullst/book/frontend.html)).
-- **Studio production monitoring:** a read-only monitoring endpoint, and a
-  standalone Studio for remote projects with a project switcher, history and
-  alerts ([guide](https://rullst.github.io/Rullst/book/production-monitoring.html)).
-- **OAuth login:** a login challenge store and `cargo rullst make:oauth` for
-  Google, GitHub, Microsoft and Apple.
-- **Two-step verification:** `cargo rullst make:mfa` adds authenticator-app
-  setup pages with a QR code, a second sign-in step after the password and
-  provider sign-ins, and a reset command; it and `make:oauth`/`make:privacy`
-  also work with an application's own sign-in through a small
-  [authentication contract](https://rullst.github.io/Rullst/book/cli_reference.html#authentication-contract).
-- **i18n:** translations, CLDR plural rules and number, currency and date
-  formatting.
-- **Typed transactions:** `Orm::transaction` returns the error of its closure.
-- **Minimal default features:** `rullst` and `rullst-orm` compile no database
-  code until you select a profile.
-- **Views and data:** `html!` returns `Markup` and has `@if`, `@for` and
-  `@match`; `#[derive(Orm)]` also implements `FromRow`; dirty-tracking
-  `save()`; `Schema` constraints and date/time columns; revocable sessions;
-  multipart uploads.
-- **Nexus AI is opt-in:** the admin's AI assistant is the `nexus-ai` feature,
-  so Nexus builds without `rullst-ai` unless you choose it.
-- **Assisted upgrades:** `cargo rullst upgrade` reports v12 → v13 source
-  findings at `file:line` and applies per-release rules.
-- **Opt-in features:** email login, scoped API tokens, active-session
-  management with remote logout, private S3/R2 storage with resumable uploads,
-  durable outgoing webhooks and recurring publications, Redis Streams
-  messaging and distributed tracing are behind their own features. They have
-  their package's tier and its 13.x stability promise; each guide states what
-  is tested and what is not (S3/R2 storage and Redis Streams, for example, run
-  in CI against local containers, not against a hosted service).
-
-<details>
-<summary><strong>What v13 removed from 12.x</strong></summary>
-
-- The Omni Tauri shells (`make:omni`, `omni`) and `offline-sync`: use a PWA.
-- `rullst-capital` providers other than Stripe and InfinitePay, payouts and
-  NFS-e: use those or an application-owned adapter on
-  the provider traits.
-- `rullst-mail` providers other than Resend, AWS SES, SendPulse and SMTP: write
-  a `MailDriver` in your application.
-- The `orm-polyglot` and `polyglot` features, which enabled every storage
-  adapter at once: name the adapters you use.
-- The MongoDB, DuckDB and Qdrant adapters of `rullst-orm` (`orm-mongodb`,
-  `orm-duckdb`, `orm-qdrant`): use the official client as the
-  [recipes](https://rullst.github.io/Rullst/book/recipes/index.html) show.
-- The CLI's Foundry (`foundry:init`, `foundry:deploy`), Nix (`nixify`,
-  `new --nix`), Buildah (`generate:buildah`, `new --buildah`) and gRPC
-  (`make:grpc`) generators: files they wrote stay yours, and the
-  [Advanced deployment](https://rullst.github.io/Rullst/book/advanced-deployment.html)
-  page shows Nix, Buildah, Podman Quadlet and Kubernetes setups.
-- The Fly.io, Render and Railway targets of `cargo rullst deploy`: it writes
-  the Dockerfile, `compose.yaml` and `Caddyfile` for a Linux VM; existing
-  provider files keep working with the provider's own CLI.
-- The self-updater's download and binary replacement (`update check`,
-  `update verify`, `update stage`, `update install`): install a newer CLI with
-  `cargo install cargo-rullst --locked --force` (or `--version =<version>`
-  for a specific release), which a daily notice prints.
-- The LMS, Blog, Portfolio and ERP starters of `cargo rullst new`: LMS and
-  Blog are applications in [`examples/`](https://github.com/Rullst/Rullst/tree/main/examples);
-  the Portfolio and ERP examples were removed in 13.0.0-alpha.5, and the blog
-  example shows the same CRUD with Nexus.
-- WebAssembly islands (`#[island]`, `make:island`, `build:client`): the
-  default CSP does not allow browsers to compile WebAssembly. Use htmx and
-  native HTML.
-- The typed browser RPC (its attribute, the `rpc` module, the versioned
-  client envelope and its `wasm32` caller): it existed so islands could call
-  the server. Use an ordinary route registered with `routes!`, returning an
-  HTML fragment for htmx or JSON for Alpine.
-- The unused `rullst_core::frontend` response wrappers (`HtmlAdapter`,
-  `PicoAdapter`, `LiveViewAdapter`, `WasmIslandAdapter` and the rest): return
-  `Markup` or `Html` from the handler.
-- Live components (`LiveComponent`, `#[live_component]`, `make:live`,
-  `rullst::live::recovery`): use htmx with `rullst::realtime::RealtimeSse`
-  (Server-Sent Events) or `rullst::ws` WebSockets.
-- The Turso variant of `make:billing`: billing is generated for SQLx projects
-  only.
-
-The [v13 adoption guide](https://rullst.github.io/Rullst/book/migration-v13.html)
-gives each change its replacement, and `cargo rullst upgrade --dry-run`
-reports the ones your application uses.
-
-</details>
-
-[v13 roadmap](https://github.com/Rullst/Rullst/blob/main/ROADMAP.md)
+[What is new in v13](https://rullst.github.io/Rullst/book/whats-new-v13.html)
+· [v13 roadmap](https://github.com/Rullst/Rullst/blob/main/ROADMAP.md)
 · [Compatibility policy](https://rullst.github.io/Rullst/book/compatibility-policy.html)
 · [v12 release record](https://rullst.github.io/Rullst/book/v12.html)
 
 ## ⚡ Performance you can inspect
 
 The [benchmark hub](https://rullst.github.io/Rullst/benches/) publishes nine
-Criterion groups backed by eleven benchmark binaries. They measure specific
-workloads and regressions — not universal speed or a ranking of frameworks.
-Read the [methodology](https://rullst.github.io/Rullst/book/tutorials/35-high-performance-benchmarking.html)
-alongside the results.
+Criterion groups backed by eleven benchmark binaries, and
+[rullst.win](https://rullst.win/#performance) shows the latest cross-framework
+run with its method and caveats. They measure specific workloads and
+regressions, not universal speed or a ranking of frameworks; read the
+[methodology](https://rullst.github.io/Rullst/book/tutorials/35-high-performance-benchmarking.html) alongside the
+results.
+
+## 🎓 Learn with Rullst Academy
+
+[Rullst Academy](https://academy.rullst.win/) is a free learning platform — built
+with Rullst — where you can learn Rust, Rullst, Git/GitHub, web development,
+databases and more through short lessons and practical projects, in Portuguese,
+English or Spanish.
+
+**[Start learning at Rullst Academy ↗](https://academy.rullst.win/)**
 
 ## 🤝 Build Rullst with us
 
@@ -688,11 +542,10 @@ Try a starter or an example, report a reproducible bug, improve a tutorial or co
 focused change with tests. Documentation, accessibility and integration feedback
 matter as much as new features.
 
-If a crate does not behave as documented, open an issue at
-<https://github.com/Rullst/Rullst/issues/new/choose> with the Rullst version,
-enabled features, platform and a minimal reproduction, without secrets or
-private data. Report security vulnerabilities privately as described in
-[`SECURITY.md`](https://github.com/Rullst/Rullst/blob/main/SECURITY.md),
+If a crate does not behave as documented, [open an issue](https://github.com/Rullst/Rullst/issues/new/choose)
+with the Rullst version, enabled features, platform and a minimal reproduction,
+without secrets or private data. Report security vulnerabilities privately as
+described in [`SECURITY.md`](https://github.com/Rullst/Rullst/blob/main/SECURITY.md),
 never in a public issue.
 
 [Contributing](https://github.com/Rullst/Rullst/blob/main/CONTRIBUTING.md)
