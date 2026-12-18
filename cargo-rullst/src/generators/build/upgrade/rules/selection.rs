@@ -3,6 +3,7 @@
 
 use super::{CATALOG, Rule, SourceScan};
 use semver::Version;
+use std::collections::BTreeMap;
 
 /// The rules a plan applies: by default only those introduced after the
 /// Rullst version the application already uses, or after the version passed
@@ -21,6 +22,8 @@ pub(crate) struct RuleSelection {
     pub skipped_rules: usize,
     /// Findings of the skipped rules, left out of the plan.
     pub hidden_findings: usize,
+    /// The hidden findings per rule code, so a plan can name them.
+    pub hidden_by_rule: BTreeMap<&'static str, usize>,
 }
 
 impl RuleSelection {
@@ -60,11 +63,18 @@ impl SourceScan {
                     .is_none_or(|baseline| rule.introduced_after(baseline))
         };
         let found = self.findings.len();
+        let mut hidden_by_rule = BTreeMap::new();
+        for finding in &self.findings {
+            if !applies(finding.rule) {
+                *hidden_by_rule.entry(finding.rule.code).or_insert(0) += 1;
+            }
+        }
         self.findings.retain(|finding| applies(finding.rule));
         self.reviewed.retain(|rule| applies(rule));
         self.selection = RuleSelection {
             skipped_rules: CATALOG.iter().filter(|rule| !applies(rule)).count(),
             hidden_findings: found - self.findings.len(),
+            hidden_by_rule,
             current,
             from,
             all_rules,

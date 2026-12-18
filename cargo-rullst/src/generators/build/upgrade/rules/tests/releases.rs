@@ -1,6 +1,7 @@
 //! The release that introduced each rule, and the plan's rule selection.
 
 use super::*;
+use std::collections::BTreeMap;
 
 /// Every release the catalog dates rules with, oldest first.
 const RELEASES: &[&str] = &[
@@ -55,6 +56,7 @@ fn rules_carry_the_release_of_their_change() {
         [
             "V13-HTML-MARKUP-RETURN",
             "V13-HTML-RAW-MARKUP",
+            "V13-STUDIO-LAYOUT-STRING",
             "V13-ORM-CONSTRAINT-ERRORS",
             "V13-TEXT-TIMESTAMPS",
             "V13-POLYGLOT-FEATURE",
@@ -261,8 +263,12 @@ fn a_prerelease_application_sees_only_the_rules_introduced_after_it() {
             current: Some(version("13.0.0-alpha.2")),
             from: None,
             all_rules: false,
-            skipped_rules: 99,
+            skipped_rules: 100,
             hidden_findings: 2,
+            hidden_by_rule: BTreeMap::from([
+                ("V13-ORM-CONSTRAINT-ERRORS", 1),
+                ("V13-RENDER-PAGE-LANGUAGE", 1)
+            ]),
         }
     );
 
@@ -325,6 +331,7 @@ fn a_from_version_selects_the_rules_introduced_after_it() {
             all_rules: false,
             skipped_rules: 94,
             hidden_findings: 1,
+            hidden_by_rule: BTreeMap::from([("V13-RENDER-PAGE-LANGUAGE", 1)]),
         }
     );
     assert_eq!(scan.selection.baseline(), Some(&version("13.0.0-alpha.1")));
