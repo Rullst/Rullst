@@ -175,12 +175,18 @@ impl TokenUsage {
     }
 }
 
-/// A complete chat answer with the usage the provider reported, if any.
+/// A chat answer with the usage the provider reported, if any.
+///
+/// The answer is complete unless [`Self::is_truncated`] says otherwise, which
+/// only a provider configured to accept truncated replies reports (since
+/// 13.1; see `with_truncated_replies` on the Anthropic and OpenAI-compatible
+/// providers).
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatCompletion {
     text: String,
     usage: Option<TokenUsage>,
+    truncated: bool,
 }
 
 impl ChatCompletion {
@@ -189,7 +195,26 @@ impl ChatCompletion {
         Self {
             text: text.into(),
             usage,
+            truncated: false,
         }
+    }
+
+    /// Marks the answer as cut short at the output token limit (`true`) or
+    /// complete (`false`, the default of [`Self::new`]), for custom providers
+    /// (since 13.1).
+    #[must_use]
+    pub fn with_truncated(mut self, truncated: bool) -> Self {
+        self.truncated = truncated;
+        self
+    }
+
+    /// Whether the provider stopped the answer at its output token limit, so
+    /// [`Self::text`] is the partial reply (since 13.1). Built-in providers
+    /// only return such an answer when configured with
+    /// `with_truncated_replies`; otherwise the reply is an error.
+    #[must_use]
+    pub const fn is_truncated(&self) -> bool {
+        self.truncated
     }
 
     /// The answer text.
