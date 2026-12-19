@@ -42,16 +42,35 @@ fn options(value: &str) -> Result<PgConnectOptions, SuppressionError> {
     let host = options.get_host().trim_matches(['[', ']']);
     let local = options.get_socket().is_some()
         || host.starts_with('/')
-        || host == "localhost"
-        || host
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback());
+        || match host_address(&parsed) {
+            // SQLx connects to `hostaddr`; the host name only names the server.
+            Some(address) => address.is_loopback(),
+            None => {
+                host == "localhost"
+                    || host
+                        .parse::<std::net::IpAddr>()
+                        .is_ok_and(|ip| ip.is_loopback())
+            }
+        };
     if !local {
         options = options.ssl_mode(PgSslMode::VerifyFull);
     }
     Ok(options
         .statement_cache_capacity(16)
         .disable_statement_logging())
+}
+
+/// The address SQLx (since 0.9.1) opens its TCP connection to in place of the
+/// host name: the URL's `hostaddr`, else `PGHOSTADDR`, as SQLx reads them. The
+/// host name then only names the server for TLS, so this address decides
+/// whether the server is local.
+fn host_address(url: &url::Url) -> Option<std::net::IpAddr> {
+    match url.query_pairs().find(|(key, _)| key == "hostaddr") {
+        Some((_, value)) => value.parse().ok(),
+        None => std::env::var("PGHOSTADDR")
+            .ok()
+            .and_then(|value| value.parse().ok()),
+    }
 }
 
 pub(super) async fn open(value: &str) -> Result<PgPool, SuppressionError> {
@@ -129,6 +148,8 @@ mod tests {
             "postgres://[::1]/mail?sslmode=disable",
             // A socket path is local even when the URL also names a remote host.
             "postgres://db.example/mail?host=/var/run/postgresql&sslmode=disable",
+            // SQLx connects to a loopback `hostaddr`; the name is only for TLS.
+            "postgres://db.example/mail?hostaddr=127.0.0.1&sslmode=disable",
         ] {
             assert!(
                 matches!(options(value).unwrap().get_ssl_mode(), PgSslMode::Disable),
