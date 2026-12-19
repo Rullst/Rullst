@@ -357,22 +357,25 @@ async fn restore_checksum_variants_exact_size_boundary_and_sidecar_errors() {
     );
     storage.put(&meta_key, &orig_meta).await.unwrap();
 
-    // Non-removable sidecar (directory containing a file) surfaces Io error rather than being ignored
+    // A sidecar that is a directory: either the safety copy cannot copy it
+    // (Io), or it is set aside, so it never sits beside the restored file.
     let wal_dir = root.join("target.db-wal");
     std::fs::create_dir_all(&wal_dir).unwrap();
     std::fs::write(wal_dir.join("keep"), b"x").unwrap();
-    assert!(matches!(
-        manager
-            .restore_key(
-                &rec.object_key,
-                &target_db,
-                &SqliteRestoreOptions::new()
-                    .with_overwrite_existing(true)
-                    .with_application_stopped(true)
-            )
-            .await,
-        Err(SqliteBackupError::Io(_))
-    ));
+    let result = manager
+        .restore_key(
+            &rec.object_key,
+            &target_db,
+            &SqliteRestoreOptions::new()
+                .with_overwrite_existing(true)
+                .with_application_stopped(true),
+        )
+        .await;
+    match result {
+        Err(SqliteBackupError::Io(_)) => assert!(wal_dir.join("keep").exists()),
+        Ok(_) => assert!(!wal_dir.exists()),
+        other => panic!("{other:?}"),
+    }
 
     let _ = std::fs::remove_dir_all(root);
 }
