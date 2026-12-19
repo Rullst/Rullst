@@ -65,37 +65,30 @@ fn options(value: &str) -> Result<PgConnectOptions> {
     }
     let mut options = PgConnectOptions::from_str(value).map_err(|_| invalid())?;
     let host = options.get_host().trim_matches(['[', ']']);
+    // SQLx (since 0.9.1) connects to a `hostaddr` (the URL's, else an IP
+    // address in `PGHOSTADDR`) and uses the host name only to name the server.
+    let target = parsed
+        .query_pairs()
+        .find_map(|(key, value)| (key == "hostaddr").then(|| value.into_owned()))
+        .or_else(|| {
+            std::env::var("PGHOSTADDR")
+                .ok()
+                .filter(|value| value.parse::<std::net::IpAddr>().is_ok())
+        })
+        .unwrap_or_else(|| host.to_owned());
+    let target = target.trim_matches(['[', ']']);
     let local = options.get_socket().is_some()
-        || host.starts_with('/')
-        || match host_address(&parsed) {
-            // SQLx connects to `hostaddr`; the host name only names the server.
-            Some(address) => address.is_loopback(),
-            None => {
-                host == "localhost"
-                    || host
-                        .parse::<std::net::IpAddr>()
-                        .is_ok_and(|ip| ip.is_loopback())
-            }
-        };
+        || target.starts_with('/')
+        || target == "localhost"
+        || target
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
     if !local {
         options = options.ssl_mode(PgSslMode::VerifyFull);
     }
     Ok(options
         .statement_cache_capacity(16)
         .disable_statement_logging())
-}
-
-/// The address SQLx (since 0.9.1) opens its TCP connection to in place of the
-/// host name: the URL's `hostaddr`, else `PGHOSTADDR`, as SQLx reads them. The
-/// host name then only names the server for TLS, so this address decides
-/// whether the server is local.
-fn host_address(url: &url::Url) -> Option<std::net::IpAddr> {
-    match url.query_pairs().find(|(key, _)| key == "hostaddr") {
-        Some((_, value)) => value.parse().ok(),
-        None => std::env::var("PGHOSTADDR")
-            .ok()
-            .and_then(|value| value.parse().ok()),
-    }
 }
 
 pub(super) async fn open(value: &str) -> Result<PgPool> {

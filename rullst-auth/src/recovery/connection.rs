@@ -121,18 +121,12 @@ fn configure_postgres(url: &mut Url) -> Result<(), RecoveryError> {
     let parsed = sqlx::postgres::PgConnectOptions::from_str(url.as_str())
         .map_err(|_| RecoveryError::Configuration)?;
     let host = parsed.get_host().trim_matches(['[', ']']);
-    let local = parsed.get_socket().is_some()
-        || host.starts_with('/')
-        || match host_address(url) {
-            // SQLx connects to `hostaddr`; the host name only names the server.
-            Some(address) => address.is_loopback(),
-            None => {
-                host == "localhost"
-                    || host
-                        .parse::<std::net::IpAddr>()
-                        .is_ok_and(|ip| ip.is_loopback())
-            }
-        };
+    let hostaddr = url.query_pairs().find(|(key, _)| key == "hostaddr");
+    let local = rullst_core::db::postgres_host::server_is_local(
+        host,
+        parsed.get_socket().is_some(),
+        hostaddr.as_ref().map(|(_, value)| value.as_ref()),
+    );
     if !local {
         let pairs: Vec<(String, String)> = url
             .query_pairs()
@@ -145,20 +139,6 @@ fn configure_postgres(url: &mut Url) -> Result<(), RecoveryError> {
             .append_pair("sslmode", "verify-full");
     }
     Ok(())
-}
-
-/// The address SQLx (since 0.9.1) opens its TCP connection to in place of the
-/// host name: the URL's `hostaddr`, else `PGHOSTADDR`, as SQLx reads them. The
-/// host name then only names the server for TLS, so this address decides
-/// whether the server is local.
-#[cfg(feature = "recovery-postgres")]
-fn host_address(url: &url::Url) -> Option<std::net::IpAddr> {
-    match url.query_pairs().find(|(key, _)| key == "hostaddr") {
-        Some((_, value)) => value.parse().ok(),
-        None => std::env::var("PGHOSTADDR")
-            .ok()
-            .and_then(|value| value.parse().ok()),
-    }
 }
 
 #[cfg(not(feature = "recovery-postgres"))]

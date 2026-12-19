@@ -40,37 +40,18 @@ fn options(value: &str) -> Result<PgConnectOptions, SuppressionError> {
     }
     let mut options = PgConnectOptions::from_str(value).map_err(|_| invalid())?;
     let host = options.get_host().trim_matches(['[', ']']);
-    let local = options.get_socket().is_some()
-        || host.starts_with('/')
-        || match host_address(&parsed) {
-            // SQLx connects to `hostaddr`; the host name only names the server.
-            Some(address) => address.is_loopback(),
-            None => {
-                host == "localhost"
-                    || host
-                        .parse::<std::net::IpAddr>()
-                        .is_ok_and(|ip| ip.is_loopback())
-            }
-        };
+    let hostaddr = parsed.query_pairs().find(|(key, _)| key == "hostaddr");
+    let local = rullst_core::db::postgres_host::server_is_local(
+        host,
+        options.get_socket().is_some(),
+        hostaddr.as_ref().map(|(_, value)| value.as_ref()),
+    );
     if !local {
         options = options.ssl_mode(PgSslMode::VerifyFull);
     }
     Ok(options
         .statement_cache_capacity(16)
         .disable_statement_logging())
-}
-
-/// The address SQLx (since 0.9.1) opens its TCP connection to in place of the
-/// host name: the URL's `hostaddr`, else `PGHOSTADDR`, as SQLx reads them. The
-/// host name then only names the server for TLS, so this address decides
-/// whether the server is local.
-fn host_address(url: &url::Url) -> Option<std::net::IpAddr> {
-    match url.query_pairs().find(|(key, _)| key == "hostaddr") {
-        Some((_, value)) => value.parse().ok(),
-        None => std::env::var("PGHOSTADDR")
-            .ok()
-            .and_then(|value| value.parse().ok()),
-    }
 }
 
 pub(super) async fn open(value: &str) -> Result<PgPool, SuppressionError> {

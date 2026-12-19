@@ -76,37 +76,31 @@ pub(crate) fn connection_options(url: &str) -> Result<PgConnectOptions, PgOption
         .strip_prefix('[')
         .and_then(|host| host.strip_suffix(']'))
         .unwrap_or(host);
+    // SQLx (since 0.9.1) connects to `hostaddr`, from the URL or else a
+    // `PGHOSTADDR` that is an IP address, and keeps the host name for TLS only.
+    let hostaddr = match parsed.query_pairs().find(|(key, _)| key == "hostaddr") {
+        Some((_, value)) => value.parse::<std::net::IpAddr>().ok(),
+        None => std::env::var("PGHOSTADDR")
+            .ok()
+            .and_then(|value| value.parse().ok()),
+    };
     let local = options.get_socket().is_some()
         || host.starts_with('/')
-        || match host_address(&parsed) {
-            // SQLx connects to `hostaddr`; the host name only names the server.
-            Some(address) => address.is_loopback(),
-            None => {
+        || hostaddr.map_or_else(
+            || {
                 host == "localhost"
                     || host
                         .parse::<std::net::IpAddr>()
                         .is_ok_and(|ip| ip.is_loopback())
-            }
-        };
+            },
+            |address| address.is_loopback(),
+        );
     if !local {
         options = options.ssl_mode(PgSslMode::VerifyFull);
     }
     Ok(options
         .statement_cache_capacity(16)
         .disable_statement_logging())
-}
-
-/// The address SQLx (since 0.9.1) opens its TCP connection to in place of the
-/// host name: the URL's `hostaddr`, else `PGHOSTADDR`, as SQLx reads them. The
-/// host name then only names the server for TLS, so this address decides
-/// whether the server is local.
-fn host_address(url: &url::Url) -> Option<std::net::IpAddr> {
-    match url.query_pairs().find(|(key, _)| key == "hostaddr") {
-        Some((_, value)) => value.parse().ok(),
-        None => std::env::var("PGHOSTADDR")
-            .ok()
-            .and_then(|value| value.parse().ok()),
-    }
 }
 
 #[cfg(test)]
