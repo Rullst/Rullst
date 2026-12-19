@@ -259,9 +259,20 @@ accepts a statement that starts with `SELECT`, or with `WITH` and contains
   `into`, `pragma`, …).
 
 Because it compares words and does not parse, the guard also refuses valid
-read-only queries: `REPLACE(email, '@', ' at ')`, a column named `release`,
-`set` or `lock`, a `LIKE ... ESCAPE '\'` clause, or a literal that contains
-`;`. A quoted identifier is accepted. The guard does not vet functions.
+read-only queries: a bare column named `release`, `set` or `lock`, a
+`LIKE ... ESCAPE '\'` clause, or a literal that contains `;`. Since
+13.1.0-rc.2 a listed word is accepted where all three engines can only read it
+as a name: qualified by a table, schema or quoted identifier with nothing
+between the name, the `.` and the word (`builds.release`, `b.set`,
+`"b".lock`, but not `b. release` or `1.into`), or as a call of the string and
+number functions `replace`, `insert` and `truncate` written with `(` straight
+after the name (`REPLACE(email, '@', ' at ')`). A quoted identifier is
+accepted as before. Every other unqualified listed word stays refused,
+`into`, `outfile` and `load_file` included. A qualified one is accepted
+whatever the word, because the engines read it as a name: `t.into` is the
+column `into` of `t`, and `s.load_file(...)` calls a function of schema `s`,
+not the built-in `LOAD_FILE`. The guard does not vet functions, and a schema
+function is one of them.
 
 Line endings are stored as LF before the statement is checked and signed, so
 a statement of several lines can be approved from a browser, which posts
@@ -283,9 +294,12 @@ separate statements only at that character.
   `BEGIN READ ONLY`, `SET LOCAL statement_timeout = 5000`, and the statement
   inside the same row-limited `SELECT`.
 - **MySQL and MariaDB:** a pooled connection, a transaction opened with
-  `START TRANSACTION READ ONLY` and `SET SESSION sql_select_limit = 201`. The
-  statement is sent as written, because a derived table refuses two columns
-  of the same name.
+  `START TRANSACTION READ ONLY`, `SET SESSION sql_select_limit = 201` and,
+  since 13.1.0-rc.2, a server-side time limit for the time left until
+  Studio's 5-second deadline: `SET SESSION max_execution_time` (milliseconds)
+  on MySQL, `SET SESSION max_statement_time` (seconds) on MariaDB, chosen
+  from `SELECT VERSION()`. The statement is sent as written, because a derived
+  table refuses two columns of the same name.
 
 On the three servers the connection is marked to be closed before anything is
 sent and never returns to the application's pool, so nothing the statement
@@ -302,10 +316,17 @@ What this does not cover:
   `dblink`; on MySQL and MariaDB `SLEEP`, `BENCHMARK` and `GET_LOCK`. A
   session-level lock ends when Studio closes the connection. Develop with a
   role that is not a superuser, and read the statement before approving it.
-- **Time on MySQL and MariaDB.** Studio answers after 5 seconds on every
-  backend. SQLite and PostgreSQL stop the statement then. On MySQL and
-  MariaDB Studio sets no server-side limit: it closes the connection, and
-  the server may keep working on the statement.
+- **Time.** Studio answers after 5 seconds on every backend, and the database
+  stops the statement then by itself: SQLite through Studio's progress
+  handler, PostgreSQL through `statement_timeout`, MySQL and MariaDB through
+  the limit above (since 13.1.0-rc.2; earlier the server could keep working
+  on the statement after Studio closed the connection). MySQL applies
+  `max_execution_time` only to read-only `SELECT` statements: a `SELECT` that
+  calls a stored function which modifies data is not covered, so MySQL does
+  not stop it at the deadline. The read-only transaction refuses the
+  function's write, but whatever the function does before that write runs
+  unbounded until the server reaches it. MariaDB's `max_statement_time` has
+  no such exception.
 - **Rows on MySQL and MariaDB.** `sql_select_limit` caps a top-level `SELECT`
   that has no `LIMIT`. With a larger `LIMIT` of its own the server produces
   those rows; Studio shows 200 and reads the rest before it rolls back, within

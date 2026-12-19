@@ -62,6 +62,12 @@ const FORBIDDEN_KEYWORDS: &[&str] = &[
     "explain",
 ];
 
+/// Keywords that are also string or numeric functions (`REPLACE(text, from,
+/// to)` everywhere, MySQL's `INSERT(text, pos, len, new)` and
+/// `TRUNCATE(number, places)`). Written as a call, the name directly followed
+/// by `(`, no statement starts with them, so the call is accepted.
+const CALLABLE_KEYWORDS: &[&str] = &["replace", "insert", "truncate"];
+
 /// Why a candidate SQL statement was refused by Studio's read-only guard.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -85,8 +91,11 @@ pub enum SqlGuardError {
     /// feed.
     NotReadOnly,
     /// The statement contained a forbidden write, DDL, locking, or session
-    /// keyword as a bare word, whatever its role: a column or function with
-    /// that name is refused too, a quoted identifier is not.
+    /// keyword as a bare word, whatever its role. Since 13.1.0-rc.2 a name
+    /// qualified by a table or schema (`builds.release`, `"b".set`), a call
+    /// of `replace`, `insert` or `truncate` (`REPLACE(`) and a quoted
+    /// identifier are accepted; an unqualified column of that name is still
+    /// refused.
     ForbiddenKeyword(String),
 }
 
@@ -111,8 +120,8 @@ impl fmt::Display for SqlGuardError {
             Self::ForbiddenKeyword(word) => write!(
                 f,
                 "Keyword `{word}` is not permitted in a Studio read-only query. Studio compares \
-                 bare words with a list and does not parse SQL, so a column or function of \
-                 that name is refused too; a quoted identifier is accepted."
+                 bare words with a list and does not parse SQL, so a column of that name is \
+                 refused too: qualify it with its table (`t.{word}`) or quote it."
             ),
         }
     }
@@ -170,21 +179,23 @@ pub fn validate_read_only_sql(raw: &str) -> Result<String, SqlGuardError> {
     let Some(first) = words.first() else {
         return Err(SqlGuardError::NotReadOnly);
     };
-    if first != "select" && !(first == "with" && words.iter().any(|word| word == "select")) {
+    if first.text != "select"
+        && !(first.text == "with" && words.iter().any(|word| word.text == "select"))
+    {
         return Err(SqlGuardError::NotReadOnly);
     }
 
     for word in &words {
-        if FORBIDDEN_KEYWORDS.contains(&word.as_str()) {
-            return Err(SqlGuardError::ForbiddenKeyword(word.clone()));
+        if FORBIDDEN_KEYWORDS.contains(&word.text.as_str()) && !word.is_identifier() {
+            return Err(SqlGuardError::ForbiddenKeyword(word.text.clone()));
         }
     }
 
     for pair in words.windows(2) {
-        if pair[0] == "for" && matches!(pair[1].as_str(), "share" | "key") {
+        if pair[0].text == "for" && matches!(pair[1].text.as_str(), "share" | "key") {
             return Err(SqlGuardError::ForbiddenKeyword(format!(
                 "{} {}",
-                pair[0], pair[1]
+                pair[0].text, pair[1].text
             )));
         }
     }
@@ -216,9 +227,31 @@ fn refuse_unmodelled_bytes(bytes: &[u8]) -> Result<(), SqlGuardError> {
     Ok(())
 }
 
-fn scan_sql_words(bytes: &[u8]) -> Result<Vec<String>, SqlGuardError> {
+/// One bare word of the statement, lowercased, and how it stands.
+struct Word {
+    text: String,
+    /// Directly after `<name>.`, where `<name>` is itself a name: a bare word
+    /// that starts after a separator, a qualified word, or an identifier in
+    /// `"..."` or `` `...` ``. All three engines read a word there as a name,
+    /// never as a keyword. A word after a number's `.` (`1.into`, `1e1.into`)
+    /// is not qualified.
+    qualified: bool,
+    /// Directly followed by `(`.
+    called: bool,
+}
+
+impl Word {
+    /// Whether the word can only name a column, table or function here.
+    fn is_identifier(&self) -> bool {
+        self.qualified || (self.called && CALLABLE_KEYWORDS.contains(&self.text.as_str()))
+    }
+}
+
+fn scan_sql_words(bytes: &[u8]) -> Result<Vec<Word>, SqlGuardError> {
     refuse_unmodelled_bytes(bytes)?;
     let mut words = Vec::new();
+    // The end of the last name that a `.` directly after it qualifies.
+    let mut name_end = None;
     let mut i = 0;
     while i < bytes.len() {
         match bytes[i] {
@@ -241,6 +274,8 @@ fn scan_sql_words(bytes: &[u8]) -> Result<Vec<String>, SqlGuardError> {
                 if !closed {
                     return Err(SqlGuardError::UnclosedLiteral);
                 }
+                // A quoted identifier; a `'...'` string qualifies nothing.
+                name_end = (quote != b'\'').then_some(i);
             }
             b'-' if bytes.get(i + 1) == Some(&b'-') => {
                 return Err(SqlGuardError::CommentsDisallowed);
@@ -264,10 +299,21 @@ fn scan_sql_words(bytes: &[u8]) -> Result<Vec<String>, SqlGuardError> {
                 while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
                     i += 1;
                 }
-                let word = std::str::from_utf8(&bytes[start..i])
+                let text = std::str::from_utf8(&bytes[start..i])
                     .map_err(|_| SqlGuardError::NotReadOnly)?
                     .to_ascii_lowercase();
-                words.push(word);
+                let before = start.checked_sub(1).map(|index| bytes[index]);
+                let qualified = before == Some(b'.') && name_end == Some(start - 1);
+                // A word glued to a number (`1e1`), a `.` or a non-ASCII byte
+                // is not a name that can qualify the next one.
+                let starts_name = before
+                    .is_none_or(|byte| byte.is_ascii() && !byte.is_ascii_digit() && byte != b'.');
+                name_end = (qualified || starts_name).then_some(i);
+                words.push(Word {
+                    text,
+                    qualified,
+                    called: bytes.get(i) == Some(&b'('),
+                });
             }
             _ => i += 1,
         }

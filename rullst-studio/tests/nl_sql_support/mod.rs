@@ -286,6 +286,69 @@ async fn postgres_stops_a_statement_studio_gave_up_on(app: &axum::Router) {
     }
 }
 
+/// The same for MySQL and MariaDB, whose server only notices a closed
+/// connection when it writes to it: Studio sets a server-side time limit
+/// (`max_execution_time`, or MariaDB's `max_statement_time`), so the server
+/// stops the statement by itself.
+async fn mysql_stops_a_statement_studio_gave_up_on(app: &axum::Router) {
+    let pool = rullst_orm::Orm::try_pool().unwrap();
+    let version = sqlx::query_scalar::<_, String>("SELECT VERSION()")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let variable = if version.to_ascii_lowercase().contains("mariadb") {
+        "max_statement_time"
+    } else {
+        "max_execution_time"
+    };
+    let (limit_status, limit_html) = draft_and_execute(
+        app,
+        &format!("SELECT CAST(@@{variable} AS CHAR) AS stop_after"),
+    )
+    .await;
+    assert_eq!(limit_status, StatusCode::OK, "{}", refusal(&limit_html));
+    let shown = limit_html
+        .split_once("<td class=\"px-4 py-2.5")
+        .and_then(|(_, cell)| cell.split_once('>'))
+        .and_then(|(_, cell)| cell.split_once('<'))
+        .map(|(value, _)| value.trim().to_string())
+        .unwrap_or_default();
+    let seconds: f64 = shown.parse().unwrap_or(0.0);
+    let seconds = if variable == "max_execution_time" {
+        seconds / 1000.0
+    } else {
+        seconds
+    };
+    assert!(
+        seconds > 0.0 && seconds <= 5.0,
+        "expected a server-side limit within 5 seconds, got {variable} = {shown:?}"
+    );
+
+    let started = std::time::Instant::now();
+    let (status, _) = draft_and_execute(app, "SELECT SLEEP(30) AS rullst_slept").await;
+    assert_eq!(status, StatusCode::GATEWAY_TIMEOUT);
+    assert!(started.elapsed() < std::time::Duration::from_secs(15));
+
+    let give_up = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let running = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM information_schema.processlist \
+             WHERE id <> CONNECTION_ID() AND info LIKE '%rullst_slept%'",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if running == 0 {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < give_up,
+            "{version} still runs the statement Studio stopped waiting for"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+}
+
 pub async fn exercise_nl_sql_flow(db_url: &str, backend: Backend) {
     rullst_orm::Orm::init(db_url).await.unwrap();
     let pool = rullst_orm::Orm::try_pool().unwrap();
@@ -431,6 +494,7 @@ pub async fn exercise_nl_sql_flow(db_url: &str, backend: Backend) {
         .await;
         assert_eq!(join_status, StatusCode::OK);
         assert!(join_html.contains("Returned 1 row(s)."));
+        mysql_stops_a_statement_studio_gave_up_on(&app).await;
     }
     // The setting Studio made for its statement ended with its connection.
     if backend == Backend::MySql {
@@ -439,6 +503,28 @@ pub async fn exercise_nl_sql_flow(db_url: &str, backend: Backend) {
             .await
             .unwrap();
         assert_ne!(pooled, "201", "Studio's connection went back to the pool");
+        // So did its time limit: the application's connections keep the
+        // server default, 0 (no limit), on MySQL and MariaDB alike.
+        let version = sqlx::query_scalar::<_, String>("SELECT VERSION()")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        let variable = if version.to_ascii_lowercase().contains("mariadb") {
+            "max_statement_time"
+        } else {
+            "max_execution_time"
+        };
+        let pooled_limit = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(format!(
+            "SELECT CAST(@@{variable} AS CHAR)"
+        )))
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            pooled_limit.parse::<f64>().ok(),
+            Some(0.0),
+            "{variable} = {pooled_limit} on a pooled connection"
+        );
     }
 
     // 7. Text that hides statements from a quote-aware scan never changes the

@@ -11,7 +11,8 @@
 //!   (`super::sqlite`);
 //! - PostgreSQL, MySQL and MariaDB run it in a transaction that starts
 //!   read-only, on a pooled connection that is closed afterwards instead of
-//!   going back to the application's pool;
+//!   going back to the application's pool, with a server-side time limit so
+//!   the server stops the statement by itself when Studio stops waiting;
 //! - a rollback that fails is an error, not a detail.
 
 use axum::http::StatusCode;
@@ -96,7 +97,28 @@ pub(super) enum Engine {
         settings: &'static [&'static str],
         /// Whether the statement is sent inside a row-limited `SELECT`.
         bounded: bool,
+        /// Whether the server-side time limit is set from the server's
+        /// version (MySQL or MariaDB) for the time left until the deadline,
+        /// rather than among `settings`.
+        version_time_limit: bool,
     },
+}
+
+/// The statement that has the server stop a statement at the deadline,
+/// `remaining` from now: MySQL's `max_execution_time` (milliseconds, top-level
+/// `SELECT` statements) or MariaDB's `max_statement_time` (seconds). Neither
+/// server knows the other's variable. `version` is `SELECT VERSION()`.
+pub(super) fn mysql_time_limit(version: &str, remaining: Duration) -> String {
+    let millis = remaining.as_millis().clamp(1, u128::from(u32::MAX));
+    if version.to_ascii_lowercase().contains("mariadb") {
+        format!(
+            "SET SESSION max_statement_time = {}.{:03}",
+            millis / 1000,
+            millis % 1000
+        )
+    } else {
+        format!("SET SESSION max_execution_time = {millis}")
+    }
 }
 
 impl Engine {
@@ -110,6 +132,7 @@ impl Engine {
                 // Studio has stopped waiting for it.
                 settings: &["SET LOCAL statement_timeout = 5000"],
                 bounded: true,
+                version_time_limit: false,
             },
             "mysql" => Self::Server {
                 begin: "START TRANSACTION READ ONLY",
@@ -119,6 +142,9 @@ impl Engine {
                 // has no LIMIT of its own.
                 settings: &["SET SESSION sql_select_limit = 201"],
                 bounded: false,
+                // Without it the server keeps running a statement after
+                // Studio closed its connection.
+                version_time_limit: true,
             },
             _ => Self::Sqlite,
         }
@@ -231,8 +257,14 @@ pub(super) async fn execute_read_only_query(sql: &str) -> Result<QueryResults, E
                 }
             }
             Engine::Server {
-                begin, settings, ..
-            } => run_on_server(pool, begin, settings, &statement).await,
+                begin,
+                settings,
+                version_time_limit,
+                ..
+            } => {
+                let limit = version_time_limit.then_some(deadline);
+                run_on_server(pool, begin, settings, limit, &statement).await
+            }
         }
     };
     let sink = match tokio::time::timeout_at(deadline.into(), run).await {
@@ -252,6 +284,7 @@ async fn run_on_server(
     pool: &rullst_core::db::RullstPool,
     begin: &'static str,
     settings: &'static [&'static str],
+    limit_at: Option<Instant>,
     statement: &str,
 ) -> Result<RowSink, ExecuteError> {
     let mut connection = pool.acquire().await.map_err(|_| ExecuteError::Database)?;
@@ -264,17 +297,28 @@ async fn run_on_server(
         .begin_with(begin)
         .await
         .map_err(|_| ExecuteError::Database)?;
-    let rows = collect(&mut transaction, settings, statement).await;
+    let rows = collect(&mut transaction, settings, limit_at, statement).await;
     finish(rows, transaction.rollback().await)
 }
 
 async fn collect(
     connection: &mut PooledConnection,
     settings: &'static [&'static str],
+    limit_at: Option<Instant>,
     statement: &str,
 ) -> Result<RowSink, sqlx::Error> {
     for &setting in settings {
         sqlx::query(setting).execute(&mut *connection).await?;
+    }
+    if let Some(deadline) = limit_at {
+        let version: String = sqlx::query_scalar("SELECT VERSION()")
+            .fetch_one(&mut *connection)
+            .await?;
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        // The text holds only a number Studio formatted.
+        sqlx::query(sqlx::AssertSqlSafe(mysql_time_limit(&version, remaining)))
+            .execute(&mut *connection)
+            .await?;
     }
     let mut sink = RowSink::default();
     let mut builder = sqlx::QueryBuilder::<rullst_orm::RullstDatabase>::new(statement);

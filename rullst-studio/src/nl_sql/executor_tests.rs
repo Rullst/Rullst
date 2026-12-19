@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use super::executor::{Engine, ExecuteError, QUERY_TIMEOUT, RowSink, at_deadline, finish};
+use super::executor::{
+    Engine, ExecuteError, QUERY_TIMEOUT, RowSink, at_deadline, finish, mysql_time_limit,
+};
 use axum::http::StatusCode;
 use std::time::{Duration, Instant};
 
@@ -8,11 +10,13 @@ const POSTGRES: Engine = Engine::Server {
     begin: "BEGIN READ ONLY",
     settings: &["SET LOCAL statement_timeout = 5000"],
     bounded: true,
+    version_time_limit: false,
 };
 const MYSQL: Engine = Engine::Server {
     begin: "START TRANSACTION READ ONLY",
     settings: &["SET SESSION sql_select_limit = 201"],
     bounded: false,
+    version_time_limit: true,
 };
 
 #[test]
@@ -24,6 +28,32 @@ fn each_server_opens_its_transaction_read_only_in_one_statement() {
     assert_eq!(Engine::for_driver("sqlite"), Engine::Sqlite);
     assert_eq!(Engine::for_driver(""), Engine::Sqlite);
     assert_eq!(QUERY_TIMEOUT, Duration::from_secs(5));
+}
+
+#[test]
+fn mysql_and_mariadb_stop_the_statement_at_the_deadline_themselves() {
+    let left = Duration::from_millis(4_321);
+    assert_eq!(
+        mysql_time_limit("8.0.40", left),
+        "SET SESSION max_execution_time = 4321"
+    );
+    assert_eq!(
+        mysql_time_limit("11.4.2-MariaDB-ubu2404", left),
+        "SET SESSION max_statement_time = 4.321"
+    );
+    assert_eq!(
+        mysql_time_limit("10.6.18-mariadb-log", Duration::from_millis(5_007)),
+        "SET SESSION max_statement_time = 5.007"
+    );
+    // No time left still sets a limit: zero would mean none on both servers.
+    assert_eq!(
+        mysql_time_limit("8.4.0", Duration::ZERO),
+        "SET SESSION max_execution_time = 1"
+    );
+    assert_eq!(
+        mysql_time_limit("10.11.8-MariaDB", Duration::ZERO),
+        "SET SESSION max_statement_time = 0.001"
+    );
 }
 
 #[test]
