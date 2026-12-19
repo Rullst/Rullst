@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797642168992,
+  "lastUpdate": 1797647835592,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -30854,6 +30854,60 @@ window.BENCHMARK_DATA = {
           {
             "name": "vault_secret/vault_secret_new_and_drop",
             "value": 13,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eeb30dfb04d4e22003613be7a8411d181532a189",
+          "message": "fix(cli): link the right upgrade checklists and name hidden rules (#1027)\n\n* fix(cli): link the right upgrade checklists and name hidden rules\n\n- Map 13.0.0-rc.2 and later to the rc.2 to 13.0.0 checklist and add the\n  13.0 to 13.1 section for 13.1+ targets (#1006, #1010).\n- Name each hidden rule with its count in the plan and JSON (#1011).\n- Give the [app] behavior advice without Rullst.toml only to packages\n  that build an executable (#1011).\n- Add V13-STUDIO-LAYOUT-STRING for Studio's String layout helper (#1011).\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(cli): cover parenthesized and borrowed studio_layout interpolations\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-18T23:09:25-03:00",
+          "tree_id": "04de364fb453da3653800a39f9ae748b8cc76db6",
+          "url": "https://github.com/Rullst/Rullst/commit/eeb30dfb04d4e22003613be7a8411d181532a189"
+        },
+        "date": 1797647834339,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 4805,
+            "range": "± 29",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 545,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 9,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 5,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 14,
             "range": "± 0",
             "unit": "ns/iter"
           }
