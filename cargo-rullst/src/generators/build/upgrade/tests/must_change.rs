@@ -96,6 +96,8 @@ fn the_guide_link_follows_the_project_version() {
     let alpha5 = format!("{}#{}", report::GUIDE, report::ALPHA5_CHECKLIST);
     let alpha6 = format!("{}#{}", report::GUIDE, report::ALPHA6_CHECKLIST);
     let rc1 = format!("{}#{}", report::GUIDE, report::RC1_CHECKLIST);
+    let rc2 = format!("{}#{}", report::GUIDE, report::RC2_CHECKLIST);
+    let target_13_0 = Version::parse("13.0.0").unwrap();
     for (current, expected) in [
         (None, table.to_string()),
         (Some("12.3.0"), table.to_string()),
@@ -113,23 +115,91 @@ fn the_guide_link_follows_the_project_version() {
         (Some("13.0.0-rc.0"), alpha6.clone()),
         (Some("13.0.0-rc.x"), alpha6.clone()),
         (Some("13.0.0-rc.1"), rc1.clone()),
-        (Some("13.0.0-rc.2"), rc1.clone()),
+        (Some("13.0.0-rc.2"), rc2.clone()),
+        (Some("13.0.0-rc.3"), rc2.clone()),
         (Some("13.0.0"), table.to_string()),
         (Some("13.1.0-rc.1"), table.to_string()),
         (Some("13.0.1-rc.1"), table.to_string()),
         (Some("14.0.0-alpha.3"), table.to_string()),
     ] {
         assert_eq!(
-            report::guide_url(&selection(current, false)),
-            expected,
+            report::guide_urls(&selection(current, false), &target_13_0),
+            [expected],
             "{current:?}"
         );
     }
     // --all-rules reports the 12.x changes too, which the table lists.
     assert_eq!(
-        report::guide_url(&selection(Some("13.0.0-alpha.3"), true)),
-        table
+        report::guide_urls(&selection(Some("13.0.0-alpha.3"), true), &target_13_0),
+        [table]
     );
+}
+
+/// A 13.0 application upgrading to 13.1 also reads the 13.0 to 13.1
+/// section (#1006), after its prerelease's own checklist (#1010).
+#[test]
+fn a_13_1_target_adds_the_13_0_to_13_1_checklist() {
+    let table = rules::MIGRATION_GUIDE_URL.to_string();
+    let link =
+        |anchor: &str| format!("https://rullst.github.io/Rullst/book/migration-v13.html#{anchor}");
+    let v13_1 = link("upgrading-a-130-application-to-131");
+    for (current, target, expected) in [
+        ("13.0.0", "13.1.0-rc.2", vec![v13_1.clone()]),
+        ("13.0.2", "13.1.0", vec![v13_1.clone()]),
+        ("13.0.0", "13.0.1", vec![table.clone()]),
+        (
+            "13.0.0-rc.2",
+            "13.1.0-rc.2",
+            vec![link("upgrading-an-rc2-application-to-1300"), v13_1.clone()],
+        ),
+        (
+            "13.0.0-rc.1",
+            "13.1.0",
+            vec![link("upgrading-an-rc1-application-to-rc2"), v13_1.clone()],
+        ),
+        (
+            "13.0.0-alpha.5",
+            "13.2.0",
+            vec![
+                link("upgrading-an-alpha5-application-to-alpha6"),
+                v13_1.clone(),
+            ],
+        ),
+        ("13.1.0-rc.1", "13.1.0-rc.2", vec![v13_1.clone()]),
+        ("13.1.0", "13.1.1", vec![table.clone()]),
+        ("13.0.0-alpha.1", "13.1.0", vec![table.clone()]),
+        ("12.3.0", "13.1.0", vec![table.clone()]),
+    ] {
+        let target = Version::parse(target).unwrap();
+        assert_eq!(
+            report::guide_urls(&selection(Some(current), false), &target),
+            expected,
+            "{current} -> {target}"
+        );
+    }
+    // Every rendering lists both, in reading order.
+    let root = Path::new("/project");
+    let target = Version::parse("13.1.0-rc.2").unwrap();
+    let mut scan = scan_of(vec![finding("V13-ORM-FROM-ROW", "src/main.rs", 1)]);
+    scan.selection = selection(Some("13.0.0-rc.2"), false);
+    let rc2 = link("upgrading-an-rc2-application-to-1300");
+    let text = report::plan_text(root, &target, &[], &scan);
+    assert!(
+        text.contains(&format!("Migration guide: {rc2}\nThen: {v13_1}")),
+        "{text}"
+    );
+    let markdown = report::render_report(root, &target, &[], &scan);
+    assert!(
+        markdown.contains(&format!(
+            "Checklist for this project's Rullst version: {rc2}\n\nThen: {v13_1}\n\n"
+        )),
+        "{markdown}"
+    );
+    let json: serde_json::Value =
+        serde_json::from_str(&report::render_json_report(root, &target, &[], &scan).unwrap())
+            .unwrap();
+    assert_eq!(json["migration_guide"], rc2.as_str());
+    assert_eq!(json["migration_guides"], serde_json::json!([rc2, v13_1]));
 }
 
 /// The plan, the Markdown report and the JSON link the checklist of an
@@ -209,6 +279,14 @@ fn the_linked_sections_exist_in_the_migration_guide() {
         anchor("Upgrading an rc.1 application to rc.2"),
         report::RC1_CHECKLIST
     );
+    assert_eq!(
+        anchor("Upgrading an rc.2 application to 13.0.0"),
+        report::RC2_CHECKLIST
+    );
+    assert_eq!(
+        anchor("Upgrading a 13.0 application to 13.1"),
+        report::V13_1_CHECKLIST
+    );
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/src/migration-v13.md");
     // Packaged crates do not ship the repository documentation.
     let Ok(guide) = std::fs::read_to_string(path) else {
@@ -231,6 +309,8 @@ fn the_linked_sections_exist_in_the_migration_guide() {
         report::ALPHA5_CHECKLIST,
         report::ALPHA6_CHECKLIST,
         report::RC1_CHECKLIST,
+        report::RC2_CHECKLIST,
+        report::V13_1_CHECKLIST,
     ] {
         assert!(
             anchors.iter().any(|anchor| anchor == expected),
