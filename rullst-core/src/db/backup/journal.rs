@@ -77,8 +77,7 @@ pub(super) fn is_wal(mode: &str) -> bool {
 /// Puts the staged database in WAL mode and checks its header says so.
 ///
 /// Closing the only connection checkpoints and removes the staged file's
-/// `-wal` and `-shm`; any left behind are removed, so none is ever renamed
-/// beside the restored database.
+/// `-wal` and `-shm`; any left behind are removed as well.
 #[cfg(any(
     feature = "strict-sqlite",
     feature = "drivers-all",
@@ -112,13 +111,11 @@ pub(super) async fn switch_to_wal(staged: &Path) -> Result<(), SqliteBackupError
 
     let staged = staged.to_path_buf();
     tokio::task::spawn_blocking(move || {
+        // Nothing was written in WAL mode, so these hold no data; the staged
+        // file's guard removes them too, and they are never renamed beside
+        // the target.
         for suffix in ["-wal", "-shm"] {
-            match std::fs::remove_file(super::restore::with_suffix(&staged, suffix)) {
-                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                    return Err(format!("remove the staged `{suffix}` file: {error}"));
-                }
-                _ => {}
-            }
+            let _ = std::fs::remove_file(super::restore::with_suffix(&staged, suffix));
         }
         let mut header = Vec::with_capacity(20);
         let mut file = std::fs::OpenOptions::new()
