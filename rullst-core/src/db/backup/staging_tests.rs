@@ -217,7 +217,7 @@ async fn staged_snapshot_size_is_checked_before_it_is_read() {
         SqliteBackupConfig::new().with_max_backup_bytes(63),
     )
     .unwrap();
-    let result = snapshot::finalize_snapshot(&manager, &staged, "abcdef12").await;
+    let result = snapshot::finalize_snapshot(&manager, &staged, "abcdef12", None).await;
     std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o600)).unwrap();
     assert_eq!(
         result,

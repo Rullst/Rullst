@@ -142,7 +142,7 @@ async fn snapshot_list_index_and_finalize_exact_boundaries() {
     let non_sqlite = root.join("bad.bin");
     std::fs::write(&non_sqlite, vec![b'X'; 32]).unwrap();
     assert!(matches!(
-        snapshot::finalize_snapshot(&manager, &non_sqlite, "12345678").await,
+        snapshot::finalize_snapshot(&manager, &non_sqlite, "12345678", None).await,
         Err(SqliteBackupError::IntegrityCheckFailed(_))
     ));
 
@@ -157,7 +157,7 @@ async fn snapshot_list_index_and_finalize_exact_boundaries() {
         SqliteBackupConfig::new().with_max_backup_bytes(64),
     )
     .unwrap();
-    let rec = snapshot::finalize_snapshot(&exact_mgr, &fake_sqlite, "abcdef12")
+    let rec = snapshot::finalize_snapshot(&exact_mgr, &fake_sqlite, "abcdef12", None)
         .await
         .unwrap();
     assert_eq!(rec.size_bytes, 64);
@@ -168,7 +168,7 @@ async fn snapshot_list_index_and_finalize_exact_boundaries() {
     )
     .unwrap();
     assert!(matches!(
-        snapshot::finalize_snapshot(&smaller_mgr, &fake_sqlite, "abcdef12").await,
+        snapshot::finalize_snapshot(&smaller_mgr, &fake_sqlite, "abcdef12", None).await,
         Err(SqliteBackupError::SizeLimit {
             actual_bytes: 64,
             max_bytes: 63
@@ -253,7 +253,8 @@ async fn restore_checksum_variants_exact_size_boundary_and_sidecar_errors() {
     .unwrap();
     let upper_opts = SqliteRestoreOptions::new()
         .with_expected_sha256(rec.sha256.to_ascii_uppercase())
-        .with_overwrite_existing(true);
+        .with_overwrite_existing(true)
+        .with_application_stopped(true);
     let report = exact_mgr
         .restore_key(&rec.object_key, &target_db, &upper_opts)
         .await
@@ -270,7 +271,9 @@ async fn restore_checksum_variants_exact_size_boundary_and_sidecar_errors() {
             .restore_key(
                 &rec.object_key,
                 &target_db,
-                &SqliteRestoreOptions::new().with_overwrite_existing(true)
+                &SqliteRestoreOptions::new()
+                    .with_overwrite_existing(true)
+                    .with_application_stopped(true)
             )
             .await,
         Err(SqliteBackupError::SizeLimit { .. })
@@ -285,6 +288,7 @@ async fn restore_checksum_variants_exact_size_boundary_and_sidecar_errors() {
                     &target_db,
                     &SqliteRestoreOptions::new()
                         .with_overwrite_existing(true)
+                        .with_application_stopped(true)
                         .with_expected_sha256(bad_hex)
                 )
                 .await,
@@ -326,7 +330,9 @@ async fn restore_checksum_variants_exact_size_boundary_and_sidecar_errors() {
                 .restore_key(
                     &rec.object_key,
                     &target_db,
-                    &SqliteRestoreOptions::new().with_overwrite_existing(true)
+                    &SqliteRestoreOptions::new()
+                        .with_overwrite_existing(true)
+                        .with_application_stopped(true)
                 )
                 .await,
             Err(SqliteBackupError::IntegrityCheckFailed(_))
@@ -343,6 +349,7 @@ async fn restore_checksum_variants_exact_size_boundary_and_sidecar_errors() {
                 &target_db,
                 &SqliteRestoreOptions::new()
                     .with_overwrite_existing(true)
+                    .with_application_stopped(true)
                     .with_require_checksum(false)
             )
             .await
@@ -359,7 +366,9 @@ async fn restore_checksum_variants_exact_size_boundary_and_sidecar_errors() {
             .restore_key(
                 &rec.object_key,
                 &target_db,
-                &SqliteRestoreOptions::new().with_overwrite_existing(true)
+                &SqliteRestoreOptions::new()
+                    .with_overwrite_existing(true)
+                    .with_application_stopped(true)
             )
             .await,
         Err(SqliteBackupError::Io(_))

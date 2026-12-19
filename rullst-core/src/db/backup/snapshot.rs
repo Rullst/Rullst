@@ -65,14 +65,28 @@ pub(super) async fn backup_pool(
     }
 
     let (staging, snapshot_path) = prepare_staging(manager).await?;
+    let database = |error: sqlx::Error| SqliteBackupError::Database(error.to_string());
 
+    // One connection reads the mode and takes the snapshot.
+    let mut conn = pool.acquire().await.map_err(database)?;
+    let journal_mode: String = sqlx::query_scalar("PRAGMA journal_mode")
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(database)?;
     sqlx::query("VACUUM INTO ?")
         .bind(&snapshot_path)
-        .execute(pool)
+        .execute(&mut *conn)
         .await
-        .map_err(|error| SqliteBackupError::Database(error.to_string()))?;
+        .map_err(database)?;
+    drop(conn);
 
-    finalize_snapshot(manager, staging.snapshot_path(), staging.id()).await
+    finalize_snapshot(
+        manager,
+        staging.snapshot_path(),
+        staging.id(),
+        Some(journal_mode),
+    )
+    .await
 }
 
 #[cfg(any(
@@ -92,20 +106,35 @@ pub(crate) async fn backup_sqlite_file(
         .await
         .map_err(|error| SqliteBackupError::Database(error.to_string()))?;
 
-    let vacuum_result = sqlx::query("VACUUM INTO ?")
-        .bind(&snapshot_path)
-        .execute(&mut conn)
+    let journal_mode: Result<String, sqlx::Error> = sqlx::query_scalar("PRAGMA journal_mode")
+        .fetch_one(&mut conn)
         .await;
+    let vacuum_result = match journal_mode {
+        Ok(mode) => sqlx::query("VACUUM INTO ?")
+            .bind(&snapshot_path)
+            .execute(&mut conn)
+            .await
+            .map(|_| mode),
+        Err(error) => Err(error),
+    };
     let _ = conn.close().await;
-    vacuum_result.map_err(|error| SqliteBackupError::Database(error.to_string()))?;
+    let journal_mode =
+        vacuum_result.map_err(|error| SqliteBackupError::Database(error.to_string()))?;
 
-    finalize_snapshot(manager, staging.snapshot_path(), staging.id()).await
+    finalize_snapshot(
+        manager,
+        staging.snapshot_path(),
+        staging.id(),
+        Some(journal_mode),
+    )
+    .await
 }
 
 pub(super) async fn finalize_snapshot(
     manager: &SqliteBackupManager,
     staged_path: &std::path::Path,
     id: &str,
+    journal_mode: Option<String>,
 ) -> Result<SqliteBackupRecord, SqliteBackupError> {
     // Checked from the file's size, before the snapshot is read into memory.
     let staged_bytes = tokio::fs::metadata(staged_path)
@@ -127,18 +156,27 @@ pub(super) async fn finalize_snapshot(
             "VACUUM INTO output does not begin with SQLite format 3 header".to_string(),
         ));
     }
+    let (bytes, sha256) = tokio::task::spawn_blocking(move || {
+        let digest = sha256_hex(&bytes);
+        (bytes, digest)
+    })
+    .await
+    .map_err(|error| SqliteBackupError::Io(format!("checksum task failed: {error}")))?;
 
     let now = jiff::Timestamp::now();
     let created_at_utc = crate::rfc3339::format_utc(now, crate::rfc3339::Fraction::Millis);
     let compact_stamp = compact_utc_stamp(&created_at_utc);
     let short_id = id.get(..8).unwrap_or(id);
     let object_key = format!("{}/{compact_stamp}-{short_id}.db", manager.config.prefix);
-    let record = SqliteBackupRecord {
-        object_key: object_key.clone(),
-        sha256: sha256_hex(&bytes),
-        size_bytes: bytes.len() as u64,
+    let mut record = SqliteBackupRecord::new(
+        object_key.clone(),
+        sha256,
+        bytes.len() as u64,
         created_at_utc,
-    };
+    );
+    if let Some(mode) = journal_mode {
+        record = record.with_journal_mode(mode);
+    }
 
     // An index that cannot be read or extended fails the run before
     // anything is uploaded, so it leaves no unlisted snapshot behind.

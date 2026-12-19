@@ -541,12 +541,14 @@ fn artisan_parse_restore_args_covers_flags_keys_and_errors() {
         "--sha256".into(),
         hex.clone(),
         "--no-previous-backup".into(),
+        "--app-stopped".into(),
         "--latest".into(),
     ])
     .unwrap();
     assert_eq!(target, RestoreTarget::Latest);
     assert!(opts.overwrite_existing);
     assert!(!opts.keep_previous_backup);
+    assert!(opts.application_stopped);
     assert_eq!(opts.expected_sha256.as_deref(), Some(hex.as_str()));
 
     let (target, opts) = parse_restore_args(&["backups/sqlite/snap.db".into()]).unwrap();
@@ -556,6 +558,7 @@ fn artisan_parse_restore_args_covers_flags_keys_and_errors() {
     );
     assert!(!opts.overwrite_existing);
     assert!(opts.keep_previous_backup);
+    assert!(!opts.application_stopped);
     assert_eq!(opts.expected_sha256, None);
 
     assert!(parse_restore_args(&[]).is_err());

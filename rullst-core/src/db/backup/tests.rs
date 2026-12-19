@@ -199,6 +199,7 @@ async fn restore_respects_overwrite_guard_removes_stale_wal_and_preserves_previo
             &target_db,
             &SqliteRestoreOptions::new()
                 .with_overwrite_existing(true)
+                .with_application_stopped(true)
                 .with_keep_previous_backup(false),
         )
         .await

@@ -10,6 +10,11 @@
 //! the copy ends (they wait up to their busy timeout, then fail with
 //! "database is locked").
 //!
+//! The snapshot's metadata records the source's journal mode, because
+//! `VACUUM INTO` writes its copy in rollback-journal mode; a restore puts a
+//! WAL database back in WAL mode. Checksums, staged writes and the final
+//! rename run off the async runtime threads.
+//!
 //! A snapshot is staged locally and held in memory to be checksummed and
 //! uploaded, so its size is bounded: 64 MiB by default, at most 256 MiB
 //! ([`SqliteBackupConfig::with_max_backup_bytes`], `RULLST_BACKUP_MAX_MIB`).
@@ -20,6 +25,8 @@
 
 mod database_url;
 mod index;
+mod install;
+mod journal;
 #[cfg(any(
     feature = "strict-sqlite",
     feature = "drivers-all",
@@ -69,6 +76,19 @@ mod edge_tests;
 ))]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod index_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod install_tests;
+#[cfg(all(
+    test,
+    any(
+        feature = "strict-sqlite",
+        feature = "drivers-all",
+        feature = "queue-sqlite"
+    )
+))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod journal_tests;
 #[cfg(all(test, feature = "storage-s3"))]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod limits_tests;
@@ -166,6 +186,15 @@ pub enum SqliteBackupError {
         "SQLite database `{0}` is in use by another connection or process; stop the application before restoring"
     )]
     DatabaseInUse(String),
+    /// The restore target is in rollback-journal mode, where an idle
+    /// connection holds no lock, so the restore cannot tell whether the
+    /// application still has it open; nothing was changed. Stop the
+    /// application and confirm it with
+    /// [`SqliteRestoreOptions::with_application_stopped`] (`db:restore --app-stopped`).
+    #[error(
+        "SQLite database `{0}` is in rollback-journal mode, where an idle connection holds no lock, so the restore cannot tell whether the application still has it open; stop the application, then confirm with --app-stopped (SqliteRestoreOptions::with_application_stopped)"
+    )]
+    InUseUnknown(String),
 }
 
 /// Coordinates online SQLite snapshots, scheduled uploads, listing, and safe restores.
@@ -264,11 +293,27 @@ impl SqliteBackupManager {
     /// Downloads `object_key`, verifies magic bytes, SHA-256, and `PRAGMA integrity_check`,
     /// and atomically installs it at `target_path`.
     ///
-    /// Stop the application first. Before an existing database is replaced it
-    /// is opened with an exclusive lock: a connection holding it open in WAL
-    /// mode, or inside a transaction, makes the restore fail with
-    /// [`SqliteBackupError::DatabaseInUse`] and change nothing; an idle
-    /// connection in rollback-journal mode holds no lock and cannot be seen.
+    /// Stop the application first. An existing database in rollback-journal
+    /// mode, where an idle connection holds no lock, is replaced only with
+    /// [`SqliteRestoreOptions::with_application_stopped`]; without it the
+    /// restore fails with [`SqliteBackupError::InUseUnknown`] before anything
+    /// is downloaded. Before an existing database is replaced it is opened
+    /// with an exclusive lock: a connection holding it open in WAL mode, or
+    /// inside a transaction, makes the restore fail with
+    /// [`SqliteBackupError::DatabaseInUse`] and change nothing.
+    ///
+    /// The restored database gets the journal mode the snapshot's source had
+    /// ([`SqliteBackupRecord::journal_mode`]): a WAL database comes back in
+    /// WAL mode. A snapshot without a recorded mode (taken by 13.1.0-rc.1, or
+    /// restored with `expected_sha256` instead of its metadata) gets the mode
+    /// of the database it replaces.
+    ///
+    /// The snapshot is checksummed and written to a temporary file in the
+    /// target's directory off the async runtime threads, synced, checked, and
+    /// renamed over the target. The replaced database's `-wal`, `-shm` and
+    /// `-journal` files are set aside first and removed only once the new
+    /// file is in place, so no old `-wal` is applied to it; if the rename
+    /// fails they are put back and the replaced database is left as it was.
     /// With `keep_previous_backup`, a new file
     /// `<target>.pre-restore-<UTC time>-<id>.bak` (never an existing one)
     /// receives a `VACUUM INTO` copy of the database with every committed
