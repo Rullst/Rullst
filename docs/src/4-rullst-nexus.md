@@ -423,11 +423,19 @@ Two limits of the scope:
   `500` ("The requested database operation could not be completed.") instead
   of creating a row, so an administrator of one tenant can learn whether a key
   exists in another. Prefer generated keys for tenant-scoped models.
-- **The webhooks panel is global.** `/nexus/webhooks` (`webhooks` feature)
-  does not apply `TenantContext`: every administrator the access policy
-  admits sees the delivery metadata of every registered outbox and may retry
-  any of its dead letters. Register an outbox that carries several tenants'
-  events only in a Nexus whose administrators may see all of them.
+- **The webhooks panel is scoped per outbox, not per delivery.**
+  `/nexus/webhooks` (`webhooks` feature) shows and retries an outbox
+  registered with `with_tenant_webhook_outbox(name, tenant_id, outbox)` only
+  for a request whose `TenantContext` names exactly that tenant, and an outbox
+  registered with `with_webhook_outbox` only for a request with neither a
+  `TenantContext` nor a `TenantMembership`. A request with a membership but
+  no selected tenant (several tenants and no default, or a tenant layer that
+  did not select one) sees no outbox. Any outbox a request may not see is
+  answered as unknown (`404` on retry).
+  Rullst cannot tell which tenant one delivery belongs to, so an outbox that
+  carries several tenants' events belongs in `with_webhook_outbox`, in a Nexus
+  whose administrators may see all of them. At most 16 outboxes are
+  registered in all.
 
 `#[derive(Nexus)]` reads only `table` (or its ORM alias `table_name`) and
 `tenant` from a shared `#[orm(...)]` attribute. Other ORM options, such as
@@ -464,7 +472,7 @@ filtered; the application must authorize that export separately.
 
 A dead-letter retry from the webhooks panel (`webhooks` feature) is audited as
 action `webhook_retry` on table `rullst_webhooks`, with the delivery ID as key
-and no tenant. The outbox is another database, so the retry and its row cannot
+and the outbox's tenant (none for an outbox registered without one). The outbox is another database, so the retry and its row cannot
 commit in one transaction: since 13.1.0 the row is written first, the retry is
 queued only after that write succeeded (otherwise `503` and the delivery stays
 dead), and the row commits after the retry is queued or rolls back when the

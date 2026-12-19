@@ -2540,8 +2540,12 @@ Most applications have nothing to change.
   of answering with the offline schema helper.
 - **New in 13.1, nothing changes for 13.0 code:** `/studio/sql` (read-only SQL
   with the `studio-ai` feature for drafts) and the Nexus webhooks panel
-  (`nexus-webhooks`). The panel is outside Nexus's tenant scope: every
-  administrator the access policy admits sees every registered outbox.
+  (`nexus-webhooks`). The panel shows an outbox registered with
+  `with_tenant_webhook_outbox` only to requests of that tenant, one
+  registered with `with_webhook_outbox` only to requests with neither a
+  `TenantContext` nor a `TenantMembership`, and nothing to a request with a
+  membership but no selected tenant (since 13.1.0-rc.2; rc.1 showed every
+  outbox to every administrator).
 
 ### `rullst-connect` and `rullst-supervision`
 

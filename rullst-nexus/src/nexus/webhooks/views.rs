@@ -18,10 +18,14 @@ pub(crate) enum RetryFeedback {
     Err(String),
 }
 
+/// Recent records, each with whether the outbox would accept a retry of it
+/// now (dead-lettered and inside its delivery window).
+pub(crate) type RetryableRecords = Vec<(WebhookDeliveryRecord, bool)>;
+
 pub(crate) struct OutboxSnapshot {
     pub(crate) name: String,
     pub(crate) namespace: String,
-    pub(crate) state: Result<(WebhookDeliverySummary, Vec<WebhookDeliveryRecord>), &'static str>,
+    pub(crate) state: Result<(WebhookDeliverySummary, RetryableRecords), &'static str>,
 }
 
 pub(crate) fn state_badge(state: WebhookDeliveryState) -> (&'static str, &'static str) {
@@ -190,7 +194,7 @@ fn render_summary_metrics(out: &mut String, summary: &WebhookDeliverySummary) {
 fn render_deliveries_table(
     out: &mut String,
     encoded_outbox_name: &str,
-    records: &[WebhookDeliveryRecord],
+    records: &[(WebhookDeliveryRecord, bool)],
     csrf_token: Option<&str>,
 ) {
     if records.is_empty() {
@@ -225,7 +229,7 @@ fn render_deliveries_table(
            <tbody>",
     );
 
-    for record in records {
+    for (record, retryable) in records {
         let escaped_id = rullst_core::html::escape_str(record.delivery_id());
         let escaped_kind = rullst_core::html::escape_str(record.event_kind());
         let (label, badge_class) = state_badge(record.state());
@@ -246,7 +250,7 @@ fn render_deliveries_table(
             record.attempts(),
         );
 
-        if record.can_retry() {
+        if *retryable {
             let _ = write!(
                 out,
                 "<form method=\"post\" action=\"/nexus/webhooks/{encoded_outbox_name}/retry\" \

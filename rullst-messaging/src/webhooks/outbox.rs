@@ -161,6 +161,19 @@ impl<C: Clock> WebhookOutbox<C> {
         })
         .await
     }
+    /// Whether [`Self::retry_failed`] would accept this delivery now: it is
+    /// dead-lettered, not cancelled, and its delivery window (counted from
+    /// publication, [`WebhookConfig::with_delivery_window`]) has not ended by
+    /// this outbox's clock. A clock error answers `false`. Since 13.1.
+    pub fn can_retry(&self, record: &WebhookDeliveryRecord) -> bool {
+        let published = record.published_at_ms();
+        record.can_retry()
+            && now(&self.clock).is_ok_and(|now| {
+                published
+                    .checked_add(self.config.window_ms)
+                    .is_some_and(|end| published <= now && now < end)
+            })
+    }
     /// Returns the immutable namespace bound to this outbox.
     pub fn namespace(&self) -> &str {
         self.config.namespace()
@@ -438,7 +451,9 @@ impl WebhookDeliveryRecord {
     }
 
     /// Whether an operator may trigger [`WebhookOutbox::retry_failed`] for this
-    /// delivery (dead-lettered and not permanently cancelled).
+    /// delivery (dead-lettered and not permanently cancelled). The outbox also
+    /// refuses a delivery whose window has ended, which
+    /// [`WebhookOutbox::can_retry`] checks as well.
     pub const fn can_retry(&self) -> bool {
         matches!(self.state, WebhookDeliveryState::DeadLettered)
     }

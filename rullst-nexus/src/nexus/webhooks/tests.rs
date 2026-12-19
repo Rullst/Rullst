@@ -272,34 +272,35 @@ mod enabled_tests {
     async fn registry_rejects_invalid_duplicate_and_excess_outboxes() {
         let (outbox, path) = open_test_outbox("registry", "billing").await;
         assert!(matches!(
-            WebhookRegistry::try_new(vec![("Bad Name".into(), outbox.clone())]),
+            WebhookRegistry::try_new(vec![("Bad Name".into(), None, outbox.clone())]),
             Err(NexusBuildError::InvalidWebhookOutbox)
         ));
         assert!(matches!(
             WebhookRegistry::try_new(vec![
-                ("billing".into(), outbox.clone()),
-                ("billing".into(), outbox.clone()),
+                ("billing".into(), None, outbox.clone()),
+                ("billing".into(), None, outbox.clone()),
             ]),
             Err(NexusBuildError::InvalidWebhookOutbox)
         ));
         let empty_registry = WebhookRegistry::try_new(Vec::new()).unwrap();
         assert_eq!(empty_registry.len(), 0);
         let at_limit: Vec<_> = (0..MAX_WEBHOOK_OUTBOXES)
-            .map(|i| (format!("outbox-{i}"), outbox.clone()))
+            .map(|i| (format!("outbox-{i}"), None, outbox.clone()))
             .collect();
         let exact = WebhookRegistry::try_new(at_limit).unwrap();
         assert_eq!(exact.len(), MAX_WEBHOOK_OUTBOXES);
         let too_many: Vec<_> = (0..=MAX_WEBHOOK_OUTBOXES)
-            .map(|i| (format!("outbox-{i}"), outbox.clone()))
+            .map(|i| (format!("outbox-{i}"), None, outbox.clone()))
             .collect();
         assert!(matches!(
             WebhookRegistry::try_new(too_many),
             Err(NexusBuildError::InvalidWebhookOutbox)
         ));
-        let valid = WebhookRegistry::try_new(vec![("billing".into(), outbox.clone())]).unwrap();
+        let valid =
+            WebhookRegistry::try_new(vec![("billing".into(), None, outbox.clone())]).unwrap();
         assert_eq!(valid.len(), 1);
-        assert!(valid.get("billing").is_some());
-        assert!(valid.get("missing").is_none());
+        assert!(valid.get("billing", TenantScope::Untenanted).is_some());
+        assert!(valid.get("missing", TenantScope::Untenanted).is_none());
         let empty_html = views::render_webhooks_content(&[], None, None);
         assert!(empty_html.contains("0 Outboxes"));
         assert!(empty_html.contains("No outgoing webhook outboxes attached"));

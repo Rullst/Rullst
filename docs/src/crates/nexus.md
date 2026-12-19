@@ -87,9 +87,23 @@ name of 1 to 64 lowercase ASCII letters, digits, `-` or `_` (at most 16
 outboxes; an invalid or repeated name makes `try_build` return
 `NexusBuildError::InvalidWebhookOutbox`). `/nexus/webhooks` then shows its delivery counts and recent
 deliveries and retries a dead-lettered delivery, without payloads, destination
-URLs or signing keys. Every administrator the access policy admits sees and
-may retry every registered outbox. Without the feature, `/nexus/webhooks`
-answers `404` naming it.
+URLs or signing keys. Without the feature, `/nexus/webhooks` answers `404`
+naming it.
+
+The panel follows the request's trusted Core `TenantContext`. An outbox
+registered with `with_tenant_webhook_outbox(name, tenant_id, outbox)` holds one
+tenant's deliveries: only a request whose `TenantContext` names exactly that
+tenant sees it and may retry its dead letters, and any other request is
+answered as if it did not exist (`404` on retry). An outbox registered with
+`with_webhook_outbox` belongs to no tenant and is shown only to requests with
+neither a `TenantContext` nor a `TenantMembership`; a request with a
+membership but no selected tenant sees no outbox. An invalid tenant identifier makes `try_build`
+return `NexusBuildError::InvalidWebhookOutbox`, and the 16-outbox limit
+counts both kinds, so a deployment with more tenants serves the panel per
+tenant group. Retry is offered only for a dead letter still inside its
+delivery window (`WebhookConfig::with_delivery_window`, 24 hours from
+publication by default, `WebhookOutbox::can_retry`), and the outbox refuses a
+retry past it with `409`.
 
 ```rust
 # #[cfg(feature = "nexus-webhooks")]
@@ -99,7 +113,7 @@ use rullst_nexus::{Nexus, NexusAuthPolicy};
 
 let nexus = Nexus::new()
     .with_auth_policy(NexusAuthPolicy::local_development_or_basic_from_env()?)
-    .with_webhook_outbox("school-webhooks", outbox)
+    .with_tenant_webhook_outbox("school-webhooks", "school-42", outbox)
     .try_build()?;
 # Ok(nexus)
 # }
@@ -118,9 +132,8 @@ let nexus = Nexus::new()
   access through the application's own sign-in; bounded Basic Auth failure throttling;
   opt-in exact text-column tenant scope across every built-in model read and
   mutation, derived only from a trusted Core `TenantContext` (the webhooks panel
-  is outside it: every administrator the access policy admits sees and may
-  retry every registered outbox, and a key entered on create shares one space
-  across tenants: see
+  scopes whole outboxes, not single deliveries, and a key entered on create
+  shares one space across tenants: see
   [tenant-scoped administration](../4-rullst-nexus.md#tenant-scoped-administration)); and opt-in
   transaction-coupled minimized mutation audit with a fixed cross-database
   schema and bounded export API.

@@ -40,7 +40,11 @@ pub struct Nexus {
     time_zone: NexusTimeZone,
     stylesheets: Vec<String>,
     #[cfg(feature = "webhooks")]
-    webhook_outboxes: Vec<(String, rullst_messaging::webhooks::WebhookOutbox)>,
+    webhook_outboxes: Vec<(
+        String,
+        Option<String>,
+        rullst_messaging::webhooks::WebhookOutbox,
+    )>,
 }
 
 enum PendingAuthPolicy {
@@ -153,16 +157,45 @@ impl Nexus {
     /// (at most 16). Nexus renders minimized delivery metadata only and never
     /// displays payload bytes, destination URLs, or signing credentials.
     ///
-    /// The webhooks panel is global: every administrator admitted by the
-    /// access policy sees and may retry every registered outbox; it does not
-    /// apply `TenantContext`. Added in 13.1.0.
+    /// An outbox registered here belongs to no tenant: only a request
+    /// without tenant machinery (neither a
+    /// [`TenantContext`](rullst_core::security::TenantContext) nor a
+    /// [`TenantMembership`](rullst_core::security::TenantMembership)) sees it
+    /// and may retry its dead letters. A request with a membership but no
+    /// selected tenant sees no outbox at all. Register a tenant's outbox with
+    /// [`Self::with_tenant_webhook_outbox`]. Added in 13.1.0.
     #[cfg(feature = "webhooks")]
     pub fn with_webhook_outbox(
         mut self,
         name: impl Into<String>,
         outbox: rullst_messaging::webhooks::WebhookOutbox,
     ) -> Self {
-        self.webhook_outboxes.push((name.into(), outbox));
+        self.webhook_outboxes.push((name.into(), None, outbox));
+        self
+    }
+
+    /// Registers the outgoing webhook outbox holding one tenant's deliveries,
+    /// like [`Self::with_webhook_outbox`] (the same name rules and limit of
+    /// 16 outboxes in all).
+    ///
+    /// Only a request whose trusted
+    /// [`TenantContext`](rullst_core::security::TenantContext) names exactly
+    /// `tenant_id` sees the outbox in `/nexus/webhooks` and may retry its dead
+    /// letters; any other request is answered as if the outbox did not
+    /// exist (`404` on retry). `tenant_id` follows the `TenantContext` rules
+    /// (1 to 128 ASCII letters, digits, `-`, `_`, `.` or `:`), otherwise
+    /// [`Self::try_build`] fails with
+    /// [`NexusBuildError::InvalidWebhookOutbox`]. A required audit row of a
+    /// retry records the tenant. Added in 13.1.0.
+    #[cfg(feature = "webhooks")]
+    pub fn with_tenant_webhook_outbox(
+        mut self,
+        name: impl Into<String>,
+        tenant_id: impl Into<String>,
+        outbox: rullst_messaging::webhooks::WebhookOutbox,
+    ) -> Self {
+        self.webhook_outboxes
+            .push((name.into(), Some(tenant_id.into()), outbox));
         self
     }
 
