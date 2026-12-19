@@ -138,6 +138,29 @@ server-rendered — HTMX-ready, with no JavaScript bundle to build. This snippet
 comes from the [Zero-to-Hero tutorial](https://rullst.github.io/Rullst/book/tutorials/01-hello-world.html),
 and CI compiles it straight from that page.
 
+**Why `html!`?** In plain words:
+
+- **Mistakes show up when you build, not in front of a user.** The page's HTML
+  is written inside your Rust code, so a misspelled variable, a value of the
+  wrong type or a closing tag that does not match is a build error.
+- **Text from users stays text.** Every value you insert is escaped, so a
+  comment containing `<script>` is shown as text instead of running in other
+  visitors' browsers (XSS). HTML you trust must be marked as such
+  (`Markup::from_trusted`).
+- **No template language, no JavaScript build.** There are no template files
+  read at run time and no Node.js or npm step: a page or component is an
+  ordinary Rust function returning `Markup`, so your editor finds it like any
+  function and renaming a field is checked everywhere it is used.
+- **Logic stays readable:** `@if`, `@for`, `@match`, conditional attributes
+  (`checked?={done}`) and htmx or Alpine.js attributes (`hx-post`,
+  `@click`). Since 13.1.0-rc.1 a page is written into one `String` instead of
+  one allocation per element.
+- **What it costs:** a syntax close to HTML but not identical (text with
+  characters such as `<`, `'` or `//` goes in quotes); a changed page needs a
+  rebuild (`cargo rullst dev` rebuilds and restarts on save); people who only
+  edit HTML and CSS have to touch Rust files; and rich in-browser behaviour
+  still needs htmx, Alpine.js or your own JavaScript.
+
 <details>
 <summary><strong>Prefer a JSON API?</strong></summary>
 

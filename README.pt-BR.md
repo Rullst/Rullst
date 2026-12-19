@@ -62,6 +62,17 @@ Em palavras simples:
   senha, passkeys ou contas Google e GitHub.
 - 🦀 **Tudo em Rust:** as páginas são montadas no servidor com htmx, sem um
   projeto JavaScript separado para manter.
+- 🧩 **Páginas conferidas pelo compilador:** o HTML é escrito dentro do código
+  Rust com a macro `html!`, então uma variável com nome errado, um valor do
+  tipo errado ou uma tag que não fecha viram erro de compilação, e não uma
+  página quebrada que um usuário encontra depois. Todo valor inserido passa por
+  escape: um comentário com `<script>` aparece como texto em vez de rodar no
+  navegador de outros visitantes (XSS). Não há arquivos de template lidos em
+  tempo de execução nem passo com Node.js ou npm; uma página é uma função Rust
+  comum. O custo: uma sintaxe parecida com HTML, mas não idêntica (alguns
+  textos vão entre aspas), uma recompilação a cada mudança (o
+  `cargo rullst dev` recompila ao salvar) e, para quem só mexe em HTML e CSS,
+  arquivos Rust para editar.
 - 🧪 **Testes desde o primeiro commit:** cada projeto novo vem com um teste de
   cada página e um CI pronto.
 
