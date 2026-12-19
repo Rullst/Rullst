@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797672320456,
+  "lastUpdate": 1797673192881,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -44243,6 +44243,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1278,
             "range": "± 16",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cc831aaee2aae322767e70584b42841a5d3062f9",
+          "message": "fix(core): keep WAL mode and sidecars safe across SQLite restores (#1034)\n\n* fix(core): keep WAL mode and sidecars safe across SQLite restores\n\nRecord the source journal mode in backup metadata and put a WAL database\nback in WAL mode before installing it (#1016). Set the replaced\ndatabase's -wal/-shm/-journal aside and put them back if the final rename\nfails. Refuse a restore over a rollback-journal database unless the\ncaller confirms the application is stopped (--app-stopped). Checksum and\nwrite snapshots off the async runtime threads (#995).\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* chore(core): record the new SQLite backup API in the public API listing\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): drop the untestable error path of the staged WAL cleanup\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(core): never replace a database created during a restore\n\nA restore to a missing target now links the staged file into place and\nfails with TargetExists if a database appeared during the download. Sync\nthe directory after setting the sidecars aside and again after the\nrename, before deleting them. Document leftover .rullst-restore files and\ntest that an rc.1 record without journal_mode parses.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* refactor(core): drop the equivalent AlreadyExists arm of the restore link\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): accept a directory sidecar being set aside on Windows\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-19T09:32:47Z",
+          "tree_id": "0419a3bdc2d1188b9893378ef22a0517528a6064",
+          "url": "https://github.com/Rullst/Rullst/commit/cc831aaee2aae322767e70584b42841a5d3062f9"
+        },
+        "date": 1797673185569,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 732,
+            "range": "± 19",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 960,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 256,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1549,
+            "range": "± 9",
             "unit": "ns/iter"
           }
         ]
