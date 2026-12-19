@@ -2,6 +2,8 @@ use super::manifest::ManifestUpgradePlan;
 use std::path::{Path, PathBuf};
 use walkdir::{DirEntry, WalkDir};
 
+#[path = "backup/owner.rs"]
+mod owner;
 #[path = "backup/restore.rs"]
 mod restore;
 #[cfg(test)]
@@ -52,7 +54,7 @@ fn target_directory(metadata: &[u8]) -> Option<PathBuf> {
 /// The directory that holds the backups for `target_dir`, created if
 /// missing, and checked to contain no symlink: from the project root when
 /// the target directory is inside the project, else from the target
-/// directory itself.
+/// directory itself, where it must also be private to the current user.
 fn upgrades_directory(
     project_root: &Path,
     target_dir: &Path,
@@ -65,7 +67,11 @@ fn upgrades_directory(
     std::fs::create_dir_all(target_dir)?;
     let target_dir = target_dir.canonicalize()?;
     restore::validate_directory_creation(&target_dir, Path::new(UPGRADES))?;
-    Ok(target_dir.join(UPGRADES))
+    let upgrades = target_dir.join(UPGRADES);
+    owner::create_private(&upgrades)?;
+    restore::validate_directory_creation(&target_dir, Path::new(UPGRADES))?;
+    owner::check_private(&upgrades)?;
+    Ok(upgrades)
 }
 
 impl UpgradeBackup {
@@ -168,6 +174,7 @@ impl UpgradeBackup {
             }
         }
         std::fs::write(root.join("index.tsv"), index)?;
+        owner::record(&root, &project_root)?;
         let report_path = root.join("report.md");
 
         Ok(Self {

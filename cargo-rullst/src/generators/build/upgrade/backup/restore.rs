@@ -38,7 +38,8 @@ pub(super) fn restore_from(root: &Path, requested: &Path) -> Result<PathBuf, Res
 /// The backup at `requested` inside `<target_dir>/rullst-upgrades`, when that
 /// directory exists outside `<root>/target/rullst-upgrades` and holds it;
 /// `None` sends the request to the project's own directory. No component
-/// below the upgrades directory may be a symlink.
+/// below the upgrades directory may be a symlink, and outside the project the
+/// upgrades and run directories must be private to the current user.
 fn target_dir_backup(
     root: &Path,
     target_dir: &Path,
@@ -61,6 +62,10 @@ fn target_dir_backup(
             "backup must be inside a run directory of the rullst-upgrades directory",
         ));
     }
+    if !allowed.starts_with(root) {
+        super::owner::check_private(&allowed)?;
+        super::owner::check_private(&backup)?;
+    }
     Ok(Some(backup))
 }
 
@@ -76,6 +81,7 @@ pub(super) fn restore_from_in(
         Some(target_dir) => target_dir_backup(&root, target_dir, requested)?,
         None => None,
     };
+    let own = external.is_none();
     let backup = match external {
         Some(backup) => backup,
         None => {
@@ -91,6 +97,7 @@ pub(super) fn restore_from_in(
             backup
         }
     };
+    super::owner::check_project(&backup, &root, own)?;
     validate_directory_creation(&backup, Path::new("files"))?;
     let files = backup.join("files");
     let index_meta = validate_file(&backup, Path::new("index.tsv"))?

@@ -109,6 +109,7 @@ directory before writing):
 target/rullst-upgrades/<UTC-run-id>/
 ├── files/
 ├── index.tsv
+├── project
 ├── report.md
 └── report.json
 ```
@@ -132,7 +133,13 @@ cargo rullst upgrade \
 
 Restore accepts only a path-validated snapshot inside the current project's
 `target/rullst-upgrades` directory or the `rullst-upgrades` directory of
-Cargo's target directory. `cargo clean` deletes `target`, so retain a
+Cargo's target directory, made for the current project: the `project` file
+records the project's root, so a target directory shared by several projects
+never restores one project's files into another (a backup without that file,
+from an earlier release, restores only from the project's own
+`target/rullst-upgrades`). On Unix, a `rullst-upgrades` directory outside the
+project is created readable only by you, and one owned by another user or
+writable by group or others is refused. `cargo clean` deletes `target`, so retain a
 normal version-control commit or copy a needed diagnostic report before
 cleaning.
 

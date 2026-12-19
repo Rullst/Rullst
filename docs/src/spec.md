@@ -5313,7 +5313,9 @@ assistant, not a claim that compilation proves production compatibility.
   that CLI. Before writes, the command snapshots workspace manifests, the root
   lockfile, Rust sources and the workflows it edits under `rullst-upgrades`
   in Cargo's target directory (`cargo metadata`'s `target_directory`, else
-  `target`). It applies only dependency edits, `RULLST_CLI_VERSION` pins in
+  `target`); each backup records its project's root and restores only into
+  that project, and on Unix an upgrades directory outside the project must
+  be private to the current user. It applies only dependency edits, `RULLST_CLI_VERSION` pins in
   `.github/workflows` that name exactly the project's previous version, and
   compiler-provided `cargo fix` changes, then requires
   `cargo check --workspace --all-targets --locked` to pass. Managed version
