@@ -171,7 +171,8 @@ database, over its SQLx pool. By default `user_id` has no foreign key, since
 the registry does not know the accounts table: call `revoke_all_sessions`
 when an account is deleted, call `SessionRegistry::with_accounts_table(table, column)`
 when creating the table (an existing table without that key fails with
-`MissingForeignKey`), or link the column in the migration that owns the
+`MissingForeignKey`; its `connect` checks the key without DDL, for a role
+that may not create tables), or link the column in the migration that owns the
 table, as the one `cargo rullst auth` generates does
 ([accounts deleted with SQL](../session-management.md#accounts-deleted-with-sql)):
 

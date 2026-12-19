@@ -2454,8 +2454,14 @@ Most applications have nothing to change.
 - **Session registry builder (new in 13.1).** `SessionRegistry::with_accounts_table(table, column)`
   returns a builder whose `open` and `create_table` create the table with a
   cascading foreign key on `user_id`, and refuse an existing table without
-  that key with the new `SessionRegistryError::MissingForeignKey`.
-  `SessionRegistry::open` and `create_table` behave as in 13.0.0.
+  that key with the new `SessionRegistryError::MissingForeignKey`. Both run
+  DDL, so they need the privilege to create the table and its indexes even
+  when they exist (on PostgreSQL, ownership of the table), and report a
+  missing privilege as `SessionRegistryError::PermissionDenied` (since
+  13.1.0-rc.2; `Unavailable` in rc.1). The builder's `connect` runs no DDL:
+  it checks that the table exists with the key, for a role that only reads
+  and writes rows. `SessionRegistry::open`, `create_table` and `connect`
+  behave as in 13.0.0.
 - **Development key file.** A development key file that has to be replaced is
   written to a new owner-only file and moved into place (development and test
   only).

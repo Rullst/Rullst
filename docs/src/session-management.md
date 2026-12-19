@@ -142,7 +142,15 @@ creates the table; a table that already exists without that key, such as one
 `open` created, makes it fail with `SessionRegistryError::MissingForeignKey`
 and leaves it unchanged rather than leave the rows unlinked, so add the key in
 a migration as below first; on SQLite `REFERENCES users ON DELETE CASCADE`,
-without a column, counts for the primary key of `users`). Deleting an
+without a column, counts for the primary key of `users`). The builder's
+`create_table` and `open` run `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX
+IF NOT EXISTS`, which need the privilege to create them even when they exist
+(PostgreSQL also requires ownership of the table for the index), and report
+a missing privilege as `SessionRegistryError::PermissionDenied`. An
+application that migrates as the owner and serves as a role with only
+`SELECT`, `INSERT`, `UPDATE` and `DELETE` uses
+`SessionRegistry::with_accounts_table("users", "id").connect(pool)`, which
+runs no DDL and fails with `MissingForeignKey` when the key is missing. Deleting an
 account through the application calls `revoke_all_sessions`, or
 `revoke_all_sessions_on` inside the deleting transaction. An account deleted
 with SQL, such as by a retention job or for a deletion request, would leave its
