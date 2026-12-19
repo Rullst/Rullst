@@ -5,6 +5,9 @@
   a name: qualified by a table, schema or quoted identifier with nothing in
   between (`builds.release`, `b.set`, `"b".lock`; not `b. release` or
   `1.into`), and the calls `REPLACE(`, `INSERT(` and `TRUNCATE(` with `(`
-  straight after the name. A bare column of that name, every other listed
-  word (`into`, `outfile`, `load_file`, …) and statements are refused as
-  before, and the refusal now suggests qualifying or quoting the column.
+  straight after the name. A qualified word is read as a name whatever it
+  is: `t.into` is a column and `s.load_file(...)` a function of schema `s`
+  (functions are not vetted, as before). Unqualified, a column of that name
+  and every other listed word (`into`, `outfile`, `load_file`, …) are
+  refused as before, and the refusal now suggests qualifying or quoting the
+  column.

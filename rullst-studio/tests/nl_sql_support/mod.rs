@@ -503,6 +503,28 @@ pub async fn exercise_nl_sql_flow(db_url: &str, backend: Backend) {
             .await
             .unwrap();
         assert_ne!(pooled, "201", "Studio's connection went back to the pool");
+        // So did its time limit: the application's connections keep the
+        // server default, 0 (no limit), on MySQL and MariaDB alike.
+        let version = sqlx::query_scalar::<_, String>("SELECT VERSION()")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        let variable = if version.to_ascii_lowercase().contains("mariadb") {
+            "max_statement_time"
+        } else {
+            "max_execution_time"
+        };
+        let pooled_limit = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(format!(
+            "SELECT CAST(@@{variable} AS CHAR)"
+        )))
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            pooled_limit.parse::<f64>().ok(),
+            Some(0.0),
+            "{variable} = {pooled_limit} on a pooled connection"
+        );
     }
 
     // 7. Text that hides statements from a quote-aware scan never changes the

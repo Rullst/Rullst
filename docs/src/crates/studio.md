@@ -267,9 +267,12 @@ between the name, the `.` and the word (`builds.release`, `b.set`,
 `"b".lock`, but not `b. release` or `1.into`), or as a call of the string and
 number functions `replace`, `insert` and `truncate` written with `(` straight
 after the name (`REPLACE(email, '@', ' at ')`). A quoted identifier is
-accepted as before. Every other listed word stays refused wherever it stands,
-`into`, `outfile` and `load_file` included. The guard does not vet
-functions.
+accepted as before. Every other unqualified listed word stays refused,
+`into`, `outfile` and `load_file` included. A qualified one is accepted
+whatever the word, because the engines read it as a name: `t.into` is the
+column `into` of `t`, and `s.load_file(...)` calls a function of schema `s`,
+not the built-in `LOAD_FILE`. The guard does not vet functions, and a schema
+function is one of them.
 
 Line endings are stored as LF before the statement is checked and signed, so
 a statement of several lines can be approved from a browser, which posts
@@ -318,8 +321,12 @@ What this does not cover:
   handler, PostgreSQL through `statement_timeout`, MySQL and MariaDB through
   the limit above (since 13.1.0-rc.2; earlier the server could keep working
   on the statement after Studio closed the connection). MySQL applies
-  `max_execution_time` to read-only `SELECT` statements, the only ones Studio
-  runs.
+  `max_execution_time` only to read-only `SELECT` statements: a `SELECT` that
+  calls a stored function which modifies data is not covered, so MySQL does
+  not stop it at the deadline. The read-only transaction refuses the
+  function's write, but whatever the function does before that write runs
+  unbounded until the server reaches it. MariaDB's `max_statement_time` has
+  no such exception.
 - **Rows on MySQL and MariaDB.** `sql_select_limit` caps a top-level `SELECT`
   that has no `LIMIT`. With a larger `LIMIT` of its own the server produces
   those rows; Studio shows 200 and reads the rest before it rolls back, within
