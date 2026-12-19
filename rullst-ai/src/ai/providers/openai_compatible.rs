@@ -6,7 +6,6 @@ use super::support::{DEFAULT_REQUEST_TIMEOUT, embedding_values, endpoint, image_
 use crate::ai::{
     AiError, AiGuardrails, AiProvider, ChatCompletion, Message, ProviderCapabilities,
     StructuredOutputSchema, TokenUsage,
-    guardrails::prepare_messages,
     mock::{self, ProviderMode, reject_mock_credential},
 };
 use async_trait::async_trait;
@@ -21,6 +20,7 @@ mod deepseek;
 mod ollama;
 mod settings;
 mod stream;
+mod truncation;
 pub use capabilities::OpenAiCompatibleCapabilities;
 use config::{EndpointScope, validate_api_key, validate_base_url, validate_model};
 
@@ -62,6 +62,7 @@ pub struct OpenAiCompatibleProvider {
     request_timeout: Duration,
     stream_timeouts: StreamTimeouts,
     max_tokens: Option<u32>,
+    truncated_replies: bool,
 }
 
 impl OpenAiCompatibleProvider {
@@ -202,6 +203,7 @@ impl OpenAiCompatibleProvider {
             request_timeout: DEFAULT_REQUEST_TIMEOUT,
             stream_timeouts: StreamTimeouts::UNSET,
             max_tokens: None,
+            truncated_replies: false,
         })
     }
 
@@ -250,26 +252,29 @@ impl OpenAiCompatibleProvider {
     }
 
     async fn send_chat_body(&self, body: serde_json::Value) -> Result<String, AiError> {
-        self.send_chat_completion(body)
+        self.send_chat_completion(body, false)
             .await
             .map(ChatCompletion::into_text)
     }
 
     /// The answer plus the `usage` object a compatible server may send. A
-    /// reply cut at the output token limit or withheld by a content filter is
-    /// an error, as on the streaming path.
+    /// reply withheld by a content filter is an error, as on the streaming
+    /// path, and so is a reply cut at the output token limit unless
+    /// `accept_truncated` is set: it is then returned marked truncated.
     async fn send_chat_completion(
         &self,
         mut body: serde_json::Value,
+        accept_truncated: bool,
     ) -> Result<ChatCompletion, AiError> {
         self.insert_output_limit(&mut body, "max_tokens");
         let json = self.request_json("chat/completions", body).await?;
-        super::support::reject_incomplete_choice(&json, self.provider_name())?;
-        let text = super::support::openai_chat_content(&json, self.provider_name())?;
-        Ok(ChatCompletion::new(
-            text,
-            TokenUsage::from_openai(&json["usage"]),
-        ))
+        let truncated = accept_truncated && json["choices"][0]["finish_reason"] == "length";
+        if !truncated {
+            super::support::reject_incomplete_choice(&json, self.provider_name())?;
+        }
+        let text = truncation::reply_text(&json, truncated, self.provider_name())?;
+        let usage = TokenUsage::from_openai(&json["usage"]);
+        Ok(ChatCompletion::new(text, usage).with_truncated(truncated))
     }
 
     fn unsupported(&self, capability: &'static str) -> AiError {
@@ -301,6 +306,7 @@ impl fmt::Debug for OpenAiCompatibleProvider {
             .field("request_timeout", &self.request_timeout)
             .field("stream_timeouts", &self.stream_timeouts)
             .field("max_tokens", &self.max_tokens)
+            .field("truncated_replies", &self.truncated_replies)
             .finish_non_exhaustive()
     }
 }
@@ -327,23 +333,13 @@ impl AiProvider for OpenAiCompatibleProvider {
     }
 
     async fn chat(&self, messages: &[Message]) -> Result<String, AiError> {
-        self.chat_with_usage(messages)
+        self.completion(messages, false)
             .await
             .map(ChatCompletion::into_text)
     }
 
     async fn chat_with_usage(&self, messages: &[Message]) -> Result<ChatCompletion, AiError> {
-        let messages = prepare_messages(messages)?;
-        if self.mode.is_mock() {
-            let text = mock::chat_response(self.provider_name(), &self.model, &messages);
-            return Ok(ChatCompletion::new(text, None));
-        }
-        self.send_chat_completion(serde_json::json!({
-            "model": self.model,
-            "messages": messages,
-            "stream": false,
-        }))
-        .await
+        self.completion(messages, true).await
     }
 
     async fn embed(&self, text: &str) -> Result<Vec<f32>, AiError> {

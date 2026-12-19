@@ -43,7 +43,7 @@ async fn read_request(stream: &mut TcpStream) -> Vec<u8> {
     .unwrap()
 }
 
-async fn serve(response: String) -> (String, JoinHandle<Option<Vec<u8>>>) {
+pub(super) async fn serve(response: String) -> (String, JoinHandle<Option<Vec<u8>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let task = tokio::spawn(async move {
@@ -62,7 +62,7 @@ async fn serve(response: String) -> (String, JoinHandle<Option<Vec<u8>>>) {
     });
     (url, task)
 }
-fn success(body: &str) -> String {
+pub(super) fn success(body: &str) -> String {
     format!(
         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
@@ -268,7 +268,7 @@ async fn openai_reports_an_incomplete_reply_on_text_and_vision_paths() {
     assert!(!request.contains("max_tokens"));
 }
 
-fn compatible(endpoint: &str) -> OpenAiCompatibleProvider {
+pub(super) fn compatible(endpoint: &str) -> OpenAiCompatibleProvider {
     OpenAiCompatibleProvider::try_local(format!("{endpoint}/v1"), "fixture-model")
         .unwrap()
         .with_request_timeout(Duration::from_secs(3))

@@ -125,6 +125,101 @@ async fn postgres_session_registry_contract() {
         301,
     )
     .await;
+    postgres_least_privilege_role(&pool, &url).await;
+}
+
+/// A role with only `USAGE` on its schema and row privileges on the two
+/// tables, as an application that migrates as the owner serves.
+#[cfg(feature = "session-registry-postgres")]
+async fn postgres_least_privilege_role(owner: &sqlx::PgPool, url: &str) {
+    use rullst_auth::session_registry::{
+        NewSession, PostgresSessionRegistry, SessionRegistry, SessionRegistryError,
+    };
+    // A schema of its own, so `public` keeps its grants.
+    for sql in [
+        "DROP SCHEMA IF EXISTS least_privilege CASCADE",
+        "DROP ROLE IF EXISTS rullst_least_privilege",
+        "CREATE SCHEMA least_privilege",
+        "CREATE TABLE least_privilege.users (id INTEGER PRIMARY KEY NOT NULL)",
+        "INSERT INTO least_privilege.users (id) VALUES (401)",
+        "CREATE TABLE least_privilege.rullst_auth_sessions (token_hash TEXT PRIMARY KEY NOT NULL CHECK (length(token_hash) = 64), public_id TEXT NOT NULL CHECK (length(public_id) = 22), user_id INTEGER NOT NULL REFERENCES least_privilege.users (id) ON DELETE CASCADE, created_at BIGINT NOT NULL, last_seen_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, browser TEXT NOT NULL, platform TEXT NOT NULL)",
+        "CREATE INDEX rullst_auth_sessions_user ON least_privilege.rullst_auth_sessions (user_id, last_seen_at)",
+        "CREATE INDEX rullst_auth_sessions_expiry ON least_privilege.rullst_auth_sessions (expires_at)",
+        "CREATE ROLE rullst_least_privilege LOGIN",
+        "GRANT USAGE ON SCHEMA least_privilege TO rullst_least_privilege",
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON least_privilege.rullst_auth_sessions, least_privilege.users TO rullst_least_privilege",
+        "ALTER ROLE rullst_least_privilege SET search_path = least_privilege",
+    ] {
+        sqlx::query(sql).execute(owner).await.unwrap();
+    }
+    let role_url = url.replacen(
+        "postgres://postgres@",
+        "postgres://rullst_least_privilege@",
+        1,
+    );
+    assert_ne!(role_url, url, "the server URL names the postgres role");
+    let role = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&role_url)
+        .await
+        .unwrap();
+    let builder = || SessionRegistry::<sqlx::Postgres>::with_accounts_table("users", "id");
+
+    // The DDL paths need privileges this role lacks, and now say so.
+    assert_eq!(
+        builder().open(role.clone()).await.err(),
+        Some(SessionRegistryError::PermissionDenied)
+    );
+    assert_eq!(
+        builder().create_table(&role).await,
+        Err(SessionRegistryError::PermissionDenied)
+    );
+    // The 13.0 paths are unchanged: `open` fails as before, `connect` works.
+    assert_eq!(
+        PostgresSessionRegistry::open(role.clone()).await.err(),
+        Some(SessionRegistryError::Unavailable)
+    );
+    PostgresSessionRegistry::connect(role.clone())
+        .await
+        .unwrap();
+
+    // The read-only builder path checks the key and serves the role.
+    assert_eq!(
+        SessionRegistry::<sqlx::Postgres>::with_accounts_table("users", "other")
+            .connect(role.clone())
+            .await
+            .err(),
+        Some(SessionRegistryError::MissingForeignKey)
+    );
+    let registry = builder().connect(role.clone()).await.unwrap();
+    let issued = registry
+        .create_session(&NewSession::new(401, 0), contract::KEY, contract::NOW)
+        .await
+        .unwrap();
+    assert!(
+        registry
+            .authenticate(issued.token(), contract::KEY, contract::NOW)
+            .await
+            .is_ok()
+    );
+    sqlx::query("DELETE FROM least_privilege.users WHERE id = 401")
+        .execute(owner)
+        .await
+        .unwrap();
+    assert_eq!(
+        registry
+            .authenticate(issued.token(), contract::KEY, contract::NOW)
+            .await
+            .err(),
+        Some(SessionRegistryError::Revoked)
+    );
+    role.close().await;
+    for sql in [
+        "DROP SCHEMA least_privilege CASCADE",
+        "DROP ROLE rullst_least_privilege",
+    ] {
+        sqlx::query(sql).execute(owner).await.unwrap();
+    }
 }
 
 #[cfg(feature = "session-registry-mysql")]
@@ -181,6 +276,67 @@ async fn mysql_session_registry_contract() {
         302,
     )
     .await;
+    mysql_least_privilege_user(&pool, &url).await;
+}
+
+/// A user with only row privileges on the two tables: `assert_cascading_fk`
+/// left `rullst_auth_sessions` with the key to `test_accounts`.
+#[cfg(feature = "session-registry-mysql")]
+async fn mysql_least_privilege_user(owner: &sqlx::MySqlPool, url: &str) {
+    use rullst_auth::session_registry::{
+        MySqlSessionRegistry, NewSession, SessionRegistry, SessionRegistryError,
+    };
+    for sql in [
+        "DROP USER IF EXISTS 'rullst_least_privilege'@'%'",
+        "CREATE USER 'rullst_least_privilege'@'%'",
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON rullst_auth_sessions TO 'rullst_least_privilege'@'%'",
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON test_accounts TO 'rullst_least_privilege'@'%'",
+        "INSERT INTO test_accounts (id) VALUES (402)",
+    ] {
+        sqlx::query(sql).execute(owner).await.unwrap();
+    }
+    let user_url = url.replacen("mysql://root@", "mysql://rullst_least_privilege@", 1);
+    assert_ne!(user_url, url, "the server URL names the root user");
+    let user = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(2)
+        .connect(&user_url)
+        .await
+        .unwrap();
+    let builder = || SessionRegistry::<sqlx::MySql>::with_accounts_table("test_accounts", "id");
+
+    // `CREATE TABLE IF NOT EXISTS` needs the CREATE privilege (error 1142).
+    assert_eq!(
+        builder().open(user.clone()).await.err(),
+        Some(SessionRegistryError::PermissionDenied)
+    );
+    // The 13.0 paths are unchanged.
+    assert_eq!(
+        MySqlSessionRegistry::open(user.clone()).await.err(),
+        Some(SessionRegistryError::Unavailable)
+    );
+    MySqlSessionRegistry::connect(user.clone()).await.unwrap();
+
+    let registry = builder().connect(user.clone()).await.unwrap();
+    let issued = registry
+        .create_session(&NewSession::new(402, 0), contract::KEY, contract::NOW)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM test_accounts WHERE id = 402")
+        .execute(owner)
+        .await
+        .unwrap();
+    assert_eq!(
+        registry
+            .authenticate(issued.token(), contract::KEY, contract::NOW)
+            .await
+            .err(),
+        Some(SessionRegistryError::Revoked)
+    );
+    user.close().await;
+    sqlx::query("DROP USER 'rullst_least_privilege'@'%'")
+        .execute(owner)
+        .await
+        .unwrap();
 }
 
 /// First sign-ins of accounts with no session row, all above every stored
