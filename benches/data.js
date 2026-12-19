@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797650920767,
+  "lastUpdate": 1797651816639,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -44081,6 +44081,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 911,
             "range": "± 6",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0db5d768ba1b058811cd202f718069689f2ab9ba",
+          "message": "fix(cli): run the declared behavior's WAF rules in generated security tests (#1031)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-19T03:32:26Z",
+          "tree_id": "c67e981ac7645ce2d16cba034d3ffa920cf1ba5b",
+          "url": "https://github.com/Rullst/Rullst/commit/0db5d768ba1b058811cd202f718069689f2ab9ba"
+        },
+        "date": 1797651810212,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 555,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 792,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 217,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1252,
+            "range": "± 19",
             "unit": "ns/iter"
           }
         ]
