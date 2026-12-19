@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797641946831,
+  "lastUpdate": 1797647619133,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -30063,6 +30063,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 2489,
             "range": "± 60",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eeb30dfb04d4e22003613be7a8411d181532a189",
+          "message": "fix(cli): link the right upgrade checklists and name hidden rules (#1027)\n\n* fix(cli): link the right upgrade checklists and name hidden rules\n\n- Map 13.0.0-rc.2 and later to the rc.2 to 13.0.0 checklist and add the\n  13.0 to 13.1 section for 13.1+ targets (#1006, #1010).\n- Name each hidden rule with its count in the plan and JSON (#1011).\n- Give the [app] behavior advice without Rullst.toml only to packages\n  that build an executable (#1011).\n- Add V13-STUDIO-LAYOUT-STRING for Studio's String layout helper (#1011).\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(cli): cover parenthesized and borrowed studio_layout interpolations\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-18T23:09:25-03:00",
+          "tree_id": "04de364fb453da3653800a39f9ae748b8cc76db6",
+          "url": "https://github.com/Rullst/Rullst/commit/eeb30dfb04d4e22003613be7a8411d181532a189"
+        },
+        "date": 1797647618025,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 958,
+            "range": "± 22",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 731,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1706,
+            "range": "± 17",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 2663,
+            "range": "± 42",
             "unit": "ns/iter"
           }
         ]
