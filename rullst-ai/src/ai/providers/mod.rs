@@ -23,6 +23,8 @@ mod support;
 
 #[cfg(test)]
 mod transport_tests;
+#[cfg(test)]
+mod truncated_reply_tests;
 
 #[cfg(test)]
 mod capability_tests {

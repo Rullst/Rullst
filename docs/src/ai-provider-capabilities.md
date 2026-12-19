@@ -127,6 +127,22 @@ an error and requires a final `finishReason`. A truncated or withheld reply
 (Anthropic `max_tokens`, `model_context_window_exceeded` or `refusal`; Gemini
 `MAX_TOKENS` or a safety/recitation/blocklist reason) fails instead of being
 returned as complete, in both the streaming and the non-streaming paths.
+
+Since 13.1 the Anthropic and OpenAI-compatible providers (with the DeepSeek
+and Ollama presets) can return a reply cut at the output token limit instead:
+`with_truncated_replies()` opts in, and `chat_with_usage` (or
+`ChatBuilder::send_with_usage`) then returns the partial text in a
+`ChatCompletion` whose `is_truncated()` is `true`, with the usage the provider
+reported. Only the output token limit qualifies (Anthropic `stop_reason`
+`max_tokens`, compatible `finish_reason` `length`); a context-window, refusal
+or content-filter stop stays an error. The methods that return plain text
+(`prompt`, `chat`, `prompt_json`, `prompt_with_image`, `structured_output`)
+cannot carry the mark and keep failing, as does a stream. Without the opt-in
+(the default) nothing changes from 13.0. In offline mock mode an opted-in
+provider cuts its reply to as many words as the output token limit
+(`with_max_tokens`; Anthropic's default is 16,000) and marks it truncated, so
+the partial-reply path can be tested without credentials. A custom provider
+marks its own answer with `ChatCompletion::with_truncated(true)`.
 The DeepSeek and Ollama presets stream through the OpenAI-compatible adapter
 and request the final usage chunk.
 

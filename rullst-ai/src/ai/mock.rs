@@ -1,6 +1,6 @@
 //! Deterministic offline fixtures shared by built-in providers.
 
-use super::{AiError, Message, StructuredOutputSchema};
+use super::{AiError, ChatCompletion, Message, StructuredOutputSchema};
 
 /// Deepest schema nesting the offline structured-output fixture follows.
 const MAX_MOCK_SCHEMA_DEPTH: usize = 16;
@@ -64,6 +64,21 @@ pub(crate) fn chat_response(provider: &str, model: &str, messages: &[Message]) -
         .find(|message| message.role == "user")
         .map_or("Hello", |message| message.content.as_str());
     format!("Mock response from {provider} (model: {model}): Echo '{last_user}'")
+}
+
+/// The offline reply of a provider that accepts truncated replies: with an
+/// output limit, a reply of more whitespace-separated words than the limit is
+/// cut to that many words and marked truncated, so tests can exercise the
+/// partial-reply path without a live model. Each word counts as one token.
+pub(crate) fn limited_chat_response(text: String, max_tokens: Option<u32>) -> ChatCompletion {
+    let Some(limit) = max_tokens.and_then(|limit| usize::try_from(limit).ok()) else {
+        return ChatCompletion::new(text, None);
+    };
+    if text.split_whitespace().nth(limit).is_none() {
+        return ChatCompletion::new(text, None);
+    }
+    let kept = text.split_whitespace().take(limit).collect::<Vec<_>>();
+    ChatCompletion::new(kept.join(" "), None).with_truncated(true)
 }
 
 pub(crate) fn vision_response(
@@ -237,6 +252,21 @@ fn value_for_schema(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn limited_replies_are_cut_only_past_the_limit() {
+        let reply = |limit| limited_chat_response("a  b\nc".to_string(), limit);
+        assert_eq!(reply(None), ChatCompletion::new("a  b\nc", None));
+        assert_eq!(reply(Some(3)), ChatCompletion::new("a  b\nc", None));
+        assert_eq!(
+            reply(Some(2)),
+            ChatCompletion::new("a b", None).with_truncated(true)
+        );
+        assert_eq!(
+            reply(Some(1)),
+            ChatCompletion::new("a", None).with_truncated(true)
+        );
+    }
 
     #[test]
     fn embeddings_are_stable_and_input_sensitive() {
