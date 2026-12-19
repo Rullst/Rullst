@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797664633251,
+  "lastUpdate": 1797673815168,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Core Primitives Benchmark": [
@@ -47415,6 +47415,78 @@ window.BENCHMARK_DATA = {
             "name": "generate_csrf_token_32_chars",
             "value": 120,
             "range": "± 2",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cc831aaee2aae322767e70584b42841a5d3062f9",
+          "message": "fix(core): keep WAL mode and sidecars safe across SQLite restores (#1034)\n\n* fix(core): keep WAL mode and sidecars safe across SQLite restores\n\nRecord the source journal mode in backup metadata and put a WAL database\nback in WAL mode before installing it (#1016). Set the replaced\ndatabase's -wal/-shm/-journal aside and put them back if the final rename\nfails. Refuse a restore over a rollback-journal database unless the\ncaller confirms the application is stopped (--app-stopped). Checksum and\nwrite snapshots off the async runtime threads (#995).\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* chore(core): record the new SQLite backup API in the public API listing\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): drop the untestable error path of the staged WAL cleanup\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(core): never replace a database created during a restore\n\nA restore to a missing target now links the staged file into place and\nfails with TargetExists if a database appeared during the download. Sync\nthe directory after setting the sidecars aside and again after the\nrename, before deleting them. Document leftover .rullst-restore files and\ntest that an rc.1 record without journal_mode parses.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* refactor(core): drop the equivalent AlreadyExists arm of the restore link\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): accept a directory sidecar being set aside on Windows\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-19T09:32:47Z",
+          "tree_id": "0419a3bdc2d1188b9893378ef22a0517528a6064",
+          "url": "https://github.com/Rullst/Rullst/commit/cc831aaee2aae322767e70584b42841a5d3062f9"
+        },
+        "date": 1797673814249,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_escape/clean_input_no_escape",
+            "value": 24,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/malicious_input_full_escape",
+            "value": 185,
+            "range": "± 16",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/realistic_partial_escape",
+            "value": 57,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/email_field",
+            "value": 230,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/credit_card_field",
+            "value": 190,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/phone_field",
+            "value": 156,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/safe_field_no_pii",
+            "value": 187,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "generate_csrf_token_32_chars",
+            "value": 120,
+            "range": "± 0",
             "unit": "ns/iter"
           }
         ]
