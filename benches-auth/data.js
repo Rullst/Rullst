@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797647619133,
+  "lastUpdate": 1797652387914,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -30111,6 +30111,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 2663,
             "range": "± 42",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0db5d768ba1b058811cd202f718069689f2ab9ba",
+          "message": "fix(cli): run the declared behavior's WAF rules in generated security tests (#1031)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-19T03:32:26Z",
+          "tree_id": "c67e981ac7645ce2d16cba034d3ffa920cf1ba5b",
+          "url": "https://github.com/Rullst/Rullst/commit/0db5d768ba1b058811cd202f718069689f2ab9ba"
+        },
+        "date": 1797652386931,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 932,
+            "range": "± 16",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 712,
+            "range": "± 17",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1657,
+            "range": "± 17",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 2467,
+            "range": "± 38",
             "unit": "ns/iter"
           }
         ]
