@@ -1260,6 +1260,10 @@ pub mod rullst_core::async_runtime
 pub use rullst_core::async_runtime::tokio = module tokio
 pub use rullst_core::async_trait = proc_attribute async_trait::async_trait
 pub async fn rullst_core::backpressure_middleware(shield: rullst_core::TrafficShield, req: axum_core::extract::Request, next: axum::middleware::from_fn::Next) -> axum_core::response::Response
+pub mod rullst_core::body
+pub use rullst_core::body::Body = struct axum_core::body::Body
+pub use rullst_core::body::Bytes = struct bytes::bytes::Bytes
+pub use rullst_core::body::to_bytes = function axum::body::to_bytes
 pub mod rullst_core::cache
 pub use rullst_core::cache::Cache = struct rullst_core::Cache
 pub trait rullst_core::cache::CacheDriver: core::marker::Send + core::marker::Sync
@@ -2172,6 +2176,8 @@ pub mod rullst_core::middleware
 pub use rullst_core::middleware::Next = struct axum::middleware::from_fn::Next
 pub use rullst_core::middleware::from_fn = function axum::middleware::from_fn::from_fn
 pub use rullst_core::middleware::from_fn_with_state = function axum::middleware::from_fn::from_fn_with_state
+pub use rullst_core::middleware::map_response = function axum::middleware::map_response::map_response
+pub use rullst_core::middleware::map_response_with_state = function axum::middleware::map_response::map_response_with_state
 pub mod rullst_core::monitor
 pub const rullst_core::monitor::MAX_MONITOR_QUEUES: usize
 pub const rullst_core::monitor::MAX_MONITOR_TOKENS: usize
@@ -2752,6 +2758,7 @@ pub use rullst_core::response::Redirect = struct axum::response::redirect::Redir
 pub use rullst_core::response::Response = type_alias axum_core::response::Response
 pub macro rullst_core::routes!
 pub mod rullst_core::routing
+pub use rullst_core::routing::AxumRouter = struct axum::routing::Router
 pub use rullst_core::routing::Router = struct rullst_core::Router
 pub use rullst_core::routing::delete = function axum::routing::method_routing::delete
 pub use rullst_core::routing::get = function axum::routing::method_routing::get
