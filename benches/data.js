@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797664037470,
+  "lastUpdate": 1797672320456,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -44189,6 +44189,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1462,
             "range": "± 20",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2027cab011ca4f4629876fc25fc04924ca499f08",
+          "message": "fix(nexus): scope the webhooks panel to the request tenant and hide expired retries (#1036)\n\n* fix(nexus): scope the webhooks panel to the request tenant and hide expired retries\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(nexus): hide every webhook outbox from a tenant member without a selected tenant\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-19T09:16:28Z",
+          "tree_id": "201a06292642f1d333b44bcc7e7b6c5c25bf3c72",
+          "url": "https://github.com/Rullst/Rullst/commit/2027cab011ca4f4629876fc25fc04924ca499f08"
+        },
+        "date": 1797672313005,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 611,
+            "range": "± 60",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 829,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 246,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1278,
+            "range": "± 16",
             "unit": "ns/iter"
           }
         ]
