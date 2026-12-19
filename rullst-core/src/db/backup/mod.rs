@@ -314,6 +314,9 @@ impl SqliteBackupManager {
     /// `-journal` files are set aside first and removed only once the new
     /// file is in place, so no old `-wal` is applied to it; if the rename
     /// fails they are put back and the replaced database is left as it was.
+    /// When `target_path` did not exist, a database that appears there during
+    /// the restore is never replaced: the restore fails with
+    /// [`SqliteBackupError::TargetExists`].
     /// With `keep_previous_backup`, a new file
     /// `<target>.pre-restore-<UTC time>-<id>.bak` (never an existing one)
     /// receives a `VACUUM INTO` copy of the database with every committed

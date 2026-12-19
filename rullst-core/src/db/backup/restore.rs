@@ -122,7 +122,9 @@ pub(super) async fn restore_key(
         None
     };
 
-    install::install(&guard.0, target_path, &id).await?;
+    // A target that did not exist is never replaced: if an application
+    // created it during the download, the restore fails with `TargetExists`.
+    install::install(&guard.0, target_path, &id, replacing).await?;
 
     Ok(SqliteRestoreReport {
         object_key: object_key.to_string(),

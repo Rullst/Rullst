@@ -361,9 +361,18 @@ it replaces). The snapshot is checksummed and written to a temporary file in
 the database's directory, synced, checked with `PRAGMA integrity_check`, and
 renamed over the database in one step. The replaced database's `-wal`, `-shm`
 and `-journal` files are set aside first and deleted only once the new file is
-in place, so an old `-wal` is never applied to the restored database; if the
-rename fails they are put back and the replaced database is left as it was.
-Checksums and file writes run off the async runtime threads.
+in place (the directory is synced before and after the rename), so an old
+`-wal` is never applied to the restored database; if the rename fails they are
+put back and the replaced database is left as it was. When no database
+existed, the restore never replaces one that appears during the download (an
+application that started meanwhile): it fails with "already exists" and leaves
+that file alone. Checksums and file writes run off the async runtime threads.
+If the restore process is killed between setting the files aside and the
+rename, the replaced database's files remain as
+`.rullst-restore-<id>.old-wal` (`-shm`, `-journal`) beside it: if the database
+was not replaced, rename them back to `<database>-wal` and so on before
+starting the application; otherwise delete them. A leftover
+`.rullst-restore-<id>.tmp` is an unfinished restore and can be deleted.
 
 In development, a cloud driver without credentials uses an in-process offline
 mock: `db:backup` then says that nothing was stored. S3, R2, and Bunny Edge
