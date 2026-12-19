@@ -158,6 +158,7 @@ fn project_preparations_apply_every_rule() {
         serde_json::json!({
             "current_version": null,
             "from_version": null,
+            "hidden_by_rule": {},
             "all_rules": true,
             "skipped_rules": 0,
             "hidden_findings": 0,

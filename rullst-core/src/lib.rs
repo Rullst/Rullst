@@ -198,9 +198,23 @@ pub mod extract {
 }
 
 /// Standard HTTP middleware helpers for route and server layers.
+///
+/// `map_response` and `map_response_with_state` were added in 13.1.0.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod middleware {
-    pub use axum::middleware::{Next, from_fn, from_fn_with_state};
+    pub use axum::middleware::{
+        Next, from_fn, from_fn_with_state, map_response, map_response_with_state,
+    };
+}
+
+/// Request and response bodies: the [`Body`](body::Body) type, the
+/// [`Bytes`](body::Bytes) buffer and [`to_bytes`](body::to_bytes), which
+/// reads a whole body up to a byte limit (in middleware or tests).
+///
+/// Added in 13.1.0.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod body {
+    pub use axum::body::{Body, Bytes, to_bytes};
 }
 
 // Re-export HTMX primitives for convenience
