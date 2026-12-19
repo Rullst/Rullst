@@ -371,7 +371,7 @@ rules! {
         "Remove `FromRow` from this derive list and from the `use` line that imports it. A model that keeps its own `FromRow` (hand-written, or SQLx's derive with SQLx's `derive` feature in Cargo.toml) declares `#[orm(custom_from_row)]`.";
     SQLX_MACROS: "V13-SQLX-MACROS", MustChange, "13.0.0-alpha.4", "ORM `FromRow` and SQLx macros",
         "this code uses SQLx's derive or query macros, which Rullst crates no longer enable, and no manifest here enables them",
-        "Enable them on the application's own SQLx dependency, `sqlx = { version = \"0.9\", default-features = false, features = [\"derive\"] }` (`\"macros\"` for `query!`), which also builds `sqlx-macros`; or decode into a tuple or a hand-written `FromRow` impl.";
+        "Enable them on the application's own SQLx dependency, `sqlx = { version = \"0.9.1\", default-features = false, features = [\"derive\"] }` (`\"macros\"` for `query!`), which also builds `sqlx-macros`; or decode into a tuple or a hand-written `FromRow` impl.";
     NEXUS_AI_FEATURE: "V13-NEXUS-AI-FEATURE", Review, "13.0.0-alpha.4", "Nexus AI assistant feature",
         "this Nexus dependency no longer includes the AI assistant: `/nexus/chat` answers 404 and the panel shows no assistant link",
         "If the application uses the assistant, enable `nexus-ai` on `rullst` (or `ai` on a `rullst-nexus` dependency without default features); otherwise nothing is needed, and `rullst-ai` leaves the build.";

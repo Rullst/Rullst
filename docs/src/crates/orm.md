@@ -191,7 +191,7 @@ therefore compiles no SQLx macro crate. `tokio` runs the example's
 `rullst-orm` does not enable SQLx's `macros` or `derive` features. To use
 `sqlx::query!` or `#[derive(sqlx::FromRow)]` on your own structs, enable
 them in your manifest, for example
-`sqlx = { version = "0.9", default-features = false, features = ["derive"] }`
+`sqlx = { version = "0.9.1", default-features = false, features = ["derive"] }`
 (`macros` for `query!`). This builds `sqlx-macros` and, for the
 compile-time macros, a second copy of the SQLx driver for the build host. A
 model whose `FromRow` you write yourself, by hand or with that derive,
