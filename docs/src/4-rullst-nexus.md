@@ -427,8 +427,11 @@ Two limits of the scope:
   `/nexus/webhooks` (`webhooks` feature) shows and retries an outbox
   registered with `with_tenant_webhook_outbox(name, tenant_id, outbox)` only
   for a request whose `TenantContext` names exactly that tenant, and an outbox
-  registered with `with_webhook_outbox` only for a request without a
-  `TenantContext`; any other outbox is answered as unknown (`404` on retry).
+  registered with `with_webhook_outbox` only for a request with neither a
+  `TenantContext` nor a `TenantMembership`. A request with a membership but
+  no selected tenant (several tenants and no default, or a tenant layer that
+  did not select one) sees no outbox. Any outbox a request may not see is
+  answered as unknown (`404` on retry).
   Rullst cannot tell which tenant one delivery belongs to, so an outbox that
   carries several tenants' events belongs in `with_webhook_outbox`, in a Nexus
   whose administrators may see all of them. At most 16 outboxes are

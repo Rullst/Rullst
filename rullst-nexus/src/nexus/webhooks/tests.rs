@@ -299,8 +299,8 @@ mod enabled_tests {
         let valid =
             WebhookRegistry::try_new(vec![("billing".into(), None, outbox.clone())]).unwrap();
         assert_eq!(valid.len(), 1);
-        assert!(valid.get("billing", None).is_some());
-        assert!(valid.get("missing", None).is_none());
+        assert!(valid.get("billing", TenantScope::Untenanted).is_some());
+        assert!(valid.get("missing", TenantScope::Untenanted).is_none());
         let empty_html = views::render_webhooks_content(&[], None, None);
         assert!(empty_html.contains("0 Outboxes"));
         assert!(empty_html.contains("No outgoing webhook outboxes attached"));

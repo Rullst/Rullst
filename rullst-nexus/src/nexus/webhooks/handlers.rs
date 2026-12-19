@@ -6,14 +6,14 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::Html,
 };
-use rullst_core::security::{CsrfToken, TenantContext};
+use rullst_core::security::{CsrfToken, TenantContext, TenantMembership};
 use rullst_messaging::webhooks::WebhookError;
 use serde::Deserialize;
 use std::sync::Arc;
 
-use super::WebhookRegistry;
 use super::retry::{RetryOutcome, spawn_retry};
 use super::views::{OutboxSnapshot, RetryFeedback, render_webhooks_page};
+use super::{TenantScope, WebhookRegistry};
 use crate::nexus::{
     NexusAuditPolicy, NexusPrincipal,
     audit::{MutationAudit, append_mutation, auditable_record_key, correlation_id},
@@ -60,7 +60,7 @@ pub(crate) fn retry_error_response(error: &WebhookError) -> (StatusCode, &'stati
 /// record's Retry is offered only while the outbox would accept it.
 async fn collect_snapshots(
     registry: &WebhookRegistry,
-    tenant: Option<&str>,
+    tenant: TenantScope<'_>,
 ) -> Vec<OutboxSnapshot> {
     let mut snapshots = Vec::new();
     for entry in registry.visible(tenant) {
@@ -95,10 +95,14 @@ pub(crate) async fn nexus_webhooks_page(
     State(state): State<Arc<NexusState>>,
     Extension(registry): Extension<WebhookRegistry>,
     tenant: Option<Extension<TenantContext>>,
+    membership: Option<Extension<TenantMembership>>,
     csrf: Option<Extension<CsrfToken>>,
     headers: HeaderMap,
 ) -> Html<String> {
-    let tenant = tenant.as_ref().map(|context| context.0.tenant_id.as_str());
+    let tenant = TenantScope::of(
+        tenant.as_ref().map(|context| &context.0),
+        membership.is_some(),
+    );
     let snapshots = collect_snapshots(&registry, tenant).await;
     let html = render_webhooks_page(
         &state,
@@ -119,12 +123,16 @@ pub(crate) async fn nexus_webhook_retry(
     Path(name): Path<String>,
     principal: Option<Extension<NexusPrincipal>>,
     tenant: Option<Extension<TenantContext>>,
+    membership: Option<Extension<TenantMembership>>,
     csrf: Option<Extension<CsrfToken>>,
     headers: HeaderMap,
     Form(form): Form<RetryWebhookForm>,
 ) -> (StatusCode, Html<String>) {
     let csrf_str = csrf.as_ref().map(|token| token.0.as_str());
-    let tenant = tenant.as_ref().map(|context| context.0.tenant_id.as_str());
+    let tenant = TenantScope::of(
+        tenant.as_ref().map(|context| &context.0),
+        membership.is_some(),
+    );
 
     let Some(entry) = registry.get(&name, tenant) else {
         let snapshots = collect_snapshots(&registry, tenant).await;

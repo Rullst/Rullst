@@ -55,14 +55,47 @@ pub(crate) struct RegisteredWebhookOutbox {
     pub(crate) outbox: rullst_messaging::webhooks::WebhookOutbox,
 }
 
+/// Which outboxes one request may see, from its trusted tenant extensions.
+#[cfg(feature = "webhooks")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TenantScope<'a> {
+    /// A `TenantContext`: that tenant's outboxes only.
+    Tenant(&'a str),
+    /// No tenant machinery on the request (neither `TenantContext` nor
+    /// `TenantMembership`): the outboxes registered without a tenant.
+    Untenanted,
+    /// A `TenantMembership` without a selected `TenantContext` (a member of
+    /// several tenants without a default, or a tenant layer that did not
+    /// select one): no outbox, since it cannot be told which tenant's.
+    Denied,
+}
+
+#[cfg(feature = "webhooks")]
+impl<'a> TenantScope<'a> {
+    pub(crate) fn of(
+        context: Option<&'a rullst_core::security::TenantContext>,
+        has_membership: bool,
+    ) -> Self {
+        match (context, has_membership) {
+            (Some(context), _) => Self::Tenant(context.tenant_id.as_str()),
+            (None, true) => Self::Denied,
+            (None, false) => Self::Untenanted,
+        }
+    }
+}
+
 #[cfg(feature = "webhooks")]
 impl RegisteredWebhookOutbox {
-    /// Whether a request with this trusted tenant (`None` without a
-    /// `TenantContext`) may see and act on the outbox: only an exact match,
-    /// so a tenant never sees another tenant's outbox or an outbox registered
-    /// without a tenant, and a request without a tenant sees only those.
-    pub(crate) fn visible_to(&self, tenant: Option<&str>) -> bool {
-        self.tenant.as_deref() == tenant
+    /// Whether a request in `scope` may see and act on the outbox: a tenant
+    /// never sees another tenant's outbox or one registered without a tenant,
+    /// a request without tenant machinery sees only the latter, and a
+    /// membership without a selected tenant sees none.
+    pub(crate) fn visible_to(&self, scope: TenantScope<'_>) -> bool {
+        match scope {
+            TenantScope::Tenant(tenant) => self.tenant.as_deref() == Some(tenant),
+            TenantScope::Untenanted => self.tenant.is_none(),
+            TenantScope::Denied => false,
+        }
     }
 }
 
@@ -107,11 +140,11 @@ impl WebhookRegistry {
     /// The outboxes a request with this tenant may see, in registration order.
     pub(crate) fn visible<'a>(
         &'a self,
-        tenant: Option<&'a str>,
+        scope: TenantScope<'a>,
     ) -> impl Iterator<Item = &'a RegisteredWebhookOutbox> {
         self.outboxes
             .iter()
-            .filter(move |entry| entry.visible_to(tenant))
+            .filter(move |entry| entry.visible_to(scope))
     }
 
     #[cfg(test)]
@@ -121,10 +154,14 @@ impl WebhookRegistry {
 
     /// The named outbox when a request with this tenant may act on it;
     /// another tenant's outbox is reported as unknown.
-    pub(crate) fn get(&self, name: &str, tenant: Option<&str>) -> Option<&RegisteredWebhookOutbox> {
+    pub(crate) fn get(
+        &self,
+        name: &str,
+        scope: TenantScope<'_>,
+    ) -> Option<&RegisteredWebhookOutbox> {
         self.outboxes
             .iter()
-            .find(|entry| entry.name == name && entry.visible_to(tenant))
+            .find(|entry| entry.name == name && entry.visible_to(scope))
     }
 }
 

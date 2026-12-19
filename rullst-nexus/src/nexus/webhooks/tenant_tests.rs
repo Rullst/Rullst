@@ -1,7 +1,7 @@
 //! Tenant scoping of the webhooks panel and the delivery window of its Retry.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use super::WebhookRegistry;
+use super::{TenantScope, WebhookRegistry};
 use crate::nexus::{Nexus, NexusBuildError, NexusVerifiedTls};
 use axum::{
     Router,
@@ -9,7 +9,7 @@ use axum::{
     http::{Method, Request, StatusCode, header},
 };
 use base64::Engine as _;
-use rullst_core::security::TenantContext;
+use rullst_core::security::{TenantContext, TenantMembership};
 use rullst_messaging::{
     MessagingKeyring, MessagingStorageKey, SystemClock,
     webhooks::{WebhookConfig, WebhookDestination, WebhookOutbox, WebhookSigningKey},
@@ -95,7 +95,26 @@ fn remove_sqlite(path: &Path) {
     }
 }
 
-fn request(method: Method, uri: &str, tenant: Option<&str>, body: Body) -> Request<Body> {
+/// The trusted tenant extensions a request carries.
+#[derive(Clone, Copy)]
+enum Who<'a> {
+    /// No tenant machinery at all.
+    Nobody,
+    /// A selected `TenantContext`.
+    Tenant(&'a str),
+    /// A `TenantMembership` of these tenants without a selected context.
+    MemberOf(&'a [&'a str]),
+    /// A membership with this tenant selected as its `TenantContext`.
+    Selected(&'a str, &'a [&'a str]),
+}
+
+impl<'a> From<Option<&'a str>> for Who<'a> {
+    fn from(tenant: Option<&'a str>) -> Self {
+        tenant.map_or(Self::Nobody, Self::Tenant)
+    }
+}
+
+fn request(method: Method, uri: &str, who: Who<'_>, body: Body) -> Request<Body> {
     let credentials = base64::engine::general_purpose::STANDARD.encode(format!("{USER}:{PASS}"));
     let mut request = Request::builder()
         .method(method)
@@ -115,19 +134,32 @@ fn request(method: Method, uri: &str, tenant: Option<&str>, body: Body) -> Reque
             [127, 0, 0, 1],
             45002,
         ))));
-    if let Some(tenant) = tenant {
-        request
-            .extensions_mut()
-            .insert(TenantContext::try_new(tenant).unwrap());
+    match who {
+        Who::Nobody => {}
+        Who::Tenant(tenant) => {
+            request
+                .extensions_mut()
+                .insert(TenantContext::try_new(tenant).unwrap());
+        }
+        Who::MemberOf(tenants) => {
+            request
+                .extensions_mut()
+                .insert(TenantMembership::try_new(tenants.iter().copied()).unwrap());
+        }
+        Who::Selected(tenant, tenants) => {
+            let extensions = request.extensions_mut();
+            extensions.insert(TenantMembership::try_new(tenants.iter().copied()).unwrap());
+            extensions.insert(TenantContext::try_new(tenant).unwrap());
+        }
     }
     request
 }
 
 /// The panel HTML and the CSRF cookie of a GET as `tenant`.
-async fn page(app: &Router, tenant: Option<&str>) -> (String, String) {
+async fn page<'a>(app: &Router, who: impl Into<Who<'a>>) -> (String, String) {
     let response = app
         .clone()
-        .oneshot(request(Method::GET, "/webhooks", tenant, Body::empty()))
+        .oneshot(request(Method::GET, "/webhooks", who.into(), Body::empty()))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
@@ -143,9 +175,9 @@ async fn page(app: &Router, tenant: Option<&str>) -> (String, String) {
     (String::from_utf8(body.to_vec()).unwrap(), cookie)
 }
 
-async fn retry(
+async fn retry<'a>(
     app: &Router,
-    tenant: Option<&str>,
+    who: impl Into<Who<'a>>,
     cookie: &str,
     outbox: &str,
     delivery_id: &str,
@@ -153,7 +185,7 @@ async fn retry(
     let mut request = request(
         Method::POST,
         &format!("/webhooks/{outbox}/retry"),
-        tenant,
+        who.into(),
         Body::from(format!("delivery_id={delivery_id}")),
     );
     let headers = request.headers_mut();
@@ -270,6 +302,59 @@ async fn a_tenant_sees_and_retries_only_its_own_outbox() {
 }
 
 #[tokio::test]
+async fn a_membership_without_a_selected_tenant_sees_and_retries_nothing() {
+    let acme = outbox_with_dead_letter("member-acme", 0).await;
+    let platform = outbox_with_dead_letter("member-platform", 0).await;
+    let app = Nexus::new()
+        .with_auth(USER, PASS)
+        .with_tenant_webhook_outbox("acme-hooks", "acme", acme.outbox.clone())
+        .with_webhook_outbox("platform-hooks", platform.outbox.clone())
+        .try_build()
+        .unwrap();
+    // A member of two tenants without a default has no `TenantContext`.
+    let member = Who::MemberOf(&["acme", "globex"]);
+
+    let (html, cookie) = page(&app, member).await;
+    assert!(html.contains("0 Outboxes"));
+    for hidden in [&acme.dead_id, &platform.dead_id] {
+        assert!(!html.contains(hidden.as_str()));
+    }
+    assert!(!html.contains("/retry"));
+    for (outbox, id) in [
+        ("acme-hooks", &acme.dead_id),
+        ("platform-hooks", &platform.dead_id),
+    ] {
+        assert_eq!(
+            retry(&app, member, &cookie, outbox, id).await,
+            StatusCode::NOT_FOUND
+        );
+    }
+    assert_eq!(dead_letters(&acme.outbox).await, 1);
+    assert_eq!(dead_letters(&platform.outbox).await, 1);
+
+    // Without any tenant machinery the untenanted outbox stays reachable,
+    // and with the selected tenant its own outbox.
+    let (html, _) = page(&app, None).await;
+    assert!(html.contains(&platform.dead_id));
+    assert!(!html.contains(&acme.dead_id));
+    let (html, _) = page(&app, Some("acme")).await;
+    assert!(html.contains(&acme.dead_id));
+    assert!(!html.contains(&platform.dead_id));
+    let selected = Who::Selected("acme", &["acme", "globex"]);
+    let (html, _) = page(&app, selected).await;
+    assert!(html.contains(&acme.dead_id));
+    assert!(!html.contains(&platform.dead_id));
+    assert_eq!(
+        retry(&app, selected, &cookie, "acme-hooks", &acme.dead_id).await,
+        StatusCode::OK
+    );
+    assert_eq!(dead_letters(&acme.outbox).await, 0);
+
+    close(acme).await;
+    close(platform).await;
+}
+
+#[tokio::test]
 async fn a_dead_letter_past_its_delivery_window_has_no_retry() {
     // The default window is 24 hours from publication.
     let expired = outbox_with_dead_letter("expired", 86_400_000).await;
@@ -321,8 +406,17 @@ async fn an_invalid_tenant_identifier_is_refused_at_build() {
         fixture.outbox.clone(),
     )])
     .unwrap();
-    assert!(registry.get("hooks", Some("tenant:a.b_c-1")).is_some());
-    assert!(registry.get("hooks", Some("tenant:a.b_c-2")).is_none());
-    assert!(registry.get("hooks", None).is_none());
+    assert!(
+        registry
+            .get("hooks", TenantScope::Tenant("tenant:a.b_c-1"))
+            .is_some()
+    );
+    assert!(
+        registry
+            .get("hooks", TenantScope::Tenant("tenant:a.b_c-2"))
+            .is_none()
+    );
+    assert!(registry.get("hooks", TenantScope::Untenanted).is_none());
+    assert!(registry.get("hooks", TenantScope::Denied).is_none());
     close(fixture).await;
 }

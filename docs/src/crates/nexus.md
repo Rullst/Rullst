@@ -95,8 +95,9 @@ registered with `with_tenant_webhook_outbox(name, tenant_id, outbox)` holds one
 tenant's deliveries: only a request whose `TenantContext` names exactly that
 tenant sees it and may retry its dead letters, and any other request is
 answered as if it did not exist (`404` on retry). An outbox registered with
-`with_webhook_outbox` belongs to no tenant and is shown only to requests
-without a `TenantContext`. An invalid tenant identifier makes `try_build`
+`with_webhook_outbox` belongs to no tenant and is shown only to requests with
+neither a `TenantContext` nor a `TenantMembership`; a request with a
+membership but no selected tenant sees no outbox. An invalid tenant identifier makes `try_build`
 return `NexusBuildError::InvalidWebhookOutbox`, and the 16-outbox limit
 counts both kinds, so a deployment with more tenants serves the panel per
 tenant group. Retry is offered only for a dead letter still inside its

@@ -158,8 +158,11 @@ impl Nexus {
     /// displays payload bytes, destination URLs, or signing credentials.
     ///
     /// An outbox registered here belongs to no tenant: only a request
-    /// without a [`TenantContext`](rullst_core::security::TenantContext) sees
-    /// it and may retry its dead letters. Register a tenant's outbox with
+    /// without tenant machinery (neither a
+    /// [`TenantContext`](rullst_core::security::TenantContext) nor a
+    /// [`TenantMembership`](rullst_core::security::TenantMembership)) sees it
+    /// and may retry its dead letters. A request with a membership but no
+    /// selected tenant sees no outbox at all. Register a tenant's outbox with
     /// [`Self::with_tenant_webhook_outbox`]. Added in 13.1.0.
     #[cfg(feature = "webhooks")]
     pub fn with_webhook_outbox(
