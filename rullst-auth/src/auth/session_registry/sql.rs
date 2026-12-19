@@ -103,6 +103,12 @@ pub(crate) mod sealed {
             pool: &Pool<Self>,
         ) -> impl Future<Output = Result<(), SessionRegistryError>> + Send;
 
+        fn verify_accounts_table(
+            pool: &Pool<Self>,
+            table: String,
+            column: String,
+        ) -> impl Future<Output = Result<(), SessionRegistryError>> + Send;
+
         fn delete_user_on(
             connection: &mut <Self as sqlx::Database>::Connection,
             user_id: i32,
@@ -182,9 +188,15 @@ pub(crate) trait Dialect: Database {
     fn schema_with_accounts_table(table: &str, column: &str) -> Vec<String>;
 
     fn rows_affected(result: &Self::QueryResult) -> u64;
+
+    /// `error` as the builder of
+    /// [`with_accounts_table`](super::SessionRegistry::with_accounts_table)
+    /// reports it: [`SessionRegistryError::PermissionDenied`] when the role
+    /// lacks a privilege, else `Unavailable`.
+    fn refused(error: sqlx::Error) -> SessionRegistryError;
 }
 
-fn unavailable(_: sqlx::Error) -> SessionRegistryError {
+pub(crate) fn unavailable(_: sqlx::Error) -> SessionRegistryError {
     SessionRegistryError::Unavailable
 }
 
@@ -203,13 +215,15 @@ where
 {
     const SQL: Statements = DB::STATEMENTS;
 
-    /// Runs the schema statements in one transaction. With `accounts`, the
-    /// foreign key is checked right after `CREATE TABLE`, so a refused table
-    /// gets no index either (MySQL creates its indexes in that statement).
+    /// Runs the schema statements in one transaction, reporting a failed
+    /// statement with `failed`. With `accounts`, the foreign key is checked
+    /// right after `CREATE TABLE`, so a refused table gets no index either
+    /// (MySQL creates its indexes in that statement).
     async fn run_schema(
         pool: &Pool<DB>,
         statements: Vec<String>,
         accounts: Option<(&str, &str)>,
+        failed: fn(sqlx::Error) -> SessionRegistryError,
     ) -> Result<(), SessionRegistryError> {
         let mut transaction = pool.begin().await.map_err(unavailable)?;
         for statement in statements {
@@ -217,22 +231,14 @@ where
             sqlx::query::<DB>(sqlx::AssertSqlSafe(statement))
                 .execute(&mut *transaction)
                 .await
-                .map_err(unavailable)?;
+                .map_err(failed)?;
             if let Some((table, column)) = accounts.filter(|_| creates_table) {
                 // `CREATE TABLE IF NOT EXISTS` keeps a table created without
                 // the key.
-                let (keys,): (i64,) = sqlx::query_as::<DB, (i64,)>(DB::ACCOUNTS_KEY)
-                    .bind(table.to_owned())
-                    .bind(column.to_owned())
-                    .fetch_one(&mut *transaction)
-                    .await
-                    .map_err(unavailable)?;
-                if keys == 0 {
-                    return Err(SessionRegistryError::MissingForeignKey);
-                }
+                Self::check_accounts_key(&mut transaction, table, column).await?;
             }
         }
-        transaction.commit().await.map_err(unavailable)
+        transaction.commit().await.map_err(failed)
     }
 
     pub(crate) async fn prepare(pool: &Pool<DB>) -> Result<(), SessionRegistryError> {
@@ -241,7 +247,7 @@ where
             .iter()
             .map(|statement| (*statement).to_owned())
             .collect();
-        Self::run_schema(pool, statements, None).await
+        Self::run_schema(pool, statements, None, unavailable).await
     }
 
     pub(crate) async fn prepare_with_accounts_table(
@@ -252,7 +258,7 @@ where
         validate_sql_identifier(&table, "accounts table")?;
         validate_sql_identifier(&column, "accounts column")?;
         let statements = DB::schema_with_accounts_table(&table, &column);
-        Self::run_schema(pool, statements, Some((&table, &column))).await
+        Self::run_schema(pool, statements, Some((&table, &column)), DB::refused).await
     }
 
     pub(crate) async fn probe(pool: &Pool<DB>) -> Result<(), SessionRegistryError> {
@@ -480,6 +486,17 @@ macro_rules! backend {
                 pool: &sqlx::Pool<Self>,
             ) -> Result<(), $crate::auth::session_registry::SessionRegistryError> {
                 $crate::auth::session_registry::sql::Ops::<Self>::probe(pool).await
+            }
+
+            async fn verify_accounts_table(
+                pool: &sqlx::Pool<Self>,
+                table: String,
+                column: String,
+            ) -> Result<(), $crate::auth::session_registry::SessionRegistryError> {
+                $crate::auth::session_registry::sql::Ops::<Self>::verify_accounts_table(
+                    pool, table, column,
+                )
+                .await
             }
 
             async fn delete_user_on(

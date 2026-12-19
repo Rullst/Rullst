@@ -1411,6 +1411,7 @@ impl<DB> core::marker::Sync for rullst_auth::session_registry::SessionRegistry<D
 impl<DB> core::marker::Unpin for rullst_auth::session_registry::SessionRegistry<DB>
 pub struct rullst_auth::session_registry::SessionRegistryBuilder<DB: rullst_auth::session_registry::SessionDatabase>
 impl<DB: rullst_auth::session_registry::SessionDatabase> rullst_auth::session_registry::SessionRegistryBuilder<DB>
+pub async fn rullst_auth::session_registry::SessionRegistryBuilder::connect(self, pool: sqlx_core::pool::Pool<DB>) -> core::result::Result<rullst_auth::session_registry::SessionRegistry<DB>, rullst_auth::session_registry::SessionRegistryError>
 pub async fn rullst_auth::session_registry::SessionRegistryBuilder::create_table(self, pool: &sqlx_core::pool::Pool<DB>) -> core::result::Result<(), rullst_auth::session_registry::SessionRegistryError>
 pub async fn rullst_auth::session_registry::SessionRegistryBuilder::open(self, pool: sqlx_core::pool::Pool<DB>) -> core::result::Result<rullst_auth::session_registry::SessionRegistry<DB>, rullst_auth::session_registry::SessionRegistryError>
 impl<DB: rullst_auth::session_registry::SessionDatabase> core::clone::Clone for rullst_auth::session_registry::SessionRegistryBuilder<DB>
@@ -1430,6 +1431,7 @@ pub rullst_auth::session_registry::SessionRegistryError::Crypto
 pub rullst_auth::session_registry::SessionRegistryError::Unavailable
 pub rullst_auth::session_registry::SessionRegistryError::Corrupt
 pub rullst_auth::session_registry::SessionRegistryError::MissingForeignKey
+pub rullst_auth::session_registry::SessionRegistryError::PermissionDenied
 impl rullst_auth::session_registry::SessionRegistryError
 pub fn rullst_auth::session_registry::SessionRegistryError::is_signed_out(self) -> bool
 impl core::clone::Clone for rullst_auth::session_registry::SessionRegistryError
