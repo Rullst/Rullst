@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797619498742,
+  "lastUpdate": 1797642015009,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -18597,6 +18597,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 268,
             "range": "± 16",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3b8c8848e2258ef0dc20831a9b7de2b8d317ff74",
+          "message": "docs: explain in plain words what html! gives an application (#1029)\n\n* docs(readme): explain in plain words what html! gives an application\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(site): explain html! on the landing and in the comparison's rendering topic and glossary\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs: present escaping as common, the build-time check as the difference, and html! as the default\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs: lead with the build-time check and give not-locked-in its own line\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-18T21:41:47-03:00",
+          "tree_id": "614a85c48564ae9fba1482d19cc85ecc3a801354",
+          "url": "https://github.com/Rullst/Rullst/commit/3b8c8848e2258ef0dc20831a9b7de2b8d317ff74"
+        },
+        "date": 1797642014114,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 444,
+            "range": "± 7",
             "unit": "ns/iter"
           }
         ]
