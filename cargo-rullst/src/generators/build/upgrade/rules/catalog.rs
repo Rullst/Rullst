@@ -63,6 +63,9 @@ rules! {
     HTML_RAW_MARKUP: "V13-HTML-RAW-MARKUP", MustChange, "13.0.0-alpha.2", "`html!` returns `Markup`",
         "`RawHtml` wraps `html!` output, which is now `Markup` and is inserted into other `html!` calls without it",
         "Interpolate the `Markup` directly (`{badge}`), collect fragments with `.collect::<Markup>()` and keep `RawHtml` only for trusted HTML produced outside `html!`.";
+    STUDIO_LAYOUT_STRING: "V13-STUDIO-LAYOUT-STRING", MustChange, "13.0.0-alpha.2", "`html!` returns `Markup`",
+        "Studio's `data_browser::studio_layout` still takes and returns a `String`: passing it `html!` output no longer compiles, and its page interpolated in `html!` is escaped",
+        "Pass `.into_string()` of the `Markup` to `studio_layout` and respond with `Html(studio_layout(..))`; to insert its page into `html!`, wrap it with `Markup::from_trusted`.";
     VALIDATION_STATUS: "V13-VALIDATION-STATUS", Review, "13.0.0-alpha.1", "Core request validation",
         "`ValidatedForm`/`ValidatedJson` now answer 413/415 for oversized or wrong-type bodies and key nested errors by path",
         "Update clients and tests that expected 400 for these cases and nested error keys such as `address.zip` or `items[0].name`.";

@@ -92,6 +92,7 @@ fn run_command(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
     if cli::runtime::run_extension(&matches)? {
         return Ok(());
     }
+    cli::runtime::check_rullst_pin(&matches)?;
     if let Some(add) = matches.subcommand_matches("add") {
         generators::add::run(add)?;
     } else if let Some(name) = matches

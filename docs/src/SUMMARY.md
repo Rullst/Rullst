@@ -95,6 +95,7 @@
 
 # 🚀 v13 Guides
 
+- [What Is New in v13](whats-new-v13.md)
 - [Preparing Applications for v13](migration-v13.md)
 - [Generated Project Instructions & Context](project-context.md)
 - [Testing Your Application](testing-your-app.md)

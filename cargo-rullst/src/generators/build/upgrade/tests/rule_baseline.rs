@@ -24,7 +24,7 @@ fn a_project_already_on_the_target_is_warned_that_its_rules_did_not_run() {
     let text = report::plan_text(root, &alpha3, &[], &scan);
     assert!(
         text.contains(&format!(
-            "Source findings (rullst-upgrade-rules-v4): 0 must-change, 0 review\n  Rules: introduced after 13.0.0-alpha.3, the Rullst version this project uses; earlier rules skipped: 106 (findings hidden: 2); --all-rules applies every rule\n  WARNING: {warning}"
+            "Source findings (rullst-upgrade-rules-v4): 0 must-change, 0 review\n  Rules: introduced after 13.0.0-alpha.3, the Rullst version this project uses; earlier rules skipped: 107 (findings hidden: 2, by rule: V13-ORM-TRANSACTION-ERRORS 1, V13-RENDER-PAGE-LANGUAGE 1); --all-rules applies every rule\n  WARNING: {warning}"
         )),
         "{text}"
     );
@@ -114,7 +114,7 @@ fn a_from_version_is_named_in_the_plan_and_selects_the_checklist() {
     let scan = scan_from(Some("13.0.0-alpha.3"), Some("13.0.0-alpha.2"));
     let text = report::plan_text(root, &target, &[], &scan);
     assert!(
-        text.contains("  Rules: introduced after 13.0.0-alpha.2, passed with --from (this project uses 13.0.0-alpha.3); earlier rules skipped: 99 (findings hidden: 1); --all-rules applies every rule\n"),
+        text.contains("  Rules: introduced after 13.0.0-alpha.2, passed with --from (this project uses 13.0.0-alpha.3); earlier rules skipped: 100 (findings hidden: 1, by rule: V13-RENDER-PAGE-LANGUAGE 1); --all-rules applies every rule\n"),
         "{text}"
     );
     assert!(text.contains("[V13-ORM-TRANSACTION-ERRORS]"), "{text}");
@@ -135,7 +135,7 @@ fn a_from_version_is_named_in_the_plan_and_selects_the_checklist() {
     let unknown = scan_from(None, Some("13.0.0-alpha.2"));
     let text = report::plan_text(root, &target, &[], &unknown);
     assert!(
-        text.contains("  Rules: introduced after 13.0.0-alpha.2, passed with --from; earlier rules skipped: 99 (findings hidden: 1); --all-rules applies every rule\n"),
+        text.contains("  Rules: introduced after 13.0.0-alpha.2, passed with --from; earlier rules skipped: 100 (findings hidden: 1, by rule: V13-RENDER-PAGE-LANGUAGE 1); --all-rules applies every rule\n"),
         "{text}"
     );
 }

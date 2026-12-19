@@ -212,6 +212,7 @@ fn json_dry_run_is_versioned_and_machine_readable() {
             "all_rules": false,
             "skipped_rules": 0,
             "hidden_findings": 0,
+            "hidden_by_rule": {},
             "target_rules_skipped": false
         })
     );

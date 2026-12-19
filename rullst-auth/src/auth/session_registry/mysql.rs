@@ -6,6 +6,7 @@
 //! sign-ins of one account can briefly pass the per-account limit, by at most
 //! their number, as on PostgreSQL.
 
+use super::SessionRegistryError;
 use super::sql::{Dialect, Statements, backend};
 use sqlx::MySql;
 
@@ -42,6 +43,21 @@ impl Dialect for MySql {
 
     fn rows_affected(result: &Self::QueryResult) -> u64 {
         result.rows_affected()
+    }
+
+    // MySQL's SQLSTATE of these (42000) is shared with syntax errors, so the
+    // error number decides: database (1044), table (1142), column (1143) and
+    // specific (1227) access denied.
+    fn refused(error: sqlx::Error) -> SessionRegistryError {
+        let number = error
+            .as_database_error()
+            .and_then(|database| database.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
+            .map(sqlx::mysql::MySqlDatabaseError::number);
+        if matches!(number, Some(1044 | 1142 | 1143 | 1227)) {
+            SessionRegistryError::PermissionDenied
+        } else {
+            SessionRegistryError::Unavailable
+        }
     }
 }
 

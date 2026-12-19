@@ -122,7 +122,7 @@ fn proof(results: &Results, row: &Row, lang: Lang) -> Markup {
     html! { <p class="proof-figure">{ram}{memory_score}{speed}</p><p class="proof-meta">{meta}</p> }
 }
 
-fn positions(cell: &Cell, ranked: u32, lang: Lang) -> String {
+pub(super) fn positions(cell: &Cell, ranked: u32, lang: Lang) -> String {
     let (first, last) = cell.position.unwrap_or_default();
     match (first == last, lang.is_pt()) {
         (false, false) => format!("positions {first}–{last} of {ranked}"),
@@ -133,7 +133,7 @@ fn positions(cell: &Cell, ranked: u32, lang: Lang) -> String {
 }
 
 /// Who shares Rullst's overall position range, as far as the shown rows tell.
-fn group(results: &Results, overall: &Cell, lang: Lang) -> String {
+pub(super) fn group(results: &Results, overall: &Cell, lang: Lang) -> String {
     let pt = lang.is_pt();
     let (first, last) = overall.position.unwrap_or_default();
     if first == last {

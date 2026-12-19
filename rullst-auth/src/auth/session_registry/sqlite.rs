@@ -1,5 +1,6 @@
 //! SQLite: `BEGIN IMMEDIATE` sign-ins, so the per-account limit is exact.
 
+use super::SessionRegistryError;
 use super::sql::{Dialect, Statements, backend};
 use sqlx::Sqlite;
 
@@ -45,6 +46,11 @@ impl Dialect for Sqlite {
 
     fn rows_affected(result: &Self::QueryResult) -> u64 {
         result.rows_affected()
+    }
+
+    // SQLite has no roles or privileges.
+    fn refused(_: sqlx::Error) -> SessionRegistryError {
+        SessionRegistryError::Unavailable
     }
 }
 

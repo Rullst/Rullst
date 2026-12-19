@@ -138,6 +138,20 @@ mod tests {
             assert!(source.contains(".assert_security_headers();"));
             assert!(source.contains(".assert_html_hygiene();"));
             assert!(source.contains(".header(\"hx-history-restore-request\", \"true\")"));
+            // The router under test runs the WAF rules of the project's
+            // `[app] behavior`, as `Server` does, not the 13.0 fallback.
+            let app = source
+                .split_once("fn app() -> Router {\n")
+                .and_then(|(_, rest)| rest.split_once("\n}\n"))
+                .map(|(body, _)| body)
+                .unwrap_or_else(|| panic!("{starter:?}: no app()"));
+            assert!(
+                app.ends_with(".expect(\"security baseline\")\n    .layer(Extension(behavior()))"),
+                "{starter:?}: {app}"
+            );
+            assert!(source.contains("rullst_config().app.behavior"));
+            assert!(source.contains("fn the_waf_applies_the_rules_of_the_declared_behavior()"));
+            assert!(source.contains("if behavior() >= BehaviorVersion::V13_1 {"));
             // Every assertion carries a comment saying what it protects.
             let lines = source.lines().collect::<Vec<_>>();
             for (index, line) in lines.iter().enumerate() {

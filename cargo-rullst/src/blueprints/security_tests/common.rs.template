@@ -2,26 +2,38 @@
 //! baseline that `Server` adds in staging and production (secure headers, WAF
 //! and CSRF). They run offline with `cargo test`: no database or network.
 
-use rullst::config::{Environment, RullstConfig, SecurityConfig};
+use rullst::config::{BehaviorVersion, Environment, RullstConfig, SecurityConfig};
 use rullst::web::axum::Router;
 use rullst::web::axum::body::Body;
-use rullst::extract::ConnectInfo;
+use rullst::extract::{ConnectInfo, Extension};
 use rullst::web::axum::http::{Request, StatusCode, header};
 use rullst::response::Response;
 use rullst::web::tower::ServiceExt;
 
-/// The `[security]` table of `Rullst.toml`, or the defaults without one.
-fn security_config() -> SecurityConfig {
+/// `Rullst.toml`, or the defaults without one.
+fn rullst_config() -> RullstConfig {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Rullst.toml");
     std::fs::read_to_string(path).map_or_else(
-        |_| SecurityConfig::default(),
-        |toml| RullstConfig::from_toml(&toml).expect("Rullst.toml parses").security,
+        |_| RullstConfig::default(),
+        |toml| RullstConfig::from_toml(&toml).expect("Rullst.toml parses"),
     )
+}
+
+/// The `[security]` table of `Rullst.toml`, or the defaults without one.
+fn security_config() -> SecurityConfig {
+    rullst_config().security
+}
+
+/// The `[app] behavior` of `Rullst.toml` (13.0 without one): `Server` applies
+/// the WAF rules of that release, so these tests do too.
+fn behavior() -> BehaviorVersion {
+    rullst_config().app.behavior
 }
 
 /// The application router as `Server` serves it in production.
 fn app() -> Router {
 __APP__
+    .layer(Extension(behavior()))
 }
 
 /// Sends `request` from a loopback client to a fresh application.
@@ -82,4 +94,17 @@ async fn the_waf_refuses_injection_and_accepts_prose() {
     let prose = send(get("/health?q=Please%20select%20an%20option")).await;
     // Ordinary words such as "select" must not lock real users out.
     assert_eq!(prose.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_waf_applies_the_rules_of_the_declared_behavior() {
+    // An inline SVG tag matches a signature added in Rullst 13.1.0.
+    let svg = send(get("/health?q=%3Csvg%3E")).await;
+    if behavior() >= BehaviorVersion::V13_1 {
+        // `behavior = "13.1"`: the deployed WAF refuses it, and so must this router.
+        assert_eq!(svg.status(), StatusCode::FORBIDDEN);
+    } else {
+        // `behavior = "13.0"`: the 13.0.0 rules accept it; opt in to refuse it.
+        assert_eq!(svg.status(), StatusCode::OK);
+    }
 }

@@ -1,9 +1,12 @@
 //! `html!` returns `rullst::html::Markup` in v13: functions declared to
 //! return a `String` built by `html!`, and `RawHtml` around `html!` output,
-//! including inside the `{...}` expressions of an `html!` body.
+//! including inside the `{...}` expressions of an `html!` body. Studio's
+//! `data_browser::studio_layout` still takes and returns a `String`, so
+//! `html!` output passed to it, or its page interpolated in `html!`, is
+//! located too.
 
 use super::Collector;
-use super::catalog::{HTML_MARKUP_RETURN, HTML_RAW_MARKUP};
+use super::catalog::{HTML_MARKUP_RETURN, HTML_RAW_MARKUP, STUDIO_LAYOUT_STRING};
 use super::rust::mentions;
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use quote::ToTokens;
@@ -16,16 +19,37 @@ use syn::{Expr, Stmt};
 pub(super) fn scan(file: &syn::File, out: &mut Collector) {
     let mut functions = Functions {
         names: BTreeSet::new(),
+        defines_studio_layout: false,
         out: &mut *out,
     };
     functions.visit_file(file);
     let names = functions.names;
+    // Studio's helper, imported through `data_browser`, unless the file
+    // defines a function of that name itself.
+    let studio_layout =
+        !functions.defines_studio_layout && mentions(file.to_token_stream(), "data_browser");
     Wrappers {
         functions: &names,
         bindings: Vec::new(),
+        studio_layout,
         out,
     }
     .visit_file(file);
+}
+
+/// The name of Studio's layout helper, which still takes and returns a
+/// `String`.
+const STUDIO_LAYOUT: &str = "studio_layout";
+
+/// `expr` calls `studio_layout`, possibly behind `&` or parentheses.
+fn calls_studio_layout(expr: &Expr) -> bool {
+    match expr {
+        Expr::Call(call) => matches!(&*call.func, Expr::Path(path)
+            if path.path.segments.last().is_some_and(|segment| segment.ident == STUDIO_LAYOUT)),
+        Expr::Paren(expr) => calls_studio_layout(&expr.expr),
+        Expr::Reference(expr) => calls_studio_layout(&expr.expr),
+        _ => false,
+    }
 }
 
 fn line(span: proc_macro2::Span) -> usize {
@@ -97,11 +121,14 @@ impl<'ast> Visit<'ast> for Returns {
 /// `Result<String, _>`, …) whose value is an `html!` result.
 struct Functions<'a> {
     names: BTreeSet<String>,
+    /// The file declares a function named `studio_layout`.
+    defines_studio_layout: bool,
     out: &'a mut Collector,
 }
 
 impl Functions<'_> {
     fn function(&mut self, signature: &syn::Signature, block: &syn::Block) {
+        self.defines_studio_layout |= signature.ident == STUDIO_LAYOUT;
         let syn::ReturnType::Type(_, ty) = &signature.output else {
             return;
         };
@@ -175,6 +202,8 @@ struct Wrappers<'a> {
     functions: &'a BTreeSet<String>,
     /// `let` bindings of `html!` output, per enclosing function.
     bindings: Vec<BTreeSet<String>>,
+    /// Calls of `studio_layout` are Studio's.
+    studio_layout: bool,
     out: &'a mut Collector,
 }
 
@@ -242,6 +271,10 @@ impl Wrappers<'_> {
             if group.delimiter() == Delimiter::Brace
                 && let Ok(expr) = syn::parse2::<Expr>(group.stream())
             {
+                // Its `String` page is escaped there.
+                if self.studio_layout && calls_studio_layout(&expr) {
+                    self.out.add(&STUDIO_LAYOUT_STRING, line(group.span()));
+                }
                 self.visit_expr(&expr);
             } else {
                 self.html_body(group.stream());
@@ -292,6 +325,13 @@ impl<'ast> Visit<'ast> for Wrappers<'_> {
                 && call.args.first().is_some_and(|arg| self.wraps_html(arg))
             {
                 self.out.add(&HTML_RAW_MARKUP, line(call.span()));
+            }
+            // Its `content: String` does not accept `Markup`.
+            if self.studio_layout
+                && names.last() == Some(&STUDIO_LAYOUT)
+                && call.args.first().is_some_and(|arg| self.wraps_html(arg))
+            {
+                self.out.add(&STUDIO_LAYOUT_STRING, line(call.span()));
             }
         }
         visit::visit_expr_call(self, call);

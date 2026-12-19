@@ -209,6 +209,26 @@ fn interrupted_prompts_render_as_cancelled() {
 }
 
 #[test]
+fn an_older_rullst_pin_gives_the_upgrade_path() {
+    let pin = crate::generators::pin_check::OlderRullstPin {
+        requirement: "13.0".into(),
+        locked: None,
+        cli_version: "13.1.0".into(),
+    };
+    let error = boxed(pin.clone());
+    let facts = Facts::from_error(error.as_ref(), Some("make:controller".into()), None);
+    assert_eq!(facts.older_pin, Some(pin.clone()));
+    let friendly = classify(&facts);
+    assert_eq!(friendly.title, "This project pins an older Rullst");
+    assert_eq!(friendly.happened, pin.to_string());
+    assert_eq!(friendly.fix, Some(pin.fix()));
+    assert_eq!(
+        friendly.docs,
+        Some("https://rullst.github.io/Rullst/book/cli_reference.html#the-rullst-version-check")
+    );
+}
+
+#[test]
 fn a_moved_starter_names_its_example_and_the_current_starters() {
     let error = boxed(crate::blueprints::MovedBlueprint::LMS);
     let facts = Facts::from_error(error.as_ref(), Some("new".into()), None);

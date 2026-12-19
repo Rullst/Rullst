@@ -1,4 +1,9 @@
-use axum::Router as AxumRouter;
+/// The Axum router that [`Router::nest_axum`], [`Router::merge_axum`] and
+/// [`Router::into_axum`] take or return, for routes built directly on Axum
+/// (for example ones that use `State<S>`, then `with_state`).
+///
+/// Added in 13.1.0.
+pub use axum::Router as AxumRouter;
 
 /// A wrapper around Axum's Router to provide clean integration with Rullst features
 ///

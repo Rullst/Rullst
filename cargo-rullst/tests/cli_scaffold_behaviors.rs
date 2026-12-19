@@ -22,15 +22,19 @@ impl Project {
         fs::create_dir_all(root.join("src")).expect("project source");
         fs::write(
             root.join("Cargo.toml"),
-            r#"[package]
+            concat!(
+                r#"[package]
 name = "scaffold-fixture"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-rullst = { version = "12", features = ["strict-sqlite"] }
+rullst = { version = "="#,
+                env!("CARGO_PKG_VERSION"),
+                r#"", features = ["strict-sqlite"] }
 serde = { version = "1", features = ["derive"] }
-"#,
+"#
+            ),
         )
         .expect("project manifest");
         fs::write(root.join("src/main.rs"), "fn main() {}\n").expect("project entry point");
@@ -371,7 +375,7 @@ fn automatic_migration_fails_without_a_sqlite_database_to_compare() {
     let turso = Project::new();
     fs::write(
         turso.root.join("Cargo.toml"),
-        "[package]\nname = \"turso-fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nrullst = { version = \"13\", features = [\"orm\", \"orm-turso\"] }\n",
+        concat!("[package]\nname = \"turso-fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nrullst = { version = \"=", env!("CARGO_PKG_VERSION"), "\", features = [\"orm\", \"orm-turso\"] }\n"),
     )
     .expect("Turso manifest");
     for (project, reason) in [
@@ -548,4 +552,40 @@ fn database_forwarding_preserves_a_failed_cargo_status() {
         text.contains("Failed to execute db command: db:migrate"),
         "the failed operation must remain actionable: {text}"
     );
+}
+
+#[test]
+fn make_commands_stop_on_an_older_rullst_pin_before_writing() {
+    let project = Project::new();
+    let manifest = |rullst: &str| {
+        fs::write(
+            project.root.join("Cargo.toml"),
+            format!(
+                "[package]\nname = \"scaffold-fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nrullst = {rullst}\n"
+            ),
+        )
+        .expect("project manifest");
+    };
+    manifest("\"13.0\"");
+    let refused = project.run(&["make:controller", "Posts"]);
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    assert!(!refused.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("This project pins an older Rullst"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("cargo rullst upgrade"), "{stderr}");
+    assert!(stderr.contains("--allow-older-rullst"), "{stderr}");
+    assert!(!project.root.join("src/controllers").exists());
+
+    // The flag generates anyway; generators without Rust code are not checked.
+    project.succeeds(&["make:controller", "Posts", "--allow-older-rullst"]);
+    project.assert_files(&["src/controllers/posts_controller.rs"]);
+    project.succeeds(&["make:k8s"]);
+
+    // A path dependency and the CLI's own release are not stopped.
+    manifest("{ path = \"../rullst\" }");
+    project.succeeds(&["make:controller", "Comments"]);
+    manifest(&format!("\"={}\"", env!("CARGO_PKG_VERSION")));
+    project.succeeds(&["make:middleware", "Audit"]);
 }

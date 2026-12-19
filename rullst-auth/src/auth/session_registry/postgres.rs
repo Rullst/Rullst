@@ -5,6 +5,7 @@
 //! check, so the account may briefly hold more sessions than the limit, by at
 //! most their number; the next sign-in evicts the excess.
 
+use super::SessionRegistryError;
 use super::sql::{Dialect, Statements, backend};
 use sqlx::Postgres;
 
@@ -53,6 +54,20 @@ impl Dialect for Postgres {
 
     fn rows_affected(result: &Self::QueryResult) -> u64 {
         result.rows_affected()
+    }
+
+    // `insufficient_privilege`: `permission denied for schema …` and `must be
+    // owner of table …` alike. PostgreSQL checks privileges before it sees
+    // that an `IF NOT EXISTS` object is already there.
+    fn refused(error: sqlx::Error) -> SessionRegistryError {
+        let code = error
+            .as_database_error()
+            .and_then(|database| database.code().map(|code| code.into_owned()));
+        if code.as_deref() == Some("42501") {
+            SessionRegistryError::PermissionDenied
+        } else {
+            SessionRegistryError::Unavailable
+        }
     }
 }
 

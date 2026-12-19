@@ -72,6 +72,8 @@
 //! # }
 //! ```
 
+mod builder;
+mod catalog;
 mod device;
 mod registry;
 mod revalidation;
@@ -86,8 +88,9 @@ mod postgres;
 #[cfg(feature = "session-registry-sqlite")]
 mod sqlite;
 
+pub use builder::SessionRegistryBuilder;
 pub use device::{Browser, DeviceSummary, Platform};
-pub use registry::{SessionRegistry, SessionRegistryBuilder, unix_now};
+pub use registry::{SessionRegistry, unix_now};
 pub use revalidation::SessionRevalidation;
 pub use sql::SessionDatabase;
 pub use types::{
@@ -172,6 +175,21 @@ pub enum SessionRegistryError {
     /// changed; add the key in a migration first.
     #[error("rullst_auth_sessions exists without the requested ON DELETE CASCADE foreign key")]
     MissingForeignKey,
+    /// The database refused a statement of
+    /// [`SessionRegistry::with_accounts_table`]'s builder for lack of a
+    /// privilege: PostgreSQL's `insufficient_privilege` (SQLSTATE `42501`,
+    /// such as `permission denied for schema public` or `must be owner of
+    /// table`), or MySQL's table, database or specific access denied errors
+    /// (1044, 1142, 1143, 1227). [`create_table`](SessionRegistryBuilder::create_table)
+    /// and [`open`](SessionRegistryBuilder::open) need the privileges to
+    /// create the table and its indexes even when they exist; a role that
+    /// only reads and writes rows uses
+    /// [`connect`](SessionRegistryBuilder::connect). SQLite has no roles and
+    /// reports [`Unavailable`](Self::Unavailable).
+    ///
+    /// Added in 13.1.0.
+    #[error("the database role lacks a privilege that this session registry operation needs")]
+    PermissionDenied,
 }
 
 impl SessionRegistryError {

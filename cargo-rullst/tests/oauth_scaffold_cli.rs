@@ -237,7 +237,7 @@ fn make_oauth_needs_the_account_model_and_composes_with_make_auth() {
     let root = temporary.path();
     fs::write(
         root.join("Cargo.toml"),
-        "[package]\nname = \"plain\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nrullst = { version = \"13.0.0-alpha.2\", default-features = false, features = [\"orm\", \"strict-sqlite\"] }\n",
+        concat!("[package]\nname = \"plain\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nrullst = { version = \"=", env!("CARGO_PKG_VERSION"), "\", default-features = false, features = [\"orm\", \"strict-sqlite\"] }\n"),
     )
     .unwrap();
     fs::create_dir_all(root.join("src/migrations")).unwrap();

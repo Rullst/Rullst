@@ -40,6 +40,7 @@ mod releases;
 mod reviewed;
 mod scanner;
 mod session_epoch;
+mod studio_layout;
 mod syntax;
 mod test_code;
 mod webhook_waf;

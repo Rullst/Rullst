@@ -58,10 +58,14 @@ pub fn render(
     weights: &Weights,
 ) -> Vec<(&'static str, Markup)> {
     let cx = Context { assets, weights };
+    // The Performance section's plain summary (when the data allows one), then its results.
     let compared = |lang| {
-        results.map_or_else(
-            || results_pending(lang),
-            |results| benchmarks::compare::render(results, lang),
+        (
+            results.and_then(|results| benchmarks::compare::summary(results, lang)),
+            results.map_or_else(
+                || results_pending(lang),
+                |results| benchmarks::compare::render(results, lang),
+            ),
         )
     };
     let landing_blocks = results.and_then(|results| {
@@ -85,13 +89,13 @@ pub fn render(
             landing::page(&cx, Lang::PtBr, pt_blocks),
         ),
         ("pt-br/privacy.html", privacy::pt::page(&cx)),
-        (
-            "compare/index.html",
-            compare::en::page(&cx, compared(Lang::En)),
-        ),
-        (
-            "pt-br/comparar/index.html",
-            compare::pt::page(&cx, compared(Lang::PtBr)),
-        ),
+        ("compare/index.html", {
+            let (summary, results) = compared(Lang::En);
+            compare::en::page(&cx, summary, results)
+        }),
+        ("pt-br/comparar/index.html", {
+            let (summary, results) = compared(Lang::PtBr);
+            compare::pt::page(&cx, summary, results)
+        }),
     ]
 }

@@ -54,16 +54,20 @@ impl Fixture {
         fs::create_dir_all(root.join("empty-bin")).expect("empty executable directory");
         fs::write(
             root.join("Cargo.toml"),
-            r#"[package]
+            concat!(
+                r#"[package]
 name = "cli-fixture"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-rullst = "12"
+rullst = "="#,
+                env!("CARGO_PKG_VERSION"),
+                r#""
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-"#,
+"#
+            ),
         )
         .expect("fixture manifest");
         fs::write(
@@ -535,7 +539,10 @@ fn unknown_commands_completions_info_and_json_views_are_scriptable() {
     let info: serde_json::Value = serde_json::from_slice(&info.stdout).expect("info JSON");
     assert_eq!(info["schema_version"], "rullst.cli-info.v1");
     assert_eq!(info["project"]["name"], "cli-fixture");
-    assert_eq!(info["project"]["rullst"], "12");
+    assert_eq!(
+        info["project"]["rullst"],
+        concat!("=", env!("CARGO_PKG_VERSION"))
+    );
 
     let routes = fixture.command(&["inspect", "routes", "--json"]);
     assert!(routes.status.success());
@@ -580,6 +587,12 @@ fn unknown_commands_completions_info_and_json_views_are_scriptable() {
 fn diagnostics_audit_and_build_are_exercised_with_controlled_tool_processes() {
     // The symlinked parent reproduces the macOS runner's temporary directory.
     let fixture = Fixture::under_symlinked_parent("diagnostics");
+    // The doctor checks below expect a pin older than this CLI.
+    let manifest = fixture.root.join("Cargo.toml");
+    let current = fs::read_to_string(&manifest).expect("fixture manifest");
+    let pinned = concat!("rullst = \"=", env!("CARGO_PKG_VERSION"), "\"");
+    assert!(current.contains(pinned), "{current}");
+    fs::write(&manifest, current.replace(pinned, "rullst = \"12\"")).expect("older pin");
 
     // A missing compiler is a failed check: the doctor exits with status 1.
     let missing = fixture.command(&["doctor"]);

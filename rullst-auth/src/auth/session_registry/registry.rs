@@ -3,6 +3,7 @@
 use super::super::app_key::{detect_environment, get_app_key};
 use super::super::session::{derive_cipher, extract_session_cookie};
 use super::super::session_claims::{SessionClaims, max_age_seconds};
+use super::builder::SessionRegistryBuilder;
 use super::revalidation::{Revoked, announce};
 use super::sql::{NewRow, StoredRow};
 use super::token::{self, SessionSecret};
@@ -18,7 +19,6 @@ use axum::http::HeaderMap;
 use sqlx::Pool;
 use std::fmt;
 use std::future::Future;
-use std::marker::PhantomData;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use subtle::ConstantTimeEq;
 
@@ -50,7 +50,7 @@ pub fn unix_now() -> Result<u64, SessionRegistryError> {
         .map_err(|_| SessionRegistryError::Crypto)
 }
 
-async fn bounded<T>(
+pub(super) async fn bounded<T>(
     operation: impl Future<Output = Result<T, SessionRegistryError>>,
 ) -> Result<T, SessionRegistryError> {
     tokio::time::timeout(DEADLINE, operation)
@@ -114,6 +114,11 @@ impl<DB: SessionDatabase> SessionRegistry<DB> {
         &self.pool
     }
 
+    /// The registry over `pool`, whose table a caller has already checked.
+    pub(super) fn from_checked_pool(pool: Pool<DB>) -> Self {
+        Self { pool }
+    }
+
     /// Configures the application's accounts table and primary-key column so
     /// [`create_table`](SessionRegistryBuilder::create_table) and
     /// [`open`](SessionRegistryBuilder::open) add `ON DELETE CASCADE` to
@@ -135,16 +140,20 @@ impl<DB: SessionDatabase> SessionRegistry<DB> {
     /// instead of returning a registry whose rows outlive their account. Add
     /// the key in a migration first, as [`create_table`](Self::create_table)
     /// describes.
+    ///
+    /// `create_table` and `open` run `CREATE TABLE IF NOT EXISTS` and
+    /// `CREATE INDEX IF NOT EXISTS`, which need the privilege to create them
+    /// (on PostgreSQL, ownership of the table) even when they exist. An
+    /// application whose migrations run as the owner and that serves as a
+    /// role that only reads and writes rows uses
+    /// [`connect`](SessionRegistryBuilder::connect), which runs no DDL and
+    /// checks the same key.
     #[must_use]
     pub fn with_accounts_table(
         table: impl Into<String>,
         column: impl Into<String>,
     ) -> SessionRegistryBuilder<DB> {
-        SessionRegistryBuilder {
-            table: table.into(),
-            column: column.into(),
-            _database: PhantomData,
-        }
+        SessionRegistryBuilder::new(table.into(), column.into())
     }
 
     /// Creates the table `rullst_auth_sessions` and its indexes on `pool`
@@ -505,67 +514,6 @@ impl<DB: SessionDatabase> fmt::Debug for SessionRegistry<DB> {
         formatter
             .debug_struct("SessionRegistry")
             .field("database", &"[REDACTED]")
-            .finish()
-    }
-}
-
-/// Builder returned by [`SessionRegistry::with_accounts_table`] to create or
-/// open `rullst_auth_sessions` with a cascading foreign key on `user_id`.
-pub struct SessionRegistryBuilder<DB: SessionDatabase> {
-    table: String,
-    column: String,
-    _database: PhantomData<fn() -> DB>,
-}
-
-impl<DB: SessionDatabase> SessionRegistryBuilder<DB> {
-    /// Creates `rullst_auth_sessions` with `REFERENCES <table>(<column>) ON
-    /// DELETE CASCADE` and its indexes when missing; existing ones are kept,
-    /// and an existing table must already have that key.
-    ///
-    /// # Errors
-    /// [`SessionRegistryError::InvalidInput`] if `table` or `column` is not a
-    /// valid identifier (`[A-Za-z_][A-Za-z0-9_]{0,62}`),
-    /// [`SessionRegistryError::Unavailable`] if schema creation fails, or
-    /// [`SessionRegistryError::MissingForeignKey`] if the table exists
-    /// without the key (nothing is changed).
-    pub async fn create_table(self, pool: &Pool<DB>) -> Result<(), SessionRegistryError> {
-        let table = self.table;
-        let column = self.column;
-        bounded(DB::prepare_with_accounts_table(pool, table, column)).await
-    }
-
-    /// Creates the table with the cascading foreign key when missing and
-    /// returns the connected [`SessionRegistry`]. Fails as
-    /// [`create_table`](Self::create_table) does, including with
-    /// [`MissingForeignKey`](SessionRegistryError::MissingForeignKey) for a
-    /// table that exists without the key.
-    pub async fn open(self, pool: Pool<DB>) -> Result<SessionRegistry<DB>, SessionRegistryError> {
-        bounded(DB::prepare_with_accounts_table(
-            &pool,
-            self.table,
-            self.column,
-        ))
-        .await?;
-        SessionRegistry::connect(pool).await
-    }
-}
-
-impl<DB: SessionDatabase> Clone for SessionRegistryBuilder<DB> {
-    fn clone(&self) -> Self {
-        Self {
-            table: self.table.clone(),
-            column: self.column.clone(),
-            _database: PhantomData,
-        }
-    }
-}
-
-impl<DB: SessionDatabase> fmt::Debug for SessionRegistryBuilder<DB> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("SessionRegistryBuilder")
-            .field("table", &self.table)
-            .field("column", &self.column)
             .finish()
     }
 }

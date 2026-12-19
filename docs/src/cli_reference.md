@@ -955,6 +955,30 @@ replaced. Likewise, `.llms.txt` and `.rullst/context-map.json` are refreshed
 only in a project that has them (`cargo rullst new` writes them). Review the
 diff and run `cargo check` after scaffolding.
 
+### The Rullst version check
+
+The CLI generates code for its own minor release: the 13.1 CLI writes
+`rullst::extract` and `rullst::middleware` paths, which Rullst 13.0 does not
+have. Since 13.1.0-rc.2, every `make:*` command except `make:k8s` (which
+writes no Rust) first reads the project's `rullst` requirement in
+`Cargo.toml` and stops, before writing anything, when that requirement admits
+a release older than the CLI's minor (`"13"`, `"13.0"`, `"=13.0.0"`,
+`"~13.0"`, `">=12"`, …) and `Cargo.lock` does not already resolve `rullst`
+to the CLI's minor or a newer one. The error names the requirement, the
+locked version and the CLI's version, and gives the fix: `cargo rullst
+upgrade --dry-run`, then `cargo rullst upgrade`, which moves every Rullst pin
+to the CLI's version, or a `rullst = "<version>"` pin (`=13.1.0-rc.2` for a
+release candidate CLI) followed by `cargo update`.
+
+Only the major and minor numbers are compared, so `=13.1.0-rc.1` is current
+for a 13.1.0-rc.2 or 13.1.0 CLI. A `path`, `git` or workspace-inherited
+(`workspace = true`) `rullst` dependency is not compared, since its version is
+not in the project's `Cargo.toml`, and neither is a requirement that does not
+parse. Outside a project the generator reports that itself. To generate
+anyway, for example when you know the generator's output builds on your
+release, add `--allow-older-rullst`; `cargo rullst doctor` keeps reporting the
+older pin.
+
 ### `cargo rullst make:resource <name>`
 Scaffolds the bounded starting files for a CRUD resource in one command: a
 Model (`src/models/<name>.rs`), Migration

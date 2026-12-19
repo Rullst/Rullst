@@ -1,5 +1,5 @@
 //! The topics of the English comparison page: what Rullst, Loco, Topcoat and Laravel for Rust
-//! each chose, with the advantage and the cost of each choice.
+//! each chose, with the advantage and the cost of each choice; and the page's glossary.
 
 use rullst::html;
 use rullst::html::Markup;
@@ -15,10 +15,10 @@ pub fn topics() -> Markup {
             {blocks::topic(Lang::En,
                 "topic-rendering",
                 "Rendering model",
-                html! { <strong>"In plain words: "</strong>"how a page reaches the browser: as finished HTML built on the server, or as a program that builds the page in the browser. It decides how much JavaScript you write and ship." },
+                html! { <strong>"In plain words: "</strong>"how a page reaches the browser: as finished HTML built on the server, or as a program that builds the page in the browser. It decides how much JavaScript you write and ship. "<strong>"With Rullst's "<a href="#term-html"><code>"html!"</code></a>", mistakes in a page are caught when you build, before deployment:"</strong>" a misspelled variable or field, a value of the wrong type or a closing tag that does not match is a build error, where a "<a href="#term-template">"template"</a>" read at run time reports it only when the page is rendered. Separately, and as in most template engines, the data a page inserts is escaped by default, so text a visitor typed is shown as text instead of running as a script ("<a href="#term-xss">"XSS"</a>"). The cost is a rebuild for every change and a syntax close to HTML but not identical." },
                 [
                     Choice {
-                        chose: html! { "Server-rendered HTML from the "<code>"html!"</code>" macro, escaped by default, with htmx and the CSP build of Alpine.js for interactivity. No client bundle by default. Since 13.1.0-rc.1, "<code>"html!"</code>" writes a page into one "<code>"String"</code>" instead of allocating one for every element." },
+                        chose: html! { "Server-rendered HTML from the "<code>"html!"</code>" macro, escaped by default, with htmx and the CSP build of Alpine.js for interactivity. No client bundle by default. Since 13.1.0-rc.1, "<code>"html!"</code>" writes a page into one "<code>"String"</code>" instead of allocating one for every element. "<strong>"Not locked in:"</strong>" "<code>"html!"</code>" is the default of generated projects, not a requirement; a route can return HTML from Tera, MiniJinja, Askama or Maud, or the API starter can serve JSON to a React, Vue or Svelte frontend." },
                         plus: html! { "The interface is written in Rust without Node.js, npm or a separate frontend build; pages work with little or no JavaScript, and escaping by default helps prevent script injection (XSS) unless you mark content as trusted." },
                         minus: html! { "Rich in-browser behaviour beyond htmx and Alpine is more work." },
                     },
@@ -56,7 +56,7 @@ pub fn topics() -> Markup {
                     Choice {
                         chose: html! { "No ORM in the "<code>"topcoat"</code>" crate. "<code>"topcoat new --database toasty"</code>" generates an app that uses Toasty on SQLite, with Toasty's migrations." },
                         plus: html! { "A new project starts with a database layer and migrations already wired." },
-                        minus: html! { "Documented only for SQLite through Toasty; better Toasty integration is on its roadmap." },
+                        minus: html! { "Documented only for SQLite through Toasty (Toasty itself also supports PostgreSQL, MySQL and DynamoDB); better Toasty integration is on its roadmap." },
                     },
                     Choice {
                         chose: html! { "Its own ORM ("<code>"#[model]"</code>" structs), a query builder and raw SQL, for PostgreSQL (the default of new applications), MySQL/MariaDB and SQLite, each a Cargo feature, on the "<code>"tokio-postgres"</code>", "<code>"mysql_async"</code>" and "<code>"rusqlite"</code>" drivers. Migrations use a schema builder and are compiled into the binary." },
@@ -75,8 +75,8 @@ pub fn topics() -> Markup {
                         minus: html! { "Every request pays for them, which lowers throughput (see "<a href="#benchmarks">"Performance"</a>"). One maintainer, no external audit, and the authorization rules of your application stay yours." },
                     },
                     Choice {
-                        chose: html! { "JWT by default, with Argon2id hashing and API keys. Opt-in sessions, kept in a signed or encrypted cookie or, since 1.3.0, in a database or Redis store with remember-me, and OAuth2 with GitHub and Google presets. Secure-headers middleware (presets such as "<code>"github"</code>" and "<code>"owasp"</code>") exists but is disabled by default. Since 1.4.0, "<code>"forgery_protection"</code>" middleware refuses cross-site state-changing requests (by "<code>"Sec-Fetch-Site"</code>", or "<code>"Origin"</code>" against "<code>"Host"</code>", with an optional token mode); it is off by default and on in the server-rendered starter. On by default: a payload limit, panic catching, ETag, request ids, logging, an "<code>"X-Powered-By"</code>" header and, outside production, a fallback page." },
-                        plus: html! { "Stateless tokens suit API clients, the server-rendered starter refuses cross-site form posts, and secure headers have ready presets you can switch on." },
+                        chose: html! { "JWT by default, with Argon2id hashing and API keys. Every app generated with a database ships registration, login, email verification, password reset and magic links, as JSON API endpoints under "<code>"/api/auth"</code>". Opt-in sessions, kept in a signed or encrypted cookie or, since 1.3.0, in a database or Redis store with remember-me, and OAuth2 with GitHub and Google presets. Secure-headers middleware (presets such as "<code>"github"</code>" and "<code>"owasp"</code>") exists but is disabled by default. Since 1.4.0, "<code>"forgery_protection"</code>" middleware refuses cross-site state-changing requests (by "<code>"Sec-Fetch-Site"</code>", or "<code>"Origin"</code>" against "<code>"Host"</code>", with an optional token mode); it is off by default and on in the server-rendered starter. On by default: a payload limit, panic catching, ETag, request ids, logging, an "<code>"X-Powered-By"</code>" header and, outside production, a fallback page." },
+                        plus: html! { "Sign-up, sign-in, email verification, password reset and magic links work from the first run of an app with a database, stateless tokens suit API clients, the server-rendered starter refuses cross-site form posts, and secure headers have ready presets you can switch on." },
                         minus: html! { "Secure headers stay off until you enable them, other starters and existing applications get no CSRF check until you enable it, and no WAF is documented." },
                     },
                     Choice {
@@ -254,7 +254,7 @@ pub fn topics() -> Markup {
                     Choice {
                         chose: html! { "13.0.0 is stable (published on 4 December 2026), keeping the same Rust code as 13.0.0-rc.2 after the 13.0.0-alpha.6 freeze and two release candidates. 13.1.0-rc.1, the first release candidate of the compatible 13.1 minor release, was published on 17 December 2026; a 13.0 application keeps the 13.0 defaults unless it sets "<code>"[app] behavior = \"13.1\""</code>". Ten "<a href="https://github.com/Rullst/Rullst/security/advisories">"security advisories"</a>" published on 17 December 2026 affect versions up to 13.0.0 and are fixed only in 13.1.0-rc.1; one is rated high (machine endpoints with path placeholders skipped authentication for dot and empty segments), and one is a Core WAF bypass (escaped strings in JSON bodies that "<code>"serde_json::Value"</code>" cannot parse were not inspected). Its security policy says 13.0.0 is not patched for them, so the version to install today is 13.1.0-rc.1, a release candidate. The maintainer intends to keep 13.x the active line for 12 months, then give it security fixes for 1 to 3 more months after 14.0.0 (an intention, not a guarantee). Semantic Versioning; MSRV Rust 1.96." },
                         plus: html! { "A written support window (an intention, not a guarantee), Semantic Versioning, a v12-to-v13 migration checklist and "<code>"cargo rullst upgrade"</code>"." },
-                        minus: html! { "13.0 is the line's first stable release, and the fixes for the 17 December advisories are only in a release candidate. Before 13.x, crates.io shows 54 releases of "<code>"rullst"</code>" since 25 May 2026 across majors 0, 1, 2, 3, 4, 5, 12 and 13: 1.0.0 on the first day, and 12.x from 13 September 2026 to its end of life on 16 October 2026." },
+                        minus: html! { "13.0 is the line's first stable release, and the fixes for the 17 December advisories are only in a release candidate. crates.io shows 54 releases of "<code>"rullst"</code>" since 25 May 2026 (44 of them before 13.x), across majors 0, 1, 2, 3, 4, 5, 12 and 13: 1.0.0 on the first day, and 12.x from 13 September 2026 to its end of life on 16 October 2026." },
                     },
                     Choice {
                         chose: html! { "1.0.0 (July 2026) was its first stable release; 1.4.0 was published on 30 November 2026. Upgrade notes list breaking changes; a semver statement and a support window are not documented. MSRV Rust 1.94." },
@@ -298,6 +298,45 @@ pub fn topics() -> Markup {
                         minus: html! { "The youngest of the four, and outside contributors can open issues but not pull requests." },
                     },
                 ])}
+        </section>
+    }
+}
+
+/// The glossary of `/compare/`: one plain line for each technical term, with the same entry ids
+/// (`term-…`) as the Portuguese page.
+pub fn glossary() -> Markup {
+    html! {
+        <section id="glossary" aria-labelledby="glossary-heading">
+            <h2 id="glossary-heading">"Glossary"</h2>
+            <p>"One plain line for each technical term on this page."</p>
+            <dl class="compare-glossary">
+                <div id="term-csrf"><dt>"CSRF"</dt><dd>"Cross-site request forgery: another website makes a signed-in visitor's browser submit a form to your site without the visitor knowing. CSRF protection refuses those forged submissions."</dd></div>
+                <div id="term-waf"><dt>"WAF"</dt><dd>"Web application firewall: a filter that looks at each request and blocks the ones that match known attack patterns, such as SQL injection."</dd></div>
+                <div id="term-headers"><dt>"Security headers and CSP"</dt><dd>"Instructions sent with every page that tell the browser to apply safety rules; the Content Security Policy (CSP) lists where the page may load scripts, styles and images from."</dd></div>
+                <div id="term-xss"><dt>"XSS and escaping"</dt><dd>"Cross-site scripting: an attacker's script runs in your page, usually through text a user typed. Escaping turns such text into harmless characters before the page shows it."</dd></div>
+                <div id="term-template"><dt>"Template"</dt><dd>"A page's HTML with gaps that the application fills with data, such as a user's name, each time it sends the page. Tera and Jinja are template languages; Rullst's "<code>"html!"</code>" writes templates in Rust."</dd></div>
+                <div id="term-html"><dt><code>"html!"</code></dt><dd>"Rullst's macro for writing a page's HTML inside Rust code. The compiler checks it when you build, every value inserted into it is escaped unless you mark it as trusted, and "<code>"@if"</code>", "<code>"@for"</code>" and "<code>"@match"</code>" handle conditions and lists. Since 13.1.0-rc.1 it writes a page into one "<code>"String"</code>". It is the default, not a requirement: a route can return HTML from another template crate, or JSON for a React, Vue or Svelte frontend."</dd></div>
+                <div id="term-session"><dt>"Session"</dt><dd>"How a site remembers that you signed in, usually with a cookie your browser sends back with every request."</dd></div>
+                <div id="term-jwt"><dt>"JWT"</dt><dd>"JSON Web Token: a signed token a client sends with each request to prove who it is, common for mobile apps and APIs."</dd></div>
+                <div id="term-orm"><dt>"ORM"</dt><dd>"Object-relational mapper: code that maps database tables to types in your program, so you write less SQL by hand."</dd></div>
+                <div id="term-migration"><dt>"Migration"</dt><dd>"A versioned script that changes the structure of the database (a new table or column) the same way on every machine."</dd></div>
+                <div id="term-queue"><dt>"Queue and dead-letter queue"</dt><dd>"A queue holds work to run in the background; a dead-letter queue keeps the jobs that kept failing, so someone can look at them."</dd></div>
+                <div id="term-scheduler"><dt>"Scheduler and cron"</dt><dd>"A scheduler runs a task at set times, such as every night at 2:00; cron is the classic Unix tool for this, and its way of writing those times."</dd></div>
+                <div id="term-spa"><dt>"SPA"</dt><dd>"Single-page application: the browser downloads a JavaScript program that builds every page itself and talks to the server through an API."</dd></div>
+                <div id="term-inertia"><dt>"Inertia"</dt><dd>"A library that lets server code hand pages to a React, Vue or Svelte interface without a separate API."</dd></div>
+                <div id="term-htmx"><dt>"htmx and Alpine.js"</dt><dd>"Two small JavaScript libraries driven by HTML attributes: htmx fetches HTML from the server and replaces part of the page; Alpine.js adds small interactions such as menus and toggles."</dd></div>
+                <div id="term-wasm"><dt>"Wasm"</dt><dd>"WebAssembly: a format that lets code compiled from languages such as Rust run inside the browser."</dd></div>
+                <div id="term-sse"><dt>"SSE and WebSockets"</dt><dd>"Server-sent events: a connection the browser keeps open so the server can push updates, such as a new message, to the page. A WebSocket is a similar connection that carries messages both ways."</dd></div>
+                <div id="term-tokio"><dt>"Tokio"</dt><dd>"The Rust library that runs many network tasks at the same time (an asynchronous runtime); all four frameworks are built on it."</dd></div>
+                <div id="term-rc"><dt>"Release candidate"</dt><dd>"A preview of the next version, published so people can test it before the final release; it can still change."</dd></div>
+                <div id="term-semver"><dt>"Breaking change and semver"</dt><dd>"A breaking change is an update that makes you change your own code. Semantic Versioning (semver) announces one by raising the first number (2.0.0 after 1.x); before 1.0, any release may break."</dd></div>
+                <div id="term-msrv"><dt>"MSRV"</dt><dd>"Minimum supported Rust version: the oldest Rust compiler that can build the framework."</dd></div>
+                <div id="term-ci"><dt>"CI"</dt><dd>"Continuous integration: builds and tests that run automatically on every change to the code."</dd></div>
+                <div id="term-vps"><dt>"VPS"</dt><dd>"Virtual private server: a rented virtual machine where you install and run your application yourself."</dd></div>
+                <div id="term-proxy"><dt>"Reverse proxy and HTTPS"</dt><dd>"A reverse proxy (such as Caddy or nginx) receives visitors' requests in front of the application and passes them on; it usually handles HTTPS, the encrypted connection behind the browser's padlock."</dd></div>
+                <div id="term-openapi"><dt>"OpenAPI"</dt><dd>"A standard, machine-readable description of an HTTP API, from which documentation and client code can be generated."</dd></div>
+                <div id="term-axum"><dt>"Axum"</dt><dd>"A small Rust web framework from the Tokio project. Rullst and Loco are built on it, and the Performance section uses it as the reference (1.00×)."</dd></div>
+            </dl>
         </section>
     }
 }
