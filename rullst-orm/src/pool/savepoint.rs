@@ -124,6 +124,13 @@ pub(super) async fn unwind_leaked(
 
 /// Pool `after_release` hook: a connection whose transaction is still open is
 /// closed, which makes the server discard that work, instead of being reused.
+///
+/// "Open" is SQLx's own transaction depth, which costs no round trip. SQLx
+/// keeps the server's transaction status private, so a transaction the server
+/// started but SQLx never counted (a `BEGIN` whose future was dropped before
+/// the answer arrived) is invisible here without a query on every release;
+/// `Orm::begin_transaction` prevents that case at its source instead (see
+/// `super::begin`).
 pub(super) fn release_outside_transaction(
     connection: &mut Connection,
     _metadata: sqlx::pool::PoolConnectionMetadata,

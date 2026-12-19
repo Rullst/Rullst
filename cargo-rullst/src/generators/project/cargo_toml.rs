@@ -218,7 +218,7 @@ rust-version = "1.96.0"
         };
 
         cargo_toml.push_str(&format!(
-            r#"sqlx = {{ version = "0.9", default-features = false, features = [{sqlx_features}] }}
+            r#"sqlx = {{ version = "0.9.1", default-features = false, features = [{sqlx_features}] }}
 "#,
             sqlx_features = sqlx_features
         ));

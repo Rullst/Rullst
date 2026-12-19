@@ -196,7 +196,17 @@ pub(crate) trait Dialect: Database {
     fn refused(error: sqlx::Error) -> SessionRegistryError;
 }
 
-pub(crate) fn unavailable(_: sqlx::Error) -> SessionRegistryError {
+/// `error` as [`SessionRegistryError::Unavailable`], after logging its
+/// secret-free class (see [`super::cause`]).
+pub(crate) fn unavailable(error: sqlx::Error) -> SessionRegistryError {
+    let cause = super::cause::StorageCause::of(&error);
+    tracing::warn!(
+        target: "rullst_auth::session_registry",
+        error_kind = cause.kind,
+        error_code = cause.code.as_deref(),
+        io_error_kind = cause.io.map(tracing::field::debug),
+        "session storage is unavailable"
+    );
     SessionRegistryError::Unavailable
 }
 

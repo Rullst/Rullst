@@ -65,10 +65,22 @@ fn options(value: &str) -> Result<PgConnectOptions> {
     }
     let mut options = PgConnectOptions::from_str(value).map_err(|_| invalid())?;
     let host = options.get_host().trim_matches(['[', ']']);
+    // SQLx (since 0.9.1) connects to a `hostaddr` (the URL's, else an IP
+    // address in `PGHOSTADDR`) and uses the host name only to name the server.
+    let target = parsed
+        .query_pairs()
+        .find_map(|(key, value)| (key == "hostaddr").then(|| value.into_owned()))
+        .or_else(|| {
+            std::env::var("PGHOSTADDR")
+                .ok()
+                .filter(|value| value.parse::<std::net::IpAddr>().is_ok())
+        })
+        .unwrap_or_else(|| host.to_owned());
+    let target = target.trim_matches(['[', ']']);
     let local = options.get_socket().is_some()
-        || host.starts_with('/')
-        || host == "localhost"
-        || host
+        || target.starts_with('/')
+        || target == "localhost"
+        || target
             .parse::<std::net::IpAddr>()
             .is_ok_and(|ip| ip.is_loopback());
     if !local {
@@ -140,6 +152,8 @@ mod tests {
             "postgres://localhost/mail",
             "postgres://127.0.0.1/mail",
             "postgres://[::1]/mail",
+            // SQLx connects to a loopback `hostaddr`; the name is only for TLS.
+            "postgres://db.example/mail?hostaddr=::1",
         ] {
             assert!(
                 !matches!(

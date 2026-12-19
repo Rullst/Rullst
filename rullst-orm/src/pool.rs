@@ -11,6 +11,7 @@ const POOL_SLOW_ACQUIRE_THRESHOLD: std::time::Duration = std::time::Duration::fr
 /// timeout to `Instant::now()` unchecked, so an unbounded value would panic.
 const MAX_ACQUIRE_TIMEOUT_SECS: u64 = 86_400;
 
+mod begin;
 mod config;
 mod dsn;
 mod liveness;
