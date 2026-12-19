@@ -392,6 +392,27 @@ mod tests {
             .expect_err("truncated reply");
         assert!(error.to_string().contains("512 output tokens"));
         assert!(reject_incomplete(&serde_json::json!({"stop_reason": "end_turn"}), 512).is_ok());
+        for (stop_reason, cause) in [
+            (
+                "max_tokens",
+                "the reply reached the limit of 512 output tokens",
+            ),
+            (
+                "model_context_window_exceeded",
+                "the model context window was exhausted",
+            ),
+            ("refusal", "the model declined to continue"),
+        ] {
+            let error = reject_incomplete(&serde_json::json!({"stop_reason": stop_reason}), 512)
+                .expect_err(stop_reason);
+            assert_eq!(
+                error.to_string(),
+                AiError::ApiError(format!(
+                    "Anthropic reply is incomplete: {cause} (stop_reason {stop_reason})"
+                ))
+                .to_string()
+            );
+        }
     }
 
     #[tokio::test]
