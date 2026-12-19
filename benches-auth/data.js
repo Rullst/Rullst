@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797652387914,
+  "lastUpdate": 1797664745902,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -30159,6 +30159,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 2467,
             "range": "± 38",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c1561caf801acd82c45f9e0b6bb9625d6b9c46ae",
+          "message": "feat(ai): opt-in truncated replies for Anthropic and OpenAI-compatible providers (#1035)\n\n* feat(ai): opt-in truncated replies for Anthropic and OpenAI-compatible providers\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(ai): assert the text of each incomplete Anthropic reply error\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-19T03:47:42-03:00",
+          "tree_id": "5acdce0bae05435602de54179c0e4d3ea8319640",
+          "url": "https://github.com/Rullst/Rullst/commit/c1561caf801acd82c45f9e0b6bb9625d6b9c46ae"
+        },
+        "date": 1797664744989,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 1003,
+            "range": "± 25",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 733,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1765,
+            "range": "± 45",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 4163,
+            "range": "± 26",
             "unit": "ns/iter"
           }
         ]
