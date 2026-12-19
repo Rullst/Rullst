@@ -134,22 +134,69 @@ fn line_endings_are_canonical_before_the_length_check_and_the_signature() {
 }
 
 #[test]
+fn keyword_named_functions_and_qualified_columns_are_accepted() {
+    for sql in [
+        "SELECT REPLACE(email, '@', ' at ') FROM users",
+        "SELECT replace(replace(a, 'x', 'y'), 'y', 'z') FROM t",
+        "SELECT INSERT(name, 1, 2, 'ab'), TRUNCATE(price, 2) FROM items",
+        "SELECT b.release, b.set, b.lock FROM builds b",
+        "SELECT builds.release FROM builds WHERE builds.set = 1",
+        "SELECT app.builds.release FROM app.builds",
+        "SELECT \"b\".release, `b`.set FROM builds AS \"b\"",
+        "SELECT t1.into FROM t1",
+        "SELECT _t.do FROM _t",
+    ] {
+        assert_eq!(validate_read_only_sql(sql).as_deref(), Ok(sql), "{sql}");
+    }
+}
+
+#[test]
+fn keywords_that_only_look_qualified_or_called_are_still_refused() {
+    use SqlGuardError::ForbiddenKeyword;
+    let keyword = |word: &str| ForbiddenKeyword(word.to_string());
+    for (sql, word) in [
+        // A bare column of that name.
+        ("SELECT id, release FROM builds", "release"),
+        // Whitespace between the name, the `.` and the word.
+        ("SELECT b. release FROM builds b", "release"),
+        ("SELECT b .release FROM builds b", "release"),
+        // A number's `.`, or a word glued to a number, qualifies nothing.
+        ("SELECT 1.into OUTFILE '/tmp/x'", "into"),
+        ("SELECT 1e1.into OUTFILE '/tmp/x'", "into"),
+        ("SELECT x.1e1.into OUTFILE '/tmp/x'", "into"),
+        ("SELECT .into FROM t", "into"),
+        // A string literal is not a name.
+        ("SELECT 'a'.into FROM t", "into"),
+        // A non-ASCII name is not followed through.
+        ("SELECT preço.release FROM t", "release"),
+        // Only a call of a function name is accepted, written as a call.
+        ("SELECT REPLACE (email, 'a', 'b') FROM users", "replace"),
+        ("SELECT * FROM t WHERE x IN (SELECT 1) FOR UPDATE", "update"),
+        ("SELECT release(1) FROM t", "release"),
+        ("SELECT load_file('/etc/passwd')", "load_file"),
+        ("SELECT set(1) FROM t", "set"),
+        // A qualified word does not hide a bare keyword after it.
+        ("SELECT t.release INTO @v FROM t", "into"),
+        ("SELECT t.x FROM t LOCK IN SHARE MODE", "lock"),
+    ] {
+        assert_eq!(refused(sql), keyword(word), "{sql}");
+    }
+    assert_eq!(refused("SELECT t.for share FROM t"), keyword("for share"));
+}
+
+#[test]
 fn refusals_say_what_to_change() {
-    // The word list does not know a function or a column from a statement.
-    let replace = refused("SELECT REPLACE(email, '@', ' at ') FROM users");
+    // The word list does not know a column from a statement.
+    let release = refused("SELECT id, release FROM builds");
     assert_eq!(
-        replace,
-        SqlGuardError::ForbiddenKeyword("replace".to_string())
-    );
-    assert_eq!(
-        replace.to_string(),
-        "Keyword `replace` is not permitted in a Studio read-only query. Studio compares bare \
-         words with a list and does not parse SQL, so a column or function of that name is \
-         refused too; a quoted identifier is accepted."
-    );
-    assert_eq!(
-        refused("SELECT id, release FROM builds"),
+        release,
         SqlGuardError::ForbiddenKeyword("release".to_string())
+    );
+    assert_eq!(
+        release.to_string(),
+        "Keyword `release` is not permitted in a Studio read-only query. Studio compares bare \
+         words with a list and does not parse SQL, so a column of that name is refused too: \
+         qualify it with its table (`t.release`) or quote it."
     );
     assert_eq!(
         SqlGuardError::MultipleStatements.to_string(),
