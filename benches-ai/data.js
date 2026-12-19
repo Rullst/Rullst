@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797652723871,
+  "lastUpdate": 1797665083804,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -27231,6 +27231,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 331,
             "range": "± 2",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c1561caf801acd82c45f9e0b6bb9625d6b9c46ae",
+          "message": "feat(ai): opt-in truncated replies for Anthropic and OpenAI-compatible providers (#1035)\n\n* feat(ai): opt-in truncated replies for Anthropic and OpenAI-compatible providers\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(ai): assert the text of each incomplete Anthropic reply error\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-19T03:47:42-03:00",
+          "tree_id": "5acdce0bae05435602de54179c0e4d3ea8319640",
+          "url": "https://github.com/Rullst/Rullst/commit/c1561caf801acd82c45f9e0b6bb9625d6b9c46ae"
+        },
+        "date": 1797665082903,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1678,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 342,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 3,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 405,
+            "range": "± 4",
             "unit": "ns/iter"
           }
         ]
