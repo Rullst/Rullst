@@ -140,11 +140,12 @@ and CI compiles it straight from that page.
 
 **Why `html!`?** In plain words:
 
-- **Mistakes show up when you build, not in front of a user.** The page's HTML
-  is written inside your Rust code, so a misspelled variable or field, a value
-  of the wrong type or a closing tag that does not match is a build error. A
-  template read at run time (a Tera file, for example) reports such a mistake
-  only when that page is rendered.
+- **Page errors are caught when you build, before deployment.** The page's
+  HTML is written inside your Rust code, so a misspelled variable or field, a
+  value of the wrong type or malformed markup (a closing tag that does not
+  match) is a build error, not a broken page a user finds. A template read at
+  run time (a Tera file, for example) reports such a mistake only when that
+  page is rendered.
 - **Text from users stays text.** As in most template engines, every value you
   insert is escaped, so a comment containing `<script>` is shown as text
   instead of running in other visitors' browsers (XSS). HTML you trust must be
@@ -163,10 +164,10 @@ and CI compiles it straight from that page.
   edit HTML and CSS have to touch Rust files; and rich in-browser behaviour
   still needs htmx, Alpine.js or your own JavaScript.
 
-`html!` is the default, not a requirement: Rullst runs on Axum, so a route can
-return HTML from another template crate (Tera or MiniJinja for files a designer
-edits, Askama, Maud), or the API starter can serve JSON to a React, Vue or
-Svelte frontend ([frontend choices](https://rullst.github.io/Rullst/book/architecture-decisions.html#frontend-profile)).
+**Not locked in.** `html!` is the default of generated projects, not a
+requirement: Rullst runs on Axum, so a route can return HTML from Tera or
+MiniJinja (template files a designer can edit), Askama or Maud, or the API
+starter can serve JSON to a React, Vue or Svelte frontend ([frontend choices](https://rullst.github.io/Rullst/book/architecture-decisions.html#frontend-profile)).
 
 <details>
 <summary><strong>Prefer a JSON API?</strong></summary>
