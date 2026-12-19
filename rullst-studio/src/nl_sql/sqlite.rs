@@ -104,8 +104,28 @@ async fn run_on(
         .await
         .map_err(|_| ExecuteError::Database)?;
     let rows = collect(&mut transaction, statement).await;
-    finish(rows, transaction.rollback().await)
+    // A statement that ended Studio's transaction (a `COMMIT` SQLite ran) is
+    // reported, not ignored. Since 0.9.1 `sqlx-sqlite` answers a rollback
+    // outside a transaction with success, so SQLite is asked instead: `BEGIN`
+    // fails inside a transaction and opens one, which the rollback ends,
+    // outside it.
+    let ended = sqlx::raw_sql("BEGIN")
+        .execute(&mut *transaction)
+        .await
+        .is_ok();
+    let rollback = transaction.rollback().await;
+    finish(
+        rows,
+        if ended {
+            Err(TRANSACTION_ENDED)
+        } else {
+            rollback
+        },
+    )
 }
+
+/// The rollback outcome of a run whose statement ended the transaction.
+const TRANSACTION_ENDED: sqlx::Error = sqlx::Error::BeginFailed;
 
 async fn collect(
     connection: &mut SqliteConnection,
