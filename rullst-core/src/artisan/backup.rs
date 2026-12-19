@@ -156,6 +156,7 @@ pub(super) fn parse_restore_args(
             "--latest" => latest = true,
             "--force" => options.overwrite_existing = true,
             "--no-previous-backup" => options.keep_previous_backup = false,
+            "--app-stopped" => options.application_stopped = true,
             "--sha256" => {
                 let Some(hex) = iter.next() else {
                     return Err(ArtisanError::Command(

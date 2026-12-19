@@ -339,9 +339,12 @@ nothing is deleted and the index lists the newest 256.
 
 **What a restore checks and keeps.** `db:restore` refuses to replace a
 database that another process holds open (an application in WAL mode, or any
-connection inside a transaction) and changes nothing; an idle connection in
-rollback-journal mode holds no lock and cannot be seen, so stop the
-application first, as above. Unless you pass `--no-previous-backup`, it first
+connection inside a transaction) and changes nothing. An idle connection in
+rollback-journal mode holds no lock and cannot be seen, so a restore over a
+database in that mode (or over an empty file) also refuses, before anything is
+downloaded, until you stop the application and say so with `--app-stopped`
+(`SqliteRestoreOptions::with_application_stopped`). Stop the application
+first in every case, as above. Unless you pass `--no-previous-backup`, it first
 writes a copy of the database it replaces, with every committed transaction
 (those still in `-wal` included), to a new file
 `<database>.pre-restore-<UTC time>-<id>.bak`; earlier copies are never
@@ -349,6 +352,27 @@ overwritten, so delete them yourself once you no longer need them. A file
 SQLite cannot read (not a database, or damaged) is copied unchanged instead,
 with its `-wal`, `-shm` and `-journal` files beside the copy, and the command
 says so. The restored file keeps the permissions of the file it replaces.
+
+**Journal mode and how the file is replaced.** `VACUUM INTO` writes its copy
+in rollback-journal mode, so each backup records the source's journal mode in
+its metadata and a restore puts a WAL database back in WAL mode (a backup made
+by 13.1.0-rc.1, or a restore with `--sha256`, takes the mode of the database
+it replaces). The snapshot is checksummed and written to a temporary file in
+the database's directory, synced, checked with `PRAGMA integrity_check`, and
+renamed over the database in one step. The replaced database's `-wal`, `-shm`
+and `-journal` files are set aside first and deleted only once the new file is
+in place (the directory is synced before and after the rename), so an old
+`-wal` is never applied to the restored database; if the rename fails they are
+put back and the replaced database is left as it was. When no database
+existed, the restore never replaces one that appears during the download (an
+application that started meanwhile): it fails with "already exists" and leaves
+that file alone. Checksums and file writes run off the async runtime threads.
+If the restore process is killed between setting the files aside and the
+rename, the replaced database's files remain as
+`.rullst-restore-<id>.old-wal` (`-shm`, `-journal`) beside it: if the database
+was not replaced, rename them back to `<database>-wal` and so on before
+starting the application; otherwise delete them. A leftover
+`.rullst-restore-<id>.tmp` is an unfinished restore and can be deleted.
 
 In development, a cloud driver without credentials uses an in-process offline
 mock: `db:backup` then says that nothing was stored. S3, R2, and Bunny Edge

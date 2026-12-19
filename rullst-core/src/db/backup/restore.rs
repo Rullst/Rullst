@@ -1,11 +1,11 @@
-use super::previous;
+use super::journal::{self, FileMode};
 use super::snapshot::{SQLITE_MAGIC, metadata_key, sha256_hex, validate_object_key};
 use super::{
     SqliteBackupError, SqliteBackupManager, SqliteBackupRecord, SqliteRestoreOptions,
     SqliteRestoreReport,
 };
+use super::{install, previous};
 use crate::storage::StorageError;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use subtle::ConstantTimeEq;
 
@@ -19,11 +19,16 @@ pub(super) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
+/// Removes the staged file, and any `-wal`, `-shm` or `-journal` SQLite
+/// left beside it, unless the restore installed it.
 struct TempRestoreGuard(PathBuf);
 
 impl Drop for TempRestoreGuard {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
+        for suffix in SIDECARS {
+            let _ = std::fs::remove_file(with_suffix(&self.0, suffix));
+        }
     }
 }
 
@@ -36,8 +41,21 @@ pub(super) async fn restore_key(
     validate_object_key(object_key)?;
     validate_target_path(target_path)?;
 
-    if target_path.exists() && !options.overwrite_existing {
+    let replacing = tokio::fs::try_exists(target_path)
+        .await
+        .map_err(|error| SqliteBackupError::Io(format!("check restore target: {error}")))?;
+    if replacing && !options.overwrite_existing {
         return Err(SqliteBackupError::TargetExists(
+            target_path.to_string_lossy().into_owned(),
+        ));
+    }
+    let target_mode = if replacing {
+        Some(journal::file_mode(target_path).await?)
+    } else {
+        None
+    };
+    if target_mode == Some(FileMode::Rollback) && !options.application_stopped {
+        return Err(SqliteBackupError::InUseUnknown(
             target_path.to_string_lossy().into_owned(),
         ));
     }
@@ -55,8 +73,20 @@ pub(super) async fn restore_key(
         ));
     }
 
-    let actual_sha256 = sha256_hex(&bytes);
-    verify_checksum(manager, object_key, &bytes, &actual_sha256, options).await?;
+    let (bytes, actual_sha256) = tokio::task::spawn_blocking(move || {
+        let digest = sha256_hex(&bytes);
+        (bytes, digest)
+    })
+    .await
+    .map_err(|error| SqliteBackupError::Io(format!("checksum task failed: {error}")))?;
+    let metadata = verify_checksum(manager, object_key, &bytes, &actual_sha256, options).await?;
+    // The source's recorded mode; without one (a snapshot taken before it
+    // was recorded, or a restore pinned with `expected_sha256`), the mode of
+    // the database being replaced.
+    let wal = match metadata.and_then(|record| record.journal_mode) {
+        Some(mode) => journal::is_wal(&mode),
+        None => target_mode == Some(FileMode::Wal),
+    };
 
     let parent = restore_parent_dir(target_path);
     tokio::fs::create_dir_all(parent)
@@ -66,31 +96,41 @@ pub(super) async fn restore_key(
     let id = uuid::Uuid::new_v4().simple().to_string();
     let staged_path = parent.join(format!(".rullst-restore-{id}.tmp"));
     let guard = TempRestoreGuard(staged_path.clone());
-    write_staged_file(&guard.0, &bytes)?;
+    let size_bytes = bytes.len() as u64;
+    let write_path = staged_path.clone();
+    tokio::task::spawn_blocking(move || write_staged_file(&write_path, &bytes))
+        .await
+        .map_err(|error| SqliteBackupError::Io(format!("write task failed: {error}")))??;
 
     verify_sqlite_integrity(&guard.0).await?;
+    if wal {
+        journal::switch_to_wal(&guard.0).await?;
+    }
 
-    let previous = match tokio::fs::metadata(target_path).await {
-        Ok(replaced) => {
-            let previous = previous::secure(target_path, options.keep_previous_backup).await?;
-            tokio::fs::set_permissions(&guard.0, replaced.permissions())
-                .await
-                .map_err(|error| {
-                    SqliteBackupError::Io(format!("copy permissions of replaced file: {error}"))
-                })?;
-            previous
-        }
-        Err(_) => None,
+    let previous = if replacing {
+        let replaced = tokio::fs::metadata(target_path).await.map_err(|error| {
+            SqliteBackupError::Io(format!("read the replaced file's metadata: {error}"))
+        })?;
+        let previous = previous::secure(target_path, options.keep_previous_backup).await?;
+        tokio::fs::set_permissions(&guard.0, replaced.permissions())
+            .await
+            .map_err(|error| {
+                SqliteBackupError::Io(format!("copy permissions of replaced file: {error}"))
+            })?;
+        previous
+    } else {
+        None
     };
 
-    remove_sqlite_sidecars(target_path).await?;
-    replace_target_file(&guard.0, target_path).await?;
+    // A target that did not exist is never replaced: if an application
+    // created it during the download, the restore fails with `TargetExists`.
+    install::install(&guard.0, target_path, &id, replacing).await?;
 
     Ok(SqliteRestoreReport {
         object_key: object_key.to_string(),
         target_path: target_path.to_path_buf(),
         sha256: actual_sha256,
-        size_bytes: bytes.len() as u64,
+        size_bytes,
         previous_backup_is_raw: previous.as_ref().is_some_and(|copy| copy.raw),
         previous_backup_path: previous.map(|copy| copy.path),
     })
@@ -119,7 +159,7 @@ async fn verify_checksum(
     bytes: &[u8],
     actual_sha256: &str,
     options: &SqliteRestoreOptions,
-) -> Result<(), SqliteBackupError> {
+) -> Result<Option<SqliteBackupRecord>, SqliteBackupError> {
     if let Some(expected) = &options.expected_sha256 {
         let normalized = normalize_sha256_hex(expected)?;
         if !bool::from(actual_sha256.as_bytes().ct_eq(normalized.as_bytes())) {
@@ -127,7 +167,7 @@ async fn verify_checksum(
                 "backup SHA-256 digest does not match expected_sha256".to_string(),
             ));
         }
-        return Ok(());
+        return Ok(None);
     }
 
     match manager.storage.get(&metadata_key(object_key)).await {
@@ -154,9 +194,9 @@ async fn verify_checksum(
                     "backup SHA-256 digest does not match metadata sidecar".to_string(),
                 ));
             }
-            Ok(())
+            Ok(Some(meta))
         }
-        Err(StorageError::NotFound(_)) if !options.require_checksum => Ok(()),
+        Err(StorageError::NotFound(_)) if !options.require_checksum => Ok(None),
         Err(StorageError::NotFound(_)) => Err(SqliteBackupError::IntegrityCheckFailed(
             "backup checksum metadata not found and require_checksum is enabled".to_string(),
         )),
@@ -246,50 +286,4 @@ async fn verify_sqlite_integrity(staged_path: &Path) -> Result<(), SqliteBackupE
             "sqlite driver is not enabled in this build".to_string(),
         ))
     }
-}
-
-async fn remove_sqlite_sidecars(target_path: &Path) -> Result<(), SqliteBackupError> {
-    for suffix in SIDECARS {
-        match tokio::fs::remove_file(with_suffix(target_path, suffix)).await {
-            Ok(()) => {}
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
-            Err(error) => {
-                return Err(SqliteBackupError::Io(format!(
-                    "remove stale SQLite `{suffix}` file: {error}"
-                )));
-            }
-        }
-    }
-    Ok(())
-}
-
-async fn replace_target_file(
-    staged_path: &Path,
-    target_path: &Path,
-) -> Result<(), SqliteBackupError> {
-    #[cfg(windows)]
-    if target_path.exists() {
-        tokio::fs::remove_file(target_path).await.map_err(|error| {
-            SqliteBackupError::Io(format!("remove existing target before rename: {error}"))
-        })?;
-    }
-    tokio::fs::rename(staged_path, target_path)
-        .await
-        .map_err(|error| {
-            SqliteBackupError::Io(format!("install restored SQLite database: {error}"))
-        })?;
-    // Makes the rename durable; Windows cannot open a directory to sync it.
-    #[cfg(unix)]
-    {
-        let parent = restore_parent_dir(target_path).to_path_buf();
-        tokio::task::spawn_blocking(move || std::fs::File::open(parent)?.sync_all())
-            .await
-            .map_err(|error| SqliteBackupError::Io(format!("sync task failed: {error}")))?
-            .map_err(|error| {
-                SqliteBackupError::Io(format!(
-                    "restored SQLite database installed, but syncing its directory failed: {error}"
-                ))
-            })?;
-    }
-    Ok(())
 }

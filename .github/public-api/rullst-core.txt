@@ -1560,6 +1560,7 @@ pub rullst_core::db::backup::SqliteBackupError::SizeLimit::max_bytes: usize
 pub rullst_core::db::backup::SqliteBackupError::TargetExists(alloc::string::String)
 pub rullst_core::db::backup::SqliteBackupError::NoBackupsFound
 pub rullst_core::db::backup::SqliteBackupError::DatabaseInUse(alloc::string::String)
+pub rullst_core::db::backup::SqliteBackupError::InUseUnknown(alloc::string::String)
 impl core::clone::Clone for rullst_core::db::backup::SqliteBackupError
 impl core::cmp::Eq for rullst_core::db::backup::SqliteBackupError
 impl core::cmp::PartialEq for rullst_core::db::backup::SqliteBackupError
@@ -1596,8 +1597,10 @@ pub rullst_core::db::backup::SqliteBackupRecord::object_key: alloc::string::Stri
 pub rullst_core::db::backup::SqliteBackupRecord::sha256: alloc::string::String
 pub rullst_core::db::backup::SqliteBackupRecord::size_bytes: u64
 pub rullst_core::db::backup::SqliteBackupRecord::created_at_utc: alloc::string::String
+pub rullst_core::db::backup::SqliteBackupRecord::journal_mode: core::option::Option<alloc::string::String>
 impl rullst_core::db::backup::SqliteBackupRecord
 pub fn rullst_core::db::backup::SqliteBackupRecord::new(object_key: impl core::convert::Into<alloc::string::String>, sha256: impl core::convert::Into<alloc::string::String>, size_bytes: u64, created_at_utc: impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rullst_core::db::backup::SqliteBackupRecord::with_journal_mode(self, journal_mode: impl core::convert::Into<alloc::string::String>) -> Self
 impl core::clone::Clone for rullst_core::db::backup::SqliteBackupRecord
 impl core::cmp::Eq for rullst_core::db::backup::SqliteBackupRecord
 impl core::cmp::PartialEq for rullst_core::db::backup::SqliteBackupRecord
@@ -1614,8 +1617,10 @@ pub rullst_core::db::backup::SqliteRestoreOptions::overwrite_existing: bool
 pub rullst_core::db::backup::SqliteRestoreOptions::expected_sha256: core::option::Option<alloc::string::String>
 pub rullst_core::db::backup::SqliteRestoreOptions::require_checksum: bool
 pub rullst_core::db::backup::SqliteRestoreOptions::keep_previous_backup: bool
+pub rullst_core::db::backup::SqliteRestoreOptions::application_stopped: bool
 impl rullst_core::db::backup::SqliteRestoreOptions
 pub fn rullst_core::db::backup::SqliteRestoreOptions::new() -> Self
+pub fn rullst_core::db::backup::SqliteRestoreOptions::with_application_stopped(self, stopped: bool) -> Self
 pub fn rullst_core::db::backup::SqliteRestoreOptions::with_expected_sha256(self, sha256: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst_core::db::backup::SqliteRestoreOptions::with_keep_previous_backup(self, keep: bool) -> Self
 pub fn rullst_core::db::backup::SqliteRestoreOptions::with_overwrite_existing(self, overwrite: bool) -> Self

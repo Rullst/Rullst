@@ -19,6 +19,11 @@ pub struct SqliteBackupRecord {
     pub size_bytes: u64,
     /// RFC 3339 UTC timestamp recorded when the snapshot was captured.
     pub created_at_utc: String,
+    /// The source database's `PRAGMA journal_mode` (lowercase, such as `wal`
+    /// or `delete`), which a restore gives back to a WAL database. `None` in
+    /// records written by 13.1.0-rc.1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub journal_mode: Option<String>,
 }
 
 impl SqliteBackupRecord {
@@ -34,7 +39,14 @@ impl SqliteBackupRecord {
             sha256: sha256.into(),
             size_bytes,
             created_at_utc: created_at_utc.into(),
+            journal_mode: None,
         }
+    }
+
+    /// Records the source database's journal mode (stored lowercase).
+    pub fn with_journal_mode(mut self, journal_mode: impl Into<String>) -> Self {
+        self.journal_mode = Some(super::journal::normalize(&journal_mode.into()));
+        self
     }
 }
 
@@ -162,6 +174,10 @@ pub struct SqliteRestoreOptions {
     /// Keep a copy of the replaced database, `<target>.pre-restore-<UTC time>-<id>.bak`,
     /// before swapping (see [`SqliteBackupManager::restore_key`](super::SqliteBackupManager::restore_key)).
     pub keep_previous_backup: bool,
+    /// The caller confirms the application is stopped. Needed to replace a
+    /// database in rollback-journal mode, where an idle connection holds no
+    /// lock and the restore's in-use check cannot see it.
+    pub application_stopped: bool,
 }
 
 impl Default for SqliteRestoreOptions {
@@ -172,13 +188,15 @@ impl Default for SqliteRestoreOptions {
 
 impl SqliteRestoreOptions {
     /// Safe defaults: refuse overwrite, require checksum verification, keep a
-    /// copy of the replaced database.
+    /// copy of the replaced database, and do not assume the application is
+    /// stopped.
     pub fn new() -> Self {
         Self {
             overwrite_existing: false,
             expected_sha256: None,
             require_checksum: true,
             keep_previous_backup: true,
+            application_stopped: false,
         }
     }
 
@@ -203,6 +221,13 @@ impl SqliteRestoreOptions {
     /// Controls whether a copy of the database at `target_path` is kept before it is replaced.
     pub fn with_keep_previous_backup(mut self, keep: bool) -> Self {
         self.keep_previous_backup = keep;
+        self
+    }
+
+    /// Confirms that no application has the database open, which a restore
+    /// over a rollback-journal database requires (`db:restore --app-stopped`).
+    pub fn with_application_stopped(mut self, stopped: bool) -> Self {
+        self.application_stopped = stopped;
         self
     }
 }

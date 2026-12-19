@@ -54,7 +54,9 @@ async fn manager_with_snapshot(root: &Path) -> (SqliteBackupManager, String) {
 }
 
 fn force() -> SqliteRestoreOptions {
-    SqliteRestoreOptions::new().with_overwrite_existing(true)
+    SqliteRestoreOptions::new()
+        .with_overwrite_existing(true)
+        .with_application_stopped(true)
 }
 
 #[tokio::test]
