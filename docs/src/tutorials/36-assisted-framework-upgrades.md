@@ -100,12 +100,16 @@ cargo rullst upgrade
 ```
 
 Before the first write, the CLI snapshots Cargo workspace manifests, the root
-lockfile and Rust sources under:
+lockfile, Rust sources and the workflows whose `RULLST_CLI_VERSION` it
+rewrites under `rullst-upgrades` in Cargo's target directory, `target/`
+unless `CARGO_TARGET_DIR` or `build.target-dir` moves it (it prints the
+directory before writing):
 
 ```text
 target/rullst-upgrades/<UTC-run-id>/
 ├── files/
 ├── index.tsv
+├── project
 ├── report.md
 └── report.json
 ```
@@ -128,7 +132,14 @@ cargo rullst upgrade \
 ```
 
 Restore accepts only a path-validated snapshot inside the current project's
-`target/rullst-upgrades` directory. `cargo clean` deletes `target`, so retain a
+`target/rullst-upgrades` directory or the `rullst-upgrades` directory of
+Cargo's target directory, made for the current project: the `project` file
+records the project's root, so a target directory shared by several projects
+never restores one project's files into another (a backup without that file,
+from an earlier release, restores only from the project's own
+`target/rullst-upgrades`). On Unix, a `rullst-upgrades` directory outside the
+project is created readable only by you, and one owned by another user or
+writable by group or others is refused. `cargo clean` deletes `target`, so retain a
 normal version-control commit or copy a needed diagnostic report before
 cleaning.
 
@@ -603,7 +614,7 @@ totals, which every new row or rule would change.
 | Migration row | Class | Rules | Notes |
 | :--- | :--- | :--- | :--- |
 | Existing runtime APIs | (c) none | — | General statement; the session-schema migration is the next row |
-| CLI pins in workflows | (b) review | `V13-WORKFLOW-CLI-PIN` | Literal `RULLST_CLI_VERSION` and `cargo-rullst` `--version` or `@` pins in `.github/workflows` YAML files, applied on every upgrade regardless of the project's current release; introduced in 13.1.0 |
+| CLI pins in workflows | (b) review | `V13-WORKFLOW-CLI-PIN` | Literal `RULLST_CLI_VERSION` and `cargo-rullst` `--version` or `@` pins in `.github/workflows` YAML files that name another version than the target (a `RULLST_CLI_VERSION` of exactly the previous version is rewritten by the upgrade instead), applied on every upgrade regardless of the project's current release; introduced in 13.1.0 |
 | `html!` values in `<script>`, `<style>` and `srcdoc` | (b) review | `V13-HTML-RAW-TEXT-INTERPOLATION` | `{…}` values inside an `html!` `<script>` or `<style>` body and dynamic `srcdoc` values that are not a `Markup` (or `RawHtml` in a raw-text body), which raise a `deprecated` warning; a `Markup` it cannot see through can carry the reviewed marker; introduced in 13.1.0 |
 | Signed webhook bodies and the WAF | (b) review | `V13-SIGNED-WEBHOOK-WAF-BODY` | Each `csrf_signed_webhook_paths` entry of `Rullst.toml` that is neither in `waf_body_exempt_paths` nor named in a Rust file of the project that calls `signed_webhook`; introduced in 13.1.0 |
 | Account/session registry | (b) review | `V13-AUTH-RECOVERY-MIGRATE` |  |

@@ -78,7 +78,7 @@ fn plan_manifests(
     super::scan::reject_symlinked_sources(&roots)?;
     // Project preparations gate execution on must-change findings, so they
     // apply every rule whatever version the project already uses.
-    let mut scan = super::rules::scan_workspace(&root, &plans, version.major)?;
+    let mut scan = super::rules::scan_workspace(&root, &plans, &version)?;
     scan.select(None, None, true);
     let mut report: serde_json::Value = serde_json::from_str(&super::report::render_json_report(
         &root, &version, &plans, &scan,

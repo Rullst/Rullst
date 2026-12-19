@@ -159,6 +159,15 @@ pub(super) fn plan_text(
             lines.push(format!("  REVIEW {relative}: {warning}"));
         }
     }
+    for pin in &scan.workflow_pins {
+        lines.push(format!(
+            "  {}:{}: RULLST_CLI_VERSION {} -> {}",
+            relative_report_path(root, &pin.path),
+            pin.line,
+            pin.from,
+            pin.to
+        ));
+    }
     if target.major != 13 {
         return lines.join("\n");
     }
@@ -269,6 +278,15 @@ pub(super) fn render_report(
             report.push_str(&format!("- REVIEW `{relative}`: {warning}\n"));
         }
     }
+    for pin in &scan.workflow_pins {
+        report.push_str(&format!(
+            "- `{}` line {}: `RULLST_CLI_VERSION` `{}` → `{}`\n",
+            relative_report_path(root, &pin.path),
+            pin.line,
+            pin.from,
+            pin.to
+        ));
+    }
     report.push_str(&format!(
         "\n## Source review\n\nRule catalog `{}`; findings link to rows of the [v13 migration guide]({}).\n\n",
         rules::RULE_CATALOG_VERSION,
@@ -350,9 +368,10 @@ pub(super) fn render_report(
 /// `rule_selection` (with `from_version` and `target_rules_skipped` since
 /// 13.0.0-rc.1), and `finding_counts.reviewed` counts the review locations
 /// a `rullst-upgrade: reviewed` marker left out. Since 13.1.0-rc.2,
-/// `migration_guides` lists every section the plan links, in reading order
-/// (`migration_guide` is the first), and `rule_selection.hidden_by_rule`
-/// counts the hidden findings per rule code.
+/// `workflow_pins` lists the `RULLST_CLI_VERSION` pins the upgrade rewrites
+/// (`path`, `line`, `from`, `to`), `migration_guides` lists every section
+/// the plan links, in reading order (`migration_guide` is the first), and
+/// `rule_selection.hidden_by_rule` counts the hidden findings per rule code.
 pub(super) fn render_json_report(
     root: &Path,
     target: &Version,
@@ -389,6 +408,18 @@ pub(super) fn render_json_report(
             })
         })
         .collect::<Vec<_>>();
+    let workflow_pins = scan
+        .workflow_pins
+        .iter()
+        .map(|pin| {
+            serde_json::json!({
+                "path": relative_report_path(root, &pin.path),
+                "line": pin.line,
+                "from": pin.from,
+                "to": pin.to,
+            })
+        })
+        .collect::<Vec<_>>();
     let unscanned = scan
         .unscanned
         .iter()
@@ -400,6 +431,7 @@ pub(super) fn render_json_report(
         "rule_catalog": rules::RULE_CATALOG_VERSION,
         "target": target.to_string(),
         "manifests": manifests,
+        "workflow_pins": workflow_pins,
         "source_findings": findings,
         "finding_counts": {
             "must_change": scan.count(FindingKind::MustChange),
@@ -435,6 +467,7 @@ pub(super) fn render_json_report(
         "automatic_scope": [
             "workspace dependency manifests",
             "Cargo.lock resolution",
+            "RULLST_CLI_VERSION pins in .github/workflows that name the previous version",
             "compiler-provided Rust fixes",
             "locked cargo check for the selected features"
         ],

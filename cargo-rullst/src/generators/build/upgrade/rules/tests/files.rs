@@ -45,7 +45,7 @@ impl Project {
 
     pub(super) fn findings(&self, manifest: &str) -> Vec<(String, &'static str, usize)> {
         let plans = vec![plan(self.root.join("Cargo.toml"), manifest)];
-        project_findings(&self.root, &plans)
+        project_findings(&self.root, &plans, &semver::Version::new(13, 1, 0))
             .0
             .into_iter()
             .map(|finding| {

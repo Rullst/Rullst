@@ -243,7 +243,7 @@ pub enum Commands {
         /// after the project's, such as the version the project was upgraded from
         #[arg(long, value_name = "VERSION", conflicts_with_all = ["restore", "all_rules"])]
         from: Option<String>,
-        /// Restores a backup previously created under target/rullst-upgrades
+        /// Restores a backup previously created under rullst-upgrades in Cargo's target directory
         #[arg(
             long,
             value_name = "BACKUP_DIR",

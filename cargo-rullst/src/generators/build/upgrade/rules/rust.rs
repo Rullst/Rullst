@@ -14,6 +14,8 @@ use syn::{Attribute, Expr, Fields, Lit, Pat, Token};
 mod capital_mail;
 #[path = "rust/functions.rs"]
 mod functions;
+#[path = "rust/nexus_build.rs"]
+mod nexus_build;
 #[path = "rust/non_exhaustive.rs"]
 mod non_exhaustive;
 #[path = "rust/removed_ui.rs"]
@@ -61,6 +63,7 @@ pub(super) fn scan_source(
     visitor.visit_file(&file);
     functions::scan(&file, context, visitor.out);
     markup::scan(&file, visitor.out);
+    nexus_build::scan(&file, visitor.out);
     raw_text::scan(&file, visitor.out);
     removed_ui::scan(file.to_token_stream(), visitor.out);
     let facts = tokens::scan(file.to_token_stream(), context, visitor.out);
