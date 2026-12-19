@@ -168,9 +168,9 @@ fn place(fs: &impl InstallFs, staged: &Path, target: &Path, replace: bool) -> Re
             let _ = std::fs::remove_file(staged);
             Ok(())
         }
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => Err(Placed::Appeared),
-        // No hard links here (some network or FAT filesystems): check the
-        // name just before the rename.
+        // A file appeared at the target (`AlreadyExists`), or there are no
+        // hard links here (some network or FAT filesystems) and the name is
+        // checked just before the rename.
         Err(_) if fs.exists(target) => Err(Placed::Appeared),
         Err(_) => fs.rename(staged, target).map_err(Placed::Failed),
     }
