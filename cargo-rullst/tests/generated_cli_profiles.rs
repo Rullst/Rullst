@@ -370,6 +370,9 @@ fn public_cli_profiles_compile_across_every_distinct_generation_axis() {
                 ) && output
                     .contains("security_tests::the_waf_refuses_injection_and_accepts_prose ... ok")
                     && output.contains(
+                        "security_tests::the_waf_applies_the_rules_of_the_declared_behavior ... ok"
+                    )
+                    && output.contains(
                         "security_tests::every_page_answers_with_safe_headers_and_sound_html ... ok"
                     ),
                 "{}: generated security and page smoke tests did not run\n{output}",
