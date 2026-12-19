@@ -2080,6 +2080,9 @@ notice, by crate, with what to do; most applications only change their pins.
    before running `make:*` with the 13.1 CLI: the code it generates uses
    `rullst::extract` and `rullst::middleware`, which 13.0 does not have, and
    `cargo rullst doctor` warns while the `rullst` requirement admits 13.0.
+   Since 13.1.0-rc.2, `make:*` stops before writing anything in that case
+   unless `Cargo.lock` already resolves 13.1, or you pass
+   `--allow-older-rullst` ([the Rullst version check](cli_reference.md#the-rullst-version-check)).
 2. **Run `cargo rullst upgrade --dry-run`** with the 13.1 CLI. It reports the
    generated code listed under [Code the 13.0 CLI generated](#code-the-130-cli-generated)
    and every workflow line that pins the CLI (`V13-WORKFLOW-CLI-PIN`).

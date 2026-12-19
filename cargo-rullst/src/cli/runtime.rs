@@ -71,6 +71,38 @@ pub(crate) fn extend(command: Command) -> Command {
                 "Print `pkg list` as versioned JSON (rullst.cli-pkg.v1)",
             ))
         })
+        .mut_subcommands(|command| {
+            if crate::generators::pin_check::checks(command.get_name())
+                && !super::removed::is_removed(command.get_name())
+            {
+                command.arg(
+                    Arg::new(crate::generators::pin_check::ALLOW_FLAG)
+                        .long(crate::generators::pin_check::ALLOW_FLAG)
+                        .action(ArgAction::SetTrue)
+                        .help("Generate even when the project's rullst requirement admits a release older than this CLI's"),
+                )
+            } else {
+                command
+            }
+        })
+}
+
+/// Stops a `make:*` command before it writes anything when the project's
+/// `rullst` pin admits a release older than the one this CLI generates for.
+pub(crate) fn check_rullst_pin(matches: &ArgMatches) -> Result<(), Box<dyn Error>> {
+    let Some((name, sub)) = matches
+        .subcommand()
+        .filter(|(name, _)| crate::generators::pin_check::checks(name))
+    else {
+        return Ok(());
+    };
+    let start = std::env::current_dir()?;
+    crate::generators::pin_check::ensure_current_pin(
+        name,
+        flag(sub, crate::generators::pin_check::ALLOW_FLAG),
+        &start,
+    )?;
+    Ok(())
 }
 
 /// The `audit --report` format, when the flag was given.

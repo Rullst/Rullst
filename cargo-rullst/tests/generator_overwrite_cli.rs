@@ -20,7 +20,7 @@ impl Project {
         fs::write(
             root.join("Cargo.toml"),
             // A strict database profile: `auth` keeps login sessions in it.
-            "[package]\nname = \"overwrite-fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nrullst = { version = \"13\", features = [\"strict-sqlite\"] }\n",
+            concat!("[package]\nname = \"overwrite-fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nrullst = { version = \"=", env!("CARGO_PKG_VERSION"), "\", features = [\"strict-sqlite\"] }\n"),
         )
         .expect("project manifest");
         fs::write(root.join("src/main.rs"), "fn main() {}\n").expect("project entry point");
@@ -381,7 +381,7 @@ fn auth_scaffold_enables_auth_registers_modules_and_rejects_turso() {
     let turso = Project::new();
     fs::write(
         turso.path("Cargo.toml"),
-        "[package]\nname = \"turso-fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nrullst = { version = \"13\", features = [\"orm\", \"orm-turso\"] }\n",
+        concat!("[package]\nname = \"turso-fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nrullst = { version = \"=", env!("CARGO_PKG_VERSION"), "\", features = [\"orm\", \"orm-turso\"] }\n"),
     )
     .expect("Turso manifest");
     let refused = turso.fails(&["auth"]);
