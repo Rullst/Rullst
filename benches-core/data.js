@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797673815168,
+  "lastUpdate": 1797682118607,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Core Primitives Benchmark": [
@@ -47481,6 +47481,78 @@ window.BENCHMARK_DATA = {
             "name": "mask_pii/safe_field_no_pii",
             "value": 187,
             "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "generate_csrf_token_32_chars",
+            "value": 120,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "980306f50b78e0af63d6f6fa2fb58dcc3a56e0c8",
+          "message": "fix(cli): tighten upgrade detectors and follow Cargo's target directory (#1028)\n\n* fix(cli): tighten upgrade detectors and follow Cargo's target directory\n\n- Rewrite RULLST_CLI_VERSION pins of the previous version in workflows\n  and back them up (#1008).\n- Skip comments, step names and echoed text in V13-CLI-AI-REMOVED\n  (#1014).\n- Locate Nexus .build()/.into_router() by receiver; read .gitignore\n  negations in order (#1015).\n- Count only real signed_webhook(..) arguments as registered; skip\n  workflow pins already at the target (#1019).\n- Write upgrade backups under cargo metadata's target directory and\n  accept them on --restore (#1022).\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* refactor(cli): move workflow pin finding filter into workflows and test it\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(cli): cover the 1 MiB workflow size limit\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(cli): bind upgrade backups to their project and keep outside ones private\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(cli): build the private upgrades directory without an unused mut on Windows\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(cli): cover a failed upgrades directory creation\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-19T08:51:34-03:00",
+          "tree_id": "b7b3f479172bd3481d143fc6f1ad0642f56ae7d8",
+          "url": "https://github.com/Rullst/Rullst/commit/980306f50b78e0af63d6f6fa2fb58dcc3a56e0c8"
+        },
+        "date": 1797682117700,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_escape/clean_input_no_escape",
+            "value": 24,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/malicious_input_full_escape",
+            "value": 185,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/realistic_partial_escape",
+            "value": 57,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/email_field",
+            "value": 225,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/credit_card_field",
+            "value": 180,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/phone_field",
+            "value": 159,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/safe_field_no_pii",
+            "value": 184,
+            "range": "± 2",
             "unit": "ns/iter"
           },
           {
