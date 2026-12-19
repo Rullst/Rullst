@@ -53,17 +53,19 @@ fn an_alpha_2_application_sees_only_the_alpha_3_rules() {
             "current_version": "13.0.0-alpha.2",
             "from_version": null,
             "all_rules": false,
-            "skipped_rules": 99,
+            "skipped_rules": 100,
             "hidden_findings": 2,
+            "hidden_by_rule": { ALPHA_2_RULE: 1, ALPHA_1_RULE: 1 },
             "target_rules_skipped": false
         })
     );
     let human = output_text(&fixture.run(&["upgrade", "--dry-run"]));
     assert!(
-        human.contains("Rules: introduced after 13.0.0-alpha.2, the Rullst version this project uses; earlier rules skipped: 99 (findings hidden: 2); --all-rules applies every rule"),
+        human.contains("Rules: introduced after 13.0.0-alpha.2, the Rullst version this project uses; earlier rules skipped: 100 (findings hidden: 2, by rule: V13-ORM-CONSTRAINT-ERRORS 1, V13-RENDER-PAGE-LANGUAGE 1); --all-rules applies every rule"),
         "{human}"
     );
-    assert!(!human.contains(ALPHA_1_RULE), "{human}");
+    // The hidden rule is named, but not reported as a finding.
+    assert!(!human.contains(&format!("[{ALPHA_1_RULE}]")), "{human}");
 }
 
 #[test]
@@ -98,6 +100,7 @@ fn a_v12_application_and_the_all_rules_flag_see_every_rule() {
             "all_rules": true,
             "skipped_rules": 0,
             "hidden_findings": 0,
+            "hidden_by_rule": {},
             "target_rules_skipped": false
         })
     );

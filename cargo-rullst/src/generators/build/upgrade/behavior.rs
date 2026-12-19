@@ -19,8 +19,10 @@ fn read_behavior_version(root: &Path) -> Option<BehaviorVersion> {
     let path = root.join("Rullst.toml");
     let metadata = match std::fs::symlink_metadata(&path) {
         Ok(metadata) => metadata,
+        // Without `Rullst.toml`, an application runs with the 13.0 defaults;
+        // a library crate has no `[app]` to set.
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Some(BehaviorVersion::V13_0);
+            return builds_binary(root).then_some(BehaviorVersion::V13_0);
         }
         Err(_) => return None,
     };
@@ -30,6 +32,15 @@ fn read_behavior_version(root: &Path) -> Option<BehaviorVersion> {
     let text = std::fs::read_to_string(&path).ok()?;
     let config = RullstConfig::from_toml(&text).ok()?;
     Some(config.app.behavior)
+}
+
+/// Whether the package at `root` builds an executable: `src/main.rs`,
+/// `src/bin/` or a `[[bin]]` target.
+fn builds_binary(root: &Path) -> bool {
+    root.join("src/main.rs").is_file()
+        || root.join("src/bin").is_dir()
+        || std::fs::read_to_string(root.join("Cargo.toml"))
+            .is_ok_and(|manifest| manifest.lines().any(|line| line.trim() == "[[bin]]"))
 }
 
 /// Reports opt-in `[app] behavior` changes for a `13.x` target minor when the
@@ -79,7 +90,23 @@ mod tests {
         let v13_1_rc = Version::parse("13.1.0-rc.1").unwrap();
         let v13_1 = Version::parse("13.1.0").unwrap();
 
-        // Missing Rullst.toml implies 13.0 defaults: omitted for 13.0.0, shown for 13.1+.
+        // A library crate without Rullst.toml has no `[app]` to set (#1011).
+        assert_eq!(summary(root.path(), &v13_1_rc), None);
+        std::fs::write(
+            root.path().join("Cargo.toml"),
+            "[lib]\n[[bin]]\nname = \"app\"\n",
+        )
+        .unwrap();
+        assert!(summary(root.path(), &v13_1_rc).is_some());
+        std::fs::write(root.path().join("Cargo.toml"), "[lib]\n").unwrap();
+        std::fs::create_dir_all(root.path().join("src/bin")).unwrap();
+        assert!(summary(root.path(), &v13_1_rc).is_some());
+        std::fs::remove_dir(root.path().join("src/bin")).unwrap();
+        assert_eq!(summary(root.path(), &v13_1_rc), None);
+        std::fs::write(root.path().join("src/main.rs"), "fn main() {}\n").unwrap();
+
+        // An application without Rullst.toml runs with the 13.0 defaults:
+        // omitted for 13.0.0, shown for 13.1+.
         assert_eq!(summary(root.path(), &v13_0), None);
         let rc_summary = summary(root.path(), &v13_1_rc).unwrap();
         assert_eq!(rc_summary.current, BehaviorVersion::V13_0);

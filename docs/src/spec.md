@@ -1997,6 +1997,14 @@ the same server-authoritative controls.
       get("/posts" => posts_index),
   ];
   ```
+* **Axum items in the facade:** `rullst::extract`, `rullst::middleware`
+  (`Next`, `from_fn`, `from_fn_with_state`, and since 13.1.0 `map_response`
+  and `map_response_with_state`), `rullst::response`, `rullst::http` and,
+  since 13.1.0, `rullst::body` (`Body`, `Bytes`, `to_bytes`) and
+  `rullst::routing::AxumRouter` (the `axum::Router` that `Router::nest_axum`,
+  `merge_axum` and `into_axum` take or return) re-export Axum's items
+  unchanged, so an application needs its own `axum` dependency only for
+  what Rullst does not re-export.
 * **Server Lifecycle & Graceful Shutdown:**
   ```rust,no_run
   use rullst::{Server, routes};

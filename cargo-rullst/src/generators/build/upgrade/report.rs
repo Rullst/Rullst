@@ -9,49 +9,17 @@ use semver::Version;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// The published v13 migration guide.
-pub(super) const GUIDE: &str = "https://rullst.github.io/Rullst/book/migration-v13.html";
-/// Its checklist for 13.0.0-alpha.2 applications.
-pub(super) const ALPHA2_CHECKLIST: &str = "upgrading-an-alpha2-application-to-alpha3";
-/// Its checklist for 13.0.0-alpha.3 applications.
-pub(super) const ALPHA3_CHECKLIST: &str = "upgrading-an-alpha3-application-to-alpha4";
-/// Its checklist for 13.0.0-alpha.4 applications.
-pub(super) const ALPHA4_CHECKLIST: &str = "upgrading-an-alpha4-application-to-alpha5";
-/// Its checklist for 13.0.0-alpha.5 applications, which also explains the
-/// alpha.6 changes that later rules locate.
-pub(super) const ALPHA5_CHECKLIST: &str = "upgrading-an-alpha5-application-to-alpha6";
-/// Its checklist for 13.0.0-alpha.6 applications, the changes of
-/// 13.0.0-rc.1.
-pub(super) const ALPHA6_CHECKLIST: &str = "upgrading-an-alpha6-application-to-rc1";
-/// Its checklist for 13.0.0-rc.1 applications, the changes of 13.0.0-rc.2.
-pub(super) const RC1_CHECKLIST: &str = "upgrading-an-rc1-application-to-rc2";
+mod guide;
+pub(super) use guide::guide_urls;
+#[cfg(test)]
+pub(super) use guide::{
+    ALPHA2_CHECKLIST, ALPHA3_CHECKLIST, ALPHA4_CHECKLIST, ALPHA5_CHECKLIST, ALPHA6_CHECKLIST,
+    GUIDE, RC1_CHECKLIST, RC2_CHECKLIST, V13_1_CHECKLIST,
+};
+
 /// The release that widened five alpha.6 rules, which keep alpha.6 as the
 /// release that introduced them.
 const WIDENED_ALPHA6_RULES_IN: &str = "13.0.0-rc.1";
-
-/// The checklist for an application on the 13.0 prerelease `current`, if
-/// the guide has one: alpha.2 to alpha.6 have their own, a release candidate
-/// gets the rc.1 one, the latest, and a later alpha or a beta the alpha.6
-/// one. alpha.1 has none.
-fn checklist(current: &Version) -> Option<&'static str> {
-    if (current.major, current.minor, current.patch) != (13, 0, 0) || current.pre.is_empty() {
-        return None;
-    }
-    let pre = current.pre.as_str();
-    match pre.strip_prefix("alpha.").map(str::parse::<u64>) {
-        Some(Ok(2)) => Some(ALPHA2_CHECKLIST),
-        Some(Ok(3)) => Some(ALPHA3_CHECKLIST),
-        Some(Ok(4)) => Some(ALPHA4_CHECKLIST),
-        Some(Ok(5)) => Some(ALPHA5_CHECKLIST),
-        Some(Ok(number)) if number >= 6 => Some(ALPHA6_CHECKLIST),
-        Some(_) => None,
-        None if pre.starts_with("alpha") => None,
-        None => match pre.strip_prefix("rc.").map(str::parse::<u64>) {
-            Some(Ok(number)) if number >= 1 => Some(RC1_CHECKLIST),
-            _ => Some(ALPHA6_CHECKLIST),
-        },
-    }
-}
 
 /// What the plan says about the review locations a marker left out.
 fn reviewed_note(scan: &SourceScan) -> Option<String> {
@@ -64,21 +32,6 @@ fn reviewed_note(scan: &SourceScan) -> Option<String> {
     })
 }
 
-/// The part of the guide the plan links: the checklist for the project's
-/// version (or the `--from` version), or, for a v12 project, alpha.1, an
-/// unknown version or `--all-rules`, the table of changes from 12.1.0 that
-/// holds every finding's row.
-pub(super) fn guide_url(selection: &RuleSelection) -> String {
-    let checklist = selection
-        .baseline()
-        .filter(|_| !selection.all_rules)
-        .and_then(checklist);
-    match checklist {
-        Some(anchor) => format!("{GUIDE}#{anchor}"),
-        None => rules::MIGRATION_GUIDE_URL.to_string(),
-    }
-}
-
 /// What the plan says about the rules it skipped, when it skipped any.
 fn selection_note(selection: &RuleSelection) -> Option<String> {
     let baseline = selection.baseline()?;
@@ -87,9 +40,20 @@ fn selection_note(selection: &RuleSelection) -> Option<String> {
         (Some(_), Some(current)) => format!("passed with --from (this project uses {current})"),
         (Some(_), None) => "passed with --from".to_string(),
     };
+    let hidden = if selection.hidden_by_rule.is_empty() {
+        String::new()
+    } else {
+        let rules = selection
+            .hidden_by_rule
+            .iter()
+            .map(|(code, count)| format!("{code} {count}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!(", by rule: {rules}")
+    };
     (selection.skipped_rules > 0).then(|| {
         format!(
-            "introduced after {baseline}, {source}; earlier rules skipped: {} (findings hidden: {}); --all-rules applies every rule",
+            "introduced after {baseline}, {source}; earlier rules skipped: {} (findings hidden: {}{hidden}); --all-rules applies every rule",
             selection.skipped_rules, selection.hidden_findings
         )
     })
@@ -240,7 +204,14 @@ pub(super) fn plan_text(
         ));
     }
     if !scan.findings.is_empty() {
-        lines.push(format!("Migration guide: {}", guide_url(&scan.selection)));
+        for (index, url) in guide_urls(&scan.selection, target).iter().enumerate() {
+            let label = if index == 0 {
+                "Migration guide"
+            } else {
+                "Then"
+            };
+            lines.push(format!("{label}: {url}"));
+        }
     }
     if let Some(behavior) = super::behavior::summary(root, target) {
         lines.push(format!(
@@ -312,11 +283,19 @@ pub(super) fn render_report(
     if let Some(note) = reviewed_note(scan) {
         report.push_str(&format!("Reviewed: {note}.\n\n"));
     }
-    let guide = guide_url(&scan.selection);
-    if guide != rules::MIGRATION_GUIDE_URL {
-        report.push_str(&format!(
-            "Checklist for this project's Rullst version: {guide}\n\n"
-        ));
+    let guides = guide_urls(&scan.selection, target);
+    if guides
+        .first()
+        .is_some_and(|url| url != rules::MIGRATION_GUIDE_URL)
+    {
+        for (index, url) in guides.iter().enumerate() {
+            let label = if index == 0 {
+                "Checklist for this project's Rullst version"
+            } else {
+                "Then"
+            };
+            report.push_str(&format!("{label}: {url}\n\n"));
+        }
     }
     if scan.findings.is_empty() {
         report.push_str(
@@ -370,7 +349,10 @@ pub(super) fn render_report(
 /// (`null` unless the rule computed something for the location); the root adds
 /// `rule_selection` (with `from_version` and `target_rules_skipped` since
 /// 13.0.0-rc.1), and `finding_counts.reviewed` counts the review locations
-/// a `rullst-upgrade: reviewed` marker left out.
+/// a `rullst-upgrade: reviewed` marker left out. Since 13.1.0-rc.2,
+/// `migration_guides` lists every section the plan links, in reading order
+/// (`migration_guide` is the first), and `rule_selection.hidden_by_rule`
+/// counts the hidden findings per rule code.
 pub(super) fn render_json_report(
     root: &Path,
     target: &Version,
@@ -430,6 +412,7 @@ pub(super) fn render_json_report(
             "all_rules": scan.selection.all_rules,
             "skipped_rules": scan.selection.skipped_rules,
             "hidden_findings": scan.selection.hidden_findings,
+            "hidden_by_rule": scan.selection.hidden_by_rule,
             "target_rules_skipped": at_target_warning(target, &scan.selection).is_some(),
         },
         "unscanned_sources": unscanned,
@@ -447,7 +430,8 @@ pub(super) fn render_json_report(
                     .collect::<Vec<_>>(),
             })
         }),
-        "migration_guide": guide_url(&scan.selection),
+        "migration_guide": guide_urls(&scan.selection, target).first(),
+        "migration_guides": guide_urls(&scan.selection, target),
         "automatic_scope": [
             "workspace dependency manifests",
             "Cargo.lock resolution",
