@@ -369,10 +369,12 @@ impl core::marker::Sync for rullst_ai::ChatBuilder
 impl core::marker::Unpin for rullst_ai::ChatBuilder
 #[non_exhaustive] pub struct rullst_ai::ChatCompletion
 impl rullst_ai::ChatCompletion
+pub const fn rullst_ai::ChatCompletion::is_truncated(&self) -> bool
 pub const fn rullst_ai::ChatCompletion::usage(&self) -> core::option::Option<rullst_ai::TokenUsage>
 pub fn rullst_ai::ChatCompletion::into_text(self) -> alloc::string::String
 pub fn rullst_ai::ChatCompletion::new(text: impl core::convert::Into<alloc::string::String>, usage: core::option::Option<rullst_ai::TokenUsage>) -> Self
 pub fn rullst_ai::ChatCompletion::text(&self) -> &str
+pub fn rullst_ai::ChatCompletion::with_truncated(self, truncated: bool) -> Self
 impl core::clone::Clone for rullst_ai::ChatCompletion
 impl core::cmp::Eq for rullst_ai::ChatCompletion
 impl core::cmp::PartialEq for rullst_ai::ChatCompletion
@@ -1327,6 +1329,7 @@ pub fn rullst_ai::providers::anthropic::AnthropicProvider::with_model(self, mode
 pub fn rullst_ai::providers::anthropic::AnthropicProvider::with_request_timeout(self, request_timeout: core::time::Duration) -> Self
 pub fn rullst_ai::providers::anthropic::AnthropicProvider::with_stream_idle_timeout(self, idle_timeout: core::time::Duration) -> Self
 pub fn rullst_ai::providers::anthropic::AnthropicProvider::with_stream_total_timeout(self, total_timeout: core::time::Duration) -> Self
+pub fn rullst_ai::providers::anthropic::AnthropicProvider::with_truncated_replies(self) -> Self
 impl rullst_ai::AiProvider for rullst_ai::providers::anthropic::AnthropicProvider
 impl rullst_ai::StreamingAiProvider for rullst_ai::providers::anthropic::AnthropicProvider
 impl core::marker::Send for rullst_ai::providers::anthropic::AnthropicProvider
@@ -1408,6 +1411,7 @@ pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::with_m
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::with_request_timeout(self, request_timeout: core::time::Duration) -> Self
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::with_stream_idle_timeout(self, idle_timeout: core::time::Duration) -> Self
 pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::with_stream_total_timeout(self, total_timeout: core::time::Duration) -> Self
+pub fn rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider::with_truncated_replies(self) -> Self
 impl core::fmt::Debug for rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider
 impl rullst_ai::AiProvider for rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider
 impl rullst_ai::StreamingAiProvider for rullst_ai::providers::openai_compatible::OpenAiCompatibleProvider

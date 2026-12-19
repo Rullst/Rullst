@@ -25,6 +25,7 @@ pub struct AnthropicProvider {
     request_timeout: Duration,
     stream_timeouts: StreamTimeouts,
     max_tokens: u32,
+    truncated_replies: bool,
 }
 
 impl AnthropicProvider {
@@ -40,6 +41,7 @@ impl AnthropicProvider {
             request_timeout: DEFAULT_REQUEST_TIMEOUT,
             stream_timeouts: StreamTimeouts::UNSET,
             max_tokens: DEFAULT_MAX_TOKENS,
+            truncated_replies: false,
         }
     }
 
@@ -84,7 +86,7 @@ impl AnthropicProvider {
     /// adaptive thinking counts toward it). Zero is raised to one, and the API
     /// rejects a value above the model's own output limit. A reply that
     /// reaches the limit fails with [`AiError::ApiError`] rather than returning
-    /// the partial text.
+    /// the partial text, unless [`Self::with_truncated_replies`] is set.
     ///
     /// A non-streaming request must end within the request timeout (30
     /// seconds by default), and a reply of thousands of tokens can take longer
@@ -95,6 +97,26 @@ impl AnthropicProvider {
     /// [`Self::with_request_timeout`].
     pub fn with_max_tokens(mut self, max_tokens: u32) -> Self {
         self.max_tokens = max_tokens.max(1);
+        self
+    }
+
+    /// Returns a reply that reached the output token limit (`stop_reason`
+    /// `max_tokens`) from [`AiProvider::chat_with_usage`] as a partial answer
+    /// whose [`ChatCompletion::is_truncated`] is `true`, instead of failing
+    /// (since 13.1; off by default, as in 13.0).
+    ///
+    /// Only `chat_with_usage` (and so
+    /// [`ChatBuilder::send_with_usage`](crate::ai::ChatBuilder::send_with_usage))
+    /// can mark the answer, so every method returning plain text (`prompt`,
+    /// `chat`, `prompt_json`, `prompt_with_image`) still fails with
+    /// [`AiError::ApiError`] on such a reply, and so does a stream. A reply
+    /// cut by the context window (`model_context_window_exceeded`) or declined
+    /// (`refusal`) is always an error. In offline mode a reply of more words
+    /// than the output token limit is cut to that many words and marked
+    /// truncated.
+    #[must_use]
+    pub fn with_truncated_replies(mut self) -> Self {
+        self.truncated_replies = true;
         self
     }
 
@@ -129,13 +151,42 @@ impl AnthropicProvider {
     }
 
     async fn send_body(&self, body: serde_json::Value) -> Result<String, AiError> {
-        self.send_completion(body)
+        self.send_completion(body, false)
             .await
             .map(ChatCompletion::into_text)
     }
 
+    /// The chat answer; a reply cut at the output token limit is returned
+    /// marked only when `mark_truncated` is set (the caller can carry the
+    /// mark) and the provider accepts truncated replies.
+    async fn completion(
+        &self,
+        messages: &[Message],
+        mark_truncated: bool,
+    ) -> Result<ChatCompletion, AiError> {
+        let messages = prepare_messages(messages)?;
+        let accept_truncated = mark_truncated && self.truncated_replies;
+        if self.mode.is_mock() {
+            let text = mock::chat_response(self.provider_name(), &self.model, &messages);
+            if !self.truncated_replies {
+                return Ok(ChatCompletion::new(text, None));
+            }
+            let completion = mock::limited_chat_response(text, Some(self.max_tokens));
+            if completion.is_truncated() && !accept_truncated {
+                return Err(incomplete_error("max_tokens", self.max_tokens));
+            }
+            return Ok(completion);
+        }
+        self.send_completion(self.build_chat_payload(&messages), accept_truncated)
+            .await
+    }
+
     /// The answer plus `usage` (<https://docs.anthropic.com/en/api/messages>).
-    async fn send_completion(&self, body: serde_json::Value) -> Result<ChatCompletion, AiError> {
+    async fn send_completion(
+        &self,
+        body: serde_json::Value,
+        accept_truncated: bool,
+    ) -> Result<ChatCompletion, AiError> {
         let response = http_client()?
             .post(endpoint(&self.base_url, "messages"))
             .timeout(self.request_timeout)
@@ -147,7 +198,10 @@ impl AnthropicProvider {
             .map_err(AiError::request)?;
         let response = success_response(response, self.provider_name()).await?;
         let json = read_json(response, self.provider_name()).await?;
-        reject_incomplete(&json, self.max_tokens)?;
+        let truncated = accept_truncated && json["stop_reason"] == "max_tokens";
+        if !truncated {
+            reject_incomplete(&json, self.max_tokens)?;
+        }
         let text = json["content"]
             .as_array()
             .and_then(|content| {
@@ -158,31 +212,36 @@ impl AnthropicProvider {
                 })
             })
             .map(str::to_string)
+            // The limit can be reached before any text, for example while thinking.
+            .or_else(|| truncated.then(String::new))
             .ok_or_else(|| AiError::ApiError("Anthropic returned no text content".to_string()))?;
-        Ok(ChatCompletion::new(
-            text,
-            TokenUsage::from_anthropic(&json["usage"]),
-        ))
+        Ok(
+            ChatCompletion::new(text, TokenUsage::from_anthropic(&json["usage"]))
+                .with_truncated(truncated),
+        )
     }
 }
 
 /// Rejects a reply the Messages API reports as cut short or declined, so the
 /// partial text is never returned as a complete answer.
 fn reject_incomplete(json: &serde_json::Value, max_tokens: u32) -> Result<(), AiError> {
-    let (stop_reason, cause) = match json["stop_reason"].as_str() {
-        Some(reason @ "max_tokens") => (
-            reason,
-            format!("the reply reached the limit of {max_tokens} output tokens"),
-        ),
-        Some(reason @ "model_context_window_exceeded") => {
-            (reason, "the model context window was exhausted".to_string())
+    match json["stop_reason"].as_str() {
+        Some(reason @ ("max_tokens" | "model_context_window_exceeded" | "refusal")) => {
+            Err(incomplete_error(reason, max_tokens))
         }
-        Some(reason @ "refusal") => (reason, "the model declined to continue".to_string()),
-        _ => return Ok(()),
+        _ => Ok(()),
+    }
+}
+
+fn incomplete_error(stop_reason: &str, max_tokens: u32) -> AiError {
+    let cause = match stop_reason {
+        "max_tokens" => format!("the reply reached the limit of {max_tokens} output tokens"),
+        "model_context_window_exceeded" => "the model context window was exhausted".to_string(),
+        _ => "the model declined to continue".to_string(),
     };
-    Err(AiError::ApiError(format!(
+    AiError::ApiError(format!(
         "Anthropic reply is incomplete: {cause} (stop_reason {stop_reason})"
-    )))
+    ))
 }
 
 #[async_trait]
@@ -212,19 +271,13 @@ impl AiProvider for AnthropicProvider {
     }
 
     async fn chat(&self, messages: &[Message]) -> Result<String, AiError> {
-        self.chat_with_usage(messages)
+        self.completion(messages, false)
             .await
             .map(ChatCompletion::into_text)
     }
 
     async fn chat_with_usage(&self, messages: &[Message]) -> Result<ChatCompletion, AiError> {
-        let messages = prepare_messages(messages)?;
-        if self.mode.is_mock() {
-            let text = mock::chat_response(self.provider_name(), &self.model, &messages);
-            return Ok(ChatCompletion::new(text, None));
-        }
-        self.send_completion(self.build_chat_payload(&messages))
-            .await
+        self.completion(messages, true).await
     }
 
     async fn prompt_with_image(&self, text: &str, image_bytes: &[u8]) -> Result<String, AiError> {
