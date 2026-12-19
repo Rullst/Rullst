@@ -15,6 +15,8 @@ const DOCTOR_DOCS: &str =
 const DEV_DOCS: &str = "https://rullst.github.io/Rullst/book/cli_reference.html#cargo-rullst-dev";
 const DATABASE_DOCS: &str =
     "https://rullst.github.io/Rullst/book/cli_reference.html#cargo-rullst-dbmigrate";
+const PIN_CHECK_DOCS: &str =
+    "https://rullst.github.io/Rullst/book/cli_reference.html#the-rullst-version-check";
 const MOVED_STARTERS_DOCS: &str =
     "https://rullst.github.io/Rullst/book/cli_reference.html#starters-that-moved-to-the-examples";
 
@@ -37,6 +39,8 @@ pub(crate) struct Facts {
     pub project_root: Option<String>,
     /// `cargo rullst new` was asked for a blueprint that moved to `examples/`.
     pub moved: Option<crate::blueprints::MovedBlueprint>,
+    /// A `make:*` command stopped on the project's older `rullst` pin.
+    pub older_pin: Option<crate::generators::pin_check::OlderRullstPin>,
 }
 
 impl Facts {
@@ -67,6 +71,10 @@ impl Facts {
             }
             if let Some(moved) = error.downcast_ref::<crate::blueprints::MovedBlueprint>() {
                 facts.moved = Some(*moved);
+            }
+            if let Some(pin) = error.downcast_ref::<crate::generators::pin_check::OlderRullstPin>()
+            {
+                facts.older_pin = Some(pin.clone());
             }
             if let Some(database) = error.downcast_ref::<sqlx::Error>() {
                 facts.database |= matches!(
@@ -306,6 +314,11 @@ pub(crate) fn classify(facts: &Facts) -> Friendly {
                  generated from it keep working."
             ))
             .docs(MOVED_STARTERS_DOCS);
+    }
+    if let Some(pin) = &facts.older_pin {
+        return Friendly::new("This project pins an older Rullst", facts)
+            .fix(pin.fix())
+            .docs(PIN_CHECK_DOCS);
     }
     if not_in_project(facts) {
         let mut friendly = Friendly::new("Not inside a Rullst project", facts).docs(START_HERE);
