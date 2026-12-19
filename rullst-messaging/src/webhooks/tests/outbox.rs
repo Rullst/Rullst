@@ -103,6 +103,46 @@ async fn failures_report_their_identity_and_closed_windows_are_invalid_leases() 
 }
 
 #[tokio::test]
+async fn retry_is_offered_only_for_dead_letters_inside_their_window() {
+    let (path, url) = fixture();
+    let clock = ManualClock::at(START);
+    let store = open(&url, config("windows", 4), &clock).await.unwrap();
+    let record = |state| {
+        WebhookDeliveryRecord::new(
+            "msg_1".into(),
+            "invoice.ready".into(),
+            state,
+            3,
+            START,
+            Some("webhook.http_500".into()),
+            Some(START),
+        )
+    };
+    let dead = record(WebhookDeliveryState::DeadLettered);
+    assert!(store.can_retry(&dead));
+    clock.advance(86_400_000 - 1);
+    assert!(store.can_retry(&dead));
+    for state in [
+        WebhookDeliveryState::Pending,
+        WebhookDeliveryState::InFlight,
+        WebhookDeliveryState::Delivered,
+        WebhookDeliveryState::Cancelled,
+    ] {
+        assert!(!store.can_retry(&record(state)), "{state:?}");
+    }
+    clock.advance(1);
+    assert!(!store.can_retry(&dead));
+
+    // A record published after the clock's present is refused too.
+    let early = ManualClock::at(START - 1);
+    let early_store = open(&url, config("early", 4), &early).await.unwrap();
+    assert!(!early_store.can_retry(&dead));
+    early_store.close().await;
+    store.close().await;
+    cleanup(&path);
+}
+
+#[tokio::test]
 async fn purge_cutoffs_start_at_zero_and_negative_ones_are_clock_errors() {
     let (path, url) = fixture();
     let clock = ManualClock::at(START);

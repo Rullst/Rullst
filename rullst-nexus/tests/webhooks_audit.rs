@@ -275,6 +275,38 @@ async fn exercise_webhook_audit(orm_url: &str) {
     );
     assert_eq!(webhook_retry_audits().await, 2);
 
+    // 6. The audit row of a retry in a tenant's outbox records that tenant.
+    let fourth = outbox
+        .enqueue("evt-4", "invoice.failed", br#"{}"#.to_vec())
+        .await
+        .unwrap();
+    mark_dead(&path, fourth.id().as_str()).await;
+    let tenant_app = Nexus::new()
+        .with_auth(USER, PASS)
+        .with_required_audit()
+        .with_tenant_webhook_outbox("billing", "acme", outbox.clone())
+        .try_build()
+        .unwrap();
+    let mut request = with_loopback(
+        authed_request(Method::POST, "/webhooks/billing/retry")
+            .header(header::COOKIE, &csrf_cookie)
+            .header("x-csrf-token", &csrf_value)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from(format!("delivery_id={}", fourth.id().as_str())))
+            .unwrap(),
+    );
+    request
+        .extensions_mut()
+        .insert(rullst_core::security::TenantContext::try_new("acme").unwrap());
+    assert_eq!(
+        tenant_app.oneshot(request).await.unwrap().status(),
+        StatusCode::OK
+    );
+    let tenant_rows = recent_nexus_audits(100, Some("acme")).await.unwrap();
+    assert_eq!(tenant_rows.len(), 1);
+    assert_eq!(tenant_rows[0].action, "webhook_retry");
+    assert_eq!(tenant_rows[0].tenant_id.as_deref(), Some("acme"));
+
     outbox.close().await;
     cleanup_sqlite(&path);
 }

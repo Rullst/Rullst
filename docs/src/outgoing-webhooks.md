@@ -152,7 +152,10 @@ Receiver-side effect deduplication remains necessary.
 request already in flight or undo a receiver effect. Stale workers cannot
 acknowledge or retry the cancelled claim. `retry_failed` starts a new explicit
 operator attempt budget with the same ID and original deadline; it cannot revive
-cancelled, accepted, purged or expired work. Host applications authorize these
+cancelled, accepted, purged or expired work; `can_retry(&record)` (since 13.1)
+tells from a `recent_deliveries` record whether it would be accepted now: a
+dead letter, not cancelled, before the end of its window by the outbox's clock.
+Host applications authorize these
 management actions and own disciplined trusted time. The shared broker does not
 provide persistent clock anti-rollback or certify restore/failover behavior.
 

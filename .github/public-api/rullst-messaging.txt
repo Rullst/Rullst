@@ -1013,6 +1013,7 @@ pub async fn rullst_messaging::webhooks::WebhookOutbox::open(database_url: impl 
 pub async fn rullst_messaging::webhooks::WebhookOutbox::purge_terminal(&self, created_before_ms: i64, limit: usize) -> core::result::Result<u64, rullst_messaging::webhooks::WebhookError>
 pub async fn rullst_messaging::webhooks::WebhookOutbox::recent_deliveries(&self, limit: usize) -> core::result::Result<alloc::vec::Vec<rullst_messaging::webhooks::WebhookDeliveryRecord>, rullst_messaging::webhooks::WebhookError>
 pub async fn rullst_messaging::webhooks::WebhookOutbox::retry_failed(&self, delivery_id: impl core::convert::Into<alloc::string::String>) -> core::result::Result<(), rullst_messaging::webhooks::WebhookError>
+pub fn rullst_messaging::webhooks::WebhookOutbox::can_retry(&self, record: &rullst_messaging::webhooks::WebhookDeliveryRecord) -> bool
 pub fn rullst_messaging::webhooks::WebhookOutbox::namespace(&self) -> &str
 impl<C: core::clone::Clone> core::clone::Clone for rullst_messaging::webhooks::WebhookOutbox<C>
 impl<C> core::fmt::Debug for rullst_messaging::webhooks::WebhookOutbox<C>

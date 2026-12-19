@@ -48,9 +48,10 @@ pub enum NexusBuildError {
     /// Added in 13.1.0; earlier releases returned
     /// [`Self::LocalAccessRequiresDebugBuild`] for this case too.
     LocalAccessRequiresDevelopmentEnvironment,
-    /// A webhook outbox registered with `Nexus::with_webhook_outbox` has an
-    /// invalid or duplicate name, or more than 16 outboxes were registered.
-    /// Added in 13.1.0.
+    /// A webhook outbox registered with `Nexus::with_webhook_outbox` or
+    /// `Nexus::with_tenant_webhook_outbox` has an invalid or duplicate name or
+    /// an invalid tenant identifier, or more than 16 outboxes were
+    /// registered. Added in 13.1.0.
     InvalidWebhookOutbox,
 }
 

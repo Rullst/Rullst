@@ -8,6 +8,8 @@ mod retry;
 #[cfg(feature = "webhooks")]
 mod views;
 
+#[cfg(all(test, feature = "webhooks"))]
+mod tenant_tests;
 #[cfg(test)]
 mod tests;
 
@@ -47,7 +49,21 @@ pub(crate) fn validate_outbox_name(name: &str) -> bool {
 #[cfg(feature = "webhooks")]
 pub(crate) struct RegisteredWebhookOutbox {
     pub(crate) name: String,
+    /// The tenant whose deliveries the outbox holds; `None` for an outbox
+    /// registered without one.
+    pub(crate) tenant: Option<String>,
     pub(crate) outbox: rullst_messaging::webhooks::WebhookOutbox,
+}
+
+#[cfg(feature = "webhooks")]
+impl RegisteredWebhookOutbox {
+    /// Whether a request with this trusted tenant (`None` without a
+    /// `TenantContext`) may see and act on the outbox: only an exact match,
+    /// so a tenant never sees another tenant's outbox or an outbox registered
+    /// without a tenant, and a request without a tenant sees only those.
+    pub(crate) fn visible_to(&self, tenant: Option<&str>) -> bool {
+        self.tenant.as_deref() == tenant
+    }
 }
 
 #[cfg(feature = "webhooks")]
@@ -59,34 +75,56 @@ pub(crate) struct WebhookRegistry {
 #[cfg(feature = "webhooks")]
 impl WebhookRegistry {
     pub(crate) fn try_new(
-        entries: Vec<(String, rullst_messaging::webhooks::WebhookOutbox)>,
+        entries: Vec<(
+            String,
+            Option<String>,
+            rullst_messaging::webhooks::WebhookOutbox,
+        )>,
     ) -> Result<Self, crate::nexus::NexusBuildError> {
         if entries.len() > MAX_WEBHOOK_OUTBOXES {
             return Err(crate::nexus::NexusBuildError::InvalidWebhookOutbox);
         }
         let mut seen = std::collections::HashSet::with_capacity(entries.len());
         let mut registered = Vec::with_capacity(entries.len());
-        for (name, outbox) in entries {
-            if !validate_outbox_name(&name) || !seen.insert(name.clone()) {
+        for (name, tenant, outbox) in entries {
+            let valid_tenant = tenant.as_ref().is_none_or(|tenant| {
+                rullst_core::security::TenantContext::try_new(tenant.as_str()).is_ok()
+            });
+            if !valid_tenant || !validate_outbox_name(&name) || !seen.insert(name.clone()) {
                 return Err(crate::nexus::NexusBuildError::InvalidWebhookOutbox);
             }
-            registered.push(RegisteredWebhookOutbox { name, outbox });
+            registered.push(RegisteredWebhookOutbox {
+                name,
+                tenant,
+                outbox,
+            });
         }
         Ok(Self {
             outboxes: Arc::from(registered),
         })
     }
 
-    pub(crate) fn iter(&self) -> impl Iterator<Item = &RegisteredWebhookOutbox> {
-        self.outboxes.iter()
+    /// The outboxes a request with this tenant may see, in registration order.
+    pub(crate) fn visible<'a>(
+        &'a self,
+        tenant: Option<&'a str>,
+    ) -> impl Iterator<Item = &'a RegisteredWebhookOutbox> {
+        self.outboxes
+            .iter()
+            .filter(move |entry| entry.visible_to(tenant))
     }
 
+    #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.outboxes.len()
     }
 
-    pub(crate) fn get(&self, name: &str) -> Option<&RegisteredWebhookOutbox> {
-        self.outboxes.iter().find(|entry| entry.name == name)
+    /// The named outbox when a request with this tenant may act on it;
+    /// another tenant's outbox is reported as unknown.
+    pub(crate) fn get(&self, name: &str, tenant: Option<&str>) -> Option<&RegisteredWebhookOutbox> {
+        self.outboxes
+            .iter()
+            .find(|entry| entry.name == name && entry.visible_to(tenant))
     }
 }
 
