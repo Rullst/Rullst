@@ -332,3 +332,17 @@ fn an_outside_upgrades_directory_must_be_private() {
         .to_string();
     assert_eq!(error, refused);
 }
+
+/// An existing upgrades directory is reused; any other failure to create
+/// it is reported.
+#[test]
+fn creating_the_upgrades_directory_reports_errors_other_than_existing() {
+    let directory = tempfile::tempdir().unwrap();
+    let upgrades = directory.path().join("rullst-upgrades");
+    owner::create_private(&upgrades).unwrap();
+    owner::create_private(&upgrades).unwrap();
+    assert!(upgrades.is_dir());
+    let error =
+        owner::create_private(&directory.path().join("missing/rullst-upgrades")).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+}
