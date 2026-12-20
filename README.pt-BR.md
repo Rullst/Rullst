@@ -124,6 +124,56 @@ Sites no ar hoje, todos feitos com Rullst:
   [Portfolio](https://rullst-portfolio.redpond-24d9228d.eastus.azurecontainerapps.io/)
   (dormem quando ninguém acessa; o primeiro carregamento pode levar 20–30 segundos).
 
+## ⚡ Desempenho medido
+
+O [Rullst/Benchmarks](https://rullst.win/Benchmarks/) (em inglês) compara cada
+nova versão do Rullst com o Axum e outros frameworks, com o mesmo harness e os
+mesmos limites de recursos, em máquinas hospedadas pelo GitHub. Ele mede cargas
+específicas, não a velocidade em geral nem um ranking definitivo de frameworks.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Rullst/Rullst/main/images/readme/benchmark-13.1.0-rc.1-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Rullst/Rullst/main/images/readme/benchmark-13.1.0-rc.1-light.svg">
+    <img src="https://raw.githubusercontent.com/Rullst/Rullst/main/images/readme/benchmark-13.1.0-rc.1-light.svg" alt="Gráfico de pontos das pontuações do Rullst 13.1.0-rc.1 em relação ao Axum (1,00) na execução 50472175216 do Rullst/Benchmarks. Rullst como gerado: Hello world 0,62, Banco de dados 1,02, Aplicação 0,83. Rullst (mínimo), a mesma aplicação sem o Server e o middleware dele, um diagnóstico: 1,03, 1,08 e 0,94. Axum com o teste de conexão desligado: 1,24 em Banco de dados e 1,16 em Aplicação. Uma marca por máquina (Xeon 6973P-C, EPYC 7763, Xeon 6975P-C). Os rótulos do gráfico estão em inglês." width="100%">
+  </picture>
+</p>
+
+Pontuação em relação ao Axum 0.8.9 medido na mesma máquina em rodadas
+alternadas (1,00 = Axum; mais significa mais requisições por segundo, ou menos
+segundos de CPU do servidor e do PostgreSQL por requisição quando um dos lados
+ficou limitado pelo cliente). Marcas: uma máquina cada, por modelo de CPU;
+barra: a pontuação da categoria, com todas as máquinas juntas. Máquinas de 4
+vCPUs hospedadas pelo GitHub, o servidor nas 2 threads SMT de um núcleo, o
+PostgreSQL 18.6 e o wrk nas outras 2, loopback, HTTP/1.1, sem TLS. Rullst
+13.1.0-rc.1, [execução 50472175216](https://github.com/Rullst/Benchmarks/actions/runs/50472175216),
+19 e 20 de dezembro de 2026.
+
+- O Rullst como o `cargo rullst new` o gera pontuou 0,62× o Axum em Hello world
+  (0,58–0,63 por máquina), 1,02× em Banco de dados (1,00–1,06, dentro da
+  margem de empate do Axum; veja a nota sobre o teste de conexão abaixo) e
+  0,83× em Aplicação (0,82–0,83).
+- A mesma aplicação sem o `Server` e o middleware dele pontuou 1,03×, 1,08× e
+  0,94× nos mesmos três modelos de CPU.
+- Nenhum erro ou timeout em 388,6 milhões de requisições ao Rullst como gerado
+  (15 rodadas em 3 máquinas).
+- Posições 3–4 de 16 na pontuação geral, com os pesos 2:2:2:1:1; outros pesos
+  mudam a ordem, e o resultado são as categorias.
+
+<sub>Margens de empate das pontuações do Rullst nesta execução: ±6,3% (Hello
+world), ±6,0% (Banco de dados) e ±10,5% (Aplicação); pontuações mais próximas
+que isso são dadas como empatadas. O Axum, o Actix Web e o Loco testam cada
+conexão do pool com uma ida e volta antes de usá-la (o padrão do SQLx); o ORM
+do Rullst só faz isso com uma conexão ociosa há pelo menos 500 ms, e o Axum
+com esse teste desligado pontuou 1,24× em Banco de dados e 1,16× em Aplicação.
+`/form` e `/me` usam o desenho de CSRF e o armazenamento de sessão de cada
+framework. O Rullst como gerado roda o WAF, a proteção contra CSRF e os
+cabeçalhos seguros em toda rota. O mantenedor do Rullst mantém o benchmark e
+escreveu todas as implementações dele. Estas não são medições de nenhuma
+aplicação em produção. Uma execução mais nova pode ser diferente: os
+[resultados completos, o método e as limitações](https://rullst.win/Benchmarks/)
+(em inglês) são atualizados a cada versão medida.</sub>
+
 ## 🎓 Aprenda na Rullst Academy
 
 A [Rullst Academy](https://academy.rullst.win/pt-BR) ensina Rust e Rullst do zero
