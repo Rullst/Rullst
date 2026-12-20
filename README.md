@@ -562,6 +562,49 @@ regressions, not universal speed or a ranking of frameworks; read the
 [methodology](https://rullst.github.io/Rullst/book/tutorials/35-high-performance-benchmarking.html) alongside the
 results.
 
+### Rullst 13.1.0-rc.1 against Axum
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Rullst/Rullst/main/images/readme/benchmark-13.1.0-rc.1-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Rullst/Rullst/main/images/readme/benchmark-13.1.0-rc.1-light.svg">
+    <img src="https://raw.githubusercontent.com/Rullst/Rullst/main/images/readme/benchmark-13.1.0-rc.1-light.svg" alt="Dot chart of Rullst 13.1.0-rc.1's scores relative to Axum (1.00) in run 50472175216 of Rullst/Benchmarks. Rullst as generated: Hello world 0.62, Database 1.02, Application 0.83. Rullst (minimal), the same application without Server and its middleware, a diagnostic: 1.03, 1.08 and 0.94. Axum with the connection test switched off: 1.24 in Database and 1.16 in Application. One mark per runner (Xeon 6973P-C, EPYC 7763, Xeon 6975P-C)." width="100%">
+  </picture>
+</p>
+
+Score relative to Axum 0.8.9 measured on the same runner in alternating rounds
+(1.00 = Axum; higher means more requests/s, or fewer server and PostgreSQL
+CPU-seconds per request when either side was client-bound). Marks: one runner
+each, by CPU model; bar: the category score, all jobs pooled. GitHub-hosted
+4-vCPU runners, the server on the 2 SMT threads of one core, PostgreSQL 18.6
+and wrk on the other 2, loopback, HTTP/1.1, no TLS. Rullst 13.1.0-rc.1,
+[run 50472175216](https://github.com/Rullst/Benchmarks/actions/runs/50472175216),
+19–20 December 2026.
+
+- Rullst as `cargo rullst new` generates it scored 0.62× Axum in Hello world
+  (0.58–0.63 per runner), 1.02× in Database (1.00–1.06, within the tie margin
+  of Axum; see the connection-test note below) and 0.83× in Application
+  (0.82–0.83).
+- The same application without `Server` and its middleware scored 1.03×,
+  1.08× and 0.94× on the same three CPU models.
+- No errors or timeouts in 388.6 million requests to Rullst as generated
+  (15 rounds on 3 runners).
+- Overall positions 3–4 of 16 with the weights 2:2:2:1:1; other weights
+  change the order, and the categories are the result.
+
+<sub>Tie margins of Rullst's scores in this run: ±6.3% (Hello world), ±6.0%
+(Database) and ±10.5% (Application); closer scores are reported as tied.
+Axum, Actix Web and Loco test each pooled connection with a round trip before
+use (SQLx's default); Rullst's ORM does so only for a connection idle for at
+least 500 ms, and Axum with that test switched off scored 1.24× in Database
+and 1.16× in Application. `/form` and `/me` use each framework's own CSRF
+design and session store. Rullst as generated runs its WAF, CSRF protection
+and secure headers on every route. Rullst's maintainer maintains the benchmark
+and wrote every implementation in it. These are not measurements of any
+application in production. A newer run can differ: the
+[full results, method and limitations](https://rullst.win/Benchmarks/) are
+updated with every measured release.</sub>
+
 ## 🎓 Learn with Rullst Academy
 
 [Rullst Academy](https://academy.rullst.win/) is a free learning platform — built

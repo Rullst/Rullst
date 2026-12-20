@@ -4,12 +4,15 @@
 
 #![allow(clippy::expect_used)]
 
+use super::super::context::tests::sleeps;
 use super::super::text::url_decode;
 use super::*;
 
 /// The matcher of the 13.1 development line before the one-scan change:
-/// every function it ran, copied verbatim from `detect.rs` at `49ab5b5fd`
-/// (the constants it reads did not change).
+/// every function it ran, copied verbatim from `detect.rs` at `49ab5b5fd`.
+/// The two lists of substrings it reads lost `javascript:` and `sleep(` when
+/// those got a context (the `context` module); `context_tests` states what
+/// the scan does with them.
 mod reference {
     use super::super::{
         COMMAND_END, EVENT_HANDLER_SUBSTRINGS, EVENT_HANDLERS, OPERATOR_WINDOW, Ruleset,
@@ -293,6 +296,8 @@ fn fragments() -> Vec<&'static str> {
         concat!("sle", "e("),
         "bas",
     ]);
+    // The two signatures with a context, and what that context is made of.
+    fragments.extend(super::super::context::tests::FRAGMENTS);
     fragments
 }
 
@@ -340,29 +345,47 @@ fn the_one_scan_matcher_decides_as_the_one_it_replaced() {
 
     let mut matched = 0_usize;
     let mut checked = 0_usize;
+    let (mut probes, mut rust_sleeps, mut schemes) = (0_usize, 0_usize, 0_usize);
     for text in &texts {
         for variant in variants(text) {
+            let shown = String::from_utf8_lossy(&variant);
+            let probe = sleeps(&shown);
             for rules in [Ruleset::V13_0, Ruleset::V13_1] {
-                let expected = reference::matches_signature(&variant, rules);
+                let expected = reference::matches_signature(&variant, rules) || probe;
                 assert_eq!(
                     matches_signature(&variant, rules),
                     expected,
-                    "{rules:?}: {:?}",
-                    String::from_utf8_lossy(&variant)
+                    "{rules:?}: {shown:?}"
                 );
+                let mut scheme = false;
+                assert_eq!(scan(&variant, rules, &mut scheme), expected, "{shown:?}");
+                // The scan stops at a signature, so it has met every
+                // `javascript:` only of a text without one.
+                if !expected {
+                    assert_eq!(scheme, shown.contains("javascript:"), "{shown:?}");
+                    schemes += usize::from(scheme);
+                    rust_sleeps += usize::from(shown.contains("sleep("));
+                }
+                probes += usize::from(probe);
                 matched += usize::from(expected);
                 checked += 1;
             }
         }
     }
-    // Both answers occur often.
+    // Both answers occur often, and so does each side of the two contexts.
     assert!(matched > checked / 10, "{matched} of {checked}");
     assert!(checked - matched > checked / 10, "{matched} of {checked}");
+    assert!(probes > 1_000, "{probes}");
+    assert!(rust_sleeps > 100, "{rust_sleeps}");
+    assert!(schemes > 1_000, "{schemes}");
 }
 
 #[test]
 fn each_substring_signature_matches_wherever_it_starts() {
-    for signature in XSS_SIGNATURES.iter().chain(SQL_PROBES) {
+    assert_eq!(XSS_SIGNATURES, ["<script", "document.cookie"]);
+    assert_eq!(SQL_PROBES.len(), 9);
+    // `sleep(` is found by its first byte in the same scan.
+    for signature in XSS_SIGNATURES.iter().chain(SQL_PROBES).chain(&["sleep("]) {
         for text in [
             (*signature).to_owned(),
             format!("x{signature}"),

@@ -122,7 +122,7 @@ async fn production_baseline_honours_the_exemption_and_keeps_the_rest() {
 
 /// The response to `request` and the formatted WAF `tracing` lines written
 /// while it ran.
-async fn logged(app: Router, request: Request<Body>) -> (StatusCode, Bytes, String) {
+pub(super) async fn logged(app: Router, request: Request<Body>) -> (StatusCode, Bytes, String) {
     #[derive(Clone, Default)]
     struct Capture(Arc<Mutex<Vec<u8>>>);
     impl std::io::Write for Capture {

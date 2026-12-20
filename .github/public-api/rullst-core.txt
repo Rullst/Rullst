@@ -747,6 +747,7 @@ pub rullst_core::SecurityConfig::csrf_signed_webhook_paths: alloc::vec::Vec<allo
 pub rullst_core::SecurityConfig::csrf_static_prefixes: alloc::vec::Vec<alloc::string::String>
 pub rullst_core::SecurityConfig::csrf_static_paths: alloc::vec::Vec<alloc::string::String>
 pub rullst_core::SecurityConfig::waf_body_exempt_paths: alloc::vec::Vec<alloc::string::String>
+pub rullst_core::SecurityConfig::waf_body_exempt_fields: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::vec::Vec<alloc::string::String>>
 pub rullst_core::SecurityConfig::trusted_proxies: alloc::vec::Vec<alloc::string::String>
 pub rullst_core::SecurityConfig::trusted_proxy_header: alloc::string::String
 pub rullst_core::SecurityConfig::trust_forwarded_proto: bool

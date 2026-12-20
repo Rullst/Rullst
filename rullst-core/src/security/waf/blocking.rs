@@ -14,18 +14,20 @@ const INLINE_SCREEN_BYTES: usize = 64 * 1024;
 static SCREENING_PERMITS: OnceLock<Semaphore> = OnceLock::new();
 
 /// The rule a complete inspected body breaks, as [`screen_body_bytes`]
-/// decides it. A body over 64 KiB is screened on Tokio's blocking pool when
-/// this task runs on a Tokio runtime, and in place otherwise.
+/// decides it with the route's `exempt` fields. A body over 64 KiB is
+/// screened on Tokio's blocking pool when this task runs on a Tokio runtime,
+/// and in place otherwise.
 pub(super) async fn screen_body(
     headers: &HeaderMap,
     bytes: &Bytes,
     rules: Ruleset,
+    exempt: Vec<String>,
 ) -> Option<Rule> {
     if screens_off_worker(bytes.len()) {
         let (headers, bytes) = (headers.clone(), bytes.clone());
-        off_worker(move || screen_body_bytes(&headers, &bytes, rules)).await
+        off_worker(move || screen_body_bytes(&headers, &bytes, rules, &exempt)).await
     } else {
-        screen_body_bytes(headers, bytes, rules)
+        screen_body_bytes(headers, bytes, rules, &exempt)
     }
 }
 
@@ -112,18 +114,18 @@ mod tests {
                     let headers = headers(content_type);
                     let body = body_ending_with(refused, length);
                     assert_eq!(
-                        screen_body(&headers, &body, rules).await,
+                        screen_body(&headers, &body, rules, Vec::new()).await,
                         Some(Rule::Body),
                         "{length} {rules:?} {content_type}"
                     );
                     let body = body_ending_with(passed, length);
-                    assert_eq!(screen_body(&headers, &body, rules).await, None);
+                    assert_eq!(screen_body(&headers, &body, rules, Vec::new()).await, None);
                 }
             }
         }
         let body = Bytes::from(vec![0xff; INLINE_SCREEN_BYTES + 1]);
         assert_eq!(
-            screen_body(&headers("text/plain"), &body, Ruleset::V13_1).await,
+            screen_body(&headers("text/plain"), &body, Ruleset::V13_1, Vec::new()).await,
             Some(Rule::BodyNotUtf8)
         );
     }
@@ -132,7 +134,7 @@ mod tests {
     fn a_large_body_is_screened_in_place_outside_a_runtime() {
         let body = body_ending_with("; cat /etc/hosts", INLINE_SCREEN_BYTES + 1);
         let headers = headers("text/plain");
-        let screening = std::pin::pin!(screen_body(&headers, &body, Ruleset::V13_0));
+        let screening = std::pin::pin!(screen_body(&headers, &body, Ruleset::V13_0, Vec::new()));
         let mut context = std::task::Context::from_waker(std::task::Waker::noop());
         // Without a runtime nothing is awaited: the first poll decides.
         assert_eq!(

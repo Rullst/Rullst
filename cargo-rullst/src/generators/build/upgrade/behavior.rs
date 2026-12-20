@@ -73,7 +73,7 @@ const OPT_IN_CHANGES: [(&str, &str); 3] = [
     ),
     (
         "13.1",
-        "the Core WAF adds rules in staging and production (inline `<svg`, `onload`/`onerror`/`onfocus`/`onmouseover` with spaces before `=`, numeric character references, a second percent-decoding pass, the content of MySQL `/*! */` comments) that also refuse ordinary content such as an inline SVG icon, `window.onload = init` or an already-encoded URL; run in development first, read the `rullst::security::waf` warnings and list legitimate routes in [security] waf_body_exempt_paths",
+        "the Core WAF adds rules in staging and production (inline `<svg`, `onload`/`onerror`/`onfocus`/`onmouseover` with spaces before `=`, numeric character references, a second percent-decoding pass, the content of MySQL `/*! */` comments) that also refuse ordinary content such as an inline SVG icon, `window.onload = init` or an already-encoded URL; run in development first, read the `rullst::security::waf` warnings and list the body fields that take such content in [security] waf_body_exempt_fields, or a route whose whole body does in [security] waf_body_exempt_paths",
     ),
 ];
 
@@ -162,7 +162,9 @@ mod tests {
         assert!(text_13_1.contains(
             "  - 13.1: the Core WAF adds rules in staging and production (inline `<svg`"
         ));
-        assert!(text_13_1.contains("[security] waf_body_exempt_paths\n"));
+        assert!(text_13_1.contains(
+            "list the body fields that take such content in [security] waf_body_exempt_fields, or a route whose whole body does in [security] waf_body_exempt_paths\n"
+        ));
 
         let md_13_1 = report::render_report(root.path(), &v13_1, &[], &scan);
         assert!(md_13_1.contains("## Behavior defaults"));

@@ -601,11 +601,16 @@ server refuses to start (see
 
 The WAF refuses requests only in staging and production; in development it
 logs a `warn` event with the rule and path of each request it would refuse.
-`[security]` `waf_body_exempt_paths` lists exact paths whose bodies it does
-not inspect, for routes that accept text such as code samples (see
+`[security]` `waf_body_exempt_paths` lists routes whose bodies it does
+not inspect, for routes that accept text such as code samples, and since
+13.1.0 `waf_body_exempt_fields` lists, by route, the body fields whose values
+skip the body signatures while the rest of the body stays inspected; a route
+may hold `{name}` parameters (see
 [seeing and accepting WAF false positives](../security-layers.md#seeing-and-accepting-waf-false-positives)).
-Without `[app] behavior = "13.1"` it applies the rules of 13.0.0; that
-setting adds inline `<svg`, more event-handler attributes, numeric character
+Without `[app] behavior = "13.1"` it applies the rules of 13.0.0, of which
+`javascript:` and `sleep(` each pass in
+[one context](../security-layers.md#signatures-narrowed-in-131) since
+13.1.0; that setting adds inline `<svg`, more event-handler attributes, numeric character
 references, a second percent-decoding pass and MySQL executable comments,
 which also refuse ordinary content
 ([rules added in 13.1](../security-layers.md#waf-rules-added-in-131)). The

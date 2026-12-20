@@ -2,10 +2,12 @@
 //! escapes decoded, so JSON syntax (`"`, `:`) never joins a signature.
 
 use super::Ruleset;
+use super::fields::inspected_json_fields;
 use super::text::contains_malicious_pattern;
 
 /// Whether a key or a string of the JSON document `payload` carries a
-/// signature.
+/// signature. The strings of the top-level `exempt` fields are not read
+/// ([`inspected_json_fields`]).
 ///
 /// Text that `serde_json::Value` cannot parse is inspected as a whole, as in
 /// 13.0.0, and then string by string as well ([`any_string`]): a typed
@@ -13,12 +15,29 @@ use super::text::contains_malicious_pattern;
 /// field it ignores (a number out of range, a lone surrogate escape, more
 /// than 128 nested levels) or follows the first document, and the whole text
 /// shows its strings only in their escaped form (`\u003Cscript`).
-pub(super) fn json_contains_malicious_pattern(payload: &str, rules: Ruleset) -> bool {
+pub(super) fn json_contains_malicious_pattern(
+    payload: &str,
+    rules: Ruleset,
+    exempt: &[String],
+) -> bool {
+    if let Some(fields) = inspected_json_fields(payload, exempt) {
+        return fields.iter().any(|(key, value)| {
+            contains_malicious_pattern(key, rules)
+                || value
+                    .as_ref()
+                    .is_some_and(|value| value_carries_signature(value, rules))
+        });
+    }
     let Ok(document) = serde_json::from_str::<serde_json::Value>(payload) else {
         return contains_malicious_pattern(payload, rules)
             || any_string(payload, |text| contains_malicious_pattern(text, rules));
     };
-    let mut pending = vec![&document];
+    value_carries_signature(&document, rules)
+}
+
+/// Whether a key or a string of `document` carries a signature.
+fn value_carries_signature(document: &serde_json::Value, rules: Ruleset) -> bool {
+    let mut pending = vec![document];
     while let Some(value) = pending.pop() {
         match value {
             serde_json::Value::String(text) if contains_malicious_pattern(text, rules) => {

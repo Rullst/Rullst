@@ -1,6 +1,10 @@
 //! The extractor behind the real security baseline: CSRF, WAF and limits.
 
-#![allow(clippy::expect_used, clippy::unwrap_used)]
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::field_reassign_with_default
+)]
 
 use super::read_tests::{CONTENT_TYPE, field, file_part, form, token_form, within};
 use super::*;
@@ -196,4 +200,81 @@ async fn limits_and_content_checks_answer_before_the_handler_succeeds() {
         MultipartError::NotMultipart.into_response().status(),
         StatusCode::UNSUPPORTED_MEDIA_TYPE
     );
+}
+
+#[tokio::test]
+async fn the_value_of_an_exempt_field_passes_and_every_other_field_is_inspected() {
+    const REFUSED: &str = "Access Denied: Malicious pattern detected by Rullst Shield WAF.";
+    let mut security = SecurityConfig::default();
+    security.waf_body_exempt_fields = [("/upload".to_owned(), vec!["title".to_owned()])].into();
+    let router = Router::new()
+        .route("/", get(|| async { "form" }))
+        .route("/upload", post(upload))
+        .route("/other", post(upload));
+    let app = crate::security::apply_security_baseline(router, security, Environment::Production)
+        .unwrap();
+    let token = csrf_token(&app).await;
+    let snippet = "cd ../src && ls | cat";
+    let send = |path: &'static str, parts: Vec<Vec<u8>>| {
+        let mut all = vec![field("_token", &token)];
+        all.extend(parts);
+        let request = HttpRequest::post(path)
+            .header(header::CONTENT_TYPE, CONTENT_TYPE)
+            .header(header::COOKIE, format!("rullst_csrf={token}"))
+            .body(Body::from(form(&all)))
+            .unwrap();
+        let app = app.clone();
+        async move {
+            let response = within(app.oneshot(request)).await.unwrap();
+            let status = response.status();
+            let body = axum::body::to_bytes(response.into_body(), 1 << 20)
+                .await
+                .unwrap();
+            (status, String::from_utf8(body.to_vec()).unwrap())
+        }
+    };
+    assert_eq!(
+        send(
+            "/upload",
+            vec![field("title", snippet), field("note", "fine")]
+        )
+        .await,
+        (StatusCode::OK, format!("{snippet}|"))
+    );
+    for (path, parts) in [
+        // Another field of the same form, and the same field on another route.
+        (
+            "/upload",
+            vec![field("title", "fine"), field("note", snippet)],
+        ),
+        ("/other", vec![field("title", snippet)]),
+        // Names that are not the configured one.
+        ("/upload", vec![field("Title", snippet)]),
+        ("/upload", vec![field("title ", snippet)]),
+        // The name sent twice, in either order.
+        (
+            "/upload",
+            vec![field("title", snippet), field("title", "fine")],
+        ),
+        (
+            "/upload",
+            vec![field("title", "fine"), field("title", snippet)],
+        ),
+    ] {
+        assert_eq!(
+            send(path, parts.clone()).await,
+            (StatusCode::FORBIDDEN, REFUSED.to_string()),
+            "{path}: {}",
+            String::from_utf8_lossy(&form(&parts))
+        );
+    }
+    // A multipart body sent as a URL-encoded form is read whole.
+    let mislabelled = HttpRequest::post("/upload")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header(header::COOKIE, format!("rullst_csrf={token}"))
+        .header("x-csrf-token", token.as_str())
+        .body(Body::from(form(&[field("title", snippet)])))
+        .unwrap();
+    let response = within(app.clone().oneshot(mislabelled)).await.unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }

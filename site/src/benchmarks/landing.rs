@@ -1,11 +1,12 @@
-//! The landing's two benchmark blocks: the first screen's memory proof point and the
-//! Performance summary of the application `cargo rullst new` generates.
+//! The landing's two benchmark blocks: the first screen's measured card (the lowest speed
+//! score, then memory) and the Performance summary of the application `cargo rullst new`
+//! generates.
 
 use rullst::html;
 use rullst::html::Markup;
 
 use super::compare::{gate_note, measured_date, measured_line};
-use super::format::{access_log_off, mib, score};
+use super::format::{access_log_off, mib, number, score};
 use super::text::{self, words};
 use super::{CATEGORIES, Cell, FLAGS, MINIMAL, Results, Row, SPEED, row_name};
 use crate::pages::Lang;
@@ -53,7 +54,7 @@ fn memory(results: &Results, row: &Row, lang: Lang) -> Option<Memory> {
     })
 }
 
-/// The first screen's proof point: Rullst's RAM against Axum's and its lowest speed score.
+/// The first screen's card: Rullst's lowest speed score, then its RAM against Axum's.
 fn proof(results: &Results, row: &Row, lang: Lang) -> Markup {
     let Some(Memory {
         peak,
@@ -66,10 +67,10 @@ fn proof(results: &Results, row: &Row, lang: Lang) -> Markup {
     let pt = lang.is_pt();
     let ram = match (after, pt) {
         (Some((after, axum_after, logins)), false) => {
-            html! { <strong>{peak}" MiB"</strong>" of RAM at its high-water mark under load and "{after}" MiB after "{logins}" logins; Axum: "{axum_peak}" and "{axum_after}" MiB on the same runners (the RAM after the logins is in no score)." }
+            html! { <strong>{peak}" MiB"</strong>" of RAM at its high-water mark under load and "{after}" MiB after "{logins}" logins; Axum: "{axum_peak}" and "{axum_after}" MiB on the same runners (the RAM after the logins is in no score and likely reflects how many memory-hard password hashes each application runs at once)." }
         }
         (Some((after, axum_after, logins)), true) => {
-            html! { <strong>{peak}" MiB"</strong>" de RAM no pico sob carga e "{after}" MiB depois de "{logins}" logins; Axum: "{axum_peak}" e "{axum_after}" MiB nas mesmas máquinas (a RAM depois dos logins não entra em nenhuma pontuação)." }
+            html! { <strong>{peak}" MiB"</strong>" de RAM no pico sob carga e "{after}" MiB depois de "{logins}" logins; Axum: "{axum_peak}" e "{axum_after}" MiB nas mesmas máquinas (a RAM depois dos logins não entra em nenhuma pontuação e provavelmente reflete quantos hashes de senha que consomem muita memória cada aplicação roda ao mesmo tempo)." }
         }
         (None, false) => {
             html! { <strong>{peak}" MiB"</strong>" of RAM at its high-water mark under load; Axum: "{axum_peak}" MiB on the same runners." }
@@ -107,10 +108,10 @@ fn proof(results: &Results, row: &Row, lang: Lang) -> Markup {
         let flagged = cell.has("put_not_written");
         let value = score(cell, lang, false) + if flagged { " ‡" } else { "" };
         match (pt, flagged) {
-            (false, false) => html! { " Its lowest speed score is "{category}": "{value}" Axum's." },
-            (false, true) => html! { " Its lowest speed score is "{category}": "{value}" Axum's. (‡: see Performance)" },
-            (true, false) => html! { " A menor pontuação de velocidade é a de "{category}": "{value}" a do Axum." },
-            (true, true) => html! { " A menor pontuação de velocidade é a de "{category}": "{value}" a do Axum. (‡: veja Desempenho)" },
+            (false, false) => html! { "Its lowest speed score is "{category}": "{value}" Axum's. " },
+            (false, true) => html! { "Its lowest speed score is "{category}": "{value}" Axum's (‡: see Performance). " },
+            (true, false) => html! { "A menor pontuação de velocidade é a de "{category}": "{value}" a do Axum. " },
+            (true, true) => html! { "A menor pontuação de velocidade é a de "{category}": "{value}" a do Axum (‡: veja Desempenho). " },
         }
     });
     let date = measured_date(results, lang);
@@ -119,7 +120,7 @@ fn proof(results: &Results, row: &Row, lang: Lang) -> Markup {
     } else {
         html! { "Measured by Rullst/Benchmarks on "{date}"." }
     };
-    html! { <p class="proof-figure">{ram}{memory_score}{speed}</p><p class="proof-meta">{meta}</p> }
+    html! { <p class="proof-figure">{speed}{ram}{memory_score}</p><p class="proof-meta">{meta}</p> }
 }
 
 pub(super) fn positions(cell: &Cell, ranked: u32, lang: Lang) -> String {
@@ -329,9 +330,9 @@ fn summary(results: &Results, row: &Row, lang: Lang) -> Markup {
             .collect::<Vec<_>>()
             .join(", ");
         if pt {
-            html! { <p class="landing-bench-minimal">"A linha de diagnóstico “Rullst (mínimo)”, o mesmo roteador, ORM e templates "<code>"html!"</code>" servidos pelo próprio servidor do Axum, sem o "<code>"Server"</code>" e sem posição, pontua "{listed}"; a diferença entre as duas linhas é aproximadamente o custo da pilha de produção do "<code>"Server"</code>", incluindo o próprio "<code>"Server"</code>"."</p> }
+            html! { <p class="landing-bench-minimal">"A linha de diagnóstico “Rullst (mínimo)”, o mesmo roteador, ORM e templates "<code>"html!"</code>" servidos pelo próprio servidor do Axum, sem o "<code>"Server"</code>" e sem posição, pontua "{listed}"; as duas são a mesma aplicação, exceto pelo "<code>"Server"</code>" e pelo middleware que ele adiciona, então a diferença entre as duas linhas é o que essa pilha, incluindo o próprio "<code>"Server"</code>", custou nos servidores de 2 vCPUs do benchmark; como ela se divide entre as partes não foi medido."</p> }
         } else {
-            html! { <p class="landing-bench-minimal">"The diagnostic “Rullst (minimal)” row, the same router, ORM and "<code>"html!"</code>" templates served by Axum's own server, without "<code>"Server"</code>" and without a position, scores "{listed}"; the gap between the two rows is roughly what "<code>"Server"</code>"'s production stack costs, "<code>"Server"</code>" itself included."</p> }
+            html! { <p class="landing-bench-minimal">"The diagnostic “Rullst (minimal)” row, the same router, ORM and "<code>"html!"</code>" templates served by Axum's own server, without "<code>"Server"</code>" and without a position, scores "{listed}"; the two are the same application except for "<code>"Server"</code>" and the middleware it adds, so the gap between the two rows is what that stack, "<code>"Server"</code>" itself included, cost on the benchmark's 2-vCPU servers; how it splits between its parts was not measured."</p> }
         }
     });
     let legend = if pt {
@@ -371,16 +372,16 @@ fn meaning(results: &Results, row: &Row, lang: Lang) -> Markup {
             let (own_text, axum_text) = (mib(own, lang), mib(axum, lang));
             let line = match (own < axum, pt) {
                 (true, false) => format!(
-                    "With signed-in users: after {logins} logins the generated application held {own_text} MiB, less than Axum's {axum_text} MiB. That is closer to a running service than an idle process; no score includes it."
+                    "With signed-in users: after {logins} logins the generated application held {own_text} MiB, less than Axum's {axum_text} MiB. No score includes it, and it likely reflects how many memory-hard password hashes each application runs at once during the logins."
                 ),
                 (false, false) => format!(
-                    "With signed-in users: after {logins} logins the generated application held {own_text} MiB, not less than Axum's {axum_text} MiB. That is closer to a running service than an idle process; no score includes it."
+                    "With signed-in users: after {logins} logins the generated application held {own_text} MiB, not less than Axum's {axum_text} MiB. No score includes it, and it likely reflects how many memory-hard password hashes each application runs at once during the logins."
                 ),
                 (true, true) => format!(
-                    "Com usuários autenticados: depois de {logins} logins, a aplicação gerada ocupava {own_text} MiB, menos que os {axum_text} MiB do Axum. Isso está mais perto de um serviço em funcionamento do que de um processo parado; nenhuma pontuação o inclui."
+                    "Com usuários autenticados: depois de {logins} logins, a aplicação gerada ocupava {own_text} MiB, menos que os {axum_text} MiB do Axum. Nenhuma pontuação inclui esse número, que provavelmente reflete quantos hashes de senha que consomem muita memória cada aplicação roda ao mesmo tempo durante os logins."
                 ),
                 (false, true) => format!(
-                    "Com usuários autenticados: depois de {logins} logins, a aplicação gerada ocupava {own_text} MiB, não menos que os {axum_text} MiB do Axum. Isso está mais perto de um serviço em funcionamento do que de um processo parado; nenhuma pontuação o inclui."
+                    "Com usuários autenticados: depois de {logins} logins, a aplicação gerada ocupava {own_text} MiB, não menos que os {axum_text} MiB do Axum. Nenhuma pontuação inclui esse número, que provavelmente reflete quantos hashes de senha que consomem muita memória cada aplicação roda ao mesmo tempo durante os logins."
                 ),
             };
             Some(line)
@@ -400,12 +401,11 @@ fn meaning(results: &Results, row: &Row, lang: Lang) -> Markup {
                 (false, true) => format!("Inicialização: {value} a do Axum, atrás dele: o tempo entre iniciar o programa e responder a primeira requisição."),
             }
         });
-    let hello = |slug: &str| {
+    let hello_cell = |slug: &str| {
         results
             .row(slug)
             .and_then(|row| row.category("hello"))
             .filter(|cell| cell.score.is_some())
-            .map(|cell| score(cell, lang, false))
     };
     let log_off = access_log_off(&results.rullst_version);
     let layers = match (log_off, pt) {
@@ -416,17 +416,30 @@ fn meaning(results: &Results, row: &Row, lang: Lang) -> Markup {
             "the WAF, CSRF protection, secure cookies, secure headers and access log of Server's production stack, on by default"
         }
         (true, true) => {
-            "o WAF, a proteção contra CSRF, os cookies seguros e os cabeçalhos seguros da pilha de produção do Server, ligados por padrão (o log de acesso dele, também ligado por padrão, fica desligado no benchmark)"
+            "pelo WAF, pela proteção contra CSRF, pelos cookies seguros e pelos cabeçalhos seguros da pilha de produção do Server, ligados por padrão (o log de acesso dele, também ligado por padrão, fica desligado no benchmark)"
         }
         (false, true) => {
-            "o WAF, a proteção contra CSRF, os cookies seguros, os cabeçalhos seguros e o log de acesso da pilha de produção do Server, ligados por padrão"
+            "pelo WAF, pela proteção contra CSRF, pelos cookies seguros, pelos cabeçalhos seguros e pelo log de acesso da pilha de produção do Server, ligados por padrão"
         }
     };
-    let cost = hello("rullst").map(|own| match (hello(MINIMAL), pt) {
-        (Some(minimal), false) => format!("The price of the security layers: every request passes through {layers}. On the smallest request (Hello world), where they weigh most, the generated application scores {own} Axum's and the same application without Server {minimal}. Fewer requests per second on a busy small machine is what you pay for those protections."),
-        (None, false) => format!("The price of the security layers: every request passes through {layers}. On the smallest request (Hello world), where they weigh most, the generated application scores {own} Axum's. Fewer requests per second on a busy small machine is what you pay for those protections."),
-        (Some(minimal), true) => format!("O preço das camadas de segurança: toda requisição passa por {layers}. Na menor requisição (Hello world), onde elas pesam mais, a aplicação gerada pontua {own} a do Axum e a mesma aplicação sem o Server {minimal}. Menos requisições por segundo numa máquina pequena e ocupada é o que se paga por essas proteções."),
-        (None, true) => format!("O preço das camadas de segurança: toda requisição passa por {layers}. Na menor requisição (Hello world), onde elas pesam mais, a aplicação gerada pontua {own} a do Axum. Menos requisições por segundo numa máquina pequena e ocupada é o que se paga por essas proteções."),
+    let cost = hello_cell("rullst").map(|own_cell| {
+        let own = score(own_cell, lang, false);
+        let minimal_cell = hello_cell(MINIMAL);
+        let minimal = minimal_cell.map(|cell| score(cell, lang, false));
+        // When both scores compare CPU cost per request (*), their ratio is the CPU per request
+        // of the generated application against the same application without Server.
+        let cpu = minimal_cell
+            .filter(|cell| cell.has("cpu_cost") && own_cell.has("cpu_cost"))
+            .and_then(|cell| Some(cell.score? / own_cell.score.filter(|own| *own > 0.0)?))
+            .map(|ratio| number(ratio, 1, lang));
+        match (minimal, cpu, pt) {
+            (Some(minimal), Some(cpu), false) => format!("What the security layers cost: every request passes through {layers}. On the smallest request (Hello world), where they weigh most, the generated application scores {own} Axum's and the same application without Server {minimal}. Both scores compare CPU cost per request, so on these 2-vCPU servers the generated application used about {cpu}× the CPU per trivial request of the same application without Server."),
+            (Some(minimal), None, false) => format!("What the security layers cost: every request passes through {layers}. On the smallest request (Hello world), where they weigh most, the generated application scores {own} Axum's and the same application without Server {minimal}."),
+            (None, _, false) => format!("What the security layers cost: every request passes through {layers}. On the smallest request (Hello world), where they weigh most, the generated application scores {own} Axum's."),
+            (Some(minimal), Some(cpu), true) => format!("O custo das camadas de segurança: toda requisição passa {layers}. Na menor requisição (Hello world), onde elas pesam mais, a aplicação gerada pontua {own} a do Axum e a mesma aplicação sem o Server {minimal}. As duas pontuações comparam o custo de CPU por requisição, então, nestes servidores de 2 vCPUs, a aplicação gerada usou cerca de {cpu}× a CPU por requisição trivial da mesma aplicação sem o Server."),
+            (Some(minimal), None, true) => format!("O custo das camadas de segurança: toda requisição passa {layers}. Na menor requisição (Hello world), onde elas pesam mais, a aplicação gerada pontua {own} a do Axum e a mesma aplicação sem o Server {minimal}."),
+            (None, _, true) => format!("O custo das camadas de segurança: toda requisição passa {layers}. Na menor requisição (Hello world), onde elas pesam mais, a aplicação gerada pontua {own} a do Axum."),
+        }
     });
     let behind: Vec<String> = SPEED
         .iter()
@@ -442,15 +455,15 @@ fn meaning(results: &Results, row: &Row, lang: Lang) -> Markup {
     let behind = (!behind.is_empty()).then(|| {
         let listed = behind.join(", ");
         if pt {
-            format!("Onde o Rullst está atrás do Axum: {listed} (a do Axum). Se a sua aplicação espera muito tráfego numa máquina pequena, isso importa; com pouco tráfego, o banco de dados costuma ser o limite antes do framework.")
+            format!("Onde o Rullst está atrás do Axum: {listed} (a do Axum). Isso pesa mais quando uma aplicação gasta a maior parte da CPU no framework; a latência com uma taxa de requisições moderada e fixa não é medida.")
         } else {
-            format!("Where Rullst is behind Axum: {listed} (Axum's). If your application expects heavy traffic on a small machine this matters; at modest traffic the database usually limits speed before the framework does.")
+            format!("Where Rullst is behind Axum: {listed} (Axum's). This weighs most when an application spends most of its CPU in the framework; latency at a modest, fixed request rate is not measured.")
         }
     });
     let plans = if pt {
-        html! { "O que a 13.1 mira: o custo da pilha de middleware gerada, os laços de "<code>"html!"</code>" e gravações sem uma transação por linha, cada correção com números de antes e depois deste benchmark e sem enfraquecer nenhuma camada de segurança (" <a href="https://github.com/Rullst/Rullst/issues/832">"issue #832"</a>")." }
+        html! { "O que a 13.1 mira: o custo da pilha de middleware gerada, os laços de "<code>"html!"</code>" e gravações sem uma transação por linha, cada correção com uma comparação das duas versões medidas na mesma rodada e sem enfraquecer nenhuma camada de segurança (" <a href="https://github.com/Rullst/Rullst/issues/832">"issue #832"</a>"). As rodadas de versões diferentes usam máquinas com modelos de CPU diferentes, então os números delas sozinhos não mostram essa diferença." }
     } else {
-        html! { "What 13.1 targets: the cost of the generated middleware stack, "<code>"html!"</code>" loops and writes without a transaction per row, each fix with before-and-after numbers from this benchmark and no weakened security layer ("<a href="https://github.com/Rullst/Rullst/issues/832">"issue #832"</a>")." }
+        html! { "What 13.1 targets: the cost of the generated middleware stack, "<code>"html!"</code>" loops and writes without a transaction per row, each fix with a same-run comparison of the two releases and no weakened security layer ("<a href="https://github.com/Rullst/Rullst/issues/832">"issue #832"</a>"). Runs of different releases use runners with different CPU models, so their numbers alone cannot show that difference." }
     };
     let lines: Vec<String> = logged_in
         .into_iter()

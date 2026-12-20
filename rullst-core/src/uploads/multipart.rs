@@ -28,7 +28,7 @@ mod sweep;
 pub use error::MultipartError;
 pub use file::UploadedFile;
 
-use crate::security::MultipartFieldInspection;
+use crate::security::{MultipartExemptFields, MultipartFieldInspection};
 use file::FileSink;
 use parser::{Event, Parser};
 
@@ -244,8 +244,10 @@ impl MultipartPolicy {
 /// production, or report-only in development) and the path is not in
 /// `waf_body_exempt_paths`, [`Self::read`] applies its signatures to the
 /// name and value of each text field: production refuses a match with
-/// [`MultipartError::WafRefused`] and development logs it. File contents and
-/// file names are not inspected.
+/// [`MultipartError::WafRefused`] and development logs it. The value of a
+/// field that `waf_body_exempt_fields` lists for the route is not inspected,
+/// unless the form holds that name twice. File contents and file names are
+/// not inspected.
 ///
 /// ```rust,no_run
 /// use rullst_core::uploads::{Multipart, MultipartError, MultipartPolicy, UploadKind};
@@ -280,6 +282,7 @@ struct RequestFacts {
     declared_length: Option<u64>,
     has_csrf_header: bool,
     inspection: Option<MultipartFieldInspection>,
+    exempt_fields: MultipartExemptFields,
     path: String,
 }
 
@@ -300,6 +303,7 @@ impl<S: Send + Sync> FromRequest<S> for Multipart {
             .and_then(|value| value.parse::<u64>().ok());
         let has_csrf_header = headers.contains_key("x-csrf-token");
         let inspection = req.extensions().get::<MultipartFieldInspection>().copied();
+        let exempt_fields = req.extensions().get().cloned().unwrap_or_default();
         let path = req.uri().path().to_owned();
         Ok(Self {
             boundary,
@@ -308,6 +312,7 @@ impl<S: Send + Sync> FromRequest<S> for Multipart {
                 declared_length,
                 has_csrf_header,
                 inspection,
+                exempt_fields,
                 path,
             },
         })
@@ -420,10 +425,10 @@ async fn end_part(
     match part {
         Current::Field { name, value } => {
             let value = String::from_utf8(value).map_err(|_| MultipartError::FieldNotUtf8)?;
-            if request
-                .inspection
-                .is_some_and(|inspection| inspection.refuses(&request.path, &name, &value))
-            {
+            if request.inspection.is_some_and(|inspection| {
+                let (path, exempt) = (&request.path, &request.exempt_fields);
+                inspection.refuses_field(path, exempt, &form.fields, &name, &value)
+            }) {
                 return Err(MultipartError::WafRefused);
             }
             if name == "_token" && !tally.token_seen {

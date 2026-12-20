@@ -2173,11 +2173,34 @@ the same server-authoritative controls.
   `rullst_security::SecureHeadersConfig::default()` uses the same default
   value.
 * **WAF Body Exemptions and Development Report (v13):**
-  `[security]` `waf_body_exempt_paths` lists exact absolute paths (validated
-  like `csrf_signed_webhook_paths`; invalid entries fail startup) whose
-  request bodies `waf_middleware` neither reads nor inspects, a deliberate
-  per-route risk acceptance; their path, query, cookies, `Referer` and
-  `User-Agent` stay inspected. In development `apply_security_baseline`
+  `[security]` `waf_body_exempt_paths` lists routes (invalid entries fail
+  startup) whose request bodies `waf_middleware` neither reads nor inspects,
+  a deliberate per-route risk acceptance; their path, query, cookies,
+  `Referer` and `User-Agent` stay inspected. A route is an absolute path of
+  literal segments and, since 13.1.0, `{name}` parameters
+  (`/posts/{id}/edit`), with at least one literal segment; wildcards,
+  queries, fragments and dot segments are invalid. A request path is the
+  route when it has the same number of segments, each literal segment is
+  equal byte for byte and each parameter stands for one segment that is
+  neither empty nor `.` or `..`; the path is compared as it was sent,
+  without percent-decoding, as the router compares it. Since 13.1.0
+  `waf_body_exempt_fields` maps a route to field names
+  (`{ "/profile" = ["bio"], "/posts/{id}/edit" = ["body"] }`; a name is 1 to
+  64 ASCII letters, digits, `_` or `-`). The body of such a route is read and
+  inspected, and only the value of a listed field that the body holds
+  exactly once under exactly that name skips the body signatures: a pair of
+  an `application/x-www-form-urlencoded` body made only of the bytes a form
+  serializer writes (ASCII letters and digits, `-_.!~*'()`, `+`, `%`, `&`,
+  `=`), the string of a top-level key of a body that is one JSON object, and
+  a `multipart/form-data` text field that `uploads::Multipart` reads. A name
+  sent twice (in a form, in any percent-encoding), a name in another case, a
+  JSON value that is not a string, a nested key, a body that does not parse
+  and a `text/*` or XML body exempt nothing, and the whole body is
+  inspected. Field names, every other field, the size, encoding and UTF-8
+  checks, the request line, the headers and CSRF are unchanged. Startup fails
+  for a route without fields, an invalid or repeated field name, and two
+  entries of the two settings that one request path can match. In
+  development `apply_security_baseline`
   mounts a report-only WAF instead of none: it applies the same rules,
   passes every request (replaying bodies over the 1 MiB limit in full) and
   logs a `warn` event (target `rullst::security::waf`) with only the rule
@@ -2186,10 +2209,11 @@ the same server-authoritative controls.
   non-exempt path so that `uploads::Multipart` inspects each text field it
   reads (see Multipart Form Uploads).
 * **WAF Rules by Behavior Version (13.1):** Without `[app] behavior = "13.1"`
-  the WAF accepts and refuses what 13.0.0 did: one percent-decoding pass,
-  the text checked with each closed `/* … */` comment in place and replaced
-  by a space, and the 13.0.0 signatures (`onload=` and `onerror=` as
-  substrings). `behavior = "13.1"` adds, without removing a 13.0.0 check:
+  the WAF applies the rules of 13.0.0: one percent-decoding pass, the text
+  checked with each closed `/* … */` comment in place and replaced by a
+  space, and the 13.0.0 signatures (`onload=` and `onerror=` as substrings),
+  two of which have since 13.1.0 one context that passes (below).
+  `behavior = "13.1"` adds, without removing a check:
   `<svg` followed by a space, `/`, `>` or the end of the text;
   `onload`/`onerror`/`onfocus`/`onmouseover` at a word start followed by
   optional spaces and `=`; numeric HTML character references of printable
@@ -2200,8 +2224,19 @@ the same server-authoritative controls.
   is why they are opt-in. `Server` passes the project's setting; outside it
   `waf_middleware` and `apply_security_baseline` read a `BehaviorVersion`
   request extension, else `RullstConfig::global()`; `uploads::Multipart`
-  inspects text fields with the rules of the request. Two changes apply
-  under every setting. A JSON body that `serde_json::Value` cannot parse (a
+  inspects text fields with the rules of the request. Three changes apply
+  under every setting. Since 13.1.0 `javascript:` passes inside a sentence,
+  that is after a letter and one or more spaces when whitespace or the end
+  of the text follows the colon ("In JavaScript: use let"), and is refused
+  in every other position (at the start of a value, after a quote, `=`,
+  `(`, `<`, `>`, another delimiter, a digit, a tab or a line break, and
+  whenever a character other than whitespace follows the colon); `sleep(`
+  passes when its argument starts with a Rust `Duration` constructor
+  (`Duration::from_<unit>(`, alone or behind `time::`, `std::time::`,
+  `core::time::` or `tokio::time::`, without whitespace) and is refused with
+  any other argument. The shell-command and `../` signatures are unchanged;
+  `waf_body_exempt_fields` is the way to accept such text in one field. A
+  JSON body that `serde_json::Value` cannot parse (a
   typed handler may still read it) is inspected as raw text, as before, and
   since 13.1.0 also string by string with JSON escapes decoded, so an
   escaped signature beside an out-of-range number, a lone surrogate or deep
@@ -2312,7 +2347,10 @@ the same server-authoritative controls.
   `waf_body_exempt_paths`, it marks multipart requests and `read` applies the
   WAF signatures to each text field name and value: `WafRefused` with the
   WAF's `403` in staging and production, a `warn` log (rule
-  `multipart-field-signature`, path only) in development. A first `_token`
+  `multipart-field-signature`, path only) in development. The value of a
+  field that `waf_body_exempt_fields` lists for the route is not inspected
+  (its name is); when the form holds that name twice, both values are. A
+  first `_token`
   field that ends after the first 64 KiB without an `X-CSRF-Token` header is
   `CsrfTokenTooLate` (`403`, the middleware's text) in every environment.
   Error responses are fixed plain text with `Cache-Control: no-store`.
