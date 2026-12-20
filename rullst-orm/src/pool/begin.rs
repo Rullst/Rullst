@@ -1,5 +1,7 @@
-//! Opening the pooled transaction of [`Orm::begin_transaction`](super::Orm::begin_transaction)
-//! so that cancelling the caller cannot leave the server inside a transaction.
+//! Opening a pooled transaction so that cancelling the caller cannot leave
+//! the server inside a transaction: [`Orm::begin_transaction`](super::Orm::begin_transaction)
+//! and, for the Rullst crates that open a transaction on a pool themselves,
+//! [`begin_on`].
 //!
 //! SQLx's MySQL driver (and its PostgreSQL driver before 0.9.1) counts a
 //! transaction only after the server has answered `BEGIN`. A future dropped
@@ -23,6 +25,7 @@
 
 use tracing::Instrument;
 
+use super::dsn;
 use crate::RullstPool;
 use crate::db::Transaction;
 
@@ -32,33 +35,89 @@ pub(super) fn begins_in_task(driver: &str) -> bool {
     driver != "sqlite"
 }
 
+/// Whether the `BEGIN` of `pool` runs in its own task: the rule of
+/// [`begins_in_task`] for the database the pool connects to. A `sqlx::Any`
+/// pool is classified by its URL, as `Orm::init` classifies the global one,
+/// and a typed pool by its driver.
+fn pool_begins_in_task<DB: sqlx::Database>(pool: &sqlx::Pool<DB>) -> bool {
+    let options = pool.connect_options();
+    let options: &dyn std::any::Any = &*options;
+    match options.downcast_ref::<sqlx::any::AnyConnectOptions>() {
+        Some(options) => begins_in_task(dsn::driver_for_url(options.database_url.as_str())),
+        None => DB::NAME != SQLITE_NAME,
+    }
+}
+
+/// `<sqlx::Sqlite as sqlx::Database>::NAME`, which exists only in a build
+/// with SQLx's SQLite driver.
+const SQLITE_NAME: &str = "SQLite";
+
+/// Why [`open`] has no transaction to return.
+enum Failure {
+    /// Acquiring the connection or the `BEGIN` itself failed.
+    Database(sqlx::Error),
+    /// The task running the `BEGIN` panicked or its runtime is shutting down.
+    Task(tokio::task::JoinError),
+}
+
 /// Acquires a connection from `pool` and opens a transaction on it; with
 /// `in_task`, the `BEGIN` round trip runs in a spawned task that completes
 /// even when this future is dropped.
-pub(super) async fn begin(
-    pool: &RullstPool,
+async fn open<DB: sqlx::Database>(
+    pool: &sqlx::Pool<DB>,
     in_task: bool,
-) -> Result<Transaction<'static>, crate::Error> {
-    let connection = pool.acquire().await?;
-    let begin = Transaction::begin(connection, None);
+) -> Result<sqlx::Transaction<'static, DB>, Failure> {
+    let connection = pool.acquire().await.map_err(Failure::Database)?;
+    let begin = sqlx::Transaction::begin(connection, None);
     let runtime = tokio::runtime::Handle::try_current()
         .ok()
         .filter(|_| in_task);
     let Some(runtime) = runtime else {
-        return begin.await.map_err(Into::into);
+        return begin.await.map_err(Failure::Database);
     };
     match runtime
         .spawn(begin.instrument(tracing::Span::current()))
         .await
     {
-        Ok(result) => result.map_err(Into::into),
-        Err(error) => Err(crate::Error::Internal(format!(
+        Ok(result) => result.map_err(Failure::Database),
+        Err(error) => Err(Failure::Task(error)),
+    }
+}
+
+/// [`open`] for [`Orm::begin_transaction`](super::Orm::begin_transaction).
+pub(super) async fn begin(
+    pool: &RullstPool,
+    in_task: bool,
+) -> Result<Transaction<'static>, crate::Error> {
+    match open(pool, in_task).await {
+        Ok(transaction) => Ok(transaction),
+        Err(Failure::Database(error)) => Err(error.into()),
+        Err(Failure::Task(error)) => Err(crate::Error::Internal(format!(
             "the task opening the transaction did not finish: {error}"
         ))),
     }
 }
 
+/// `Pool::begin` for the Rullst crates that open a transaction on a pool
+/// themselves (the application's pool or a store's own): on a PostgreSQL or
+/// MySQL pool the `BEGIN` round trip runs in its own task, exactly as in
+/// [`Orm::begin_transaction`](super::Orm::begin_transaction), so dropping the
+/// returned future never returns the connection to the pool inside a
+/// transaction. It opens no tracing span of its own and returns SQLx's error;
+/// a `BEGIN` task that did not finish is reported as [`sqlx::Error::Io`].
+// Used by `rullst-nexus`, `rullst-studio` and `rullst-capital`.
+pub async fn begin_on<DB: sqlx::Database>(
+    pool: &sqlx::Pool<DB>,
+) -> Result<sqlx::Transaction<'static, DB>, sqlx::Error> {
+    match open(pool, pool_begins_in_task(pool)).await {
+        Ok(transaction) => Ok(transaction),
+        Err(Failure::Database(error)) => Err(error),
+        Err(Failure::Task(error)) => Err(sqlx::Error::Io(std::io::Error::other(error))),
+    }
+}
+
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used)]
 mod tests {
     use super::begins_in_task;
 
@@ -67,5 +126,56 @@ mod tests {
         assert!(begins_in_task("postgres"));
         assert!(begins_in_task("mysql"));
         assert!(!begins_in_task("sqlite"));
+    }
+
+    /// Lazy pools: classifying a pool opens no connection.
+    #[cfg(feature = "drivers-all")]
+    #[tokio::test]
+    async fn an_any_pool_is_classified_by_its_url() {
+        sqlx::any::install_default_drivers();
+        for (url, in_task) in [
+            ("postgres://localhost/app", true),
+            ("postgresql://localhost/app", true),
+            ("mysql://localhost/app", true),
+            ("mariadb://localhost/app", true),
+            ("sqlite::memory:", false),
+        ] {
+            let pool = sqlx::any::AnyPoolOptions::new()
+                .connect_lazy(url)
+                .expect("lazy pool");
+            assert_eq!(super::pool_begins_in_task(&pool), in_task, "{url}");
+        }
+    }
+
+    #[cfg(any(feature = "drivers-all", feature = "strict-postgres"))]
+    #[tokio::test]
+    async fn a_typed_postgres_pool_begins_in_a_task() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://localhost/app")
+            .expect("lazy pool");
+        assert!(super::pool_begins_in_task(&pool));
+    }
+
+    #[cfg(any(feature = "drivers-all", feature = "strict-mysql"))]
+    #[tokio::test]
+    async fn a_typed_mysql_pool_begins_in_a_task() {
+        let pool = sqlx::mysql::MySqlPoolOptions::new()
+            .connect_lazy("mysql://localhost/app")
+            .expect("lazy pool");
+        assert!(super::pool_begins_in_task(&pool));
+    }
+
+    #[cfg(any(feature = "drivers-all", feature = "strict-sqlite"))]
+    #[tokio::test]
+    async fn a_typed_sqlite_pool_begins_inline() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .connect_lazy("sqlite::memory:")
+            .expect("lazy pool");
+        assert!(!super::pool_begins_in_task(&pool));
+        assert_eq!(
+            <sqlx::Sqlite as sqlx::Database>::NAME,
+            super::SQLITE_NAME,
+            "the name a typed SQLite pool is recognized by"
+        );
     }
 }

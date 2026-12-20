@@ -3502,14 +3502,19 @@ while portability and semantic review remain the model author's responsibility.
   every release. Rullst requires SQLx 0.9.1, whose PostgreSQL driver counts
   the transaction before sending `BEGIN`, so a direct `Pool::begin` on
   PostgreSQL is covered too. SQLx's MySQL driver does not yet, so on
-  MySQL/MariaDB only the entry points above are covered. Code that calls
-  `Pool::begin` or `begin_with` on a MySQL pool itself remains exposed:
-  application code, and these parts of Rullst, which a later change moves to
-  the same mechanism: Nexus record create, update, delete, batch actions and
-  webhook retries; Studio's data-browser row edits; Capital's
-  `SqlQuotaStore`, `SqlWebhookReplayStore` and `SqlStripeEventInbox`;
-  Connect's MySQL `SqlChallengeStore`; Auth's MySQL session registry; and
-  AI's `SqlChatMemory`.
+  MySQL/MariaDB the transactions Rullst opens itself begin the same way, in
+  their own task: the entry points above, Nexus record create, update,
+  delete, batch actions and webhook retries, Studio's data-browser row
+  edits, Capital's `SqlQuotaStore`, `SqlWebhookReplayStore` and
+  `SqlStripeEventInbox`, Connect's MySQL `SqlChallengeStore`, Auth's MySQL
+  session registry and AI's `SqlChatMemory`. Application code that calls
+  `Pool::begin` or `begin_with` on a MySQL pool itself remains exposed; use
+  `Orm::begin_transaction` or `Orm::transaction` there. A second limit of
+  SQLx's MySQL driver (0.9.1) is not covered by any of this: a statement
+  dropped inside a transaction while the server answers its first
+  preparation on that connection leaves the connection checked out, and the
+  pool does not get it back until the server closes it (`wait_timeout`). A
+  statement the connection has already prepared is not affected.
 * A generated `stream()` running on a managed or task-scoped transaction keeps
   that transaction locked between rows until it is consumed or dropped. While
   it is open, every other generated ORM call, `Orm::transaction` and

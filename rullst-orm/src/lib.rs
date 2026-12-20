@@ -184,6 +184,11 @@ pub use polyglot::{
     EncryptedDocumentSnapshot, MockDocumentStore, PolyglotError, export_document_snapshot,
     restore_document_snapshot,
 };
+// `Pool::begin` whose `BEGIN` survives a cancelled caller, as in
+// `Orm::begin_transaction`. Used by `rullst-nexus`, `rullst-studio` and
+// `rullst-capital`.
+#[doc(hidden)]
+pub use pool::begin_on as __begin_on;
 // Used by `#[derive(Orm)]`.
 #[doc(hidden)]
 pub use pool::portable_subquery;

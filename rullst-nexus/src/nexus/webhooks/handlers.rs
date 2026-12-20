@@ -252,7 +252,7 @@ async fn begin_retry_audit(
     retry: &RetryAudit<'_>,
 ) -> Result<rullst_orm::db::Transaction<'static>, rullst_orm::Error> {
     let pool = rullst_orm::Orm::try_pool()?;
-    let mut tx = pool.begin().await?;
+    let mut tx = rullst_orm::__begin_on(pool).await?;
     let audit = MutationAudit {
         principal,
         tenant_id: retry.tenant_id,

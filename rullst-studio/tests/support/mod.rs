@@ -11,6 +11,8 @@ use std::net::SocketAddr;
 use tower::ServiceExt;
 
 mod bounded_view;
+mod cancelled_begin;
+mod dropped;
 mod er_keys;
 mod feature_flags;
 mod form_bounds;
@@ -523,5 +525,9 @@ pub async fn exercise_mutations(database_url: &str, driver: &str, table: &str) {
     }
     if driver == "postgres" {
         postgres_schema::exercise_search_path_shadow(&app, pool, table).await;
+    }
+    // SQLx's SQLite driver rolls back a `BEGIN` nobody waited for by itself.
+    if driver != "sqlite" {
+        dropped::exercise_dropped_row_edits(&app, pool, driver, table).await;
     }
 }

@@ -8,7 +8,8 @@ use super::{
     ChallengeDatabase, ChallengeRow, count_from, decode, finish, sealed, seconds, unavailable,
 };
 use crate::challenge::{ChallengeError, LoginChallenge};
-use sqlx::{MySql, MySqlConnection, MySqlPool};
+use sqlx::{MySql, MySqlConnection, MySqlPool, Transaction};
+use tracing::Instrument;
 
 const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS rullst_connect_login_challenges (id_key CHAR(64) NOT NULL PRIMARY KEY, provider VARCHAR(32) NOT NULL, state VARCHAR(128) NOT NULL, nonce VARCHAR(128) NULL, code_verifier VARCHAR(128) NOT NULL, return_to VARCHAR(1024) NULL, created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, INDEX rullst_connect_login_challenges_expiry (expires_at)) ENGINE=InnoDB";
 const COUNT: &str = "SELECT COUNT(*) FROM rullst_connect_login_challenges";
@@ -37,8 +38,7 @@ impl sealed::Sealed for MySql {
         challenge: &LoginChallenge,
         max_entries: u32,
     ) -> Result<(), ChallengeError> {
-        let mut transaction = pool
-            .begin()
+        let mut transaction = begin(pool)
             .await
             .map_err(|_| unavailable("begin challenge insert"))?;
         let result = async {
@@ -75,8 +75,7 @@ impl sealed::Sealed for MySql {
         pool: &MySqlPool,
         key: &str,
     ) -> Result<Option<LoginChallenge>, ChallengeError> {
-        let mut transaction = pool
-            .begin()
+        let mut transaction = begin(pool)
             .await
             .map_err(|_| unavailable("begin challenge consumption"))?;
         let result = async {
@@ -124,6 +123,31 @@ impl sealed::Sealed for MySql {
             .await
             .map_err(|_| unavailable("count challenges"))?;
         count(&mut connection).await
+    }
+}
+
+/// `Pool::begin` whose `BEGIN` round trip runs in its own task.
+///
+/// SQLx's MySQL driver counts a transaction only after the server has
+/// answered `BEGIN`. A caller dropped while that answer is pending (a client
+/// that disconnected, a timeout) would return the connection to the pool
+/// inside a transaction that SQLx does not know about, and later statements
+/// on it would never be committed. The task finishes the round trip instead,
+/// and a transaction nobody receives is dropped, which queues its rollback.
+/// Acquiring the connection stays in the caller. A task that did not finish
+/// (a panic, a runtime shutting down) is reported as [`sqlx::Error::Io`].
+async fn begin(pool: &MySqlPool) -> Result<Transaction<'static, MySql>, sqlx::Error> {
+    let connection = pool.acquire().await?;
+    let begin = Transaction::begin(connection, None);
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+        return begin.await;
+    };
+    match runtime
+        .spawn(begin.instrument(tracing::Span::current()))
+        .await
+    {
+        Ok(result) => result,
+        Err(error) => Err(sqlx::Error::Io(std::io::Error::other(error))),
     }
 }
 

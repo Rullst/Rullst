@@ -6,9 +6,74 @@
 ))]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+#[path = "session_registry/cancelled_begin.rs"]
+mod cancelled_begin;
 #[path = "session_registry/contract.rs"]
 #[allow(dead_code)]
 mod contract;
+
+/// A sign-in, a purge or a schema preparation dropped at any point returns
+/// its connection outside a transaction.
+async fn assert_dropping_leaves_no_transaction<DB>(
+    pool: &sqlx::Pool<DB>,
+    server: cancelled_begin::Server,
+) where
+    DB: rullst_auth::session_registry::SessionDatabase,
+    for<'c> &'c mut DB::Connection: sqlx::Executor<'c, Database = DB>,
+{
+    use rullst_auth::session_registry::{NewSession, SessionRegistry};
+    // Later than the expiry of every session below.
+    const LATER: u64 = contract::NOW + 100 * 365 * 24 * 3600;
+    let registry = SessionRegistry::<DB>::open(pool.clone()).await.unwrap();
+    let registry = &registry;
+    let user = |run: usize| 20_000 + i32::try_from(run).unwrap();
+
+    cancelled_begin::assert_dropping_leaves_no_transaction(pool, server, "a sign-in", |run| {
+        let session = NewSession::new(user(run), 0);
+        async move {
+            registry
+                .create_session(&session, contract::KEY, contract::NOW)
+                .await
+        }
+    })
+    .await;
+
+    // One expired session for each run to delete.
+    for run in 0..cancelled_begin::RUNS {
+        registry
+            .create_session(
+                &NewSession::new(user(cancelled_begin::RUNS + run), 0),
+                contract::KEY,
+                contract::NOW,
+            )
+            .await
+            .unwrap();
+    }
+    cancelled_begin::assert_dropping_leaves_no_transaction(pool, server, "a purge", |_| {
+        registry.purge_expired(LATER, 1)
+    })
+    .await;
+
+    cancelled_begin::assert_dropping_leaves_no_transaction(
+        pool,
+        server,
+        "a schema preparation",
+        |_| SessionRegistry::<DB>::create_table(pool),
+    )
+    .await;
+
+    // The pool still serves the registry: nothing expired is left behind.
+    while registry.purge_expired(LATER, 100).await.unwrap() > 0 {}
+    let issued = registry
+        .create_session(&NewSession::new(user(0), 0), contract::KEY, contract::NOW)
+        .await
+        .unwrap();
+    registry
+        .authenticate(issued.token(), contract::KEY, contract::NOW)
+        .await
+        .unwrap();
+    assert_eq!(registry.purge_expired(LATER, 100).await, Ok(1));
+}
 
 async fn assert_cascading_fk<DB>(
     pool: &sqlx::Pool<DB>,
@@ -116,6 +181,7 @@ async fn postgres_session_registry_contract() {
     assert_eq!(hash.len(), 64);
     assert_eq!(public_id, issued.reference().as_str());
     assert!(!issued.token().contains(&hash));
+    assert_dropping_leaves_no_transaction(&pool, cancelled_begin::Server::Postgres).await;
 
     assert_cascading_fk(
         &pool,
@@ -267,6 +333,7 @@ async fn mysql_session_registry_contract() {
         Ok(true)
     );
     concurrent_first_sign_ins(&url).await;
+    assert_dropping_leaves_no_transaction(&pool, cancelled_begin::Server::MySql).await;
 
     assert_cascading_fk(
         &pool,

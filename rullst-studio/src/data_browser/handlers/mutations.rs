@@ -157,7 +157,9 @@ async fn execute_single_row_mutation(
     driver: &str,
     query: &mut QueryBuilder<rullst_orm::RullstDatabase>,
 ) -> Result<(), MutationFailure> {
-    let mut transaction = pool.begin().await.map_err(|_| MutationFailure::Database)?;
+    let mut transaction = rullst_orm::__begin_on(pool)
+        .await
+        .map_err(|_| MutationFailure::Database)?;
     let executed = match build_for_driver(query, driver) {
         Ok(statement) => statement.execute(&mut *transaction).await,
         Err(error) => Err(error),

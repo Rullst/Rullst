@@ -190,7 +190,7 @@ pub async fn nexus_batch_action(
     };
 
     let query = rullst_orm::_sqlx::query(rullst_orm::_sqlx::AssertSqlSafe(sql.as_str()));
-    let mut transaction = match pool.begin().await {
+    let mut transaction = match rullst_orm::__begin_on(pool).await {
         Ok(transaction) => transaction,
         Err(_) => return batch_failure(entry.table),
     };

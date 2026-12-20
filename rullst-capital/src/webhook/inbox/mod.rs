@@ -134,7 +134,7 @@ impl SqlStripeEventInbox {
                 .await
                 .map_err(storage)?;
         }
-        let mut tx = self.pool.begin().await.map_err(storage)?;
+        let mut tx = rullst_orm::__begin_on(&self.pool).await.map_err(storage)?;
         let result = async {
             sqlx::query(schema::insert_config(self.backend))
                 .bind(&self.scope.hash)
@@ -171,7 +171,7 @@ impl SqlStripeEventInbox {
         self.scope.verify(event)?;
         let event_hash = hex::encode(Sha256::digest(event.event_id().as_bytes()));
         let mutation_hash = hex::encode(event.mutation_digest());
-        let mut tx = self.pool.begin().await.map_err(storage)?;
+        let mut tx = rullst_orm::__begin_on(&self.pool).await.map_err(storage)?;
         let result = async {
             self.lock_and_validate(&mut tx).await?;
             let existing = sqlx::query_as::<_, (String, String)>(schema::existing(self.backend))

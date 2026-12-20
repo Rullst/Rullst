@@ -349,9 +349,7 @@ impl QuotaStore for SqlQuotaStore {
         // Checked before the transaction starts, so the first read does not
         // open the MySQL/MariaDB snapshot ahead of the claim insert.
         self.ensure_case_sensitive_keys(&self.pool).await?;
-        let mut transaction = self
-            .pool
-            .begin()
+        let mut transaction = rullst_orm::__begin_on(&self.pool)
             .await
             .map_err(|_| QuotaError::StorageUnavailable)?;
         match self
@@ -377,9 +375,7 @@ impl QuotaStore for SqlQuotaStore {
 
     async fn release(&self, grant: &QuotaGrant) -> Result<bool, QuotaError> {
         self.ensure_case_sensitive_keys(&self.pool).await?;
-        let mut transaction = self
-            .pool
-            .begin()
+        let mut transaction = rullst_orm::__begin_on(&self.pool)
             .await
             .map_err(|_| QuotaError::StorageUnavailable)?;
         match self.release_with_transaction(&mut transaction, grant).await {
