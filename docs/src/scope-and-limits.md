@@ -23,16 +23,19 @@ release's source, work scheduled for the next one) are in that release's
 
 ## Dependencies and advisories
 
-- `RUSTSEC-2026-0459` (bundled SQLite 3.53 in `libsqlite3-sys` 0.37.0, through
-  `sqlx-sqlite` 0.9.0 and every Rullst SQLite feature; the fix is
-  `libsqlite3-sys` 0.39, which no `sqlx-sqlite` release accepts yet) and
-  `RUSTSEC-2026-0440` (`astral-tokio-tar`, unmaintained, reached only through
+- `RUSTSEC-2026-0440` (`astral-tokio-tar`, unmaintained, reached only through
   the integration tests' `testcontainers` 0.27.3 dev-dependency; 0.28 still
-  depends on it) keep their time-limited exceptions until 2027-01-28 in
-  [Security Advisory Exceptions](security-advisory-exceptions.md). Do not open
-  SQLite files that a less trusted party can write. The CI workflow that
-  `cargo rullst new` writes ignores `RUSTSEC-2026-0459` in its `cargo audit`
-  step until the same date.
+  depends on it) keeps its time-limited exception until 2027-01-28 in
+  [Security Advisory Exceptions](security-advisory-exceptions.md). No
+  exception reaches a published crate.
+- `RUSTSEC-2026-0459` (SQLite before 3.54 bundled by `libsqlite3-sys` before
+  0.39) no longer has an exception: since 13.1.0-rc.2 Rullst requires `sqlx`
+  0.9.1, which accepts the fixed `libsqlite3-sys`. An application that
+  upgrades keeps the version its `Cargo.lock` names until it runs
+  `cargo update -p libsqlite3-sys`; until then, do not open SQLite files that
+  a less trusted party can write. A CI workflow written by an earlier
+  `cargo rullst new` ignores the advisory in its `cargo audit` step until
+  2027-01-28; remove that `--ignore` after the update.
 
 - For all of 13.x, the 25 public dependencies listed in the
   [compatibility policy](compatibility-policy.md#public-dependencies) stay on

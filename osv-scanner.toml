@@ -1,8 +1,7 @@
 # OSV-Scanner configuration for Cargo.lock, read by OpenSSF Scorecard's
 # Vulnerabilities check. Each entry is governed in
 # docs/src/security-advisory-exceptions.md; cargo audit in CI keeps its own
-# configuration. RUSTSEC-2026-0459 (libsqlite3-sys) is deliberately not
-# ignored here: it reaches published crates.
+# configuration.
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0440"

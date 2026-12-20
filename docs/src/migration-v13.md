@@ -2083,6 +2083,13 @@ notice, by crate, with what to do; most applications only change their pins.
    Since 13.1.0-rc.2, `make:*` stops before writing anything in that case
    unless `Cargo.lock` already resolves 13.1, or you pass
    `--allow-older-rullst` ([the Rullst version check](cli_reference.md#the-rullst-version-check)).
+   Since 13.1.0-rc.2, also run `cargo update -p libsqlite3-sys` in a project
+   that uses SQLite: Rullst now requires `sqlx` 0.9.1, which accepts the
+   `libsqlite3-sys` release that fixes `RUSTSEC-2026-0459`, but Cargo keeps
+   the version the lock file already names. Then remove
+   `--ignore RUSTSEC-2026-0459` from the `cargo audit` step of a CI workflow
+   written by an earlier `cargo rullst new`
+   ([security advisory exceptions](security-advisory-exceptions.md#remediation-history)).
 2. **Run `cargo rullst upgrade --dry-run`** with the 13.1 CLI. It reports the
    generated code listed under [Code the 13.0 CLI generated](#code-the-130-cli-generated)
    and every workflow line that pins the CLI (`V13-WORKFLOW-CLI-PIN`).
