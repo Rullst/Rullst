@@ -46,7 +46,8 @@ libc = { workspace = true }
 
 [features]
 default = []
-sql-memory = ["dep:sqlx"]
+# `tokio/rt`: on MySQL a transaction's `BEGIN` runs in its own task.
+sql-memory = ["dep:sqlx", "tokio/rt"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

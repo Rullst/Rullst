@@ -73,17 +73,22 @@ fn hsts_preload_needs_subdomains_and_one_year() {
 }
 
 #[test]
-fn waf_body_exemptions_must_be_unique_exact_paths() {
+fn waf_body_exemptions_must_be_unique_routes() {
     let mut config = SecurityConfig::default();
     assert!(config.waf_body_exempt_paths.is_empty());
-    config.waf_body_exempt_paths = vec!["/lessons/answers".to_owned(), "/snippets".to_owned()];
+    config.waf_body_exempt_paths = vec![
+        "/lessons/answers".to_owned(),
+        "/snippets".to_owned(),
+        // Since 13.1.0 a segment after the first may be a parameter.
+        "/lessons/{id}/notes".to_owned(),
+    ];
     assert_eq!(config.validate(), Ok(()));
 
     for invalid in [
         "/",
         "lessons/answers",
         "/lessons/:id",
-        "/lessons/{id}",
+        "/{id}",
         "/lessons/}",
         "/lessons/*rest",
         "/lessons/answers?draft=1",
@@ -95,7 +100,27 @@ fn waf_body_exemptions_must_be_unique_exact_paths() {
         assert_eq!(
             config.validate(),
             Err(ConfigError::InvalidSecurityConfiguration(format!(
-                "WAF body exemption `{invalid}` must be an exact absolute path"
+                "WAF body exemption `{invalid}` must be an absolute path of literal segments and `{{name}}` parameters, with one literal segment at least"
+            ))),
+        );
+    }
+    // The other exact-path settings still refuse a parameter.
+    config.waf_body_exempt_paths.clear();
+    for (setting, kind) in [
+        (0, "CSRF signed-webhook exemption"),
+        (1, "CSRF static path"),
+    ] {
+        let mut config = SecurityConfig::default();
+        let paths = vec!["/hooks/{id}".to_owned()];
+        if setting == 0 {
+            config.csrf_signed_webhook_paths = paths;
+        } else {
+            config.csrf_static_paths = paths;
+        }
+        assert_eq!(
+            config.validate(),
+            Err(ConfigError::InvalidSecurityConfiguration(format!(
+                "{kind} `/hooks/{{id}}` must be an exact absolute path"
             ))),
         );
     }
@@ -202,4 +227,55 @@ fn csrf_static_paths_must_be_unique_exact_paths() {
             "duplicate CSRF static path `/robots.txt`".to_string()
         )),
     );
+}
+
+#[test]
+fn the_ipv6_48_rate_limit_ceiling_defaults_to_480() {
+    for config in [
+        SecurityConfig::default(),
+        RullstConfig::from_toml("").unwrap().security,
+        RullstConfig::from_toml("[security]\ncsrf_same_site = \"Lax\"\n")
+            .unwrap()
+            .security,
+    ] {
+        assert_eq!(config.rate_limit_ipv6_48_per_minute, 480);
+        assert_eq!(config.validate(), Ok(()));
+    }
+}
+
+#[test]
+fn the_ipv6_48_rate_limit_ceiling_is_read_from_the_security_table() {
+    for value in [120_u64, 960, 4_096] {
+        let config = RullstConfig::from_toml(&format!(
+            "[security]\nrate_limit_ipv6_48_per_minute = {value}\n"
+        ))
+        .unwrap();
+        assert_eq!(config.security.rate_limit_ipv6_48_per_minute, value);
+        assert_eq!(config.validate(), Ok(()), "{value}");
+    }
+}
+
+#[test]
+fn an_ipv6_48_rate_limit_ceiling_outside_120_to_4096_is_refused_by_name() {
+    for value in [0_u64, 1, 119, 4_097, u64::MAX] {
+        let mut config = SecurityConfig::default();
+        config.rate_limit_ipv6_48_per_minute = value;
+        assert_eq!(
+            config.validate(),
+            Err(ConfigError::InvalidSecurityConfiguration(format!(
+                "rate_limit_ipv6_48_per_minute = {value} must be between 120 (the per-client limit of rullst_security::rate_limit_middleware) and 4096"
+            ))),
+            "{value}"
+        );
+    }
+    // A value TOML cannot hold as a non-negative integer is a parse error.
+    for text in ["-1", "\"480\"", "480.0"] {
+        assert!(
+            RullstConfig::from_toml(&format!(
+                "[security]\nrate_limit_ipv6_48_per_minute = {text}\n"
+            ))
+            .is_err(),
+            "{text}"
+        );
+    }
 }

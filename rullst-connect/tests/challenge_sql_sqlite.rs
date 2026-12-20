@@ -38,5 +38,10 @@ async fn sqlite_challenge_contract() {
         .await
         .unwrap();
     challenge_sql_support::exercise(pool.clone()).await;
+    challenge_sql_support::exercise_dropped_operations(
+        pool.clone(),
+        challenge_sql_support::cancelled_begin::Server::Sqlite,
+    )
+    .await;
     pool.close().await;
 }

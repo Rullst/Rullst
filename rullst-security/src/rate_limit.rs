@@ -1,15 +1,13 @@
 use crate::telemetry::SecurityStore;
-use axum::{
-    extract::Request,
-    http::StatusCode,
-    middleware::Next,
-    response::{IntoResponse, Response},
-};
 use dashmap::DashMap;
-use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
+
+mod peer;
+pub use peer::{PeerRateLimiter, peer_rate_limit_middleware, rate_limit_middleware};
+#[cfg(test)]
+use peer::{ipv6_48_prefix_key, peer_rate_limit_key};
 
 #[cfg(feature = "redis-rate-limit")]
 pub(crate) use redis::connection::SharedConnection;
@@ -22,9 +20,6 @@ static RATE_LIMIT_STORE: OnceLock<DashMap<String, (Instant, AtomicU64)>> = OnceL
 static RATE_LIMIT_ADMISSION: OnceLock<Mutex<AdmissionState>> = OnceLock::new();
 const MAX_RATE_LIMIT_IDENTITIES: usize = 16_384;
 const MAX_RATE_LIMIT_KEY_BYTES: usize = 256;
-const DEFAULT_PEER_MAX_REQUESTS: u64 = 120;
-const DEFAULT_IPV6_48_MAX_REQUESTS: u64 = 480;
-const DEFAULT_RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
 
 #[derive(Debug)]
 struct AdmissionState {
@@ -72,6 +67,13 @@ pub enum RateLimitError {
     /// A distributed limiter configuration is invalid.
     #[error("invalid distributed rate-limit configuration: {0}")]
     InvalidConfiguration(&'static str),
+    /// An IPv6 /48 ceiling outside 120 to 4,096 requests per minute, from
+    /// [`PeerRateLimiter::try_with_ipv6_48_per_minute`] or the `[security]`
+    /// setting `rate_limit_ipv6_48_per_minute`. Added in 13.1.0.
+    #[error(
+        "rate_limit_ipv6_48_per_minute = {0} must be between 120 (the per-client limit) and 4096"
+    )]
+    Ipv6PrefixCeilingOutOfRange(u64),
     /// A shared backend operation failed.
     #[error("distributed rate-limit backend failed: {0}")]
     Backend(String),
@@ -289,123 +291,6 @@ fn is_rate_limited_in(
 fn record_block() -> bool {
     SecurityStore::global().inc_rate_limit_blocks();
     true
-}
-
-/// Rate-limit key for a verified transport peer.
-///
-/// IPv4 peers are keyed per address. IPv6 peers are keyed per /64, the
-/// smallest prefix normally delegated to one subscriber, so rotating source
-/// addresses inside it neither yields fresh budgets nor fills the bounded
-/// identity table. IPv4-mapped IPv6 addresses are keyed as IPv4.
-fn peer_rate_limit_key(ip: IpAddr) -> String {
-    match ip.to_canonical() {
-        IpAddr::V4(address) => address.to_string(),
-        IpAddr::V6(address) => {
-            let [a, b, c, d, ..] = address.segments();
-            format!("{a:x}:{b:x}:{c:x}:{d:x}::/64")
-        }
-    }
-}
-
-/// Aggregate /48 prefix key for canonical IPv6 peers.
-///
-/// Refusing at this ceiling before inserting per-/64 keys prevents a single
-/// /48 allocation (up to 65,536 /64s) from filling the bounded identity table
-/// and blocking unrelated peers.
-fn ipv6_48_prefix_key(ip: IpAddr) -> Option<String> {
-    match ip.to_canonical() {
-        IpAddr::V4(_) => None,
-        IpAddr::V6(address) => {
-            let [a, b, c, ..] = address.segments();
-            Some(format!("{a:x}:{b:x}:{c:x}::/48"))
-        }
-    }
-}
-
-struct PeerRateLimiter {
-    per_peer: RateLimiter,
-    per_ipv6_48: RateLimiter,
-}
-
-impl Default for PeerRateLimiter {
-    fn default() -> Self {
-        Self::new(
-            DEFAULT_PEER_MAX_REQUESTS,
-            DEFAULT_IPV6_48_MAX_REQUESTS,
-            DEFAULT_RATE_LIMIT_WINDOW,
-        )
-    }
-}
-
-impl PeerRateLimiter {
-    fn new(per_peer_max: u64, per_ipv6_48_max: u64, window: Duration) -> Self {
-        Self {
-            per_peer: RateLimiter::new(per_peer_max, window),
-            per_ipv6_48: RateLimiter::new(per_ipv6_48_max, window),
-        }
-    }
-
-    /// Returns `true` when the request must be refused.
-    ///
-    /// An IPv6 request is refused at the /48 ceiling before its /64 can take
-    /// a slot of the per-peer table, but it is counted against the /48 only
-    /// after its own /64 admitted it. A /64 that keeps sending past its own
-    /// limit therefore spends none of the budget its neighbours share.
-    fn check_peer(&self, ip: IpAddr) -> bool {
-        let Some(aggregate_key) = ipv6_48_prefix_key(ip) else {
-            return self.per_peer.check(&peer_rate_limit_key(ip));
-        };
-        self.per_ipv6_48.is_exhausted(&aggregate_key)
-            || self.per_peer.check(&peer_rate_limit_key(ip))
-            || self.per_ipv6_48.check(&aggregate_key)
-    }
-}
-
-/// Axum middleware enforcing a fixed window rate limit: 120 requests per
-/// minute for each IPv4 address or IPv6 /64 prefix of the verified socket
-/// peer, plus an aggregate ceiling of 480 admitted requests per minute per
-/// IPv6 /48 allocation so rotating /64s within one /48 cannot exhaust the
-/// 16,384-entry identity table.
-///
-/// Every IPv6 client inside one /48 shares that ceiling. A /48 is the prefix
-/// commonly delegated to a whole site, and an operator can number many
-/// unrelated subscribers out of one, so four /64s at their own limit use it up
-/// and the others then receive `429` until the window ends. A request its own
-/// /64 limit refuses is not counted against the /48 (since 13.1.0), so one
-/// client cannot use up the shared budget alone. The two numbers are fixed:
-/// this middleware reads no configuration. An application whose clients share
-/// large prefixes builds its own middleware on [`RateLimiter::check`] with the
-/// key and budget it needs, or uses Core's configurable
-/// `rullst::rate_limit_middleware`, which has no /48 ceiling.
-///
-/// While either bounded table is full of unexpired windows, requests from a key
-/// it does not hold fail closed.
-pub async fn rate_limit_middleware(req: Request, next: Next) -> Response {
-    static LIMITER: OnceLock<PeerRateLimiter> = OnceLock::new();
-    let Some(peer_ip) = req
-        .extensions()
-        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-        .map(|connect_info| connect_info.0.ip())
-    else {
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Peer address unavailable; rate limiter is not safely configured",
-        )
-            .into_response();
-    };
-
-    if LIMITER
-        .get_or_init(PeerRateLimiter::default)
-        .check_peer(peer_ip)
-    {
-        return (
-            StatusCode::TOO_MANY_REQUESTS,
-            "Rate limit exceeded. Please try again later.",
-        )
-            .into_response();
-    }
-
-    next.run(req).await
 }
 
 #[cfg(test)]

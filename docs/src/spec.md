@@ -2173,11 +2173,34 @@ the same server-authoritative controls.
   `rullst_security::SecureHeadersConfig::default()` uses the same default
   value.
 * **WAF Body Exemptions and Development Report (v13):**
-  `[security]` `waf_body_exempt_paths` lists exact absolute paths (validated
-  like `csrf_signed_webhook_paths`; invalid entries fail startup) whose
-  request bodies `waf_middleware` neither reads nor inspects, a deliberate
-  per-route risk acceptance; their path, query, cookies, `Referer` and
-  `User-Agent` stay inspected. In development `apply_security_baseline`
+  `[security]` `waf_body_exempt_paths` lists routes (invalid entries fail
+  startup) whose request bodies `waf_middleware` neither reads nor inspects,
+  a deliberate per-route risk acceptance; their path, query, cookies,
+  `Referer` and `User-Agent` stay inspected. A route is an absolute path of
+  literal segments and, since 13.1.0, `{name}` parameters
+  (`/posts/{id}/edit`), with at least one literal segment; wildcards,
+  queries, fragments and dot segments are invalid. A request path is the
+  route when it has the same number of segments, each literal segment is
+  equal byte for byte and each parameter stands for one segment that is
+  neither empty nor `.` or `..`; the path is compared as it was sent,
+  without percent-decoding, as the router compares it. Since 13.1.0
+  `waf_body_exempt_fields` maps a route to field names
+  (`{ "/profile" = ["bio"], "/posts/{id}/edit" = ["body"] }`; a name is 1 to
+  64 ASCII letters, digits, `_` or `-`). The body of such a route is read and
+  inspected, and only the value of a listed field that the body holds
+  exactly once under exactly that name skips the body signatures: a pair of
+  an `application/x-www-form-urlencoded` body made only of the bytes a form
+  serializer writes (ASCII letters and digits, `-_.!~*'()`, `+`, `%`, `&`,
+  `=`), the string of a top-level key of a body that is one JSON object, and
+  a `multipart/form-data` text field that `uploads::Multipart` reads. A name
+  sent twice (in a form, in any percent-encoding), a name in another case, a
+  JSON value that is not a string, a nested key, a body that does not parse
+  and a `text/*` or XML body exempt nothing, and the whole body is
+  inspected. Field names, every other field, the size, encoding and UTF-8
+  checks, the request line, the headers and CSRF are unchanged. Startup fails
+  for a route without fields, an invalid or repeated field name, and two
+  entries of the two settings that one request path can match. In
+  development `apply_security_baseline`
   mounts a report-only WAF instead of none: it applies the same rules,
   passes every request (replaying bodies over the 1 MiB limit in full) and
   logs a `warn` event (target `rullst::security::waf`) with only the rule
@@ -2186,10 +2209,11 @@ the same server-authoritative controls.
   non-exempt path so that `uploads::Multipart` inspects each text field it
   reads (see Multipart Form Uploads).
 * **WAF Rules by Behavior Version (13.1):** Without `[app] behavior = "13.1"`
-  the WAF accepts and refuses what 13.0.0 did: one percent-decoding pass,
-  the text checked with each closed `/* … */` comment in place and replaced
-  by a space, and the 13.0.0 signatures (`onload=` and `onerror=` as
-  substrings). `behavior = "13.1"` adds, without removing a 13.0.0 check:
+  the WAF applies the rules of 13.0.0: one percent-decoding pass, the text
+  checked with each closed `/* … */` comment in place and replaced by a
+  space, and the 13.0.0 signatures (`onload=` and `onerror=` as substrings),
+  two of which have since 13.1.0 one context that passes (below).
+  `behavior = "13.1"` adds, without removing a check:
   `<svg` followed by a space, `/`, `>` or the end of the text;
   `onload`/`onerror`/`onfocus`/`onmouseover` at a word start followed by
   optional spaces and `=`; numeric HTML character references of printable
@@ -2200,8 +2224,19 @@ the same server-authoritative controls.
   is why they are opt-in. `Server` passes the project's setting; outside it
   `waf_middleware` and `apply_security_baseline` read a `BehaviorVersion`
   request extension, else `RullstConfig::global()`; `uploads::Multipart`
-  inspects text fields with the rules of the request. Two changes apply
-  under every setting. A JSON body that `serde_json::Value` cannot parse (a
+  inspects text fields with the rules of the request. Three changes apply
+  under every setting. Since 13.1.0 `javascript:` passes inside a sentence,
+  that is after a letter and one or more spaces when whitespace or the end
+  of the text follows the colon ("In JavaScript: use let"), and is refused
+  in every other position (at the start of a value, after a quote, `=`,
+  `(`, `<`, `>`, another delimiter, a digit, a tab or a line break, and
+  whenever a character other than whitespace follows the colon); `sleep(`
+  passes when its argument starts with a Rust `Duration` constructor
+  (`Duration::from_<unit>(`, alone or behind `time::`, `std::time::`,
+  `core::time::` or `tokio::time::`, without whitespace) and is refused with
+  any other argument. The shell-command and `../` signatures are unchanged;
+  `waf_body_exempt_fields` is the way to accept such text in one field. A
+  JSON body that `serde_json::Value` cannot parse (a
   typed handler may still read it) is inspected as raw text, as before, and
   since 13.1.0 also string by string with JSON escapes decoded, so an
   escaped signature beside an out-of-range number, a lone surrogate or deep
@@ -2312,7 +2347,10 @@ the same server-authoritative controls.
   `waf_body_exempt_paths`, it marks multipart requests and `read` applies the
   WAF signatures to each text field name and value: `WafRefused` with the
   WAF's `403` in staging and production, a `warn` log (rule
-  `multipart-field-signature`, path only) in development. A first `_token`
+  `multipart-field-signature`, path only) in development. The value of a
+  field that `waf_body_exempt_fields` lists for the route is not inspected
+  (its name is); when the form holds that name twice, both values are. A
+  first `_token`
   field that ends after the first 64 KiB without an `X-CSRF-Token` header is
   `CsrfTokenTooLate` (`403`, the middleware's text) in every environment.
   Error responses are fixed plain text with `Cache-Control: no-store`.
@@ -3502,14 +3540,21 @@ while portability and semantic review remain the model author's responsibility.
   every release. Rullst requires SQLx 0.9.1, whose PostgreSQL driver counts
   the transaction before sending `BEGIN`, so a direct `Pool::begin` on
   PostgreSQL is covered too. SQLx's MySQL driver does not yet, so on
-  MySQL/MariaDB only the entry points above are covered. Code that calls
-  `Pool::begin` or `begin_with` on a MySQL pool itself remains exposed:
-  application code, and these parts of Rullst, which a later change moves to
-  the same mechanism: Nexus record create, update, delete, batch actions and
-  webhook retries; Studio's data-browser row edits; Capital's
-  `SqlQuotaStore`, `SqlWebhookReplayStore` and `SqlStripeEventInbox`;
-  Connect's MySQL `SqlChallengeStore`; Auth's MySQL session registry; and
-  AI's `SqlChatMemory`.
+  MySQL/MariaDB the transactions Rullst opens itself begin the same way, in
+  their own task: the entry points above, Nexus record create, update,
+  delete, batch actions and webhook retries, Studio's data-browser row
+  edits, Capital's `SqlQuotaStore`, `SqlWebhookReplayStore` and
+  `SqlStripeEventInbox`, Connect's MySQL `SqlChallengeStore`, Auth's MySQL
+  session registry and AI's `SqlChatMemory`. Application code that calls
+  `Pool::begin` or `begin_with` on a MySQL pool itself remains exposed; use
+  `Orm::begin_transaction` or `Orm::transaction` there. A second limit of
+  SQLx's MySQL driver (0.9.1) is not covered by any of this: a statement
+  dropped inside a transaction while the server answers its first
+  preparation on that connection leaves the connection checked out. In a
+  measurement on MySQL 8.4.13 the pool had not freed its slot after 30 s; the
+  slot is expected to be freed when the server or a proxy closes the
+  connection (for the server, `wait_timeout`), which was not measured. A
+  statement still in the connection's statement cache is not affected.
 * A generated `stream()` running on a managed or task-scoped transaction keeps
   that transaction locked between rows until it is consumed or dropped. While
   it is open, every other generated ORM call, `Orm::transaction` and
@@ -4600,6 +4645,40 @@ provider](capital-custom-provider.md)); the
   TLS stack, and Studio's revenue dashboard needs its `capital` feature (the
   facade's `capital`). See
   [cryptography providers](security-architecture.md#cryptography-providers).
+
+### 7.8. Per-Peer Rate Limit and IPv6 /48 Ceiling
+* **Limits:** `rate_limit_middleware` and `peer_rate_limit_middleware` (with
+  an explicit `PeerRateLimiter`) keep fixed one-minute windows, without
+  burst: 120 requests per IPv4 address or IPv6 /64 of the verified socket
+  peer (IPv4-mapped IPv6 keyed as IPv4), and a ceiling on the requests that
+  all IPv6 clients of one /48 make together. An IPv6 request is refused at
+  the ceiling before its /64 takes a key in the per-client table, and is
+  counted against the /48 only after its /64 admitted it. Each table holds
+  at most 16,384 keys and refuses new keys while full.
+* **Ceiling (configurable since 13.1.0-rc.2):** 480 by default, so an
+  application that sets nothing keeps the 13.1.0-rc.1 behaviour. `[security]`
+  `rate_limit_ipv6_48_per_minute` in `Rullst.toml` (Core's
+  `SecurityConfig::rate_limit_ipv6_48_per_minute`) or
+  `PeerRateLimiter::try_with_ipv6_48_per_minute` accepts 120 to 4,096.
+  Below 120 one client of a /48 would be refused before its own limit; above
+  4,096 one /48, which can hold keys of two consecutive windows, could take
+  more than about half of the per-client table. `SecurityConfig::validate`,
+  and therefore `Server` startup, refuses a value outside the range with
+  `ConfigError::InvalidSecurityConfiguration` naming the setting; the
+  builder and `PeerRateLimiter::from_security_config` return
+  `RateLimitError::Ipv6PrefixCeilingOutOfRange`. A TOML value that is not a
+  non-negative integer is a parse error with its line and column, like
+  every other setting. The ceiling cannot be turned off; the per-client 120
+  is not configurable.
+* **Where the setting is read:** `rate_limit_middleware` reads
+  `RullstConfig::global()` once per process, at the first request it handles.
+  A `Server` publishes its validated configuration before accepting
+  requests; without one, the application publishes it with
+  `RullstConfig::set_global` first, or the defaults apply. A published
+  value outside the range (only possible without validation) makes the
+  middleware log an error naming the setting and answer `500` to every
+  request. Core's `RateLimiter` and `rullst::rate_limit_middleware` do not
+  read the setting and have no /48 ceiling.
 
 ---
 

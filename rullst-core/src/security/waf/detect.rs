@@ -8,7 +8,9 @@
 //! "curl the API" pass while `1 union select …` and `; curl http://x` do not.
 //! Every check scans the text once with bounded look-ahead.
 //!
-//! That is what 13.0.0 checked, and it runs under every [`Ruleset`]. Under
+//! That is what 13.0.0 checked, and it runs under every [`Ruleset`], except
+//! that since 13.1.0 `javascript:` and `sleep(` each have one context in
+//! which they are no signature (the `context` module). Under
 //! [`Ruleset::V13_1`] the text is also checked with the content of MySQL
 //! executable comments (`/*!50000 … */`) kept in place of the comment, and,
 //! when `&#` appears, after decoding numeric HTML character references of
@@ -17,11 +19,13 @@
 //! text 13.0.0 accepted, which is why `[app] behavior` selects them.
 
 use super::Ruleset;
+use super::context::{has_script_scheme, script_scheme_at, sleep_probe};
 use super::entities::decode_ascii_html_entities;
 use super::first_byte::FirstByteIndex;
 
-/// Cross-site scripting signatures, matched as substrings.
-const XSS_SIGNATURES: &[&str] = &["<script", "javascript:", "document.cookie"];
+/// Cross-site scripting signatures, matched as substrings. `javascript:` is
+/// one too, where [`has_script_scheme`] finds it.
+const XSS_SIGNATURES: &[&str] = &["<script", "document.cookie"];
 
 /// The event-handler signatures of 13.0.0, matched anywhere in the text,
 /// inside a word too, and only without a space before `=`. The structural
@@ -33,8 +37,8 @@ const EVENT_HANDLER_SUBSTRINGS: &[&[u8]] = &[b"onload=", b"onerror="];
 const EVENT_HANDLERS: &[&str] = &["onload", "onerror", "onfocus", "onmouseover"];
 
 /// Functions, objects and clauses that only SQL injection probes use.
+/// `sleep(` is one too, except before a Rust `Duration` ([`sleep_probe`]).
 const SQL_PROBES: &[&str] = &[
-    "sleep(",
     "benchmark(",
     "waitfor delay",
     "pg_sleep(",
@@ -123,7 +127,10 @@ pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
     } else {
         std::borrow::Cow::Borrowed(bytes)
     };
-    if matches_signature(&collapsed, rules) {
+    // This scan meets every `javascript:` of `text` and of the texts below;
+    // its context is read in `text`, where a line break is not yet a space.
+    let mut scheme = false;
+    if scan(&collapsed, rules, &mut scheme) || (scheme && has_script_scheme(bytes)) {
         return true;
     }
     if may_contain_sql_comment(bytes) {
@@ -143,8 +150,10 @@ pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
     }
     if rules.adds_13_1() && contains(bytes, b"&#") {
         let decoded = decode_ascii_html_entities(bytes);
+        let mut scheme = false;
         if decoded.as_slice() != bytes
-            && matches_signature(&collapse(&decoded, Comments::Keep).0, rules)
+            && (scan(&collapse(&decoded, Comments::Keep).0, rules, &mut scheme)
+                || (scheme && has_script_scheme(&decoded)))
         {
             return true;
         }
@@ -152,10 +161,15 @@ pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
     false
 }
 
-/// One scan of `text`: at each offset, the substring signatures and the
-/// structures that start there.
+/// [`scan`] of a text whose `javascript:` is judged in another one.
 fn matches_signature(text: &[u8], rules: Ruleset) -> bool {
-    (0..text.len()).any(|at| substring_at(text, at) || structural_match(text, at, rules))
+    scan(text, rules, &mut false)
+}
+
+/// One scan of `text`: at each offset, the substring signatures and the
+/// structures that start there. Sets `scheme` when it meets `javascript:`.
+fn scan(text: &[u8], rules: Ruleset, scheme: &mut bool) -> bool {
+    (0..text.len()).any(|at| substring_at(text, at) || structural_match(text, at, rules, scheme))
 }
 
 /// Whether one of [`XSS_SIGNATURES`] or [`SQL_PROBES`] starts at `at`; the
@@ -180,9 +194,14 @@ const QUOTE_BREAKOUT_STARTS: &[u8] = b"-/#aox|&";
 /// The first bytes of the statements [`chains_statement`] recognises.
 const STATEMENT_VERB_STARTS: &[u8] = b"acdeistu";
 
-/// Checks the structures that start at `at`.
-fn structural_match(text: &[u8], at: usize, rules: Ruleset) -> bool {
+/// Checks the structures that start at `at`; `javascript:` only sets `scheme`.
+fn structural_match(text: &[u8], at: usize, rules: Ruleset, scheme: &mut bool) -> bool {
     match text[at] {
+        b'j' => {
+            *scheme |= script_scheme_at(text, at);
+            false
+        }
+        b's' => sleep_probe(&text[at..]),
         b'\'' | b'"' => quote_breaks_out(text, at),
         b';' => chains_statement(text, at + 1) || runs_command(text, at + 1),
         b'|' | b'`' => runs_command(text, at + 1),

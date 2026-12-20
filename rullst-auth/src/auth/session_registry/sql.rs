@@ -180,6 +180,11 @@ pub trait SessionDatabase: sealed::Backend {}
 pub(crate) trait Dialect: Database {
     const STATEMENTS: Statements;
 
+    /// Whether the `BEGIN` of a transaction runs in its own task, so that a
+    /// cancelled caller cannot leave the connection inside it (see
+    /// [`super::begin`]): only where SQLx's driver needs it.
+    const BEGIN_IN_TASK: bool;
+
     /// `table`, `column`: counts the foreign keys from
     /// `rullst_auth_sessions.user_id` to that column with `ON DELETE
     /// CASCADE`, read from the database's catalog.
@@ -235,7 +240,7 @@ where
         accounts: Option<(&str, &str)>,
         failed: fn(sqlx::Error) -> SessionRegistryError,
     ) -> Result<(), SessionRegistryError> {
-        let mut transaction = pool.begin().await.map_err(unavailable)?;
+        let mut transaction = super::begin::begin(pool, None).await.map_err(unavailable)?;
         for statement in statements {
             let creates_table = statement.starts_with("CREATE TABLE");
             sqlx::query::<DB>(sqlx::AssertSqlSafe(statement))
@@ -312,8 +317,7 @@ where
             .execute(pool)
             .await
             .map_err(unavailable)?;
-        let mut transaction = pool
-            .begin_with(Self::SQL.begin)
+        let mut transaction = super::begin::begin(pool, Some(Self::SQL.begin))
             .await
             .map_err(unavailable)?;
         let (count,): (i64,) = sqlx::query_as::<DB, (i64,)>(Self::SQL.count_user)
@@ -445,8 +449,7 @@ where
         now: i64,
         limit: u32,
     ) -> Result<u64, SessionRegistryError> {
-        let mut transaction = pool
-            .begin_with(Self::SQL.begin)
+        let mut transaction = super::begin::begin(pool, Some(Self::SQL.begin))
             .await
             .map_err(unavailable)?;
         let expired: Vec<(String,)> = sqlx::query_as::<DB, (String,)>(Self::SQL.expired)

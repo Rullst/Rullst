@@ -12,7 +12,9 @@ use std::time::Duration;
 #[path = "../stripe_inbox_support/mod.rs"]
 mod stripe_inbox_support;
 
+mod cancelled_begin;
 mod case;
+mod dropped;
 
 pub fn handle_container_start_error(provider: &str, error: impl std::fmt::Display) {
     if std::env::var_os("RULLST_REQUIRE_TESTCONTAINERS").is_some() {
@@ -57,6 +59,7 @@ pub async fn exercise_sql_quota(database_url: &str, backend: SqlQuotaBackend) {
     case::exercise_case_sensitive_keys(&store).await;
     exercise_concurrency(&store).await;
     exercise_concurrent_release(&store).await;
+    dropped::exercise_quota(&store).await;
 }
 
 #[cfg(feature = "webhook-sql")]
@@ -211,6 +214,8 @@ pub async fn exercise_sql_webhook_replay(database_url: &str, backend: SqlWebhook
         .await
         .expect("live stale-snapshot rollback");
 
+    dropped::exercise_webhook_replay(&first).await;
+
     let drifted = SqlWebhookReplayStore::connect(database_url, 33, Duration::from_secs(60))
         .await
         .expect("alternate webhook replay profile");
@@ -226,6 +231,7 @@ pub async fn exercise_sql_webhook_replay(database_url: &str, backend: SqlWebhook
     if stripe_inbox_support::supports_backend(backend) {
         let pool = stripe_inbox_support::pool(database_url).await;
         stripe_inbox_support::exercise(&pool, backend).await;
+        dropped::exercise_stripe_inbox(&pool, backend).await;
         pool.close().await;
     } else {
         assert!(

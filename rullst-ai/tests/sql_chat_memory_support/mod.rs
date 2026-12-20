@@ -5,6 +5,8 @@ use rullst_ai::{
 };
 use rullst_core::security::TenantContext;
 
+mod cancelled_begin;
+
 pub fn handle_container_start_error(provider: &str, error: impl std::fmt::Display) {
     if std::env::var("RULLST_REQUIRE_TESTCONTAINERS").as_deref() == Ok("true") {
         panic!("{provider} chat-memory testcontainer is required but failed to start: {error}");
@@ -70,6 +72,65 @@ pub async fn exercise_sql_chat_memory(database_url: &str, backend: SqlChatBacken
         first.history(&tenant, &conversation).await,
         Err(ChatMemoryError::ConversationNotFound)
     );
+
+    exercise_dropped_operations(&first, &tenant).await;
+}
+
+/// An append or a deletion dropped at any point returns its connection
+/// outside a transaction.
+async fn exercise_dropped_operations(memory: &SqlChatMemory, tenant: &TenantContext) {
+    let server = match memory.backend() {
+        SqlChatBackend::Postgres => cancelled_begin::Server::Postgres,
+        SqlChatBackend::Mysql => cancelled_begin::Server::MySql,
+        SqlChatBackend::Sqlite => cancelled_begin::Server::Sqlite,
+        backend => panic!("no transaction probe for {backend:?}"),
+    };
+    // One conversation for each run.
+    let mut conversations = Vec::new();
+    for run in 0..cancelled_begin::RUNS {
+        let conversation =
+            ConversationId::try_new(format!("dropped-{run}")).expect("conversation ID");
+        memory
+            .ensure_conversation(tenant, &conversation)
+            .await
+            .expect("conversation of a run");
+        conversations.push(conversation);
+    }
+    let appended = cancelled_begin::assert_dropping_leaves_no_transaction(
+        memory.pool(),
+        server,
+        "appending an exchange",
+        |run| memory.append_exchange(tenant, &conversations[run], 0, "question", "answer"),
+    )
+    .await;
+    assert_eq!(appended, Ok(2));
+    let deleted = cancelled_begin::assert_dropping_leaves_no_transaction(
+        memory.pool(),
+        server,
+        "deleting a conversation",
+        |run| memory.delete_conversation(tenant, &conversations[run]),
+    )
+    .await;
+    assert_eq!(deleted, Ok(true));
+
+    // The pool still serves the memory, and a dropped append stored the whole
+    // exchange or nothing.
+    for conversation in &conversations {
+        match memory.history(tenant, conversation).await {
+            Ok(history) => assert!(
+                matches!(
+                    (history.revision(), history.entries().len()),
+                    (0, 0) | (2, 2)
+                ),
+                "half an exchange in {conversation:?}"
+            ),
+            Err(error) => assert_eq!(error, ChatMemoryError::ConversationNotFound),
+        }
+        memory
+            .delete_conversation(tenant, conversation)
+            .await
+            .expect("delete the conversation of a run");
+    }
 }
 
 /// Chat-memory tables as created by releases before the MySQL/MariaDB key

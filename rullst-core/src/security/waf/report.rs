@@ -3,7 +3,7 @@
 
 use super::{
     MAX_INSPECTED_REQUEST_BYTES, MultipartFieldInspection, Rule, Ruleset, blocking::screen_body,
-    body_is_inspected, mark_multipart_fields, screen_body_headers, screen_head,
+    body_is_inspected, exempt_fields, mark_multipart_fields, screen_body_headers, screen_head,
     signed_webhook_policy,
 };
 use axum::{
@@ -51,10 +51,11 @@ pub(crate) async fn with_waf_report(
         return next.run(req).await;
     }
 
+    let exempt = exempt_fields(&req).to_vec();
     let (parts, body) = req.into_parts();
     let body = match read_up_to(body, MAX_INSPECTED_REQUEST_BYTES).await {
         Read::Complete(bytes) => {
-            if let Some(rule) = screen_body(&parts.headers, &bytes, rules).await {
+            if let Some(rule) = screen_body(&parts.headers, &bytes, rules, exempt).await {
                 would_refuse(rule, parts.uri.path());
             }
             Body::from(bytes)

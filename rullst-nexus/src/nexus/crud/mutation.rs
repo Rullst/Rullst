@@ -42,7 +42,7 @@ pub(super) async fn create_record(
     let Some(pool) = rullst_core::db::safe_pool() else {
         return database_failure("create", entry.table);
     };
-    let mut transaction = match pool.begin().await {
+    let mut transaction = match rullst_orm::__begin_on(pool).await {
         Ok(transaction) => transaction,
         Err(_) => return database_failure("create", entry.table),
     };
@@ -140,7 +140,7 @@ pub(super) async fn update_record(
     let Some(pool) = rullst_core::db::safe_pool() else {
         return database_failure("update", entry.table);
     };
-    let mut transaction = match pool.begin().await {
+    let mut transaction = match rullst_orm::__begin_on(pool).await {
         Ok(transaction) => transaction,
         Err(_) => return database_failure("update", entry.table),
     };
@@ -217,7 +217,7 @@ pub(super) async fn delete_record(
     let Some(pool) = rullst_core::db::safe_pool() else {
         return database_failure("delete", entry.table);
     };
-    let mut transaction = match pool.begin().await {
+    let mut transaction = match rullst_orm::__begin_on(pool).await {
         Ok(transaction) => transaction,
         Err(_) => return database_failure("delete", entry.table),
     };

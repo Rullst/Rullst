@@ -167,9 +167,7 @@ impl SqlWebhookReplayStore {
         provider: &str,
         payload: &[u8],
     ) -> Result<(String, u64), CapitalError> {
-        let mut transaction = self
-            .pool
-            .begin()
+        let mut transaction = rullst_orm::__begin_on(&self.pool)
             .await
             .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)?;
         let accepted_at = self.database_timestamp(&mut transaction).await?;
@@ -229,9 +227,7 @@ impl SqlWebhookReplayStore {
         validate_replay_provider(provider)?;
         validate_replay_event_key(event_key)?;
         let key = event_key_hash(provider, event_key);
-        let mut transaction = self
-            .pool
-            .begin()
+        let mut transaction = rullst_orm::__begin_on(&self.pool)
             .await
             .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)?;
         let accepted_at = self.database_timestamp(&mut transaction).await?;

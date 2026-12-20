@@ -45,7 +45,7 @@ const EN: Words = Words {
         "‡ In this run most of this implementation's measured PUT /world/{id} requests did not write a \
          row, so its Application score, and through it its overall score, are higher than they would be \
          with a write. The full results explain the cause and its fix.",
-        "≈ Within the tie margin of Axum's 1.00×: not distinguishable from Axum.",
+        "≈ Within the tie margin of Axum's 1.00×: this run cannot show a difference from Axum.",
     ],
 };
 
@@ -78,7 +78,7 @@ const PT: Words = Words {
         "‡ Nesta rodada, a maioria das requisições PUT /world/{id} medidas desta implementação não gravou \
          nenhuma linha, então a pontuação de Aplicação dela, e por meio dela a pontuação geral, são mais \
          altas do que seriam com uma gravação. Os resultados completos explicam a causa e a correção.",
-        "≈ Dentro da margem de empate do 1,00× do Axum: não dá para distinguir do Axum.",
+        "≈ Dentro da margem de empate do 1,00× do Axum: esta rodada não consegue mostrar uma diferença em relação ao Axum.",
     ],
 };
 

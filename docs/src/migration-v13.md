@@ -2187,20 +2187,48 @@ records one you have checked.
 **Nothing to change for the WAF signatures.** Without `behavior = "13.1"` the
 WAF applies the signatures and the single percent-decoding pass of 13.0.0. The
 rules that 13.1.0 adds (inline `<svg`, `onload`/`onerror`/`onfocus`/`onmouseover`
-with spaces before `=`, numeric HTML character references, a second
-percent-decoding pass and the content of MySQL executable comments) apply only
-with that setting, because they refuse ordinary content that 13.0.0 accepted:
-an inline SVG icon in a form field, `window.onload = init` in a code sample, a
-pasted URL that is already percent-encoded. Before opting in, run the
-application in development with `behavior = "13.1"` and read the
-`rullst::security::waf` warnings, which name the rule and path of each request
-staging and production would refuse; exempt a route's body with
-`[security] waf_body_exempt_paths` where the content is legitimate (a match in
-the query string, the path, a cookie or the `Referer` has no exemption). See
-[WAF rules added in 13.1](security-layers.md#waf-rules-added-in-131).
+with spaces before `=`, the decoding of numeric HTML character references, a
+second percent-decoding pass and the content of MySQL executable comments)
+apply only with that setting, because they refuse ordinary content that 13.0.0
+accepted: an inline SVG icon in a form field, `window.onload = init` in a code
+sample.
 
-Two WAF changes apply to every application, whatever `behavior` says:
+The two decoding rules do not refuse a value because it is encoded: they
+decode it and apply the signatures to the result. `&#38;` passes, and so does
+a pasted URL such as `https://example.com/?q=caf%C3%A9%20menu` (`%2520` once
+the browser encodes the form field), because `&` and `café menu` match no
+signature. `&#60;script&#62;` is refused, and so is the pasted URL
+`https://example.com/?q=%22cats%22%20or%20dogs%20%3D%20love`, because they
+decode to `<script>` and to `"cats" or dogs = love`, a quote followed by `or`
+and a comparison.
 
+Before opting in, run the application in development with `behavior = "13.1"`
+and read the `rullst::security::waf` warnings, which name the rule and path of
+each request staging and production would refuse. Where the content is
+legitimate, exempt the field with `[security] waf_body_exempt_fields`
+(`{ "/profile" = ["bio"] }`), or the whole body of a route with
+`waf_body_exempt_paths`; a match in the query string, the path, a cookie or
+the `Referer` has no exemption. See
+[WAF rules added in 13.1](security-layers.md#waf-rules-added-in-131) and
+[accepting WAF false positives](security-layers.md#seeing-and-accepting-waf-false-positives).
+
+These WAF changes apply to every application, whatever `behavior` says:
+
+- **`javascript:` in a sentence and `sleep(` before a Rust `Duration` pass.**
+  13.0.0 refused "In JavaScript: use let" and
+  `thread::sleep(Duration::from_millis(10))` in a form field or a JSON
+  string. They now pass; `javascript:` in every position where a browser
+  reads a URL scheme and `sleep(` with any other argument are refused as
+  before. Nothing to change. A shell metacharacter before a command name
+  (`cd app && ls`) and `../` are still refused wherever the WAF reads. See
+  [signatures narrowed in 13.1](security-layers.md#signatures-narrowed-in-131).
+- **A body exemption can name one field, and a route with parameters.**
+  `[security] waf_body_exempt_fields` lists, by route, the form, JSON or
+  multipart fields whose values skip the body signatures; the rest of the
+  body stays inspected. Routes in it and in `waf_body_exempt_paths` may hold
+  `{name}` parameters (`/posts/{id}/edit`). Existing `waf_body_exempt_paths`
+  entries mean what they meant. Two entries that one request path can match
+  now fail at start-up.
 - **A JSON body that cannot be parsed is inspected string by string
   (security fix).** In 13.0.0, a body that `serde_json::Value` could not
   parse was inspected only as raw text, so a signature written with JSON
@@ -2332,10 +2360,12 @@ Most applications have nothing to change.
   /48 now share 480 admitted requests per minute, on top of the 120 per
   IPv4 address or IPv6 /64 of 13.0.0. Clients behind one large prefix (a
   campus, a carrier pool, an IPv6 VPC) can receive `429` where 13.0.0
-  admitted them. The numbers are not configurable: if that is your traffic,
-  replace the middleware with your own on `RateLimiter::check`, or with
-  Core's `rullst::rate_limit_middleware`. See
-  [shared IPv6 prefixes](crates/security.md#shared-ipv6-prefixes).
+  admitted them. Since 13.1.0-rc.2 `[security]`
+  `rate_limit_ipv6_48_per_minute` (or `PeerRateLimiter` with
+  `peer_rate_limit_middleware`) sets the ceiling from 120 to 4,096; it cannot
+  be turned off. If your traffic needs more, replace the middleware with your
+  own on `RateLimiter::check`, or with Core's `rullst::rate_limit_middleware`.
+  See [shared IPv6 prefixes](crates/security.md#shared-ipv6-prefixes).
 - **`UserContext::is_owner_of` (security exception).** A context with an
   empty `user_id` no longer owns a resource whose owner identifier is empty;
   `authorize_owner_or_role` and `authorize_tenant_owner_or_role` then return

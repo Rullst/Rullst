@@ -1,6 +1,13 @@
 use super::*;
-use axum::{Router, body::Body, extract::ConnectInfo, http::Request, middleware, routing::get};
+use axum::{
+    Router, body::Body, extract::ConnectInfo, http::Request, http::StatusCode, middleware,
+    routing::get,
+};
+use std::net::IpAddr;
 use tower::ServiceExt;
+
+/// The /48 ceiling of `rate_limit_middleware` without settings.
+const DEFAULT_IPV6_48: u64 = 480;
 
 #[test]
 fn zero_budget_denies_requests_even_after_a_window_reset() {
@@ -343,30 +350,24 @@ fn peer_rate_limiter_caps_rotating_ipv6_64s_per_48_without_filling_peer_table() 
     let limiter = PeerRateLimiter::default();
 
     // Rotate across more distinct /64 subnets in one /48 than the aggregate cap allows.
-    for subnet in 0..DEFAULT_IPV6_48_MAX_REQUESTS {
+    for subnet in 0..DEFAULT_IPV6_48 {
         let ip: IpAddr = format!("2001:db8:1234:{subnet:x}::1").parse().unwrap();
         assert!(
             !limiter.check_peer(ip),
             "subnet {subnet} within /48 cap should pass"
         );
     }
-    assert_eq!(
-        limiter.per_peer.store.len(),
-        DEFAULT_IPV6_48_MAX_REQUESTS as usize
-    );
+    assert_eq!(limiter.per_peer.store.len(), DEFAULT_IPV6_48 as usize);
 
     // Further /64s in the same /48 fail closed at the /48 layer without growing per_peer.
-    for extra in DEFAULT_IPV6_48_MAX_REQUESTS..(DEFAULT_IPV6_48_MAX_REQUESTS + 50) {
+    for extra in DEFAULT_IPV6_48..(DEFAULT_IPV6_48 + 50) {
         let ip: IpAddr = format!("2001:db8:1234:{extra:x}::1").parse().unwrap();
         assert!(
             limiter.check_peer(ip),
             "subnet {extra} beyond /48 cap should be blocked"
         );
     }
-    assert_eq!(
-        limiter.per_peer.store.len(),
-        DEFAULT_IPV6_48_MAX_REQUESTS as usize
-    );
+    assert_eq!(limiter.per_peer.store.len(), DEFAULT_IPV6_48 as usize);
 
     // Unrelated IPv4 and distinct IPv6 /48 peers remain unaffected.
     assert!(!limiter.check_peer("198.51.100.42".parse().unwrap()));
@@ -375,7 +376,7 @@ fn peer_rate_limiter_caps_rotating_ipv6_64s_per_48_without_filling_peer_table() 
 
 #[test]
 fn peer_rate_limiter_still_enforces_per_64_limit_inside_allowed_48() {
-    let limiter = PeerRateLimiter::new(2, 5, Duration::from_secs(60));
+    let limiter = PeerRateLimiter::with_limits(2, 5, Duration::from_secs(60));
     let sub1_a: IpAddr = "2001:db8:42:1::1".parse().unwrap();
     let sub1_b: IpAddr = "2001:db8:42:1::2".parse().unwrap();
     let sub2: IpAddr = "2001:db8:42:2::1".parse().unwrap();

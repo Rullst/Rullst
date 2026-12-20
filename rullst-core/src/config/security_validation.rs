@@ -1,13 +1,23 @@
-//! Validation of the `[security]` table: browser policy, CSRF webhook and
-//! WAF body exemptions, CSRF static-file paths, HSTS and the trusted-proxy
-//! settings.
+//! Validation of the `[security]` table: browser policy, CSRF webhook
+//! exemptions, CSRF static-file paths, HSTS, the trusted-proxy settings and
+//! the IPv6 /48 rate-limit ceiling. The WAF body exemptions are validated in
+//! `waf_exemptions`.
 
 use super::{ConfigError, SecurityConfig};
 
+/// Accepted `rate_limit_ipv6_48_per_minute` values. The lower bound is the
+/// per-client limit of `rullst_security::rate_limit_middleware`, so the /48
+/// ceiling never refuses one client before its own limit does. At the upper
+/// bound one /48 can hold entries of two consecutive windows, about 8,192 of
+/// that middleware's 16,384 keys. `rullst-security` applies the same range.
+const IPV6_48_PER_MINUTE_RANGE: std::ops::RangeInclusive<u64> = 120..=4_096;
+
 impl SecurityConfig {
-    /// Validates browser security policy, exact-path CSRF webhook and WAF
-    /// body exemptions, the CSRF static-file prefixes and paths, the HSTS
-    /// preload requirements and the trusted-proxy settings.
+    /// Validates browser security policy, exact-path CSRF webhook
+    /// exemptions, the WAF body exemptions (routes and fields), the CSRF
+    /// static-file prefixes and paths, the HSTS preload requirements, the
+    /// IPv6 /48 rate-limit ceiling (120 to 4,096) and the trusted-proxy
+    /// settings.
     pub fn validate(&self) -> Result<(), ConfigError> {
         if !matches!(self.csrf_same_site.as_str(), "Lax" | "Strict" | "None") {
             return Err(ConfigError::InvalidSecurityConfiguration(format!(
@@ -77,7 +87,7 @@ impl SecurityConfig {
             &self.csrf_signed_webhook_paths,
             "CSRF signed-webhook exemption",
         )?;
-        validate_exact_paths(&self.waf_body_exempt_paths, "WAF body exemption")?;
+        self.validate_waf_exemptions()?;
         validate_static_prefixes(&self.csrf_static_prefixes)?;
         validate_exact_paths(&self.csrf_static_paths, "CSRF static path")?;
         // The browsers' preload list only accepts `includeSubDomains` with a
@@ -88,6 +98,14 @@ impl SecurityConfig {
             return Err(ConfigError::InvalidSecurityConfiguration(
                 "hsts_preload requires hsts_include_subdomains = true and hsts_max_age_seconds of at least 31536000 (one year)".to_string(),
             ));
+        }
+        if !IPV6_48_PER_MINUTE_RANGE.contains(&self.rate_limit_ipv6_48_per_minute) {
+            return Err(ConfigError::InvalidSecurityConfiguration(format!(
+                "rate_limit_ipv6_48_per_minute = {} must be between {} (the per-client limit of rullst_security::rate_limit_middleware) and {}",
+                self.rate_limit_ipv6_48_per_minute,
+                IPV6_48_PER_MINUTE_RANGE.start(),
+                IPV6_48_PER_MINUTE_RANGE.end()
+            )));
         }
         #[cfg(not(target_arch = "wasm32"))]
         crate::security::TrustedProxyConfig::from_security_config(self)
@@ -118,7 +136,7 @@ fn validate_exact_paths(paths: &[String], kind: &str) -> Result<(), ConfigError>
 
 /// One absolute path other than `/`, without query, fragment, wildcard,
 /// route parameter or dot segment.
-fn is_exact_absolute_path(path: &str) -> bool {
+pub(super) fn is_exact_absolute_path(path: &str) -> bool {
     path.starts_with('/')
         && path.len() > 1
         && !path.contains(['?', '#', '*', '{', '}', ':'])

@@ -100,7 +100,8 @@ pub use mfa::{
 };
 pub use rasp::{RaspInspector, RaspSecurityLayer, RaspSecurityService};
 pub use rate_limit::{
-    RateLimitBackend, RateLimitError, RateLimiter, is_rate_limited, rate_limit_middleware,
+    PeerRateLimiter, RateLimitBackend, RateLimitError, RateLimiter, is_rate_limited,
+    peer_rate_limit_middleware, rate_limit_middleware,
 };
 #[cfg(feature = "redis-rate-limit")]
 pub use rate_limit::{RateLimitDecision, RedisRateLimitMode, RedisRateLimiter};

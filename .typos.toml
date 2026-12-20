@@ -58,6 +58,8 @@ extend-ignore-re = [
 [default.extend-words]
 # "Tio Vené", the name of a site built with Rullst that README.md lists.
 tio = "tio"
+# wrk, the HTTP load generator of Rullst/Benchmarks that README.md names.
+wrk = "wrk"
 # Eclipse Mosquitto, the MQTT broker.
 Mosquitto = "Mosquitto"
 # Standard in-toto signed provenance filename suffix (.intoto.jsonl).

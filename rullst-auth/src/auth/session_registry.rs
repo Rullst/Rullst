@@ -72,6 +72,7 @@
 //! # }
 //! ```
 
+mod begin;
 mod builder;
 mod catalog;
 mod cause;

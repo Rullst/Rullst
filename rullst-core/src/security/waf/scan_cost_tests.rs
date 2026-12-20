@@ -122,6 +122,7 @@ fn scan_cost_per_mebibyte() {
                         &headers,
                         std::hint::black_box(body.as_bytes()),
                         rules,
+                        &[],
                     ));
                     start.elapsed()
                 })

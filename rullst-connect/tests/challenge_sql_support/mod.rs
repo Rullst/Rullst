@@ -9,6 +9,8 @@ use rullst_connect::challenge::{
 use std::sync::Arc;
 use std::time::Duration;
 
+pub mod cancelled_begin;
+
 const STATE: &str = "s1234567890123456789012345678901";
 const NONCE: &str = "n1234567890123456789012345678901";
 const VERIFIER: &str = "v123456789012345678901234567890123456789012";
@@ -109,6 +111,51 @@ pub async fn exercise<DB: ChallengeDatabase>(pool: sqlx::Pool<DB>) {
     assert_eq!(purge.count().await.unwrap(), 0);
 
     concurrent_takes_have_one_winner(purge).await;
+}
+
+/// A save or a take dropped at any point returns its connection outside a
+/// transaction. Call it after [`exercise`], which leaves the table empty.
+pub async fn exercise_dropped_operations<DB>(pool: sqlx::Pool<DB>, server: cancelled_begin::Server)
+where
+    DB: ChallengeDatabase,
+    for<'c> &'c mut DB::Connection: sqlx::Executor<'c, Database = DB>,
+{
+    let store = SqlChallengeStore::open(pool.clone(), 1_000_000)
+        .await
+        .unwrap();
+    let stored = challenge(NOW, NOW + 600);
+    cancelled_begin::assert_dropping_leaves_no_transaction(
+        &pool,
+        server,
+        "saving a challenge",
+        |_| store.save(&stored),
+    )
+    .await
+    .expect("the first save");
+
+    let mut ids = Vec::new();
+    for _ in 0..cancelled_begin::RUNS {
+        ids.push(store.save(&stored).await.unwrap());
+    }
+    cancelled_begin::assert_dropping_leaves_no_transaction(
+        &pool,
+        server,
+        "taking a challenge",
+        |run| store.take(&ids[run], NOW),
+    )
+    .await
+    .expect("the first take");
+
+    // The pool still serves the store, and a dropped take consumed its
+    // challenge or left it whole.
+    let id = store.save(&stored).await.unwrap();
+    assert_eq!(store.take(&id, NOW).await.unwrap(), stored);
+    for id in &ids {
+        match store.take(id, NOW).await {
+            Ok(challenge) => assert_eq!(challenge, stored),
+            Err(error) => assert_eq!(error, ChallengeError::NotFound),
+        }
+    }
 }
 
 async fn concurrent_takes_have_one_winner<DB: ChallengeDatabase>(store: SqlChallengeStore<DB>) {

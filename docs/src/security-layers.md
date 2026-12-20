@@ -223,7 +223,7 @@ HSTS has no effect until the first HTTPS response reaches the browser.
 | | Core `waf_middleware` | `rullst_security::RaspSecurityLayer` |
 | :--- | :--- | :--- |
 | Mounted by | `Server` in staging/production; in development a report-only variant that logs instead of refusing | You |
-| Signatures | Injection structure, not keywords. SQL: a quote followed by `or`/`and` and a comparison or by a comment (`' or '1'='1`, `admin'--`), a `;` followed by a statement (`; drop table`, `; delete from`, `; select *`), `union [all] select`, and probes (`sleep(`, `benchmark(`, `waitfor delay`, `pg_sleep(`, `information_schema`, `@@version`, `xp_cmdshell`, `load_file(`, `into outfile`). Shell: `;`, `\|`, `&&`, a backtick or `$(` followed by a command name (`sh`, `bash`, `cat`, `ls`, `id`, `curl`, `wget`, `nc`, `rm`, `python`…). XSS (`<script`, `javascript:`, `onload=`, `onerror=`, `document.cookie`) and traversal (`../`, `..\`, `/etc/passwd`, `win.ini`). With `[app] behavior = "13.1"` also `<svg` followed by a space, `/`, `>` or the end of the text, and `onload`/`onerror`/`onfocus`/`onmouseover` at the start of a word followed by optional spaces and `=` ([rules added in 13.1](#waf-rules-added-in-131)) | More specific phrases: SQL (`union select`, `' or '1'='1`, `sleep(`, `information_schema`…), traversal, SSRF hosts (`169.254.169.254`, `metadata.google.internal`), shell (`cmd.exe`, `/bin/sh`…), JNDI (`${jndi:`…) |
+| Signatures | Injection structure, not keywords. SQL: a quote followed by `or`/`and` and a comparison or by a comment (`' or '1'='1`, `admin'--`), a `;` followed by a statement (`; drop table`, `; delete from`, `; select *`), `union [all] select`, and probes (`sleep(`, `benchmark(`, `waitfor delay`, `pg_sleep(`, `information_schema`, `@@version`, `xp_cmdshell`, `load_file(`, `into outfile`). Shell: `;`, `\|`, `&&`, a backtick or `$(` followed by a command name (`sh`, `bash`, `cat`, `ls`, `id`, `curl`, `wget`, `nc`, `rm`, `python`…). XSS (`<script`, `javascript:`, `onload=`, `onerror=`, `document.cookie`) and traversal (`../`, `..\`, `/etc/passwd`, `win.ini`). Since 13.1.0 `javascript:` and `sleep(` each pass in [one context](#signatures-narrowed-in-131). With `[app] behavior = "13.1"` also `<svg` followed by a space, `/`, `>` or the end of the text, and `onload`/`onerror`/`onfocus`/`onmouseover` at the start of a word followed by optional spaces and `=` ([rules added in 13.1](#waf-rules-added-in-131)) | More specific phrases: SQL (`union select`, `' or '1'='1`, `sleep(`, `information_schema`…), traversal, SSRF hosts (`169.254.169.254`, `metadata.google.internal`), shell (`cmd.exe`, `/bin/sh`…), JNDI (`${jndi:`…) |
 | Where it looks | Decoded path (traversal only), query, `Referer`, each cookie pair, `User-Agent` against a configurable blocklist (AI and SEO crawlers by default) | Full request target, every header except `Cookie` and `Authorization`, body; JSON keys and strings after decoding |
 | Bodies | `text/*`, JSON, XML, URL-encoded forms; identity encoding only (others get `415`); at most 1 MiB (`413`); invalid UTF-8 gets `400`. Not the body of a [signed webhook that Core authenticated](#webhook-bodies) | Same media types and limits |
 | Decoding | One percent-decoding pass, then lowercase with whitespace runs collapsed, checked with each closed `/* … */` comment in place and again with it replaced by a space. With `[app] behavior = "13.1"` also a second percent-decoding pass, the text with the content of MySQL executable comments (`/*!50000 … */`) in place of the comment, and the text with numeric HTML character references of printable ASCII decoded (`&#106;`, `&#x6a;`, with leading zeros or without the `;`). JSON bodies are checked key by key and string by string, with their escapes decoded; a body `serde_json::Value` cannot parse is checked as raw text and, since 13.1.0, string by string as well | Raw text plus one percent-decoding pass |
@@ -246,15 +246,27 @@ so an application that upgrades from 13.0 keeps accepting what it accepted
 [JSON body that cannot be parsed](#json-bodies-that-cannot-be-parsed) and a
 [signed webhook](#webhook-bodies)). `behavior = "13.1"`, which
 `cargo rullst new` writes for new projects, adds these rules to the ones of
-13.0.0; nothing 13.0.0 refused is accepted under either setting.
+13.0.0. What 13.0.0 refused is refused under either setting, except the
+[two signatures narrowed in 13.1](#signatures-narrowed-in-131).
 
 | Added with `behavior = "13.1"` | Refuses | Also refuses ordinary content such as |
 | :--- | :--- | :--- |
 | `<svg` followed by a space, `/`, `>` or the end of the text | `<svg><animate …>`, `<svg/…>` (13.0.0 refused `<svg/onload=…>` by its `onload=`) | An inline SVG icon in a CMS or page-builder field; "wrap the icon in `<svg>`" in prose or Markdown |
 | `onload`, `onerror`, `onfocus`, `onmouseover` at the start of a word, then optional spaces and `=` | `<img src=x onerror = alert(1)>`, `<input onfocus=…>` | Code samples: `window.onload = init`, `img.onerror = fallback`, JSX `<input onFocus={…} />` |
 | Numeric character references decoded before matching | `&#106;avascript:…`, `&#60;script>` | Text whose references decode to a signature: `&#39; or &#39;1&#39;=&#39;1` |
-| A second percent-decoding pass (query, `Referer`, cookies, bodies, and the path for traversal) | `%253cscript`, `/files/..%252f..%252fetc%252fpasswd` | A pasted URL that is itself encoded, such as `?q=%22cats%22%20or%20dogs%20%3D%20love` in a form field |
+| A second percent-decoding pass (query, `Referer`, cookies, bodies, and the path for traversal) | `%253cscript`, `/files/..%252f..%252fetc%252fpasswd` | A pasted URL whose own encoding holds a signature, such as `?q=%22cats%22%20or%20dogs%20%3D%20love` in a form field |
 | The content of a MySQL executable comment, checked in place of the comment | `1 /*!50000 union*/ /*!50000 select*/ 1` | Text with a `/*! … */` comment that holds a signature |
+
+The two decoding rules do not refuse a value because it is encoded. They
+decode it and apply the signatures to the result, so only a value whose
+decoded text matches a signature is refused:
+
+| Value in a form field | Decoded text | Result with `behavior = "13.1"` |
+| :--- | :--- | :--- |
+| `Tom &#38; Jerry` | `Tom & Jerry` | Passes |
+| `&#60;script&#62;` | `<script>` | Refused |
+| A pasted URL `https://example.com/?q=caf%C3%A9%20menu`, which the browser sends as `…caf%25C3%25A9%2520menu` | `https://example.com/?q=café menu` | Passes |
+| A pasted URL `https://example.com/?q=%22cats%22%20or%20dogs%20%3D%20love` | `https://example.com/?q="cats" or dogs = love`: a quote followed by `or` and a comparison | Refused |
 
 13.0.0 already matched `onload=` and `onerror=` anywhere in the text, treated
 every closed comment as a separator (`union/**/select`, and
@@ -270,8 +282,38 @@ extension, from `RullstConfig::global()`.
 Before switching an existing application to `behavior = "13.1"`, run it in
 development with the setting: the report-only WAF described below logs each
 request the added rules would refuse. A body rule can be accepted for one
-route with `waf_body_exempt_paths`; a match in the query string, the path, a
-cookie or the `Referer` has no exemption.
+field with `waf_body_exempt_fields` or for a whole route with
+`waf_body_exempt_paths`
+([accepting false positives](#seeing-and-accepting-waf-false-positives)); a
+match in the query string, the path, a cookie or the `Referer` has no
+exemption.
+
+#### Signatures narrowed in 13.1
+
+13.0.0 matched `javascript:` and `sleep(` wherever they stood, so it refused
+a sentence that names the language and Rust source that sleeps. Since 13.1.0
+each of them has one context that passes, under both `behavior` settings:
+
+| Signature | Passes since 13.1.0 | Still refused |
+| :--- | :--- | :--- |
+| `javascript:` | Inside a sentence: after a letter and one or more spaces, when whitespace or the end of the text follows the colon. "In JavaScript: use let", "Aprenda JavaScript: variáveis" | Every other position: at the start of a value (`javascript: alert(1)`, and a field that is only `JavaScript: The Good Parts`), after a quote, `=`, `(`, `<`, `>`, `:`, `;`, `,` or any other delimiter, after a digit, a tab or a line break, and whenever anything but whitespace follows the colon (`click javascript:alert(1)`) |
+| `sleep(` | Before a Rust `Duration` constructor, written without whitespace: `thread::sleep(Duration::from_millis(10))`, `tokio::time::sleep(Duration::from_secs(1))`, also with `time::`, `std::time::`, `core::time::` or `tokio::time::` before `Duration` | Every other argument: `sleep(5)`, `sleep(if(1=1,5,0))`, `sleep(delay)`, `time.sleep(1)`, `Thread.sleep(1000)`, `DBMS_LOCK.SLEEP(5)`. `pg_sleep(`, `benchmark(` and `waitfor delay` are unchanged |
+
+A browser reads a URL scheme at the start of a URL, and markup puts a URL
+after a delimiter. After a word and a space the same characters belong to a
+sentence, or to a relative URL (`x javascript: y`). In a URL-encoded form or
+a query string the `&` of the next field follows the colon like any other
+character, so a value that ends with `JavaScript:` passes only in the last
+field. No SQL dialect runs `sleep(Duration::from_secs(1))`: where `::` is a
+cast, `from_secs(1)` would have to be a type.
+
+Two other signatures refuse ordinary text in the same way and are unchanged,
+because their ordinary and their hostile forms are the same bytes: a shell
+metacharacter before a command name (`cd app && ls src/`,
+`git log --oneline | cat`) and `../`
+(`include_str!("../static/page.css")` reads like the include directive of a
+template injection). A route that takes such text lists the field in
+[`waf_body_exempt_fields`](#seeing-and-accepting-waf-false-positives).
 
 #### JSON bodies that cannot be parsed
 
@@ -324,24 +366,62 @@ The warning never includes the query, headers or body. The rules are
 `referer-signature`, `cookie-signature`, `body-signature`, `body-encoding`,
 `body-too-large` and `body-not-utf8`.
 
-A route whose body must carry text the signatures refuse, such as code
-samples in a programming lesson (`../`, `javascript:`, `document.cookie`,
-`| grep`), can be exempted by exact path:
+A field that must carry text the signatures refuse, such as code in a
+profile bio or in a lesson answer (`../`, `document.cookie`, `| grep`), can
+be exempted by route and field name (since 13.1.0):
 
 ```toml
 [security]
-waf_body_exempt_paths = ["/lessons/answers"]
+waf_body_exempt_fields = { "/profile" = ["bio"], "/posts/{id}/edit" = ["body", "summary"] }
 ```
 
-The WAF then neither reads nor inspects bodies sent to that exact path, so it
+The body of those routes is still read and inspected. Only the value of a
+listed field skips the body signatures, and only when the request leaves no
+doubt about which bytes the application reads as that field:
+
+| Body | What skips the signatures |
+| :--- | :--- |
+| URL-encoded form | The value of the pair whose name is written exactly as listed, when no other pair decodes to that name and the body holds only the bytes a form serializer writes (ASCII letters and digits, `-_.!~*'()`, `+`, `%`, `&`, `=`) |
+| JSON | The string of a top-level key of a body that is one JSON object, when the object holds that key once |
+| `multipart/form-data` read with `rullst::uploads::Multipart` | The value of a text field with that name, when the form holds the name once |
+
+In every other case nothing is exempt and the whole body is inspected, as
+without the setting: a name sent twice (`bio=…&bio=…`, also written
+`b%69o`), a name in another case (`Bio`), a form body with a raw `;` or a
+space, a JSON value that is an object or an array, a nested key, a body that
+does not parse or does not match its `Content-Type`, and `text/*` or XML
+bodies, which have no fields. The names of the fields, every other field,
+the body's size, encoding and UTF-8 checks, the query string, cookies,
+`Referer`, `User-Agent` and CSRF are unchanged. In development an exempt
+value logs nothing, and what the exemption does not cover is logged like any
+other request. A name is 1 to 64 ASCII letters, digits, `_` or `-`. List
+only fields the application treats as plain text: stored with parameterized
+SQL and rendered escaped, as `html!` renders every `String`.
+
+A route whose whole body must be accepted can be exempted instead:
+
+```toml
+[security]
+waf_body_exempt_paths = ["/lessons/answers", "/snippets/{id}"]
+```
+
+The WAF then neither reads nor inspects bodies sent to that route, so it
 also stops checking their encoding and size; set a body limit on the route
 (`DefaultBodyLimit`). Its path, query string, cookies, `Referer` and
-`User-Agent` stay inspected, and CSRF still applies. Entries must be exact
-absolute paths: wildcards, route parameters (`{id}`, `:id`), queries,
-fragments, dot segments and duplicates fail validation, so the server refuses
-to start. Each entry is a deliberate risk acceptance for that route: the
-handler alone (parameterized SQL, output encoding, validation) must make the
-body safe.
+`User-Agent` stay inspected, and CSRF still applies.
+
+In both settings a route is an absolute path of literal segments and, since
+13.1.0, `{name}` parameters, as the router writes them. A parameter stands
+for exactly one segment that is neither empty nor `.` or `..`, a literal
+segment is compared byte for byte, and the request path is compared as it
+was sent, without percent-decoding: `/posts/{id}/edit` is `/posts/42/edit`
+and not `/posts/42/edit/`, `/posts//edit` or `/posts/42/x/edit`. Wildcards
+(`{*rest}`, `*`), `:id`, queries, fragments, dot segments, a route without a
+literal segment (`/{id}`), a repeated entry and two entries that one request
+path can match (`/posts/new` and `/posts/{id}`, in either setting) fail
+validation, so the server refuses to start. Each entry is a deliberate risk
+acceptance: for that route or field the handler alone (parameterized SQL,
+output encoding, validation) must make the content safe.
 
 **Not covered by either:** binary bodies, `multipart/form-data` file contents
 and file names, multipart text fields that are not read with
@@ -357,7 +437,7 @@ payloads split across fields, injections that need no quote, `;` or
 signature. Both still produce false positives: the Core WAF refuses text in
 which a shell metacharacter precedes a command name (a Markdown cell
 `| id |`, inline code such as `` `ls` ``) or a quote precedes `or` and a
-comparison, and with `[app] behavior = "13.1"` inline SVG markup and
+comparison, text that holds `../`, and with `[app] behavior = "13.1"` inline SVG markup and
 event-handler assignments in code samples
 ([rules added in 13.1](#waf-rules-added-in-131)); RASP refuses any field that
 contains `../` or `/bin/sh`.
@@ -397,7 +477,7 @@ in the first place.
 | Tenant context | Core | Client-chosen tenant headers | Only tenant context inserted by your authentication middleware is used | Missing ownership checks in handlers |
 | Rate limit (`Server::rate_limit`) | Core | Per-peer request floods | In-memory token bucket per IPv4 address or IPv6 /64, at most 100,000 keys (LRU) | Multiple instances (each has its own budget), botnets, network-level DDoS |
 | `RedisRateLimiter` | `rullst-security` (`redis-rate-limit` feature; facade `security-redis`) | Budgets shared across instances | Atomic fixed-window Lua script in Redis | Redis outages and failover semantics; call `require_distributed()` so a mock URL fails at startup |
-| `rate_limit_middleware`, `RateLimiter` | `rullst-security` | Per-peer floods in one process | Fixed window, 16,384 keys, fails closed for new keys when full; the middleware adds a fixed ceiling of 480 admitted requests per minute per IPv6 /48 | Same as the Core limiter; prefer one limiter per policy. All IPv6 clients of one /48 share the ceiling, so clients behind a large shared prefix can receive `429` under ordinary load ([shared IPv6 prefixes](crates/security.md#shared-ipv6-prefixes)) |
+| `rate_limit_middleware`, `RateLimiter` | `rullst-security` | Per-peer floods in one process | Fixed window, 16,384 keys, fails closed for new keys when full; the middleware adds a ceiling of admitted requests per minute per IPv6 /48 (480 by default, 120 to 4,096 with `[security] rate_limit_ipv6_48_per_minute`) | Same as the Core limiter; prefer one limiter per policy. All IPv6 clients of one /48 share the ceiling, so clients behind a large shared prefix can receive `429` under ordinary load ([shared IPv6 prefixes](crates/security.md#shared-ipv6-prefixes)) |
 | `LoginGuard` | `rullst-security` | Password guessing on one identity | Progressive delay and an in-memory jail per hashed identity; `try_begin_attempt` counts an attempt before it is verified | Distributed guessing across identities; restarts and other instances (state is local); concurrent attempts on one identity when the handler calls `is_jailed` and `record_login_failure` instead of `try_begin_attempt` (they are counted only after they fail); anyone who knows an identity can jail it |
 | `RedisLoginGuard` | `rullst-security` (`redis-rate-limit` feature; facade `security-redis`) | Password guessing across instances | Progressive delay and an atomic Lua failure window + jail key in Redis; `try_begin_attempt` counts an attempt before it is verified | Distributed guessing across different identities; Redis outages (every method returns `Err`, and the caller must refuse the login to fail closed); the same concurrency and lockout limits as `LoginGuard`, cluster-wide; an unbounded number of Redis keys; call `require_distributed()` so a mock URL fails at startup ([RedisLoginGuard](crates/security.md#redisloginguard)) |
 | Honeypot (`HoneypotLayer`) | `rullst-security` | Automated scanners probing well-known paths | Exact trap paths; direct hits ban the socket peer for 15 minutes by default; a load a page initiated or a navigation its user started is refused without a ban | Scanners that avoid the paths, rotate addresses, send the browser headers that avoid the ban or drive a real browser; bans are per process and per exact IP |

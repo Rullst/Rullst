@@ -149,6 +149,14 @@ pub(super) async fn exercise() {
             )
             .await;
 
+            // What Nexus, Studio and Capital open their transactions with.
+            cancel_after(rullst_orm::__begin_on(pool), polls).await;
+            assert_outside_transaction(
+                driver,
+                &format!("__begin_on after {polls} polls (round {round})"),
+            )
+            .await;
+
             // SQLx 0.9.1 counts a PostgreSQL transaction before sending
             // `BEGIN`, so even a direct `Pool::begin` is rolled back; 0.9.0
             // did not (the reason for the `sqlx` minimum).

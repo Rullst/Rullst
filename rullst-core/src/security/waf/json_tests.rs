@@ -5,6 +5,11 @@
 
 use super::*;
 
+/// The body rules without an exempt field, which `fields_tests` covers.
+fn json_contains_malicious_pattern(payload: &str, rules: Ruleset) -> bool {
+    super::json_contains_malicious_pattern(payload, rules, &[])
+}
+
 /// The strings [`any_string`] finds in `text`, decoded, in order.
 fn strings(text: &str) -> Vec<String> {
     let mut found = Vec::new();

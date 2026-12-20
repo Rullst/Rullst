@@ -7,6 +7,8 @@
 
 mod challenge_sql_support;
 
+use challenge_sql_support::cancelled_begin::Server;
+
 fn url(variable: &str) -> String {
     std::env::var(variable).unwrap_or_else(|_| panic!("{variable} must name a disposable database"))
 }
@@ -25,6 +27,7 @@ async fn postgres_challenge_contract() {
         .await
         .unwrap();
     challenge_sql_support::exercise(pool.clone()).await;
+    challenge_sql_support::exercise_dropped_operations(pool.clone(), Server::Postgres).await;
     pool.close().await;
 }
 
@@ -42,5 +45,6 @@ async fn mysql_challenge_contract() {
         .await
         .unwrap();
     challenge_sql_support::exercise(pool.clone()).await;
+    challenge_sql_support::exercise_dropped_operations(pool.clone(), Server::MySql).await;
     pool.close().await;
 }

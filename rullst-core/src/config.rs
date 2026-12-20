@@ -7,6 +7,7 @@ mod csrf_static;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod project_setting;
 mod security_validation;
+mod waf_exemptions;
 
 pub use access_log::AccessLogPaths;
 pub use behavior::BehaviorVersion;
@@ -275,15 +276,32 @@ pub struct SecurityConfig {
     /// `csrf_signed_webhook_paths`. Added in 13.0.0-alpha.6.
     #[serde(default = "csrf_static::default_paths")]
     pub csrf_static_paths: Vec<String>,
-    /// Exact request paths whose bodies the WAF neither reads nor inspects,
-    /// for routes that must accept free text its signatures refuse, such as
-    /// code samples. Each entry is a deliberate risk acceptance for that
-    /// route: only its handler (parameterized SQL, output encoding,
-    /// validation) protects it from what the body carries. The path, query
-    /// string, cookies, `Referer` and `User-Agent` stay inspected. Wildcards
-    /// and route parameters are rejected, as in `csrf_signed_webhook_paths`.
+    /// Routes whose bodies the WAF neither reads nor inspects, for routes
+    /// that must accept free text its signatures refuse, such as code
+    /// samples. Each entry is a deliberate risk acceptance for that route:
+    /// only its handler (parameterized SQL, output encoding, validation)
+    /// protects it from what the body carries. The path, query string,
+    /// cookies, `Referer` and `User-Agent` stay inspected. An entry is an
+    /// absolute path; since 13.1.0 a segment may be a `{name}` parameter, as
+    /// in the route (`/posts/{id}/edit`), which stands for one segment that
+    /// is neither empty nor `.` or `..`. Wildcards, an entry without a
+    /// literal segment and two entries that one request path matches are
+    /// rejected.
     #[serde(default)]
     pub waf_body_exempt_paths: Vec<String>,
+    /// Body fields whose values skip the WAF's body signatures, by route:
+    /// `{ "/profile" = ["bio"], "/posts/{id}/edit" = ["body"] }` (13.1.0).
+    /// Routes are written as in `waf_body_exempt_paths`, and a route may be
+    /// in only one of the two settings. A name is 1 to 64 ASCII letters,
+    /// digits, `_` or `-`. Only the value of a field sent once under exactly
+    /// that name is skipped: in a URL-encoded form encoded as browsers encode
+    /// it, in the string of a top-level key of a JSON object, and in a text
+    /// field that `uploads::Multipart` reads. Every other field,
+    /// the field names, a body in another shape, the request line and the
+    /// headers stay inspected, and so do the body's size, encoding and CSRF
+    /// token. List only fields the application treats as plain text.
+    #[serde(default)]
+    pub waf_body_exempt_fields: std::collections::BTreeMap<String, Vec<String>>,
     /// Reverse-proxy addresses or CIDR networks allowed to report the client
     /// address. Empty (the default) never reads forwarding headers. List only
     /// the real proxy networks: any host inside them can choose the client
@@ -314,6 +332,16 @@ pub struct SecurityConfig {
     /// 31,536,000 with it, as the list does.
     #[serde(default = "default_false")]
     pub hsts_preload: bool,
+    /// Requests per minute that all IPv6 clients of one /48 may make together
+    /// through `rullst_security::rate_limit_middleware`, on top of its 120 per
+    /// IPv4 address or IPv6 /64. Default 480. [`SecurityConfig::validate`]
+    /// (and therefore `Server` startup) accepts 120 to 4,096: below 120 one
+    /// client of a /48 would be refused before its own limit, and above
+    /// 4,096 one /48 could hold more than about half of the middleware's
+    /// 16,384-key table. The ceiling cannot be turned off. Core's own rate
+    /// limiter does not read it. Added in 13.1.0.
+    #[serde(default = "default_rate_limit_ipv6_48_per_minute")]
+    pub rate_limit_ipv6_48_per_minute: u64,
 }
 
 /// Strict default CSP template. `{NONCE}` is replaced by the secure headers middleware for each
@@ -362,6 +390,12 @@ fn default_hsts_max_age_seconds() -> u64 {
     31_536_000
 }
 
+/// The IPv6 /48 ceiling of `rullst_security::rate_limit_middleware` before it
+/// was configurable.
+fn default_rate_limit_ipv6_48_per_minute() -> u64 {
+    480
+}
+
 impl Default for SecurityConfig {
     fn default() -> Self {
         Self {
@@ -376,12 +410,14 @@ impl Default for SecurityConfig {
             csrf_static_prefixes: csrf_static::default_prefixes(),
             csrf_static_paths: csrf_static::default_paths(),
             waf_body_exempt_paths: Vec::new(),
+            waf_body_exempt_fields: std::collections::BTreeMap::new(),
             trusted_proxies: Vec::new(),
             trusted_proxy_header: default_trusted_proxy_header(),
             trust_forwarded_proto: false,
             hsts_max_age_seconds: default_hsts_max_age_seconds(),
             hsts_include_subdomains: true,
             hsts_preload: false,
+            rate_limit_ipv6_48_per_minute: default_rate_limit_ipv6_48_per_minute(),
         }
     }
 }

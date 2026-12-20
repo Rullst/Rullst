@@ -286,6 +286,15 @@ async fn postgres_stops_a_statement_studio_gave_up_on(app: &axum::Router) {
     }
 }
 
+/// The text of the first result cell of a Studio SQL answer page.
+fn first_cell(html: &str) -> String {
+    html.split_once("<td class=\"px-4 py-2.5")
+        .and_then(|(_, cell)| cell.split_once('>'))
+        .and_then(|(_, cell)| cell.split_once('<'))
+        .map(|(value, _)| value.trim().to_string())
+        .unwrap_or_default()
+}
+
 /// The same for MySQL and MariaDB, whose server only notices a closed
 /// connection when it writes to it: Studio sets a server-side time limit
 /// (`max_execution_time`, or MariaDB's `max_statement_time`), so the server
@@ -307,12 +316,7 @@ async fn mysql_stops_a_statement_studio_gave_up_on(app: &axum::Router) {
     )
     .await;
     assert_eq!(limit_status, StatusCode::OK, "{}", refusal(&limit_html));
-    let shown = limit_html
-        .split_once("<td class=\"px-4 py-2.5")
-        .and_then(|(_, cell)| cell.split_once('>'))
-        .and_then(|(_, cell)| cell.split_once('<'))
-        .map(|(value, _)| value.trim().to_string())
-        .unwrap_or_default();
+    let shown = first_cell(&limit_html);
     let seconds: f64 = shown.parse().unwrap_or(0.0);
     let seconds = if variable == "max_execution_time" {
         seconds / 1000.0
@@ -325,8 +329,17 @@ async fn mysql_stops_a_statement_studio_gave_up_on(app: &axum::Router) {
     );
 
     let started = std::time::Instant::now();
-    let (status, _) = draft_and_execute(app, "SELECT SLEEP(30) AS rullst_slept").await;
-    assert_eq!(status, StatusCode::GATEWAY_TIMEOUT);
+    let (status, html) = draft_and_execute(app, "SELECT SLEEP(30) AS rullst_slept").await;
+    // Studio's own deadline and the server-side limit expire about together.
+    // When Studio's comes first the answer is 504. When the server's does,
+    // MySQL ends an interrupted `SLEEP()` with the value 1 and no error, so
+    // the answer is a page showing 1 (a completed sleep shows 0).
+    let interrupted_by_the_server = status == StatusCode::OK && first_cell(&html) == "1";
+    assert!(
+        status == StatusCode::GATEWAY_TIMEOUT || interrupted_by_the_server,
+        "expected 504 or an interrupted SLEEP(), got {status}: {}",
+        refusal(&html)
+    );
     assert!(started.elapsed() < std::time::Duration::from_secs(15));
 
     let give_up = std::time::Instant::now() + std::time::Duration::from_secs(10);

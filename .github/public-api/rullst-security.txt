@@ -362,6 +362,20 @@ pub const rullst_security::MAX_SRI_ASSET_BYTES: u64
 pub const rullst_security::MIN_AUDIT_KEY_BYTES: usize
 pub const rullst_security::MIN_FINGERPRINT_KEY_BYTES: usize
 pub const rullst_security::MIN_TOTP_SECRET_BYTES: usize
+pub struct rullst_security::PeerRateLimiter
+impl rullst_security::PeerRateLimiter
+pub fn rullst_security::PeerRateLimiter::from_security_config(config: &rullst_core::config::SecurityConfig) -> core::result::Result<Self, rullst_security::RateLimitError>
+pub fn rullst_security::PeerRateLimiter::ipv6_48_per_minute(&self) -> u64
+pub fn rullst_security::PeerRateLimiter::new() -> Self
+pub fn rullst_security::PeerRateLimiter::try_with_ipv6_48_per_minute(self, requests: u64) -> core::result::Result<Self, rullst_security::RateLimitError>
+impl core::clone::Clone for rullst_security::PeerRateLimiter
+impl core::default::Default for rullst_security::PeerRateLimiter
+impl core::fmt::Debug for rullst_security::PeerRateLimiter
+impl !core::panic::unwind_safe::RefUnwindSafe for rullst_security::PeerRateLimiter
+impl !core::panic::unwind_safe::UnwindSafe for rullst_security::PeerRateLimiter
+impl core::marker::Send for rullst_security::PeerRateLimiter
+impl core::marker::Sync for rullst_security::PeerRateLimiter
+impl core::marker::Unpin for rullst_security::PeerRateLimiter
 #[non_exhaustive] pub struct rullst_security::PromptSafetyReport
 pub rullst_security::PromptSafetyReport::is_safe: bool
 pub rullst_security::PromptSafetyReport::threat_category: core::option::Option<rullst_security::PromptThreatCategory>
@@ -501,6 +515,7 @@ impl core::panic::unwind_safe::UnwindSafe for rullst_security::RateLimitDecision
 #[non_exhaustive] pub enum rullst_security::RateLimitError
 pub rullst_security::RateLimitError::DistributedBackendUnsupported
 pub rullst_security::RateLimitError::InvalidConfiguration(&'static str)
+pub rullst_security::RateLimitError::Ipv6PrefixCeilingOutOfRange(u64)
 pub rullst_security::RateLimitError::Backend(alloc::string::String)
 pub rullst_security::RateLimitError::InvalidBackendResponse
 pub rullst_security::RateLimitError::OfflineMockIsNotDistributed
@@ -1187,11 +1202,13 @@ pub use rullst_security::mfa::verify_totp_code = function rullst_security::verif
 pub use rullst_security::mfa::verify_totp_step = function rullst_security::verify_totp_step
 pub use rullst_security::mfa::verify_totp_step_after = function rullst_security::verify_totp_step_after
 pub use rullst_security::normalize_ip = function rullst_core::security::telemetry::normalize_ip
+pub async fn rullst_security::peer_rate_limit_middleware(limiter: rullst_security::PeerRateLimiter, req: axum_core::extract::Request, next: axum::middleware::from_fn::Next) -> axum_core::response::Response
 pub mod rullst_security::rasp
 pub use rullst_security::rasp::RaspInspector = struct rullst_security::RaspInspector
 pub use rullst_security::rasp::RaspSecurityLayer = struct rullst_security::RaspSecurityLayer
 pub use rullst_security::rasp::RaspSecurityService = struct rullst_security::RaspSecurityService
 pub mod rullst_security::rate_limit
+pub use rullst_security::rate_limit::PeerRateLimiter = struct rullst_security::PeerRateLimiter
 pub use rullst_security::rate_limit::RateLimitBackend = enum rullst_security::RateLimitBackend
 pub use rullst_security::rate_limit::RateLimitDecision = struct rullst_security::RateLimitDecision
 pub use rullst_security::rate_limit::RateLimitError = enum rullst_security::RateLimitError
@@ -1199,6 +1216,7 @@ pub use rullst_security::rate_limit::RateLimiter = struct rullst_security::RateL
 pub use rullst_security::rate_limit::RedisRateLimitMode = enum rullst_security::RedisRateLimitMode
 pub use rullst_security::rate_limit::RedisRateLimiter = struct rullst_security::RedisRateLimiter
 pub use rullst_security::rate_limit::is_rate_limited = function rullst_security::is_rate_limited
+pub use rullst_security::rate_limit::peer_rate_limit_middleware = function rullst_security::peer_rate_limit_middleware
 pub use rullst_security::rate_limit::rate_limit_middleware = function rullst_security::rate_limit_middleware
 pub async fn rullst_security::rate_limit_middleware(req: axum_core::extract::Request, next: axum::middleware::from_fn::Next) -> axum_core::response::Response
 pub mod rullst_security::rbac
