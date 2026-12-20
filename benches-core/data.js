@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797682118607,
+  "lastUpdate": 1797766623503,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Core Primitives Benchmark": [
@@ -47559,6 +47559,78 @@ window.BENCHMARK_DATA = {
             "name": "generate_csrf_token_32_chars",
             "value": 120,
             "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "04a8f7ae13b137a6420d94e52f55ca5012146bd8",
+          "message": "fix(orm): keep a cancelled BEGIN from leaking a transaction into the pool; require sqlx 0.9.1 (#1038)\n\n* fix(deps): require sqlx 0.9.1\n\nRaise the workspace sqlx and rullst-orm sqlx-core minimum to 0.9.1, whose\nPostgreSQL driver counts a transaction before sending BEGIN. Refresh the\nworkspace and fuzz lockfiles, and write sqlx 0.9.1 in generated manifests\nand the documented dependency lines.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(orm): finish a cancelled BEGIN in its own task\n\nOrm::begin_transaction runs the BEGIN round trip of a PostgreSQL or MySQL\npool in a spawned task, so dropping the caller while the server answers no\nlonger returns the connection to the pool inside an uncounted transaction.\nAdd a driver contract that cancels begin_transaction, transaction, save and\n(PostgreSQL) Pool::begin and probes the server's transaction state.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(auth): log the cause of an unavailable session registry\n\nLog the SQLx error kind, database error code and I/O error kind behind\nSessionRegistryError::Unavailable, without message, SQL or values.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(security): judge Postgres TLS locality by hostaddr\n\nSQLx 0.9.1 connects to hostaddr (from the URL or PGHOSTADDR) and keeps the\nhost name for TLS only. The verify-full rule of the mail, messaging,\nprivacy, passkey and recovery stores now treats that address as the host.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(studio): detect a SQLite statement that ended the transaction\n\nsqlx-sqlite 0.9.1 reports a rollback outside a transaction as success, so\nprobe with BEGIN before the rollback and report RollbackFailed.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* refactor(core): share the PostgreSQL hostaddr locality rule\n\nMove the hostaddr-aware locality check of the mail, passkey and recovery\nstores into a hidden rullst_core::db::postgres_host helper with unit\ntests; rullst-messaging and rullst-privacy, which do not depend on Core,\nkeep their own check.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(messaging): let a socket host decide before hostaddr in the schedules store\n\nSQLx ignores hostaddr for a Unix socket, so a socket directory from PGHOST\nwith PGHOSTADDR set stays local, as in Core and rullst-privacy. A test pins\nthe rule to rullst_core::db::postgres_host::server_is_local.\n\nCo-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>\n\n* test(orm): fill the pool before the cancelled BEGIN contract\n\nThe contract waited for an idle connection that existed only when earlier\nexercises had grown the pool to its maximum.\n\nCo-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>\n\n* docs(orm): name the MySQL call sites a cancelled BEGIN still reaches\n\nThe hostaddr fragment moves to Security and states the affected\ncombination; the session registry logs MySQL's SQLSTATE, not its error\nnumber.\n\nCo-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T08:14:11-03:00",
+          "tree_id": "93d2a39b512910ad34b0d071e22ebf413d314f15",
+          "url": "https://github.com/Rullst/Rullst/commit/04a8f7ae13b137a6420d94e52f55ca5012146bd8"
+        },
+        "date": 1797766622157,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_escape/clean_input_no_escape",
+            "value": 21,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/malicious_input_full_escape",
+            "value": 151,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/realistic_partial_escape",
+            "value": 49,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/email_field",
+            "value": 180,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/credit_card_field",
+            "value": 142,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/phone_field",
+            "value": 131,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/safe_field_no_pii",
+            "value": 149,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "generate_csrf_token_32_chars",
+            "value": 103,
+            "range": "± 1",
             "unit": "ns/iter"
           }
         ]
