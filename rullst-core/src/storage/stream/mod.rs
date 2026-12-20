@@ -355,27 +355,35 @@ impl LocalDriver {
             return Err(StreamError::TooLarge { at_least: len, max });
         }
         let (dest, chunk) = (dest.to_path_buf(), policy.chunk_bytes.max(1));
-        blocking(move |cancel| {
-            check_cancel(cancel)?;
-            let mut input =
-                std::fs::File::open(&source).map_err(io_error("open the stored object"))?;
-            let mut output = DestFile::create(&dest, max)?;
-            let mut buffer = vec![0_u8; chunk];
-            loop {
-                check_cancel(cancel)?;
-                let read = input
-                    .read(&mut buffer)
-                    .map_err(io_error("read the stored object"))?;
-                if read == 0 {
-                    break;
-                }
-                output.write(buffer.get(..read).unwrap_or_default())?;
-            }
-            check_cancel(cancel)?;
-            output.finish()
-        })
-        .await
+        blocking(move |cancel| copy_to_dest(cancel, &source, &dest, max, chunk)).await
     }
+}
+
+/// Copies `source` into a new `dest` in `chunk`-byte reads, on a blocking
+/// thread, stopping at the next chunk once `cancel` is set.
+fn copy_to_dest(
+    cancel: &AtomicBool,
+    source: &Path,
+    dest: &Path,
+    max: u64,
+    chunk: usize,
+) -> Result<Received, StreamError> {
+    check_cancel(cancel)?;
+    let mut input = std::fs::File::open(source).map_err(io_error("open the stored object"))?;
+    let mut output = DestFile::create(dest, max)?;
+    let mut buffer = vec![0_u8; chunk];
+    loop {
+        check_cancel(cancel)?;
+        let read = input
+            .read(&mut buffer)
+            .map_err(io_error("read the stored object"))?;
+        if read == 0 {
+            break;
+        }
+        output.write(buffer.get(..read).unwrap_or_default())?;
+    }
+    check_cancel(cancel)?;
+    output.finish()
 }
 
 /// Copies `file` to a new temporary file beside `target`, checks that the

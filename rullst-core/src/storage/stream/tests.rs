@@ -269,25 +269,32 @@ fn a_destination_file_is_removed_unless_finished() {
     assert_eq!(std::fs::read(&path).unwrap(), b"0123456");
 }
 
+/// A blocking job that reports its start, then polls `cancel` until it is set.
+fn spin_until_cancelled(
+    cancel: &std::sync::atomic::AtomicBool,
+    started: &std::sync::mpsc::Sender<()>,
+    stopped: &std::sync::mpsc::Sender<bool>,
+) -> Result<(), StreamError> {
+    started.send(()).unwrap();
+    let outcome = loop {
+        if let Err(error) = check_cancel(cancel) {
+            break error;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    stopped
+        .send(matches!(outcome, StreamError::Cancelled))
+        .unwrap();
+    Ok(())
+}
+
 /// Dropping the future of a blocking job sets the flag it polls, so it stops
 /// at its next check instead of running to the end.
 #[tokio::test]
 async fn dropping_the_future_stops_the_blocking_job() {
     let (started_tx, started_rx) = std::sync::mpsc::channel();
     let (stopped_tx, stopped_rx) = std::sync::mpsc::channel();
-    let job = blocking(move |cancel| {
-        started_tx.send(()).unwrap();
-        let outcome = loop {
-            if let Err(error) = check_cancel(cancel) {
-                break error;
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        };
-        stopped_tx
-            .send(matches!(outcome, StreamError::Cancelled))
-            .unwrap();
-        Ok::<(), StreamError>(())
-    });
+    let job = blocking(move |cancel| spin_until_cancelled(cancel, &started_tx, &stopped_tx));
     let handle = tokio::spawn(job);
     tokio::task::spawn_blocking(move || started_rx.recv().unwrap())
         .await

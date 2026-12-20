@@ -1405,6 +1405,7 @@ dependencies = [
  "http",
  "http-body",
  "jiff",
+ "libc",
  "libloading",
  "rand 0.10.3",
  "rullst-macros",
