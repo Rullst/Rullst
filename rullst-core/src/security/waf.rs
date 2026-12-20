@@ -17,6 +17,7 @@ use axum::{
 };
 
 mod blocking;
+mod context;
 mod detect;
 mod entities;
 mod first_byte;
@@ -36,6 +37,9 @@ mod behavior_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod exemption_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod false_positive_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod limits_tests;
