@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797786139629,
+  "lastUpdate": 1797789534311,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -27519,6 +27519,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 333,
             "range": "± 4",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "701af8d2e91a49efeeca466ef8cb5cd5dba60e9d",
+          "message": "test(studio): accept a SLEEP() the MySQL server interrupted first (#1044)\n\nStudio's deadline and the server-side max_execution_time expire about\ntogether. When the server's comes first, MySQL ends SLEEP() with 1 and no\nerror, so the page is a 200 showing 1 instead of a 504.\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T14:35:27-03:00",
+          "tree_id": "cd8398bac48717d8f1b378b9bbe7e774be9c7a98",
+          "url": "https://github.com/Rullst/Rullst/commit/701af8d2e91a49efeeca466ef8cb5cd5dba60e9d"
+        },
+        "date": 1797789533443,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1440,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 263,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 278,
+            "range": "± 1",
             "unit": "ns/iter"
           }
         ]
