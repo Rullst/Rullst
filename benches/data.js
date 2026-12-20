@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797787962394,
+  "lastUpdate": 1797788663479,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -44621,6 +44621,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 862,
             "range": "± 30",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "701af8d2e91a49efeeca466ef8cb5cd5dba60e9d",
+          "message": "test(studio): accept a SLEEP() the MySQL server interrupted first (#1044)\n\nStudio's deadline and the server-side max_execution_time expire about\ntogether. When the server's comes first, MySQL ends SLEEP() with 1 and no\nerror, so the page is a 200 showing 1 instead of a 504.\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T14:35:27-03:00",
+          "tree_id": "cd8398bac48717d8f1b378b9bbe7e774be9c7a98",
+          "url": "https://github.com/Rullst/Rullst/commit/701af8d2e91a49efeeca466ef8cb5cd5dba60e9d"
+        },
+        "date": 1797788658254,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 543,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 722,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 210,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1211,
+            "range": "± 12",
             "unit": "ns/iter"
           }
         ]
