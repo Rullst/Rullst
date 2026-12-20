@@ -156,11 +156,12 @@ addresses inside one delegated prefix shares a bucket. Its process-local map
 tracks at most 100,000 keys: fully refilled buckets are dropped and, beyond the
 cap, the least recently used buckets are evicted and restart with a full burst.
 Security's `rate_limit_middleware` pairs the same per-peer IPv4 / IPv6 /64 key
-with an aggregate IPv6 /48 cap (480 admitted requests per minute, fixed); each
+with an aggregate IPv6 /48 cap (480 admitted requests per minute by default,
+120 to 4,096 with `[security] rate_limit_ipv6_48_per_minute`, never off); each
 table tracks at most 16,384 keys and fails closed for new keys while it is
 full. Every IPv6 client inside one /48 shares that cap, and a /48 can hold
-many unrelated subscribers, so an application whose clients share large
-prefixes should use Core's limiter or its own
+many unrelated subscribers, so an application whose clients share prefixes
+larger than the cap can serve should use Core's limiter or its own
 ([shared IPv6 prefixes](crates/security.md#shared-ipv6-prefixes)). A request
 its own /64 limit refuses is not counted against the /48. Never trust
 `X-Forwarded-For`, tenant headers, or role headers directly from an arbitrary

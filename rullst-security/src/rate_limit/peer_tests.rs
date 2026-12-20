@@ -1,6 +1,10 @@
 //! Two-level peer limiter: which requests spend the IPv6 /48 budget.
 
+use super::peer::limit_peer;
 use super::*;
+use axum::http::StatusCode;
+use rullst_core::config::SecurityConfig;
+use std::net::IpAddr;
 
 fn ip(address: &str) -> IpAddr {
     address.parse().expect("valid IP address")
@@ -34,7 +38,7 @@ fn a_64_refused_by_its_own_limit_does_not_spend_the_48_budget() {
 
 #[test]
 fn the_48_ceiling_counts_admitted_requests_only() {
-    let limiter = PeerRateLimiter::new(2, 5, Duration::from_secs(60));
+    let limiter = PeerRateLimiter::with_limits(2, 5, Duration::from_secs(60));
     let (first, second, third) = (
         ip("2001:db8:42:1::1"),
         ip("2001:db8:42:2::1"),
@@ -66,7 +70,7 @@ fn the_48_ceiling_counts_admitted_requests_only() {
 
 #[test]
 fn ipv4_peers_are_limited_per_address_without_an_aggregate() {
-    let limiter = PeerRateLimiter::new(2, 1, Duration::from_secs(60));
+    let limiter = PeerRateLimiter::with_limits(2, 1, Duration::from_secs(60));
     let peer = ip("198.51.100.9");
     assert!(!limiter.check_peer(peer));
     assert!(!limiter.check_peer(peer));
@@ -103,7 +107,7 @@ fn a_refused_question_is_counted_as_a_block_in_telemetry() {
 #[test]
 fn the_48_ceiling_ends_with_its_window() {
     let window = Duration::from_millis(60);
-    let limiter = PeerRateLimiter::new(1, 1, window);
+    let limiter = PeerRateLimiter::with_limits(1, 1, window);
     assert!(!limiter.check_peer(ip("2001:db8:51:1::1")));
     assert!(limiter.check_peer(ip("2001:db8:51:2::1")));
     std::thread::sleep(window * 2);
@@ -116,4 +120,121 @@ fn a_distributed_limiter_refuses_the_question_too() {
     limiter.backend = RateLimitBackend::Distributed;
     assert!(limiter.is_exhausted("client"));
     assert!(limiter.check("client"));
+}
+
+/// One distinct /64 of the /48 `2001:db8:<prefix>::/48` per index.
+fn sixty_four(prefix: u16, index: u64) -> IpAddr {
+    ip(&format!("2001:db8:{prefix:x}:{index:x}::1"))
+}
+
+/// How many distinct /64s of one /48 `limiter` admits before the ceiling.
+fn admitted_64s(limiter: &PeerRateLimiter, prefix: u16) -> u64 {
+    (0..=4_097_u64)
+        .find(|index| limiter.check_peer(sixty_four(prefix, *index)))
+        .unwrap_or(u64::MAX)
+}
+
+#[test]
+fn the_default_ceiling_is_480_and_comes_from_the_default_settings() {
+    assert_eq!(PeerRateLimiter::new().ipv6_48_per_minute(), 480);
+    let from_settings = PeerRateLimiter::from_security_config(&SecurityConfig::default())
+        .expect("default settings are valid");
+    assert_eq!(from_settings.ipv6_48_per_minute(), 480);
+    assert_eq!(admitted_64s(&from_settings, 0x60), 480);
+    assert_eq!(from_settings.per_peer.max_requests, 120);
+}
+
+#[test]
+fn a_configured_ceiling_replaces_480_and_keeps_the_per_client_limit() {
+    for ceiling in [120_u64, 240, 4_096] {
+        let limiter = PeerRateLimiter::new()
+            .try_with_ipv6_48_per_minute(ceiling)
+            .expect("ceiling in range");
+        assert_eq!(limiter.ipv6_48_per_minute(), ceiling);
+        assert_eq!(admitted_64s(&limiter, 0x61), ceiling, "{ceiling}");
+        assert_eq!(limiter.per_peer.max_requests, 120);
+        // Another /48 has a budget of its own.
+        assert!(!limiter.check_peer(sixty_four(0x62, 0)));
+    }
+    let mut settings = SecurityConfig::default();
+    settings.rate_limit_ipv6_48_per_minute = 240;
+    let limiter = PeerRateLimiter::from_security_config(&settings).expect("valid setting");
+    assert_eq!(admitted_64s(&limiter, 0x63), 240);
+}
+
+#[test]
+fn a_ceiling_below_the_per_client_limit_or_above_4096_is_refused() {
+    for ceiling in [0_u64, 1, 119, 4_097, u64::MAX] {
+        let error = PeerRateLimiter::new()
+            .try_with_ipv6_48_per_minute(ceiling)
+            .expect_err("out of range");
+        assert_eq!(error, RateLimitError::Ipv6PrefixCeilingOutOfRange(ceiling));
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "rate_limit_ipv6_48_per_minute = {ceiling} must be between 120 (the per-client limit) and 4096"
+            )
+        );
+        let mut settings = SecurityConfig::default();
+        settings.rate_limit_ipv6_48_per_minute = ceiling;
+        assert_eq!(
+            PeerRateLimiter::from_security_config(&settings).map(|_| ()),
+            Err(RateLimitError::Ipv6PrefixCeilingOutOfRange(ceiling))
+        );
+    }
+}
+
+#[test]
+fn core_startup_validation_and_the_limiter_accept_the_same_ceilings() {
+    for ceiling in [0_u64, 119, 120, 121, 480, 4_095, 4_096, 4_097, u64::MAX] {
+        let mut settings = SecurityConfig::default();
+        settings.rate_limit_ipv6_48_per_minute = ceiling;
+        assert_eq!(
+            settings.validate().is_ok(),
+            PeerRateLimiter::from_security_config(&settings).is_ok(),
+            "{ceiling}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_explicit_middleware_applies_its_limiter_and_fails_closed_without_one() {
+    use axum::{Router, body::Body, extract::ConnectInfo, middleware, routing::get};
+    use tower::ServiceExt;
+
+    let request = |peer: IpAddr| {
+        let mut request = axum::http::Request::get("/")
+            .body(Body::empty())
+            .expect("valid request");
+        request
+            .extensions_mut()
+            .insert(ConnectInfo(std::net::SocketAddr::new(peer, 443)));
+        request
+    };
+    let limiter = PeerRateLimiter::new()
+        .try_with_ipv6_48_per_minute(120)
+        .expect("ceiling in range");
+    let app = Router::new()
+        .route("/", get(|| async { StatusCode::OK }))
+        .layer(middleware::from_fn(move |req, next| {
+            peer_rate_limit_middleware(limiter.clone(), req, next)
+        }));
+    for index in 0..120 {
+        let response = app.clone().oneshot(request(sixty_four(0x64, index))).await;
+        assert_eq!(response.expect("response").status(), StatusCode::OK);
+    }
+    let refused = app.oneshot(request(sixty_four(0x64, 120))).await;
+    assert_eq!(
+        refused.expect("response").status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
+
+    let unconfigured = Router::new()
+        .route("/", get(|| async { StatusCode::OK }))
+        .layer(middleware::from_fn(|req, next| limit_peer(None, req, next)));
+    let response = unconfigured
+        .oneshot(request(ip("198.51.100.20")))
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
 }

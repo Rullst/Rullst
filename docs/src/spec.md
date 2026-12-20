@@ -4639,6 +4639,40 @@ provider](capital-custom-provider.md)); the
   facade's `capital`). See
   [cryptography providers](security-architecture.md#cryptography-providers).
 
+### 7.8. Per-Peer Rate Limit and IPv6 /48 Ceiling
+* **Limits:** `rate_limit_middleware` and `peer_rate_limit_middleware` (with
+  an explicit `PeerRateLimiter`) keep fixed one-minute windows, without
+  burst: 120 requests per IPv4 address or IPv6 /64 of the verified socket
+  peer (IPv4-mapped IPv6 keyed as IPv4), and a ceiling on the requests that
+  all IPv6 clients of one /48 make together. An IPv6 request is refused at
+  the ceiling before its /64 takes a key in the per-client table, and is
+  counted against the /48 only after its /64 admitted it. Each table holds
+  at most 16,384 keys and refuses new keys while full.
+* **Ceiling (configurable since 13.1.0-rc.2):** 480 by default, so an
+  application that sets nothing keeps the 13.1.0-rc.1 behaviour. `[security]`
+  `rate_limit_ipv6_48_per_minute` in `Rullst.toml` (Core's
+  `SecurityConfig::rate_limit_ipv6_48_per_minute`) or
+  `PeerRateLimiter::try_with_ipv6_48_per_minute` accepts 120 to 4,096.
+  Below 120 one client of a /48 would be refused before its own limit; above
+  4,096 one /48, which can hold keys of two consecutive windows, could take
+  more than about half of the per-client table. `SecurityConfig::validate`,
+  and therefore `Server` startup, refuses a value outside the range with
+  `ConfigError::InvalidSecurityConfiguration` naming the setting; the
+  builder and `PeerRateLimiter::from_security_config` return
+  `RateLimitError::Ipv6PrefixCeilingOutOfRange`. A TOML value that is not a
+  non-negative integer is a parse error with its line and column, like
+  every other setting. The ceiling cannot be turned off; the per-client 120
+  is not configurable.
+* **Where the setting is read:** `rate_limit_middleware` reads
+  `RullstConfig::global()` once per process, at the first request it handles.
+  A `Server` publishes its validated configuration before accepting
+  requests; without one, the application publishes it with
+  `RullstConfig::set_global` first, or the defaults apply. A published
+  value outside the range (only possible without validation) makes the
+  middleware log an error naming the setting and answer `500` to every
+  request. Core's `RateLimiter` and `rullst::rate_limit_middleware` do not
+  read the setting and have no /48 ceiling.
+
 ---
 
 ## 📡 8. IoT, Firmware Security & Protocol Frames (`rullst-iot`)

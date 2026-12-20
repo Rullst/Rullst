@@ -95,11 +95,14 @@ how, its known limits and what you must still do.
   operator can number many unrelated subscribers out of one, so four /64s at
   their own limit use it up and the other clients of that prefix receive
   `429` until the window ends. A request its own /64 limit refuses is not
-  counted against the /48, so one client cannot use it up alone. Both numbers
-  are fixed and the middleware reads no configuration; an application whose
-  clients share large prefixes builds its own middleware on
-  `RateLimiter::check`, or uses Core's `rullst::rate_limit_middleware`, which
-  has no /48 ceiling. Each table tracks at most 16,384 identities and, while
+  counted against the /48, so one client cannot use it up alone. The /48
+  ceiling is the `[security]` setting `rate_limit_ipv6_48_per_minute` (120 to
+  4,096, default 480; a `Server` refuses to start outside that range), or
+  `PeerRateLimiter::try_with_ipv6_48_per_minute` mounted with
+  `peer_rate_limit_middleware`; it cannot be turned off, and the per-client
+  120 is fixed. An application whose clients share larger prefixes builds its
+  own middleware on `RateLimiter::check`, or uses Core's
+  `rullst::rate_limit_middleware`, which has no /48 ceiling. Each table tracks at most 16,384 identities and, while
   full, refuses every new one.
 - **Shared Redis limiter and login jail:** The opt-in `redis-rate-limit` feature adds
   `RedisRateLimiter` and `RedisLoginGuard`, using atomic Redis Lua scripts with hashed

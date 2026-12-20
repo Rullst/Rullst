@@ -332,6 +332,16 @@ pub struct SecurityConfig {
     /// 31,536,000 with it, as the list does.
     #[serde(default = "default_false")]
     pub hsts_preload: bool,
+    /// Requests per minute that all IPv6 clients of one /48 may make together
+    /// through `rullst_security::rate_limit_middleware`, on top of its 120 per
+    /// IPv4 address or IPv6 /64. Default 480. [`SecurityConfig::validate`]
+    /// (and therefore `Server` startup) accepts 120 to 4,096: below 120 one
+    /// client of a /48 would be refused before its own limit, and above
+    /// 4,096 one /48 could hold more than about half of the middleware's
+    /// 16,384-key table. The ceiling cannot be turned off. Core's own rate
+    /// limiter does not read it. Added in 13.1.0.
+    #[serde(default = "default_rate_limit_ipv6_48_per_minute")]
+    pub rate_limit_ipv6_48_per_minute: u64,
 }
 
 /// Strict default CSP template. `{NONCE}` is replaced by the secure headers middleware for each
@@ -380,6 +390,12 @@ fn default_hsts_max_age_seconds() -> u64 {
     31_536_000
 }
 
+/// The IPv6 /48 ceiling of `rullst_security::rate_limit_middleware` before it
+/// was configurable.
+fn default_rate_limit_ipv6_48_per_minute() -> u64 {
+    480
+}
+
 impl Default for SecurityConfig {
     fn default() -> Self {
         Self {
@@ -401,6 +417,7 @@ impl Default for SecurityConfig {
             hsts_max_age_seconds: default_hsts_max_age_seconds(),
             hsts_include_subdomains: true,
             hsts_preload: false,
+            rate_limit_ipv6_48_per_minute: default_rate_limit_ipv6_48_per_minute(),
         }
     }
 }
