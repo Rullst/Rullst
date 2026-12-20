@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797681941085,
+  "lastUpdate": 1797766456545,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst ORM Benchmark": [
@@ -126487,6 +126487,210 @@ window.BENCHMARK_DATA = {
             "name": "orm_comparison/sqlite/insert_delete/seaorm",
             "value": 252189,
             "range": "± 12721",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "04a8f7ae13b137a6420d94e52f55ca5012146bd8",
+          "message": "fix(orm): keep a cancelled BEGIN from leaking a transaction into the pool; require sqlx 0.9.1 (#1038)\n\n* fix(deps): require sqlx 0.9.1\n\nRaise the workspace sqlx and rullst-orm sqlx-core minimum to 0.9.1, whose\nPostgreSQL driver counts a transaction before sending BEGIN. Refresh the\nworkspace and fuzz lockfiles, and write sqlx 0.9.1 in generated manifests\nand the documented dependency lines.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(orm): finish a cancelled BEGIN in its own task\n\nOrm::begin_transaction runs the BEGIN round trip of a PostgreSQL or MySQL\npool in a spawned task, so dropping the caller while the server answers no\nlonger returns the connection to the pool inside an uncounted transaction.\nAdd a driver contract that cancels begin_transaction, transaction, save and\n(PostgreSQL) Pool::begin and probes the server's transaction state.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(auth): log the cause of an unavailable session registry\n\nLog the SQLx error kind, database error code and I/O error kind behind\nSessionRegistryError::Unavailable, without message, SQL or values.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(security): judge Postgres TLS locality by hostaddr\n\nSQLx 0.9.1 connects to hostaddr (from the URL or PGHOSTADDR) and keeps the\nhost name for TLS only. The verify-full rule of the mail, messaging,\nprivacy, passkey and recovery stores now treats that address as the host.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(studio): detect a SQLite statement that ended the transaction\n\nsqlx-sqlite 0.9.1 reports a rollback outside a transaction as success, so\nprobe with BEGIN before the rollback and report RollbackFailed.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* refactor(core): share the PostgreSQL hostaddr locality rule\n\nMove the hostaddr-aware locality check of the mail, passkey and recovery\nstores into a hidden rullst_core::db::postgres_host helper with unit\ntests; rullst-messaging and rullst-privacy, which do not depend on Core,\nkeep their own check.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(messaging): let a socket host decide before hostaddr in the schedules store\n\nSQLx ignores hostaddr for a Unix socket, so a socket directory from PGHOST\nwith PGHOSTADDR set stays local, as in Core and rullst-privacy. A test pins\nthe rule to rullst_core::db::postgres_host::server_is_local.\n\nCo-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>\n\n* test(orm): fill the pool before the cancelled BEGIN contract\n\nThe contract waited for an idle connection that existed only when earlier\nexercises had grown the pool to its maximum.\n\nCo-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>\n\n* docs(orm): name the MySQL call sites a cancelled BEGIN still reaches\n\nThe hostaddr fragment moves to Security and states the affected\ncombination; the session registry logs MySQL's SQLSTATE, not its error\nnumber.\n\nCo-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T08:14:11-03:00",
+          "tree_id": "93d2a39b512910ad34b0d071e22ebf413d314f15",
+          "url": "https://github.com/Rullst/Rullst/commit/04a8f7ae13b137a6420d94e52f55ca5012146bd8"
+        },
+        "date": 1797766455357,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "cpu/validate_identifier/short",
+            "value": 10,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/qualified",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/invalid",
+            "value": 35,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/to_json/user",
+            "value": 211,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/from_json/user",
+            "value": 280,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/query_builder/build",
+            "value": 255,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/save/insert",
+            "value": 2016998,
+            "range": "± 5105387",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/find_by_id",
+            "value": 35551,
+            "range": "± 489",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/where_eq_first",
+            "value": 38703,
+            "range": "± 384",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/count",
+            "value": 34858,
+            "range": "± 644",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/all_limit_10",
+            "value": 44805,
+            "range": "± 1020",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/1",
+            "value": 36077,
+            "range": "± 747",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/10",
+            "value": 44474,
+            "range": "± 485",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/50",
+            "value": 127050,
+            "range": "± 2048",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/100",
+            "value": 230957,
+            "range": "± 29581",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/rullst",
+            "value": 59678,
+            "range": "± 1625",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/diesel",
+            "value": 6251,
+            "range": "± 35",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/seaorm",
+            "value": 80290,
+            "range": "± 1922",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/rullst",
+            "value": 59194,
+            "range": "± 1870",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/diesel",
+            "value": 6729,
+            "range": "± 23",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/seaorm",
+            "value": 82118,
+            "range": "± 3614",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/rullst",
+            "value": 59541,
+            "range": "± 1826",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/diesel",
+            "value": 2233,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/seaorm",
+            "value": 74507,
+            "range": "± 2028",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/rullst",
+            "value": 63419,
+            "range": "± 3608",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/diesel",
+            "value": 9334,
+            "range": "± 47",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/seaorm",
+            "value": 79902,
+            "range": "± 6658",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/rullst",
+            "value": 452149,
+            "range": "± 310208",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/diesel",
+            "value": 101666,
+            "range": "± 55182",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/seaorm",
+            "value": 263947,
+            "range": "± 96156",
             "unit": "ns/iter"
           }
         ]
