@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797785046624,
+  "lastUpdate": 1797787563116,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -44513,6 +44513,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1272,
             "range": "± 13",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "584b424a0115b322f4a20b9df41a6949683dd494",
+          "message": "feat(security): make the IPv6 /48 rate-limit ceiling configurable (#1043)\n\nAdd [security] rate_limit_ipv6_48_per_minute (default 480, 120 to 4096),\nvalidated by SecurityConfig::validate so Server refuses an invalid value at\nstartup. rate_limit_middleware reads it from RullstConfig::global() at its\nfirst request and answers 500 when a published value was never validated.\nAdd PeerRateLimiter (try_with_ipv6_48_per_minute, from_security_config) and\npeer_rate_limit_middleware, RateLimitError::Ipv6PrefixCeilingOutOfRange, the\ndeploy:doctor key, docs, spec section 7.8 and a changelog fragment.\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T14:16:42-03:00",
+          "tree_id": "1c85e8f8b5719b93aee1e14123d7000fab40903d",
+          "url": "https://github.com/Rullst/Rullst/commit/584b424a0115b322f4a20b9df41a6949683dd494"
+        },
+        "date": 1797787558167,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 398,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 542,
+            "range": "± 25",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 140,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 809,
+            "range": "± 60",
             "unit": "ns/iter"
           }
         ]
