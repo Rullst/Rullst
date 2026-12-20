@@ -1,13 +1,21 @@
 //! Validation of the `[security]` table: browser policy, CSRF webhook and
-//! WAF body exemptions, CSRF static-file paths, HSTS and the trusted-proxy
-//! settings.
+//! WAF body exemptions, CSRF static-file paths, HSTS, the trusted-proxy
+//! settings and the IPv6 /48 rate-limit ceiling.
 
 use super::{ConfigError, SecurityConfig};
+
+/// Accepted `rate_limit_ipv6_48_per_minute` values. The lower bound is the
+/// per-client limit of `rullst_security::rate_limit_middleware`, so the /48
+/// ceiling never refuses one client before its own limit does. At the upper
+/// bound one /48 can hold entries of two consecutive windows, about 8,192 of
+/// that middleware's 16,384 keys. `rullst-security` applies the same range.
+const IPV6_48_PER_MINUTE_RANGE: std::ops::RangeInclusive<u64> = 120..=4_096;
 
 impl SecurityConfig {
     /// Validates browser security policy, exact-path CSRF webhook and WAF
     /// body exemptions, the CSRF static-file prefixes and paths, the HSTS
-    /// preload requirements and the trusted-proxy settings.
+    /// preload requirements, the IPv6 /48 rate-limit ceiling (120 to 4,096)
+    /// and the trusted-proxy settings.
     pub fn validate(&self) -> Result<(), ConfigError> {
         if !matches!(self.csrf_same_site.as_str(), "Lax" | "Strict" | "None") {
             return Err(ConfigError::InvalidSecurityConfiguration(format!(
@@ -88,6 +96,14 @@ impl SecurityConfig {
             return Err(ConfigError::InvalidSecurityConfiguration(
                 "hsts_preload requires hsts_include_subdomains = true and hsts_max_age_seconds of at least 31536000 (one year)".to_string(),
             ));
+        }
+        if !IPV6_48_PER_MINUTE_RANGE.contains(&self.rate_limit_ipv6_48_per_minute) {
+            return Err(ConfigError::InvalidSecurityConfiguration(format!(
+                "rate_limit_ipv6_48_per_minute = {} must be between {} (the per-client limit of rullst_security::rate_limit_middleware) and {}",
+                self.rate_limit_ipv6_48_per_minute,
+                IPV6_48_PER_MINUTE_RANGE.start(),
+                IPV6_48_PER_MINUTE_RANGE.end()
+            )));
         }
         #[cfg(not(target_arch = "wasm32"))]
         crate::security::TrustedProxyConfig::from_security_config(self)

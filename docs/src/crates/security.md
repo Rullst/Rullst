@@ -18,7 +18,7 @@ production stack.
 | **Rullst Vault** | 🟢 `[Implemented]` | Authenticated AES-256-GCM encryption with 96-bit nonces, AAD, versioned envelopes, and keyring rotation. Key custody remains external. |
 | **Bounded RASP** | 🟢 `[Implemented: defense in depth]` | ASCII signature matching plus one decoding pass for URI, headers, and bounded textual/JSON/XML/form bodies. Body media types are classified case-insensitively, with `+json`/`+xml` suffixes and prefixed form types, so every body axum's `Json` or `Form` extractor accepts is inspected. A stock PowerShell `User-Agent` product token (`PowerShell/7.4.1`, `WindowsPowerShell/5.1…`) is not treated as the `powershell` command keyword; execution syntax still blocks. Decoding and body inspection may allocate. |
 | **Login Guard Tarpit** | 🟢 `[Implemented: local]` | Progressive delay decisions and bounded, expiring in-memory jails keyed by a hashed identity. `try_begin_attempt` counts an attempt before the password is verified, so at most `max_failures` attempts on one identity are verified per jail period, also when they arrive at once; `is_jailed` followed by `record_login_failure` counts only after a failure. The caller performs the returned delay. Telemetry names a jailed identity by a 12-digit SHA-256 prefix, never by the identity. |
-| **Fixed-Window Rate Limiter** | 🟢 `[Implemented: local]` | In-memory limiter keyed from the verified socket peer: per IPv4 address and per IPv6 /64 (120 req/min default, IPv4-mapped IPv6 keyed as IPv4) plus an aggregate IPv6 /48 cap (480 admitted req/min) in `rate_limit_middleware`, preventing a single /48 allocation from filling the 16,384-key peer table. Every IPv6 client inside one /48 shares that cap, and a /48 can hold many unrelated subscribers; a request its own /64 limit refuses is not counted against it. The two numbers are fixed ([shared IPv6 prefixes](#shared-ipv6-prefixes)). Each table tracks at most 16,384 keys and fails closed for new keys while full. It does not coordinate multiple processes. |
+| **Fixed-Window Rate Limiter** | 🟢 `[Implemented: local]` | In-memory limiter keyed from the verified socket peer: per IPv4 address and per IPv6 /64 (120 req/min default, IPv4-mapped IPv6 keyed as IPv4) plus an aggregate IPv6 /48 cap (480 admitted req/min by default, 120 to 4,096 with `[security] rate_limit_ipv6_48_per_minute` or `PeerRateLimiter`) in `rate_limit_middleware`, preventing a single /48 allocation from filling the 16,384-key peer table. Every IPv6 client inside one /48 shares that cap, and a /48 can hold many unrelated subscribers; a request its own /64 limit refuses is not counted against it. The per-client 120 is fixed ([shared IPv6 prefixes](#shared-ipv6-prefixes)). Each table tracks at most 16,384 keys and fails closed for new keys while full. It does not coordinate multiple processes. |
 | **Redis Rate Limiter** | 🟢 `[Implemented: feature-gated foundation]` | `redis-rate-limit` uses an atomic fixed-window Lua script, namespace validation, hashed client keys and TTL-derived retry metadata. A limiter and its clones share one lazily opened multiplexed connection instead of connecting per check; the connection is replaced after a command that broke it, that got no reply within the client's response timeout (500 ms) or that Redis refused with `READONLY` (a primary demoted to replica), so the failing check returns its error and the next one reconnects. Empty/`mock_*` URLs select an explicit process-local test mode that tracks at most 16,384 client keys and denies new keys while all tracked windows are active; call `require_distributed()` at production startup. Windows must be at least 1 ms. A live contract proves independent clients share one Redis budget; cluster/failover remains application evidence. |
 | **DLP & Secret Masking** | 🟢 `[Implemented: bounded]` | Masks complete PEM private-key blocks (PKCS#8 plain or encrypted, RSA, EC, DSA, OpenSSH and OpenPGP), AWS access-key patterns, and credentials in supported textual database URLs (`postgres`, `postgresql`, `mysql`, `redis` and `rediss`, the scheme in any ASCII case; an apostrophe in the password, raw or as `&#x27;`/`&#39;`, is masked with it unless the URL itself is written inside apostrophes). Textual responses are `text/*`, JSON, XML (including `+xml`), YAML and `application/javascript`. A `206` range that would need masking is withheld with `502` instead of losing its `Content-Range`; a `multipart/byteranges` response is checked part by part and withheld the same way when a textual part would need masking or the body cannot be split exactly (at most 256 parts, 8 KiB of headers per part). Each range is inspected on its own. Binary, compressed, streaming, unknown-size, and oversized bodies are not rewritten. |
 | **Local SIEM Journals** | 🟢 `[Implemented: bounded local]` | `DurableSiemSpool` preserves synchronized unsigned SHA-256 frames. On Unix both spools create their file with mode `0600` and open it without following a symbolic link in the last path component. The opt-in `AuthenticatedSiemSpool` adds HMAC-SHA256 sequence/predecessor integrity, one active plus seven historical zeroized keys, byte/record quotas and fail-closed restart/forgery/ordering/external-change behavior. Whole-tail checkpoints, multi-writer coordination, retention, delivery, retry, acknowledgement and external adapters remain operator work. |
@@ -108,26 +108,70 @@ an injection defense on its own.
 
 `rate_limit_middleware` limits each IPv4 address and each IPv6 /64 to 120
 requests per minute, and since 13.1.0 all IPv6 clients of one /48 together
-to 480 admitted requests per minute. The /48 ceiling stops a client that
-rotates /64s inside its allocation from filling the 16,384-key table, which
-would refuse every new client.
+to 480 admitted requests per minute unless configured. The /48 ceiling stops
+a client that rotates /64s inside its allocation from filling the
+16,384-key table, which would refuse every new client.
 
 - **Who shares a /48.** A /48 is the prefix commonly delegated to a whole
   site: a campus or an office behind one prefix, the /64s of one IPv6 VPC,
-  or a pool an operator numbers many unrelated subscribers from. Four /64s
-  at their own limit use the 480 up; the other clients of that prefix then
-  receive `429` until the window ends.
+  or a pool an operator numbers many unrelated subscribers from. At the
+  default, four /64s at their own limit use the 480 up; the other clients of
+  that prefix then receive `429` until the window ends.
 - **What does not use it up.** A request that its own /64 limit refuses is
   not counted against the /48, so one client sending far past its limit
   spends at most its own 120.
-- **No setting.** Both numbers are fixed and apply to every application that
-  mounts this middleware; `rullst-security` reads no application
-  configuration, so `[app] behavior` does not select them. If your clients
-  share large prefixes, do not mount `rate_limit_middleware`: write your own
-  middleware on `RateLimiter::new(max, window)` and `check(key)` with the
-  key you need, or use Core's limiter (`Server::rate_limit`, or
-  `rullst::rate_limit_middleware` with a `rullst::RateLimiter`), which keys
-  per IPv4 address or IPv6 /64 and has no /48 ceiling.
+- **Setting the ceiling (since 13.1.0).** Set it in `Rullst.toml`:
+
+  ```toml
+  [security]
+  rate_limit_ipv6_48_per_minute = 960  # default 480; 120 to 4096
+  ```
+
+  The middleware reads it from the configuration a `Server` published
+  (`RullstConfig::global()`), once, at the first request it handles; a
+  `Server` refuses to start with a value outside 120 to 4,096 and names the
+  setting. Without a `Server`, publish the configuration with
+  `RullstConfig::set_global` before the first request, or build the limiter
+  in code and mount it with `peer_rate_limit_middleware`:
+
+  ```rust
+  use rullst_security::{PeerRateLimiter, RateLimitError, peer_rate_limit_middleware};
+
+  fn limited(app: axum::Router) -> Result<axum::Router, RateLimitError> {
+      // Or `PeerRateLimiter::from_security_config(&config.security)?`.
+      let limiter = PeerRateLimiter::new().try_with_ipv6_48_per_minute(960)?;
+      Ok(app.layer(axum::middleware::from_fn(move |req, next| {
+          peer_rate_limit_middleware(limiter.clone(), req, next)
+      })))
+  }
+  ```
+
+  `try_with_ipv6_48_per_minute` returns
+  `RateLimitError::Ipv6PrefixCeilingOutOfRange` outside the same range. A
+  published configuration that skipped validation with a value outside it
+  makes `rate_limit_middleware` log an error naming the setting and answer
+  `500` to every request.
+- **Why 120 to 4,096.** The ceiling is never below the per-client limit of
+  120: lower, one IPv6 client would be refused by its /48 before its own
+  limit. A ceiling of exactly 120 lets one client of a /48 use the whole
+  budget of its prefix. The upper bound keeps one /48 to about half of the
+  16,384-key table: a client's key lasts one minute from its first request
+  and the /48 window restarts on its own, so a /48 can hold keys of two
+  windows, about 8,192 at 4,096. Between those bounds the ceiling admits
+  ceiling / 120 clients of one /48 at their full limit. Both limits use
+  fixed one-minute windows, without burst. The per-client limit of 120 is
+  not configurable.
+- **No way to turn it off.** There is no setting without a ceiling: with
+  none, one routed /48 (65,536 /64s, which some hosting providers and tunnel
+  brokers hand out to a single customer) fills the 16,384-key table within
+  a minute, and every new client is then refused until the keys expire. If
+  your clients share prefixes larger than 4,096 requests per minute can
+  serve, do not mount `rate_limit_middleware`: write your own middleware on
+  `RateLimiter::new(max, window)` and `check(key)` with the key you need, or
+  use Core's limiter (`Server::rate_limit`, or `rullst::rate_limit_middleware`
+  with a `rullst::RateLimiter`), which keys per IPv4 address or IPv6 /64, has
+  no /48 ceiling and does not read this setting. Its table evicts the least
+  recently used keys instead of refusing new clients.
 
 ---
 

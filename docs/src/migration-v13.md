@@ -2332,10 +2332,12 @@ Most applications have nothing to change.
   /48 now share 480 admitted requests per minute, on top of the 120 per
   IPv4 address or IPv6 /64 of 13.0.0. Clients behind one large prefix (a
   campus, a carrier pool, an IPv6 VPC) can receive `429` where 13.0.0
-  admitted them. The numbers are not configurable: if that is your traffic,
-  replace the middleware with your own on `RateLimiter::check`, or with
-  Core's `rullst::rate_limit_middleware`. See
-  [shared IPv6 prefixes](crates/security.md#shared-ipv6-prefixes).
+  admitted them. Since 13.1.0-rc.2 `[security]`
+  `rate_limit_ipv6_48_per_minute` (or `PeerRateLimiter` with
+  `peer_rate_limit_middleware`) sets the ceiling from 120 to 4,096; it cannot
+  be turned off. If your traffic needs more, replace the middleware with your
+  own on `RateLimiter::check`, or with Core's `rullst::rate_limit_middleware`.
+  See [shared IPv6 prefixes](crates/security.md#shared-ipv6-prefixes).
 - **`UserContext::is_owner_of` (security exception).** A context with an
   empty `user_id` no longer owns a resource whose owner identifier is empty;
   `authorize_owner_or_role` and `authorize_tenant_owner_or_role` then return
