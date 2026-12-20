@@ -3512,9 +3512,11 @@ while portability and semantic review remain the model author's responsibility.
   `Orm::begin_transaction` or `Orm::transaction` there. A second limit of
   SQLx's MySQL driver (0.9.1) is not covered by any of this: a statement
   dropped inside a transaction while the server answers its first
-  preparation on that connection leaves the connection checked out, and the
-  pool does not get it back until the server closes it (`wait_timeout`). A
-  statement the connection has already prepared is not affected.
+  preparation on that connection leaves the connection checked out. In a
+  measurement on MySQL 8.4.13 the pool had not freed its slot after 30 s; the
+  slot is expected to be freed when the server or a proxy closes the
+  connection (for the server, `wait_timeout`), which was not measured. A
+  statement still in the connection's statement cache is not affected.
 * A generated `stream()` running on a managed or task-scoped transaction keeps
   that transaction locked between rows until it is consumed or dropped. While
   it is open, every other generated ORM call, `Orm::transaction` and

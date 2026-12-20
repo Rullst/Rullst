@@ -14,8 +14,10 @@
   PostgreSQL and SQLite were not affected.
 - Known limitation, in SQLx's MySQL driver (0.9.1) and not fixed here: a
   statement dropped inside a transaction while the server answers its first
-  preparation on that connection leaves the connection checked out; the pool
-  gets it back only when the server closes it (`wait_timeout`, eight hours by
-  default). A statement the connection has already prepared is not affected,
-  and neither is a statement outside a transaction (the pool replaces that
+  preparation on that connection leaves the connection checked out. In a
+  measurement on MySQL 8.4.13 the pool had not freed its slot after 30 s; we
+  expect the slot to be freed when the server or a proxy closes the
+  connection (for the server, `wait_timeout`), which was not measured. A
+  statement still in the connection's statement cache is not affected, and
+  neither is a statement outside a transaction (the pool replaces that
   connection).
