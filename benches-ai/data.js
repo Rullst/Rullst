@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797789534311,
+  "lastUpdate": 1797801812090,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -27567,6 +27567,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 278,
             "range": "± 1",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "892158a78f72c281f2ab581eecf715433809b8e3",
+          "message": "fix(security): rate-limit before WAF body screening and bound the screening wait (#1045)\n\n* fix(security): rate-limit before WAF body screening and bound the screening wait\n\nUnder [app] behavior = \"13.1\", Server::rate_limit decides inside the\nsecurity baseline, after secure headers and CORS and before the WAF and\nCSRF, in the static and hot-reload servers; 13.0 keeps the 13.0.0 order.\nA body over 64 KiB waits at most five seconds for a screening slot, then\ngets 503 with Retry-After: 5 (rule body-screening-busy), under every\nbehavior. The WAF's Rule enum moves to waf/rule.rs.\n\nFixes #990\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(core): compile the rate-limit placement check only where Server exists\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(core): exempt only bare health probes and check the slot deadline without a timer\n\nThe rate limiter and Traffic Shield exempt a health probe or development\npoll only when its body is empty by end of stream and its query string and\nheaders hold at most 4 KiB, under every behavior. The screening-slot\ndeadline is checked when a permit arrives instead of with\ntokio::time::timeout, so it cannot panic on a runtime without timers.\nDocs state the custom key extractor, CORS OPTIONS, burst and reset limits.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T18:01:25-03:00",
+          "tree_id": "31420aee053257fc45297bc4bf89e2ab1a4a8102",
+          "url": "https://github.com/Rullst/Rullst/commit/892158a78f72c281f2ab581eecf715433809b8e3"
+        },
+        "date": 1797801811331,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1676,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 324,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 2,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 396,
+            "range": "± 13",
             "unit": "ns/iter"
           }
         ]
