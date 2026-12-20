@@ -155,7 +155,7 @@ in them, also one inside another attribute's value, whose name ends in `src`, `s
 written or after HTML character references; percent-encoding is not decoded. Other elements (`script`, `iframe`, `link`, `track`, `object`,
 `embed`), CSS `url()` and `<meta>` refresh are not inspected, so an application that renders model
 replies as HTML must still sanitize them, and a renderer that departs from CommonMark, GFM and the
-HTML tokenizer can still differ from these readings.
+HTML tokenizer can still differ from these readings. The HTML inspection has no setting to turn it off: an application that must pass text with remote image tags through the guardrail, for example an HTML e-mail relayed to a model, must strip or rewrite those tags before calling it.
 
 The invisible controls refused are zero-width spaces, bidirectional embeddings, overrides and
 isolates, word joiners, fillers, Unicode tag characters and the variation selectors supplement. Soft

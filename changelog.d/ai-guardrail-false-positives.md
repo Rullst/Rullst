@@ -7,7 +7,8 @@
   as a citation list (`[1]: https://…`), whatever their labels. It now
   refuses only an image whose label, or the label right after it, could name
   such a definition: labels are compared by their ASCII letters (case
-  ignored) and digits, which no renderer's label comparison changes, so
+  ignored) and digits, which label matching as CommonMark and GFM specify
+  it does not change, so
   `vec![1]` beside `[1]: https://…` is still refused. A label with a
   non-ASCII character, a backslash, `&`, `%` or a bracket, and a definition
   that does not open its line, could still name any image, so these keep

@@ -2489,7 +2489,11 @@ Most applications have nothing to change.
   certainly local, `data:` URLs included, wherever they stand. Such a text
   that 13.0.0 accepted, such as a prompt or retrieved passage that quotes a
   remote image as an example, or a retrieved HTML page with remote images,
-  now fails with `AiError::BlockedByFirewall("data_exfiltration")`.
+  now fails with `AiError::BlockedByFirewall("data_exfiltration")`. The HTML
+  inspection has no setting to turn it off: an application that must pass
+  text with remote image tags through the guardrail, for example an HTML
+  e-mail relayed to a model, must strip or rewrite those tags before calling
+  it.
   See [Guarded client](crates/ai.md#guarded-client).
 - **Stream raw-response limit.** The streaming transports of `rullst-ai`
   (OpenAI-compatible, Anthropic, Gemini) read up to 64 MiB of raw events for

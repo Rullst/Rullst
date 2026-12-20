@@ -240,6 +240,7 @@ Other elements that load resources
 elements, `url()`, `image-set()`), `<meta>` refresh and SVG `<use>` or `<feImage>` are not inspected:
 an application that renders model replies as HTML must still sanitize them. Renderers that depart
 from CommonMark, GFM and the HTML tokenizer in ways these readings do not reproduce can still differ.
+The HTML inspection has no setting to turn it off: an application that must pass text with remote image tags through the guardrail, for example an HTML e-mail relayed to a model, must strip or rewrite those tags before calling it.
 Like all heuristic filters, this is one boundary in a defense-in-depth design; it is not a proof
 that arbitrary model output is safe.
 

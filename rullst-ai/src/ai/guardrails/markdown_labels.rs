@@ -1,13 +1,13 @@
 //! Which reference labels could name the same link reference definition.
 //!
-//! Renderers compare labels differently: CommonMark folds case and collapses
-//! white space, others lowercase, uppercase, trim, or decode escapes and
-//! character references first. [`label_key`] keeps only what none of them
-//! can change in an ASCII label, its letters (lowercased) and digits, so two
-//! labels that any renderer could match share a key. A renderer that
-//! compared labels as rendered text would also drop raw HTML tags, so a
-//! label with a `<…>` span has a second key without it. A label it cannot
-//! reduce that way matches every definition.
+//! CommonMark and GFM match labels after case folding and collapsing white
+//! space. [`label_key`] keeps only what that matching cannot change in an
+//! ASCII label, its letters (lowercased) and digits, so two labels that a
+//! renderer matching labels as CommonMark and GFM specify could match share
+//! a key. A label with a `<…>` span also has a second key without it, for a
+//! renderer that compares the rendered text. A label it cannot reduce that
+//! way matches every definition. Renderers that match labels in other ways
+//! are not covered.
 
 use std::collections::HashSet;
 

@@ -16,4 +16,7 @@
   13.0 accepted with a remote HTML image, including one quoted as an
   example in code, now fails. Other elements, CSS `url()` and `<meta>`
   refresh are not inspected: an application that renders replies as HTML
-  must still sanitize them.
+  must still sanitize them. The inspection has no setting to turn it off:
+  an application that must pass text with remote image tags through the
+  guardrail, for example an HTML e-mail relayed to a model, must strip or
+  rewrite those tags before calling it.
