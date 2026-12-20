@@ -114,6 +114,7 @@ fn a_database_private_to_each_connection_is_refused_by_name() {
         // Not in memory: `cache` does not matter for a file.
         "sqlite://data/app.db?cache=private",
         "sqlite://data/app.db?mode=rwc",
+        "sqlite://data/app.db?mode=rwc&cache=private",
     ] {
         let pool = AnyConnectOptions::from_str(shared).unwrap();
         assert!(read_only_options(&pool).is_ok(), "{shared}");
