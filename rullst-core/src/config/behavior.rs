@@ -86,6 +86,8 @@ impl BehaviorVersion {
     /// decides inside the security baseline, before the WAF screens the
     /// request and CSRF reads its body, instead of after the baseline,
     /// lifecycle admission and Traffic Shield.
+    /// Only `Server`, which WebAssembly builds do not have, reads it.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) const fn rate_limits_before_request_checks(self) -> bool {
         matches!(self, Self::V13_1)
     }
