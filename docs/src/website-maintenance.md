@@ -106,11 +106,12 @@ the browser test checks that the install command and the illustration fit in a
   continues with the page's weight when the deployment measured it (see
   [How the root site is deployed](#how-the-root-site-is-deployed)).
 
-- **Performance** opens with a static "What the numbers mean for a real
-  application" block (`landing-explain`: what 1.00× Axum means, where Rullst
-  measures well, the throughput trade-off of the security layers and where it is
-  behind, with a link to issue #832 for the 13.1 work; it holds no figure from
-  the results). The generator then adds an "In plain words" list
+- **Performance** opens with a static "How to read these numbers" block
+  (`landing-explain`: what 1.00× Axum means, that the scores come from one
+  harness on GitHub-hosted runners rather than production, why Memory and
+  Startup ties sit at the scores' floors, what the minimal row does and does not
+  show, the connection-pool difference and a link to issue #832 for the 13.1
+  work; it holds no figure from the results, so it cannot go stale). The generator then adds an "In plain words" list
   (`landing-meaning`) inside the summary block, with every sentence and number
   chosen from the data (memory after the logins, startup, the Hello world score
   with and without the security layers, the speed categories below Axum), so it
@@ -119,8 +120,9 @@ the browser test checks that the install command and the illustration fit in a
   same Rullst/Benchmarks `results/site.json` as the comparison page and with
   the same checks (see [the comparison page](#the-comparison-page)). The
   generator fills two blocks of each landing: `landing-proof` (the first
-  screen's memory proof point: RAM under load and after the logins against
-  Axum's, and Rullst's lowest speed score) and `landing-benchmarks` (the
+  screen's measured card: Rullst's lowest speed score first, then RAM under load
+  and after the logins against Axum's, with what the RAM after the logins likely
+  reflects) and `landing-benchmarks` (the
   overall score and position range, who shares that range among the rows the
   comparison page shows, the categories level with or above Axum and those
   below it, memory, stability, the minimal row and a legend of every sign
