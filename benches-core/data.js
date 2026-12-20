@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797766623503,
+  "lastUpdate": 1797780163543,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Core Primitives Benchmark": [
@@ -47631,6 +47631,78 @@ window.BENCHMARK_DATA = {
             "name": "generate_csrf_token_32_chars",
             "value": 103,
             "range": "± 1",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c7a6441e74a812e148c36bd8790c175a0dcb4caf",
+          "message": "chore(deps): move to libsqlite3-sys 0.40 and drop the RUSTSEC-2026-0459 exception (#1039)\n\nsqlx-sqlite 0.9.1 accepts libsqlite3-sys below 0.41, so the workspace and\nfuzz lockfiles leave 0.37.0. diesel (dev-dependency of the ORM comparison\nbenchmark) moves to 2.4.1, since 2.3.14 capped libsqlite3-sys below 0.39.\nThe ignores leave deny.toml, the workflows, the release evidence audit and\nthe CI workflow cargo rullst new writes.\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T12:11:21-03:00",
+          "tree_id": "1308060700f3f163c453e01f451e8117f77e3248",
+          "url": "https://github.com/Rullst/Rullst/commit/c7a6441e74a812e148c36bd8790c175a0dcb4caf"
+        },
+        "date": 1797780162754,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_escape/clean_input_no_escape",
+            "value": 12,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/malicious_input_full_escape",
+            "value": 83,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/realistic_partial_escape",
+            "value": 26,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/email_field",
+            "value": 116,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/credit_card_field",
+            "value": 87,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/phone_field",
+            "value": 86,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/safe_field_no_pii",
+            "value": 99,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "generate_csrf_token_32_chars",
+            "value": 94,
+            "range": "± 0",
             "unit": "ns/iter"
           }
         ]
