@@ -65,30 +65,53 @@ fn options(value: &str) -> Result<PgConnectOptions> {
     }
     let mut options = PgConnectOptions::from_str(value).map_err(|_| invalid())?;
     let host = options.get_host().trim_matches(['[', ']']);
-    // SQLx (since 0.9.1) connects to a `hostaddr` (the URL's, else an IP
-    // address in `PGHOSTADDR`) and uses the host name only to name the server.
-    let target = parsed
+    let url_hostaddr = parsed
         .query_pairs()
-        .find_map(|(key, value)| (key == "hostaddr").then(|| value.into_owned()))
-        .or_else(|| {
-            std::env::var("PGHOSTADDR")
-                .ok()
-                .filter(|value| value.parse::<std::net::IpAddr>().is_ok())
-        })
-        .unwrap_or_else(|| host.to_owned());
-    let target = target.trim_matches(['[', ']']);
-    let local = options.get_socket().is_some()
-        || target.starts_with('/')
-        || target == "localhost"
-        || target
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback());
+        .find_map(|(key, value)| (key == "hostaddr").then(|| value.into_owned()));
+    let environment_hostaddr = std::env::var("PGHOSTADDR").ok();
+    let local = server_is_local(
+        host,
+        options.get_socket().is_some(),
+        url_hostaddr.as_deref(),
+        environment_hostaddr.as_deref(),
+    );
     if !local {
         options = options.ssl_mode(PgSslMode::VerifyFull);
     }
     Ok(options
         .statement_cache_capacity(16)
         .disable_statement_logging())
+}
+
+/// Whether a connection with SQLx's parsed `host` and `socket` reaches a
+/// server on this machine: the rule of `rullst_core::db::postgres_host`,
+/// which this crate does not depend on (a test pins the two together).
+///
+/// A Unix socket decides first, as in SQLx, which ignores `hostaddr` for one.
+/// Otherwise SQLx (since 0.9.1) connects to a `hostaddr` (the URL's, else an
+/// IP address in `PGHOSTADDR`) and uses the host name only to name the
+/// server, so that address decides; the host name decides only without one.
+fn server_is_local(
+    host: &str,
+    socket: bool,
+    url_hostaddr: Option<&str>,
+    environment_hostaddr: Option<&str>,
+) -> bool {
+    if socket || host.starts_with('/') {
+        return true;
+    }
+    let hostaddr: Option<std::net::IpAddr> = match url_hostaddr {
+        Some(value) => value.parse().ok(),
+        None => environment_hostaddr.and_then(|value| value.parse().ok()),
+    };
+    if let Some(address) = hostaddr {
+        return address.is_loopback();
+    }
+    let host = host.trim_matches(['[', ']']);
+    host == "localhost"
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
 }
 
 pub(super) async fn open(value: &str) -> Result<PgPool> {
@@ -162,6 +185,86 @@ mod tests {
                 ),
                 "{value}"
             );
+        }
+    }
+
+    #[test]
+    fn a_socket_directory_is_local_whatever_the_addresses() {
+        // `PGHOST=/var/run/postgresql` (or the socket SQLx finds for a URL
+        // without a host) with `PGHOSTADDR` set: SQLx uses the socket.
+        for (host, socket, url, environment) in [
+            ("/var/run/postgresql", false, None, Some("192.0.2.10")),
+            ("/var/run/postgresql", false, Some("192.0.2.10"), None),
+            ("db.example", true, Some("192.0.2.10"), Some("192.0.2.10")),
+        ] {
+            assert!(
+                server_is_local(host, socket, url, environment),
+                "{host}, socket {socket}, hostaddr {url:?}, PGHOSTADDR {environment:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn pghostaddr_decides_only_without_a_url_hostaddr_and_only_as_an_ip_address() {
+        for (host, url, environment, local) in [
+            ("localhost", None, Some("192.0.2.10"), false),
+            ("db.example", None, Some("127.0.0.1"), true),
+            ("db.example", Some("::1"), Some("192.0.2.10"), true),
+            ("localhost", Some("192.0.2.10"), Some("127.0.0.1"), false),
+            // SQLx ignores a `PGHOSTADDR` that is not an IP address.
+            ("localhost", None, Some("db.example"), true),
+            ("db.example", None, Some("localhost"), false),
+        ] {
+            assert_eq!(
+                server_is_local(host, false, url, environment),
+                local,
+                "{host}, hostaddr {url:?}, PGHOSTADDR {environment:?}"
+            );
+        }
+    }
+
+    /// Core's rule reads `PGHOSTADDR` itself, so this crate's copy is given
+    /// the same value: the two agree whatever the environment of the test.
+    #[test]
+    fn the_rule_is_the_one_of_core() {
+        let environment = std::env::var("PGHOSTADDR").ok();
+        let hosts = [
+            "localhost",
+            "127.0.0.1",
+            "127.0.0.2",
+            "::1",
+            "[::1]",
+            "::ffff:127.0.0.1",
+            "0.0.0.0",
+            "db.example",
+            "localhost.example",
+            "LOCALHOST",
+            "192.0.2.10",
+            "2001:db8::1",
+            "/var/run/postgresql",
+            "/tmp",
+            "",
+        ];
+        let hostaddrs = [
+            None,
+            Some("127.0.0.1"),
+            Some("::1"),
+            Some("::ffff:127.0.0.1"),
+            Some("192.0.2.10"),
+            Some("2001:db8::1"),
+            Some("0.0.0.0"),
+            Some("not-an-address"),
+        ];
+        for host in hosts {
+            for socket in [false, true] {
+                for hostaddr in hostaddrs {
+                    assert_eq!(
+                        server_is_local(host, socket, hostaddr, environment.as_deref()),
+                        rullst_core::db::postgres_host::server_is_local(host, socket, hostaddr),
+                        "host {host:?}, socket {socket}, hostaddr {hostaddr:?}"
+                    );
+                }
+            }
         }
     }
 
