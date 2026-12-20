@@ -60,7 +60,7 @@
 <rect x="552.7" y="337.5" width="9" height="9" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
 <polygon points="566.1,344 571.6,354.5 560.6,354.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
 <text x="682" y="347" font-size="13" font-weight="600" fill="#191919">1.08×</text>
-<text x="612" y="261" font-size="11" text-anchor="end" fill="#5c5c5c">Axum without the pool's connection test: 1.24×</text>
+<text x="612" y="261" font-size="11" text-anchor="end" fill="#5c5c5c" stroke="#ffffff" stroke-width="6" stroke-linejoin="round" paint-order="stroke">Axum without the pool's connection test: 1.24×</text>
 <text x="16" y="397" font-size="13" font-weight="600" fill="#191919">Application</text>
 <text x="28" y="428" font-size="13" fill="#191919">Rullst as generated</text>
 <text x="28" y="443" font-size="11" fill="#5c5c5c">production middleware on</text>
@@ -78,7 +78,7 @@
 <rect x="501.3" y="473.5" width="9" height="9" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
 <polygon points="502.6,480 508.1,490.5 497.1,490.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
 <text x="682" y="483" font-size="13" font-weight="600" fill="#191919">0.94×</text>
-<text x="581.4" y="397" font-size="11" text-anchor="end" fill="#5c5c5c">Axum without the pool's connection test: 1.16×</text>
+<text x="581.4" y="397" font-size="11" text-anchor="end" fill="#5c5c5c" stroke="#ffffff" stroke-width="6" stroke-linejoin="round" paint-order="stroke">Axum without the pool's connection test: 1.16×</text>
 <text x="236" y="522" font-size="11" text-anchor="middle" fill="#5c5c5c">0.5</text>
 <text x="312.5" y="522" font-size="11" text-anchor="middle" fill="#5c5c5c">0.6</text>
 <text x="377.2" y="522" font-size="11" text-anchor="middle" fill="#5c5c5c">0.7</text>
