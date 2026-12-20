@@ -2,10 +2,11 @@
 //! [`SessionRegistryError::Unavailable`](super::SessionRegistryError::Unavailable),
 //! logged so an operator can see why the registry failed.
 //!
-//! It keeps the error's kind, the database's error code (a PostgreSQL SQLSTATE
-//! such as `25P02`, a MySQL error number or a SQLite result code) and an I/O
-//! error kind: never a message, SQL text, bound value or connection setting,
-//! which can carry personal data or credentials.
+//! It keeps the error's kind, the database's error code as SQLx reports it
+//! (the SQLSTATE of PostgreSQL, such as `25P02`, and of MySQL, such as
+//! `23000`, not the MySQL error number; a SQLite extended result code) and an
+//! I/O error kind: never a message, SQL text, bound value or connection
+//! setting, which can carry personal data or credentials.
 
 /// What [`super::sql::unavailable`] logs of a SQLx error.
 #[derive(Debug, Clone, PartialEq, Eq)]

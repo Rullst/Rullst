@@ -3501,8 +3501,15 @@ while portability and semantic review remain the model author's responsibility.
   server's transaction status, and querying it would add a round trip to
   every release. Rullst requires SQLx 0.9.1, whose PostgreSQL driver counts
   the transaction before sending `BEGIN`, so a direct `Pool::begin` on
-  PostgreSQL is covered too; SQLx's MySQL driver does not yet, so application
-  code that calls `Pool::begin` on a MySQL pool itself remains exposed.
+  PostgreSQL is covered too. SQLx's MySQL driver does not yet, so on
+  MySQL/MariaDB only the entry points above are covered. Code that calls
+  `Pool::begin` or `begin_with` on a MySQL pool itself remains exposed:
+  application code, and these parts of Rullst, which a later change moves to
+  the same mechanism: Nexus record create, update, delete, batch actions and
+  webhook retries; Studio's data-browser row edits; Capital's
+  `SqlQuotaStore`, `SqlWebhookReplayStore` and `SqlStripeEventInbox`;
+  Connect's MySQL `SqlChallengeStore`; Auth's MySQL session registry; and
+  AI's `SqlChatMemory`.
 * A generated `stream()` running on a managed or task-scoped transaction keeps
   that transaction locked between rows until it is consumed or dropped. While
   it is open, every other generated ORM call, `Orm::transaction` and
