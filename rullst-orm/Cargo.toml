@@ -92,7 +92,7 @@ mutants = "0.0.4"
 rand = { workspace = true }
 axum = { workspace = true }
 criterion = { workspace = true, features = ["async_tokio"] }
-diesel = { version = "=2.3.14", default-features = false, features = ["sqlite", "returning_clauses_for_sqlite_3_35"] }
+diesel = { version = "=2.4.1", default-features = false, features = ["sqlite", "returning_clauses_for_sqlite_3_35"] }
 sea-orm = { version = "=2.0.4", default-features = false, features = ["macros", "runtime-tokio", "sqlx-sqlite", "sqlite-use-returning-for-3_35"] }
 testcontainers = { version = "0.27.3", default-features = false, features = ["aws-lc-rs"] }
 testcontainers-modules = { version = "0.15.0", default-features = false, features = ["aws-lc-rs", "postgres", "mysql", "mariadb", "surrealdb"] }

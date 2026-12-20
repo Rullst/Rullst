@@ -16,7 +16,7 @@ syn = { version = "3", features = ["full"] }
 proc-macro2 = "1"
 libfuzzer-sys = "0.4"
 tokio = { version = "1.23.1", features = ["full"] }
-libsqlite3-sys = { version = "0.37.0", features = ["bundled"] }
+libsqlite3-sys = { version = "0.40.0", features = ["bundled"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("redis"))', 'cfg(kani)'] }
