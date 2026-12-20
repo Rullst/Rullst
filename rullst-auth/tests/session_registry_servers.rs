@@ -36,7 +36,8 @@ async fn assert_dropping_leaves_no_transaction<DB>(
                 .await
         }
     })
-    .await;
+    .await
+    .expect("the first sign-in");
 
     // One expired session for each run to delete.
     for run in 0..cancelled_begin::RUNS {
@@ -49,10 +50,12 @@ async fn assert_dropping_leaves_no_transaction<DB>(
             .await
             .unwrap();
     }
-    cancelled_begin::assert_dropping_leaves_no_transaction(pool, server, "a purge", |_| {
-        registry.purge_expired(LATER, 1)
-    })
-    .await;
+    let purged =
+        cancelled_begin::assert_dropping_leaves_no_transaction(pool, server, "a purge", |_| {
+            registry.purge_expired(LATER, 1)
+        })
+        .await;
+    assert_eq!(purged, Ok(1));
 
     cancelled_begin::assert_dropping_leaves_no_transaction(
         pool,
@@ -60,7 +63,8 @@ async fn assert_dropping_leaves_no_transaction<DB>(
         "a schema preparation",
         |_| SessionRegistry::<DB>::create_table(pool),
     )
-    .await;
+    .await
+    .expect("the first schema preparation");
 
     // The pool still serves the registry: nothing expired is left behind.
     while registry.purge_expired(LATER, 100).await.unwrap() > 0 {}

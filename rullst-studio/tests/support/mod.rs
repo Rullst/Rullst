@@ -523,11 +523,12 @@ pub async fn exercise_mutations(database_url: &str, driver: &str, table: &str) {
     if driver == "mysql" {
         unsigned::exercise_unsigned_columns(&app, pool, table).await;
     }
-    if driver == "postgres" {
-        postgres_schema::exercise_search_path_shadow(&app, pool, table).await;
-    }
     // SQLx's SQLite driver rolls back a `BEGIN` nobody waited for by itself.
     if driver != "sqlite" {
         dropped::exercise_dropped_row_edits(&app, pool, driver, table).await;
+    }
+    // Last: the schema it creates shadows unqualified table names.
+    if driver == "postgres" {
+        postgres_schema::exercise_search_path_shadow(&app, pool, table).await;
     }
 }

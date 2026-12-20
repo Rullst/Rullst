@@ -56,8 +56,9 @@ const MARK: &str = "CREATE TEMPORARY TABLE rullst_cancelled_begin_prepared (id I
 const MARKED: &str = "SELECT COUNT(*) FROM rullst_cancelled_begin_prepared";
 
 /// Polls a future when it is woken, at most `limit` times, and resolves to
-/// the number of polls it took to finish, or to `None` as soon as the last
-/// allowed poll leaves it waiting. Dropping this drops the future.
+/// the number of polls it took to finish and its output, or to `None` as
+/// soon as the last allowed poll leaves it waiting. Dropping this drops the
+/// future.
 struct Limited<F> {
     future: Pin<Box<F>>,
     polls: usize,
@@ -65,12 +66,12 @@ struct Limited<F> {
 }
 
 impl<F: Future> Future for Limited<F> {
-    type Output = Option<usize>;
+    type Output = Option<(usize, F::Output)>;
 
     fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
         self.polls += 1;
         match self.future.as_mut().poll(context) {
-            Poll::Ready(_) => Poll::Ready(Some(self.polls)),
+            Poll::Ready(output) => Poll::Ready(Some((self.polls, output))),
             Poll::Pending if self.polls >= self.limit => Poll::Ready(None),
             Poll::Pending => Poll::Pending,
         }
@@ -78,7 +79,7 @@ impl<F: Future> Future for Limited<F> {
 }
 
 /// Polls `future` at most `limit` times, then drops it.
-async fn poll_then_drop<F: Future>(future: F, limit: usize) -> Option<usize> {
+async fn poll_then_drop<F: Future>(future: F, limit: usize) -> Option<(usize, F::Output)> {
     let limited = Limited {
         future: Box::pin(future),
         polls: 0,
@@ -87,8 +88,9 @@ async fn poll_then_drop<F: Future>(future: F, limit: usize) -> Option<usize> {
     limited.await
 }
 
-/// Runs `future` to its end and returns the number of polls it took.
-async fn to_its_end<F: Future>(future: F, case: &str) -> usize {
+/// Runs `future` to its end and returns the number of polls it took and its
+/// output.
+async fn to_its_end<F: Future>(future: F, case: &str) -> (usize, F::Output) {
     tokio::time::timeout(PATIENCE, poll_then_drop(future, usize::MAX))
         .await
         .unwrap_or_else(|_| panic!("{case}: a whole run did not finish on one connection"))
@@ -100,12 +102,17 @@ async fn to_its_end<F: Future>(future: F, case: &str) -> usize {
 /// connection it used must be outside a transaction. `operation` receives
 /// the number of the run (below [`RUNS`]), for the values that must differ
 /// between runs.
+///
+/// Returns the output of the first run, for the caller to check that the
+/// operation dropped afterwards is one that succeeds.
+#[must_use]
 pub async fn assert_dropping_leaves_no_transaction<DB, Run>(
     pool: &Pool<DB>,
     server: Server,
     what: &str,
     mut operation: impl FnMut(usize) -> Run,
-) where
+) -> Run::Output
+where
     DB: Database,
     for<'c> &'c mut DB::Connection: Executor<'c, Database = DB>,
     Run: Future,
@@ -121,7 +128,7 @@ pub async fn assert_dropping_leaves_no_transaction<DB, Run>(
     // The free connection is new to the operation: the probe marks it before
     // the run that prepares its statements.
     assert_outside_transaction(pool, server, &format!("{what}, before its first run")).await;
-    let total = to_its_end(operation(0), what).await;
+    let (total, first) = to_its_end(operation(0), what).await;
     assert!(total > 1, "{what}: finished without waiting for the server");
     assert_outside_transaction(pool, server, &format!("{what}, run to its end")).await;
 
@@ -142,6 +149,7 @@ pub async fn assert_dropping_leaves_no_transaction<DB, Run>(
         }
     }
     drop(held);
+    first
 }
 
 /// Whether the probed connection has run the operation to its end before.

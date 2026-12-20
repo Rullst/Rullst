@@ -96,20 +96,22 @@ async fn exercise_dropped_operations(memory: &SqlChatMemory, tenant: &TenantCont
             .expect("conversation of a run");
         conversations.push(conversation);
     }
-    cancelled_begin::assert_dropping_leaves_no_transaction(
+    let appended = cancelled_begin::assert_dropping_leaves_no_transaction(
         memory.pool(),
         server,
         "appending an exchange",
         |run| memory.append_exchange(tenant, &conversations[run], 0, "question", "answer"),
     )
     .await;
-    cancelled_begin::assert_dropping_leaves_no_transaction(
+    assert_eq!(appended, Ok(2));
+    let deleted = cancelled_begin::assert_dropping_leaves_no_transaction(
         memory.pool(),
         server,
         "deleting a conversation",
         |run| memory.delete_conversation(tenant, &conversations[run]),
     )
     .await;
+    assert_eq!(deleted, Ok(true));
 
     // The pool still serves the memory, and a dropped append stored the whole
     // exchange or nothing.

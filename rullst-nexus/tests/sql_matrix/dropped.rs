@@ -27,6 +27,18 @@ fn request(
     )
 }
 
+/// The first run of each request is one the CMS accepts.
+fn assert_accepted(
+    what: &str,
+    response: Result<axum::response::Response, std::convert::Infallible>,
+) {
+    let status = response.expect("Nexus response").status();
+    assert!(
+        status.is_success() || status.is_redirection(),
+        "{what}: {status}"
+    );
+}
+
 pub async fn dropped_requests_leave_no_transaction(
     app: &axum::Router,
     pool: &RullstPool,
@@ -38,7 +50,7 @@ pub async fn dropped_requests_leave_no_transaction(
         other => panic!("no transaction probe for {other}"),
     };
     let products = "/table/nexus_matrix_products";
-    cancelled_begin::assert_dropping_leaves_no_transaction(
+    let first = cancelled_begin::assert_dropping_leaves_no_transaction(
         pool,
         server,
         "creating a record",
@@ -50,6 +62,7 @@ pub async fn dropped_requests_leave_no_transaction(
         },
     )
     .await;
+    assert_accepted("creating a record", first);
 
     // One record for each run of each of the other requests.
     let rows = (0..3 * RUNS)
@@ -73,7 +86,7 @@ pub async fn dropped_requests_leave_no_transaction(
     assert_eq!(ids.len(), 3 * RUNS);
     let record = |kind: usize, run: usize| ids[kind * RUNS + run].0;
 
-    cancelled_begin::assert_dropping_leaves_no_transaction(
+    let first = cancelled_begin::assert_dropping_leaves_no_transaction(
         pool,
         server,
         "updating a record",
@@ -83,12 +96,19 @@ pub async fn dropped_requests_leave_no_transaction(
         },
     )
     .await;
-    cancelled_begin::assert_dropping_leaves_no_transaction(pool, server, "a batch action", |run| {
-        let body = format!("action=deactivate&selected_ids={}", record(1, run));
-        request(app, "POST", &format!("{products}/batch"), body)
-    })
+    assert_accepted("updating a record", first);
+    let first = cancelled_begin::assert_dropping_leaves_no_transaction(
+        pool,
+        server,
+        "a batch action",
+        |run| {
+            let body = format!("action=deactivate&selected_ids={}", record(1, run));
+            request(app, "POST", &format!("{products}/batch"), body)
+        },
+    )
     .await;
-    cancelled_begin::assert_dropping_leaves_no_transaction(
+    assert_accepted("a batch action", first);
+    let first = cancelled_begin::assert_dropping_leaves_no_transaction(
         pool,
         server,
         "deleting a record",
@@ -98,6 +118,7 @@ pub async fn dropped_requests_leave_no_transaction(
         },
     )
     .await;
+    assert_accepted("deleting a record", first);
 
     // The pool still serves the CMS.
     let (status, list) = send(app, "GET", products, "").await;

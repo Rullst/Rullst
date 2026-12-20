@@ -34,7 +34,8 @@ pub async fn exercise_quota(store: &SqlQuotaStore) {
         "reserving quota",
         |run| store.reserve(&requests[run]),
     )
-    .await;
+    .await
+    .expect("the first reservation");
     // The pool still serves the store, and a dropped reservation is whole or
     // absent: the counter holds one unit for each claim that exists.
     let mut held = 0;
@@ -65,7 +66,8 @@ pub async fn exercise_quota(store: &SqlQuotaStore) {
         "releasing quota",
         |run| store.release(&grants[run]),
     )
-    .await;
+    .await
+    .expect("the first release");
     store
         .usage(&subject, "projects")
         .await
@@ -90,7 +92,8 @@ pub async fn exercise_webhook_replay(store: &rullst_capital::SqlWebhookReplaySto
         "recording an event key",
         |run| store.check_and_record_event_key("stripe", &keys[run]),
     )
-    .await;
+    .await
+    .expect("the first event key");
     let payloads: Vec<_> = (0..RUNS)
         .map(|run| format!("dropped-payload-{run}").into_bytes())
         .collect();
@@ -100,7 +103,8 @@ pub async fn exercise_webhook_replay(store: &rullst_capital::SqlWebhookReplaySto
         "recording a payload",
         |run| store.check_and_record_payload("stripe", &payloads[run]),
     )
-    .await;
+    .await
+    .expect("the first payload");
 }
 
 /// The Stripe event inbox on the application's pool.
@@ -125,12 +129,13 @@ pub async fn exercise_stripe_inbox(
         "preparing the inbox schema",
         |_| store.prepare_schema(),
     )
-    .await;
+    .await
+    .expect("the first schema preparation");
 
     let events: Vec<_> = (0..RUNS)
         .map(|run| verify(&snapshot(&format!("evt_dropped_{run}")), false))
         .collect();
-    cancelled_begin::assert_dropping_leaves_no_transaction(
+    let first = cancelled_begin::assert_dropping_leaves_no_transaction(
         pool,
         server,
         "processing an event",
@@ -140,7 +145,9 @@ pub async fn exercise_stripe_inbox(
             })
         },
     )
-    .await;
+    .await
+    .expect("the first event");
+    assert!(!first.is_duplicate());
     // The pool still serves the inbox: every event is now processed once.
     for event in &events {
         let result = store

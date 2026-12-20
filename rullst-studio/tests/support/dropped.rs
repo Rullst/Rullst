@@ -58,10 +58,13 @@ pub async fn exercise_dropped_row_edits(
                 .expect("valid Studio update request"),
         )
     };
-    cancelled_begin::assert_dropping_leaves_no_transaction(pool, server, "a row edit", |run| {
-        update(format!("dropped-{run}"))
-    })
-    .await;
+    let first =
+        cancelled_begin::assert_dropping_leaves_no_transaction(pool, server, "a row edit", |run| {
+            update(format!("dropped-{run}"))
+        })
+        .await
+        .expect("Studio update response");
+    assert!(first.status().is_redirection(), "{}", first.status());
 
     // The pool still serves Studio.
     let last = update("after".to_owned())

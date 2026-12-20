@@ -130,7 +130,8 @@ where
         "saving a challenge",
         |_| store.save(&stored),
     )
-    .await;
+    .await
+    .expect("the first save");
 
     let mut ids = Vec::new();
     for _ in 0..cancelled_begin::RUNS {
@@ -142,7 +143,8 @@ where
         "taking a challenge",
         |run| store.take(&ids[run], NOW),
     )
-    .await;
+    .await
+    .expect("the first take");
 
     // The pool still serves the store, and a dropped take consumed its
     // challenge or left it whole.
