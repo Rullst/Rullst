@@ -13,10 +13,8 @@ pub use config::AgeGateState;
 static STATE: tokio::sync::OnceCell<Arc<AgeGateState>> = tokio::sync::OnceCell::const_new();
 
 /// Declarations each signed-in account may have assessed per minute (burst
-/// and refill). Every assessed declaration, whatever its answer, holds one
-/// entry of the replay store until its challenge expires, and that store has
-/// one capacity for all accounts: this keeps a single account to a small
-/// share of it. Many accounts together are bounded by the capacity alone.
+/// and refill); `submit` answers `429` beyond it. The limit is per account:
+/// it does not bound all accounts together.
 const DECLARATIONS_PER_MINUTE: f64 = 6.0;
 
 /// One budget for each account id, kept in this process: several application

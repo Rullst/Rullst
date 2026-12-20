@@ -12,21 +12,21 @@ use rullst::server::{Extension, HeaderMap, HeaderValue, IntoResponse, Redirect, 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::LazyLock;
 
-/// Sign-in attempts the database keeps at once, for every provider and
-/// visitor together; more are refused until some finish or expire (each
-/// lives at most ten minutes).
+/// Sign-in attempts the database keeps at once; more are refused until
+/// some finish or expire (each lives at most ten minutes).
 const MAX_LIVE_CHALLENGES: u32 = 10_000;
 /// Sign-in attempts all clients together may start per minute (burst and
 /// refill): the store's limit spread over an attempt's lifetime plus the
 /// burst, so that the attempts started within one lifetime stay below
-/// `MAX_LIVE_CHALLENGES` and a visitor is not refused because the store is
-/// full.
+/// `MAX_LIVE_CHALLENGES`.
 const STARTS_PER_MINUTE: f64 =
     (MAX_LIVE_CHALLENGES as u64 / (MAX_CHALLENGE_LIFETIME_SECONDS / 60 + 1)) as f64;
 /// Sign-in attempts the clients of one IPv6 /48 (the prefix commonly
 /// delegated to one site) may start per minute together, so that addresses
-/// of one allocation use only a share of `STARTS_PER_MINUTE`. An IPv4 client
-/// has the per-client limit of `credential_rate_limit` alone.
+/// of one allocation use only a share of `STARTS_PER_MINUTE`. On
+/// residential and mobile networks the subscribers of one operator can share
+/// a /48, and then they share this budget. An IPv4 client has the per-client
+/// limit of `credential_rate_limit` alone.
 const NETWORK_STARTS_PER_MINUTE: f64 = 60.0;
 /// Where a sign-in lands when it did not start with a `?next=` page.
 const DEFAULT_RETURN_PATH: &str = "/dashboard";
@@ -69,6 +69,9 @@ static ALL_STARTS: LazyLock<rullst::RateLimiter> = LazyLock::new(|| {
 static NETWORK_STARTS: LazyLock<rullst::RateLimiter> = LazyLock::new(|| {
     rullst::RateLimiter::new(rullst::RateLimitConfig::per_minute(NETWORK_STARTS_PER_MINUTE))
 });
+/// At most one log line a minute for the refusals of `ALL_STARTS`.
+static REFUSAL_REPORTS: LazyLock<rullst::RateLimiter> =
+    LazyLock::new(|| rullst::RateLimiter::new(rullst::RateLimitConfig::per_minute(1.0)));
 
 /// The client address of a request as the rate limiters see it: the
 /// connecting peer, or the forwarded client behind `[security]
@@ -88,7 +91,22 @@ fn admits_start(client: &Client) -> bool {
     {
         return false;
     }
-    ALL_STARTS.check_and_consume("all clients")
+    if ALL_STARTS.check_and_consume("all clients") {
+        return true;
+    }
+    report_refusal();
+    false
+}
+
+/// Says, at most once a minute, that the budget of all clients is refusing
+/// sign-ins, so that their `429` answers have a cause in the log. It names
+/// no client.
+fn report_refusal() {
+    if REFUSAL_REPORTS.check_and_consume("all clients") {
+        eprintln!(
+            "provider sign-in: the budget of all clients (STARTS_PER_MINUTE) is refusing starts"
+        );
+    }
 }
 
 /// The /48 of an IPv6 client; `None` for IPv4, also when IPv4-mapped.

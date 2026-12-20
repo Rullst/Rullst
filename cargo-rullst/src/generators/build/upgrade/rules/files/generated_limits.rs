@@ -1,15 +1,13 @@
 //! `V13-OAUTH-START-LIMITS` and `V13-AGE-GATE-ACCOUNT-LIMIT`: two files the
-//! CLI generated before 13.1.0 store one entry in a bounded, shared store
-//! for each request, bounded per client or not at all.
+//! CLI generated before 13.1.0, without the limits the 13.1 CLI generates.
 //!
-//! - The shared flow of `make:oauth` (`src/controllers/oauth/mod.rs`) stores
-//!   a login challenge for every sign-in start. A flow of the 13.1 CLI
-//!   passes a budget first (a `check_and_consume` call) and deletes the
-//!   challenge the browser's cookie still names (a `.remove(..)` of a
-//!   `ChallengeId`).
-//! - The controller of `make:age-gate` (`src/controllers/age_controller.rs`)
-//!   keeps a replay claim for every assessed declaration. A controller of
-//!   the 13.1 CLI gives each account a budget (a `check_and_consume` call).
+//! - The shared flow of `make:oauth` (`src/controllers/oauth/mod.rs`): a
+//!   flow of the 13.1 CLI passes a budget before it stores a login challenge
+//!   (a `check_and_consume` call) and deletes the challenge the browser's
+//!   cookie still names (a `.remove(..)` of a `ChallengeId`).
+//! - The controller of `make:age-gate` (`src/controllers/age_controller.rs`):
+//!   a controller of the 13.1 CLI gives each account a budget before it
+//!   assesses a declaration (a `check_and_consume` call).
 //!
 //! Each file is recognized by the names its generator wrote, read as
 //! tokens: comments and string contents never count.

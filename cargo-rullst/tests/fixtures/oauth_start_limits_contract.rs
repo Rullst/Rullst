@@ -1,7 +1,7 @@
 //! The limits on starting a generated provider sign-in, through the real
 //! generated router: a browser that starts again replaces its attempt, one
-//! IPv6 /48 has a share of the starts, and all clients together cannot fill
-//! the challenge store. Runs in its own process: the budgets are statics.
+//! IPv6 /48 has a share of the starts, and all clients together stay within
+//! their budget. Runs in its own process: the budgets are statics.
 use super::*;
 use rullst::server::{Body, Request};
 use std::net::{Ipv4Addr, Ipv6Addr};
@@ -167,9 +167,9 @@ async fn generated_start_limits_contract() {
     let before = stored().await;
     assert_eq!(before, 4 + admitted + 1 + 3);
 
-    // More starts than the store holds, each from another client: the
-    // budget of all clients answers 429 long before the store is full, so
-    // none is refused with 503 and the store keeps room.
+    // More starts than `MAX_LIVE_CHALLENGES`, each from another client:
+    // every answer is the redirect or the 429 of the budget of all clients,
+    // and the store stays below its limit.
     let began = Instant::now();
     let mut admitted = 0;
     for _ in 0..=10_000 {

@@ -452,7 +452,7 @@ The replay stores have one capacity for all subjects and no per-subject quota:
 a claim records only its nonce digest and expiry, and `ReplayStore::claim`
 receives no subject. Every assessed challenge holds a claim until it expires,
 so the host must limit the assessments of each authenticated subject, as the
-`make:age-gate` consumer does per signed-in account since 13.1.0-rc.2. A quota
+`make:age-gate` consumer does per signed-in account. A quota
 inside the stores would need a subject column, and therefore a new schema
 version with a migration for existing SQLite files and PostgreSQL schemas,
 which the stores do not have; it is not planned for 13.1.

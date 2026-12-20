@@ -44,10 +44,21 @@ fn the_generated_start_passes_the_budgets_then_replaces_the_earlier_attempt() {
     // budget of all clients.
     let admits = &flow[at(&flow, "fn admits_start(client: &Client) -> bool {")..];
     let admits = &admits[..at(admits, "\n}\n")];
-    assert!(
-        at(admits, "!NETWORK_STARTS.check_and_consume(&network)")
-            < at(admits, "ALL_STARTS.check_and_consume(\"all clients\")")
-    );
+    let network = at(admits, "!NETWORK_STARTS.check_and_consume(&network)");
+    let all = at(admits, "if ALL_STARTS.check_and_consume(\"all clients\") {");
+    assert!(network < at(admits, "return false;") && at(admits, "return false;") < all);
+    // Only a refusal by the budget of all clients is logged: at most once a
+    // minute, by a function that is given no client.
+    assert!(all < at(admits, "report_refusal();\n    false"));
+    assert_eq!(admits.matches("report_refusal()").count(), 1);
+    assert!(flow.contains(
+        "static REFUSAL_REPORTS: LazyLock<rullst::RateLimiter> =\n    LazyLock::new(|| rullst::RateLimiter::new(rullst::RateLimitConfig::per_minute(1.0)));"
+    ));
+    let report = &flow[at(&flow, "fn report_refusal() {")..];
+    let report = &report[..at(report, "\n}\n")];
+    assert!(report.contains("if REFUSAL_REPORTS.check_and_consume(\"all clients\") {"));
+    assert_eq!(report.matches("eprintln!(").count(), 1);
+    assert!(report.contains("STARTS_PER_MINUTE) is refusing starts\""));
     assert!(flow.contains("IpAddr::V4(_) => None,"));
     assert!(flow.contains("Some(format!(\"{a:x}:{b:x}:{c:x}::/48\"))"));
 

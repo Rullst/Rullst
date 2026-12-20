@@ -230,7 +230,7 @@ request.
   stay below the limit, and call `ChallengeStore::remove` with the id of the
   request's challenge cookie (`ChallengeId::parse`) before starting again, so
   that a browser replaces its attempt instead of adding one. The flow that
-  `make:oauth` generates does both since 13.1.0-rc.2; see
+  `make:oauth` generates does both; see
   [its limits](../cli_reference.md#cargo-rullst-makeoauth-provider).
 
 Concurrent login tabs each have their own challenge, unlike the one active
