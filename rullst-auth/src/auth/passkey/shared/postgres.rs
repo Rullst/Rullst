@@ -6,7 +6,7 @@ use sqlx::{
     ConnectOptions, PgPool, Postgres, Transaction,
     postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
 };
-use std::{net::IpAddr, str::FromStr, time::Duration};
+use std::{str::FromStr, time::Duration};
 mod operations;
 
 const SCHEMA: &[&str] = &[
@@ -181,10 +181,12 @@ fn connection_options(url: &str) -> Result<PgConnectOptions, Error> {
         .strip_prefix('[')
         .and_then(|host| host.strip_suffix(']'))
         .unwrap_or(host);
-    let local = options.get_socket().is_some()
-        || host.starts_with('/')
-        || host == "localhost"
-        || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback());
+    let hostaddr = parsed.query_pairs().find(|(key, _)| key == "hostaddr");
+    let local = rullst_core::db::postgres_host::server_is_local(
+        host,
+        options.get_socket().is_some(),
+        hostaddr.as_ref().map(|(_, value)| value.as_ref()),
+    );
     if !local {
         options = options.ssl_mode(PgSslMode::VerifyFull);
     }
@@ -206,6 +208,17 @@ mod tests {
             .unwrap();
             assert!(matches!(options.get_ssl_mode(), PgSslMode::VerifyFull));
         }
+        // SQLx connects to `hostaddr`; the host name only names the server.
+        let remote = connection_options(
+            "postgres://postgres@localhost/ceremonies?hostaddr=192.0.2.10&sslmode=disable",
+        )
+        .unwrap();
+        assert!(matches!(remote.get_ssl_mode(), PgSslMode::VerifyFull));
+        let local = connection_options(
+            "postgres://postgres@db.example.test/ceremonies?hostaddr=127.0.0.1&sslmode=disable",
+        )
+        .unwrap();
+        assert!(matches!(local.get_ssl_mode(), PgSslMode::Disable));
         for host in ["127.0.0.1", "[::1]", "localhost"] {
             assert!(matches!(
                 connection_options(&format!(

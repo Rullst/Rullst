@@ -44,7 +44,8 @@ backend-exclusive dependency graph is required.
    without an authority for Windows drive letters. A remote PostgreSQL host
    always uses `sslmode=verify-full` (certificate and hostname verification),
    whatever the URL requests; supply `sslrootcert` for a private CA. Loopback
-   hosts and Unix sockets keep the configured mode. Query options other than
+   hosts and Unix sockets keep the configured mode; when the URL or
+   `PGHOSTADDR` sets a `hostaddr`, SQLx connects to it, so it decides. Query options other than
    `sslmode`, `sslrootcert`, `sslcert`, `sslkey`, `host`, `hostaddr`, `port`,
    `dbname`, `user` and `password` fail with `Configuration` before connecting.
    During shutdown, stop the

@@ -121,12 +121,12 @@ fn configure_postgres(url: &mut Url) -> Result<(), RecoveryError> {
     let parsed = sqlx::postgres::PgConnectOptions::from_str(url.as_str())
         .map_err(|_| RecoveryError::Configuration)?;
     let host = parsed.get_host().trim_matches(['[', ']']);
-    let local = parsed.get_socket().is_some()
-        || host.starts_with('/')
-        || host == "localhost"
-        || host
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback());
+    let hostaddr = url.query_pairs().find(|(key, _)| key == "hostaddr");
+    let local = rullst_core::db::postgres_host::server_is_local(
+        host,
+        parsed.get_socket().is_some(),
+        hostaddr.as_ref().map(|(_, value)| value.as_ref()),
+    );
     if !local {
         let pairs: Vec<(String, String)> = url
             .query_pairs()
@@ -209,6 +209,8 @@ mod tests {
             "postgres://db.example/accounts?sslmode=disable",
             "postgres://db.example/accounts?ssl-mode=require",
             "postgres://localhost/accounts?host=db.example&sslmode=disable",
+            // SQLx connects to `hostaddr`; the host name only names the server.
+            "postgres://localhost/accounts?hostaddr=192.0.2.10&sslmode=disable",
         ] {
             let mut url = Url::parse(address).unwrap();
             configure_postgres(&mut url).unwrap();
@@ -316,6 +318,11 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(ssl_mode(&socket), PgSslMode::Disable));
+        // SQLx connects to a loopback `hostaddr`; the name is only for TLS.
+        let tunnel =
+            postgres_options("postgres://db.example/accounts?hostaddr=127.0.0.1&sslmode=disable")
+                .unwrap();
+        assert!(matches!(ssl_mode(&tunnel), PgSslMode::Disable));
         let oversized = format!("postgres://db.example/{}", "a".repeat(MAX_URL_BYTES));
         assert_eq!(
             postgres_options(&oversized).err(),

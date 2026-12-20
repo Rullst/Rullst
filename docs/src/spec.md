@@ -3490,6 +3490,26 @@ while portability and semantic review remain the model author's responsibility.
   savepoint rolls back instead of releasing, a managed transaction rolls back
   and returns an error instead of committing, and the ORM pool closes a
   connection returned while SQLx still reports an open transaction.
+* Dropping `Orm::begin_transaction`, `Orm::transaction` or a generated
+  `save()`/`delete()` while its `BEGIN` waits for the server (a disconnected
+  client, a timeout layer, a `select!`) never returns the connection to the
+  pool inside a transaction. On PostgreSQL and MySQL/MariaDB the `BEGIN`
+  round trip runs in its own Tokio task, which finishes it and rolls back the
+  transaction nobody received; acquiring the connection stays cancellable.
+  SQLite's driver already rolls back an unacknowledged `BEGIN`. The release
+  hook still reads only SQLx's transaction depth: SQLx does not expose the
+  server's transaction status, and querying it would add a round trip to
+  every release. Rullst requires SQLx 0.9.1, whose PostgreSQL driver counts
+  the transaction before sending `BEGIN`, so a direct `Pool::begin` on
+  PostgreSQL is covered too. SQLx's MySQL driver does not yet, so on
+  MySQL/MariaDB only the entry points above are covered. Code that calls
+  `Pool::begin` or `begin_with` on a MySQL pool itself remains exposed:
+  application code, and these parts of Rullst, which a later change moves to
+  the same mechanism: Nexus record create, update, delete, batch actions and
+  webhook retries; Studio's data-browser row edits; Capital's
+  `SqlQuotaStore`, `SqlWebhookReplayStore` and `SqlStripeEventInbox`;
+  Connect's MySQL `SqlChallengeStore`; Auth's MySQL session registry; and
+  AI's `SqlChatMemory`.
 * A generated `stream()` running on a managed or task-scoped transaction keeps
   that transaction locked between rows until it is consumed or dropped. While
   it is open, every other generated ORM call, `Orm::transaction` and

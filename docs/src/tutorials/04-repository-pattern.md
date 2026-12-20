@@ -15,7 +15,7 @@ not accept a pool and does not provide methods such as `find_one_by`.
 This `User` is a plain struct, not a `#[derive(Orm)]` model (which implements
 `FromRow` itself), so it derives SQLx's `FromRow`. Rullst does not enable
 SQLx's derive macros (since 13.0.0-alpha.4): add them to your manifest with
-`sqlx = { version = "0.9", default-features = false, features = ["derive"] }`,
+`sqlx = { version = "0.9.1", default-features = false, features = ["derive"] }`,
 or implement `FromRow` by hand.
 
 ```rust,no_run

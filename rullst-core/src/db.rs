@@ -101,6 +101,9 @@ impl ReplicationManager {
     }
 }
 
+#[doc(hidden)]
+pub mod postgres_host;
+
 // ─── Dependency Shielding cascades (Roadmap Milestone 8) ────────────────────
 #[cfg(all(not(target_arch = "wasm32"), feature = "orm"))]
 pub use rullst_orm::{Orm, RullstModel, RullstPool, async_trait, schema};

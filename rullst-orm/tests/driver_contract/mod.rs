@@ -7,6 +7,7 @@
 mod aggregate_counts;
 mod atomic_counters;
 mod bulk_delete;
+mod cancelled_begin;
 mod column_types;
 mod constraint_violations;
 mod dirty_tracking;
@@ -50,4 +51,5 @@ pub async fn exercise() {
     wide_values::exercise().await;
     save_paths::exercise().await;
     save_commit_failures::exercise().await;
+    cancelled_begin::exercise().await;
 }

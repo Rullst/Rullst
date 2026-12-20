@@ -40,12 +40,12 @@ fn options(value: &str) -> Result<PgConnectOptions, SuppressionError> {
     }
     let mut options = PgConnectOptions::from_str(value).map_err(|_| invalid())?;
     let host = options.get_host().trim_matches(['[', ']']);
-    let local = options.get_socket().is_some()
-        || host.starts_with('/')
-        || host == "localhost"
-        || host
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback());
+    let hostaddr = parsed.query_pairs().find(|(key, _)| key == "hostaddr");
+    let local = rullst_core::db::postgres_host::server_is_local(
+        host,
+        options.get_socket().is_some(),
+        hostaddr.as_ref().map(|(_, value)| value.as_ref()),
+    );
     if !local {
         options = options.ssl_mode(PgSslMode::VerifyFull);
     }
@@ -129,6 +129,8 @@ mod tests {
             "postgres://[::1]/mail?sslmode=disable",
             // A socket path is local even when the URL also names a remote host.
             "postgres://db.example/mail?host=/var/run/postgresql&sslmode=disable",
+            // SQLx connects to a loopback `hostaddr`; the name is only for TLS.
+            "postgres://db.example/mail?hostaddr=127.0.0.1&sslmode=disable",
         ] {
             assert!(
                 matches!(options(value).unwrap().get_ssl_mode(), PgSslMode::Disable),

@@ -8,6 +8,12 @@ use crate::post_commit::PostCommitScope;
 
 impl Orm {
     /// Opens a transaction under a secret-free tracing span.
+    ///
+    /// Dropping the returned future while the server is answering `BEGIN`
+    /// (a disconnected client, a timeout, a `select!`) does not return the
+    /// connection to the pool inside a transaction: on PostgreSQL and MySQL
+    /// the `BEGIN` round trip runs in its own task, whose transaction is
+    /// rolled back when nobody receives it.
     #[tracing::instrument(
         name = "rullst.orm.transaction.begin",
         target = "rullst_orm",
@@ -16,7 +22,8 @@ impl Orm {
     pub async fn begin_transaction() -> Result<crate::db::Transaction<'static>, crate::Error> {
         Self::record_driver();
         let pool = Self::pool()?;
-        pool.begin().await.map_err(Into::into)
+        let in_task = super::begin::begins_in_task(Self::try_driver()?);
+        super::begin::begin(pool, in_task).await
     }
 
     /// Executes a closure inside an isolated transaction and records its final
