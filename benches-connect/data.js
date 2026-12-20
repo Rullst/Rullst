@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797803750271,
+  "lastUpdate": 1797808314184,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -18957,6 +18957,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 433,
             "range": "± 6",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7d2263a30e60ec75fa227c1a0ac1c5e013512d47",
+          "message": "docs(maintaining): require security reviews to run code and to be repeated after a redesign (#1058)\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T19:48:40-03:00",
+          "tree_id": "938aa12419f57f8ce631b4dcfec7420913245fd0",
+          "url": "https://github.com/Rullst/Rullst/commit/7d2263a30e60ec75fa227c1a0ac1c5e013512d47"
+        },
+        "date": 1797808313280,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 272,
+            "range": "± 18",
             "unit": "ns/iter"
           }
         ]
