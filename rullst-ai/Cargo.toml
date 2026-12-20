@@ -50,6 +50,10 @@ sql-memory = ["dep:sqlx"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+# Independent readers for the guardrail's property tests.
+html5ever = "0.40.1"
+proptest = "1.11.0"
+url = "2.5.9"
 criterion = { workspace = true, features = ["async_tokio"] }
 testcontainers = { version = "0.27.3", default-features = false, features = ["aws-lc-rs"] }
 testcontainers-modules = { version = "0.15.0", default-features = false, features = ["aws-lc-rs", "postgres", "mysql", "mariadb"] }

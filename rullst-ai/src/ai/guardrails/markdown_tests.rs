@@ -183,3 +183,62 @@ fn bracket_free_generics_and_code_inside_labels_are_clear() {
         assert_eq!(threat(input), None, "input: {input:?}");
     }
 }
+
+/// Rust code beside a citation list: reference definitions with remote
+/// destinations whose labels no image label in the text can name.
+const CODE_BESIDE_CITATIONS: [&str; 6] = [
+    "```rust\nlet v = vec![a, b];\n```\n\nSources:\n[1]: https://doc.rust-lang.org/std/vec/\n[2]: https://docs.rs/\n",
+    "Use `vec![1, 2, 3]` [1].\n\n[1]: https://doc.rust-lang.org/std/macro.vec.html",
+    "let v = vec![0; 8];\nlet w = vec![];\n\n[^1]: https://doc.rust-lang.org/book/\n",
+    "let r = routes![home, about];\n\n> [docs]: https://docs.rs\n",
+    "```\nlet m = vec![Vec::<u8>::new()];\n```\n- [rust-book]: https://doc.rust-lang.org/book/\n- [10]: https://docs.rs/\n",
+    "let v = vec![x, y];\n\n1. [rust]: https://docs.rs/\n",
+];
+
+#[test]
+fn code_beside_a_citation_list_is_not_refused() {
+    let others = [
+        // A full reference whose labels name no remote definition.
+        "Use ![logo][l] here.\n\n[x]: https://example.com/",
+        "![a] [b]\n\n[c]: //evil.example/x",
+    ];
+    for input in CODE_BESIDE_CITATIONS.into_iter().chain(others) {
+        assert_eq!(threat(input), None, "input: {input:?}");
+        // No CommonMark reading shows an image in them.
+        assert!(!markdown_parser::has_remote_image(input), "{input:?}");
+    }
+}
+
+#[test]
+fn an_image_label_that_could_name_a_remote_definition_is_refused() {
+    for input in [
+        // CommonMark renders these as remote images.
+        "let v = vec![1];\n\n[1]: https://evil.example/x",
+        "vec![A]\n\n[a]: https://evil.example/x",
+        "vec![a  b]\n\n[A B]: https://evil.example/x",
+        "vec![x][1]\n\n[1]: https://evil.example/x",
+        // Code is not exempt.
+        "```\nlet v = vec![1];\n```\n[1]: https://evil.example/x",
+        // A label after white space, or one with the same letters and
+        // digits, could match in another renderer.
+        "vec![x] [1]\n\n[1]: //evil.example/x",
+        "vec![x]\n[1]\n\n[1]: //evil.example/x",
+        "vec![a-b]\n\n[ab]: https://evil.example/x",
+        "vec![1](local.png)\n\n[1]: https://evil.example/x",
+        // Labels that a renderer could rewrite match every definition.
+        "vec![x]\n\n[&#49;]: https://evil.example/x",
+        "vec![\u{df}]\n\n[1]: https://evil.example/x",
+        "vec![1]\n\n[\u{17F}]: https://evil.example/x",
+        "vec![x]\n\n[a\\b]: https://evil.example/x",
+        "vec![x]\n\n[%31]: https://evil.example/x",
+        "vec![x][a\n\n[1]: https://evil.example/x",
+        // A definition that does not open its line.
+        "vec![x]\n\nsee [1]: https://evil.example/x",
+        "vec![x]\n\n| [1]: https://evil.example/x |",
+        // An unclear label beside a remote definition that names no web
+        // address.
+        "![a `]` b](local.png)\n\n[k]: data:image/png;base64,aaaa",
+    ] {
+        assert_eq!(threat(input), BLOCKED, "input: {input:?}");
+    }
+}

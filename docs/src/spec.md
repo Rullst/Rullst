@@ -4705,6 +4705,29 @@ provider](capital-custom-provider.md)); the
   offline `mock_*` behaviour of the former `DeepSeekProvider` and
   `OllamaProvider`.
 * **Prompt Injection Firewall:** Real-time token heuristics intercepting prompt exfiltration, instruction overrides (`DAN mode`), and delimiter injection attacks.
+  `AiGuardrails` refuses as `data_exfiltration` an image that a renderer or
+  a browser could load from a remote address, wherever it stands (code
+  included). Markdown images are read by `pulldown-cmark` (plain, GFM and
+  all extensions) and by a bracket reader; since 13.1.0-rc.2 the reader
+  refuses an image beside a remote link reference definition only when its
+  label, or the label after it, could name that definition (labels compared
+  by their ASCII letters and digits; a non-ASCII label, one with a
+  backslash, `&`, `%` or bracket, and a definition that does not open its
+  line match everything). Since 13.1.0-rc.2 raw HTML `img`, `image`,
+  `source`, `input`, `video` and `audio` start tags, which run to where the
+  HTML tokenizer ends them (or to the end of the text), are refused when a
+  `name=value` pair in them, quoted or not and also inside another value,
+  whose name ends in `src`, `srcset`, `href` or `poster` holds a value with
+  a `:` or a `//` or backslash authority, as written or after HTML
+  character references (percent-encoding is not decoded). More than 64
+  such pairs in a tag, a value over 4 KiB and more than 64 such tags in a
+  text are refused. Other elements,
+  CSS and `<meta>` refresh are not inspected. Invisible controls are refused
+  as `invisible_unicode`, except the characters ordinary text uses (removed
+  before phrase matching), flag emoji whose tag characters spell an
+  ISO 3166-2 subdivision code of the built-in table, and one ideographic
+  variation selector directly after a CJK unified ideograph (13.1.0-rc.2).
+  `rullst-security`'s `LlmFirewall` shares the invisible-character rule.
 * **Automated PII Masking:** Scrubs check-digit-valid CPF/CNPJ numbers (canonical formatted or unformatted), card-like digit runs and email usernames prior to outbound LLM dispatch. Alphanumeric CNPJs and other identifiers are not recognized.
 
 * **Token usage (v13):** `chat_with_usage`/`send_with_usage` return a

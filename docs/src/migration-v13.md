@@ -2352,14 +2352,17 @@ Most applications have nothing to change.
 - **Prompt filters accept more.** `AiClient` (all calls, and the reply of a
   stateful chat), `AiGuardrails`, `LlmFirewall` and `ai_firewall_middleware`
   no longer refuse text with a zero-width joiner or non-joiner (joined emoji,
-  Persian, Indic scripts) or the flag emoji of England, Scotland and Wales.
+  Persian, Indic scripts), a flag emoji whose tag characters spell a listed
+  ISO 3166-2 subdivision code (England, Scotland, Wales, Texas and about
+  5,000 others), or one ideographic variation selector directly after a CJK
+  ideograph (a Japanese name variant).
   If your application stripped these characters before calling the model to
   avoid `BlockedByFirewall("invisible_unicode")` or a `400`, it can stop.
-  Nothing that hides readable text is newly accepted: tag characters
-  elsewhere and the other invisible controls are refused as in 13.0.0, and
-  the two joiners are removed before phrase matching, so they cannot split a
-  trigger phrase. `LlmFirewall::sanitize_unicode` keeps the accepted
-  characters.
+  Nothing that hides readable text is newly accepted: tag characters and
+  ideographic variation selectors elsewhere and the other invisible controls
+  are refused as in 13.0.0, and the two joiners are removed before phrase
+  matching, so they cannot split a trigger phrase.
+  `LlmFirewall::sanitize_unicode` keeps the accepted characters.
 - **Response DLP masks more.** A database URL password with an apostrophe
   (raw, `&#x27;` or `&#39;`) and a URL whose scheme is not lower-case are now
   masked. Text in which an unquoted database URL without credentials is
@@ -2391,11 +2394,15 @@ Most applications have nothing to change.
   parses text with a CommonMark parser, as plain CommonMark, with the GitHub
   Flavored Markdown extensions and with the parser's other extensions. It
   refuses a remote Markdown image wherever it appears, including in code
-  spans, code blocks and tables, and refuses a text that holds an image and a
-  link reference definition with a remote destination (for example a
-  citation list), whatever their labels. Such a text that 13.0.0 accepted,
-  such as a prompt or retrieved passage that quotes a remote image as an
-  example, now fails with `AiError::BlockedByFirewall("data_exfiltration")`.
+  spans, code blocks and tables, and refuses an image whose label could name
+  a link reference definition with a remote destination (labels compared by
+  their ASCII letters and digits; any label it cannot reduce that way could
+  name any definition). It also refuses raw HTML `img`, `image`, `source`,
+  `input`, `video` and `audio` tags whose source attributes are not
+  certainly local, `data:` URLs included, wherever they stand. Such a text
+  that 13.0.0 accepted, such as a prompt or retrieved passage that quotes a
+  remote image as an example, or a retrieved HTML page with remote images,
+  now fails with `AiError::BlockedByFirewall("data_exfiltration")`.
   See [Guarded client](crates/ai.md#guarded-client).
 - **Stream raw-response limit.** The streaming transports of `rullst-ai`
   (OpenAI-compatible, Anthropic, Gemini) read up to 64 MiB of raw events for

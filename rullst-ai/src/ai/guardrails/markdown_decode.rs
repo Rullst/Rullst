@@ -1,5 +1,6 @@
 //! Backslash escapes and character references, as CommonMark decodes them in
-//! a destination.
+//! a destination, and character references as HTML decodes them in an
+//! attribute value.
 
 /// Longest entity name looked up; longer names are not character references.
 const MAX_ENTITY_NAME: usize = 32;
@@ -76,6 +77,68 @@ fn decode_with(text: &str, keep_unknown: bool) -> Option<String> {
     Some(decoded)
 }
 
+/// Applies character references as HTML does in an attribute value:
+/// numeric references with any number of digits, with or without the `;`,
+/// and the named references of [`NAMED_REFERENCES`] with it. Backslashes are
+/// literal. `None` for another named reference with a `;`: it is not trusted.
+pub(super) fn decode_html(text: &str) -> Option<String> {
+    let mut decoded = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(character) = rest.chars().next() {
+        let mut consumed = character.len_utf8();
+        let mut value = character;
+        if character == '&' {
+            if let Some(number) = rest[1..].strip_prefix('#') {
+                if let Some((reference, length)) = html_numeric_reference(number) {
+                    value = reference;
+                    consumed = length + 2;
+                }
+            } else {
+                match character_reference(rest) {
+                    Some(Some((reference, length))) => {
+                        value = reference;
+                        consumed = length;
+                    }
+                    Some(None) => {}
+                    None => return None,
+                }
+            }
+        }
+        decoded.push(value);
+        rest = &rest[consumed..];
+    }
+    Some(decoded)
+}
+
+/// Decodes the digits after `&#` (`2f;`, `x2F`, `0047`) as `(character, byte
+/// length)`, the `;` included when present. A value that is zero, too large
+/// or not a character becomes U+FFFD. `None` without digits.
+fn html_numeric_reference(text: &str) -> Option<(char, usize)> {
+    let (digits, radix, prefix) = match text.strip_prefix(['x', 'X']) {
+        Some(hex) => (hex, 16, 1),
+        None => (text, 10, 0),
+    };
+    let count = digits
+        .bytes()
+        .take_while(|byte| char::from(*byte).is_digit(radix))
+        .count();
+    if count == 0 {
+        return None;
+    }
+    let value = digits[..count]
+        .chars()
+        .try_fold(0_u32, |value, digit| {
+            value
+                .checked_mul(radix)?
+                .checked_add(digit.to_digit(radix)?)
+        })
+        .filter(|value| *value != 0)
+        .and_then(char::from_u32)
+        .unwrap_or(char::REPLACEMENT_CHARACTER);
+    let semicolon = usize::from(digits[count..].starts_with(';'));
+    Some((value, prefix + count + semicolon))
+}
+
 /// Decodes the character reference at the start of `text` (which begins with
 /// `&`) as `(character, byte length)`. `Some(None)` means the ampersand is
 /// literal; `None` means an unknown named reference.
@@ -143,6 +206,25 @@ mod tests {
         // Zero and values that are not characters become U+FFFD.
         assert_eq!(decode("&#0;").as_deref(), Some("\u{FFFD}"));
         assert_eq!(decode("&#xD800;").as_deref(), Some("\u{FFFD}"));
+    }
+
+    #[test]
+    fn html_references_need_no_semicolon_and_have_no_digit_limit() {
+        assert_eq!(decode_html("&#47&#x2f;x").as_deref(), Some("//x"));
+        assert_eq!(decode_html("&#0000000000047;").as_deref(), Some("/"));
+        assert_eq!(decode_html("&#X3A").as_deref(), Some(":"));
+        assert_eq!(decode_html("&#99999999999;").as_deref(), Some("\u{FFFD}"));
+        assert_eq!(
+            decode_html("&#0;&#xD800;").as_deref(),
+            Some("\u{FFFD}\u{FFFD}")
+        );
+        // Without digits the ampersand is literal.
+        assert_eq!(decode_html("&#;&#x;&#").as_deref(), Some("&#;&#x;&#"));
+        // Named references need their `;`, and an unknown one is not trusted.
+        assert_eq!(decode_html("&colon;&sol").as_deref(), Some(":&sol"));
+        assert_eq!(decode_html("&unknown;"), None);
+        // Backslashes are not escapes in HTML.
+        assert_eq!(decode_html("\\/").as_deref(), Some("\\/"));
     }
 
     #[test]

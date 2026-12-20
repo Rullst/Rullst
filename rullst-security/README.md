@@ -185,9 +185,12 @@ how, its known limits and what you must still do.
   fixed list of English override phrases, prompt-leak requests, chat-template
   tokens, Markdown image beacons and invisible characters. Zero-width
   joiners and non-joiners (emoji sequences, Persian, Indic scripts) are
-  accepted and removed before matching, and the England, Scotland and Wales
-  flag emoji are accepted; tag characters elsewhere, bidirectional overrides
-  and the other invisible controls are refused. Rephrased,
+  accepted and removed before matching; flag emoji that spell a listed
+  ISO 3166-2 subdivision code (England, Scotland, Wales, Texas and about
+  5,000 others) and one ideographic variation selector after a CJK
+  ideograph (a Japanese name variant) are accepted; tag characters and
+  ideographic variation selectors elsewhere, bidirectional overrides and the
+  other invisible controls are refused. Rephrased,
   translated or encoded instructions and indirect injection through retrieved
   content pass; treat model output as untrusted regardless.
 - **Session fingerprint (`zero_trust`):** an HMAC of `User-Agent`,

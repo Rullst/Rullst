@@ -8,12 +8,18 @@ use rullst_core::security::mask_pii;
 
 #[cfg(test)]
 mod boundary_tests;
+mod html_images;
+#[cfg(test)]
+mod html_tests;
+mod markdown_decode;
 mod markdown_images;
 mod markdown_parser;
 #[cfg(test)]
 mod markdown_parser_tests;
 #[cfg(test)]
 mod markdown_tests;
+#[cfg(test)]
+mod property_tests;
 mod tax_ids;
 mod unicode;
 #[cfg(test)]
@@ -31,7 +37,8 @@ pub enum PromptThreat {
     SystemPromptLeakage,
     /// A provider-specific control-token or role-delimiter injection.
     DelimiterInjection,
-    /// An external Markdown resource intended to exfiltrate prompt data.
+    /// A Markdown image or an HTML image element that could load a remote
+    /// resource, which can carry prompt data out in its address.
     DataExfiltration,
     /// Invisible Unicode controls that can conceal an instruction.
     InvisibleUnicode,
@@ -206,15 +213,18 @@ fn detect_threat(text: &str) -> Option<PromptThreat> {
     None
 }
 
-/// Whether a Markdown renderer could show an image loaded from a remote
-/// address. The CommonMark parser reads the text as written, which is what a
-/// renderer receives, and, when it differs, with the ignorable format
-/// characters removed; the bracket reader reads the lowercased normalized
-/// text. Any of them refuses.
+/// Whether a Markdown renderer or a browser could show an image loaded from
+/// a remote address. The CommonMark parser reads the text as written, which
+/// is what a renderer receives, and, when it differs, with the ignorable
+/// format characters removed; the bracket reader reads the lowercased
+/// normalized text, and the HTML reader reads it and, when it differs, the
+/// lowercased text as written. Any of them refuses.
 fn has_remote_image(text: &str, normalized: &str, lowercase: &str) -> bool {
     markdown_parser::has_remote_image(text)
         || (normalized != text && markdown_parser::has_remote_image(normalized))
         || markdown_images::has_remote_image(lowercase)
+        || html_images::has_remote_image(lowercase)
+        || (normalized != text && html_images::has_remote_image(&text.to_lowercase()))
 }
 
 fn canonical_words(text: &str) -> String {
