@@ -6,11 +6,13 @@ use axum::extract::Request;
 
 /// The signatures and decoding passes the WAF applies to a request.
 ///
-/// [`Ruleset::V13_1`] only adds to [`Ruleset::V13_0`]: every check of 13.0.0
-/// runs in both, so a request 13.0.0 refused is refused under either.
+/// [`Ruleset::V13_1`] only adds to [`Ruleset::V13_0`]: every check of
+/// [`Ruleset::V13_0`] runs in both. Those are the checks of 13.0.0, except
+/// that since 13.1.0 `javascript:` inside a sentence and `sleep(` before a
+/// Rust `Duration` pass under either (the `context` module).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Ruleset {
-    /// Exactly the signatures and the single percent-decoding pass of 13.0.0.
+    /// The signatures and the single percent-decoding pass of 13.0.0.
     V13_0,
     /// 13.0.0's rules and the additions of 13.1.0: `<svg`, event-handler
     /// attributes with spaces before `=`, numeric HTML character references,

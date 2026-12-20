@@ -17,14 +17,17 @@ use axum::{
 };
 
 mod blocking;
+mod context;
 mod detect;
 mod entities;
+mod fields;
 mod first_byte;
 mod json;
 mod report;
 mod ruleset;
 mod text;
 
+pub(crate) use fields::MultipartExemptFields;
 use json::json_contains_malicious_pattern;
 pub(super) use report::with_waf_report;
 pub(crate) use ruleset::Ruleset;
@@ -36,6 +39,12 @@ mod behavior_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod exemption_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod false_positive_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod field_exemption_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod limits_tests;
@@ -202,6 +211,14 @@ fn body_is_json(headers: &HeaderMap) -> bool {
         .is_some_and(super::media_type::is_json)
 }
 
+fn body_is_form(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(super::media_type::essence)
+        .is_some_and(super::media_type::is_form)
+}
+
 /// Whether the `User-Agent` `agent` contains a blocklist entry, both
 /// lowercased.
 fn user_agent_is_blocked(agent: &str, blocklist: &[String]) -> bool {
@@ -222,12 +239,14 @@ fn user_agent_is_blocked(agent: &str, blocklist: &[String]) -> bool {
         .any(|entry| agent.contains(&entry.to_lowercase()))
 }
 
-/// Whether `waf_body_exempt_paths` lists this request's exact path.
+/// Whether `waf_body_exempt_paths` lists this request's route.
 fn body_path_is_exempt(req: &Request) -> bool {
-    security_config(req)
-        .waf_body_exempt_paths
-        .iter()
-        .any(|path| path == req.uri().path())
+    security_config(req).waf_exempts_body(req.uri().path())
+}
+
+/// The body fields that `waf_body_exempt_fields` exempts for this request.
+fn exempt_fields(req: &Request) -> &[String] {
+    security_config(req).waf_exempt_fields(req.uri().path())
 }
 
 /// Whether the WAF reads this request's body: a declared textual media type
@@ -295,7 +314,8 @@ pub(crate) fn multipart_field_refusal() -> Response {
 }
 
 /// Marks a `multipart/form-data` request on an inspected path, so the upload
-/// extractor inspects its text fields with `mode`.
+/// extractor inspects its text fields with `mode`, the values of the route's
+/// `waf_body_exempt_fields` aside.
 fn mark_multipart_fields(req: &mut Request, mode: MultipartFieldInspection) {
     let multipart = req
         .headers()
@@ -304,7 +324,9 @@ fn mark_multipart_fields(req: &mut Request, mode: MultipartFieldInspection) {
         .map(super::media_type::essence)
         .is_some_and(|media_type| media_type.eq_ignore_ascii_case("multipart/form-data"));
     if multipart && !body_path_is_exempt(req) {
+        let exempt = MultipartExemptFields::of(exempt_fields(req));
         req.extensions_mut().insert(mode);
+        req.extensions_mut().insert(exempt);
     }
 }
 
@@ -317,13 +339,22 @@ fn screen_body_headers(headers: &HeaderMap) -> Option<Rule> {
     declared_body_is_too_large(headers).then_some(Rule::BodyTooLarge)
 }
 
-/// The rule a complete inspected body breaks.
-fn screen_body_bytes(headers: &HeaderMap, bytes: &[u8], rules: Ruleset) -> Option<Rule> {
+/// The rule a complete inspected body breaks. The values of the `exempt`
+/// fields of a JSON object or a URL-encoded form are not read (the `fields`
+/// module); a body in any other shape is read whole.
+fn screen_body_bytes(
+    headers: &HeaderMap,
+    bytes: &[u8],
+    rules: Ruleset,
+    exempt: &[String],
+) -> Option<Rule> {
     let Ok(payload) = std::str::from_utf8(bytes) else {
         return Some(Rule::BodyNotUtf8);
     };
     let malicious = if body_is_json(headers) {
-        json_contains_malicious_pattern(payload, rules)
+        json_contains_malicious_pattern(payload, rules, exempt)
+    } else if !exempt.is_empty() && body_is_form(headers) {
+        contains_malicious_pattern(&fields::form_without_exempt_values(payload, exempt), rules)
     } else {
         contains_malicious_pattern(payload, rules)
     };
@@ -387,11 +418,12 @@ async fn inspect_and_restore_body(req: Request, rules: Ruleset) -> Result<Reques
         return Err(rule);
     }
 
+    let exempt = exempt_fields(&req).to_vec();
     let (parts, body) = req.into_parts();
     let bytes = axum::body::to_bytes(body, MAX_INSPECTED_REQUEST_BYTES)
         .await
         .map_err(|_| Rule::BodyUnreadable)?;
-    match blocking::screen_body(&parts.headers, &bytes, rules).await {
+    match blocking::screen_body(&parts.headers, &bytes, rules, exempt).await {
         Some(rule) => Err(rule),
         None => Ok(Request::from_parts(parts, Body::from(bytes))),
     }
@@ -402,9 +434,11 @@ async fn inspect_and_restore_body(req: Request, rules: Ruleset) -> Result<Reques
 /// It refuses a request whose `User-Agent` matches `user_agent_blocklist`,
 /// whose path carries traversal, or whose query, `Referer`, cookies or
 /// bounded textual body (`text/*`, JSON, XML, URL-encoded forms, at most
-/// 1 MiB) carry an injection signature. Bodies on the exact paths listed in
+/// 1 MiB) carry an injection signature. Bodies on the routes listed in
 /// `waf_body_exempt_paths` are neither read nor inspected; everything else
-/// about those requests is. `Server` mounts it in staging and production; in
+/// about those requests is. On the routes of `waf_body_exempt_fields` the
+/// body is read, and only the values of the listed fields skip the
+/// signatures. `Server` mounts it in staging and production; in
 /// development it mounts a report-only variant that logs, at `warn` level,
 /// the rule and path of each request this middleware would refuse.
 ///

@@ -1,13 +1,14 @@
-//! Validation of the `[security]` table: browser policy, CSRF webhook and
-//! WAF body exemptions, CSRF static-file paths, HSTS and the trusted-proxy
-//! settings.
+//! Validation of the `[security]` table: browser policy, CSRF webhook
+//! exemptions, CSRF static-file paths, HSTS and the trusted-proxy settings.
+//! The WAF body exemptions are validated in `waf_exemptions`.
 
 use super::{ConfigError, SecurityConfig};
 
 impl SecurityConfig {
-    /// Validates browser security policy, exact-path CSRF webhook and WAF
-    /// body exemptions, the CSRF static-file prefixes and paths, the HSTS
-    /// preload requirements and the trusted-proxy settings.
+    /// Validates browser security policy, exact-path CSRF webhook
+    /// exemptions, the WAF body exemptions (routes and fields), the CSRF
+    /// static-file prefixes and paths, the HSTS preload requirements and the
+    /// trusted-proxy settings.
     pub fn validate(&self) -> Result<(), ConfigError> {
         if !matches!(self.csrf_same_site.as_str(), "Lax" | "Strict" | "None") {
             return Err(ConfigError::InvalidSecurityConfiguration(format!(
@@ -77,7 +78,7 @@ impl SecurityConfig {
             &self.csrf_signed_webhook_paths,
             "CSRF signed-webhook exemption",
         )?;
-        validate_exact_paths(&self.waf_body_exempt_paths, "WAF body exemption")?;
+        self.validate_waf_exemptions()?;
         validate_static_prefixes(&self.csrf_static_prefixes)?;
         validate_exact_paths(&self.csrf_static_paths, "CSRF static path")?;
         // The browsers' preload list only accepts `includeSubDomains` with a
@@ -118,7 +119,7 @@ fn validate_exact_paths(paths: &[String], kind: &str) -> Result<(), ConfigError>
 
 /// One absolute path other than `/`, without query, fragment, wildcard,
 /// route parameter or dot segment.
-fn is_exact_absolute_path(path: &str) -> bool {
+pub(super) fn is_exact_absolute_path(path: &str) -> bool {
     path.starts_with('/')
         && path.len() > 1
         && !path.contains(['?', '#', '*', '{', '}', ':'])

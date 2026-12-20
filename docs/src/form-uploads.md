@@ -164,7 +164,11 @@ and `Multipart::read` inspects the name and value of each text field with the
 same signatures as a URL-encoded form body: staging and production refuse a
 match with the WAF's `403` (`WafRefused`), development logs it at `warn` level
 (target `rullst::security::waf`, rule `multipart-field-signature`, the path
-only). Paths listed in `[security] waf_body_exempt_paths` are not inspected.
+only). Routes listed in `[security] waf_body_exempt_paths` are not inspected.
+Since 13.1.0 the value of a text field that `[security] waf_body_exempt_fields`
+lists for the route is not inspected either; its name is, and when the form
+holds that name twice both values are (see
+[accepting WAF false positives](security-layers.md#seeing-and-accepting-waf-false-positives)).
 File contents and file names are not inspected.
 
 ## What it does not do
