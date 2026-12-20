@@ -73,17 +73,22 @@ fn hsts_preload_needs_subdomains_and_one_year() {
 }
 
 #[test]
-fn waf_body_exemptions_must_be_unique_exact_paths() {
+fn waf_body_exemptions_must_be_unique_routes() {
     let mut config = SecurityConfig::default();
     assert!(config.waf_body_exempt_paths.is_empty());
-    config.waf_body_exempt_paths = vec!["/lessons/answers".to_owned(), "/snippets".to_owned()];
+    config.waf_body_exempt_paths = vec![
+        "/lessons/answers".to_owned(),
+        "/snippets".to_owned(),
+        // Since 13.1.0 a segment after the first may be a parameter.
+        "/lessons/{id}/notes".to_owned(),
+    ];
     assert_eq!(config.validate(), Ok(()));
 
     for invalid in [
         "/",
         "lessons/answers",
         "/lessons/:id",
-        "/lessons/{id}",
+        "/{id}",
         "/lessons/}",
         "/lessons/*rest",
         "/lessons/answers?draft=1",
@@ -95,7 +100,27 @@ fn waf_body_exemptions_must_be_unique_exact_paths() {
         assert_eq!(
             config.validate(),
             Err(ConfigError::InvalidSecurityConfiguration(format!(
-                "WAF body exemption `{invalid}` must be an exact absolute path"
+                "WAF body exemption `{invalid}` must be an absolute path of literal segments and `{{name}}` parameters, with one literal segment at least"
+            ))),
+        );
+    }
+    // The other exact-path settings still refuse a parameter.
+    config.waf_body_exempt_paths.clear();
+    for (setting, kind) in [
+        (0, "CSRF signed-webhook exemption"),
+        (1, "CSRF static path"),
+    ] {
+        let mut config = SecurityConfig::default();
+        let paths = vec!["/hooks/{id}".to_owned()];
+        if setting == 0 {
+            config.csrf_signed_webhook_paths = paths;
+        } else {
+            config.csrf_static_paths = paths;
+        }
+        assert_eq!(
+            config.validate(),
+            Err(ConfigError::InvalidSecurityConfiguration(format!(
+                "{kind} `/hooks/{{id}}` must be an exact absolute path"
             ))),
         );
     }

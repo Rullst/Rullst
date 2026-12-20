@@ -204,6 +204,7 @@ fn has_unknown_config(value: &toml::Table) -> bool {
                 "trusted_proxy_header",
                 "trust_forwarded_proto",
                 "waf_body_exempt_paths",
+                "waf_body_exempt_fields",
                 "hsts_max_age_seconds",
                 "hsts_include_subdomains",
                 "hsts_preload",
@@ -301,13 +302,22 @@ mod tests {
     #[test]
     fn every_core_security_setting_is_recognized() {
         let document: toml::Table = toml::from_str(
-            "[security]\nwaf_body_exempt_paths = ['/lessons/answers']\nhsts_max_age_seconds = 63072000\nhsts_include_subdomains = true\nhsts_preload = true\ntrust_forwarded_proto = false\ncsrf_static_prefixes = ['/static/', '/assets/']\ncsrf_static_paths = ['/robots.txt']\n",
+            "[security]\nwaf_body_exempt_paths = ['/lessons/answers']\nwaf_body_exempt_fields = { '/posts/{id}/edit' = ['body'] }\nhsts_max_age_seconds = 63072000\nhsts_include_subdomains = true\nhsts_preload = true\ntrust_forwarded_proto = false\ncsrf_static_prefixes = ['/static/', '/assets/']\ncsrf_static_paths = ['/robots.txt']\n",
         )
         .unwrap_or_else(|_| panic!("valid TOML"));
         assert!(!has_unknown_config(&document));
         let mistyped: toml::Table = toml::from_str("[security]\nhsts_preloaded = true\n")
             .unwrap_or_else(|_| panic!("valid TOML"));
         assert!(has_unknown_config(&mistyped));
+        // The sub-table form of the per-field exemptions is the same setting.
+        let table: toml::Table =
+            toml::from_str("[security.waf_body_exempt_fields]\n'/profile' = ['bio']\n")
+                .unwrap_or_else(|_| panic!("valid TOML"));
+        assert!(!has_unknown_config(&table));
+        let misspelt: toml::Table =
+            toml::from_str("[security]\nwaf_body_exempt_field = { '/profile' = ['bio'] }\n")
+                .unwrap_or_else(|_| panic!("valid TOML"));
+        assert!(has_unknown_config(&misspelt));
     }
 
     #[test]

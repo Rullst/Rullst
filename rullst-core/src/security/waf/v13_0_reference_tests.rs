@@ -374,10 +374,10 @@ fn json_bodies_are_decided_as_13_0_did_except_for_what_value_cannot_parse() {
             json_contains_malicious_pattern_13_0(&document) || !expected,
             "{document}"
         );
-        let now = json_contains_malicious_pattern(&document, Ruleset::V13_0);
+        let now = json_contains_malicious_pattern(&document, Ruleset::V13_0, &[]);
         assert_eq!(now, expected, "{document}");
         assert!(
-            json_contains_malicious_pattern(&document, Ruleset::V13_1) || !now,
+            json_contains_malicious_pattern(&document, Ruleset::V13_1, &[]) || !now,
             "{document}"
         );
 
@@ -385,13 +385,13 @@ fn json_bodies_are_decided_as_13_0_did_except_for_what_value_cannot_parse() {
         // what 13.0.0 refused is refused, and text that `Value` parses is
         // decided as 13.0.0 decided it, the two narrowed signatures aside.
         let expected = json_13_0(&text, expected_13_0);
-        let now = json_contains_malicious_pattern(&text, Ruleset::V13_0);
+        let now = json_contains_malicious_pattern(&text, Ruleset::V13_0, &[]);
         assert!(now || !expected, "{text:?}");
         let parsed = serde_json::from_str::<serde_json::Value>(&text).is_ok();
         assert!(now == expected || !parsed, "{text:?}");
         unparsed += usize::from(!parsed);
         assert!(
-            json_contains_malicious_pattern(&text, Ruleset::V13_1) || !now,
+            json_contains_malicious_pattern(&text, Ruleset::V13_1, &[]) || !now,
             "{text:?}"
         );
 
@@ -406,7 +406,7 @@ fn json_bodies_are_decided_as_13_0_did_except_for_what_value_cannot_parse() {
         assert!(!json_contains_malicious_pattern_13_0(&body), "{body}");
         for rules in [Ruleset::V13_0, Ruleset::V13_1] {
             assert_eq!(
-                json_contains_malicious_pattern(&body, rules),
+                json_contains_malicious_pattern(&body, rules, &[]),
                 contains_malicious_pattern(&text, rules),
                 "{rules:?}: {text:?}"
             );

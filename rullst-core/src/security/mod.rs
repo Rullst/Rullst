@@ -109,4 +109,6 @@ pub use trusted_proxy::{
     TrustedProxyLayer, TrustedProxyService,
 };
 pub use waf::waf_middleware;
-pub(crate) use waf::{MultipartFieldInspection, Ruleset, multipart_field_refusal};
+pub(crate) use waf::{
+    MultipartExemptFields, MultipartFieldInspection, Ruleset, multipart_field_refusal,
+};
