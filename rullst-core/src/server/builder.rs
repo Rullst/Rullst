@@ -261,7 +261,8 @@ impl Server {
 
     /// Attaches an adaptive TrafficShield to the server to protect against CPU/DB saturation.
     ///
-    /// Exact `GET`/`HEAD /health` and `/ready` probes are never shed.
+    /// Exact `GET`/`HEAD /health` and `/ready` probes without a body and
+    /// with at most 4 KiB of query string and headers are never shed.
     pub fn shield(mut self, shield: crate::resilience::TrafficShield) -> Self {
         self.shield = Some(shield);
         self
@@ -269,7 +270,15 @@ impl Server {
 
     /// Attaches a global RateLimiter to the server.
     ///
-    /// Exact `GET`/`HEAD /health` and `/ready` probes do not consume tokens.
+    /// Exact `GET`/`HEAD /health` and `/ready` probes without a body and
+    /// with at most 4 KiB of query string and headers do not consume
+    /// tokens; one with a body or a larger head does (since 13.1.0-rc.2).
+    ///
+    /// With `[app] behavior = "13.1"` the limiter runs inside the security
+    /// baseline, after the secure headers and CORS and before the WAF and
+    /// CSRF: a request it refuses gets `429` before its head or body is
+    /// screened or read. With `"13.0"` (the default) it runs after the
+    /// baseline, lifecycle admission and Traffic Shield, as in 13.0.0.
     pub fn rate_limit(mut self, limiter: crate::resilience::RateLimiter) -> Self {
         self.limiter = Some(limiter);
         self

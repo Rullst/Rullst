@@ -123,6 +123,7 @@ fn server_baseline(environment: Environment, behavior: BehaviorVersion) -> Route
         environment,
         false,
         behavior,
+        None,
     )
     .unwrap()
 }
@@ -257,6 +258,7 @@ async fn multipart_fields_are_marked_with_the_rules_of_the_request() {
             environment,
             false,
             behavior,
+            None,
         )
         .unwrap();
         let response = app.oneshot(multipart()).await.unwrap();

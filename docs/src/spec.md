@@ -2018,7 +2018,11 @@ the same server-authoritative controls.
   lifecycle-aware server. Its phase is monotonic, its immutable registry has at
   most 32 validated required-component labels, and request admission requires
   both `Ready` and every component bit. Exact `GET`/`HEAD` health probes bypass
-  admission, and the `Server` rate limiter and Traffic Shield, so `/ready` can
+  admission, and the `Server` rate limiter and Traffic Shield (since
+  13.1.0-rc.2 only a probe whose body is empty, by end of stream rather
+  than by its headers, and whose query string and headers hold at most
+  4 KiB; another takes a token and can be shed, under every
+  `[app] behavior`), so `/ready` can
   return a bounded `503` during startup, dependency failure or drain while
   `/health` stays process-only. The JSON reports counts,
   not labels or dependency errors. Since 13.0.0-alpha.6 it carries no
@@ -2060,8 +2064,10 @@ the same server-authoritative controls.
   security baseline installs `Extension<Arc<SecurityConfig>>` without cloning
   an owned `SecurityConfig` on every request, so a handler that extracts
   `Extension<SecurityConfig>` must extract `Extension<Arc<SecurityConfig>>`
-  or its route answers `500`, and the WAF adds the rules introduced in 13.1.0
-  (see WAF Rules by Behavior Version below); `apply_security_baseline_shared`
+  or its route answers `500`, the WAF adds the rules introduced in 13.1.0
+  (see WAF Rules by Behavior Version below), and since 13.1.0-rc.2
+  `Server::rate_limit` decides inside the security baseline before the WAF
+  and CSRF (see WAF Body Screening and Rate-Limit Order below); `apply_security_baseline_shared`
   offers the same shared-`Arc` baseline for custom routers, and removes an
   owned `SecurityConfig` that a layer outside it installed, so the innermost
   baseline's configuration is the one its middlewares read;
@@ -2247,6 +2253,43 @@ the same server-authoritative controls.
   `User-Agent` stay inspected), a refused one gets the machine endpoint's
   `401`. Bodies of `csrf_signed_webhook_paths` routes and of address-token,
   bearer and mutual-TLS endpoints stay inspected.
+* **WAF Body Screening and Rate-Limit Order (13.1):** A textual body over
+  64 KiB is screened on Tokio's blocking pool, at most one per available CPU
+  (at least two) at a time; the others wait for a slot in arrival order.
+  Since 13.1.0-rc.2, under every `[app] behavior`, a body that has waited
+  five seconds when a slot reaches it is refused with `503`,
+  `Retry-After: 5`, `Cache-Control: no-store` and the WAF rule
+  `body-screening-busy` (the access log writes `refused by waf`; the
+  development report logs the rule and passes the request), and the slot
+  goes to the next request in line. The deadline is checked when a slot
+  arrives, not by a timer, so it needs no Tokio timer: a request is refused
+  at the latest when the first screening running at its deadline ends,
+  each screening being bounded by its 1 MiB body. A request dropped while
+  it waits gives up its place and takes no slot, and a slot taken is
+  released when its screening ends, even if the request was dropped
+  meanwhile. The wait starts after the body has been read (at most 1 MiB,
+  with no time limit). A burst of more than about five seconds of
+  screening work turns the large bodies behind it into `503`, where rc.1
+  delayed them. Under `behavior = "13.1"` `Server::rate_limit` (static and
+  hot-reload servers) runs inside the security baseline after the secure
+  headers and CORS and before the WAF and CSRF, with the same key
+  extractor, health-probe and development-poll exemptions: a request over
+  its budget gets the limiter's `429` without its head or body being
+  screened or read, and every request it does not exempt takes a token,
+  including those the WAF, CSRF, lifecycle admission or Traffic Shield then
+  refuse. The key extractor therefore runs before the WAF step and CSRF: it
+  no longer sees the request a `MachineRequestVerifier::verify` returned
+  (an extension the verifier attached, such as a verified machine
+  identity) nor `CsrfToken`, and an extractor that keyed on them falls back
+  to its own default; key on what the client sends (the socket peer after
+  `TrustedProxyLayer`, or a header) instead, or limit verified identities
+  in the handler. With a CORS policy, tower-http answers every `OPTIONS`
+  request as a preflight before the limiter, in either order. A `429` sent
+  before the body was read closes the connection, so a client still
+  sending its body may see a reset. Under `"13.0"` the limiter runs inside
+  Traffic Shield after the baseline and lifecycle, as in 13.0.0. Rate
+  limiters on the application's router or routes run after the WAF and
+  CSRF under either setting.
 * **Double-Submit Form Contract:** `csrf_middleware` installs a
   request-scoped `CsrfToken` for the token of the CSRF cookie on eligible
   `GET` and `HEAD` requests (HEAD mirrors GET's headers, including a new

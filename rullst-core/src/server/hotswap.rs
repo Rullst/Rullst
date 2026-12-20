@@ -259,9 +259,11 @@ impl Service<axum::extract::Request> for HotSwapService {
                 super::console::access_log_middleware,
             ));
         }
+        let (inner_limiter, baseline_limiter) =
+            super::traffic::place_rate_limit(self.limiter.clone(), self.behavior, false);
         router = super::traffic::apply_traffic_controls(
             router,
-            self.limiter.clone(),
+            inner_limiter,
             self.shield.clone(),
             false,
         );
@@ -275,6 +277,7 @@ impl Service<axum::extract::Request> for HotSwapService {
             crate::config::Environment::Development,
             false,
             self.behavior,
+            baseline_limiter,
         )
         // As `apply_security_baseline_with_machine_endpoints` does.
         .map(|router| match self.machine_endpoints.clone() {
