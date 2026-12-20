@@ -35,7 +35,9 @@ impl Server {
     /// → access log of refused requests → security baseline → lifecycle →
     /// Traffic Shield → rate limit (both skipped for exact health probes) →
     /// development/static/access log layers → `Vary: HX-Request` on HTML
-    /// responses → application routes. When none of the layers between the
+    /// responses → application routes. Under `[app] behavior = "13.1"` the
+    /// rate limit runs inside the baseline instead, after its secure headers
+    /// and CORS and before its WAF and CSRF. When none of the layers between the
     /// baseline and the routes is mounted, the baseline runs the `Vary` step
     /// itself ([`InnerLayers::vary_in_baseline`]). The development reload and telemetry
     /// routes and the telemetry recorder exist only in a supervised debug
@@ -131,8 +133,12 @@ impl Server {
         }
 
         // Exact GET/HEAD `/health` and `/ready` probes (and the development
-        // reload poll, when mounted) bypass both controls.
-        app = super::traffic::apply_traffic_controls(app, self.limiter, self.shield, dev_reload);
+        // reload poll, when mounted) bypass both controls. Under
+        // `[app] behavior = "13.1"` the limiter decides inside the baseline,
+        // before the WAF and CSRF read anything of the request.
+        let (inner_limiter, baseline_limiter) =
+            super::traffic::place_rate_limit(self.limiter, behavior, dev_reload);
+        app = super::traffic::apply_traffic_controls(app, inner_limiter, self.shield, dev_reload);
 
         if let Some(lifecycle) = self.lifecycle {
             app = apply_lifecycle(app, lifecycle);
@@ -144,6 +150,7 @@ impl Server {
             environment,
             vary_in_baseline,
             behavior,
+            baseline_limiter,
         )
         .map_err(|error| ServerError::Configuration(error.to_string()))?;
         // As `apply_security_baseline_with_machine_endpoints` does.
@@ -243,3 +250,11 @@ mod monitor_tests;
 #[cfg(test)]
 #[path = "refusal_log_tests.rs"]
 mod refusal_log_tests;
+
+#[cfg(test)]
+#[path = "rate_limit_order_tests.rs"]
+mod rate_limit_order_tests;
+
+#[cfg(test)]
+#[path = "rate_limit_probe_tests.rs"]
+mod rate_limit_probe_tests;

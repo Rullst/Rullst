@@ -13,6 +13,13 @@ declaration never reveals the dashboard. Storage uncertainty may consume a
 challenge; retry with a fresh one. The one-use age claim and application action
 are not a distributed transaction.
 
+`DECLARATIONS_PER_MINUTE` in `src/controllers/age_controller.rs` limits the
+declarations assessed for each signed-in account (`429` beyond it). The limit
+is kept in each application process: lower it when several processes share the
+replay store. It is per account and does not bound all accounts together, so
+keep the creation of accounts limited; the stores have no per-account quota of
+their own.
+
 Configure these server-only variables through the deployment secret manager:
 
 - `RULLST_AGE_KEY_HEX`: an independent random 32-byte key encoded as 64 hex

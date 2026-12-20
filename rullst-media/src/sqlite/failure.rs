@@ -1,6 +1,6 @@
 use super::{
     record::{Asset, Kind, Lifecycle, OperationFailure, Record, tombstone_digest},
-    service::{MediaService, bounded},
+    service::MediaService,
     transaction::Operation,
     workflow::Lease,
 };
@@ -55,7 +55,7 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         id: &Reference,
         expected_revision: i64,
     ) -> Result<Asset, Error> {
-        bounded(async {
+        self.bounded(async {
             let permit = self.permit(auth, actor, scope, Action::Manage).await?;
             let mut tx = Operation::begin(&self.store).await?;
             tx.until(Some(permit.expires_at()))?;
@@ -84,7 +84,7 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         id: &Reference,
         expected_revision: i64,
     ) -> Result<Asset, Error> {
-        bounded(async {
+        self.bounded(async {
             let permit = self.permit(auth, actor, scope, Action::Manage).await?;
             let mut tx = Operation::begin(&self.store).await?;
             tx.until(Some(permit.expires_at()))?;

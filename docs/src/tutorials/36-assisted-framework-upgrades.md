@@ -353,6 +353,8 @@ release:
 | 13.1.0 | `V13-WORKFLOW-CLI-PIN` (workflow CLI pins reported on every upgrade) |
 | 13.1.0 | `V13-HTML-RAW-TEXT-INTERPOLATION` (the `html!` raw-text deprecation) |
 | 13.1.0 | `V13-SIGNED-WEBHOOK-WAF-BODY` (signed webhooks authenticated before the WAF's body rules) |
+| 13.1.0 | `V13-OAUTH-START-LIMITS` (limits on starting a generated provider sign-in) |
+| 13.1.0 | `V13-AGE-GATE-ACCOUNT-LIMIT` (a per-account limit on generated age declarations) |
 
 A rule of the 13.0 line is dated by the first release tag whose catalog
 contains its code
@@ -617,6 +619,8 @@ totals, which every new row or rule would change.
 | CLI pins in workflows | (b) review | `V13-WORKFLOW-CLI-PIN` | Literal `RULLST_CLI_VERSION` and `cargo-rullst` `--version` or `@` pins in `.github/workflows` YAML files that name another version than the target (a `RULLST_CLI_VERSION` of exactly the previous version is rewritten by the upgrade instead), applied on every upgrade regardless of the project's current release; introduced in 13.1.0 |
 | `html!` values in `<script>`, `<style>` and `srcdoc` | (b) review | `V13-HTML-RAW-TEXT-INTERPOLATION` | `{…}` values inside an `html!` `<script>` or `<style>` body and dynamic `srcdoc` values that are not a `Markup` (or `RawHtml` in a raw-text body), which raise a `deprecated` warning; a `Markup` it cannot see through can carry the reviewed marker; introduced in 13.1.0 |
 | Signed webhook bodies and the WAF | (b) review | `V13-SIGNED-WEBHOOK-WAF-BODY` | Each `csrf_signed_webhook_paths` entry of `Rullst.toml` that is neither in `waf_body_exempt_paths` nor named in a Rust file of the project that calls `signed_webhook`; introduced in 13.1.0 |
+| Generated provider sign-in starts | (b) review | `V13-OAUTH-START-LIMITS` | The first `begin_login(..)` call of `src/controllers/oauth/mod.rs`, in the root and in each package, when the file declares `MAX_LIVE_CHALLENGES` and lacks a `.check_and_consume(..)` call or a `.remove(..)` call beside a `ChallengeId`; comments and strings never count; introduced in 13.1.0 |
+| Generated age declarations | (b) review | `V13-AGE-GATE-ACCOUNT-LIMIT` | The first `.assess(..)` call of `src/controllers/age_controller.rs`, in the root and in each package, when the file defines `with_age_gate` and has no `.check_and_consume(..)` call; introduced in 13.1.0 |
 | Account/session registry | (b) review | `V13-AUTH-RECOVERY-MIGRATE` |  |
 | Server-side login sessions | (b) review | `V13-AUTH-SESSION-REGISTRY`, `V13-AUTH-SESSION-EPOCH-CALLS` | `make_login_cookie_with_epoch` and `decrypt_session_claims` calls (not `use` lines) outside test code, in any file of the package (until the 13.0.0-rc.1 CLI, only in the files that `cargo rullst auth`, the SaaS starter, `make:mfa` and `make:oauth` generated before 13.0.0-alpha.6, so a renamed file went unreported), at every location: `V13-AUTH-SESSION-REGISTRY` while no manifest enables an `auth-session-registry-*` (or `rullst-auth` `session-registry-*`) feature, opt-in (the checklist lists the files to change, and no command rewrites them), introduced in 13.0.0-alpha.6; `V13-AUTH-SESSION-EPOCH-CALLS` once a manifest enables one, because the registry's middleware refuses the epoch cookies those calls read or issue, introduced in 13.0.0-rc.1 |
 | Private object storage | (c) none | — | Opt-in `storage-s3` candidate |

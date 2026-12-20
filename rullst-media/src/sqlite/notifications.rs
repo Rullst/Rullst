@@ -1,6 +1,6 @@
 use super::{
     record::Kind,
-    service::{MediaService, Planned, bounded},
+    service::{MediaService, Planned},
     store::storage,
     transaction::Operation,
 };
@@ -11,7 +11,7 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
     /// Returns false for a retained duplicate. A failed attempt is not consumed.
     /// The HTTP host must rate-limit this endpoint and verify headers/body first.
     pub async fn notification(&self, event: &VerifiedNotification) -> Result<bool, Error> {
-        bounded(async {
+        self.bounded(async {
             if event.library != self.store.config.binding.library
                 || event.mode != self.store.config.binding.mode
             {

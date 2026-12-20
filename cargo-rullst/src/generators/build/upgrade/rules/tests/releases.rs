@@ -189,6 +189,8 @@ fn rules_carry_the_release_of_their_change() {
         [
             "V13-HTML-RAW-TEXT-INTERPOLATION",
             "V13-SIGNED-WEBHOOK-WAF-BODY",
+            "V13-OAUTH-START-LIMITS",
+            "V13-AGE-GATE-ACCOUNT-LIMIT",
             "V13-WORKFLOW-CLI-PIN"
         ]
     );

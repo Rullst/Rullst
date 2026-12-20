@@ -110,6 +110,7 @@ pub struct StartQuery {
 /// Microsoft's sign-in page.
 pub async fn start(
     headers: HeaderMap,
+    client: super::Client,
     csrf: Option<Extension<rullst::security::CsrfToken>>,
     csp_nonce: Option<Extension<rullst::security::CspNonce>>,
     Query(query): Query<StartQuery>,
@@ -118,7 +119,7 @@ pub async fn start(
     let Some(provider) = provider() else {
         return refused(&page, PROVIDER, StatusCode::NOT_FOUND, OFF);
     };
-    super::start(PROVIDER, provider, LoginOptions::oidc(PROVIDER), query.next.as_deref(), &page, false).await
+    super::start(PROVIDER, provider, LoginOptions::oidc(PROVIDER), query.next.as_deref(), &page, false, &client).await
 }
 
 /// `GET /auth/microsoft/callback`: consumes the challenge, verifies

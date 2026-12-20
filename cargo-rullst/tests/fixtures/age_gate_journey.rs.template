@@ -24,6 +24,14 @@ fn value(html: &str, name: &str) -> String {
     html.split_once(&format!("name=\"{name}\" value=\"")).unwrap().1.split('"').next().unwrap().to_owned()
 }
 
+/// One visit: a fresh challenge, then the declaration that meets the threshold.
+async fn declare(app: &rullst::Router, session: &str) -> Response {
+    let html = text(request(app, Some(session), None, None).await).await;
+    let (token, csrf) = (value(&html, "challenge"), value(&html, "_token"));
+    let form = format!("_token={csrf}&challenge={token}&answer=meets_threshold");
+    request(app, Some(session), Some(&csrf), Some(form)).await
+}
+
 /// A registered session of account `id` at epoch 0, as a sign-in creates it.
 async fn registered(id: i32) -> String {
     let key = rullst::auth::get_app_key().unwrap();
@@ -40,7 +48,7 @@ async fn authenticated_declaration_journey() {
     sqlx::query("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, password_hash TEXT, oauth_provider TEXT, oauth_id TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, is_admin INTEGER NOT NULL DEFAULT 0, session_epoch BIGINT NOT NULL DEFAULT 0)").execute(pool).await.unwrap();
     // The table the starter's sessions migration creates.
     age_gate_consumer::middlewares::auth_middleware::Sessions::create_table(pool).await.unwrap();
-    for id in [1, 2] {
+    for id in [1, 2, 3] {
         sqlx::query("INSERT INTO users (id, name, email, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
             .bind(id).bind(format!("member-{id}")).bind(format!("member-{id}@example.test")).bind("2026-09-20T00:00:00+00:00").bind("2026-09-20T00:00:00+00:00").execute(pool).await.unwrap();
     }
@@ -103,4 +111,28 @@ async fn authenticated_declaration_journey() {
     }
     let oversized = format!("_token={csrf}&challenge={}&answer=meets_threshold", "x".repeat(20_000));
     assert_eq!(request(&app, Some(&first), Some(&csrf), Some(oversized)).await.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    // One account's declarations are budgeted (six a minute, refilled one
+    // every ten seconds): the next one is refused without the dashboard,
+    // while another account still passes. Account 2 has had none assessed:
+    // its submission above failed before the budget.
+    let began = std::time::Instant::now();
+    let (mut allowed, mut limited) = (0, 0);
+    for _ in 0..14 {
+        let response = declare(&app, &second).await;
+        match response.status() {
+            StatusCode::OK => allowed += 1,
+            StatusCode::TOO_MANY_REQUESTS => {
+                assert_eq!(response.headers()["cache-control"], "no-store");
+                assert!(!text(response).await.contains("member-2"));
+                limited += 1;
+                break;
+            }
+            other => panic!("unexpected status {other}"),
+        }
+    }
+    assert_eq!(limited, 1);
+    assert!((6..=6 + began.elapsed().as_secs() / 10 + 1).contains(&allowed), "{allowed}");
+    let other = declare(&app, &registered(3).await).await;
+    assert_eq!(other.status(), StatusCode::OK);
+    assert!(text(other).await.contains("member-3"));
 }

@@ -29,6 +29,7 @@ mod data;
 mod docs;
 mod files;
 mod functions;
+mod generated_limits;
 mod limits;
 mod markup;
 mod non_exhaustive_globs;

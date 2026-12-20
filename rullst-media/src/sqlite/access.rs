@@ -1,6 +1,6 @@
 use super::{
     record::{Asset, Kind, Lifecycle},
-    service::{MediaService, Planned, bounded},
+    service::{MediaService, Planned},
     store::storage,
     transaction::Operation,
 };
@@ -17,7 +17,7 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         scope: &Scope,
         id: &Reference,
     ) -> Result<Asset, Error> {
-        bounded(async {
+        self.bounded(async {
             self.permit(auth, actor, scope, Action::Manage).await?;
             let asset = self.load(scope, id).await?;
             self.permit(auth, actor, scope, Action::Manage).await?;
@@ -35,7 +35,7 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         after: Option<&Reference>,
         limit: u32,
     ) -> Result<Vec<Asset>, Error> {
-        bounded(async {
+        self.bounded(async {
             self.permit(auth,actor,scope,Action::Manage).await?;
             if limit == 0 || limit > 100 { return Err(Error::InvalidInput); }
             let mut tx = Operation::begin(&self.store).await?;
@@ -59,7 +59,7 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         id: &Reference,
         revision: i64,
     ) -> Result<Asset, Error> {
-        bounded(async {
+        self.bounded(async {
             let current = self
                 .plan_and_drive(auth, actor, scope, id, revision, Kind::Refresh, None)
                 .await?;
@@ -79,7 +79,8 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         id: &Reference,
         revision: i64,
     ) -> Result<Asset, Error> {
-        bounded(self.set_publication(auth, actor, scope, id, revision, false)).await
+        self.bounded(self.set_publication(auth, actor, scope, id, revision, false))
+            .await
     }
 
     async fn set_publication<A: Authorization>(
@@ -152,7 +153,7 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         ttl: u32,
         declaration: Option<&UploadDeclaration>,
     ) -> Result<UploadGrant, Error> {
-        bounded(async {
+        self.bounded(async {
             let permit = self.permit(auth, actor, scope, Action::Manage).await?;
             let before = self.load(scope, id).await?;
             if !before.pending {
