@@ -103,11 +103,28 @@ pub fn default_key_extractor(req: &Request) -> String {
 
 /// Native Axum middleware enforcing rate limiting.
 pub async fn rate_limit_middleware(limiter: RateLimiter, req: Request, next: Next) -> Response {
-    let key = (limiter.key_extractor)(&req);
-    if limiter.check_and_consume(&key) {
-        return next.run(req).await;
+    match limiter.refusal(&req) {
+        Some(refusal) => refusal,
+        None => next.run(req).await,
     }
-    // The access log names the limiter ([`crate::server::Refusal`]).
+}
+
+impl RateLimiter {
+    /// The `429` for `req` when its key has no token left, or `None` when
+    /// the request takes one: the decision of [`rate_limit_middleware`],
+    /// with the same key.
+    pub(crate) fn refusal(&self, req: &Request) -> Option<Response> {
+        let key = (self.key_extractor)(req);
+        if self.check_and_consume(&key) {
+            return None;
+        }
+        Some(too_many_requests())
+    }
+}
+
+/// The limiter's refusal, which the access log names
+/// ([`crate::server::Refusal`]).
+fn too_many_requests() -> Response {
     crate::server::refused(
         match Response::builder()
             .status(StatusCode::TOO_MANY_REQUESTS)

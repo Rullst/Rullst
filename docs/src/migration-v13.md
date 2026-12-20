@@ -2105,7 +2105,7 @@ notice, by crate, with what to do; most applications only change their pins.
 `[app] behavior` in `Rullst.toml` selects the defaults of a release. Without it,
 or with `behavior = "13.0"`, an application keeps the defaults of 13.0.0. New
 projects that the 13.1 CLI creates set `behavior = "13.1"`, which switches
-exactly three things, all in `rullst-core`:
+exactly four things, all in `rullst-core`:
 
 - **Release builds need an explicit environment.** A release build refuses to
   start unless `RULLST_ENV`, `APP_ENV` or `[app] env` selects the environment,
@@ -2122,8 +2122,25 @@ exactly three things, all in `rullst-core`:
   [The Core WAF](#the-core-waf)). They refuse ordinary content that 13.0.0
   accepted, in staging and production; run the application in development with
   the setting first.
+- **`Server::rate_limit` decides before the WAF and CSRF** (since
+  13.1.0-rc.2). The limiter runs inside the security baseline, after the
+  secure headers and CORS, so a request it refuses gets its `429` before
+  anything of its head or body is screened or read. Requests that the WAF,
+  CSRF, lifecycle admission or Traffic Shield then refuse have taken a token,
+  where 13.0.0 counted only the requests that passed them, and a client over
+  its budget gets `429` where 13.0.0 answered `403` for a request the WAF or
+  CSRF refuses. The default key is derived as before. A custom key
+  extractor (`RateLimiter::with_key_extractor`) now runs before the WAF step
+  and CSRF, so it no longer sees what they add: the request that your
+  `MachineRequestVerifier::verify` returns (an extension it attached, such
+  as a verified machine identity) and `CsrfToken`. An extractor that keyed
+  on such an extension silently falls back to its own default for every
+  request; key on what the client sends instead (the socket peer, which
+  `TrustedProxyLayer` resolves first, or a header), or limit verified
+  identities in the handler or a route layer. See
+  [the recommended production composition](security-layers.md#recommended-production-composition).
 
-`cargo rullst upgrade` lists the three items, and `deploy:doctor` accepts the
+`cargo rullst upgrade` lists the four items, and `deploy:doctor` accepts the
 key. `rullst-security`, `rullst-ai` and the other crates read no `[app]`
 setting, so their changes below apply whatever `behavior` says. An application
 that mounts `waf_middleware` or `apply_security_baseline` itself, outside
@@ -2291,10 +2308,20 @@ These WAF changes apply to every application, whatever `behavior` says:
   less CPU time, and the verdicts are unchanged. A screening that cannot
   finish (it panicked, or the runtime is shutting down) refuses the request
   with `503` and the `body-inspection-failed` rule in staging and production;
-  development logs the rule instead. The WAF still runs before
-  `Server::rate_limit` and Traffic Shield, so a request it screens has taken
-  no rate-limit token: limit request rates and body sizes in the reverse
-  proxy. See [the recommended production composition](security-layers.md#recommended-production-composition).
+  development logs the rule instead. Since 13.1.0-rc.2 a body waits at most
+  five seconds for a slot: then the request is refused with `503`,
+  `Retry-After: 5` and the `body-screening-busy` rule, whatever
+  `[app] behavior` says (rc.1 let it wait without a limit); a short burst
+  of more than about five seconds of screening work therefore answers `503`
+  to the large bodies behind it where rc.1 delayed them. Also since rc.2,
+  under every setting, a `/health` or `/ready` probe that carries a body or
+  more than 4 KiB of query string and headers takes a rate-limit token and
+  can be shed by Traffic Shield; probes from orchestrators and load
+  balancers carry neither. Without
+  `behavior = "13.1"` the WAF still runs before `Server::rate_limit` and
+  Traffic Shield, so a request it screens has taken no rate-limit token; with
+  it, the rate limiter decides first (above). Limit request rates and body
+  sizes in the reverse proxy too. See [the recommended production composition](security-layers.md#recommended-production-composition).
 
 ### `rullst-core`
 

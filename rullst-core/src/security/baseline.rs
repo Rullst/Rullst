@@ -93,7 +93,7 @@ pub fn apply_security_baseline_shared(
     security: Arc<SecurityConfig>,
     environment: Environment,
 ) -> Result<Router, SecurityBaselineError> {
-    apply_server_baseline_with_mode(app, security, environment, false, false, None)
+    apply_server_baseline_with_mode(app, security, environment, false, false, None, None)
 }
 
 /// [`apply_security_baseline`] for [`crate::Server`]'s stack. With
@@ -107,18 +107,29 @@ pub(crate) fn apply_server_baseline(
     environment: Environment,
     vary_html: bool,
 ) -> Result<Router, SecurityBaselineError> {
-    apply_server_baseline_with_mode(app, Arc::new(security), environment, vary_html, true, None)
+    apply_server_baseline_with_mode(
+        app,
+        Arc::new(security),
+        environment,
+        vary_html,
+        true,
+        None,
+        None,
+    )
 }
 
 /// [`apply_server_baseline`] honoring `[app] behavior` (`13.1` shares
 /// `Arc<SecurityConfig>` without per-request cloning and adds the WAF rules
-/// of 13.1.0).
+/// of 13.1.0), with `rate_limit`, the server's limiter when `[app] behavior`
+/// places it in the baseline
+/// (`server::traffic::place_rate_limit`).
 pub(crate) fn apply_server_baseline_with_behavior(
     app: Router,
     security: SecurityConfig,
     environment: Environment,
     vary_html: bool,
     behavior: crate::config::BehaviorVersion,
+    rate_limit: Option<crate::server::ServerRateLimit>,
 ) -> Result<Router, SecurityBaselineError> {
     apply_server_baseline_with_mode(
         app,
@@ -127,6 +138,7 @@ pub(crate) fn apply_server_baseline_with_behavior(
         vary_html,
         !behavior.shares_security_config_extension(),
         Some(super::Ruleset::of(behavior)),
+        rate_limit,
     )
 }
 
@@ -137,6 +149,7 @@ fn apply_server_baseline_with_mode(
     vary_html: bool,
     install_owned_security: bool,
     waf_rules: Option<super::Ruleset>,
+    rate_limit: Option<crate::server::ServerRateLimit>,
 ) -> Result<Router, SecurityBaselineError> {
     security
         .validate()
@@ -164,6 +177,7 @@ fn apply_server_baseline_with_mode(
             Waf::Off
         },
         waf_rules,
+        rate_limit,
         security,
         environment,
         install_owned_security,
@@ -262,6 +276,9 @@ struct Baseline {
     /// or `None` to read them from each request
     /// ([`super::Ruleset::of_request`]).
     waf_rules: Option<super::Ruleset>,
+    /// The server's rate limiter, when it decides before the WAF and CSRF
+    /// (`[app] behavior = "13.1"`).
+    rate_limit: Option<crate::server::ServerRateLimit>,
     /// Whether `install` also clones an owned `SecurityConfig` into request
     /// extensions (`true` for `13.0` compatibility; `false` for `13.1` shared
     /// `Arc<SecurityConfig>` mode).
@@ -307,7 +324,8 @@ impl super::Run for VaryingRoutes {
 }
 
 /// The baseline without a CORS policy, outer to inner: configuration
-/// extensions, secure headers, secure framework cookies, WAF, CSRF.
+/// extensions, secure headers, (the server's rate limiter,) secure framework
+/// cookies, WAF, CSRF.
 async fn whole_baseline<S: RouteStep>(
     State(baseline): State<Arc<Baseline>>,
     req: Request,
@@ -316,7 +334,7 @@ async fn whole_baseline<S: RouteStep>(
     let req = baseline.install(req);
     let plan = baseline.header_plan(&req);
     super::headers::with_security_headers(req, plan, |req| {
-        with_request_checks(req, baseline.waf, baseline.waf_rules, S::routes(next))
+        with_request_checks(req, &baseline, S::routes(next))
     })
     .await
 }
@@ -333,22 +351,29 @@ async fn headers_layer(
     super::headers::with_security_headers(req, plan, |req| next.run(req)).await
 }
 
-/// The part of the baseline inside a CORS policy: secure framework cookies
-/// (outside CSRF, so the cookie it mints is covered too), WAF, CSRF.
+/// The part of the baseline inside a CORS policy: the server's rate limiter
+/// under `[app] behavior = "13.1"`, secure framework cookies (outside CSRF,
+/// so the cookie it mints is covered too), WAF, CSRF.
 async fn request_checks<S: RouteStep>(
     State(baseline): State<Arc<Baseline>>,
     req: Request,
     next: Next,
 ) -> Response {
-    with_request_checks(req, baseline.waf, baseline.waf_rules, S::routes(next)).await
+    with_request_checks(req, &baseline, S::routes(next)).await
 }
 
-async fn with_request_checks(
-    req: Request,
-    waf: Waf,
-    waf_rules: Option<super::Ruleset>,
-    next: impl super::Run,
-) -> Response {
+/// The rate limiter first, when the baseline holds it: a request it refuses
+/// has its head and body neither screened nor read, and keeps the secure
+/// headers (and CORS headers) around it.
+async fn with_request_checks(req: Request, baseline: &Baseline, next: impl super::Run) -> Response {
+    if let Some(refusal) = baseline
+        .rate_limit
+        .as_ref()
+        .and_then(|limit| limit.refusal(&req))
+    {
+        return refusal;
+    }
+    let (waf, waf_rules) = (baseline.waf, baseline.waf_rules);
     super::secure_cookies::with_secure_framework_cookies(req, |req| {
         inspected(req, waf, waf_rules, next)
     })
