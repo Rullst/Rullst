@@ -2997,6 +2997,71 @@ of checkpoints is implied. The offline backend has explicit bounded in-memory
 state; native disposable S3, process/service restart, forged checkpoints, tenant
 isolation, response failures and extracted consumers are required evidence.
 
+#### SQLite backup snapshots (13.1)
+
+`rullst_core::db::backup::SqliteBackupManager` (feature `orm`; cloud
+destinations need `storage-s3`) takes snapshots with `VACUUM INTO`, which
+copies the database inside one read transaction: a snapshot holds every
+transaction committed before the copy started and none committed after,
+whatever the application writes meanwhile (in WAL mode writers keep
+committing; in rollback-journal mode they wait). The copy is staged in a
+private per-run directory, then streamed: hashed with SHA-256 and uploaded in
+fixed buffers (64 KiB), never held whole in memory. Local storage writes a
+temporary file in the destination directory, checks that its length and
+SHA-256 still match, syncs it and renames it into place. S3, R2 and Bunny
+Storage receive one `PUT` whose body is read from the file; S3 and R2 requests
+are signed with the SHA-256 computed beforehand (the provider rejects a
+different body), and the body fails before its last chunk if the file no
+longer matches that digest. Above 5 GiB, S3 and R2 receive the snapshot in
+equal parts of at least 64 MiB (at most 10,000), each signed with its own
+precomputed SHA-256, with the `storage-multipart` feature; without it the
+backup fails with `StorageError::Unsupported` before uploading. A failed
+upload in parts is aborted; one whose future is dropped is aborted by a task
+spawned on the current runtime. A streamed request's deadline is the cloud
+client's deadline or one second per MiB, whichever is longer. The offline
+mock keeps objects in memory (64 MiB in all) and takes them whole.
+
+The object is complete before its `<key>.meta.json` record (key, SHA-256,
+size, creation time, source journal mode) is written and before
+`<prefix>/index.json` lists it, so a dropped or failed backup never leaves a
+record for a partial object, and a restore with `require_checksum` (the
+default) refuses an object without a record. Local storage never puts a
+partial object in place (its temporary file is removed); a cloud request
+whose body is cut short does not complete, and an upload in parts that is not
+completed is not an object (S3 and R2 semantics; Bunny Storage is tested
+against a loopback fixture only).
+
+`max_backup_bytes` (64 MiB by default, `RULLST_BACKUP_MAX_MIB`) has no
+ceiling of its own since snapshots are streamed (13.1.0-rc.1 limited it to
+256 MiB and held the snapshot in memory). A backup compares the database's
+pages in use (`(page_count - freelist_count) * page_size`) with it before
+`VACUUM INTO`, and the copy's size before uploading. A restore reads the
+expected size from the record (or the storage metadata when the digest is
+pinned) and refuses an oversized snapshot before downloading. The cloud
+client's object limit (`CloudStorageConfig::with_limits`) applies only to
+buffered `put`/`get`, which the record and index use. Before writing, a
+backup checks that the staging directory's filesystem has the pages in use
+available, local storage that the destination has the snapshot's size, and a
+restore that the target's directory has the snapshot's size plus the replaced
+file's size when it keeps a copy; a shortfall is
+`SqliteBackupError::InsufficientSpace` (Unix `statvfs`, Windows
+`GetDiskFreeSpaceExW`; other platforms are not checked, and the check does not
+reserve the space).
+
+A restore downloads into a new owner-only `.rullst-restore-<id>.tmp` beside
+the target on the blocking thread pool, hashing as it writes (a cloud
+download queues at most four received chunks for that thread); it then compares length and SHA-256 with the
+record or `expected_sha256`, runs `PRAGMA integrity_check`, restores WAL mode
+when the source used it, and installs the file as described in
+[Back up the database volume](vm-deployment.md#8-back-up-the-database-volume).
+Every blocking step checks a cancellation flag between chunks; dropping a
+backup or restore stops it there and removes its temporary file, and leaves
+the target untouched unless the final rename had started, which completes.
+Records keep their 13.1.0-rc.1 fields, unknown fields are ignored on read, and
+the snapshot is a plain SQLite file: rc.1 snapshots restore with this code,
+and snapshots taken now restore with rc.1 within rc.1's own size limits (it
+does not restore WAL mode).
+
 ## 🗄️ 5. Active Record ORM & Schema Engine (`rullst-orm`)
 
 ### 5.1. Model Definition & CRUD

@@ -9,6 +9,11 @@ mod mock;
 #[cfg(feature = "storage-multipart")]
 pub mod multipart;
 mod signing;
+#[cfg(all(not(target_arch = "wasm32"), feature = "orm"))]
+mod stream;
+#[cfg(all(test, not(target_arch = "wasm32"), feature = "orm"))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod stream_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests;
@@ -17,6 +22,8 @@ pub(crate) use client::CloudClient;
 pub use config::{CloudCredentials, CloudStorageConfig};
 pub(crate) use signing::validate_key;
 use std::{fmt, time::SystemTime};
+#[cfg(all(not(target_arch = "wasm32"), feature = "orm"))]
+pub(crate) use stream::put_file;
 
 /// Cloud failures never contain credentials, signed URLs, object keys or response bodies.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]

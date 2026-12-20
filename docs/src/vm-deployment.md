@@ -317,16 +317,49 @@ docker compose run --rm app /app/<binary-name> db:restore --latest --force
 docker compose start app
 ```
 
-**Size.** A snapshot is written to local disk and held in memory to be
-checksummed and uploaded, so it is bounded: **64 MiB** by default, at most
-**256 MiB** with `RULLST_BACKUP_MAX_MIB` (or `with_max_backup_bytes`). A cloud
-destination built from these settings accepts objects of the same size, with a
-deadline of one second per MiB (at least 120 seconds) for each upload or
-download. A larger database fails with a size error before anything is
-uploaded: back it up with the manual procedure below. Each run stages its copy
-in a new directory (mode `0700` on Unix) under the system temporary directory
-or `with_staging_dir`, which needs room for one full copy, and removes it when
-it ends.
+**Size.** Snapshots are streamed: a backup writes its `VACUUM INTO` copy to
+local disk, then hashes it and uploads it in 64 KiB buffers, and a restore
+downloads into a temporary file beside the database the same way, so memory
+use does not grow with the database. The size limit is **64 MiB** by default;
+raise it with `RULLST_BACKUP_MAX_MIB` (or `with_max_backup_bytes`) to the size
+of your database. It has no ceiling of its own (13.1.0-rc.1 allowed at most
+256 MiB), so a large upload only starts after someone raised the limit on
+purpose. A backup checks the database's pages in use against the limit before
+it writes the copy, and the copy itself before it uploads it; a restore checks
+the snapshot's recorded size before it downloads anything. S3 and R2 take an
+object above 5 GiB only in parts: with the `storage-multipart` feature such a
+snapshot is uploaded in equal parts of at least 64 MiB (at most 10,000),
+without it the backup fails before uploading. Bunny Storage takes any size in
+one request. Each streamed request has a deadline of one second per MiB it
+moves, at least 120 seconds (the cloud client's own deadline when it is
+longer), which assumes at least 1 MiB/s to the provider.
+
+**Disk space.** Each run stages its copy in a new directory (mode `0700` on
+Unix) under the system temporary directory or `with_staging_dir`, which needs
+room for one full copy of the database, and removes it when it ends. With the
+`local` driver the stored snapshot is a second copy, written to a temporary
+file in the backup directory and renamed into place. A restore needs room
+beside the database for the snapshot, plus a copy of the replaced database
+unless you pass `--no-previous-backup`. On Unix and Windows each of these is
+checked against the space available before it is written, and a shortfall
+fails with "not enough disk space" before anything is written there; the check
+cannot reserve the space, so another process can still fill the disk
+meanwhile. On a small `/tmp` (often a memory-backed `tmpfs`), point
+`with_staging_dir` at a directory on a larger disk.
+
+**What a failed or cancelled run leaves.** A snapshot object is written whole
+before its metadata (`<key>.meta.json`) and before the index lists it. A
+backup that fails or is cancelled during the upload leaves no snapshot a
+restore accepts: the local driver removes its temporary file and never renames
+it into place, an S3 or R2 request whose body was not sent in full stores
+nothing, an upload in parts is aborted (a bucket lifecycle rule for incomplete
+multipart uploads removes any parts an abort could not), and no metadata is
+written for an upload that did not complete. One that
+fails or is cancelled after the upload and before the metadata can leave a
+complete snapshot without metadata: the index does not list it, and a restore
+refuses it unless given its checksum (`--sha256`) or told not to require one
+(`with_require_checksum(false)`). A restore that fails or is cancelled before the
+final rename removes its temporary file and leaves the database as it was.
 
 **One prefix per application and environment.** Snapshots, their checksums and
 `index.json` live under `RULLST_BACKUP_PREFIX` (default `backups/sqlite`).
@@ -357,9 +390,9 @@ says so. The restored file keeps the permissions of the file it replaces.
 in rollback-journal mode, so each backup records the source's journal mode in
 its metadata and a restore puts a WAL database back in WAL mode (a backup made
 by 13.1.0-rc.1, or a restore with `--sha256`, takes the mode of the database
-it replaces). The snapshot is checksummed and written to a temporary file in
-the database's directory, synced, checked with `PRAGMA integrity_check`, and
-renamed over the database in one step. The replaced database's `-wal`, `-shm`
+it replaces). The snapshot is downloaded into a temporary file in the
+database's directory and checksummed as it arrives, synced, checked with
+`PRAGMA integrity_check`, and renamed over the database in one step. The replaced database's `-wal`, `-shm`
 and `-journal` files are set aside first and deleted only once the new file is
 in place (the directory is synced before and after the rename), so an old
 `-wal` is never applied to the restored database; if the rename fails they are

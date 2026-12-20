@@ -5789,6 +5789,7 @@ dependencies = [
  "http 1.5.0",
  "http-body",
  "jiff 1.0.0",
+ "libc",
  "libloading",
  "opentelemetry",
  "opentelemetry-http",

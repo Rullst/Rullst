@@ -1,11 +1,12 @@
 use super::journal::{self, FileMode};
-use super::snapshot::{SQLITE_MAGIC, metadata_key, sha256_hex, validate_object_key};
+use super::snapshot::{SQLITE_MAGIC, metadata_key, validate_object_key};
 use super::{
     SqliteBackupError, SqliteBackupManager, SqliteBackupRecord, SqliteRestoreOptions,
     SqliteRestoreReport,
 };
 use super::{install, previous};
 use crate::storage::StorageError;
+use crate::storage::stream::{self, space};
 use std::path::{Path, PathBuf};
 use subtle::ConstantTimeEq;
 
@@ -38,6 +39,18 @@ pub(super) async fn restore_key(
     target_path: &Path,
     options: &SqliteRestoreOptions,
 ) -> Result<SqliteRestoreReport, SqliteBackupError> {
+    restore(manager, object_key, target_path, options)
+        .await
+        .map(|(report, _)| report)
+}
+
+/// [`restore_key`], with the largest buffer the download held.
+pub(super) async fn restore(
+    manager: &SqliteBackupManager,
+    object_key: &str,
+    target_path: &Path,
+    options: &SqliteRestoreOptions,
+) -> Result<(SqliteRestoreReport, usize), SqliteBackupError> {
     validate_object_key(object_key)?;
     validate_target_path(target_path)?;
 
@@ -60,26 +73,54 @@ pub(super) async fn restore_key(
         ));
     }
 
-    let bytes = manager.storage.get(object_key).await?;
-    if bytes.len() > manager.config.max_backup_bytes {
+    // The checksum source and the size are known before anything is written.
+    let metadata = expected_record(manager, object_key, options).await?;
+    let max_bytes = manager.config.max_backup_bytes;
+    let max = u64::try_from(max_bytes).unwrap_or(u64::MAX);
+    let size = match &metadata {
+        Some(record) => record.size_bytes,
+        None => manager.storage.metadata(object_key).await?.size_bytes,
+    };
+    if size > max {
         return Err(SqliteBackupError::SizeLimit {
-            actual_bytes: bytes.len() as u64,
-            max_bytes: manager.config.max_backup_bytes,
+            actual_bytes: size,
+            max_bytes,
         });
     }
-    if !bytes.starts_with(SQLITE_MAGIC) {
+
+    let parent = restore_parent_dir(target_path);
+    tokio::fs::create_dir_all(parent)
+        .await
+        .map_err(|error| SqliteBackupError::Io(format!("create target directory: {error}")))?;
+    // The temporary file, and the copy of the replaced database kept beside it.
+    let kept = if replacing && options.keep_previous_backup {
+        tokio::fs::metadata(target_path)
+            .await
+            .map_err(|error| {
+                SqliteBackupError::Io(format!("read the replaced file's metadata: {error}"))
+            })?
+            .len()
+    } else {
+        0
+    };
+    space::ensure_room(parent, size.saturating_add(kept))
+        .map_err(SqliteBackupError::from_stream)?;
+
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let staged_path = parent.join(format!(".rullst-restore-{id}.tmp"));
+    let guard = TempRestoreGuard(staged_path.clone());
+    let received = manager
+        .storage
+        .get_to_file(object_key, &staged_path, max, &manager.config.stream)
+        .await
+        .map_err(SqliteBackupError::from_stream)?;
+    if !received.head.starts_with(SQLITE_MAGIC) {
         return Err(SqliteBackupError::IntegrityCheckFailed(
             "downloaded backup does not begin with SQLite format 3 header".to_string(),
         ));
     }
-
-    let (bytes, actual_sha256) = tokio::task::spawn_blocking(move || {
-        let digest = sha256_hex(&bytes);
-        (bytes, digest)
-    })
-    .await
-    .map_err(|error| SqliteBackupError::Io(format!("checksum task failed: {error}")))?;
-    let metadata = verify_checksum(manager, object_key, &bytes, &actual_sha256, options).await?;
+    let actual_sha256 = stream::hex(&received.sha256);
+    verify_checksum(metadata.as_ref(), received.len, &actual_sha256, options)?;
     // The source's recorded mode; without one (a snapshot taken before it
     // was recorded, or a restore pinned with `expected_sha256`), the mode of
     // the database being replaced.
@@ -87,20 +128,6 @@ pub(super) async fn restore_key(
         Some(mode) => journal::is_wal(&mode),
         None => target_mode == Some(FileMode::Wal),
     };
-
-    let parent = restore_parent_dir(target_path);
-    tokio::fs::create_dir_all(parent)
-        .await
-        .map_err(|error| SqliteBackupError::Io(format!("create target directory: {error}")))?;
-
-    let id = uuid::Uuid::new_v4().simple().to_string();
-    let staged_path = parent.join(format!(".rullst-restore-{id}.tmp"));
-    let guard = TempRestoreGuard(staged_path.clone());
-    let size_bytes = bytes.len() as u64;
-    let write_path = staged_path.clone();
-    tokio::task::spawn_blocking(move || write_staged_file(&write_path, &bytes))
-        .await
-        .map_err(|error| SqliteBackupError::Io(format!("write task failed: {error}")))??;
 
     verify_sqlite_integrity(&guard.0).await?;
     if wal {
@@ -126,14 +153,15 @@ pub(super) async fn restore_key(
     // created it during the download, the restore fails with `TargetExists`.
     install::install(&guard.0, target_path, &id, replacing).await?;
 
-    Ok(SqliteRestoreReport {
+    let report = SqliteRestoreReport {
         object_key: object_key.to_string(),
         target_path: target_path.to_path_buf(),
         sha256: actual_sha256,
-        size_bytes,
+        size_bytes: received.len,
         previous_backup_is_raw: previous.as_ref().is_some_and(|copy| copy.raw),
         previous_backup_path: previous.map(|copy| copy.path),
-    })
+    };
+    Ok((report, received.largest_buffer))
 }
 
 pub(super) fn restore_parent_dir(target_path: &Path) -> &Path {
@@ -153,23 +181,18 @@ fn validate_target_path(target_path: &Path) -> Result<(), SqliteBackupError> {
     Ok(())
 }
 
-async fn verify_checksum(
+/// The record to check the download against: `None` when `expected_sha256`
+/// pins the digest (validated here), or when no metadata exists and
+/// `require_checksum` is off.
+async fn expected_record(
     manager: &SqliteBackupManager,
     object_key: &str,
-    bytes: &[u8],
-    actual_sha256: &str,
     options: &SqliteRestoreOptions,
 ) -> Result<Option<SqliteBackupRecord>, SqliteBackupError> {
     if let Some(expected) = &options.expected_sha256 {
-        let normalized = normalize_sha256_hex(expected)?;
-        if !bool::from(actual_sha256.as_bytes().ct_eq(normalized.as_bytes())) {
-            return Err(SqliteBackupError::IntegrityCheckFailed(
-                "backup SHA-256 digest does not match expected_sha256".to_string(),
-            ));
-        }
+        normalize_sha256_hex(expected)?;
         return Ok(None);
     }
-
     match manager.storage.get(&metadata_key(object_key)).await {
         Ok(meta_bytes) => {
             let meta: SqliteBackupRecord =
@@ -183,25 +206,57 @@ async fn verify_checksum(
                     "backup metadata object_key does not match requested key".to_string(),
                 ));
             }
-            if meta.size_bytes != bytes.len() as u64 {
-                return Err(SqliteBackupError::IntegrityCheckFailed(
-                    "backup byte size does not match metadata sidecar".to_string(),
-                ));
-            }
-            let expected = normalize_sha256_hex(&meta.sha256)?;
-            if !bool::from(actual_sha256.as_bytes().ct_eq(expected.as_bytes())) {
-                return Err(SqliteBackupError::IntegrityCheckFailed(
-                    "backup SHA-256 digest does not match metadata sidecar".to_string(),
-                ));
-            }
+            normalize_sha256_hex(&meta.sha256)?;
             Ok(Some(meta))
         }
-        Err(StorageError::NotFound(_)) if !options.require_checksum => Ok(None),
-        Err(StorageError::NotFound(_)) => Err(SqliteBackupError::IntegrityCheckFailed(
-            "backup checksum metadata not found and require_checksum is enabled".to_string(),
-        )),
+        Err(StorageError::NotFound(_)) => {
+            // A missing snapshot is reported as missing, not as missing metadata.
+            manager.storage.metadata(object_key).await?;
+            if options.require_checksum {
+                Err(SqliteBackupError::IntegrityCheckFailed(
+                    "backup checksum metadata not found and require_checksum is enabled"
+                        .to_string(),
+                ))
+            } else {
+                Ok(None)
+            }
+        }
         Err(error) => Err(SqliteBackupError::Storage(error)),
     }
+}
+
+/// Compares the downloaded length and SHA-256 with `expected_sha256` or the
+/// metadata record.
+fn verify_checksum(
+    metadata: Option<&SqliteBackupRecord>,
+    len: u64,
+    actual_sha256: &str,
+    options: &SqliteRestoreOptions,
+) -> Result<(), SqliteBackupError> {
+    if let Some(expected) = &options.expected_sha256 {
+        let normalized = normalize_sha256_hex(expected)?;
+        if !bool::from(actual_sha256.as_bytes().ct_eq(normalized.as_bytes())) {
+            return Err(SqliteBackupError::IntegrityCheckFailed(
+                "backup SHA-256 digest does not match expected_sha256".to_string(),
+            ));
+        }
+        return Ok(());
+    }
+    let Some(meta) = metadata else {
+        return Ok(());
+    };
+    if meta.size_bytes != len {
+        return Err(SqliteBackupError::IntegrityCheckFailed(
+            "backup byte size does not match metadata sidecar".to_string(),
+        ));
+    }
+    let expected = normalize_sha256_hex(&meta.sha256)?;
+    if !bool::from(actual_sha256.as_bytes().ct_eq(expected.as_bytes())) {
+        return Err(SqliteBackupError::IntegrityCheckFailed(
+            "backup SHA-256 digest does not match metadata sidecar".to_string(),
+        ));
+    }
+    Ok(())
 }
 
 fn normalize_sha256_hex(hex: &str) -> Result<String, SqliteBackupError> {
@@ -211,26 +266,6 @@ fn normalize_sha256_hex(hex: &str) -> Result<String, SqliteBackupError> {
         ));
     }
     Ok(hex.to_ascii_lowercase())
-}
-
-fn write_staged_file(path: &Path, bytes: &[u8]) -> Result<(), SqliteBackupError> {
-    use std::io::Write;
-
-    let mut opts = std::fs::OpenOptions::new();
-    opts.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
-    }
-    let mut file = opts
-        .open(path)
-        .map_err(|error| SqliteBackupError::Io(format!("create staged restore file: {error}")))?;
-    file.write_all(bytes)
-        .map_err(|error| SqliteBackupError::Io(format!("write staged restore file: {error}")))?;
-    file.sync_all()
-        .map_err(|error| SqliteBackupError::Io(format!("sync staged restore file: {error}")))?;
-    Ok(())
 }
 
 async fn verify_sqlite_integrity(staged_path: &Path) -> Result<(), SqliteBackupError> {
