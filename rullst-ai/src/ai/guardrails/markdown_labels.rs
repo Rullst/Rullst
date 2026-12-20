@@ -59,12 +59,12 @@ fn alphanumerics(label: &str) -> String {
 fn without_tags(label: &str) -> String {
     let mut kept = String::with_capacity(label.len());
     let mut rest = label;
-    while let Some(open) = rest.find('<') {
-        let Some(close) = rest[open..].find('>') else {
+    while let Some((before, tag)) = rest.split_once('<') {
+        let Some((_, after)) = tag.split_once('>') else {
             break;
         };
-        kept.push_str(&rest[..open]);
-        rest = &rest[open + close + 1..];
+        kept.push_str(before);
+        rest = after;
     }
     kept.push_str(rest);
     kept
