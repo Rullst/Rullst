@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797787563116,
+  "lastUpdate": 1797787962394,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -44567,6 +44567,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 809,
             "range": "± 60",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "635b3e45aae2f7c6de7159fe69bd30aca48af8a5",
+          "message": "fix(orm): keep a cancelled BEGIN from leaking a transaction on MySQL in Nexus, Studio, Capital, Connect, Auth and AI (#1041)\n\n* fix(orm): keep a cancelled BEGIN from leaking a transaction on MySQL in the other crates\n\nNexus, Studio and Capital open their transactions through a hidden\nrullst-orm helper that runs BEGIN in its own task; Connect's MySQL\nchallenge store, Auth's MySQL session registry and AI's SqlChatMemory\ndo the same with a private helper, as they do not depend on rullst-orm.\nEach MySQL harness drops its operations at every wait and checks the\nconnection afterwards.\n\nCo-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>\n\n* test(orm): check the first run of each dropped operation and run Studio's before the schema shadow\n\nThe dropped-operation helper returns the output of the run it counts,\nand every harness asserts it, so a sweep over a refused operation cannot\npass. Studio's PostgreSQL matrix created the table of the check after\nthe role schema that shadows unqualified names, so Studio did not see\nit; the check now runs before that exercise.\n\nCo-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>\n\n* docs(orm): state the sqlx-mysql prepare limitation as measured\n\nCo-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T14:26:44-03:00",
+          "tree_id": "99b879db7d56e44442635abc96f91073faf1dc28",
+          "url": "https://github.com/Rullst/Rullst/commit/635b3e45aae2f7c6de7159fe69bd30aca48af8a5"
+        },
+        "date": 1797787957955,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 403,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 560,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 151,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 862,
+            "range": "± 30",
             "unit": "ns/iter"
           }
         ]
