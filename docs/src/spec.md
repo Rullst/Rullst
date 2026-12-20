@@ -3976,7 +3976,12 @@ while portability and semantic review remain the model author's responsibility.
 * An in-memory SQLite DSN (`sqlite::memory:` or `mode=memory`) exists only
   while one of its connections is open, so its pool keeps one connection and
   never closes it for idleness or age (the Turso offline in-memory fallback
-  does the same).
+  does the same). With the `sqlx::Any` pool, `sqlite::memory:` (or
+  `mode=memory` with `cache=private`) gives every pooled connection a database
+  of its own, because `sqlx-sqlite` names the database anew for each
+  connection; a `strict-sqlite` pool names it once, and a named
+  `sqlite:file:<name>?mode=memory&cache=shared` DSN is one database for every
+  connection of either pool.
 * **SQLite journal mode** (since 13.0.0-alpha.6): `Orm::init` sets none, so a
   SQLite file keeps the mode recorded in it (the rollback journal, `DELETE`,
   for a new file). `Orm::init_with_config(url, OrmConfig::default()
@@ -5017,6 +5022,19 @@ provider](capital-custom-provider.md)); the
   exists, the shared `Server`/Artisan database URL resolver (section 4.1). There
   is no implicit SQLite fallback; resolution errors never echo configuration
   content.
+* `/studio/sql` (13.1) runs an approved statement read-only (guide:
+  `crates/studio.md`, "What `/studio/sql` enforces"). On SQLite it uses a
+  connection of its own, never a pooled one, opened with
+  `SQLITE_OPEN_READONLY`, `PRAGMA query_only` and, since 13.1.0-rc.2, a commit
+  hook that rolls back every commit of that connection; the statement runs in
+  a transaction that is rolled back, at most 201 rows are read and a progress
+  handler stops it after 5 seconds. Since 13.1.0-rc.2 that covers an in-memory
+  database the pool's connections share (`sqlite::memory:` with
+  `strict-sqlite`, or `sqlite:file:<name>?mode=memory&cache=shared` with any
+  pool), where SQLite does not apply `SQLITE_OPEN_READONLY` and the other
+  switches keep the statement from writing. An in-memory database private to
+  each connection (`sqlite::memory:` with the `sqlx::Any` pool, `cache=private`
+  or no name) answers `501` with a text that says how to name it.
 * The database browser accepts a deliberately narrow ASCII SQL-identifier
   boundary. Reads are bounded: a page loads at most 25 rows, ordered by the
   complete primary key (otherwise by every selected column) so that pages

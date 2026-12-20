@@ -29,6 +29,9 @@ mod guard_tests;
 mod handlers_tests;
 #[cfg(test)]
 #[cfg(any(feature = "drivers-all", feature = "strict-sqlite"))]
+mod sqlite_memory_tests;
+#[cfg(test)]
+#[cfg(any(feature = "drivers-all", feature = "strict-sqlite"))]
 mod sqlite_tests;
 #[cfg(test)]
 mod tests;

@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::executor::{Engine, ExecuteError, RowSink, at_deadline};
-use super::sqlite::{IN_MEMORY, read_only_options, run};
+use super::sqlite::{PRIVATE_MEMORY, read_only_options, run};
 use sqlx::any::AnyConnectOptions;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
 use sqlx::{ConnectOptions, Connection};
@@ -309,22 +309,17 @@ async fn a_statement_is_stopped_at_the_deadline_and_not_before() {
 async fn a_database_studio_cannot_open_is_refused_without_creating_it() {
     // A `sqlx::Any` pool: `sqlx-sqlite` gives `:memory:` a new private
     // database on every parse of the URL, so a second connection reads
-    // nothing of the application's.
+    // nothing of the application's (more in `sqlite_memory_tests`).
     for memory in ["sqlite::memory:", "sqlite::memory:?cache=shared"] {
         let pool = AnyConnectOptions::from_str(memory).unwrap();
         assert!(
             matches!(
                 read_only_options(&pool),
-                Err(ExecuteError::Unsupported(IN_MEMORY))
+                Err(ExecuteError::Unsupported(PRIVATE_MEMORY))
             ),
             "{memory}"
         );
     }
-    assert_eq!(
-        IN_MEMORY,
-        "Studio runs SQL on its own read-only SQLite connection, which cannot see an \
-         in-memory database. Use a database file."
-    );
     // A SQLite pool shares the name `sqlx-sqlite` gave its in-memory database.
     let named = SqliteConnectOptions::from_str("sqlite::memory:").unwrap();
     assert_eq!(

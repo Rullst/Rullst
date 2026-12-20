@@ -282,14 +282,34 @@ every line break of a form field as CRLF.
 refused again here, whatever the guard decided: SQLite, PostgreSQL and MySQL
 separate statements only at that character.
 
-- **SQLite:** Studio opens its own connection to the database file with
-  `SQLITE_OPEN_READONLY` and `PRAGMA query_only`, sends the statement as
+- **SQLite:** Studio opens its own connection to the database with
+  `SQLITE_OPEN_READONLY`, `PRAGMA query_only` and (since 13.1.0-rc.2) a
+  commit hook that turns every commit of that connection into a rollback. It
+  sends the statement as
   `SELECT * FROM (<statement>) AS rullst_studio_rows LIMIT 201`, which SQLite
-  can only parse as one `SELECT`, stops it after 5 seconds and closes the
-  connection. The application's pool is not used. With the default
-  `sqlx::Any` pool a second connection cannot read an in-memory database, so
-  `/studio/sql` answers `501` for `sqlite::memory:`; use a database file. A
-  `strict-sqlite` pool shares its in-memory database with that connection.
+  can only parse as one `SELECT`, inside a transaction that it rolls back,
+  stops it after 5 seconds and closes the connection. The application's pool
+  is not used, so a cancelled request cannot leave a pooled connection
+  read-only or inside Studio's transaction.
+- **In-memory SQLite** (since 13.1.0-rc.2 with the default `sqlx::Any` pool):
+  Studio reads an in-memory database that the connections of the
+  application's pool share. That is `sqlite::memory:` with a `strict-sqlite`
+  pool, which `sqlx-sqlite` names once for the whole pool, or, with any pool,
+  a named database: `sqlite:file:<name>?mode=memory&cache=shared`. The
+  statement goes through the same guard, row bound, 5-second limit and error
+  pages as for a database file. SQLite does not apply `SQLITE_OPEN_READONLY`
+  to a connection that joins a shared in-memory database a read-write
+  connection opened, so there `PRAGMA query_only`, the commit hook and the
+  rollback keep the statement from writing (a file it attaches is still
+  opened read-only). SQLite locks the tables of a shared in-memory database
+  per table: while Studio's statement runs, at most 5 seconds, the
+  application's writes to a table it reads wait for it, and a statement that
+  reads a table the application is writing to waits until the application's
+  transaction ends (Studio answers `504` if that is after its 5 seconds). With the default `sqlx::Any` pool, `sqlite::memory:`
+  gives every connection of the pool a database of its own (`sqlx-sqlite`
+  names it anew for each connection), so there is no one database for Studio
+  to read: `/studio/sql` answers `501` and says how to name it. So does
+  `mode=memory` with `cache=private` or without a name.
 - **PostgreSQL:** a pooled connection, a transaction opened with
   `BEGIN READ ONLY`, `SET LOCAL statement_timeout = 5000`, and the statement
   inside the same row-limited `SELECT`.
@@ -334,9 +354,11 @@ What this does not cover:
 - **Replay.** The approval token is stateless: the same statement can be run
   again for 10 minutes.
 
-CI runs the flow against SQLite, PostgreSQL 15, MySQL 8.0 and MariaDB 11.3
-with the default `sqlx::Any` pool, and against PostgreSQL, MySQL and MariaDB
-with their strict drivers. No CI job runs it with `strict-sqlite`.
+CI runs the flow against SQLite (a database file and a named in-memory
+database), PostgreSQL 15, MySQL 8.0 and MariaDB 11.3 with the default
+`sqlx::Any` pool, against PostgreSQL, MySQL and MariaDB with their strict
+drivers, and, since 13.1.0-rc.2, against a SQLite file, `sqlite::memory:` and
+a named in-memory database with `strict-sqlite`.
 
 ## 📚 Documentation
 
