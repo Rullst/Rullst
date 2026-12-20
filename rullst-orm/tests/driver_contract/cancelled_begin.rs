@@ -4,7 +4,8 @@
 //! its statements outside any transaction.
 //!
 //! Every pooled connection but one is held, so the cancelled operation and the
-//! probe that follows it use the same connection.
+//! probe that follows it use the same connection. The pool is first filled to
+//! its maximum, so that connection exists whatever ran before this contract.
 
 use std::future::Future;
 use std::time::Duration;
@@ -109,10 +110,13 @@ pub(super) async fn exercise() {
     .expect("create cancelled begin contract table");
 
     let pool = Orm::pool().expect("initialized pool");
+    // Check out every connection the pool may open, then give one back: it
+    // is the only one the operations below and their probes can take.
     let mut held = Vec::new();
-    for _ in 1..pool.options().get_max_connections() {
+    for _ in 0..pool.options().get_max_connections() {
         held.push(pool.acquire().await.expect("hold a pooled connection"));
     }
+    drop(held.pop());
 
     for polls in POLLS {
         for round in 0..ROUNDS {
