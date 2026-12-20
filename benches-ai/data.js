@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797801812090,
+  "lastUpdate": 1797804007863,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -27615,6 +27615,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 396,
             "range": "± 13",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "799cc75c6e35f4e8d657371555de0bf21ec0abe4",
+          "message": "feat(media): configurable operation timeout and a manual Bunny live check (#1048)\n\nAdd MediaService::with_operation_timeout (5 to 120 s, default 20 s) and\noperation_timeout; an invalid value returns the new\nMediaError::OperationTimeoutOutOfRange. The lease of a claimed intent is\nmax(45 s, timeout + 25 s), so it outlives the call that holds it; the default\nkeeps 45 s. Add the bunny_live_check example, a manual run against a dedicated\nBunny Stream test library that refuses to start without its environment, never\nprints keys or account ids and deletes what it created. Update the media guide,\nREADME, spec, public-API listing and a changelog fragment.\n\nPart of #998.\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T18:41:34-03:00",
+          "tree_id": "19b381c010c891c7b24f46a5f922769bfc301aae",
+          "url": "https://github.com/Rullst/Rullst/commit/799cc75c6e35f4e8d657371555de0bf21ec0abe4"
+        },
+        "date": 1797804006951,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1718,
+            "range": "± 34",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 310,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 2,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 333,
+            "range": "± 8",
             "unit": "ns/iter"
           }
         ]
