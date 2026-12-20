@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797682066834,
+  "lastUpdate": 1797766912742,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst 13.1 Hot Paths Benchmark": [
@@ -2819,6 +2819,288 @@ window.BENCHMARK_DATA = {
             "name": "security_stack/browser_form/13.1",
             "value": 12102,
             "range": "± 189",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "04a8f7ae13b137a6420d94e52f55ca5012146bd8",
+          "message": "fix(orm): keep a cancelled BEGIN from leaking a transaction into the pool; require sqlx 0.9.1 (#1038)\n\n* fix(deps): require sqlx 0.9.1\n\nRaise the workspace sqlx and rullst-orm sqlx-core minimum to 0.9.1, whose\nPostgreSQL driver counts a transaction before sending BEGIN. Refresh the\nworkspace and fuzz lockfiles, and write sqlx 0.9.1 in generated manifests\nand the documented dependency lines.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(orm): finish a cancelled BEGIN in its own task\n\nOrm::begin_transaction runs the BEGIN round trip of a PostgreSQL or MySQL\npool in a spawned task, so dropping the caller while the server answers no\nlonger returns the connection to the pool inside an uncounted transaction.\nAdd a driver contract that cancels begin_transaction, transaction, save and\n(PostgreSQL) Pool::begin and probes the server's transaction state.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(auth): log the cause of an unavailable session registry\n\nLog the SQLx error kind, database error code and I/O error kind behind\nSessionRegistryError::Unavailable, without message, SQL or values.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(security): judge Postgres TLS locality by hostaddr\n\nSQLx 0.9.1 connects to hostaddr (from the URL or PGHOSTADDR) and keeps the\nhost name for TLS only. The verify-full rule of the mail, messaging,\nprivacy, passkey and recovery stores now treats that address as the host.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(studio): detect a SQLite statement that ended the transaction\n\nsqlx-sqlite 0.9.1 reports a rollback outside a transaction as success, so\nprobe with BEGIN before the rollback and report RollbackFailed.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* refactor(core): share the PostgreSQL hostaddr locality rule\n\nMove the hostaddr-aware locality check of the mail, passkey and recovery\nstores into a hidden rullst_core::db::postgres_host helper with unit\ntests; rullst-messaging and rullst-privacy, which do not depend on Core,\nkeep their own check.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(messaging): let a socket host decide before hostaddr in the schedules store\n\nSQLx ignores hostaddr for a Unix socket, so a socket directory from PGHOST\nwith PGHOSTADDR set stays local, as in Core and rullst-privacy. A test pins\nthe rule to rullst_core::db::postgres_host::server_is_local.\n\nCo-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>\n\n* test(orm): fill the pool before the cancelled BEGIN contract\n\nThe contract waited for an idle connection that existed only when earlier\nexercises had grown the pool to its maximum.\n\nCo-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>\n\n* docs(orm): name the MySQL call sites a cancelled BEGIN still reaches\n\nThe hostaddr fragment moves to Security and states the affected\ncombination; the session registry logs MySQL's SQLSTATE, not its error\nnumber.\n\nCo-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T08:14:11-03:00",
+          "tree_id": "93d2a39b512910ad34b0d071e22ebf413d314f15",
+          "url": "https://github.com/Rullst/Rullst/commit/04a8f7ae13b137a6420d94e52f55ca5012146bd8"
+        },
+        "date": 1797766907466,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "reference/fnv_table_1mib",
+            "value": 1144978,
+            "range": "± 1654",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reference/ascii_lowercase_1mib",
+            "value": 30308,
+            "range": "± 184",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/13.0",
+            "value": 3067,
+            "range": "± 29",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/13.1",
+            "value": 3742,
+            "range": "± 86",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/no_waf",
+            "value": 1351,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_96kib/13.0",
+            "value": 874453,
+            "range": "± 6681",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_96kib/13.1",
+            "value": 907180,
+            "range": "± 12820",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_96kib/13.0",
+            "value": 2160990,
+            "range": "± 8315",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_96kib/13.1",
+            "value": 6321118,
+            "range": "± 7484",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_1mib/13.0",
+            "value": 9268338,
+            "range": "± 30644",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_1mib/13.1",
+            "value": 9645780,
+            "range": "± 19532",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib/13.0",
+            "value": 22868275,
+            "range": "± 87488",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib/13.1",
+            "value": 67106671,
+            "range": "± 682763",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_s/13.0",
+            "value": 24716559,
+            "range": "± 54822",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_s/13.1",
+            "value": 72568055,
+            "range": "± 160731",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_concurrent/8x_crafted_text_1mib/13.0",
+            "value": 89566058,
+            "range": "± 766766",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_concurrent/8x_crafted_text_1mib/13.1",
+            "value": 258438264,
+            "range": "± 5657270",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf/generate_csrf_token",
+            "value": 103,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf/mask_csrf_token",
+            "value": 102,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csp_nonce/generate",
+            "value": 35,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csp_nonce/get_or_insert_and_read",
+            "value": 90,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reference/rng_base64_64b",
+            "value": 72,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/text_mint",
+            "value": 1795,
+            "range": "± 25",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/text_cookie",
+            "value": 1658,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/post_verify",
+            "value": 2004,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/no_layers",
+            "value": 606,
+            "range": "± 19",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/13.0",
+            "value": 3316,
+            "range": "± 23",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/13.1",
+            "value": 2636,
+            "range": "± 52",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/no_layers",
+            "value": 705,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/13.0",
+            "value": 3681,
+            "range": "± 26",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/13.1",
+            "value": 3055,
+            "range": "± 33",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/no_layers",
+            "value": 715,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/13.0",
+            "value": 3831,
+            "range": "± 27",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/13.1",
+            "value": 3194,
+            "range": "± 39",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/no_layers",
+            "value": 808,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/13.0",
+            "value": 3898,
+            "range": "± 27",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/13.1",
+            "value": 3256,
+            "range": "± 16",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/no_layers",
+            "value": 1263,
+            "range": "± 31",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/13.0",
+            "value": 6214,
+            "range": "± 77",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/13.1",
+            "value": 5577,
+            "range": "± 53",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/no_layers",
+            "value": 1569,
+            "range": "± 29",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/13.0",
+            "value": 8265,
+            "range": "± 104",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/13.1",
+            "value": 8926,
+            "range": "± 53",
             "unit": "ns/iter"
           }
         ]
