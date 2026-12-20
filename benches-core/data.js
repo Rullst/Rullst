@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797789176269,
+  "lastUpdate": 1797801370017,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Core Primitives Benchmark": [
@@ -47846,6 +47846,78 @@ window.BENCHMARK_DATA = {
           {
             "name": "generate_csrf_token_32_chars",
             "value": 103,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "892158a78f72c281f2ab581eecf715433809b8e3",
+          "message": "fix(security): rate-limit before WAF body screening and bound the screening wait (#1045)\n\n* fix(security): rate-limit before WAF body screening and bound the screening wait\n\nUnder [app] behavior = \"13.1\", Server::rate_limit decides inside the\nsecurity baseline, after secure headers and CORS and before the WAF and\nCSRF, in the static and hot-reload servers; 13.0 keeps the 13.0.0 order.\nA body over 64 KiB waits at most five seconds for a screening slot, then\ngets 503 with Retry-After: 5 (rule body-screening-busy), under every\nbehavior. The WAF's Rule enum moves to waf/rule.rs.\n\nFixes #990\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(core): compile the rate-limit placement check only where Server exists\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(core): exempt only bare health probes and check the slot deadline without a timer\n\nThe rate limiter and Traffic Shield exempt a health probe or development\npoll only when its body is empty by end of stream and its query string and\nheaders hold at most 4 KiB, under every behavior. The screening-slot\ndeadline is checked when a permit arrives instead of with\ntokio::time::timeout, so it cannot panic on a runtime without timers.\nDocs state the custom key extractor, CORS OPTIONS, burst and reset limits.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T18:01:25-03:00",
+          "tree_id": "31420aee053257fc45297bc4bf89e2ab1a4a8102",
+          "url": "https://github.com/Rullst/Rullst/commit/892158a78f72c281f2ab581eecf715433809b8e3"
+        },
+        "date": 1797801369266,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_escape/clean_input_no_escape",
+            "value": 24,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/malicious_input_full_escape",
+            "value": 204,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/realistic_partial_escape",
+            "value": 58,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/email_field",
+            "value": 233,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/credit_card_field",
+            "value": 202,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/phone_field",
+            "value": 155,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/safe_field_no_pii",
+            "value": 197,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "generate_csrf_token_32_chars",
+            "value": 123,
             "range": "± 0",
             "unit": "ns/iter"
           }
