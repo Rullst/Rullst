@@ -1,7 +1,7 @@
 use super::{
     access::bounded_ttl,
     record::{Asset, Lifecycle, Record},
-    service::{MediaService, bounded},
+    service::MediaService,
     transaction::Operation,
 };
 use crate::{
@@ -31,7 +31,7 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         ttl: u32,
         kind: PlaybackKind,
     ) -> Result<PlaybackGrant, Error> {
-        bounded(async {
+        self.bounded(async {
             self.permit(auth, actor, scope, Action::Play).await?;
             let before = self.load(scope, id).await?;
             if !grantable(&before) {

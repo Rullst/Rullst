@@ -54,3 +54,10 @@ axum = { workspace = true }
 [[example]]
 name = "private_course_video"
 required-features = ["bunny", "sqlite"]
+
+# Manual check against a real Bunny Stream account; refuses to start without
+# its environment variables (see the file's header).
+[[example]]
+name = "bunny_live_check"
+path = "examples/bunny_live_check/main.rs"
+required-features = ["bunny", "sqlite"]

@@ -1,9 +1,4 @@
-use super::{
-    record::Lifecycle,
-    service::{MediaService, bounded},
-    store::storage,
-    transaction::Operation,
-};
+use super::{record::Lifecycle, service::MediaService, store::storage, transaction::Operation};
 use crate::{
     Action, Authorization, Clock, MediaError as Error, Reference, Scope, VideoProvider,
     contracts::checked_time,
@@ -22,7 +17,7 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         cutoff: i64,
         limit: u32,
     ) -> Result<u32, Error> {
-        bounded(async {
+        self.bounded(async {
             let permission = self.permit(auth, actor, scope, Action::Manage).await?;
             checked_time(cutoff)?;
             if limit == 0 || limit > 100 {

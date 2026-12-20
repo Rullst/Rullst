@@ -40,4 +40,8 @@ pub enum MediaError {
     Signature,
     #[error("media capability unsupported")]
     Unsupported,
+    /// `sqlite::MediaService::with_operation_timeout` (13.1): the operation
+    /// timeout is outside 5 to 120 seconds. Nothing was configured.
+    #[error("media operation timeout outside 5 to 120 seconds (with_operation_timeout)")]
+    OperationTimeoutOutOfRange,
 }
