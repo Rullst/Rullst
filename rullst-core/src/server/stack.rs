@@ -254,3 +254,7 @@ mod refusal_log_tests;
 #[cfg(test)]
 #[path = "rate_limit_order_tests.rs"]
 mod rate_limit_order_tests;
+
+#[cfg(test)]
+#[path = "rate_limit_probe_tests.rs"]
+mod rate_limit_probe_tests;

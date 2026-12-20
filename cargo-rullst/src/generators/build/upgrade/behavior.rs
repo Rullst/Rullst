@@ -77,7 +77,7 @@ const OPT_IN_CHANGES: [(&str, &str); 4] = [
     ),
     (
         "13.1",
-        "Server::rate_limit decides before the WAF and CSRF: a client over its budget gets 429 before its request is screened, and requests that the WAF, CSRF, lifecycle admission or Traffic Shield refuse now take a token too",
+        "Server::rate_limit decides before the WAF and CSRF: a client over its budget gets 429 before its request is screened, and requests that the WAF, CSRF, lifecycle admission or Traffic Shield refuse now take a token too; a custom RateLimiter::with_key_extractor runs before the WAF step and CSRF, so it no longer sees an extension that a MachineRequestVerifier attached, nor CsrfToken",
     ),
 ];
 

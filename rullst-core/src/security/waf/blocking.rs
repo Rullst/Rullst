@@ -11,8 +11,9 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
 /// one is screened on Tokio's blocking pool.
 const INLINE_SCREEN_BYTES: usize = 64 * 1024;
 
-/// How long a large body waits for a screening permit before its request is
-/// refused with `503` ([`Rule::BodyScreeningBusy`]).
+/// How long a large body may wait for a screening permit: one that has
+/// waited this long when a permit reaches it is refused with `503`
+/// ([`Rule::BodyScreeningBusy`]) instead of being screened.
 ///
 /// The slowest crafted 1 MiB body takes about 95 ms to screen under the 13.1
 /// rules on a laptop CPU, so five seconds is the time to screen about 50 of
@@ -68,9 +69,9 @@ fn permit_count() -> usize {
 }
 
 /// Runs `screen` on Tokio's blocking pool once one of `permits` is free, or
-/// in place without a Tokio runtime. A request that waits longer than
-/// `wait` for a permit is refused with [`Rule::BodyScreeningBusy`] and
-/// `screen` does not run.
+/// in place without a Tokio runtime. A request that had to wait, and has
+/// waited `wait` or longer when a permit reaches it, is refused with
+/// [`Rule::BodyScreeningBusy`] and `screen` does not run.
 ///
 /// A request dropped while it waits leaves the semaphore's queue with
 /// nothing taken. Once the permit is taken it moves into the blocking task
@@ -99,20 +100,35 @@ async fn off_worker(
     )
 }
 
-/// A free permit of `permits`, waiting at most `wait` for one. A permit free
-/// now is taken without starting a timer; the semaphore is fair, so a
-/// request never takes one ahead of those already waiting.
+/// A permit of `permits`, for a request that may wait `wait` for one.
+///
+/// A permit free now is taken at once; the semaphore is fair, so a request
+/// never takes one ahead of those already waiting. Otherwise the request
+/// waits in arrival order, and a permit that reaches it after `wait` is
+/// handed straight back (to the next request in line). The deadline is
+/// checked when a permit arrives rather than by a timer: no timer is
+/// registered per waiting request, and no Tokio timer is needed, so this
+/// cannot fail on a runtime built without one. Its cost is precision: a
+/// request whose `wait` has passed is refused when the next permit is
+/// released, that is when the first of the screenings running at its
+/// deadline ends (each is bounded by the 1 MiB body it screens), and the
+/// expired requests ahead of it are refused in turn without being screened.
 async fn acquire(permits: &Arc<Semaphore>, wait: Duration) -> Result<OwnedSemaphorePermit, Rule> {
     match Arc::clone(permits).try_acquire_owned() {
         Ok(permit) => return Ok(permit),
         Err(TryAcquireError::Closed) => return Err(Rule::BodyInspectionFailed),
         Err(TryAcquireError::NoPermits) => {}
     }
-    match tokio::time::timeout(wait, Arc::clone(permits).acquire_owned()).await {
-        Ok(Ok(permit)) => Ok(permit),
-        Ok(Err(_closed)) => Err(Rule::BodyInspectionFailed),
-        Err(_elapsed) => Err(Rule::BodyScreeningBusy),
+    let queued = tokio::time::Instant::now();
+    let Ok(permit) = Arc::clone(permits).acquire_owned().await else {
+        return Err(Rule::BodyInspectionFailed);
+    };
+    if queued.elapsed() >= wait {
+        // Dropping the permit hands it to the next request in line.
+        drop(permit);
+        return Err(Rule::BodyScreeningBusy);
     }
+    Ok(permit)
 }
 
 /// The verdict of a screening task. A task that did not finish (it
@@ -260,31 +276,81 @@ mod tests {
         assert_eq!(permits.available_permits(), 2);
     }
 
+    /// `off_worker` with `permits` and `wait`, spawned, and whether its
+    /// screening ran.
+    fn queued(
+        permits: &Arc<Semaphore>,
+        wait: Duration,
+    ) -> (
+        tokio::task::JoinHandle<Option<Rule>>,
+        Arc<std::sync::atomic::AtomicBool>,
+    ) {
+        let (ran, screen) = recorded();
+        let permits = Arc::clone(permits);
+        let task = tokio::spawn(async move { off_worker(&permits, wait, screen).await });
+        (task, ran)
+    }
+
     #[tokio::test(start_paused = true)]
-    async fn a_body_that_waits_past_the_deadline_is_refused_unscreened() {
+    async fn a_body_that_waited_past_the_deadline_is_refused_unscreened() {
         let permits = permits(2);
         let held = Arc::clone(&permits).acquire_many_owned(2).await.unwrap();
-        let (ran, screen) = recorded();
-        let started = tokio::time::Instant::now();
-        assert_eq!(
-            off_worker(&permits, SCREENING_WAIT, screen).await,
-            Some(Rule::BodyScreeningBusy)
-        );
-        // The paused clock jumps to the deadline (the timer counts whole
-        // milliseconds).
-        let waited = started.elapsed();
-        assert!(waited >= SCREENING_WAIT, "{waited:?}");
-        assert!(
-            waited <= SCREENING_WAIT + Duration::from_millis(1),
-            "{waited:?}"
-        );
-        assert!(!ran.load(std::sync::atomic::Ordering::SeqCst));
-        // The refused request took no permit, and left no place in the queue.
+        let (waiting, ran) = queued(&permits, SCREENING_WAIT);
+        tokio::time::sleep(SCREENING_WAIT).await;
+        // Refused when a permit reaches it, not before: no timer runs.
+        assert!(!waiting.is_finished());
         drop(held);
+        assert_eq!(waiting.await.unwrap(), Some(Rule::BodyScreeningBusy));
+        assert!(!ran.load(std::sync::atomic::Ordering::SeqCst));
+        // The refused request kept no permit.
         assert_eq!(permits.available_permits(), 2);
         let (ran, screen) = recorded();
         assert_eq!(off_worker(&permits, SCREENING_WAIT, screen).await, None);
         assert!(ran.load(std::sync::atomic::Ordering::SeqCst));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_expired_request_hands_its_permit_to_the_next_in_line() {
+        let permits = permits(1);
+        let held = Arc::clone(&permits).acquire_owned().await.unwrap();
+        let (first, first_ran) = queued(&permits, SCREENING_WAIT);
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let (second, second_ran) = queued(&permits, SCREENING_WAIT);
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        // One permit frees: the first request has waited five seconds and
+        // is refused, the second, after two, is screened.
+        drop(held);
+        assert_eq!(first.await.unwrap(), Some(Rule::BodyScreeningBusy));
+        assert_eq!(second.await.unwrap(), None);
+        assert!(!first_ran.load(std::sync::atomic::Ordering::SeqCst));
+        assert!(second_ran.load(std::sync::atomic::Ordering::SeqCst));
+        assert_eq!(permits.available_permits(), 1);
+    }
+
+    #[test]
+    fn the_wait_needs_no_tokio_timer() {
+        // `enable_time` is not called: a timer would panic here.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let permits = permits(2);
+            for (wait, expected) in [
+                (Duration::ZERO, Some(Rule::BodyScreeningBusy)),
+                (SCREENING_WAIT, None),
+            ] {
+                let held = Arc::clone(&permits).acquire_many_owned(2).await.unwrap();
+                let (waiting, ran) = queued(&permits, wait);
+                tokio::task::yield_now().await;
+                drop(held);
+                assert_eq!(waiting.await.unwrap(), expected, "{wait:?}");
+                assert_eq!(
+                    ran.load(std::sync::atomic::Ordering::SeqCst),
+                    expected.is_none()
+                );
+                assert_eq!(permits.available_permits(), 2);
+            }
+        });
     }
 
     #[tokio::test(start_paused = true)]

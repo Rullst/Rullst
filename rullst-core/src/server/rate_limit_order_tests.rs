@@ -115,11 +115,24 @@ fn malicious(length: usize) -> String {
 
 #[tokio::test]
 async fn under_13_1_a_rate_limited_request_has_no_body_read_or_screened() {
-    for environment in [
+    // Without and with a CORS policy, which splits the baseline in two.
+    let cors = SecurityConfig {
+        cors_allow_origins: vec!["https://app.example.com".to_owned()],
+        ..SecurityConfig::default()
+    };
+    for (environment, security) in [
         Environment::Production,
+        Environment::Staging,
         Environment::Development,
         Environment::Test,
-    ] {
+    ]
+    .into_iter()
+    .flat_map(|environment| {
+        [
+            (environment, SecurityConfig::default()),
+            (environment, cors.clone()),
+        ]
+    }) {
         // A small body, screened inline, and one screened on the blocking
         // pool, in each media type the WAF or CSRF reads.
         for (length, content_type) in [
@@ -127,23 +140,19 @@ async fn under_13_1_a_rate_limited_request_has_no_body_read_or_screened() {
             (128 * 1024, "text/plain"),
             (64, "application/x-www-form-urlencoded"),
         ] {
-            let app = limited(
-                1.0,
-                SecurityConfig::default(),
-                environment,
-                BehaviorVersion::V13_1,
-            );
+            let with_cors = !security.cors_allow_origins.is_empty();
+            let app = limited(1.0, security.clone(), environment, BehaviorVersion::V13_1);
             assert_eq!(get(&app, "/").await, StatusCode::OK);
             let (body, read) = watched(malicious(length));
             let response = send(&app, post(body, content_type)).await;
             assert_eq!(
                 response.status(),
                 StatusCode::TOO_MANY_REQUESTS,
-                "{environment:?} {length} {content_type}"
+                "{environment:?} {with_cors} {length} {content_type}"
             );
             assert!(
                 !read.load(Ordering::SeqCst),
-                "{environment:?} {length} {content_type}"
+                "{environment:?} {with_cors} {length} {content_type}"
             );
         }
     }
@@ -311,6 +320,68 @@ async fn the_client_key_is_the_same_in_both_orders() {
                 .unwrap()
                 .status(),
             StatusCode::TOO_MANY_REQUESTS,
+            "{behavior:?}"
+        );
+    }
+}
+
+/// A webhook verifier that counts its calls and accepts every request.
+#[derive(Clone, Default)]
+struct Verifier(Arc<std::sync::atomic::AtomicUsize>);
+
+#[async_trait::async_trait]
+impl crate::security::MachineRequestVerifier for Verifier {
+    async fn verify(
+        &self,
+        request: axum::extract::Request,
+    ) -> Result<axum::extract::Request, crate::security::MachineEndpointError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(request)
+    }
+}
+
+#[tokio::test]
+async fn under_13_1_a_rate_limited_webhook_is_not_verified_or_read() {
+    for (behavior, verified) in [
+        (BehaviorVersion::V13_0, true),
+        (BehaviorVersion::V13_1, false),
+    ] {
+        let verifier = Verifier::default();
+        let policy = crate::security::MachineEndpointPolicy::new(vec![
+            crate::security::MachineEndpoint::signed_webhook(
+                axum::http::Method::POST,
+                "/items",
+                verifier.clone(),
+            )
+            .unwrap(),
+        ])
+        .unwrap();
+        let app = Server::new(application())
+            .rate_limit(RateLimiter::new(RateLimitConfig::per_hour(1.0)))
+            .with_machine_endpoints(policy)
+            .into_static_app_with_behavior(
+                SecurityConfig::default(),
+                Environment::Production,
+                behavior,
+            )
+            .unwrap();
+        assert_eq!(get(&app, "/").await, StatusCode::OK);
+        // A provider sends no cookie.
+        let (body, _) = watched(r#"{"event":"paid"}"#);
+        let delivery = Request::post("/items")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(body)
+            .unwrap();
+        let response = send(&app, delivery).await;
+        assert_eq!(
+            response.status(),
+            StatusCode::TOO_MANY_REQUESTS,
+            "{behavior:?}"
+        );
+        // 13.0 verified the signature, which may read the body, first.
+        assert_eq!(
+            verifier.0.load(Ordering::SeqCst) > 0,
+            verified,
             "{behavior:?}"
         );
     }

@@ -238,7 +238,8 @@ remains separate.
   bounded in bytes too. State is process-local, not a distributed limit. When attached to
   `Server`, the limiter and the Traffic Shield let exact `GET`/`HEAD /health`
   and `/ready` probes through, so load shedding or an exhausted bucket cannot
-  fail a liveness probe. In a debug Development server with `cargo rullst dev`
+  fail a liveness probe; since 13.1.0-rc.2 only a probe without a body and
+  with at most 4 KiB of query string and headers. In a debug Development server with `cargo rullst dev`
   reloading, its `/_rullst/dev-generation` poll, `/_rullst/dev-reload.js` and
   the `/_rullst/dev-telemetry` poll of `cargo rullst dash` also bypass both and
   are not access-logged. In staging and production, successful `/health` and
@@ -619,8 +620,8 @@ which also refuse ordinary content
 body of a `MachineEndpoint::signed_webhook` request is not inspected once its
 verifier accepted it ([webhook bodies](../security-layers.md#webhook-bodies)). A
 body over 64 KiB is screened on the blocking pool, one per CPU (at least two)
-at a time; one that waits five seconds for a slot is refused with `503` and
-`Retry-After: 5` (rule `body-screening-busy`).
+at a time; one that has waited five seconds when a slot reaches it is
+refused with `503` and `Retry-After: 5` (rule `body-screening-busy`).
 
 The CSRF middleware mints a token on the first `GET` of every page except
 static files: paths below `[security]` `csrf_static_prefixes` (default

@@ -2127,9 +2127,15 @@ exactly four things, all in `rullst-core`:
   CSRF, lifecycle admission or Traffic Shield then refuse have taken a token,
   where 13.0.0 counted only the requests that passed them, and a client over
   its budget gets `429` where 13.0.0 answered `403` for a request the WAF or
-  CSRF refuses. The key is derived as before; a custom key extractor
-  (`RateLimiter::with_key_extractor`) no longer finds the `CsrfToken`
-  extension, which CSRF inserts after it. See
+  CSRF refuses. The default key is derived as before. A custom key
+  extractor (`RateLimiter::with_key_extractor`) now runs before the WAF step
+  and CSRF, so it no longer sees what they add: the request that your
+  `MachineRequestVerifier::verify` returns (an extension it attached, such
+  as a verified machine identity) and `CsrfToken`. An extractor that keyed
+  on such an extension silently falls back to its own default for every
+  request; key on what the client sends instead (the socket peer, which
+  `TrustedProxyLayer` resolves first, or a header), or limit verified
+  identities in the handler or a route layer. See
   [the recommended production composition](security-layers.md#recommended-production-composition).
 
 `cargo rullst upgrade` lists the four items, and `deploy:doctor` accepts the
@@ -2271,7 +2277,13 @@ These WAF changes apply to every application, whatever `behavior` says:
   development logs the rule instead. Since 13.1.0-rc.2 a body waits at most
   five seconds for a slot: then the request is refused with `503`,
   `Retry-After: 5` and the `body-screening-busy` rule, whatever
-  `[app] behavior` says (rc.1 let it wait without a limit). Without
+  `[app] behavior` says (rc.1 let it wait without a limit); a short burst
+  of more than about five seconds of screening work therefore answers `503`
+  to the large bodies behind it where rc.1 delayed them. Also since rc.2,
+  under every setting, a `/health` or `/ready` probe that carries a body or
+  more than 4 KiB of query string and headers takes a rate-limit token and
+  can be shed by Traffic Shield; probes from orchestrators and load
+  balancers carry neither. Without
   `behavior = "13.1"` the WAF still runs before `Server::rate_limit` and
   Traffic Shield, so a request it screens has taken no rate-limit token; with
   it, the rate limiter decides first (above). Limit request rates and body

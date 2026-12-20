@@ -350,14 +350,14 @@ async fn inspect_and_restore_body(req: Request, rules: Ruleset) -> Result<Reques
 ///
 /// On a Tokio runtime a body over 64 KiB is screened on the blocking pool,
 /// so the worker thread serves other requests meanwhile, at most one such
-/// body per available CPU (at least two) at a time. A body that waits five
-/// seconds for a free screening slot is refused with `503` and
-/// `Retry-After: 5` (rule `body-screening-busy`), and a screening that does
-/// not finish refuses the request with `503` (`body-inspection-failed`);
-/// the wait uses Tokio's timer, which `#[tokio::main]`,
-/// `#[rullst::runtime::main]` and `Server` enable. The body is read before
-/// the wait starts: the limit applies to the wait for a slot, not to a
-/// client that sends its body slowly.
+/// body per available CPU (at least two) at a time. A body that has waited
+/// five seconds when a screening slot reaches it is refused with `503` and
+/// `Retry-After: 5` (rule `body-screening-busy`), at the latest when the
+/// first screening running at its deadline ends; the check needs no Tokio
+/// timer. A screening that does not finish refuses the request with `503`
+/// (`body-inspection-failed`). The body is read before the wait starts:
+/// the limit applies to the wait for a slot, not to a client that sends its
+/// body slowly.
 ///
 /// The signatures are those of 13.0.0. The ones added in 13.1.0 (see
 /// [`BehaviorVersion`](crate::config::BehaviorVersion)) also apply when the
