@@ -29,7 +29,8 @@ cargo rullst db:migrate
 ```
 
 The command adds `/auth/<provider>` and `/auth/<provider>/callback` (behind
-the password login's per-client rate limit), a "Sign in with …" link on the
+the password login's per-client rate limit; starting a sign-in also passes a
+budget for all clients and one for each IPv6 /48), a "Sign in with …" link on the
 login page, an `oauth_identities` table (provider and subject, unique) and the
 `oauth`, `oauth-<database>` and application `oauth-mock` features. The
 generated callback signs the account in with `make_login_cookie_with_epoch`,
@@ -222,6 +223,15 @@ request.
   (`purge_expired` deletes them on demand). The limit is exact on SQLite and in
   memory; on PostgreSQL and MySQL concurrent saves can pass it by at most
   their number.
+- The limit is one for the whole store: every provider and every visitor
+  shares it, and each `begin_login` adds an entry that stays until its
+  callback or its expiry. Bound what reaches `begin_login`, per client and
+  for all clients together, so that the entries created within one lifetime
+  stay below the limit, and call `ChallengeStore::remove` with the id of the
+  request's challenge cookie (`ChallengeId::parse`) before starting again, so
+  that a browser replaces its attempt instead of adding one. The flow that
+  `make:oauth` generates does both; see
+  [its limits](../cli_reference.md#cargo-rullst-makeoauth-provider).
 
 Concurrent login tabs each have their own challenge, unlike the one active
 challenge of a `tower-sessions` session.

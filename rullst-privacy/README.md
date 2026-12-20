@@ -448,6 +448,15 @@ version everywhere (or retire all old signing keys). Merely adding a key while
 retaining the old key does not invalidate its proofs. Backup rollback cannot
 be detected reliably from that same database alone.
 
+The replay stores have one capacity for all subjects and no per-subject quota:
+a claim records only its nonce digest and expiry, and `ReplayStore::claim`
+receives no subject. Every assessed challenge holds a claim until it expires,
+so the host must limit the assessments of each authenticated subject, as the
+`make:age-gate` consumer does per signed-in account. A quota
+inside the stores would need a subject column, and therefore a new schema
+version with a migration for existing SQLite files and PostgreSQL schemas,
+which the stores do not have; it is not planned for 13.1.
+
 The host owns clock synchronization, challenge storage/quotas, request limits,
 timeouts/cancellation for external capture, endpoint CSRF/authorization,
 provider trust/key revocation, domain idempotency, accessible alternatives and

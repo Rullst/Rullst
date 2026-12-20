@@ -202,6 +202,25 @@ fn public_function(file: &syn::File, name: &str) -> bool {
     })
 }
 
+/// Whether the shared flow in `source` (`src/controllers/oauth/mod.rs`)
+/// takes the client address that the provider modules of this CLI pass to
+/// `start`: it declares the `Client` type and a `start` with that seventh
+/// parameter. A flow written by an earlier CLI does neither.
+pub(crate) fn flow_takes_client(source: &str) -> bool {
+    let Ok(file) = syn::parse_file(source) else {
+        return false;
+    };
+    let declares_client = file
+        .items
+        .iter()
+        .any(|item| matches!(item, Item::Type(alias) if alias.ident == "Client"));
+    let start_takes_it = file.items.iter().any(|item| {
+        matches!(item, Item::Fn(function)
+            if function.sig.ident == "start" && function.sig.inputs.len() == 7)
+    });
+    declares_client && start_takes_it
+}
+
 fn migration_runner(root: &Path) -> io::Result<bool> {
     let mut declared = false;
     let mut called = false;

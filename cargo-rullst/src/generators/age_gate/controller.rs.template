@@ -2,7 +2,7 @@
 use rullst::server::{Extension, Form, HeaderMap, IntoResponse, Next, Request, Response, StatusCode};
 use rullst_privacy::age_assurance::{AgeChallenge, AgeClock, AgeDecision, AgeDeclaration, AgeError, AgeMethod, SystemAgeClock};
 use serde::Deserialize;
-use std::{sync::Arc, time::Duration};
+use std::{sync::{Arc, LazyLock}, time::Duration};
 
 #[path = "age_gate/config.rs"]
 mod config;
@@ -11,6 +11,18 @@ mod page;
 pub use config::AgeGateState;
 
 static STATE: tokio::sync::OnceCell<Arc<AgeGateState>> = tokio::sync::OnceCell::const_new();
+
+/// Declarations each signed-in account may have assessed per minute (burst
+/// and refill); `submit` answers `429` beyond it. The limit is per account:
+/// it does not bound all accounts together.
+const DECLARATIONS_PER_MINUTE: f64 = 6.0;
+
+/// One budget for each account id, kept in this process: several application
+/// processes on one replay store each have their own, so lower the constant
+/// to match.
+static DECLARATIONS: LazyLock<rullst::RateLimiter> = LazyLock::new(|| {
+    rullst::RateLimiter::new(rullst::RateLimitConfig::per_minute(DECLARATIONS_PER_MINUTE))
+});
 
 pub async fn initialize() -> Result<(), AgeError> {
     state().await.map(|_| ())
@@ -85,6 +97,12 @@ pub async fn submit(
         Ok(challenge) => challenge,
         Err(_) => return denied(),
     };
+    // Keyed by the account `auth_middleware` signed in, never by a request
+    // value: one account cannot spend another's budget, and a request
+    // without a session does not reach this handler.
+    if !DECLARATIONS.check_and_consume(&user_id.to_string()) {
+        return too_many();
+    }
     let assessment = tokio::time::timeout(Duration::from_secs(8), state.gate.assess(
         &state.policy, &binding, &challenge, form.answer,
     )).await;
@@ -99,6 +117,10 @@ pub async fn submit(
 
 fn denied() -> Response {
     no_store((StatusCode::FORBIDDEN, "This declaration cannot allow this visit. Return to the dashboard to start again, or contact the service for an appropriate alternative.").into_response())
+}
+
+fn too_many() -> Response {
+    no_store((StatusCode::TOO_MANY_REQUESTS, "Too many declarations from this account. Wait a minute, then return to the dashboard to start again.").into_response())
 }
 
 fn unavailable() -> Response {
