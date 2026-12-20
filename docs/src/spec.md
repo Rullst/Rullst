@@ -281,7 +281,16 @@ of a one-shot upload, file type or byte limit. Library upload quotas and direct
 file protection remain required configuration. Embed SHA-256, TUS SHA-256 and
 CDN advanced HMAC-SHA256 directory tokens have independent documented formats.
 Redirects/ambient proxies/arbitrary remote endpoints are disabled; request,
-response, retry and total-operation budgets are finite. Secret-bearing errors,
+response, retry and total-operation budgets are finite. The total-operation
+budget of a `MediaService` call is 20 seconds by default and, since 13.1,
+`with_operation_timeout` sets it from 5 seconds (one SQLite lock wait must fit)
+to 120 seconds (beyond the slowest operation the adapters' fixed request limits
+allow); another value is `MediaError::OperationTimeoutOutOfRange` at
+construction. It covers authorization, SQLite and the call's provider requests,
+never upload bodies, which the browser sends to the provider. A claimed intent
+is leased for 45 seconds or the timeout plus 25 seconds, whichever is longer,
+so the lease outlives the call that holds it; a call that passes its deadline
+returns `Uncertain` and its intent is reconciled after the lease. Secret-bearing errors,
 credentials, grants and debug output must not leak keys or bearer URLs.
 
 An upload-only Bunny configuration (13.0.0-alpha.5) holds only the library API
@@ -304,9 +313,14 @@ builds pages with `ListedVideo::new` and `VideoPage::new`, which bound titles
 
 Empty or `mock_*` credentials select deterministic offline behavior; mixed modes
 fail configuration. Production rejects mock or loopback-fixture capabilities.
-Automated protocol/browser/disposable-state evidence is required. The owner's
-no-live-account-testing instruction remains in force: actual Bunny account,
-transcoding/CDN interoperability and paid DRM are not validated or implied.
+Automated protocol/browser/disposable-state evidence is required. No automated
+test runs against a live Bunny account: actual Bunny account,
+transcoding/CDN interoperability and paid DRM are not validated or implied by
+the automated suite. The `bunny_live_check` example is a manual check against a
+dedicated test library, never run by CI; it refuses to start without
+`RULLST_BUNNY_LIVE_TEST=1` and its credentials, prints no key or account
+identifier, and deletes the video it created even after a failed step
+([Validating against a real account](managed-video.md#validating-against-a-real-account)).
 See the [supported delivery target](managed-video-roadmap.md).
 
 The opt-in `s3` feature of the Extension `rullst-media` adds S3-compatible

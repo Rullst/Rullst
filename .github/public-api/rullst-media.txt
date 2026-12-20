@@ -110,6 +110,7 @@ pub rullst_media::MediaError::Storage
 pub rullst_media::MediaError::StorageTimeout
 pub rullst_media::MediaError::Signature
 pub rullst_media::MediaError::Unsupported
+pub rullst_media::MediaError::OperationTimeoutOutOfRange
 impl core::clone::Clone for rullst_media::MediaError
 impl core::cmp::Eq for rullst_media::MediaError
 impl core::cmp::PartialEq for rullst_media::MediaError
@@ -639,7 +640,9 @@ pub async fn rullst_media::sqlite::MediaService::upload<A: rullst_media::Authori
 pub async fn rullst_media::sqlite::MediaService::upload_declared<A: rullst_media::Authorization>(&self, auth: &A, actor: &rullst_media::Reference, scope: &rullst_media::Scope, id: &rullst_media::Reference, ttl: u32, declaration: &rullst_media::UploadDeclaration) -> core::result::Result<rullst_media::UploadGrant, rullst_media::MediaError>
 pub async fn rullst_media::sqlite::MediaService::withdraw<A: rullst_media::Authorization>(&self, auth: &A, actor: &rullst_media::Reference, scope: &rullst_media::Scope, id: &rullst_media::Reference, revision: i64) -> core::result::Result<rullst_media::sqlite::Asset, rullst_media::MediaError>
 pub fn rullst_media::sqlite::MediaService::new(provider: P, store: rullst_media::sqlite::SqliteMedia<C>) -> core::result::Result<Self, rullst_media::MediaError>
+pub fn rullst_media::sqlite::MediaService::operation_timeout(&self) -> core::time::Duration
 pub fn rullst_media::sqlite::MediaService::provider(&self) -> &P
+pub fn rullst_media::sqlite::MediaService::with_operation_timeout(self, timeout: core::time::Duration) -> core::result::Result<Self, rullst_media::MediaError>
 impl<P, C> !core::panic::unwind_safe::RefUnwindSafe for rullst_media::sqlite::MediaService<P, C>
 impl<P, C> !core::panic::unwind_safe::UnwindSafe for rullst_media::sqlite::MediaService<P, C>
 impl<P, C> core::marker::Send for rullst_media::sqlite::MediaService<P, C> where P: core::marker::Send, C: core::marker::Send
