@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797800745349,
+  "lastUpdate": 1797803099016,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -44729,6 +44729,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1589,
             "range": "± 23",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "799cc75c6e35f4e8d657371555de0bf21ec0abe4",
+          "message": "feat(media): configurable operation timeout and a manual Bunny live check (#1048)\n\nAdd MediaService::with_operation_timeout (5 to 120 s, default 20 s) and\noperation_timeout; an invalid value returns the new\nMediaError::OperationTimeoutOutOfRange. The lease of a claimed intent is\nmax(45 s, timeout + 25 s), so it outlives the call that holds it; the default\nkeeps 45 s. Add the bunny_live_check example, a manual run against a dedicated\nBunny Stream test library that refuses to start without its environment, never\nprints keys or account ids and deletes what it created. Update the media guide,\nREADME, spec, public-API listing and a changelog fragment.\n\nPart of #998.\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T18:41:34-03:00",
+          "tree_id": "19b381c010c891c7b24f46a5f922769bfc301aae",
+          "url": "https://github.com/Rullst/Rullst/commit/799cc75c6e35f4e8d657371555de0bf21ec0abe4"
+        },
+        "date": 1797803092946,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 655,
+            "range": "± 19",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 876,
+            "range": "± 16",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 226,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1452,
+            "range": "± 34",
             "unit": "ns/iter"
           }
         ]
