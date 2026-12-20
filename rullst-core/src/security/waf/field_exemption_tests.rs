@@ -33,17 +33,17 @@ fn security() -> SecurityConfig {
     security
 }
 
+async fn echo(body: Bytes) -> Bytes {
+    body
+}
+
+/// Echoes the body of every path. The paths with a parameter reach the
+/// fallback: the WAF reads the request path, not the router's match.
 fn routes() -> Router {
-    let echo = post(|body: Bytes| async move { body });
     Router::new()
-        .route("/profile", echo.clone())
-        // rullst-access: owner — test fixture that echoes the body
-        .route("/posts/{id}/edit", echo.clone())
-        // rullst-access: owner — test fixture that echoes the body
-        .route("/posts/{id}/delete", echo.clone())
-        // rullst-access: owner — test fixture that echoes the body
-        .route("/drafts/{id}", echo.clone())
-        .route("/items", echo)
+        .route("/profile", post(echo))
+        .route("/items", post(echo))
+        .fallback(echo)
 }
 
 /// The routes behind `waf_middleware` alone, for an application on `behavior`.
