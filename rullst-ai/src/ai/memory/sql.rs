@@ -44,6 +44,7 @@ fn apply_liveness(options: AnyPoolOptions, ping_idle: bool) -> AnyPoolOptions {
     }
 }
 
+mod begin;
 mod mysql;
 
 /// SQL dialect used by a [`SqlChatMemory`] pool.
@@ -262,9 +263,7 @@ impl ChatMemory for SqlChatMemory {
         let revision = expected_revision
             .checked_add(2)
             .ok_or(ChatMemoryError::RevisionConflict)?;
-        let mut tx = self
-            .pool
-            .begin()
+        let mut tx = begin::begin(&self.pool, self.backend)
             .await
             .map_err(|_| ChatMemoryError::StorageUnavailable)?;
         let update_sql = match self.backend {
@@ -339,9 +338,7 @@ impl ChatMemory for SqlChatMemory {
                 "DELETE FROM rullst_ai_chat_sessions WHERE tenant_id = ? AND conversation_id = ?",
             ),
         };
-        let mut tx = self
-            .pool
-            .begin()
+        let mut tx = begin::begin(&self.pool, self.backend)
             .await
             .map_err(|_| ChatMemoryError::StorageUnavailable)?;
         bind_key(

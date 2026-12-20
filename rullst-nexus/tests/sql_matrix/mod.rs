@@ -4,7 +4,9 @@
 //! on the server's type system and collations, which SQLite cannot show.
 
 mod audit;
+mod cancelled_begin;
 mod composite;
+mod dropped;
 mod edges;
 mod temporal;
 
@@ -204,6 +206,7 @@ pub async fn exercise(database_url: &str, driver: &str) {
     temporal::native_date_time_columns_round_trip(&app, pool, driver).await;
     audit::required_audit_round_trip(pool, driver).await;
     edges::edge_cases(pool, driver).await;
+    dropped::dropped_requests_leave_no_transaction(&app, pool, driver).await;
 }
 
 /// NEXUS-05 and NX2-04: numbers, relations and both Boolean column shapes
