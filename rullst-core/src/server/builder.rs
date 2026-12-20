@@ -270,6 +270,12 @@ impl Server {
     /// Attaches a global RateLimiter to the server.
     ///
     /// Exact `GET`/`HEAD /health` and `/ready` probes do not consume tokens.
+    ///
+    /// With `[app] behavior = "13.1"` the limiter runs inside the security
+    /// baseline, after the secure headers and CORS and before the WAF and
+    /// CSRF: a request it refuses gets `429` before its head or body is
+    /// screened or read. With `"13.0"` (the default) it runs after the
+    /// baseline, lifecycle admission and Traffic Shield, as in 13.0.0.
     pub fn rate_limit(mut self, limiter: crate::resilience::RateLimiter) -> Self {
         self.limiter = Some(limiter);
         self

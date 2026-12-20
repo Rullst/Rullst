@@ -23,7 +23,12 @@ use std::fmt;
 ///   HTML character references, a second percent-decoding pass and the
 ///   content of MySQL executable comments (`/*!50000 … */`). They refuse
 ///   requests that 13.0.0 accepted, such as a form field holding an inline
-///   SVG icon or the text `window.onload = init`.
+///   SVG icon or the text `window.onload = init`;
+/// - runs [`Server::rate_limit`](crate::Server::rate_limit)'s limiter inside
+///   the security baseline, after the secure headers and CORS and before the
+///   WAF and CSRF, so a request it refuses has nothing of its head or body
+///   screened or read; every request it admits then takes a token, also one
+///   that the WAF, CSRF, lifecycle admission or Traffic Shield refuses.
 ///
 /// Outside [`Server`](crate::Server),
 /// [`waf_middleware`](crate::security::waf_middleware) and
@@ -44,8 +49,8 @@ pub enum BehaviorVersion {
     /// start unless `RULLST_ENV`, `APP_ENV`, or `[app].env` is set,
     /// `Server`'s security baseline installs `Extension<Arc<SecurityConfig>>`
     /// without cloning `SecurityConfig` per request (and no owned
-    /// `Extension<SecurityConfig>`), and the WAF adds the rules introduced in
-    /// 13.1.0.
+    /// `Extension<SecurityConfig>`), the WAF adds the rules introduced in
+    /// 13.1.0, and `Server::rate_limit` decides before the WAF and CSRF.
     #[serde(rename = "13.1")]
     V13_1,
 }
@@ -76,6 +81,14 @@ impl BehaviorVersion {
     pub const fn shares_security_config_extension(self) -> bool {
         matches!(self, Self::V13_1)
     }
+
+    /// Whether [`Server::rate_limit`](crate::Server::rate_limit)'s limiter
+    /// decides inside the security baseline, before the WAF screens the
+    /// request and CSRF reads its body, instead of after the baseline,
+    /// lifecycle admission and Traffic Shield.
+    pub(crate) const fn rate_limits_before_request_checks(self) -> bool {
+        matches!(self, Self::V13_1)
+    }
 }
 
 impl fmt::Display for BehaviorVersion {
@@ -99,11 +112,13 @@ mod tests {
         assert_eq!(BehaviorVersion::V13_0.to_string(), "13.0");
         assert!(!BehaviorVersion::V13_0.requires_explicit_env_in_release());
         assert!(!BehaviorVersion::V13_0.shares_security_config_extension());
+        assert!(!BehaviorVersion::V13_0.rate_limits_before_request_checks());
 
         assert_eq!(BehaviorVersion::V13_1.as_str(), "13.1");
         assert_eq!(BehaviorVersion::V13_1.to_string(), "13.1");
         assert!(BehaviorVersion::V13_1.requires_explicit_env_in_release());
         assert!(BehaviorVersion::V13_1.shares_security_config_extension());
+        assert!(BehaviorVersion::V13_1.rate_limits_before_request_checks());
     }
 
     #[test]

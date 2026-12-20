@@ -253,9 +253,11 @@ remains separate.
   `behavior = "13.1"`, under which release builds refuse to start unless
   `RULLST_ENV`, `APP_ENV`, or `[app].env` explicitly selects the environment,
   the security baseline shares `Extension<Arc<SecurityConfig>>` (handlers
-  that extract `Extension<SecurityConfig>` must extract the `Arc`), and the
+  that extract `Extension<SecurityConfig>` must extract the `Arc`), the
   WAF adds the
-  [rules introduced in 13.1](../security-layers.md#waf-rules-added-in-131). Without `RUST_LOG`, the
+  [rules introduced in 13.1](../security-layers.md#waf-rules-added-in-131),
+  and `Server::rate_limit` decides before the WAF and CSRF
+  ([recommended production composition](../security-layers.md#recommended-production-composition)). Without `RUST_LOG`, the
   default tracing filter is `info,sqlx=warn`; see the
   [telemetry guide](../telemetry-guide.md#health-probes-in-the-access-log).
 - **Development dashboard telemetry (v13):** under the same conditions `Server`
@@ -615,7 +617,10 @@ references, a second percent-decoding pass and MySQL executable comments,
 which also refuse ordinary content
 ([rules added in 13.1](../security-layers.md#waf-rules-added-in-131)). The
 body of a `MachineEndpoint::signed_webhook` request is not inspected once its
-verifier accepted it ([webhook bodies](../security-layers.md#webhook-bodies)).
+verifier accepted it ([webhook bodies](../security-layers.md#webhook-bodies)). A
+body over 64 KiB is screened on the blocking pool, one per CPU (at least two)
+at a time; one that waits five seconds for a slot is refused with `503` and
+`Retry-After: 5` (rule `body-screening-busy`).
 
 The CSRF middleware mints a token on the first `GET` of every page except
 static files: paths below `[security]` `csrf_static_prefixes` (default

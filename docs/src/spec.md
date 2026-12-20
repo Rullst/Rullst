@@ -2060,8 +2060,10 @@ the same server-authoritative controls.
   security baseline installs `Extension<Arc<SecurityConfig>>` without cloning
   an owned `SecurityConfig` on every request, so a handler that extracts
   `Extension<SecurityConfig>` must extract `Extension<Arc<SecurityConfig>>`
-  or its route answers `500`, and the WAF adds the rules introduced in 13.1.0
-  (see WAF Rules by Behavior Version below); `apply_security_baseline_shared`
+  or its route answers `500`, the WAF adds the rules introduced in 13.1.0
+  (see WAF Rules by Behavior Version below), and since 13.1.0-rc.2
+  `Server::rate_limit` decides inside the security baseline before the WAF
+  and CSRF (see WAF Body Screening and Rate-Limit Order below); `apply_security_baseline_shared`
   offers the same shared-`Arc` baseline for custom routers, and removes an
   owned `SecurityConfig` that a layer outside it installed, so the innermost
   baseline's configuration is the one its middlewares read;
@@ -2247,6 +2249,28 @@ the same server-authoritative controls.
   `User-Agent` stay inspected), a refused one gets the machine endpoint's
   `401`. Bodies of `csrf_signed_webhook_paths` routes and of address-token,
   bearer and mutual-TLS endpoints stay inspected.
+* **WAF Body Screening and Rate-Limit Order (13.1):** A textual body over
+  64 KiB is screened on Tokio's blocking pool, at most one per available CPU
+  (at least two) at a time; the others wait for a slot in arrival order.
+  Since 13.1.0-rc.2, under every `[app] behavior`, a body that waits five
+  seconds is refused with `503`, `Retry-After: 5`, `Cache-Control: no-store`
+  and the WAF rule `body-screening-busy` (the access log writes
+  `refused by waf`; the development report logs the rule and passes the
+  request); a request dropped while it waits gives up its place and takes no
+  slot, and a slot taken is released when its screening ends, even if the
+  request was dropped meanwhile. The wait starts after the body has been read
+  (at most 1 MiB, with no time limit). The wait needs Tokio's timer, which
+  `Server`, `#[tokio::main]` and `#[rullst::runtime::main]` enable. Under
+  `behavior = "13.1"` `Server::rate_limit` (static and hot-reload servers)
+  runs inside the security baseline after the secure headers and CORS and
+  before the WAF and CSRF, with the same key extractor, health-probe and
+  development-poll exemptions: a request over its budget gets the limiter's
+  `429` without its head or body being screened or read, and every request it
+  admits takes a token, including those the WAF, CSRF, lifecycle admission or
+  Traffic Shield then refuse. Under `"13.0"` it runs inside Traffic Shield
+  after the baseline and lifecycle, as in 13.0.0. Rate limiters on the
+  application's router or routes run after the WAF and CSRF under either
+  setting.
 * **Double-Submit Form Contract:** `csrf_middleware` installs a
   request-scoped `CsrfToken` for the token of the CSRF cookie on eligible
   `GET` and `HEAD` requests (HEAD mirrors GET's headers, including a new

@@ -62,7 +62,7 @@ pub(super) fn summary(root: &Path, target: &Version) -> Option<BehaviorUpgradeSu
 }
 
 /// What `behavior = "13.1"` changes, as `cargo rullst upgrade` prints it.
-const OPT_IN_CHANGES: [(&str, &str); 3] = [
+const OPT_IN_CHANGES: [(&str, &str); 4] = [
     (
         "13.1",
         "release builds refuse to start unless RULLST_ENV, APP_ENV, or [app].env is set",
@@ -74,6 +74,10 @@ const OPT_IN_CHANGES: [(&str, &str); 3] = [
     (
         "13.1",
         "the Core WAF adds rules in staging and production (inline `<svg`, `onload`/`onerror`/`onfocus`/`onmouseover` with spaces before `=`, numeric character references, a second percent-decoding pass, the content of MySQL `/*! */` comments) that also refuse ordinary content such as an inline SVG icon, `window.onload = init` or an already-encoded URL; run in development first, read the `rullst::security::waf` warnings and list the body fields that take such content in [security] waf_body_exempt_fields, or a route whose whole body does in [security] waf_body_exempt_paths",
+    ),
+    (
+        "13.1",
+        "Server::rate_limit decides before the WAF and CSRF: a client over its budget gets 429 before its request is screened, and requests that the WAF, CSRF, lifecycle admission or Traffic Shield refuse now take a token too",
     ),
 ];
 
@@ -165,6 +169,10 @@ mod tests {
         assert!(text_13_1.contains(
             "list the body fields that take such content in [security] waf_body_exempt_fields, or a route whose whole body does in [security] waf_body_exempt_paths\n"
         ));
+        // The server's rate limiter moves ahead of the WAF and CSRF.
+        assert!(text_13_1.contains(
+            "  - 13.1: Server::rate_limit decides before the WAF and CSRF: a client over its budget gets 429 before its request is screened"
+        ));
 
         let md_13_1 = report::render_report(root.path(), &v13_1, &[], &scan);
         assert!(md_13_1.contains("## Behavior defaults"));
@@ -183,7 +191,7 @@ mod tests {
         let changes = json_13_1["behavior_version"]["opt_in_changes"]
             .as_array()
             .unwrap();
-        assert_eq!(changes.len(), 3);
+        assert_eq!(changes.len(), 4);
         assert!(
             changes[2]["summary"]
                 .as_str()

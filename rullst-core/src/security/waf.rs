@@ -24,12 +24,14 @@ mod fields;
 mod first_byte;
 mod json;
 mod report;
+mod rule;
 mod ruleset;
 mod text;
 
 pub(crate) use fields::MultipartExemptFields;
 use json::json_contains_malicious_pattern;
 pub(super) use report::with_waf_report;
+use rule::Rule;
 pub(crate) use ruleset::Ruleset;
 use text::{contains_ignore_ascii_case, contains_malicious_pattern, path_contains_traversal};
 
@@ -65,107 +67,6 @@ mod tests;
 mod v13_0_reference_tests;
 
 const MAX_INSPECTED_REQUEST_BYTES: usize = 1024 * 1024;
-
-fn plain_response(status: StatusCode, message: &'static str) -> Response {
-    let mut response = Response::new(Body::from(message));
-    *response.status_mut() = status;
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("text/plain; charset=utf-8"),
-    );
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
-}
-
-/// A WAF rule a request breaks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Rule {
-    /// The `User-Agent` contains a `user_agent_blocklist` entry.
-    UserAgent,
-    /// The percent-decoded path contains a traversal signature.
-    PathTraversal,
-    /// The query string carries a signature.
-    Query,
-    /// The `Referer` carries a signature.
-    Referer,
-    /// A cookie pair carries a signature.
-    Cookie,
-    /// The textual body carries a signature.
-    Body,
-    /// The body is compressed or otherwise encoded.
-    BodyEncoding,
-    /// The declared `Content-Length` exceeds the inspection limit.
-    BodyTooLarge,
-    /// The body exceeds the inspection limit or could not be read.
-    BodyUnreadable,
-    /// The textual body is not UTF-8.
-    BodyNotUtf8,
-    /// The body's screening did not finish.
-    BodyInspectionFailed,
-    /// A `multipart/form-data` text field carries a signature.
-    MultipartField,
-}
-
-impl Rule {
-    /// The rule's name in development logs.
-    fn name(self) -> &'static str {
-        match self {
-            Self::UserAgent => "user-agent-blocklist",
-            Self::PathTraversal => "path-traversal",
-            Self::Query => "query-signature",
-            Self::Referer => "referer-signature",
-            Self::Cookie => "cookie-signature",
-            Self::Body => "body-signature",
-            Self::BodyEncoding => "body-encoding",
-            Self::BodyTooLarge | Self::BodyUnreadable => "body-too-large",
-            Self::BodyNotUtf8 => "body-not-utf8",
-            Self::BodyInspectionFailed => "body-inspection-failed",
-            Self::MultipartField => "multipart-field-signature",
-        }
-    }
-
-    /// The response staging and production send for this rule.
-    fn refusal(self) -> Response {
-        let (status, message) = match self {
-            Self::UserAgent => (
-                StatusCode::FORBIDDEN,
-                "Access Denied: Suspicious User-Agent blocked by Rullst Shield WAF.",
-            ),
-            Self::PathTraversal
-            | Self::Query
-            | Self::Referer
-            | Self::Cookie
-            | Self::Body
-            | Self::MultipartField => (
-                StatusCode::FORBIDDEN,
-                "Access Denied: Malicious pattern detected by Rullst Shield WAF.",
-            ),
-            Self::BodyEncoding => (
-                StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                "Encoded request bodies cannot be inspected by the WAF.",
-            ),
-            Self::BodyTooLarge => (
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "Request body exceeds the WAF inspection limit.",
-            ),
-            Self::BodyUnreadable => (
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "Request body could not be inspected within the WAF limit.",
-            ),
-            Self::BodyNotUtf8 => (
-                StatusCode::BAD_REQUEST,
-                "Declared textual request body is not valid UTF-8.",
-            ),
-            Self::BodyInspectionFailed => (
-                StatusCode::SERVICE_UNAVAILABLE,
-                "The WAF could not inspect the request body.",
-            ),
-        };
-        crate::server::refused(plain_response(status, message), crate::server::Refusal::WAF)
-    }
-}
 
 /// The application's security configuration, else the process-global one.
 pub(super) fn security_config(req: &Request) -> &crate::config::SecurityConfig {
@@ -449,8 +350,14 @@ async fn inspect_and_restore_body(req: Request, rules: Ruleset) -> Result<Reques
 ///
 /// On a Tokio runtime a body over 64 KiB is screened on the blocking pool,
 /// so the worker thread serves other requests meanwhile, at most one such
-/// body per available CPU (at least two) at a time; a screening that does
-/// not finish refuses the request with `503`.
+/// body per available CPU (at least two) at a time. A body that waits five
+/// seconds for a free screening slot is refused with `503` and
+/// `Retry-After: 5` (rule `body-screening-busy`), and a screening that does
+/// not finish refuses the request with `503` (`body-inspection-failed`);
+/// the wait uses Tokio's timer, which `#[tokio::main]`,
+/// `#[rullst::runtime::main]` and `Server` enable. The body is read before
+/// the wait starts: the limit applies to the wait for a slot, not to a
+/// client that sends its body slowly.
 ///
 /// The signatures are those of 13.0.0. The ones added in 13.1.0 (see
 /// [`BehaviorVersion`](crate::config::BehaviorVersion)) also apply when the

@@ -70,7 +70,7 @@ From the outermost layer to your handler:
 | 3 | CORS allowlist | Core baseline | `[security] cors_allow_origins` |
 | 4 | WAF | Core baseline | Automatic: refuses in staging/production, only logs in development, off in test |
 | 5 | CSRF (and exact machine endpoints) | Core baseline | Automatic; `Server::with_machine_endpoints` for API, webhook and mTLS routes |
-| 6 | Readiness and drain, Traffic Shield, per-peer rate limit | Core `Server` | `with_lifecycle`, `shield`, `rate_limit` |
+| 6 | Readiness and drain, Traffic Shield, per-peer rate limit (with `behavior = "13.1"` the rate limit runs between layers 3 and 4) | Core `Server` | `with_lifecycle`, `shield`, `rate_limit` |
 | 7 | Honeypot trap paths and peer bans | `rullst-security` | `HoneypotLayer` |
 | 8 | Response secret masking | `rullst-security` | `DlpResponseLayer` |
 | 9 | Per-route guards | `rullst-security` | `cswsh_guard_middleware` on WebSocket routes, `json_schema_guard_middleware` on JSON write routes |
@@ -82,15 +82,47 @@ you add 7 to 11 to your router. The [canonical production preset](security-archi
 is the full machine-readable ordering contract, including request-body
 limits, request IDs and tracing.
 
-Layers 2 to 5 run before layer 6. A request that the WAF or CSRF refuses
-never takes a rate-limit token, and the WAF reads and screens a textual body
-of up to 1 MiB before Traffic Shield or the rate limiter sees the request.
+With `[app] behavior = "13.1"` (the setting `cargo rullst new` writes) the
+per-peer rate limit of layer 6 decides inside the baseline, after layers 2
+and 3 and before layers 4 and 5: a request over its budget gets `429`, with
+the secure headers and the CORS headers, before the WAF screens its path,
+query, headers or body and before CSRF reads a form body. Every request the
+limiter admits then passes the WAF and CSRF as before, and counts against
+the budget even when they refuse it. The limiter comes before the WAF's
+checks of the path, query and headers too: they cost CPU time in proportion
+to the head's size, and a client sending refused requests is then limited
+like any other. Readiness, drain and Traffic Shield stay after the
+baseline.
+
+Without that setting (or with `behavior = "13.0"`) layers 2 to 5 run before
+layer 6, as in 13.0.0: a request that the WAF or CSRF refuses never takes a
+rate-limit token, and the WAF reads and screens a textual body of up to
+1 MiB before Traffic Shield or the rate limiter sees the request.
+
+A rate limiter that the application adds to its router or to a route (the
+`credential_rate_limit` that `cargo rullst auth` and the SaaS starter put on
+the sign-in routes, `rullst_security::rate_limit_middleware`) runs inside the
+baseline whatever the setting says, after the WAF and CSRF: `Server` puts the
+baseline around the router, and those limiters need the route that the
+router matches. Only `Server::rate_limit` and the reverse proxy can refuse a
+request before its body is screened.
+
 Screening a body costs CPU time in proportion to its size. A body over
 64 KiB is screened on Tokio's blocking pool, so the async workers keep
 serving other requests meanwhile; the process screens at most one such body
-per available CPU (at least two) at a time, and the others wait. Rullst does not limit how many bodies one
-client may send for screening: when that matters, limit request rates and
-body sizes in the reverse proxy.
+per available CPU (at least two) at a time, and the others wait for a slot
+in arrival order. A body that waits five seconds is refused with `503`,
+`Retry-After: 5` and the WAF rule `body-screening-busy` (the access log says
+`refused by waf`; development logs the rule and lets the request through).
+The wait starts once the body has arrived, so a client sending its body
+slowly holds a connection and up to 1 MiB of memory, but no slot; the WAF
+sets no time limit on reading a body. What an attacker can still do:
+clients that send crafted bodies of up to 1 MiB faster than the slots screen
+them (about one per 95 ms per slot under the 13.1 rules on a laptop CPU)
+keep every slot busy, and other bodies over 64 KiB then wait up to five
+seconds and get `503`; smaller bodies, screened on the worker that read them,
+and requests without a body are not delayed by the slots. Limit request
+rates, body sizes and body read times in the reverse proxy.
 
 ```rust,ignore
 use axum::{Extension, Router, middleware::from_fn};
