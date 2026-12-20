@@ -370,3 +370,5 @@ fn an_unrecognized_router_and_page_become_instructions() {
 
 #[path = "providers_tests.rs"]
 mod providers_tests;
+#[path = "start_limits_tests.rs"]
+mod start_limits_tests;

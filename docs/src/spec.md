@@ -457,7 +457,15 @@ binding references are domain-separated keyed digests of server-resolved user,
 tenant and authenticated session, never request-supplied identities. Application
 keys and replay storage are mandatory; initialization, timeout, stale context or
 unknown/negative answers cannot grant access. SQLite and PostgreSQL are explicit
-profiles with their existing deployment obligations. Generation refuses unknown
+profiles with their existing deployment obligations. Since 13.1.0-rc.2 the
+generated `submit` consumes one token of a `rullst::RateLimiter` bucket keyed
+by the authenticated account id (`DECLARATIONS_PER_MINUTE`, six, per process)
+after the challenge token opens and before the assessment claims its nonce,
+and answers `429` without it, because every assessed declaration keeps a claim
+in the replay store until the challenge expires and the store has one capacity
+for all accounts. The replay stores themselves have no per-subject quota: a
+claim records only its nonce digest and expiry, and `ReplayStore::claim`
+receives no subject. Generation refuses unknown
 or already-modified route shapes before writing. This command selects the matching
 registry dependency unless the caller explicitly supplies a matching local source
 (`--privacy-source`). Other blueprint adapters,
@@ -914,7 +922,22 @@ OIDC nonce, provider, same-site return path) is stored with
 application database, keyed by a digest of an opaque 256-bit id that is the
 only value in the `rullst_oauth_challenge` cookie (`Path=/auth/<provider>`,
 ten minutes, `HttpOnly`, `SameSite=Lax`, `Secure` in staging and production
-and on HTTPS). The callback consumes the challenge atomically before
+and on HTTPS). The table holds at most `MAX_LIVE_CHALLENGES` attempts
+(10,000 as generated) for every provider and visitor together. Since
+13.1.0-rc.2 the generated `start` stores a challenge only after two in-memory
+token buckets of `rullst::RateLimiter` admit it, first one per IPv6 /48 of the
+client address (`NETWORK_STARTS_PER_MINUTE`, 60; IPv4 and IPv4-mapped clients
+have none), then one for all clients (`STARTS_PER_MINUTE`, the table's limit
+divided by a challenge's lifetime in minutes plus one, 909, and never below
+one); a refusal is `429` with the login page, before the challenge store is
+used, and leaves the challenge cookie unchanged. An admitted start first removes, with `ChallengeStore::remove`,
+the challenge named by the request's challenge cookie (read as the callback
+reads it: nothing for a missing, malformed, unknown or ambiguous value), and a
+failed removal is logged and does not stop the start. The provider handlers
+pass the request's `ConnectInfo<SocketAddr>`, which `[security]
+trusted_proxies` replaces with the forwarded client. The budgets are per
+process, and a provider added to a flow of an earlier CLI is generated without
+that argument. The callback consumes the challenge atomically before
 validating state, PKCE and, for OpenID Connect, the ID token and its nonce. A
 provider subject already in `oauth_identities` (provider and subject unique,
 user id cascading) signs in. Otherwise only an email the provider verified is

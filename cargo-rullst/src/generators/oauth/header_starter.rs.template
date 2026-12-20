@@ -8,6 +8,17 @@
 //! `rullst_connect_login_challenges` table of the application database
 //! (created on first use), and the callback consumes them exactly once.
 //!
+//! The table holds a limited number of attempts (`MAX_LIVE_CHALLENGES`),
+//! shared by every provider and visitor. Starting a sign-in is therefore
+//! bounded per client by the route's `credential_rate_limit`, and here per
+//! IPv6 /48 and for all clients together (`NETWORK_STARTS_PER_MINUTE`,
+//! `STARTS_PER_MINUTE`); a browser that starts again replaces its earlier
+//! attempt. Clients spread over many unrelated networks can still use up the
+//! shared budget, and provider sign-in then answers `429` to everyone until
+//! they stop; the password login and signed-in sessions are not affected.
+//! Behind a reverse proxy, set `[security] trusted_proxies`, or every
+//! visitor counts as the proxy.
+//!
 //! Accounts: a provider identity already linked in `oauth_identities`
 //! (provider + the provider's stable subject) signs in. Otherwise the
 //! provider must report the email address as verified: a new address creates

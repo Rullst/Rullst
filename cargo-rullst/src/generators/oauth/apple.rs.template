@@ -121,6 +121,7 @@ pub struct StartQuery {
 /// Apple's sign-in page.
 pub async fn start(
     headers: HeaderMap,
+    client: super::Client,
     csrf: Option<Extension<rullst::security::CsrfToken>>,
     csp_nonce: Option<Extension<rullst::security::CspNonce>>,
     Query(query): Query<StartQuery>,
@@ -132,7 +133,7 @@ pub async fn start(
     // Apple POSTs the callback from its own site; the mock returns with a
     // same-site GET, which the default cookie already reaches.
     let cross_site_post = !provider.credential_mode().is_mock();
-    super::start(PROVIDER, provider, LoginOptions::oidc(PROVIDER), query.next.as_deref(), &page, cross_site_post).await
+    super::start(PROVIDER, provider, LoginOptions::oidc(PROVIDER), query.next.as_deref(), &page, cross_site_post, &client).await
 }
 
 /// The form Apple POSTs to the callback.
