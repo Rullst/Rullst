@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797780238693,
+  "lastUpdate": 1797785797804,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -30399,6 +30399,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 2947,
             "range": "± 78",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1e6b46dcd3d88d79f6b8af2992c4b56685cd44de",
+          "message": "docs(site): qualify the benchmark wording and add the 13.1.0-rc.1 chart to the README (#1042)\n\n* docs(site): qualify the benchmark wording and drop figures from older runs\n\nThe landing card leads with the lowest speed score and says what the RAM\nafter the logins likely reflects. The minimal-row sentences say the two\nrows differ only in Server and its middleware, and that the split between\nthe stack's parts was not measured. The Hello world cost line gives the\nCPU-per-request ratio from the data instead of \"what you pay\". Removed\n\"the database usually limits speed\" and the \"real application\" framing.\nThe 13.1 note asks for a same-run comparison. The tie margin is described\nas \"cannot show a difference\". The static landing and comparison texts no\nlonger quote the 27 November and 4 December no-ping and minimal figures.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(readme): add the 13.1.0-rc.1 benchmark chart against Axum\n\nA chart of Rullst as generated and Rullst (minimal) relative to Axum from\nRullst/Benchmarks run 50472175216, with its caption, four statements from\nthe published data and a footnote on tie margins, the connection-pool test,\nCSRF and session designs, authorship and scope. The Portuguese README gets\nthe same section. The SVGs are copies of bench/chart.py's output for that\nrun.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* chore(typos): accept wrk, the load generator the README names\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(readme): update the benchmark chart copies with the label halo\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T13:38:44-03:00",
+          "tree_id": "6511f4466c37a70af2d1309b4d5201c80d734e9b",
+          "url": "https://github.com/Rullst/Rullst/commit/1e6b46dcd3d88d79f6b8af2992c4b56685cd44de"
+        },
+        "date": 1797785796725,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 931,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 709,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1662,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 2563,
+            "range": "± 18",
             "unit": "ns/iter"
           }
         ]
