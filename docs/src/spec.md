@@ -2110,7 +2110,11 @@ the same server-authoritative controls.
     replaced by `408 Request Timeout` with `Connection: close`,
     `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`; the
     access log writes `refused by body-timeout`, and the connection closes
-    after the response. A part already received is still delivered, so a
+    after the response without reading the rest of the body. A client still
+    sending then may get a connection reset instead of the `408` (the
+    system resets a connection closed with data arriving, and a Windows
+    client discards a received response when the reset arrives; the loopback
+    test accepts either on Windows). A part already received is still delivered, so a
     body read to its end in time, a request without a body, the time a
     handler spends after reading the body, response streams (server-sent
     events) and WebSocket messages are not affected. `408` was chosen over
@@ -2128,8 +2132,16 @@ the same server-authoritative controls.
     connection and releases its place. It measures a stall, not a
     response's length: a download is not cut while the client takes about
     a third of the send buffer within each limit, and a slower reader of a
-    large response is cut. A connection with nothing to write (a quiet event stream or WebSocket, a
-    handler still working) is never timed. The operating system buffers
+    large response is cut. A connection with nothing to write (a quiet
+    event stream or WebSocket, a handler still working) is never timed.
+    Each write in the limited loop hands the system at most 256 KiB
+    (`WRITE_CHUNK`, whatever the limits set): Windows takes the whole of a
+    non-blocking write of any size while the send buffer is not full, so
+    one large body would be taken at once, the connection would end and
+    free its place, and the system would hold the response for a client
+    that never reads it, without the stall limit ever starting. Linux and
+    macOS take only what fits, so there the cap costs at most a system call
+    per 256 KiB. The operating system buffers
     some bytes before a write waits, so a small response completes on the
     server's side whatever the client does. A write is woken when the
     system reports room in the send buffer, which Linux does once about a

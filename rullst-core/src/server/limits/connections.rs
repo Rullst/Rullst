@@ -237,6 +237,43 @@ impl AsyncRead for Counted {
     }
 }
 
+/// The most bytes one write hands to the system. Windows takes the whole of
+/// a non-blocking send, whatever its size, while the socket's send buffer
+/// is not full, so without this cap a large response body passed in one
+/// write would be taken at once: the write would never wait, the
+/// write-stall limit would never start, and the connection would end, its
+/// place freed, while the system still held the response for a client that
+/// never reads it. Elsewhere the system takes only what fits, so the cap
+/// adds a system call per chunk at most.
+const WRITE_CHUNK: usize = 256 * 1024;
+
+/// The first [`WRITE_CHUNK`] bytes of `buf`.
+fn chunk(buf: &[u8]) -> &[u8] {
+    &buf[..buf.len().min(WRITE_CHUNK)]
+}
+
+/// The leading buffers of a vectored write that fit in [`WRITE_CHUNK`]
+/// bytes, or the start of the first non-empty one when even that is larger.
+enum Capped<'a, 'b> {
+    Vectored(&'a [io::IoSlice<'b>]),
+    Single(&'a [u8]),
+}
+
+fn capped<'a, 'b>(bufs: &'a [io::IoSlice<'b>]) -> Capped<'a, 'b> {
+    let mut total = 0;
+    for (index, buf) in bufs.iter().enumerate() {
+        if total + buf.len() > WRITE_CHUNK {
+            return if total == 0 {
+                Capped::Single(chunk(buf))
+            } else {
+                Capped::Vectored(&bufs[..index])
+            };
+        }
+        total += buf.len();
+    }
+    Capped::Vectored(bufs)
+}
+
 impl AsyncWrite for Counted {
     fn poll_write(
         mut self: Pin<&mut Self>,
@@ -244,7 +281,7 @@ impl AsyncWrite for Counted {
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
         let this = &mut *self;
-        let write = Pin::new(&mut this.stream).poll_write(cx, buf);
+        let write = Pin::new(&mut this.stream).poll_write(cx, chunk(buf));
         match this.write_stall.as_mut() {
             Some(stall) => stall.check(cx, write),
             None => write,
@@ -257,7 +294,11 @@ impl AsyncWrite for Counted {
         bufs: &[io::IoSlice<'_>],
     ) -> Poll<io::Result<usize>> {
         let this = &mut *self;
-        let write = Pin::new(&mut this.stream).poll_write_vectored(cx, bufs);
+        let stream = Pin::new(&mut this.stream);
+        let write = match capped(bufs) {
+            Capped::Vectored(bufs) => stream.poll_write_vectored(cx, bufs),
+            Capped::Single(buf) => stream.poll_write(cx, buf),
+        };
         match this.write_stall.as_mut() {
             Some(stall) => stall.check(cx, write),
             None => write,
@@ -297,5 +338,48 @@ mod tests {
             write_stall: None,
         };
         assert!(counted.is_write_vectored());
+    }
+
+    fn lengths(bufs: &[io::IoSlice<'_>]) -> Vec<usize> {
+        match capped(bufs) {
+            Capped::Vectored(bufs) => bufs.iter().map(|buf| buf.len()).collect(),
+            Capped::Single(buf) => vec![buf.len(), usize::MAX],
+        }
+    }
+
+    #[test]
+    fn writes_hand_the_system_at_most_one_chunk() {
+        // The cap the documentation states.
+        assert_eq!(WRITE_CHUNK, 262_144);
+        let big = vec![0_u8; 3 * WRITE_CHUNK];
+        assert_eq!(chunk(&big).len(), WRITE_CHUNK);
+        assert_eq!(chunk(&big[..WRITE_CHUNK + 1]).len(), WRITE_CHUNK);
+        assert_eq!(chunk(&big[..WRITE_CHUNK]).len(), WRITE_CHUNK);
+        assert_eq!(chunk(&big[..10]).len(), 10);
+        assert!(chunk(&[]).is_empty());
+
+        let slice = |length: usize| io::IoSlice::new(&big[..length]);
+        // Buffers that fit together go in one vectored write.
+        assert_eq!(lengths(&[slice(100), slice(200)]), [100, 200]);
+        assert_eq!(
+            lengths(&[slice(100), slice(WRITE_CHUNK - 100)]),
+            [100, WRITE_CHUNK - 100]
+        );
+        // A buffer that would pass the cap waits for the next write.
+        assert_eq!(
+            lengths(&[slice(100), slice(WRITE_CHUNK - 99), slice(5)]),
+            [100]
+        );
+        assert_eq!(lengths(&[slice(100), slice(3 * WRITE_CHUNK)]), [100]);
+        // A first buffer larger than the cap is cut, also behind empty ones.
+        assert_eq!(
+            lengths(&[slice(3 * WRITE_CHUNK), slice(5)]),
+            [WRITE_CHUNK, usize::MAX]
+        );
+        assert_eq!(
+            lengths(&[slice(0), slice(WRITE_CHUNK + 1)]),
+            [WRITE_CHUNK, usize::MAX]
+        );
+        assert!(lengths(&[]).is_empty());
     }
 }
