@@ -161,12 +161,19 @@ image is refused when that destination is not certainly local or that label coul
 definition. So `[![logo](logo.png)](https://…)`, `[![logo]](https://…)`, `vec![x] (https://…)`,
 `![logo](logo.png) and [site](https://…)` and Rust code such as
 `use vec![x] and see [docs](https://…)` in one paragraph are refused, while the same image and link
-in separate paragraphs, or with the code in a code span (`` `vec![x]` ``), pass. On the Markdown
-files and Rust sources of 1,364 crates.io package versions, judging text after images this way
-refuses 24 of 48,714 Markdown sections (split at headings) and 4 of 64,708 rustdoc comment blocks
-that the guardrail accepts without it; read as whole files, it refuses 356 of 5,500 sampled `.rs`
-files, 344 of them generated `web-sys` bindings, whose inner attributes are followed without a
-blank line by `#[doc = "[MDN Documentation](https://…)"]`. Raw HTML is read too: the start tags of `img`,
+in separate paragraphs, or with the code in a code span (`` `vec![x]` ``), pass. Some renderers
+remove parts of the text before reading paragraphs, so since 13.1.0-rc.2 the bracket reader also
+reads the text without each line that starts like a link reference definition (`[label]:`), with a
+destination or title line after it and the blank lines after them, once more with those lines kept
+and only the blank lines after them removed, and without the blank lines that end a list holding a
+line that starts with `>`; the definitions of the whole text still name the labels. All three image readers also read the text without its C0 control characters other than tab
+and line feed, which some renderers delete before parsing. On the Markdown files and Rust sources
+of 1,364 crates.io package versions, judging text after images this way refuses 24 of 48,714
+Markdown sections (split at headings) and 4 of 64,708 rustdoc comment blocks that the guardrail
+accepts without it; read as whole files, it refuses 356 of 5,500 sampled `.rs` files, 344 of them
+generated `web-sys` bindings, whose inner attributes are followed without a blank line by
+`#[doc = "[MDN Documentation](https://…)"]`. The readings without definitions, list ends and
+control characters refuse none of these texts more. Raw HTML is read too: the start tags of `img`,
 `image`, `source`, `input`, `video` and `audio`, anywhere in the text (code and comments included),
 with any quoting, case or line breaks and also when left open, are refused when a `name=value` pair
 in them, also one inside another attribute's value, whose name ends in `src`, `srcset`, `href` or

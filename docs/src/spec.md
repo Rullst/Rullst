@@ -5058,7 +5058,14 @@ provider](capital-custom-provider.md)); the
   (U+2028 and U+2029 end a line) and no `[`, `<` or `\` stands outside the
   spans before it. White space includes U+0002, U+0003 and U+001C to U+001F, and the image
   readers read the text both with the removed format characters removed
-  and as written. A nested `]` followed by white space and `(` makes a label
+  and as written. The bracket reader also reads the text without each line
+  that starts like a link reference definition (with a destination or
+  title line after it and the blank lines after them), with those lines
+  kept and only the blank lines after them removed, and without the
+  blank lines that end a list holding a line that starts with `>`, naming
+  labels by the definitions of the whole text; the three image readers
+  also read it without its C0 control characters other than tab and line
+  feed. A nested `]` followed by white space and `(` makes a label
   unclear, and white space between the slashes of a leading `//` counts as
   an address. Since 13.1.0-rc.2 raw HTML `img`, `image`,
   `source`, `input`, `video` and `audio` start tags, which run to where the
