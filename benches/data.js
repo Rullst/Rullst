@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797874465453,
+  "lastUpdate": 1797882176701,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -45429,6 +45429,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 921,
             "range": "± 7",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7f3069055f979f47a0a7939c1740bf0580138e39",
+          "message": "fix(core): cap each write of the limited server loop at 256 KiB for Windows (#1078)\n\n* fix(core): cap each write of the limited server loop at 256 KiB for Windows\n\nWindows takes a whole non-blocking send while the send buffer is not\nfull, so a large response body was taken at once: the write-stall limit\nnever started and the connection freed its place with the response still\nbuffered. The body-deadline loopback test accepts a reset instead of the\n408 on Windows, where a reset discards received data; documented.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): pin the documented 256 KiB write cap\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T16:26:14-03:00",
+          "tree_id": "66b24a84b74457396f06a4ceabcb392f414984a9",
+          "url": "https://github.com/Rullst/Rullst/commit/7f3069055f979f47a0a7939c1740bf0580138e39"
+        },
+        "date": 1797882171639,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 438,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 625,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 175,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 908,
+            "range": "± 23",
             "unit": "ns/iter"
           }
         ]
