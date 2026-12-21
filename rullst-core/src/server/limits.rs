@@ -265,7 +265,12 @@ impl Server {
     /// applies to WebSocket messages after the upgrade. The operating system
     /// buffers some bytes before a write waits (often hundreds of KiB to a
     /// few MiB on a fast link), so a response smaller than that completes
-    /// on the server's side whatever the client does.
+    /// on the server's side whatever the client does. Progress is seen when
+    /// the system reports room in that buffer, which Linux does once about a
+    /// third of it is free: a client must take about that much (up to about
+    /// 1.4 MiB with Linux's default 4 MiB maximum, `net.ipv4.tcp_wmem`)
+    /// within `timeout`, so a 30-second limit keeps a reader of about
+    /// 50 KiB/s or more.
     ///
     /// Setting it changes how the server accepts connections; see
     /// [`Self::max_connections`]. A value of zero or over 24 hours stops

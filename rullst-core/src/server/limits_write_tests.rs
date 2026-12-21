@@ -83,8 +83,13 @@ async fn without_the_limit_a_client_that_never_reads_keeps_its_place() {
 
 #[tokio::test]
 async fn a_slow_but_steady_reader_gets_the_whole_response() {
-    let stall = Duration::from_millis(400);
-    let size = 4 * MIB;
+    // The stall clock restarts when the system reports room in the send
+    // buffer, which Linux does once about a third of it is free (up to
+    // about 1.4 MiB with its default 4 MiB maximum); the reader below
+    // takes that in about 300 ms, well within the limit even on a loaded
+    // machine, and the whole response takes longer than the limit.
+    let stall = Duration::from_millis(1500);
+    let size = 16 * MIB;
     let running = start(downloads(size), limits(stall, 4)).await;
     let mut client = running.connect().await;
     client.write_all(BIG).await.unwrap();
@@ -100,7 +105,7 @@ async fn a_slow_but_steady_reader_gets_the_whole_response() {
             break;
         }
         received += read;
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert!(received > size, "{received} bytes, head included");
     // Longer in total than the stall limit: only a stall counts.

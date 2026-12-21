@@ -2127,7 +2127,11 @@ the same server-authoritative controls.
     connection with nothing to write (a quiet event stream or WebSocket, a
     handler still working) is never timed. The operating system buffers
     some bytes before a write waits, so a small response completes on the
-    server's side whatever the client does.
+    server's side whatever the client does. A write is woken when the
+    system reports room in the send buffer, which Linux does once about a
+    third of it is free, so a client must take about that much (up to about
+    1.4 MiB with the default 4 MiB `net.ipv4.tcp_wmem` maximum) within the
+    limit; a 30-second limit keeps a reader of about 50 KiB/s or more.
   - **`max_connections`** is a semaphore taken before each `accept`: at the
     limit the server stops accepting, further connections wait in the
     operating system's listen queue and are accepted as open ones close.

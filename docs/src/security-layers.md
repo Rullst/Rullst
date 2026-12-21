@@ -200,7 +200,8 @@ request_head_timeout_seconds = 75
 request_body_timeout_seconds = 60
 # A client that stops reading. Behind a proxy that reads responses at once
 # this rarely triggers; set it above the longest pause a slow client's
-# network can cause.
+# network can cause. Progress is seen when about a third of the socket's send
+# buffer is free (Linux), so 30 s keeps clients reading about 50 KiB/s or more.
 response_write_timeout_seconds = 30
 # Above the proxy's connections to the application at peak, below the
 # process's file-descriptor limit (`ulimit -n`) minus the database pool and
