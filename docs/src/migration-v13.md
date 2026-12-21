@@ -2137,7 +2137,13 @@ exactly four things, all in `rullst-core`:
   on such an extension silently falls back to its own default for every
   request; key on what the client sends instead (the socket peer, which
   `TrustedProxyLayer` resolves first, or a header), or limit verified
-  identities in the handler or a route layer. See
+  identities in the handler or a route layer. Since 13.1.0-rc.2
+  `Server::shield` (Traffic Shield) admits in the same place, just before the
+  limiter: a request it sheds gets `503` before anything of its head or body
+  is screened or read and without taking a token, an admitted request stays
+  counted until the handler is done with it, and lifecycle admission now
+  comes after the shield, so a server that is draining and overloaded at
+  once answers with Traffic Shield's `503` instead of lifecycle's. See
   [the recommended production composition](security-layers.md#recommended-production-composition).
 
 `cargo rullst upgrade` lists the four items, and `deploy:doctor` accepts the

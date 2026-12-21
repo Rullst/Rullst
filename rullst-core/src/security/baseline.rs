@@ -120,16 +120,16 @@ pub(crate) fn apply_server_baseline(
 
 /// [`apply_server_baseline`] honoring `[app] behavior` (`13.1` shares
 /// `Arc<SecurityConfig>` without per-request cloning and adds the WAF rules
-/// of 13.1.0), with `rate_limit`, the server's limiter when `[app] behavior`
-/// places it in the baseline
-/// (`server::traffic::place_rate_limit`).
+/// of 13.1.0), with `admission`, the server's Traffic Shield and rate limiter
+/// when `[app] behavior` places them in the baseline
+/// (`server::traffic::place_traffic_controls`).
 pub(crate) fn apply_server_baseline_with_behavior(
     app: Router,
     security: SecurityConfig,
     environment: Environment,
     vary_html: bool,
     behavior: crate::config::BehaviorVersion,
-    rate_limit: Option<crate::server::ServerRateLimit>,
+    admission: Option<crate::server::BaselineAdmission>,
 ) -> Result<Router, SecurityBaselineError> {
     apply_server_baseline_with_mode(
         app,
@@ -138,7 +138,7 @@ pub(crate) fn apply_server_baseline_with_behavior(
         vary_html,
         !behavior.shares_security_config_extension(),
         Some(super::Ruleset::of(behavior)),
-        rate_limit,
+        admission,
     )
 }
 
@@ -149,7 +149,7 @@ fn apply_server_baseline_with_mode(
     vary_html: bool,
     install_owned_security: bool,
     waf_rules: Option<super::Ruleset>,
-    rate_limit: Option<crate::server::ServerRateLimit>,
+    admission: Option<crate::server::BaselineAdmission>,
 ) -> Result<Router, SecurityBaselineError> {
     security
         .validate()
@@ -177,7 +177,7 @@ fn apply_server_baseline_with_mode(
             Waf::Off
         },
         waf_rules,
-        rate_limit,
+        admission,
         security,
         environment,
         install_owned_security,
@@ -276,9 +276,9 @@ struct Baseline {
     /// or `None` to read them from each request
     /// ([`super::Ruleset::of_request`]).
     waf_rules: Option<super::Ruleset>,
-    /// The server's rate limiter, when it decides before the WAF and CSRF
-    /// (`[app] behavior = "13.1"`).
-    rate_limit: Option<crate::server::ServerRateLimit>,
+    /// The server's Traffic Shield and rate limiter, when they decide before
+    /// the WAF and CSRF (`[app] behavior = "13.1"`).
+    admission: Option<crate::server::BaselineAdmission>,
     /// Whether `install` also clones an owned `SecurityConfig` into request
     /// extensions (`true` for `13.0` compatibility; `false` for `13.1` shared
     /// `Arc<SecurityConfig>` mode).
@@ -324,8 +324,8 @@ impl super::Run for VaryingRoutes {
 }
 
 /// The baseline without a CORS policy, outer to inner: configuration
-/// extensions, secure headers, (the server's rate limiter,) secure framework
-/// cookies, WAF, CSRF.
+/// extensions, secure headers, (the server's Traffic Shield and rate
+/// limiter,) secure framework cookies, WAF, CSRF.
 async fn whole_baseline<S: RouteStep>(
     State(baseline): State<Arc<Baseline>>,
     req: Request,
@@ -351,8 +351,9 @@ async fn headers_layer(
     super::headers::with_security_headers(req, plan, |req| next.run(req)).await
 }
 
-/// The part of the baseline inside a CORS policy: the server's rate limiter
-/// under `[app] behavior = "13.1"`, secure framework cookies (outside CSRF,
+/// The part of the baseline inside a CORS policy: the server's Traffic
+/// Shield and rate limiter under `[app] behavior = "13.1"`, secure framework
+/// cookies (outside CSRF,
 /// so the cookie it mints is covered too), WAF, CSRF.
 async fn request_checks<S: RouteStep>(
     State(baseline): State<Arc<Baseline>>,
@@ -362,22 +363,22 @@ async fn request_checks<S: RouteStep>(
     with_request_checks(req, &baseline, S::routes(next)).await
 }
 
-/// The rate limiter first, when the baseline holds it: a request it refuses
-/// has its head and body neither screened nor read, and keeps the secure
-/// headers (and CORS headers) around it.
+/// The server's Traffic Shield and rate limiter first, when the baseline
+/// holds them: a request they refuse has its head and body neither screened
+/// nor read, and keeps the secure headers (and CORS headers) around it. An
+/// admitted request stays counted by the shield until the checks and routes
+/// inside are done with it.
 async fn with_request_checks(req: Request, baseline: &Baseline, next: impl super::Run) -> Response {
-    if let Some(refusal) = baseline
-        .rate_limit
-        .as_ref()
-        .and_then(|limit| limit.refusal(&req))
-    {
-        return refusal;
-    }
     let (waf, waf_rules) = (baseline.waf, baseline.waf_rules);
-    super::secure_cookies::with_secure_framework_cookies(req, |req| {
-        inspected(req, waf, waf_rules, next)
-    })
-    .await
+    let checks = |req| {
+        super::secure_cookies::with_secure_framework_cookies(req, |req| {
+            inspected(req, waf, waf_rules, next)
+        })
+    };
+    match &baseline.admission {
+        Some(admission) => admission.run(req, checks).await,
+        None => checks(req).await,
+    }
 }
 
 async fn inspected(

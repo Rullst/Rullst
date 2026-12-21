@@ -2205,8 +2205,9 @@ the same server-authoritative controls.
   `Extension<SecurityConfig>` must extract `Extension<Arc<SecurityConfig>>`
   or its route answers `500`, the WAF adds the rules introduced in 13.1.0
   (see WAF Rules by Behavior Version below), and since 13.1.0-rc.2
-  `Server::rate_limit` decides inside the security baseline before the WAF
-  and CSRF (see WAF Body Screening and Rate-Limit Order below); `apply_security_baseline_shared`
+  `Server::shield` and then `Server::rate_limit` decide inside the security
+  baseline before the WAF and CSRF (see WAF Body Screening and Rate-Limit
+  Order below); `apply_security_baseline_shared`
   offers the same shared-`Arc` baseline for custom routers, and removes an
   owned `SecurityConfig` that a layer outside it installed, so the innermost
   baseline's configuration is the one its middlewares read;
@@ -2395,6 +2396,14 @@ the same server-authoritative controls.
 * **WAF Body Screening and Rate-Limit Order (13.1):** A textual body over
   64 KiB is screened on Tokio's blocking pool, at most one per available CPU
   (at least two) at a time; the others wait for a slot in arrival order.
+  Since 13.1.0-rc.2, under every `[app] behavior`, so is the request head
+  when the parts the WAF screens there (the path and query, the first
+  `User-Agent` and `Referer` values and every `Cookie` value) add up to more
+  than 64 KiB: they are copied and screened in a slot, with the same
+  verdicts, the same wait and the same `503 body-screening-busy` refusal
+  (its message still names request bodies); a smaller head is screened on
+  the worker thread, as before. Without a Tokio runtime both are screened
+  in place.
   Since 13.1.0-rc.2, under every `[app] behavior`, a body that has waited
   five seconds when a slot reaches it is refused with `503`,
   `Retry-After: 5`, `Cache-Control: no-store` and the WAF rule
@@ -2425,8 +2434,20 @@ the same server-authoritative controls.
   in the handler. With a CORS policy, tower-http answers every `OPTIONS`
   request as a preflight before the limiter, in either order. A `429` sent
   before the body was read closes the connection, so a client still
-  sending its body may see a reset. Under `"13.0"` the limiter runs inside
-  Traffic Shield after the baseline and lifecycle, as in 13.0.0. Rate
+  sending its body may see a reset. Since 13.1.0-rc.2, under
+  `behavior = "13.1"`, `Server::shield` admits in the same place, before
+  the limiter, with the same health-probe and development-poll exemptions:
+  a request it sheds gets Traffic Shield's `503` (or its 25 ms pause under
+  moderate pressure comes first) before its head is screened, its body is
+  read or it takes a limiter token, and an admitted request stays counted
+  as active until the WAF, CSRF, lifecycle admission, the routes and its
+  response future are done with it (it is released when that future ends
+  or is dropped: a response, a panic, a client that goes away or a body
+  deadline). The request bodies of shed requests are therefore no longer
+  read or screened; lifecycle admission now runs after the shield, so a
+  draining server that is also overloaded answers with the shield's `503`
+  instead of lifecycle's. Under `"13.0"` lifecycle admission, then Traffic
+  Shield, then the limiter run after the baseline, as in 13.0.0. Rate
   limiters on the application's router or routes run after the WAF and
   CSRF under either setting.
 * **Double-Submit Form Contract:** `csrf_middleware` installs a

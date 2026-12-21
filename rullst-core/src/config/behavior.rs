@@ -50,7 +50,8 @@ pub enum BehaviorVersion {
     /// `Server`'s security baseline installs `Extension<Arc<SecurityConfig>>`
     /// without cloning `SecurityConfig` per request (and no owned
     /// `Extension<SecurityConfig>`), the WAF adds the rules introduced in
-    /// 13.1.0, and `Server::rate_limit` decides before the WAF and CSRF.
+    /// 13.1.0, and `Server::shield` then `Server::rate_limit` decide before
+    /// the WAF and CSRF.
     #[serde(rename = "13.1")]
     V13_1,
 }
@@ -82,13 +83,14 @@ impl BehaviorVersion {
         matches!(self, Self::V13_1)
     }
 
-    /// Whether [`Server::rate_limit`](crate::Server::rate_limit)'s limiter
-    /// decides inside the security baseline, before the WAF screens the
-    /// request and CSRF reads its body, instead of after the baseline,
-    /// lifecycle admission and Traffic Shield.
+    /// Whether [`Server::shield`](crate::Server::shield)'s Traffic Shield and
+    /// [`Server::rate_limit`](crate::Server::rate_limit)'s limiter decide
+    /// inside the security baseline, before the WAF screens the request and
+    /// CSRF reads its body, instead of after the baseline and lifecycle
+    /// admission.
     /// Only `Server`, which WebAssembly builds do not have, reads it.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) const fn rate_limits_before_request_checks(self) -> bool {
+    pub(crate) const fn admits_before_request_checks(self) -> bool {
         matches!(self, Self::V13_1)
     }
 }
@@ -114,13 +116,13 @@ mod tests {
         assert_eq!(BehaviorVersion::V13_0.to_string(), "13.0");
         assert!(!BehaviorVersion::V13_0.requires_explicit_env_in_release());
         assert!(!BehaviorVersion::V13_0.shares_security_config_extension());
-        assert!(!BehaviorVersion::V13_0.rate_limits_before_request_checks());
+        assert!(!BehaviorVersion::V13_0.admits_before_request_checks());
 
         assert_eq!(BehaviorVersion::V13_1.as_str(), "13.1");
         assert_eq!(BehaviorVersion::V13_1.to_string(), "13.1");
         assert!(BehaviorVersion::V13_1.requires_explicit_env_in_release());
         assert!(BehaviorVersion::V13_1.shares_security_config_extension());
-        assert!(BehaviorVersion::V13_1.rate_limits_before_request_checks());
+        assert!(BehaviorVersion::V13_1.admits_before_request_checks());
     }
 
     #[test]

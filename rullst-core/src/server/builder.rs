@@ -268,6 +268,15 @@ impl Server {
     ///
     /// Exact `GET`/`HEAD /health` and `/ready` probes without a body and
     /// with at most 4 KiB of query string and headers are never shed.
+    ///
+    /// With `[app] behavior = "13.1"` the shield admits inside the security
+    /// baseline, after the secure headers and CORS and before the rate
+    /// limiter, the WAF and CSRF (since 13.1.0-rc.2): a request it sheds
+    /// gets `503` before its head or body is screened or read, and an
+    /// admitted request counts as active until the inner layers and the
+    /// handler are done with it or the request is dropped. With `"13.0"`
+    /// (the default) it runs after the baseline and lifecycle admission, as
+    /// in 13.0.0.
     pub fn shield(mut self, shield: crate::resilience::TrafficShield) -> Self {
         self.shield = Some(shield);
         self
@@ -282,8 +291,9 @@ impl Server {
     /// With `[app] behavior = "13.1"` the limiter runs inside the security
     /// baseline, after the secure headers and CORS and before the WAF and
     /// CSRF: a request it refuses gets `429` before its head or body is
-    /// screened or read. With `"13.0"` (the default) it runs after the
-    /// baseline, lifecycle admission and Traffic Shield, as in 13.0.0.
+    /// screened or read; Traffic Shield, when mounted, admits just before
+    /// it. With `"13.0"` (the default) it runs after the baseline,
+    /// lifecycle admission and Traffic Shield, as in 13.0.0.
     pub fn rate_limit(mut self, limiter: crate::resilience::RateLimiter) -> Self {
         self.limiter = Some(limiter);
         self

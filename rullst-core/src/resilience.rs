@@ -19,6 +19,7 @@ mod shield;
 pub(crate) use buckets::peer_rate_limit_key;
 use rate_limit::refill_token_count;
 pub use rate_limit::{default_key_extractor, rate_limit_middleware};
+pub(crate) use shield::admit as admit_through_shield;
 pub use shield::backpressure_middleware;
 
 /// Failures that can occur while managing Traffic Shield monitors.
