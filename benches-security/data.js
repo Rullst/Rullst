@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797836600362,
+  "lastUpdate": 1797843306175,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -31659,6 +31659,60 @@ window.BENCHMARK_DATA = {
             "name": "rbac_guard/authorize_owner_or_role",
             "value": 5,
             "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 13,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "74dbc44aa5f00d4877a3c59f49f7e9afa7fb1f2a",
+          "message": "fix(orm): close a returned MySQL connection that does not settle within 5 s (#1065)\n\n* fix(orm): close a returned MySQL connection whose pending answers do not arrive within 5 s\n\nA statement dropped inside a transaction during its first prepare leaves\nSQLx's MySQL driver (0.9.1) out of step: the queued ROLLBACK waits for\npackets the server never sends, and SQLx's release ping waits with no\nlimit, so the connection never returns to the pool. The Orm::init* pool's\nafter_release hook now reads those answers first, within 5 s, and makes\nthe pool close the connection on timeout.\n\nThe cancelled-BEGIN driver contract gains a deterministic case for that\nwindow (it failed on MySQL before this change) and retries an acquire\nthat hit the pool's 10 s acquire timeout within its 30 s budget.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(orm): state when the MySQL release limit fires and re-check flush on SQLx updates\n\nThe 5 s limit fires only while owed answers stop arriving; answers that\nkeep arriving are read to the end and the connection reused, as before.\nA cancelled statement still running after 5 s has its connection closed.\nMAINTAINING.md asks to re-check the doc(hidden) Connection::flush on\nevery SQLx update.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T05:13:52-03:00",
+          "tree_id": "7f87677526ed0f4af61becb64bf58d8fbc94ee61",
+          "url": "https://github.com/Rullst/Rullst/commit/74dbc44aa5f00d4877a3c59f49f7e9afa7fb1f2a"
+        },
+        "date": 1797843305262,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 5801,
+            "range": "± 45",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 577,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 11,
+            "range": "± 0",
             "unit": "ns/iter"
           },
           {
