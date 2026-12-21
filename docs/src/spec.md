@@ -2177,6 +2177,17 @@ the same server-authoritative controls.
   drain without deadline waiting for one, and a slow but progressing upload
   succeeding with no limit and within every limit. These settings may
   become defaults in 14.0.
+* **WebSocket message size:** Rullst sets no message or frame limit. A
+  `WebSocketUpgrade` (`rullst::extract::WebSocketUpgrade`, Axum's) uses the
+  defaults of `tungstenite` 0.29: `max_message_size` 64 MiB and
+  `max_frame_size` 16 MiB. A message is buffered until complete, so one
+  connection can hold up to 64 MiB, and `ws::WebSocket::recv` copies the
+  message into a `String` (about twice the message while it is delivered).
+  Neither the body deadline nor the `[server]` limits bound it; an
+  application lowers the limits with `WebSocketUpgrade::max_message_size` and
+  `max_frame_size` before `on_upgrade`. A Rullst default is not set in 13.x
+  because it would change what existing applications accept (14.0 material).
+  See [WebSocket message size](security-layers.md#websocket-message-size).
 * **Access log and default log filter:** `Server` prints one `[HTTP] METHOD
   path -> status (ms)` line per request on stdout, never with the query
   string. Since 13.0.0-alpha.6 a background thread writes the lines: a
