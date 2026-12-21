@@ -45,7 +45,8 @@ pub(super) const PORTABLE_EXHAUST_PENDING: &str = "UPDATE rullst_outbox SET stat
 pub(super) const POSTGRES_EXHAUST_EXPIRED: &str = "UPDATE rullst_outbox SET status = $1, claimed_by = $2, claim_key = $3, claim_expires_at_epoch = $4, last_error = $5 WHERE stream = $6 AND status = $7 AND attempts >= $8 AND claim_expires_at_epoch <= $9";
 pub(super) const PORTABLE_EXHAUST_EXPIRED: &str = "UPDATE rullst_outbox SET status = ?, claimed_by = ?, claim_key = ?, claim_expires_at_epoch = ?, last_error = ? WHERE stream = ? AND status = ? AND attempts >= ? AND claim_expires_at_epoch <= ?";
 // The lowest-id lease-expired row, then the lowest-id available pending row
-// below it (`id < bound`); the claim takes the smaller of the two.
+// up to it (`id <= bound`, where the bound row is `processing` and so never
+// matches); the claim takes the smaller of the two.
 //
 // `status` is fixed by a range on one literal and sorted on, so `ORDER BY
 // status, id` is `ORDER BY id`. Written as `status = ?` with `ORDER BY id`,
@@ -62,9 +63,9 @@ pub(super) const PORTABLE_EXHAUST_EXPIRED: &str = "UPDATE rullst_outbox SET stat
 pub(super) const POSTGRES_EXPIRED_CANDIDATE: &str = "SELECT id FROM rullst_outbox WHERE stream = $1 AND status >= 'processing' AND status <= 'processing' AND claim_expires_at_epoch <= $2 AND attempts < $3 ORDER BY status, id LIMIT 1 FOR UPDATE SKIP LOCKED";
 pub(super) const MYSQL_EXPIRED_CANDIDATE: &str = "SELECT /*+ INDEX(rullst_outbox rullst_outbox_claim_idx) */ id FROM rullst_outbox WHERE stream = ? AND status >= 'processing' AND status <= 'processing' AND claim_expires_at_epoch <= ? AND attempts < ? ORDER BY status, id LIMIT 1 FOR UPDATE SKIP LOCKED";
 pub(super) const SQLITE_EXPIRED_CANDIDATE: &str = "SELECT id FROM rullst_outbox WHERE stream = ? AND status >= 'processing' AND status <= 'processing' AND claim_expires_at_epoch <= ? AND attempts < ? ORDER BY status, id LIMIT 1";
-pub(super) const POSTGRES_PENDING_CANDIDATE: &str = "SELECT id FROM rullst_outbox WHERE stream = $1 AND status >= 'pending' AND status <= 'pending' AND available_at_epoch <= $2 AND attempts < $3 AND id < $4 ORDER BY status, id LIMIT 1 FOR UPDATE SKIP LOCKED";
-pub(super) const MYSQL_PENDING_CANDIDATE: &str = "SELECT /*+ INDEX(rullst_outbox rullst_outbox_claim_idx) */ id FROM rullst_outbox WHERE stream = ? AND status >= 'pending' AND status <= 'pending' AND available_at_epoch <= ? AND attempts < ? AND id < ? ORDER BY status, id LIMIT 1 FOR UPDATE SKIP LOCKED";
-pub(super) const SQLITE_PENDING_CANDIDATE: &str = "SELECT id FROM rullst_outbox WHERE stream = ? AND status >= 'pending' AND status <= 'pending' AND available_at_epoch <= ? AND attempts < ? AND id < ? ORDER BY status, id LIMIT 1";
+pub(super) const POSTGRES_PENDING_CANDIDATE: &str = "SELECT id FROM rullst_outbox WHERE stream = $1 AND status >= 'pending' AND status <= 'pending' AND available_at_epoch <= $2 AND attempts < $3 AND id <= $4 ORDER BY status, id LIMIT 1 FOR UPDATE SKIP LOCKED";
+pub(super) const MYSQL_PENDING_CANDIDATE: &str = "SELECT /*+ INDEX(rullst_outbox rullst_outbox_claim_idx) */ id FROM rullst_outbox WHERE stream = ? AND status >= 'pending' AND status <= 'pending' AND available_at_epoch <= ? AND attempts < ? AND id <= ? ORDER BY status, id LIMIT 1 FOR UPDATE SKIP LOCKED";
+pub(super) const SQLITE_PENDING_CANDIDATE: &str = "SELECT id FROM rullst_outbox WHERE stream = ? AND status >= 'pending' AND status <= 'pending' AND available_at_epoch <= ? AND attempts < ? AND id <= ? ORDER BY status, id LIMIT 1";
 pub(super) const POSTGRES_CLAIM_UPDATE: &str = "UPDATE rullst_outbox SET status = $1, attempts = attempts + 1, claimed_by = $2, claim_key = $3, claim_expires_at_epoch = $4, last_error = $5 WHERE id = $6 AND stream = $7 AND ((status = $8 AND available_at_epoch <= $9) OR (status = $10 AND claim_expires_at_epoch <= $11)) AND attempts < $12";
 pub(super) const PORTABLE_CLAIM_UPDATE: &str = "UPDATE rullst_outbox SET status = ?, attempts = attempts + 1, claimed_by = ?, claim_key = ?, claim_expires_at_epoch = ?, last_error = ? WHERE id = ? AND stream = ? AND ((status = ? AND available_at_epoch <= ?) OR (status = ? AND claim_expires_at_epoch <= ?)) AND attempts < ?";
 pub(super) const POSTGRES_CLAIM_FETCH: &str = "SELECT id, stream, event_key, event_kind, payload_json, attempts, claim_key, claim_expires_at_epoch FROM rullst_outbox WHERE id = $1 AND stream = $2 AND status = $3 AND claim_key = $4";

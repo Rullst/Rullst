@@ -18,6 +18,7 @@ pub async fn claim_contract(index_count_sql: &'static str) {
     };
     Outbox::install().await.expect("install outbox");
     assert_eq!(index_count().await, 2, "install adds the claim indexes");
+    failure_policies_out_of_bounds_are_refused().await;
     Outbox::install().await.expect("install is idempotent");
 
     lowest_eligible_id_across_statuses().await;
@@ -161,6 +162,33 @@ async fn exhausted_rows_are_dead_lettered_before_they_are_available() {
         .execute(Orm::pool().unwrap())
         .await
         .unwrap();
+}
+
+/// `fail` checks its policy before it touches the database.
+async fn failure_policies_out_of_bounds_are_refused() {
+    let long = "e".repeat(513);
+    for (error, max_attempts, retry_delay_seconds) in [
+        ("x", 0, 0),
+        ("x", 101, 0),
+        ("x", 5, -1),
+        ("x", 5, 86_401),
+        ("", 5, 0),
+        (long.as_str(), 5, 0),
+        ("line\nbreak", 5, 0),
+    ] {
+        let refused = Outbox::fail(1, "token", error, max_attempts, retry_delay_seconds)
+            .await
+            .expect_err("an out-of-bound failure policy");
+        assert!(matches!(refused, Error::Validation(_)), "{refused}");
+    }
+    for (max_attempts, retry_delay_seconds) in [(1, 0), (100, 86_400)] {
+        // In bounds: no such claim, so nothing changes.
+        assert!(
+            !Outbox::fail(1, "token", "x", max_attempts, retry_delay_seconds)
+                .await
+                .unwrap()
+        );
+    }
 }
 
 async fn claim(stream: &str, now: i64) -> Option<ClaimedOutboxEvent> {

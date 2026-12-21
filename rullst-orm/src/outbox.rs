@@ -6,6 +6,8 @@ use std::fmt;
 use crate::{Error, Orm};
 
 mod claim;
+#[cfg(test)]
+mod claim_tests;
 mod row;
 mod sql;
 mod transition;
@@ -265,6 +267,11 @@ impl Outbox {
     ///
     /// The claim commits independently, so it is refused (`Validation`)
     /// inside an active [`Orm::transaction`].
+    ///
+    /// On MySQL/MariaDB a claim that InnoDB rolls back as a deadlock victim
+    /// (error 1213) runs again up to three times, after a random pause that
+    /// doubles per retry, before the error is returned; so do
+    /// [`Outbox::acknowledge`] and [`Outbox::fail`].
     pub async fn claim_next(
         stream: impl Into<String>,
         worker_id: impl Into<String>,
@@ -330,7 +337,8 @@ impl Outbox {
             .ok_or_else(|| Error::Validation("outbox claim lease overflowed".to_string()))?;
         let claim_key = uuid::Uuid::new_v4().simple().to_string();
         let driver = Orm::driver()?;
-        let claim = claim::Claim {
+        claim::Claim {
+            driver,
             sql: claim_statements(driver),
             stream,
             worker_id,
@@ -338,22 +346,9 @@ impl Outbox {
             claim_key: &claim_key,
             claim_expires_at_epoch,
             max_attempts,
-        };
-        let mut transaction = Orm::begin_transaction().await?;
-        match claim.run(&mut transaction).await? {
-            claim::Outcome::Claimed(event) => {
-                transaction.commit().await?;
-                Ok(Some(event))
-            }
-            claim::Outcome::NoCandidate => {
-                transaction.commit().await?;
-                Ok(None)
-            }
-            claim::Outcome::Lost => {
-                transaction.rollback().await?;
-                Ok(None)
-            }
         }
+        .commit()
+        .await
     }
 
     /// Marks an event delivered only when the exact claim token still owns it.

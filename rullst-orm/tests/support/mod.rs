@@ -183,6 +183,85 @@ pub async fn exercise_outbox() {
     exercise_outbox_snapshot_reuse().await;
 }
 
+/// Sixteen workers claim and acknowledge 1,500 events concurrently. On
+/// MySQL/MariaDB InnoDB picks some of these transactions as deadlock victims
+/// (1213): without a retry, hundreds of claims and acknowledgements fail per
+/// run. `claim_next`, `acknowledge` and `fail` retry them, so at most a few
+/// still fail (one acknowledgement per run locally), and every event is
+/// claimed exactly once.
+#[allow(dead_code)]
+pub async fn exercise_concurrent_outbox_claims() {
+    use rullst_orm::{Orm, Outbox};
+    use std::collections::HashSet;
+
+    const EVENTS: usize = 1_500;
+    const WORKERS: usize = 16;
+    let stream = "matrix-concurrent";
+    for batch in 0..EVENTS / 500 {
+        let rows = (0..500)
+            .map(|row| {
+                format!(
+                    "('{stream}', 'event-{}', 'matrix.concurrent', '{{}}', 'pending', 0, '', '', 0, '', 1, 1, 't')",
+                    batch * 500 + row
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO rullst_outbox (stream, event_key, event_kind, payload_json, status, attempts, claimed_by, claim_key, claim_expires_at_epoch, last_error, available_at_epoch, created_at_epoch, insert_token) VALUES {rows}"
+        )))
+        .execute(Orm::pool().expect("ORM pool"))
+        .await
+        .expect("insert the concurrent claim fixture");
+    }
+
+    let workers = (0..WORKERS)
+        .map(|worker| {
+            tokio::spawn(async move {
+                let worker_id = format!("worker-{worker}");
+                let (mut claimed, mut errors) = (Vec::new(), 0_usize);
+                loop {
+                    match Outbox::claim_next(stream, worker_id.as_str(), 60, 5).await {
+                        Ok(Some(event)) => {
+                            claimed.push(event.id);
+                            if let Err(error) =
+                                Outbox::acknowledge(event.id, &event.claim_key).await
+                            {
+                                eprintln!("acknowledge failed: {error}");
+                                errors += 1;
+                            }
+                        }
+                        Ok(None) => break,
+                        Err(error) => {
+                            eprintln!("claim failed: {error}");
+                            errors += 1;
+                        }
+                    }
+                }
+                (claimed, errors)
+            })
+        })
+        .collect::<Vec<_>>();
+    let (mut ids, mut errors) = (Vec::new(), 0);
+    for worker in workers {
+        let (claimed, failed) = worker.await.expect("claim worker");
+        ids.extend(claimed);
+        errors += failed;
+    }
+    // A worker stops at its first empty claim, which rows other workers hold
+    // can cause; drain what is left.
+    while let Some(event) = Outbox::claim_next(stream, "worker-last", 60, 5)
+        .await
+        .expect("drain the remaining claims")
+    {
+        ids.push(event.id);
+    }
+    assert!(errors <= 15, "{errors} claims or acknowledgements failed");
+    let unique = ids.iter().copied().collect::<HashSet<_>>();
+    assert_eq!(ids.len(), EVENTS, "every event is claimed once");
+    assert_eq!(unique.len(), EVENTS);
+}
+
 /// A transaction whose read snapshot predates a concurrently committed
 /// enqueue of the same key reuses that event (InnoDB REPEATABLE READ would
 /// otherwise hide the row from a plain SELECT).

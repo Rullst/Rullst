@@ -14,3 +14,8 @@
   idempotency are unchanged. An `OutboxMigration` that already ran is not run
   again: run `Outbox::install()` once from a new migration to add the indexes;
   without them claims behave the same, more slowly.
+- On MySQL/MariaDB, a concurrent `Outbox::claim_next`, `acknowledge` or `fail`
+  that InnoDB chose as a deadlock victim (error 1213) returned the error to
+  the worker: with 16 workers on 1,500 events, hundreds per run. Each now runs
+  again up to three times, after a random pause that doubles per retry,
+  before returning it.

@@ -3902,7 +3902,16 @@ while portability and semantic review remain the model author's responsibility.
   PostgreSQL and MySQL/MariaDB a claim skips rows locked by a concurrent
   claim; when it finds a lease-expired row and then claims a pending row
   with a lower id, it keeps the expired row locked until it commits, so a
-  concurrent claim passes over that row in that moment.
+  concurrent claim passes over that row in that moment. MySQL honours the
+  index hint of the claim statements from 8.0.20; on 8.0.13 to 8.0.19 claims
+  are the same but may read the delivered history, as before 13.1.0.
+* On MySQL/MariaDB, InnoDB can choose a claim, acknowledgement or failure
+  of concurrent workers as a deadlock victim (error 1213, SQLSTATE `40001`)
+  and roll it back. Since 13.1.0 `claim_next`, `acknowledge` and `fail` run
+  it again up to three times, after a random pause of 5 to 50 ms that
+  doubles for each retry, and return the error after the third retry; the
+  rolled-back attempt changed nothing. Other errors, and every error on
+  PostgreSQL and SQLite, are returned at once.
 * Delivery is **at least once**, not exactly once. A worker may perform its
   external effect and crash before acknowledgement, so consumers must use the
   stable stream/event key as their own idempotency key. Ordering across retries
