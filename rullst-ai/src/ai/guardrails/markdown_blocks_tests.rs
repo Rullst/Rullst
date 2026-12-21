@@ -82,6 +82,9 @@ fn a_definition_between_blank_lines_leaves_its_neighbours_apart() {
         "![logo](logo.png)\n\n[docs]: https://example.com\n\nSee [docs].",
         "[docs]: https://example.com\n\n![logo](logo.png)\n\nSee [docs].",
         "![logo](logo.png)\n\n[l]: local.png\n\"t\"\n\nSee [docs](https://example.com).",
+        // A line that only starts or only ends like a title is not one.
+        "![logo](logo.png)\n[l]: local.png\nSee (below)\n\n[docs](https://example.com)",
+        "![logo](logo.png)\n[l]: local.png\n(see below\n\n[docs](https://example.com)",
     ]);
 }
 
