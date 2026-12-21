@@ -181,10 +181,13 @@ async fn failure_policies_out_of_bounds_are_refused() {
             .expect_err("an out-of-bound failure policy");
         assert!(matches!(refused, Error::Validation(_)), "{refused}");
     }
-    for (max_attempts, retry_delay_seconds) in [(1, 0), (100, 86_400)] {
+    let longest = "e".repeat(512);
+    for (error, max_attempts, retry_delay_seconds) in
+        [("x", 1, 0), ("x", 100, 86_400), (longest.as_str(), 5, 0)]
+    {
         // In bounds: no such claim, so nothing changes.
         assert!(
-            !Outbox::fail(1, "token", "x", max_attempts, retry_delay_seconds)
+            !Outbox::fail(1, "token", error, max_attempts, retry_delay_seconds)
                 .await
                 .unwrap()
         );
