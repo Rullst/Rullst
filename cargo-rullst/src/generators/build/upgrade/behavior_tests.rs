@@ -229,12 +229,16 @@ fn an_unreadable_rullst_toml_is_named() {
     let scan = SourceScan::default();
     let text = report::plan_text(root.path(), &target, &[], &scan);
     assert!(
-        text.contains("Behavior defaults ([app] behavior): project uses unknown; target 13.1.0 offers 13.1 (opt-in)\n  could not read Rullst.toml: it is larger than 1 MiB; check its `[app] behavior` by hand (https://rullst.github.io/Rullst/book/migration-v13.html#what-app-behavior--131-switches)\n  - 13.1: release builds"),
+        text.contains("Behavior defaults ([app] behavior): project uses unknown; could not read Rullst.toml; target 13.1.0 offers 13.1 (opt-in)\n  could not read Rullst.toml: it is larger than 1 MiB; check its `[app] behavior` by hand (https://rullst.github.io/Rullst/book/migration-v13.html#what-app-behavior--131-switches)\n  - 13.1: release builds"),
         "{text}"
     );
     let markdown = report::render_report(root.path(), &target, &[], &scan);
     assert!(
         markdown.contains("- Could not read `Rullst.toml`: it is larger than 1 MiB;"),
+        "{markdown}"
+    );
+    assert!(
+        markdown.contains("Project `[app] behavior`: `unknown; could not read Rullst.toml`"),
         "{markdown}"
     );
     let json: serde_json::Value = serde_json::from_str(
@@ -276,7 +280,7 @@ fn an_unreadable_rullst_toml_is_named() {
         "[package]\nname = \"worker\"\nversion = \"0.1.0\"\n",
     );
     std::fs::write(root.path().join("worker/Rullst.toml"), [0xff, 0xfe]).unwrap();
-    let both = summary(root.path(), &[member], &target).unwrap();
+    let both = summary(root.path(), std::slice::from_ref(&member), &target).unwrap();
     assert_eq!(both.current, Some(BehaviorVersion::V13_0));
     assert_eq!(
         both.unreadable,
@@ -285,4 +289,24 @@ fn an_unreadable_rullst_toml_is_named() {
             "could not be read as UTF-8 text"
         )]
     );
+    assert_eq!(
+        both.text_lines(&target)[0],
+        "Behavior defaults ([app] behavior): project uses 13.0 (Rullst.toml); could not read worker/Rullst.toml; target 13.1.0 offers 13.1 (opt-in)"
+    );
+
+    // A readable file already at 13.1 next to an unreadable one: the version
+    // names the file it comes from, not the whole project.
+    std::fs::write(
+        root.path().join("Rullst.toml"),
+        "[app]\nbehavior = \"13.1\"\n",
+    )
+    .unwrap();
+    let opted = summary(root.path(), &[member], &target).unwrap();
+    assert_eq!(opted.current, Some(BehaviorVersion::V13_1));
+    assert_eq!(opted.sources, ["Rullst.toml"]);
+    assert_eq!(
+        opted.text_lines(&target)[0],
+        "Behavior defaults ([app] behavior): project uses 13.1 (Rullst.toml); could not read worker/Rullst.toml; target 13.1.0 offers 13.1 (opt-in)"
+    );
+    assert_eq!(opted.json()["sources"][0], "Rullst.toml");
 }

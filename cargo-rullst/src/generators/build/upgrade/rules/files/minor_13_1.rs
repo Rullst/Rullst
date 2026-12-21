@@ -10,7 +10,7 @@ use super::{
     AUDIT_IGNORE_SQLITE_ADVISORY, LIBSQLITE3_SYS_UPDATE, MAIL_MOCK_CHECKS, ManifestUpgradePlan,
     SourceFinding, dependencies, dependency_line, finding, lines_of, read_small, root_names,
 };
-use semver::{Version, VersionReq};
+use semver::{Comparator, Op, Version, VersionReq};
 use std::path::Path;
 
 /// The advisory 13.1 no longer needs an exception for.
@@ -20,9 +20,9 @@ const MAX_LOCK_BYTES: u64 = 8 * 1024 * 1024;
 /// Audit configurations whose ignore lists name advisories.
 const AUDIT_CONFIGS: [&str; 2] = ["deny.toml", ".cargo/audit.toml"];
 
-/// The first fixed `libsqlite3-sys` minor and the one Rullst's lock files use.
-fn fixed() -> (Version, Version) {
-    (Version::new(0, 39, 0), Version::new(0, 40, 0))
+/// The first fixed `libsqlite3-sys` release.
+fn fixed() -> Version {
+    Version::new(0, 39, 0)
 }
 
 fn is_comment(line: &str) -> bool {
@@ -47,7 +47,7 @@ fn advisory_config_lines(text: &str) -> Vec<usize> {
 /// The `name = "libsqlite3-sys"` lines of `Cargo.lock` whose package version
 /// is below 0.39.
 pub(in super::super) fn old_libsqlite3_lock_lines(text: &str) -> Vec<usize> {
-    let (first_fixed, _) = fixed();
+    let first_fixed = fixed();
     let mut found = Vec::new();
     let mut name_line = None;
     for (index, line) in text.lines().enumerate() {
@@ -68,20 +68,37 @@ pub(in super::super) fn old_libsqlite3_lock_lines(text: &str) -> Vec<usize> {
     found
 }
 
-/// Whether a `libsqlite3-sys` requirement starts below 0.39 and admits
-/// neither 0.39 nor 0.40, so Cargo cannot move to the fixed release.
+/// Whether a `libsqlite3-sys` requirement admits no version from 0.39 on,
+/// so Cargo cannot move to the fixed release: one of its comparators admits
+/// only versions below 0.39 (`0.38`, `<0.39`, `<=0.38.9`, `~0.30.1`).
 pub(in super::super) fn requirement_below_fix(requirement: &str) -> bool {
     let Ok(parsed) = VersionReq::parse(requirement) else {
         return false;
     };
-    let Some(comparator) = parsed.comparators.first() else {
-        return false;
+    let first_fixed = fixed();
+    parsed
+        .comparators
+        .iter()
+        .any(|comparator| only_below(comparator, &first_fixed))
+}
+
+/// Whether `comparator` admits only versions below `fix`. Every comparator
+/// but `>` and `>=` admits one range of versions; that range lies below `fix`
+/// when it starts below `fix` and does not reach it.
+fn only_below(comparator: &Comparator, fix: &Version) -> bool {
+    let start = match comparator.op {
+        Op::Greater | Op::GreaterEq => return false,
+        Op::Less | Op::LessEq => Version::new(0, 0, 0),
+        _ => Version {
+            pre: comparator.pre.clone(),
+            ..Version::new(
+                comparator.major,
+                comparator.minor.unwrap_or(0),
+                comparator.patch.unwrap_or(0),
+            )
+        },
     };
-    let (first_fixed, current) = fixed();
-    let lowest = (comparator.major, comparator.minor.unwrap_or(0));
-    lowest < (first_fixed.major, first_fixed.minor)
-        && !parsed.matches(&first_fixed)
-        && !parsed.matches(&current)
+    start.cmp(fix).is_lt() && !comparator.matches(fix)
 }
 
 /// The manifests' `libsqlite3-sys` requirements below the fix.

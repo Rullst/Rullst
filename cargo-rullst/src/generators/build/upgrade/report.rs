@@ -353,7 +353,8 @@ pub(super) fn render_report(
 /// the plan links, in reading order (`migration_guide` is the first), and
 /// `rule_selection.hidden_by_rule` counts the hidden findings per rule code.
 /// `behavior_version` adds `sources` (the `Rullst.toml` files behind the
-/// latest behavior) and `unreadable` (`path` and `reason`), and its `current`
+/// latest behavior, or every readable one when another could not be read)
+/// and `unreadable` (`path` and `reason`), and its `current`
 /// is `null` when no `Rullst.toml` could be read.
 pub(super) fn render_json_report(
     root: &Path,

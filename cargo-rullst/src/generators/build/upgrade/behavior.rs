@@ -26,7 +26,9 @@ pub(super) struct BehaviorUpgradeSummary {
     /// unreadable.
     pub(super) current: Option<BehaviorVersion>,
     pub(super) latest: BehaviorVersion,
-    /// The `Rullst.toml` files behind `latest`, relative to the root.
+    /// The `Rullst.toml` files behind `latest`, relative to the root; when a
+    /// file could not be read, every readable one, since `current` rests on
+    /// them alone.
     pub(super) sources: Vec<String>,
     /// Each `Rullst.toml` that could not be read, with the reason.
     pub(super) unreadable: Vec<(String, &'static str)>,
@@ -123,9 +125,10 @@ pub(super) fn summary(
     if unreadable.is_empty() && current.is_none_or(|current| current >= latest) {
         return None;
     }
+    let all_readable = !unreadable.is_empty();
     let sources = found
         .into_iter()
-        .filter(|(_, behavior)| *behavior < latest)
+        .filter(|(_, behavior)| all_readable || *behavior < latest)
         .map(|(shown, _)| shown)
         .collect();
     Some(BehaviorUpgradeSummary {
@@ -139,15 +142,30 @@ pub(super) fn summary(
 
 impl BehaviorUpgradeSummary {
     /// What the project uses: `13.0`, `13.0 (app/Rullst.toml)` for a file
-    /// that is not the root's own, or `unknown`.
+    /// that is not the root's own, or `unknown`; with the files that could
+    /// not be read after it (`13.1 (Rullst.toml); could not read
+    /// app/Rullst.toml`), so a version read from some files is not taken for
+    /// the whole project's.
     fn current_text(&self) -> String {
-        let Some(current) = self.current else {
-            return "unknown".to_string();
+        let known = match self.current {
+            None => "unknown".to_string(),
+            Some(current)
+                if self.unreadable.is_empty()
+                    && self.sources.iter().all(|source| source == CONFIG) =>
+            {
+                current.to_string()
+            }
+            Some(current) => format!("{current} ({})", self.sources.join(", ")),
         };
-        if self.sources.iter().all(|source| source == CONFIG) {
-            return current.to_string();
+        if self.unreadable.is_empty() {
+            return known;
         }
-        format!("{current} ({})", self.sources.join(", "))
+        let paths: Vec<&str> = self
+            .unreadable
+            .iter()
+            .map(|(path, _)| path.as_str())
+            .collect();
+        format!("{known}; could not read {}", paths.join(", "))
     }
 
     /// The lines of the plain-text plan.

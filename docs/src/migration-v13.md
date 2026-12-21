@@ -2246,8 +2246,9 @@ records one you have checked.
   with `next_error()`, a job that failed hours earlier included, and `?` would
   make the stop exit with an error. `V13-WORKER-HANDLE-DROPPED` reports a
   `start_workers` result bound to `_` or an underscore name, and a `?` after
-  the `shutdown().await` of a receiver whose name contains `worker`, as the
-  13.0 Mail guide wrote.
+  the `shutdown().await` of a worker handle (a name the file binds to
+  `start_workers`, a worker's `run()` or a `WorkerHandle`, or a receiver whose
+  name contains `worker`), as the 13.0 Mail guide wrote.
 - **JSON write routes of the API starter and `make:controller --api`.** A
   write route that is not registered in `machine_endpoints()` is guarded only
   by the browser CSRF check, which is not authentication: any client that

@@ -590,7 +590,9 @@ can opt in to when a `Rullst.toml` selects an earlier behavior, or when an
 application has none; since 13.1.0-rc.2 it reads `Rullst.toml` at the
 workspace root and in every package, names the file when it is not the
 root's own, and names a `Rullst.toml` it cannot read instead of leaving the
-section out (`behavior_version` in JSON, with `sources` and `unreadable`).
+section out, next to the files the version it shows comes from
+(`13.1 (Rullst.toml); could not read app/Rullst.toml`; `behavior_version` in
+JSON, with `sources` and `unreadable`).
 `update project verify`/`review`/`apply` refuse a preparation with must-change
 findings; preparations apply every rule. In JSON, each
 `source_findings` element keeps `path`, `line`, `code`, `severity` (`BLOCKER`

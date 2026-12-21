@@ -64,6 +64,61 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     ] {
         assert_eq!(lines(other, WORKER), NONE, "{other}");
     }
+    // A name bound to a worker handle in the file is followed, whatever it
+    // is called; without such a binding, the receiver's name decides.
+    for (source, expected) in [
+        (
+            "async fn f() { let handle = workers::start_workers(worker)?; handle.shutdown().await?; }\n",
+            &[1][..],
+        ),
+        (
+            "async fn f() { let mut queue_handle = app.start_workers(worker)?; queue_handle.shutdown().await?; }\n",
+            &[1],
+        ),
+        (
+            "async fn f() { let handle = worker.run()?; handle.shutdown().await?; }\n",
+            &[1],
+        ),
+        (
+            "async fn f() { let jobs = rullst::queue::Worker::new(&queue).run()?; jobs.shutdown().await?; }\n",
+            &[1],
+        ),
+        (
+            "async fn f() { let handle: rullst::queue::WorkerHandle = make()?; handle.shutdown().await?; }\n",
+            &[1],
+        ),
+        ("async fn f() { rt_worker_pool.shutdown().await?; }\n", &[1]),
+        (
+            "async fn f() { handle.shutdown().await?; }\n",
+            NONE.as_slice(),
+        ),
+        (
+            "async fn f() { let handle = server.run()?; handle.shutdown().await?; }\n",
+            NONE.as_slice(),
+        ),
+        (
+            "async fn f() { let handle = worker.start()?; handle.shutdown().await?; }\n",
+            NONE.as_slice(),
+        ),
+        (
+            "async fn f() { let handle = worker.run(queue)?; handle.shutdown().await?; }\n",
+            NONE.as_slice(),
+        ),
+        (
+            "async fn f() { let handle = make()?; handle.shutdown().await?; }\n",
+            NONE.as_slice(),
+        ),
+        (
+            "async fn f() { let handle = start_workers(worker)?; let handle = telemetry()?; handle.shutdown().await?; }\n",
+            NONE.as_slice(),
+        ),
+        (
+            "async fn f() { let handle = start_workers(worker)?; state.handle.shutdown().await?; }\n",
+            NONE.as_slice(),
+        ),
+    ] {
+        assert_eq!(lines(source, WORKER), expected, "{source}");
+    }
     // The `?` location carries a note that says why.
     let context = rust::FileContext {
         text: printed_by_13_0,
@@ -260,7 +315,17 @@ fn a_libsqlite3_sys_below_0_39_is_reported_in_the_lock_and_manifests() {
             NONE
         );
     }
-    for below in ["0.37", "=0.37.0", "~0.30.1", ">=0.30, <0.39", "0.38.9"] {
+    for below in [
+        "0.37",
+        "=0.37.0",
+        "~0.30.1",
+        ">=0.30, <0.39",
+        "0.38.9",
+        "<0.39",
+        ">=0.30, <=0.38.9",
+        "0.38.*",
+        "=0.39.0-beta.1",
+    ] {
         assert!(requirement_below_fix(below), "{below}");
     }
     for admits in [
@@ -269,6 +334,11 @@ fn a_libsqlite3_sys_below_0_39_is_reported_in_the_lock_and_manifests() {
         "=0.39.5",
         ">=0.30",
         ">=0.30, <0.41",
+        "<=0.39.0",
+        "<0.40",
+        ">0.38",
+        "=0.41.0",
+        "~0",
         "*",
         "not a requirement",
     ] {

@@ -14,6 +14,7 @@ use super::catalog::{
 use super::{Collector, Rule};
 use proc_macro2::{TokenStream, TokenTree};
 use quote::ToTokens;
+use std::collections::BTreeSet;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 
@@ -99,7 +100,10 @@ pub(super) fn keep_first(out: &mut Collector) {
 
 /// The worker-handle and shutdown-signal rules of one file.
 pub(super) fn scan(file: &syn::File, out: &mut Collector) {
-    let mut visitor = WorkerVisitor { out };
+    let mut visitor = WorkerVisitor {
+        out,
+        handles: BTreeSet::new(),
+    };
     visitor.visit_file(file);
     let mut signals = Signals::default();
     signals.read(file.to_token_stream());
@@ -112,6 +116,8 @@ pub(super) fn scan(file: &syn::File, out: &mut Collector) {
 
 struct WorkerVisitor<'a> {
     out: &'a mut Collector,
+    /// Names the file binds to a worker handle so far.
+    handles: BTreeSet<String>,
 }
 
 /// Whether `pattern` drops what it binds: `_` or a name that starts with `_`.
@@ -152,17 +158,77 @@ fn starts_workers(expr: &syn::Expr) -> bool {
     finder.0
 }
 
-/// Whether `expr` is `<receiver>.shutdown().await` on a receiver whose name
+/// Whether `expr` calls `.run()` on something whose name says it is a worker
+/// (`worker.run()`, `Worker::new(&queue).run()`).
+fn runs_worker(expr: &syn::Expr) -> bool {
+    struct Finder(bool);
+    impl<'ast> Visit<'ast> for Finder {
+        fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
+            if call.method == "run" && call.args.is_empty() && names_worker(&call.receiver) {
+                self.0 = true;
+            }
+            visit::visit_expr_method_call(self, call);
+        }
+    }
+    let mut finder = Finder(false);
+    finder.visit_expr(expr);
+    finder.0
+}
+
+/// Whether the tokens of `node` name a worker, in any case.
+fn names_worker(node: &impl ToTokens) -> bool {
+    node.to_token_stream()
+        .to_string()
+        .to_lowercase()
+        .contains("worker")
+}
+
+/// The name a `let` binds a worker handle to: the pattern is a plain name
+/// and the value comes from `start_workers` or a worker's `run()`, or the
+/// type says `WorkerHandle`.
+fn handle_binding(local: &syn::Local) -> Option<String> {
+    let typed = match &local.pat {
+        syn::Pat::Type(typed) => typed.ty.to_token_stream().to_string(),
+        _ => String::new(),
+    };
+    let from_workers = local
+        .init
+        .as_ref()
+        .is_some_and(|init| starts_workers(&init.expr) || runs_worker(&init.expr));
+    if from_workers || typed.contains("WorkerHandle") {
+        bound_name(&local.pat)
+    } else {
+        None
+    }
+}
+
+/// The name a pattern binds, when it is a plain name.
+fn bound_name(pattern: &syn::Pat) -> Option<String> {
+    match pattern {
+        syn::Pat::Ident(ident) => Some(ident.ident.to_string()),
+        syn::Pat::Type(typed) => bound_name(&typed.pat),
+        _ => None,
+    }
+}
+
+/// Whether `expr` is `<receiver>.shutdown().await` on a worker handle: a
+/// name bound to one in this file or, failing that, a receiver whose name
 /// says it is a worker.
-fn awaits_worker_shutdown(expr: &syn::Expr) -> bool {
+fn awaits_worker_shutdown(expr: &syn::Expr, handles: &BTreeSet<String>) -> bool {
     let syn::Expr::Await(awaited) = expr else {
         return false;
     };
     let syn::Expr::MethodCall(call) = awaited.base.as_ref() else {
         return false;
     };
-    let receiver = call.receiver.to_token_stream().to_string();
-    call.method == "shutdown" && call.args.is_empty() && receiver.to_lowercase().contains("worker")
+    let tracked = match call.receiver.as_ref() {
+        syn::Expr::Path(path) => path
+            .path
+            .get_ident()
+            .is_some_and(|name| handles.contains(&name.to_string())),
+        _ => false,
+    };
+    call.method == "shutdown" && call.args.is_empty() && (tracked || names_worker(&call.receiver))
 }
 
 impl<'ast> Visit<'ast> for WorkerVisitor<'_> {
@@ -175,10 +241,16 @@ impl<'ast> Visit<'ast> for WorkerVisitor<'_> {
                 .add(&WORKER_HANDLE_DROPPED, local.pat.span().start().line);
         }
         visit::visit_local(self, local);
+        // A later `let` of the same name shadows the handle.
+        if let Some(name) = handle_binding(local) {
+            self.handles.insert(name);
+        } else if let Some(name) = bound_name(&local.pat) {
+            self.handles.remove(&name);
+        }
     }
 
     fn visit_expr_try(&mut self, expr: &'ast syn::ExprTry) {
-        if awaits_worker_shutdown(&expr.expr) {
+        if awaits_worker_shutdown(&expr.expr, &self.handles) {
             self.out.add_note(
                 &WORKER_HANDLE_DROPPED,
                 expr.question_token.span().start().line,
