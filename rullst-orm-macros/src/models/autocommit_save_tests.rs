@@ -72,7 +72,7 @@ fn tracked_updates_qualify_when_every_column_changed() {
 }
 
 #[test]
-fn a_qualifying_save_checks_observers_and_the_timeout_then_runs_on_a_pool_connection() {
+fn a_qualifying_save_checks_the_opt_in_observers_and_the_timeout_then_runs_on_a_pool_connection() {
     let parsed = parse(parse_quote! {
         struct Card { id: i32, code: String, title: String, #[sqlx(skip)] snapshot: RowSnapshot }
     });
@@ -83,9 +83,17 @@ fn a_qualifying_save_checks_observers_and_the_timeout_then_runs_on_a_pool_connec
         &quote! { restore_snapshot(); },
     );
     let attempt = autocommit.attempt.to_string();
+    // Without the opt-in nothing of the attempt runs, not even the observer
+    // lookup.
+    assert!(
+        attempt.starts_with(
+            "if rullst_orm :: schema :: is_single_statement_save_enabled () { let observed = ! Self :: observers ()"
+        ),
+        "{attempt}"
+    );
     assert!(attempt.contains(". is_empty () ;"), "{attempt}");
     assert!(attempt.ends_with(
-        "if self . __rullst_saves_in_one_statement (observed) ? { return self . __rullst_save_autocommit () . await ; }"
+        "if self . __rullst_saves_in_one_statement (observed) ? { return self . __rullst_save_autocommit () . await ; } }"
     ), "{attempt}");
 
     let methods = autocommit.methods.to_string();

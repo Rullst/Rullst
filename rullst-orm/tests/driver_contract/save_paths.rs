@@ -140,12 +140,15 @@ pub(super) async fn exercise() {
     let (recorder, _guard) = Recorder::install_local(&["contract_save_"]);
 
     // Under a query timeout every save keeps its transaction (see
-    // `hooked_and_joined_saves`); these paths drop it only without one.
+    // `hooked_and_joined_saves`); these paths drop it only without one, once
+    // the application opted in.
     let timeout = rullst_orm::schema::get_query_timeout().map_or(0, |timeout| timeout.as_secs());
     Orm::set_query_timeout(0);
+    Orm::set_single_statement_save(true);
     plain_saves(&recorder, &expected).await;
     failed_saves(&recorder, &expected).await;
     hooked_and_joined_saves(&recorder, &expected).await;
+    Orm::set_single_statement_save(false);
     Orm::set_query_timeout(timeout);
 }
 

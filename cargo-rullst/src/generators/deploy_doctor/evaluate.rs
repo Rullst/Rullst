@@ -14,7 +14,10 @@ pub(super) fn inspect(snapshot: &Snapshot, report: &mut Report) {
     if snapshot.unknown_config {
         report.add("unrecognized_configuration", "REVIEW", "Some fields are not consumed by Core configuration. Check for typos or application-specific settings; their values are not inspected.");
     }
-    if snapshot.config.validate().is_err() {
+    if snapshot.config.database.validate().is_err() {
+        report.add("database_configuration", "FAIL", "Core rejected the [database] pool settings. Set max_connections to at least 1 and query_timeout_secs to 0 (off) through 86400.");
+    }
+    if snapshot.config.security.validate().is_err() {
         report.add("security_configuration", "FAIL", "Core rejected the browser security configuration. Review CSP/header syntax, COEP, SameSite, exact CORS origins, exact signed-webhook paths and trusted-proxy networks.");
     } else {
         report.add("security_configuration", "PASS", "Core accepted configuration syntax. Mounted middleware and effective browser behavior require runtime tests.");

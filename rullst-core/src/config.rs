@@ -4,6 +4,7 @@ use std::{fmt, str::FromStr};
 mod access_log;
 mod behavior;
 mod csrf_static;
+mod database_validation;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod project_setting;
 mod security_validation;
@@ -117,6 +118,11 @@ pub enum ConfigError {
     /// A security policy is malformed or would create an ambiguous exemption.
     #[error("invalid security configuration: {0}")]
     InvalidSecurityConfiguration(String),
+
+    /// A `[database]` setting is out of range; the message names it. Added
+    /// in 13.1.0-rc.2.
+    #[error("invalid database configuration: {0}")]
+    InvalidDatabaseConfiguration(String),
 }
 
 fn read_environment_variable(name: &str) -> Result<Option<String>, ConfigError> {
@@ -193,6 +199,17 @@ pub struct DatabaseConfig {
     #[cfg(feature = "orm")]
     #[serde(default)]
     pub sqlite_journal_mode: Option<rullst_orm::SqliteJournalMode>,
+    /// Most connections of the pool that `Server` and Artisan open
+    /// (`max_connections = 20`; at least 1). Without the key the pool keeps
+    /// SQLx's 10. Added in 13.1.0-rc.2.
+    #[serde(default)]
+    pub max_connections: Option<u32>,
+    /// Query timeout in seconds that `Server` and Artisan set when they open
+    /// the pool (`query_timeout_secs = 0` turns it off; at most 86,400).
+    /// Without the key it stays 30 seconds, or what the application set with
+    /// `Orm::set_query_timeout`. Added in 13.1.0-rc.2.
+    #[serde(default)]
+    pub query_timeout_secs: Option<u64>,
 }
 
 impl fmt::Debug for DatabaseConfig {
@@ -201,6 +218,8 @@ impl fmt::Debug for DatabaseConfig {
         debug.field("url", &self.url.as_deref().map(redacted_url));
         #[cfg(feature = "orm")]
         debug.field("sqlite_journal_mode", &self.sqlite_journal_mode);
+        debug.field("max_connections", &self.max_connections);
+        debug.field("query_timeout_secs", &self.query_timeout_secs);
         debug.finish()
     }
 }
@@ -556,6 +575,7 @@ impl RullstConfig {
 
     /// Validates cross-field configuration invariants before any global state is published.
     pub fn validate(&self) -> Result<(), ConfigError> {
+        self.database.validate()?;
         self.security.validate()
     }
 

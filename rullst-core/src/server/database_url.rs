@@ -59,17 +59,30 @@ pub(crate) async fn resolve_project_database(
 ) -> Result<(Option<String>, rullst_orm::OrmConfig), ServerError> {
     let dotenv = load_dotenv_file(&project_dir.join(".env")).await?;
     let config = load_config_file(&project_dir.join("Rullst.toml")).await?;
+    config
+        .database
+        .validate()
+        .map_err(|error| ServerError::Configuration(error.to_string()))?;
     let url = resolve_database_url(explicit, environment, &dotenv, &config)?;
     Ok((url, orm_config(&config.database)))
 }
 
-/// The pool settings that `[database]` in `Rullst.toml` chooses.
+/// The pool settings that `[database]` in `Rullst.toml` chooses: the SQLite
+/// journal mode, the pool size and the query timeout, each only when its key
+/// is present.
 #[cfg(feature = "orm")]
 pub(crate) fn orm_config(database: &crate::config::DatabaseConfig) -> rullst_orm::OrmConfig {
-    match database.sqlite_journal_mode {
-        Some(mode) => rullst_orm::OrmConfig::default().with_sqlite_journal_mode(mode),
-        None => rullst_orm::OrmConfig::default(),
+    let mut config = rullst_orm::OrmConfig::default();
+    if let Some(mode) = database.sqlite_journal_mode {
+        config = config.with_sqlite_journal_mode(mode);
     }
+    if let Some(max_connections) = database.max_connections {
+        config = config.with_max_connections(max_connections);
+    }
+    if let Some(secs) = database.query_timeout_secs {
+        config = config.with_query_timeout_secs(secs);
+    }
+    config
 }
 
 /// Reads an optional `.env` file without changing the process environment.

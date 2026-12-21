@@ -1,5 +1,6 @@
 //! Settings of the application pool beyond its URL: [`OrmConfig`] for
-//! [`Orm::init_with_config`] and the SQLite journal mode it can set.
+//! [`Orm::init_with_config`], the SQLite journal mode it can set, the pool's
+//! size and the query timeout.
 
 use super::{Orm, dsn};
 use crate::{RullstPool, RullstPoolOptions};
@@ -73,7 +74,14 @@ impl SqliteJournalMode {
 #[non_exhaustive]
 pub struct OrmConfig {
     sqlite_journal_mode: Option<SqliteJournalMode>,
+    max_connections: Option<u32>,
+    query_timeout_secs: Option<u64>,
 }
+
+/// Largest query timeout [`OrmConfig::with_query_timeout_secs`] accepts: one
+/// day, as for the acquire timeout of [`Orm::init_with_options`]. Core's
+/// `[database] query_timeout_secs` check uses the same bound.
+const MAX_QUERY_TIMEOUT_SECS: u64 = super::MAX_ACQUIRE_TIMEOUT_SECS;
 
 impl OrmConfig {
     /// Sets the journal mode of a SQLite database file when the pool
@@ -89,6 +97,60 @@ impl OrmConfig {
     pub const fn sqlite_journal_mode(&self) -> Option<SqliteJournalMode> {
         self.sqlite_journal_mode
     }
+
+    /// Sets the most connections the pool opens (at least 1; without it the
+    /// pool keeps SQLx's 10). Replicas are not affected. Added in
+    /// 13.1.0-rc.2.
+    pub const fn with_max_connections(mut self, max_connections: u32) -> Self {
+        self.max_connections = Some(max_connections);
+        self
+    }
+
+    /// The pool size that [`Self::with_max_connections`] chose, if any.
+    pub const fn max_connections(&self) -> Option<u32> {
+        self.max_connections
+    }
+
+    /// Sets the query timeout, as [`Orm::set_query_timeout`] does, once the
+    /// pool has connected: `0` turns it off, other values are seconds up to
+    /// 86,400 (one day). Without it the timeout stays as it is (30
+    /// seconds unless the application changed it). Added in 13.1.0-rc.2.
+    pub const fn with_query_timeout_secs(mut self, secs: u64) -> Self {
+        self.query_timeout_secs = Some(secs);
+        self
+    }
+
+    /// The query timeout that [`Self::with_query_timeout_secs`] chose, if
+    /// any.
+    pub const fn query_timeout_secs(&self) -> Option<u64> {
+        self.query_timeout_secs
+    }
+
+    /// Fails with `Error::Validation` when a chosen value is out of range.
+    pub(super) fn validate(&self) -> Result<(), crate::Error> {
+        if self.max_connections == Some(0) {
+            return Err(crate::Error::Validation(
+                "max_connections must be at least 1".to_string(),
+            ));
+        }
+        if self
+            .query_timeout_secs
+            .is_some_and(|secs| secs > MAX_QUERY_TIMEOUT_SECS)
+        {
+            return Err(crate::Error::Validation(format!(
+                "query_timeout_secs must be 0 (off) to {MAX_QUERY_TIMEOUT_SECS}"
+            )));
+        }
+        Ok(())
+    }
+
+    /// `options` with the pool size this configuration chose.
+    pub(super) fn pool_options(&self, options: RullstPoolOptions) -> RullstPoolOptions {
+        match self.max_connections {
+            Some(max_connections) => options.max_connections(max_connections),
+            None => options,
+        }
+    }
 }
 
 impl Orm {
@@ -100,11 +162,16 @@ impl Orm {
     /// It fails with `Error::DatabaseError` when SQLite cannot switch: the
     /// connection is read-only, another process is reading the database
     /// while the mode changes, or the filesystem or VFS has no shared memory.
+    ///
+    /// A pool size or query timeout out of range fails with
+    /// `Error::Validation` before connecting. The query timeout is set only
+    /// once the pool is initialized.
     pub async fn init_with_config(
         database_url: &str,
         config: OrmConfig,
     ) -> Result<(), crate::Error> {
         Self::ensure_uninitialized()?;
+        config.validate()?;
         dsn::ensure_configured_dsn(database_url)?;
         Self::validate_dsn(database_url);
         #[cfg(not(any(
@@ -114,16 +181,22 @@ impl Orm {
         )))]
         sqlx::any::install_default_drivers();
 
-        let options = Self::pool_options()
-            .acquire_timeout(std::time::Duration::from_secs(10))
-            .idle_timeout(Some(std::time::Duration::from_secs(300)))
-            .max_lifetime(Some(std::time::Duration::from_secs(1800)));
+        let options = config.pool_options(
+            Self::pool_options()
+                .acquire_timeout(std::time::Duration::from_secs(10))
+                .idle_timeout(Some(std::time::Duration::from_secs(300)))
+                .max_lifetime(Some(std::time::Duration::from_secs(1800))),
+        );
         let pool = Self::connect_primary(database_url, options, &config).await?;
         Self::publish(super::OrmState::new(
             pool,
             dsn::driver_for_url(database_url),
             Vec::new(),
-        ))
+        ))?;
+        if let Some(secs) = config.query_timeout_secs {
+            crate::schema::set_query_timeout(secs);
+        }
+        Ok(())
     }
 
     /// Connects `options` to `database_url` and applies `config`; the pool

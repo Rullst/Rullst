@@ -1,10 +1,13 @@
-//! A direct `save()` that sends one statement runs it without `BEGIN` and
+//! A direct `save()` that sends one statement can run it without `BEGIN` and
 //! `COMMIT` (since 13.1): the statement commits on its own, and the save runs
 //! nothing after it that could fail and would need a rollback.
 //!
-//! A model qualifies at compile time when it is not auditable and declares no
-//! `before_save` or `after_save` hook and no policy. A save qualifies at run
-//! time when no observer is registered, the query timeout is off
+//! The application opts in with `Orm::set_single_statement_save(true)` (since
+//! 13.1.0-rc.2; 13.1.0-rc.1 took the query timeout alone as the switch).
+//! Without it every save keeps its transaction, as in 13.0. A model qualifies
+//! at compile time when it is not auditable and declares no `before_save` or
+//! `after_save` hook and no policy. A save qualifies at run time when the
+//! application opted in, no observer is registered, the query timeout is off
 //! (`Orm::set_query_timeout(0)`; it is 30 seconds by default, and a statement
 //! that times out keeps running on the server, where only a transaction
 //! undoes it) and it sends a single statement that reads nothing back except
@@ -76,18 +79,23 @@ pub(super) fn generate(
         };
     }
     let single_statement = single_statement(parsed);
+    // Without the opt-in the save runs exactly as in 13.0: nothing below,
+    // not even the observer lookup, runs before its transaction.
     let attempt = quote! {
-        let observed = !Self::observers()
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .is_empty();
-        if self.__rullst_saves_in_one_statement(observed)? {
-            return self.__rullst_save_autocommit().await;
+        if rullst_orm::schema::is_single_statement_save_enabled() {
+            let observed = !Self::observers()
+                .read()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .is_empty();
+            if self.__rullst_saves_in_one_statement(observed)? {
+                return self.__rullst_save_autocommit().await;
+            }
         }
     };
     let methods = quote! {
-        /// Whether this `save()` can run without a transaction: no observer
-        /// and no query timeout, and one statement that reads nothing back
+        /// Whether this `save()`, which the application allowed to run
+        /// without a transaction, can: no observer and no query timeout,
+        /// and one statement that reads nothing back
         /// but an inserted `id`. Applies the tenant context first, as the
         /// save does.
         fn __rullst_saves_in_one_statement(&mut self, observed: bool) -> Result<bool, rullst_orm::Error> {

@@ -345,6 +345,45 @@ locked`; start again once it is idle. Without the setting, an application
 keeps whatever mode its file has, so existing databases and their backups do
 not change on upgrade.
 
+### Pool size and query timeout
+
+The application pool opens at most 10 connections (SQLx's default), and the
+queries of models and the query builder give up on the client after 30
+seconds (`Orm::set_query_timeout`). Since 13.1.0-rc.2 both
+can be set in `Rullst.toml`, which `Server` and the Artisan commands apply when
+they open the pool:
+
+```toml
+[database]
+url = "postgres://app@db/app"
+# Most connections of the pool (at least 1). Without the key: 10.
+max_connections = 20
+# Query timeout in seconds; 0 turns it off (at most 86400). Without the key: 30.
+query_timeout_secs = 30
+```
+
+`max_connections = 0` or a `query_timeout_secs` above 86,400 stops start-up
+with an error naming the setting; `cargo rullst deploy:doctor` reports it as
+`database_configuration`. Without the keys nothing changes. Code that
+initializes the ORM itself passes the same settings to `Orm::init_with_config`:
+
+```rust,ignore
+use rullst_orm::{Orm, OrmConfig};
+
+let config = OrmConfig::default()
+    .with_max_connections(20)
+    .with_query_timeout_secs(30);
+Orm::init_with_config("postgres://app@db/app", config).await?;
+```
+
+A pool the application initialized before `Server` starts is used as it is,
+without the `[database]` settings. The timeout is set once the pool is open,
+and `Orm::set_query_timeout` still changes it later. A larger pool needs as
+many connections on the database server (PostgreSQL allows 100 by default,
+shared by every process); replicas of `Orm::init_with_replicas` keep SQLx's
+default. The timeout runs on the client: a statement that outlives it keeps
+running on the server, and only a transaction undoes it.
+
 ### Concurrent updates and counters
 
 Every model chooses what `save()` writes to a row it loaded, and since
@@ -416,11 +455,14 @@ async fn rename(id: i32, name: String) -> Result<(), rullst_orm::Error> {
   The `before_save` hook and the `saving` observers run first and may change
   fields; a model with neither, and without a policy, does not even open a
   transaction.
-- Since 13.1, with the query timeout off (`Orm::set_query_timeout(0)`; it is
-  30 seconds by default), a model that is not auditable and has no hooks,
-  policy or registered observers saves without a transaction when the save is
-  one statement: an insert, or an `UPDATE` that writes every column of a model
-  without `#[orm(db_default)]` columns or a soft-delete marker (a full-row
+- Since 13.1 an application can let a single-statement save run without a
+  transaction: it calls `Orm::set_single_statement_save(true)` (since
+  13.1.0-rc.2; off by default, and `[app] behavior = "13.1"` does not turn it
+  on) and turns the query timeout off (`Orm::set_query_timeout(0)` or
+  `query_timeout_secs = 0`; it is 30 seconds by default). A model that is not
+  auditable and has no hooks, policy or registered observers then saves
+  without a transaction when the save is one statement: an insert, or an
+  `UPDATE` that writes every column of a model without `#[orm(db_default)]` columns or a soft-delete marker (a full-row
   model's update always is). A failed statement persists nothing, as before.
   A statement that outlives the timeout keeps running on the server, and only
   a transaction undoes it, so with a timeout every save keeps its

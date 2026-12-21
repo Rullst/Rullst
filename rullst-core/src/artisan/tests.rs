@@ -241,6 +241,43 @@ async fn artisan_reads_the_sqlite_journal_mode_of_rullst_toml() {
     assert_eq!(config, OrmConfig::default());
 }
 
+/// The pool size and query timeout of `Rullst.toml` reach the pool that
+/// Artisan (and `Server`) opens; a value out of range stops it first.
+#[tokio::test]
+async fn artisan_reads_the_pool_size_and_query_timeout_of_rullst_toml() {
+    use rullst_orm::OrmConfig;
+    let sized = project(
+        None,
+        Some(
+            "[database]\nurl = \"sqlite://app.db\"\nmax_connections = 24\nquery_timeout_secs = 0\n",
+        ),
+    );
+    let (_, config) = resolve_project_database(sized.path(), None, environment(None))
+        .await
+        .unwrap();
+    assert_eq!(
+        config,
+        OrmConfig::default()
+            .with_max_connections(24)
+            .with_query_timeout_secs(0)
+    );
+
+    for (toml, setting) in [
+        ("max_connections = 0", "max_connections"),
+        ("query_timeout_secs = 86401", "query_timeout_secs"),
+    ] {
+        let refused = project(
+            None,
+            Some(&format!("[database]\nurl = \"sqlite://app.db\"\n{toml}\n")),
+        );
+        let error = resolve_project_database(refused.path(), None, environment(None))
+            .await
+            .expect_err(toml)
+            .to_string();
+        assert!(error.contains(&format!("[database] {setting}")), "{error}");
+    }
+}
+
 #[tokio::test]
 async fn artisan_database_url_reads_only_the_database_table_with_a_toml_parser() {
     let url = "postgres://app:secret@db/app?sslmode=require&application_name=rullst";

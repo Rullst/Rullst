@@ -2384,21 +2384,35 @@ These WAF changes apply to every application, whatever `behavior` says:
 
 ### `rullst-orm`
 
-- **`save()` with the query timeout off.** An application that calls
-  `Orm::set_query_timeout(0)` gets the 13.1 single-statement save: a direct
+- **Single-statement `save()`, opt-in.** With
+  `Orm::set_single_statement_save(true)` and the query timeout off
+  (`Orm::set_query_timeout(0)`, or `query_timeout_secs = 0` below), a direct
   `save()` that sends one statement (an insert, a full-row update, or a
   tracked update that writes every column of a model without
   `#[orm(db_default)]` columns or a soft-delete marker), for a model that is
   not auditable and has no `before_save`/`after_save` hook, policy or
-  registered observer, no longer sends `BEGIN`/`COMMIT`, and no `rullst.orm.transaction.begin` span is recorded.
-  A rejected statement still persists nothing. Two outcomes differ: an insert
-  whose `id` column does not decode as the model's `i32` key keeps the row
-  when `save()` returns the decode error, and a save whose future is dropped
-  after its statement was sent (a request cancelled, a timeout around the
-  call) may still persist, as a dropped `COMMIT` may. This is selected by the
-  timeout setting, not by `[app] behavior`. Applications on the default
-  30-second timeout see no change; to keep the transaction with the timeout
-  off, call `save()` inside `Orm::transaction`.
+  registered observer, no longer sends `BEGIN`/`COMMIT`, and no
+  `rullst.orm.transaction.begin` span is recorded. A rejected statement still
+  persists nothing. Two outcomes differ: an insert whose `id` column does not
+  decode as the model's `i32` key keeps the row when `save()` returns the
+  decode error, and a save whose future is dropped after its statement was
+  sent (a request cancelled, a timeout around the call) may still persist, as
+  a dropped `COMMIT` may. Without the call nothing changes, whatever the
+  timeout, and `[app] behavior = "13.1"` does not turn it on. In
+  13.1.0-rc.1 the timeout alone selected it: an application tried on rc.1
+  with the timeout off gets its transactions back on rc.2 and calls
+  `Orm::set_single_statement_save(true)` to keep the single statement.
+- **Pool size and query timeout in `Rullst.toml`** (since 13.1.0-rc.2,
+  opt-in). `[database] max_connections` (at least 1) sizes the pool that
+  `Server` and the Artisan commands open, which otherwise holds SQLx's 10
+  connections, and `[database] query_timeout_secs` (0 turns it off, at most
+  86,400) sets the query timeout, otherwise 30 seconds. A value out of range
+  stops start-up with an error naming the setting. Without the keys nothing
+  changes; a `query_timeout_secs` in `Rullst.toml` replaces a
+  `set_query_timeout` call made before `Server` opened the pool. In code,
+  `OrmConfig::with_max_connections` and `OrmConfig::with_query_timeout_secs`
+  do the same for `Orm::init_with_config`. See
+  [Pool size and query timeout](crates/orm.md#pool-size-and-query-timeout).
 - **Tracked updates of every column** no longer read the row back
   (`RETURNING *`, or a `SELECT` on MySQL and MariaDB), whatever the timeout, so
   a stored row that fails to decode or decrypt no longer fails such a save.
