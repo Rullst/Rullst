@@ -3108,6 +3108,12 @@ when the source used it, and installs the file as described in
 Every blocking step checks a cancellation flag between chunks; dropping a
 backup or restore stops it there and removes its temporary file, and leaves
 the target untouched unless the final rename had started, which completes.
+`PRAGMA integrity_check` and the WAL switch run in a task of their own that
+owns the temporary file's cleanup: a restore dropped during them lets them
+finish and close their SQLite connections before the file is removed, because
+Windows cannot delete a file SQLite holds open. If the runtime shuts down
+during those checks, the task is dropped with them and the temporary file can
+remain on Windows (a leftover `.rullst-restore-<id>.tmp` can be deleted).
 Records keep their 13.1.0-rc.1 fields, unknown fields are ignored on read, and
 the snapshot is a plain SQLite file: rc.1 snapshots restore with this code,
 and snapshots taken now restore with rc.1 within rc.1's own size limits (it

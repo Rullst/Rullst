@@ -129,10 +129,19 @@ pub(super) async fn restore(
         None => target_mode == Some(FileMode::Wal),
     };
 
-    verify_sqlite_integrity(&guard.0).await?;
-    if wal {
-        journal::switch_to_wal(&guard.0).await?;
-    }
+    // SQLite holds the staged file open while it checks it, and Windows
+    // cannot delete an open file. The checks therefore run in their own task
+    // holding the guard: if this restore is dropped meanwhile, the task still
+    // closes its connections and only then drops the guard, which removes
+    // the file.
+    let checks = tokio::spawn(async move {
+        let checked = check_staged(&guard.0, wal).await;
+        (guard, checked)
+    });
+    let (guard, checked) = checks
+        .await
+        .map_err(|error| SqliteBackupError::Io(format!("check task failed: {error}")))?;
+    checked?;
 
     let previous = if replacing {
         let replaced = tokio::fs::metadata(target_path).await.map_err(|error| {
@@ -162,6 +171,16 @@ pub(super) async fn restore(
         previous_backup_path: previous.map(|copy| copy.path),
     };
     Ok((report, received.largest_buffer))
+}
+
+/// `PRAGMA integrity_check` on the staged copy, then WAL mode when `wal`;
+/// each closes its connection before returning.
+async fn check_staged(staged: &Path, wal: bool) -> Result<(), SqliteBackupError> {
+    verify_sqlite_integrity(staged).await?;
+    if wal {
+        journal::switch_to_wal(staged).await?;
+    }
+    Ok(())
 }
 
 pub(super) fn restore_parent_dir(target_path: &Path) -> &Path {
