@@ -332,14 +332,14 @@ async fn mysql_stops_a_statement_studio_gave_up_on(app: &axum::Router) {
 
     let started = std::time::Instant::now();
     let (status, html) = draft_and_execute(app, "SELECT SLEEP(30) AS rullst_slept").await;
-    // Studio's own deadline and the server-side limit expire about together.
-    // When Studio's comes first the answer is 504. When the server's does,
-    // MySQL ends an interrupted `SLEEP()` with the value 1 and no error, so
-    // the answer is a page showing 1 (a completed sleep shows 0).
-    let interrupted_by_the_server = status == StatusCode::OK && first_cell(&html) == "1";
-    assert!(
-        status == StatusCode::GATEWAY_TIMEOUT || interrupted_by_the_server,
-        "expected 504 or an interrupted SLEEP(), got {status}: {}",
+    // The server's limit never expires before Studio's deadline, and rows
+    // that arrive after it are refused, so the answer is the deadline's even
+    // when the server stops the statement first (MySQL then ends the
+    // interrupted `SLEEP()` with the value 1 and no error).
+    assert_eq!(
+        status,
+        StatusCode::GATEWAY_TIMEOUT,
+        "expected 504, got {status}: {}",
         refusal(&html)
     );
     assert!(started.elapsed() < std::time::Duration::from_secs(15));

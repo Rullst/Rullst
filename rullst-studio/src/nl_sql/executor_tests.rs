@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::executor::{
-    Engine, ExecuteError, QUERY_TIMEOUT, RowSink, at_deadline, finish, mysql_time_limit,
+    Engine, ExecuteError, QUERY_TIMEOUT, RowSink, at_deadline, finish, in_time, mysql_time_limit,
 };
 use axum::http::StatusCode;
 use std::time::{Duration, Instant};
@@ -44,6 +44,16 @@ fn mysql_and_mariadb_stop_the_statement_at_the_deadline_themselves() {
     assert_eq!(
         mysql_time_limit("10.6.18-mariadb-log", Duration::from_millis(5_007)),
         "SET SESSION max_statement_time = 5.007"
+    );
+    // A part of a millisecond rounds up, so the server's limit never expires
+    // before Studio's deadline.
+    assert_eq!(
+        mysql_time_limit("8.0.40", Duration::from_micros(4_320_001)),
+        "SET SESSION max_execution_time = 4321"
+    );
+    assert_eq!(
+        mysql_time_limit("11.4.2-MariaDB-ubu2404", Duration::from_micros(4_320_999)),
+        "SET SESSION max_statement_time = 4.321"
     );
     // No time left still sets a limit: zero would mean none on both servers.
     assert_eq!(
@@ -200,4 +210,28 @@ fn every_failure_has_its_status_and_text() {
              Check the database before relying on its state."
         )
     );
+}
+
+#[test]
+fn rows_that_arrive_at_or_after_the_deadline_are_a_timeout() {
+    let deadline = Instant::now();
+    let before = deadline - Duration::from_millis(1);
+    let after = deadline + Duration::from_millis(1);
+    // What MySQL answers when its own limit interrupts `SLEEP()`.
+    let sink = || RowSink {
+        columns: vec!["rullst_slept".to_string()],
+        rows: vec![vec!["1".to_string()]],
+        truncated: false,
+    };
+
+    let kept = in_time(sink(), before, deadline).unwrap();
+    assert_eq!(kept.rows, [["1"]]);
+    assert!(matches!(
+        in_time(sink(), deadline, deadline),
+        Err(ExecuteError::Timeout)
+    ));
+    assert!(matches!(
+        in_time(sink(), after, deadline),
+        Err(ExecuteError::Timeout)
+    ));
 }
