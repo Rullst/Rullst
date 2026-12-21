@@ -1519,6 +1519,25 @@ its notifications: the verifier checks a high-entropy per-resource token in the
 request address, which authenticates only knowledge of that address (no body
 signature, freshness or replay protection), so the handler must confirm the
 notified state with the source before acting.
+Since 13.1.0-rc.2 a handler argument, `security::MachineCaller`
+(`FromRequestParts`), requires that proof: it reads the private
+authentication marker the policy attaches after verification, checks that it
+names the request's method and path (`OriginalUri`, the path the request
+arrived with, so a `nest` prefix inside the application's router does not
+matter) and otherwise rejects with `MachineCallerRejection`: `401`,
+`WWW-Authenticate: Bearer`, `Cache-Control: no-store`, the fixed body
+`Machine request rejected`, access-log layer `machine-caller`. It compares no
+credential and sees none. A route outside the policy, or an application
+without one, therefore fails closed in every environment. The baseline must
+wrap the outermost router, as `Server` does: applied to an inner router that
+is then `nest`ed, the policy matches and marks the inner path (`/c`) while
+the extractor compares the outer one (`/v1/c`), so every request is refused.
+The proof names the path the request arrived with; a handler reached by an
+in-application re-dispatch that rewrites the URI still accepts it, and
+`MachineCaller::route` reports the registered pattern of the original path.
+The machine layer's own `401` carries the same `WWW-Authenticate: Bearer`
+challenge (since 13.1.0-rc.2). The API starter's
+`create_message` and the `make:controller --api` write handlers take it.
 Cookie/Origin/Sec-Fetch-Site inputs are rejected on these routes; body
 size is bounded and WAF/secure headers remain composed. The development
 hot-reload server (`Server::new_hot`) authenticates the same routes in front of
@@ -2246,7 +2265,9 @@ the same server-authoritative controls.
   (the CSRF check, machine-endpoint authentication, the enforcing WAF, the
   rate limiter, Traffic Shield, lifecycle admission) is written too, by a
   layer outside them, with ` refused by <layer>` (`csrf`,
-  `machine-endpoint`, `waf`, `rate-limit`, `traffic-shield`, `lifecycle`)
+  `machine-endpoint`, `waf`, `rate-limit`, `traffic-shield`, `lifecycle`,
+  `body-timeout`; and `machine-caller` for a handler's `MachineCaller`
+  argument, written by the inner access log)
   after the elapsed time; the layer marks its response, and a refusal inside
   the application's router is written once, by the inner access log. The
   hot-reload server of `cargo rullst dev` does the same.

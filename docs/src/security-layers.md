@@ -43,7 +43,7 @@ contracts, and both crates are in the Core [maturity tier](maturity.md).
 | :--- | :--- | :--- |
 | Every starter | `Server` applies the Core baseline: secure headers, CORS (only when `cors_allow_origins` is set), WAF and CSRF, as one middleware (two when CORS is set). PII masking stays off unless `enable_pii_masking = true`. Since 13.0.0-alpha.6 CSRF and the secure headers apply in **every environment**, development, test and the hot-reload server of `cargo rullst dev` included; outside staging and production `Strict-Transport-Security` is sent only over HTTPS, and the WAF only logs, in development, what it would refuse (in test it does not run). | No `rullst-security` middleware layer (RASP, DLP, `SecureHeadersLayer`, honeypot, CSWSH, schema guard) is mounted by any starter. No global rate limit or Traffic Shield is configured. Trusted proxies are configured only when `cargo rullst deploy` adds its Caddy proxy address to `[security] trusted_proxies`. |
 | Blank (full stack), SaaS | Since 13.0.0-alpha.6 no CSRF or header layer of their own: `Server` applies both in every environment. Projects created earlier add `csrf_middleware` and `headers_middleware` to the router, which `cargo rullst upgrade` reports (`V13-ROUTER-BASELINE-LAYERS`). The LMS and Blog examples keep theirs. | — |
-| API (Blank JSON API) | No header layer of its own since 13.0.0-alpha.6 (`Server` applies the headers). The example write route `POST /api/messages` is an exact machine endpoint (`Server::with_machine_endpoints`): clients send `Authorization: Bearer <API_TOKEN>` (a random value in the generated `.env`), requests with cookies are refused, and startup fails without `API_TOKEN`. | No CSRF layer on the router. The `Server` baseline requires CSRF on every other write route, in development too since 13.0.0-alpha.6, so add each new JSON write route to `machine_endpoints()` in `src/main.rs` (a `{id}` segment covers routes such as `PUT /api/posts/{id}`), or send the double-submit token from a browser. The CSRF check is not authentication: a client that is not a browser passes it by sending a `rullst_csrf` cookie and the same value in `X-CSRF-Token`, so a write route left out of `machine_endpoints()` is open to any client unless its handler authenticates the request. `make:controller --api` prints these lines. |
+| API (Blank JSON API) | No header layer of its own since 13.0.0-alpha.6 (`Server` applies the headers). The example write route `POST /api/messages` is an exact machine endpoint (`Server::with_machine_endpoints`): clients send `Authorization: Bearer <API_TOKEN>` (a random value in the generated `.env`), requests with cookies are refused, and startup fails without `API_TOKEN`. | No CSRF layer on the router. The `Server` baseline requires CSRF on every other write route, in development too since 13.0.0-alpha.6, so add each new JSON write route to `machine_endpoints()` in `src/main.rs` (a `{id}` segment covers routes such as `PUT /api/posts/{id}`), or send the double-submit token from a browser. The CSRF check is not authentication: a client that is not a browser passes it by sending a `rullst_csrf` cookie and the same value in `X-CSRF-Token`, so a write route left out of `machine_endpoints()` is open to any client unless its handler authenticates the request. Since 13.1.0-rc.2 the example handler and the write handlers that `make:controller --api` writes take a `MachineCaller` argument, which answers `401` unless a machine endpoint authenticated the request, so a route missing from `machine_endpoints()` refuses every request. `make:controller --api` prints these lines. |
 | SaaS (and the LMS example) | A Core token-bucket limit on the credential routes; the SaaS `[security]` section exempts the exact signed billing webhook path from CSRF. The LMS example uses `rullst_security::{UserContext, RbacGuard}`. | Login jail, MFA (add it with `make:mfa`), audit chain. |
 
 Every generated `Cargo.toml` already lists `rullst-security`, so adding a layer
@@ -484,6 +484,43 @@ Every other body stays inspected:
 - `MachineEndpoint::address_token`, `bearer`, `verified_bearer` and
   `mutual_tls` endpoints: their credential authenticates the caller or the
   address, not the body.
+
+#### Requiring the machine credential in a handler
+
+The machine-endpoint policy authenticates only the routes it lists. A write
+route left out of it, by omission or because its path changed in one place
+only, falls back to the browser CSRF check, which is not authentication: a
+client that sends a `rullst_csrf` cookie and the same value in
+`X-CSRF-Token` passes it. Since 13.1.0-rc.2 a handler can require the
+credential itself by taking a `rullst::security::MachineCaller` argument:
+
+```rust,ignore
+use rullst::security::MachineCaller;
+
+async fn delete_post(_caller: MachineCaller, Path(id): Path<i64>) -> impl IntoResponse {
+    // Reached only when a registered machine endpoint authenticated this
+    // request (bearer token, webhook signature, address token or mTLS).
+}
+```
+
+The extractor reads the proof that the machine layer attaches after it has
+verified the credential (bearer tokens are compared in constant time); it
+compares nothing itself and never sees the credential. The proof must name
+the request's method and the path it arrived with (before a `nest` prefix is
+removed). Apply the security baseline to the outermost router, as `Server`
+does: an application that applies
+`apply_security_baseline_with_machine_endpoints` to an inner router and then
+nests it gets `401` for every request, because the proof names the inner
+path. A handler reached by an in-application re-dispatch that rewrites the
+URI still accepts the original request's proof, and `caller.route()` names
+the pattern that matched the original path.
+Without it the handler is not run and the answer is `401` with
+`WWW-Authenticate: Bearer`, `Cache-Control: no-store` and the fixed body
+`Machine request rejected`; the access log writes `refused by
+machine-caller`. An application without a machine-endpoint policy refuses
+every request to such a handler, in every environment. `caller.route()` is
+the registered pattern that matched and `caller.authentication()` its
+`MachineAuthentication` category.
 
 #### Seeing and accepting WAF false positives
 
