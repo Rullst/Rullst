@@ -292,11 +292,31 @@ impl std::fmt::Debug for MachineEndpointPolicy {
     }
 }
 
+/// The proof, in a request's extensions, that a registered machine endpoint
+/// authenticated it; [`super::MachineCaller`] reads it. Only
+/// [`MachineEndpointPolicy::authenticate`] creates one.
 #[derive(Clone)]
-struct MachineAuthenticated {
-    method: Method,
-    path: String,
+pub(crate) struct MachineAuthenticated {
+    pub(crate) method: Method,
+    pub(crate) path: String,
     policy: MachineEndpointPolicy,
+    /// The registered route and its authentication.
+    pub(crate) route: String,
+    pub(crate) authentication: MachineAuthentication,
+}
+
+#[cfg(test)]
+impl MachineAuthenticated {
+    /// A proof for `method` and `path`, as if `route` had authenticated it.
+    pub(crate) fn for_tests(method: Method, path: &str, route: &str) -> Self {
+        Self {
+            method,
+            path: path.to_owned(),
+            policy: MachineEndpointPolicy(Vec::new().into()),
+            route: route.to_owned(),
+            authentication: MachineAuthentication::Bearer,
+        }
+    }
 }
 
 impl MachineEndpointPolicy {
@@ -389,6 +409,8 @@ impl MachineEndpointPolicy {
             method,
             path: uri.path().to_owned(),
             policy: self.clone(),
+            route: endpoint.path.clone(),
+            authentication: endpoint.kind,
         });
         Ok(request)
     }

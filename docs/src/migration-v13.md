@@ -2402,6 +2402,18 @@ These WAF changes apply to every application, whatever `behavior` says:
   [connection and request limits](security-layers.md#connection-and-request-limits);
   they may become defaults in 14.0. `cargo rullst deploy:doctor` knows the
   new keys.
+- **`MachineCaller` (new, since 13.1.0-rc.2).** A handler argument,
+  `rullst::security::MachineCaller`, that answers `401` (with
+  `WWW-Authenticate: Bearer`) unless a machine endpoint registered with
+  `Server::with_machine_endpoints` authenticated the request. A JSON write
+  route missing from `machine_endpoints()` is guarded only by the browser
+  CSRF check, which any client passes by sending a `rullst_csrf` cookie and
+  the same value in `X-CSRF-Token`; with this argument such a route refuses
+  every request instead. The 13.1 API starter's `create_message` and the
+  write handlers of `make:controller --api` take it. In an application
+  generated earlier, add `_caller: MachineCaller` as the first argument of
+  each handler that machine clients call; nothing changes for a route that
+  is registered.
 
 ### `html!` (`rullst-macros`)
 
