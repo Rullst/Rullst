@@ -2,6 +2,8 @@
 //! test binaries. Each binary owns one process-wide ORM pool.
 #![allow(clippy::unwrap_used, clippy::expect_used, dead_code)]
 
+pub mod memory;
+
 use axum::body::{Body, to_bytes};
 use axum::http::{Method, Request, StatusCode, header};
 use rullst_studio::{LocalStudioAccess, Studio, nl_sql::MAX_NL_SQL_ROWS};
@@ -287,7 +289,7 @@ async fn postgres_stops_a_statement_studio_gave_up_on(app: &axum::Router) {
 }
 
 /// The text of the first result cell of a Studio SQL answer page.
-fn first_cell(html: &str) -> String {
+pub fn first_cell(html: &str) -> String {
     html.split_once("<td class=\"px-4 py-2.5")
         .and_then(|(_, cell)| cell.split_once('>'))
         .and_then(|(_, cell)| cell.split_once('<'))

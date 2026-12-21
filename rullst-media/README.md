@@ -12,7 +12,10 @@ A production application of the maintainer uses the Bunny adapter with a real Bu
 Stream library (create, browser upload, status, update, deletion and private playback);
 no automated test runs against a live account. The `bunny_live_check` example
 is a manual check to run against a dedicated test library
-([how](https://rullst.github.io/Rullst/book/managed-video.html#validating-against-a-real-account)).
+([how](https://rullst.github.io/Rullst/book/managed-video.html#validating-against-a-real-account));
+it passed against a real test library on 21 December 2026 (lifecycle, signed
+embed and HLS playback with refused tampered and unsigned URLs, the operation
+timeout; not webhooks or the MP4 fallback).
 Rullst's own automated acceptance uses local HTTP protocol fixtures and controlled browser media,
 so transcoding, CDN and player edge cases are not covered by it.
 The `s3` adapter is tested offline only: no automated test runs against a live
