@@ -200,7 +200,13 @@ Expected answers remain in the trusted grader; worker outputs are bounded data,
 not a passing-grade authority. Cancellation/expiry fence late results; worker
 loss never means success. A runner that stops an attempt at the wall limit and
 confirms its teardown reports `Rejected(TimeLimit)`, a `Failed` job distinct
-from a learner's cancellation. The enums a new profile or outcome would extend,
+from a learner's cancellation, before its lease ends 15 seconds after the wall
+limit. Since 13.1 every lease has that whole margin: `submit` refuses a
+lifetime of at most the wall limit plus 15 seconds, and `claim_next` (like a
+retry after reconciliation) expires a job with no more than that left, where
+13.0 used 5 seconds and cut the lease short at the job's expiry, so a report
+sent within the documented 15 seconds could miss it and leave the job
+`Expired`. The enums a new profile or outcome would extend,
 and the store-returned views, are `#[non_exhaustive]`; `ExecutionProfile` is
 the extension point for another language, while protocol v1 types keep their
 names and wire form. Offline simulation is explicit and cannot establish

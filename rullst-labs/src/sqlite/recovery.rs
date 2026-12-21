@@ -145,7 +145,7 @@ impl<C: Clock> SqliteLabs<C> {
             let revision = record.view.revision;
             if record.view.state == JobState::Uncertain {
                 record.view.state = if record.view.expires_at.saturating_sub(tx.now)
-                    <= i64::from(exercise.limits().wall_seconds()) + 5
+                    <= super::leasing::lease_seconds(exercise.limits().wall_seconds())
                 {
                     JobState::Expired
                 } else if retry && enabled && record.attempts < 2 {

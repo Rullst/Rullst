@@ -72,8 +72,9 @@ with confirmed teardown as `Rejected(TimeLimit)` (since 13.0.0-alpha.5): the
 job ends `Failed`, so the learner sees a time limit, not the `Cancelled` of
 their own cancellation.
 A job expires at the earlier of its `ttl_seconds` and the Submit permission's
-expiry, and is claimed only while more than the exercise's wall limit plus 5
-seconds remain. Grant Submit for longer than expected queueing plus that time;
+expiry, and is claimed only while more than the exercise's wall limit plus 15
+seconds remain (5 seconds before 13.1), so every lease ends 15 seconds after
+the wall limit. Grant Submit for longer than expected queueing plus that time;
 `submit` refuses a job that could never run (`InvalidInput` for a too-short
 TTL, `Expired` for a too-short permission).
 

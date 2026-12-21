@@ -79,9 +79,10 @@ source and can never award a grade.
 `claim_next()` returns at most one `LeasedJob`, or `None`. It skips up to 32
 queued jobs that are withdrawn (marked `Cancelled`), too close to expiry or out
 of attempts (marked `Expired`). A job is claimed only while more than its wall
-limit plus 5 seconds of lifetime remain, and at most twice. Each claim creates a
-fresh random nonce and a lease that ends at the claim time plus the wall limit
-plus 15 seconds, capped at the job's expiry. `LeasedJob` exposes `scope()`,
+limit plus 15 seconds of lifetime remain (5 seconds before 13.1), and at most
+twice. Each claim creates a fresh random nonce and a lease that ends at the
+claim time plus the wall limit plus 15 seconds, which is before the job's
+expiry. `LeasedJob` exposes `scope()`,
 `id()`, `revision()`, `expires_at()` (the lease end) and `input()`.
 
 ### 3. Hand the worker its input
@@ -115,12 +116,13 @@ removed candidate polled every 200 ms; choose an interval that bounds wasted wor
 When the wall limit elapses, stop the worker at once and tear it down. Once
 its absence is confirmed, report the limit itself: sign `Rejected(TimeLimit)`
 for the attempt's binding and send it to `complete` (step 6) before the lease
-ends (`job.expires_at()`). The lease ends 15 seconds after the wall limit when
-the job has that much lifetime left, but a job claimed close to its expiry gets
-a lease capped at that expiry, which can be as little as 6 seconds after the
-wall limit; `claim_next` takes the job closest to expiry first, so under a
-backlog this is common. Budget the stop, teardown, signing and `complete` call
-from `job.expires_at()`, not from a fixed 15 seconds. Reported in time, the job
+ends (`job.expires_at()`), 15 seconds after the wall limit counted from the
+claim. Until 13.1 a job claimed close to its expiry got a lease capped at that
+expiry, as little as 6 seconds after the wall limit, which under a backlog was
+common because `claim_next` takes the job closest to expiry first; since 13.1
+such a job is expired instead of claimed. Your own wall deadline starts after
+the claim, so budget the stop, teardown, signing and `complete` call from
+`job.expires_at()`. Reported in time, the job
 becomes `Failed` with `JobResult::Rejected { failure: TimeLimit, .. }`, so the learner
 and the application can tell a time limit from the learner's own
 cancellation, which ends `Cancelled` without a result. When teardown cannot be

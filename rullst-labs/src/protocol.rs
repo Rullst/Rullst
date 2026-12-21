@@ -132,10 +132,10 @@ pub enum ExecutionFailure {
     /// The runner stopped the attempt when `ExecutionLimits::wall_seconds`
     /// elapsed and confirmed its teardown (v13). Reported through
     /// `SqliteLabs::complete` before the lease ends, it ends the job `Failed`,
-    /// unlike a learner's cancellation (`Cancelled`). The lease can end as
-    /// little as 6 seconds after the wall limit for a job claimed close to its
-    /// expiry (see `LeasedJob::expires_at`); a report after that is refused
-    /// and the job ends `Expired`.
+    /// unlike a learner's cancellation (`Cancelled`). The lease ends 15
+    /// seconds after the wall limit (13.1; before, as little as 6 seconds for
+    /// a job claimed close to its expiry); a report after that is refused and
+    /// the job ends `Expired`.
     TimeLimit,
 }
 /// What the worker (or the runner on its behalf) reports for one attempt.

@@ -34,6 +34,17 @@ impl LeasedJob {
         &self.input
     }
 }
+/// Seconds after the wall limit that a lease leaves the runner to stop the
+/// worker, confirm teardown, sign and report the attempt.
+const LEASE_MARGIN_SECONDS: i64 = 15;
+
+/// A lease's whole length: the wall limit plus the margin. A job is claimed,
+/// queued, or queued again only while more than this much lifetime remains,
+/// so every lease ends this long after its claim, before the job's expiry.
+pub(super) fn lease_seconds(wall_seconds: u32) -> i64 {
+    i64::from(wall_seconds) + LEASE_MARGIN_SECONDS
+}
+
 /// Exhaustive on purpose: a worker continues only while its lease is `Active`,
 /// and a new status must make every controller decide again whether to stop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,7 +68,7 @@ impl<C: Clock> SqliteLabs<C> {
                 let revision=record.view.revision;
                 let (exercise,enabled)=self.load_exercise(&mut tx,&scope,&record.view.exercise.id,&record.view.exercise.revision).await?;
                 if exercise.digest()?!=record.view.exercise_digest { return Err(Error::Integrity); }
-                let needed=i64::from(exercise.limits().wall_seconds())+5;
+                let needed=lease_seconds(exercise.limits().wall_seconds());
                 if !enabled || record.view.expires_at.saturating_sub(tx.now)<=needed || record.attempts>=2 {
                     record.view.state=if enabled {JobState::Expired} else {JobState::Cancelled};
                     record.next(tx.now)?;
@@ -67,7 +78,9 @@ impl<C: Clock> SqliteLabs<C> {
                 let content=content.ok_or(Error::Integrity)?;
                 let payload=self.payload(&record,&content)?;
                 let mut nonce=[0u8;24]; SystemRandom::new().fill(&mut nonce).map_err(|_|Error::Storage)?;
-                let until=tx.now.checked_add(i64::from(exercise.limits().wall_seconds())+15).ok_or(Error::Clock)?.min(record.view.expires_at);
+                // More than the whole lease is left (checked above), so the
+                // job's expiry no longer shortens it; the cap stays as a guard.
+                let until=tx.now.checked_add(needed).ok_or(Error::Clock)?.min(record.view.expires_at);
                 record.view.state=JobState::Running;
                 record.attempts=record.attempts.checked_add(1).ok_or(Error::Capacity)?;
                 record.lease=Some(Lease {nonce:Reference::new(hex::encode(nonce))?,until,revision:revision.checked_add(1).ok_or(Error::Capacity)?});
