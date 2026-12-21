@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797843306175,
+  "lastUpdate": 1797851349772,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -31718,6 +31718,60 @@ window.BENCHMARK_DATA = {
           {
             "name": "vault_secret/vault_secret_new_and_drop",
             "value": 13,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "05a120ca5fe171404f36815b58bc042b2393cc5f",
+          "message": "feat(cli): report the 13.1 changes that still build in cargo rullst upgrade (#1067)\n\n* feat(cli): report the 13.1 changes that still build in cargo rullst upgrade\n\nAdd review rules for the RUSTSEC-2026-0459 audit exception and an old\nlibsqlite3-sys, the dropped worker handle and Ctrl+C-only shutdown that\n13.0 printed or taught, and the AI guardrail, OpenAI-compatible\ntruncation, SMTP/SES mock and Studio/Nexus local-access changes. Read\n[app] behavior from every workspace package and name an unreadable\nRullst.toml instead of omitting the section.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(cli): keep panic calls out of the upgrade rule fixtures\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(cli): flag libsqlite3-sys ranges that stop below 0.39 and follow worker handle bindings\n\n- requirement_below_fix flags a requirement when one comparator admits only\n  versions below 0.39 (`<0.39`, `>=0.30, <=0.38.9`, `0.38.*`).\n- V13-WORKER-HANDLE-DROPPED follows names bound to start_workers, a worker's\n  run() or a WorkerHandle, and falls back to the receiver name.\n- The behavior line names the readable files next to the unreadable ones.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T07:38:33-03:00",
+          "tree_id": "d0b686eec38f593b7e252beb5519a408adb4ab7d",
+          "url": "https://github.com/Rullst/Rullst/commit/05a120ca5fe171404f36815b58bc042b2393cc5f"
+        },
+        "date": 1797851348716,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 3159,
+            "range": "± 201",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 269,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 9,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 7,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 8,
             "range": "± 0",
             "unit": "ns/iter"
           }
