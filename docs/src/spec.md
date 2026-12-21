@@ -5668,6 +5668,24 @@ first project stack frames, request method and path) and, when `Server`
 records the error, the path of its loopback-only JSON context
 (`/_rullst/errors/{id}`). The retired `POST /_rullst/autofix` points there.
 
+The development error page shows details only for a request that the
+development telemetry rule treats as local: a direct loopback peer that names a
+loopback `Host` (and `Origin`, when sent) without proxy forwarding headers or
+HTTP/1.0 (`server::dev_telemetry::is_local`). `GET /_rullst/errors/{id}` applies
+the same rule and answers `404` otherwise. Any other request (another machine,
+a custom local host name such as `myapp.test`, a spoofed `Host`, a request
+through a proxy) receives a short `500` page with the error ID only, and the
+panic is still recorded. A developer who browses through a custom local host
+name opens `http://localhost:<port>/_rullst/errors/<id>` with the ID from that
+page to read the details. Where `Server` does not record errors (hot reload),
+such a request receives a plain `500`. In-process dispatch without peer
+information (`TestApp`) renders details, and so does a router an application
+serves itself without connect information (`axum::serve(listener, router)`
+rather than `Server`), which cannot tell a local request from a remote one;
+serve it with `into_make_service_with_connect_info::<SocketAddr>()` to apply
+the rule. Production, Staging and Test never
+mount the console; their behaviour is unchanged.
+
 ## 🔄 12. Assisted Framework Upgrade Contract
 
 `cargo rullst upgrade` is the canonical application-upgrade boundary. It is an

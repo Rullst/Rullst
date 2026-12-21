@@ -27,9 +27,10 @@ async fn send(
     peer: &str,
     headers: &[(&str, &str)],
 ) -> (StatusCode, String) {
-    let mut builder = Request::builder()
-        .uri(path)
-        .header("host", "127.0.0.1:3000");
+    let mut builder = Request::builder().uri(path);
+    if !headers.iter().any(|(name, _)| *name == "host") {
+        builder = builder.header("host", "127.0.0.1:3000");
+    }
     for (name, value) in headers {
         builder = builder.header(*name, *value);
     }
@@ -144,5 +145,49 @@ async fn error_context_route_is_absent_outside_debug_development() {
         let (status, body) = send(&app(environment), &path, "127.0.0.1:40110", &[]).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{environment:?}");
         assert!(!body.contains("outside"), "{environment:?}");
+    }
+}
+
+/// The id on a short (non-local) error page, which holds nothing else.
+#[cfg(debug_assertions)]
+fn short_page_id(page: &str) -> String {
+    page.split("<code>")
+        .nth(1)
+        .map(|rest| rest.chars().take_while(char::is_ascii_hexdigit).collect())
+        .expect("error id on the short page")
+}
+
+#[cfg(debug_assertions)]
+#[tokio::test]
+async fn error_page_details_follow_the_local_request_rule() {
+    let development = app(Environment::Development);
+    // A local request gets the detailed page.
+    let (status, page) = send(&development, "/probe", "127.0.0.1:40200", &[]).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(page.contains("dev errors probe panic"));
+
+    // Another machine, a spoofed or custom Host on a loopback peer, a proxy
+    // header and a foreign Origin each get the short page: id only.
+    for (peer, headers) in [
+        ("192.0.2.30:40201", vec![]),
+        ("127.0.0.1:40202", vec![("host", "evil.example:3000")]),
+        ("127.0.0.1:40203", vec![("host", "myapp.test")]),
+        ("127.0.0.1:40204", vec![("x-forwarded-for", "192.0.2.30")]),
+        ("127.0.0.1:40205", vec![("origin", "http://evil.example")]),
+    ] {
+        let (status, page) = send(&development, "/probe", peer, &headers).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{peer}");
+        for detail in ["dev errors probe panic", "/probe", "backtrace", "Line"] {
+            assert!(!page.contains(detail), "{peer} {headers:?}: {detail}");
+        }
+        let id = short_page_id(&page);
+        assert!(crate::error_console::store::valid_id(&id), "{id}");
+        // The details stay on localhost.
+        let path = format!("/_rullst/errors/{id}");
+        let (status, _) = send(&development, &path, peer, &headers).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{peer} {headers:?}");
+        let (status, body) = send(&development, &path, "127.0.0.1:40206", &[]).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body.contains("dev errors probe panic"));
     }
 }
