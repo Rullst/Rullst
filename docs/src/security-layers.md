@@ -161,7 +161,7 @@ it takes.
 | :--- | :--- | :--- |
 | `request_head_timeout_seconds` | `request_head_timeout` | Closes, without a response, a connection that has not sent a complete request head within this time of being accepted or of its previous response (so it is also the keep-alive idle limit) |
 | `request_body_timeout_seconds` | `request_body_timeout` | Answers `408` with `Connection: close` when a body is not complete this long after its head; it covers the whole body, so a large upload on a slow line is cut too |
-| `response_write_timeout_seconds` | `response_write_timeout` | Closes a connection whose client has taken none of the bytes being written for this long. It times a stall, not a response: a download that keeps moving is never cut, and a server-sent event stream or WebSocket with nothing to send is never timed. A WebSocket whose client stops reading what the server sends is closed |
+| `response_write_timeout_seconds` | `response_write_timeout` | Closes a connection whose client has taken none of the bytes being written for this long. It times a stall, not a response: a download is not cut while the client takes about a third of the socket's send buffer within each limit (about 1.5 MiB on Linux at worst), but a slower reader of a large response is cut; a server-sent event stream or WebSocket with nothing to send is never timed. A WebSocket whose client stops reading what the server sends is closed |
 | `max_connections` | `max_connections` | Stops accepting at this many open connections; the others wait in the system's listen queue. Keep-alive, server-sent event and upgraded WebSocket connections count |
 | `shutdown_drain_timeout_seconds` | `shutdown_drain_timeout` | After the shutdown signal, gives the requests in progress this long, then closes their connections and returns |
 
@@ -178,7 +178,7 @@ The `max_connections` limit needs the deadlines and the write-stall limit
 beside it (alone, it lets a client that opens that many connections and sends
 nothing hold every place), and even with all of them a client keeps its place
 as long as it keeps moving: it completes a small request within every head
-deadline, reads a response a few bytes at a time, or holds a server-sent event
+deadline, reads a small response a few bytes at a time, or holds a server-sent event
 stream or WebSocket open. At the limit such connections stop every new accept,
 health probes included. Limit connections per client address in the reverse
 proxy (nginx `limit_conn`, HAProxy `maxconn` per source with a stick table),
@@ -201,7 +201,9 @@ request_body_timeout_seconds = 60
 # A client that stops reading. Behind a proxy that reads responses at once
 # this rarely triggers; set it above the longest pause a slow client's
 # network can cause. Progress is seen when about a third of the socket's send
-# buffer is free (Linux), so 30 s keeps clients reading about 50 KiB/s or more.
+# buffer is free (Linux): plan for a client taking about 1.5 MiB per limit, so
+# 30 s keeps clients reading about 100 KiB/s or more and cuts slower readers of
+# large responses.
 response_write_timeout_seconds = 30
 # Above the proxy's connections to the application at peak, below the
 # process's file-descriptor limit (`ulimit -n`) minus the database pool and

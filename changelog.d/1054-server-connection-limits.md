@@ -13,8 +13,11 @@
   stops no longer holds that memory until a proxy gives up;
   `response_write_timeout_seconds` / `response_write_timeout` closes a
   connection whose client has taken none of the bytes being written for
-  that long (a stall, not a response's length, so a download that keeps
-  moving and a quiet event stream or WebSocket are not cut);
+  that long (a stall, not a response's length: a download is not cut while
+  the client takes about a third of the socket's send buffer within each
+  limit, a slower reader of a large response is cut, and a quiet event
+  stream or WebSocket is not timed; a `debug` event names the limit when it
+  closes a connection);
   `max_connections` stops accepting at that many open connections, counting
   keep-alive, server-sent event and upgraded WebSocket connections; and
   `shutdown_drain_timeout_seconds` / `shutdown_drain_timeout` gives the
@@ -26,7 +29,7 @@
   over 1,048,576, stops start-up with `ServerError::Configuration` naming the
   setting; an unknown `[server]` key is named in a start-up warning. The
   limits close connections that make no progress: a client that keeps
-  completing requests, reads slowly but steadily or holds a stream keeps its
+  completing requests, reads fast enough or holds a stream keeps its
   place, so limit connections per client address in the reverse proxy. The
   security-layers guide recommends production values; they may
   become defaults in 14.0. `cargo rullst deploy:doctor` knows the new keys.

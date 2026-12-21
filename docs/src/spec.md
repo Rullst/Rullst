@@ -2123,15 +2123,19 @@ the same server-authoritative controls.
     send buffer full, a timer starts; a completed write stops it; if it
     runs out first the write fails with `TimedOut`, which ends the
     connection and releases its place. It measures a stall, not a
-    response's length, so a download that keeps moving is never cut, and a
-    connection with nothing to write (a quiet event stream or WebSocket, a
+    response's length: a download is not cut while the client takes about
+    a third of the send buffer within each limit, and a slower reader of a
+    large response is cut. A connection with nothing to write (a quiet event stream or WebSocket, a
     handler still working) is never timed. The operating system buffers
     some bytes before a write waits, so a small response completes on the
     server's side whatever the client does. A write is woken when the
     system reports room in the send buffer, which Linux does once about a
     third of it is free, so a client must take about that much (up to about
     1.4 MiB with the default 4 MiB `net.ipv4.tcp_wmem` maximum) within the
-    limit; a 30-second limit keeps a reader of about 50 KiB/s or more.
+    limit. Planned with a margin of about 1.5 MiB per limit, a 30-second
+    limit keeps readers of about 100 KiB/s or more. When the limit closes
+    a connection, a `debug` event names the limit, without client data, so
+    operators can tell how often it cuts connections.
   - **`max_connections`** is a semaphore taken before each `accept`: at the
     limit the server stops accepting, further connections wait in the
     operating system's listen queue and are accepted as open ones close.
@@ -2144,8 +2148,8 @@ the same server-authoritative controls.
     two deadlines a client can hold every place by sending nothing, and
     without the write-stall limit by never reading a large response. The
     limits bound connections that make no progress; a client that keeps
-    completing requests within the head deadline, reads a response slowly
-    but steadily, or keeps an event stream or WebSocket open keeps its
+    completing requests within the head deadline, reads a small response
+    slowly, or keeps an event stream or WebSocket open keeps its
     place, and at the limit such connections stop every new accept, health
     probes included. Connections per client address belong to the reverse
     proxy. Each place can also hold one buffered request body (up to 1 MiB

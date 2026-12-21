@@ -199,7 +199,8 @@ impl Server {
     ///
     /// Even with all three, a place is held as long as its client keeps
     /// making progress: a client that completes a request within every head
-    /// deadline, reads a slow response a little at a time, or keeps a
+    /// deadline, reads a response that fits the send buffer a little at a
+    /// time, or keeps a
     /// server-sent event stream or WebSocket open keeps its place. At the
     /// limit such connections stop every new accept, health probes
     /// included, so limit connections per client address in the reverse
@@ -257,8 +258,9 @@ impl Server {
     ///
     /// It times a stall, not a response: the clock starts when a write
     /// finds the socket's send buffer full and restarts each time the
-    /// client takes bytes, so a large download that keeps moving, however
-    /// slowly, is never cut. A connection with nothing to write is never
+    /// system reports room in it again, so a long download is not cut while
+    /// the client keeps up, but a client that reads a large response too
+    /// slowly is (see below). A connection with nothing to write is never
     /// timed: a server-sent event stream or WebSocket that is quiet on the
     /// server's side stays open, and one whose client stops reading is
     /// closed once the bytes the server sends it stall that long. The same
@@ -267,10 +269,12 @@ impl Server {
     /// few MiB on a fast link), so a response smaller than that completes
     /// on the server's side whatever the client does. Progress is seen when
     /// the system reports room in that buffer, which Linux does once about a
-    /// third of it is free: a client must take about that much (up to about
-    /// 1.4 MiB with Linux's default 4 MiB maximum, `net.ipv4.tcp_wmem`)
-    /// within `timeout`, so a 30-second limit keeps a reader of about
-    /// 50 KiB/s or more.
+    /// third of it is free: a download is not cut while the client takes
+    /// about a third of the send buffer (up to about 1.4 MiB with Linux's
+    /// default 4 MiB maximum, `net.ipv4.tcp_wmem`) within each `timeout`,
+    /// and a slower reader of a large response is cut. Plan for about
+    /// 1.5 MiB per limit: a 30-second limit keeps readers of about
+    /// 100 KiB/s or more.
     ///
     /// Setting it changes how the server accepts connections; see
     /// [`Self::max_connections`]. A value of zero or over 24 hours stops

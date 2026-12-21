@@ -210,10 +210,18 @@ impl WriteStall {
             .timer
             .get_or_insert_with(|| Box::pin(tokio::time::sleep(limit)));
         match timer.as_mut().poll(cx) {
-            Poll::Ready(()) => Poll::Ready(Err(io::Error::new(
-                io::ErrorKind::TimedOut,
-                "the peer took no response bytes within the write-stall limit",
-            ))),
+            Poll::Ready(()) => {
+                // Names the limit only, so operators can tell how often it
+                // cuts connections without logging anything of the client.
+                tracing::debug!(
+                    "closing a connection whose client took no response bytes \
+                     within the write-stall limit of {limit:?}"
+                );
+                Poll::Ready(Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "the peer took no response bytes within the write-stall limit",
+                )))
+            }
             Poll::Pending => Poll::Pending,
         }
     }

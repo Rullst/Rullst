@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::connection_tests::echo;
+use super::drain_tests::Captured;
 use super::loopback_tests::{GET, PATIENCE, read_response, silent, start};
 use super::*;
 use axum::extract::ws::{Message, WebSocketUpgrade};
@@ -37,6 +38,15 @@ const BIG: &[u8] = b"GET /big HTTP/1.1\r\nHost: localhost\r\nConnection: close\r
 
 #[tokio::test]
 async fn a_client_that_never_reads_is_closed_and_frees_its_place() {
+    // The test runtime has one thread, so the connection tasks log here too.
+    let captured = Captured::default();
+    let _logging = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::DEBUG)
+            .with_writer(captured.clone())
+            .with_ansi(false)
+            .finish(),
+    );
     let stall = Duration::from_millis(400);
     let running = start(downloads(64 * MIB), limits(stall, 1)).await;
     let mut reader_that_stopped = running.connect().await;
@@ -52,6 +62,15 @@ async fn a_client_that_never_reads_is_closed_and_frees_its_place() {
         "served after {:?}, before the stall limit",
         started.elapsed()
     );
+    let logged = captured.text();
+    assert!(
+        logged.contains(
+            "closing a connection whose client took no response bytes within the \
+             write-stall limit of 400ms"
+        ),
+        "{logged}"
+    );
+    assert!(!logged.contains("127.0.0.1"), "no client address: {logged}");
     drop(reader_that_stopped);
     running.stop().await;
 }
