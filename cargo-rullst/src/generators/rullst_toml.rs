@@ -59,4 +59,4 @@ pub(crate) fn startup_check(text: &str) -> StartupCheck {
 
 #[cfg(test)]
 #[path = "rullst_toml_tests.rs"]
-mod tests;
+pub(crate) mod tests;

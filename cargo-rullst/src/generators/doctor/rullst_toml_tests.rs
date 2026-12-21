@@ -48,10 +48,6 @@ fn an_invalid_value_fails_with_the_setting_named() {
             "Rullst.toml: failed to parse Rullst configuration: invalid configuration at line 2, column 12",
         ),
         (
-            "[database]\nsqlite_journal_mode = \"memory\"\n",
-            "Rullst.toml: [database] sqlite_journal_mode must be \"wal\" or \"delete\"",
-        ),
-        (
             "[database]\nmax_connections = 0\n",
             "Rullst.toml: invalid database configuration: [database] max_connections must be at least 1",
         ),
@@ -78,6 +74,18 @@ fn an_invalid_value_fails_with_the_setting_named() {
                 .starts_with("Server refuses to start")
         );
     }
+    let journal = "[database]\nsqlite_journal_mode = \"memory\"\n";
+    assert_eq!(
+        summary(&file_checks(FILE, ConfigText::Text(journal.to_string()))),
+        [(
+            ID,
+            Status::Fail,
+            format!(
+                "Rullst.toml: {}",
+                crate::generators::rullst_toml::tests::journal_mode_error(journal)
+            )
+        )]
+    );
 }
 
 #[test]

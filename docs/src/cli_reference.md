@@ -2707,10 +2707,10 @@ not know, such as `live`; ! when none is set and
 `config.rullst_toml` runs the checks `Server` runs on `Rullst.toml` at
 start-up, without starting the application, and fails (✗) with the error
 start-up would stop on, which names the setting: a value that does not parse
-(the line and column; `[app] behavior`, `access_log_paths`, a
-non-boolean `[database] single_statement_save` and a
-`[database] sqlite_journal_mode` other than `"wal"` or `"delete"` are parse
-errors), a `[database]` pool setting out of range (`max_connections` of 0,
+(the line and column; `[app] behavior`, `access_log_paths` and a
+non-boolean `[database] single_statement_save` are parse errors), a
+`[database] sqlite_journal_mode` other than `"wal"` or `"delete"`, a
+`[database]` pool setting out of range (`max_connections` of 0,
 `query_timeout_secs` above 86,400), a `[security]` setting Core refuses (CSP,
 COEP, SameSite, CORS origins, CSRF and WAF exemption routes and fields, HSTS
 preload, `rate_limit_ipv6_48_per_minute` outside 120 to 4,096, trusted

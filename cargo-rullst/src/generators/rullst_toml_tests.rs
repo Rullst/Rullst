@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// The error start-up gives for a bad journal mode: Core built with its ORM
+/// (as in an all-features workspace build) refuses it as a parse error, and
+/// the CLI's own build, without the ORM, with [`JOURNAL_MODE_ERROR`].
+pub(crate) fn journal_mode_error(text: &str) -> String {
+    match RullstConfig::from_toml(text) {
+        Err(error) => error.to_string(),
+        Ok(_) => JOURNAL_MODE_ERROR.to_string(),
+    }
+}
+
 fn refused(text: &str) -> String {
     match startup_check(text) {
         StartupCheck::Refused(message) => message,
@@ -62,10 +72,6 @@ fn one_invalid_value_per_table_is_refused_with_the_setting_named() {
             "invalid configuration at line 2",
         ),
         (
-            "[database]\nsqlite_journal_mode = \"truncate\"\n",
-            JOURNAL_MODE_ERROR,
-        ),
-        (
             "[database]\nmax_connections = 0\n",
             "invalid database configuration: [database] max_connections must be at least 1",
         ),
@@ -94,6 +100,8 @@ fn one_invalid_value_per_table_is_refused_with_the_setting_named() {
         let message = refused(text);
         assert!(message.contains(expected), "{text}: {message}");
     }
+    let journal = "[database]\nsqlite_journal_mode = \"truncate\"\n";
+    assert_eq!(refused(journal), journal_mode_error(journal));
     // Start-up's order: `[database]` and `[security]` before `[server]`.
     assert!(
         refused("[server]\nmax_connections = 0\n[database]\nmax_connections = 0\n")
