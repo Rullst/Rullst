@@ -5041,7 +5041,7 @@ provider](capital-custom-provider.md)); the
   line, and an image inside a code span counts unless, from the start of
   the text, every backtick run has the same length and pairs on its line
   (U+2028 and U+2029 end a line) and no `[`, `<` or `\` stands outside the
-  spans before it. White space includes U+001C to U+001F, and the image
+  spans before it. White space includes U+0002, U+0003 and U+001C to U+001F, and the image
   readers read the text both with the removed format characters removed
   and as written. A nested `]` followed by white space and `(` makes a label
   unclear, and white space between the slashes of a leading `//` counts as

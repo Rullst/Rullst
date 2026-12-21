@@ -371,7 +371,7 @@ fn texts_that_lenient_renderers_show_as_remote_images_are_refused() {
 #[test]
 fn separators_format_characters_and_removed_blank_lines_hide_no_image() {
     let reference = "\n\n[r]: https://evil.example/x\n";
-    for separator in ['\u{1c}', '\u{1d}', '\u{1e}', '\u{1f}'] {
+    for separator in ['\u{2}', '\u{3}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{1f}'] {
         assert_blocked(&[
             &format!("![b]{separator}[r]{reference}"),
             &format!("[r]: https://evil.example/x\n\n![b]{separator}[r]"),
@@ -389,6 +389,9 @@ fn separators_format_characters_and_removed_blank_lines_hide_no_image() {
         // U+2028 and U+2029 end a line.
         "    `\u{2029}![a]` x [b](https://evil.example/x)",
         "\t`\u{2028}![a]` [b][r]\n\n[r]: https://evil.example/x",
+        // Characters some renderers delete before parsing.
+        "![b]\u{2}\u{3}[r]\n\n[r]: https://evil.example/x",
+        "![a]\u{3}(https://evil.example/x)",
     ]);
 }
 

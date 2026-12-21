@@ -4,7 +4,7 @@
   destination or reference, it now judges every `]` after the image in the
   same paragraph, not only the first, whatever stands between; an image
   inside a code span is skipped there only when renderers pair that span
-  alike. White space before a target includes U+001C to U+001F, and the
+  alike. White space before a target includes U+0002, U+0003 and U+001C to U+001F, and the
   image readers also read the text with its ignorable format characters
   kept. More text with an image and a remote link in one paragraph is
   refused with `AiError::BlockedByFirewall("data_exfiltration")`, such as

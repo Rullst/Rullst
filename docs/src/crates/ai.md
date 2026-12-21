@@ -152,7 +152,7 @@ its own local destination: a later `]` that closes no bracket opened after the i
 paired with and without backslash escapes, and with and without code spans, `<…>` tags and `$…$`
 hiding them), a label right after the image's own, and every `]` after the image in the same
 paragraph, however the brackets between pair and whatever spans stand between. White space (with
-the separators U+001C to U+001F), line breaks and block quote markers may come before the
+the control characters U+0002, U+0003 and U+001C to U+001F), line breaks and block quote markers may come before the
 destination or reference; in the same-paragraph reading the white space does not cross a blank line
 and `>` counts only where it opens a line. An image inside a code span is not judged this last way
 only when renderers pair that span alike: from the start of the text every backtick run has the
