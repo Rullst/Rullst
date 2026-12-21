@@ -1,8 +1,14 @@
 //! Records what a save sends: the transactions it opens (the
 //! `rullst.orm.transaction.begin` span of `Orm::begin_transaction`) and the
-//! statements SQLx executes (`sqlx::query` events, which leave out `BEGIN`,
-//! `SAVEPOINT`, `COMMIT` and `ROLLBACK`). Only statements on the tables a
-//! test names are kept, with PostgreSQL's `$n` placeholders written as `?`.
+//! statements SQLx executes (`sqlx::query` events). Only statements on the
+//! tables a test names are kept, with PostgreSQL's `$n` placeholders written
+//! as `?`.
+//!
+//! Transaction control is kept apart. SQLx logs `COMMIT`, `ROLLBACK`,
+//! `RELEASE SAVEPOINT` and `ROLLBACK TO SAVEPOINT` on PostgreSQL and
+//! MySQL/MariaDB, and also `BEGIN` and `SAVEPOINT` on MySQL/MariaDB; SQLite
+//! logs none of them. Each savepoint the ORM opens ends in a release or a
+//! rollback to it, so the ends count savepoints on the servers.
 
 use std::fmt::Debug;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -17,6 +23,11 @@ use tracing_subscriber::prelude::*;
 pub struct Recorded {
     pub begins: usize,
     pub statements: Vec<String>,
+    /// `COMMIT`, `ROLLBACK`, `RELEASE` (a savepoint) and `ROLLBACK TO` (a
+    /// savepoint), in order, on every thread the recorder sees.
+    pub ends: Vec<&'static str>,
+    /// `SAVEPOINT` statements, which only MySQL/MariaDB log.
+    pub savepoints: usize,
 }
 
 #[derive(Clone)]
@@ -88,6 +99,14 @@ impl<S: Subscriber> Layer<S> for Recorder {
         let mut statement = Statement::default();
         event.record(&mut statement);
         let sql = statement.sql();
+        if let Some(control) = transaction_control(&sql) {
+            let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+            match control {
+                Control::Savepoint => seen.savepoints += 1,
+                Control::End(end) => seen.ends.push(end),
+            }
+            return;
+        }
         if self.keeps(&sql) {
             self.seen
                 .lock()
@@ -95,6 +114,24 @@ impl<S: Subscriber> Layer<S> for Recorder {
                 .statements
                 .push(sql);
         }
+    }
+}
+
+enum Control {
+    Savepoint,
+    End(&'static str),
+}
+
+/// The transaction control statement `sql` is, other than `BEGIN`.
+fn transaction_control(sql: &str) -> Option<Control> {
+    let sql = sql.trim_end_matches(';').to_ascii_uppercase();
+    match sql.as_str() {
+        "COMMIT" => Some(Control::End("COMMIT")),
+        "ROLLBACK" => Some(Control::End("ROLLBACK")),
+        _ if sql.starts_with("RELEASE SAVEPOINT ") => Some(Control::End("RELEASE")),
+        _ if sql.starts_with("ROLLBACK TO SAVEPOINT ") => Some(Control::End("ROLLBACK TO")),
+        _ if sql.starts_with("SAVEPOINT ") => Some(Control::Savepoint),
+        _ => None,
     }
 }
 
