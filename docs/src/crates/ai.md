@@ -147,7 +147,16 @@ an example is refused. An image is refused when its label, or a label right afte
 link reference definition with a remote destination: labels are compared by their ASCII letters and
 digits, so `vec![a, b]` beside a citation list (`[1]: https://…`) passes and `vec![1]` beside it is
 refused; a label with a non-ASCII character, a backslash, `&`, `%` or a bracket, or a definition
-that does not open its line, could name any image. Raw HTML is read too: the start tags of `img`,
+that does not open its line, could name any image. Text after an image is also judged as its destination or reference: a later `]` that closes no bracket
+opened after the image, a label right after the image's own, and, outside code spans, HTML tags and
+`$…$`, the first `](` and the first `]` before a `[` after the image in the same paragraph, whether
+or not the image has its own local destination. White space, line breaks and block quote markers
+may come before the destination or reference, and brackets are paired with and without backslash
+escapes and with and without code spans, `<…>` tags and `$…$` hiding them. The image is refused
+when that destination is not certainly local or that label could name a remote definition. So
+`[![logo](logo.png)](https://…)`, `[![logo]](https://…)`, `vec![x] (https://…)` and Rust code
+such as `use vec![x] and see [docs](https://…)` in one paragraph are refused, while the same image
+and link in separate paragraphs, or with the code in a code span (`` `vec![x]` ``), pass. Raw HTML is read too: the start tags of `img`,
 `image`, `source`, `input`, `video` and `audio`, anywhere in the text (code and comments included),
 with any quoting, case or line breaks and also when left open, are refused when a `name=value` pair
 in them, also one inside another attribute's value, whose name ends in `src`, `srcset`, `href` or
