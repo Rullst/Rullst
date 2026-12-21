@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797882874021,
+  "lastUpdate": 1797893610469,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -19255,6 +19255,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 332,
             "range": "± 4",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cc8757f63101027b59244bef45bc89a0ed0f62f4",
+          "message": "feat(core): add the MachineCaller extractor and use it in generated API handlers (#1081)\n\n* feat(core): add the MachineCaller extractor and use it in generated API handlers\n\nA handler argument that answers 401 (WWW-Authenticate: Bearer, no-store,\nfixed body, access-log layer machine-caller) unless a registered machine\nendpoint authenticated the request, so a JSON write route missing from\nmachine_endpoints() fails closed instead of accepting a self-chosen CSRF\npair. The Blank JSON API starter and make:controller --api write handlers\ntake it.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): keep the MachineCaller fixture routes unparameterized for the IDOR audit\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(core): send the Bearer challenge from the machine layer's 401 and correct the MachineCaller docs\n\nThe machine-endpoint 401 now carries WWW-Authenticate: Bearer like\nMachineCallerRejection. Docs: apply the baseline to the outermost router,\nthe proof names the path the request arrived with, add the argument only\nto handlers of registered routes; the make:controller --api hint no longer\nlimits registration to staging and production.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T19:21:15-03:00",
+          "tree_id": "1a065d1ccce4a7d78c0386a66662d57b0dab644b",
+          "url": "https://github.com/Rullst/Rullst/commit/cc8757f63101027b59244bef45bc89a0ed0f62f4"
+        },
+        "date": 1797893609814,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 541,
+            "range": "± 3",
             "unit": "ns/iter"
           }
         ]
