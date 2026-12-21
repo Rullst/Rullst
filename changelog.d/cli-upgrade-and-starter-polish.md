@@ -17,8 +17,23 @@
 - A project made with `cargo rullst new` passes the `cargo fmt --all --
   --check` step of its own workflow: `new` passes the starter's Rust sources
   through the installed `rustfmt` (edition 2024) before writing them. Without
-  `rustfmt` they are written as before, and `new` says to run `cargo fmt
-  --all` before the first push.
+  `rustfmt` they are written as before, and `new` prints one warning saying
+  to run `cargo fmt --all` before the first push.
+- The `rustfmt` run that `new`, `make:oauth`, `make:age-gate` and
+  `make:privacy` use is stopped after 10 seconds, so a
+  `rustfmt` that hangs no longer hangs the command. After `rustfmt` fails to
+  start or is stopped, `new` writes the remaining files unformatted without
+  starting it again. When `make:oauth`, `make:age-gate` or `make:privacy`
+  cannot run `rustfmt`, the error names `rustfmt` and how to install it
+  instead of a bare "No such file or directory".
+- `make:chat` prepares every file it writes or edits before writing any,
+  refuses a dangling symlink in place of an output and a symlink inside the
+  project, and removes what it wrote if a later write fails. A failure such
+  as an unreadable `src/migrations` name or a missing `src/main.rs` used to
+  leave the model and controller written, and the next run then refused to
+  overwrite them.
+- `make:age-gate --help` explains `--minimum-age` (whole years, your policy
+  decision) and `--policy-version` (recorded with every age decision).
 - The `Rullst.toml` of a new project names the four changes that
   `[app] behavior = "13.1"` switches on (`RULLST_ENV` required in release
   builds, `Extension<Arc<SecurityConfig>>`, the added WAF rules, the rate

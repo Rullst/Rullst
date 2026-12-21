@@ -374,9 +374,13 @@ The choices that materially change the generated application:
 
 Since 13.1.0-rc.2, `new` passes each Rust source of the starter through the
 installed `rustfmt` (edition 2024) before writing it, so a new project passes
-the `cargo fmt --all -- --check` step of its workflow. Without `rustfmt` the
-sources are written unformatted and `new` says to run `cargo fmt --all` before
-the first push.
+the `cargo fmt --all -- --check` step of its workflow. A `rustfmt` run that
+takes longer than 10 seconds is stopped. When `rustfmt` cannot be started or
+is stopped, `new` writes the remaining sources unformatted without starting
+it again and prints one warning saying to run `cargo fmt --all` before the
+first push. `make:oauth`, `make:age-gate` and `make:privacy` also format the
+files they write; without a working `rustfmt` they stop before writing and
+the error names `rustfmt` (`rustup component add rustfmt` installs it).
 
 Since v13, `--blueprint`, `--database`, `--no-database`, `--ai` and `--redis`
 no longer require `--default`: in a terminal they answer their questions and
@@ -1059,7 +1063,12 @@ loaded; membership is revalidated periodically while the SSE stream stays
 open); moderation needs the room role `moderator` or the `admin` role
 (`RbacGuard::authorize`). Like `make:chat-session`, the command enables the
 required `orm` and `security` umbrella features if needed and refuses to
-overwrite an existing scaffold.
+overwrite an existing scaffold. Since 13.1.0-rc.2 it prepares every file it
+writes or edits (the three files above, `Cargo.toml`, the `mod.rs` files and
+`src/migrations/mod.rs`) before writing any, refuses an existing output
+(including a dangling symlink) or a symlink inside the project, and removes
+what it wrote if a later write fails, so a refused or failed run leaves the
+project as it was and can be run again.
 
 The application adds three things itself, which the command prints:
 
