@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797867686824,
+  "lastUpdate": 1797875434606,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -28045,6 +28045,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 382,
             "range": "± 7",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "014c19c1b4cb4dd0fff1d61f6d09762846847656",
+          "message": "feat(cli): run Server's Rullst.toml start-up checks in cargo rullst doctor (#1077)\n\n* feat(cli): run Server's Rullst.toml start-up checks in cargo rullst doctor\n\n- doctor fails config.rullst_toml with the error start-up stops on: parse\n  (journal mode included), [database], [security] and [server] limits,\n  through Core's RullstConfig::validate and the new ServerConfig::validate.\n- Warns on unknown [server] keys and on single_statement_save = true while\n  the query timeout is on.\n- Checks the workspace root's and each member's Rullst.toml, also from a\n  virtual workspace root, and names a file it cannot read.\n- The environment check follows Server's precedence, reads [app].env and\n  warns when 13.1 behavior has no environment.\n- Core: ServerConfig::validate, ServerConfig::unknown_keys and\n  ConfigError::InvalidServerConfiguration; Limits::resolve shares the range\n  checks.\n\nFixes #1051\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(cli): accept Core's own journal-mode parse error when it is built with the ORM\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T14:26:00-03:00",
+          "tree_id": "726518904190480fd8cd2a150a1812bf1f700f05",
+          "url": "https://github.com/Rullst/Rullst/commit/014c19c1b4cb4dd0fff1d61f6d09762846847656"
+        },
+        "date": 1797875434037,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1057,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 234,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 272,
+            "range": "± 1",
             "unit": "ns/iter"
           }
         ]
