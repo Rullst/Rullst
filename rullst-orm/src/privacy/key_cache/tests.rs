@@ -95,3 +95,10 @@ fn the_keyring_is_parsed_once_per_value() {
     let current = keyring(&format!(r#"{{"b":"{OTHER}"}}"#)).unwrap();
     assert!(Rc::ptr_eq(&changed, &current));
 }
+
+#[test]
+fn a_dropped_cipher_wipes_its_key_schedule() {
+    // Compiles only with aes-gcm's `zeroize` feature.
+    fn wiped_on_drop<T: zeroize::ZeroizeOnDrop>() {}
+    wiped_on_drop::<Aes256Gcm>();
+}

@@ -11,6 +11,10 @@
   variable and an edited, created or deleted `.env` still take effect on the
   next call; a `.env` changed less than two seconds before it was read is
   read again on the next lookup, so a quick same-size edit is not missed.
+  Limits on Windows and on NFS/FUSE mounts with attribute caching are in
+  the field-encryption section of the specification. A cached cipher's
+  AES-256 key schedule is wiped when it is dropped (`aes-gcm`'s `zeroize`
+  feature).
 - A tracked `save()` that reads the row back no longer decrypts the
   encrypted columns it has just written; it decrypts only the stored values
   the handle takes, before taking any.
