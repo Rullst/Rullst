@@ -24,14 +24,17 @@ pub(crate) struct ErrorContextServed;
 /// `GET /_rullst/errors/{id}` (loopback only), each rendered panic is recorded
 /// under a random id (see `store`) and the panel names that path.
 ///
-/// Panic details are rendered only when the request's [`ConnectInfo`] peer is a
-/// loopback address, or when no peer metadata exists (in-process dispatch such
-/// as [`crate::testing::TestApp`]). Any other peer receives a plain `500` with no
-/// panic payload or backtrace. `Server` mounts this middleware only in debug
+/// Panic details are rendered only for a request the development telemetry
+/// treats as local (`server::dev_telemetry::is_local`: a direct loopback peer
+/// naming a loopback `Host`, without forwarding headers), or when no peer
+/// metadata exists (in-process dispatch such as [`crate::testing::TestApp`]).
+/// Any other request receives a short `500` page that holds the error id only
+/// (a plain `500` where the context route is not served), with no panic
+/// payload or backtrace. `Server` mounts this middleware only in debug
 /// builds running in Development.
 #[cfg_attr(mutants, mutants::skip)]
 pub async fn catch_panic_middleware(mut req: Request<Body>, next: Next) -> Response {
-    let render_details = console_details_allowed(req.extensions());
+    let render_details = console_details_allowed(&req);
     // Shared with the security headers middleware, which reuses a nonce that
     // is already present, so the console's inline style and script match the
     // emitted CSP.
@@ -44,7 +47,7 @@ pub async fn catch_panic_middleware(mut req: Request<Body>, next: Next) -> Respo
     match handle.await {
         Ok(response) => response,
         Err(join_err) => {
-            if join_err.is_panic() && render_details {
+            if join_err.is_panic() {
                 let panic_payload = join_err.into_panic();
                 let message = if let Some(s) = panic_payload.downcast_ref::<&str>() {
                     s.to_string()
@@ -66,6 +69,12 @@ pub async fn catch_panic_middleware(mut req: Request<Body>, next: Next) -> Respo
                         &path,
                     )
                 });
+                if !render_details {
+                    // Not a local request: the page names the error id only;
+                    // the details stay behind `/_rullst/errors/{id}`, which
+                    // answers a local request only.
+                    return short_error_response(error_id.as_deref());
+                }
                 let html_content = render_console_html(
                     &message,
                     &capture,
@@ -90,17 +99,30 @@ pub async fn catch_panic_middleware(mut req: Request<Body>, next: Next) -> Respo
     }
 }
 
-/// Whether panic details may be shown for a request: its peer is loopback, or
-/// no peer metadata exists (in-process dispatch such as `TestApp`).
-pub(crate) fn console_details_allowed(extensions: &axum::http::Extensions) -> bool {
-    // Same lookup order as the `ConnectInfo` extractor used by `/_rullst/*`.
-    let peer = extensions
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|ConnectInfo(peer)| *peer)
-        .or_else(|| {
-            extensions
-                .get::<MockConnectInfo<SocketAddr>>()
-                .map(|MockConnectInfo(peer)| *peer)
-        });
-    peer.is_none_or(|peer| peer.ip().to_canonical().is_loopback())
+/// Whether panic details may be shown for a request: it is local by the
+/// development telemetry rule, or no peer metadata exists (in-process dispatch
+/// such as `TestApp`).
+pub(crate) fn console_details_allowed(req: &Request<Body>) -> bool {
+    let extensions = req.extensions();
+    let has_peer = extensions.get::<ConnectInfo<SocketAddr>>().is_some()
+        || extensions.get::<MockConnectInfo<SocketAddr>>().is_some();
+    !has_peer || crate::server::dev_telemetry::is_local(req)
+}
+
+/// The `500` answer for a request that is not local: the error id (a random
+/// hex value) and where to read the details, nothing else.
+fn short_error_response(error_id: Option<&str>) -> Response {
+    let Some(id) = error_id else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    let html = format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>500</title></head><body><h1>500 Internal Server Error</h1><p>Error id: <code>{id}</code></p><p>The details are served on localhost at <code>/_rullst/errors/{id}</code>.</p></body></html>"
+    );
+    let mut response = Response::new(Body::from(html));
+    *response.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        header::HeaderValue::from_static("text/html; charset=utf-8"),
+    );
+    response
 }

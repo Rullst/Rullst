@@ -1,0 +1,2 @@
+### Fixed
+- The development panic page now decides whether a request is local with the same rule as `/_rullst/errors/{id}` and the development telemetry (a direct loopback peer naming a loopback `Host`, without forwarding headers) instead of the peer address alone. Any other request receives a short `500` page with the error ID only; the details stay available from localhost at `/_rullst/errors/{id}`. Production behaviour is unchanged.
