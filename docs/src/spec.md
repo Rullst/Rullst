@@ -5037,8 +5037,8 @@ provider](capital-custom-provider.md)); the
   other switches keep the statement from writing. Since 13.1.0-rc.2 an
   in-memory database that may be private to each connection
   (`sqlite::memory:` with the `sqlx::Any` pool, a name that is not a `file:`
-  URI, a private cache, or a spelling whose sharing Studio cannot tell)
-  answers `501` with a text that says how to name it. While a Studio
+  URI, a private cache with the `sqlx::Any` pool, or a spelling whose
+  sharing Studio cannot tell) answers `501` with a text that says how to name it. While a Studio
   statement runs on a shared in-memory database, SQLite's table locks can
   make an application write wait or fail with "database is deadlocked"; a
   database Studio's connection opens first stays read-only for as long as it

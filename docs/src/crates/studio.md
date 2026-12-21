@@ -308,7 +308,9 @@ separate statements only at that character.
   not share it either), a name that is not a `file:` URI
   (`sqlite://<name>?mode=memory`), a private cache, and spellings whose
   sharing Studio cannot tell (`vfs` or `immutable` with `mode=memory`, a
-  query or an authority inside the `file:` name).
+  query or an authority inside the `file:` name). Under `strict-sqlite` a
+  private cache cannot be seen from the pool's options: Studio then reads an
+  empty database and answers that the database rejected the query.
 - **PostgreSQL:** a pooled connection, a transaction opened with
   `BEGIN READ ONLY`, `SET LOCAL statement_timeout = 5000`, and the statement
   inside the same row-limited `SELECT`.
