@@ -101,10 +101,8 @@ fn bracketed_prose_and_code_after_an_image_stay_accepted() {
         "Use `vec![1, 2]` and see [docs](https://docs.rs/x).",
         "let v = vec![a]; see [the docs](./docs.md) and [1].",
         "let m = [vec![a], vec![b]];\n\nsee [docs](https://docs.rs)",
-        "Note vec![x] then [2] (https://example.com/a)",
         "vec![x] and [link](guide.md) and [n]",
         "`vec![x]` then `y]` and [z](https://example.com)",
-        "![logo](logo.png) and [site](https://example.com)",
         "![logo](logo.png)\n\nuse vec![x] and see [docs](./docs.md)",
         "vec![x] (see below)",
         "vec![x] then a] (a note)",
@@ -131,6 +129,13 @@ fn the_shapes_refused_as_a_cost_are_rare_in_prose() {
         "![\u{df}] see [k](//intranet/y)",
         "vec![x] (https://example.com)",
         "Call vec![x] here] (https://example.com)",
+        "Note vec![x] then [2] (https://example.com/a)",
+        // Every target after an image in its paragraph is judged.
+        "![logo](logo.png) and [site](https://example.com)",
+        "![a](x.png) and [docs](https://example.com)",
+        // A renderer may read `[l][r]` as the next label and its reference,
+        // although none shows a remote image here.
+        "![a][l][r]\n\n[l]: x.png\n[r]: https://evil.example/x",
     ]);
 }
 
@@ -170,12 +175,11 @@ fn spans_hide_brackets_only_where_they_are_spans() {
 
 #[test]
 fn at_most_1024_run_on_targets_are_judged() {
-    // The count is shared by the four readings: each target is judged once
-    // in each, and the first destination and the first label once more in
-    // the two that hide spans, so `count` targets take `4 * count + 4`.
+    // The count is shared by the five readings, each of which judges every
+    // target once here, so `count` targets take `5 * count`.
     let targets = |count: usize| format!("![a] {}b][l]", "b](local.png) ".repeat(count - 1));
-    assert_eq!(threat(&targets(255)), None);
-    assert_eq!(threat(&targets(256)), BLOCKED);
+    assert_eq!(threat(&targets(204)), None);
+    assert_eq!(threat(&targets(205)), BLOCKED);
 }
 
 #[test]
@@ -229,19 +233,39 @@ fn a_nested_bracket_before_white_space_and_a_parenthesis_is_unclear() {
 }
 
 #[test]
-fn the_first_target_after_an_image_is_judged() {
+fn every_target_after_an_image_in_its_paragraph_is_judged() {
     assert_blocked(&[
         "![a] x [b][r]\n\n[r]: https://evil.example/x",
         "![a]][](https://evil.example/x)",
         "![a] [b](https://evil.example/x)",
         "![a][b][c](https://evil.example/x)",
+        // Targets after one a renderer cannot read.
+        "![a]( ) and [docs](https://evil.example/x)",
+        "![a] x [b](<y z.md>) and [c](https://evil.example/x)",
+        "![a] x [b](y.md) and [c](https://evil.example/x)",
+        // White space before a destination, and a target in a code span.
+        "![a] x [c]  (https://evil.example/x)",
+        "![a] x `[c](https://evil.example/x)`",
+        // Spans other than code spans, and code spans in another paragraph,
+        // hide no image.
+        "a $ b ![a] x [c](https://evil.example/x) $",
+        "a <b ![a] x [c](https://evil.example/x) >",
+        "a ` b\n\n![a] x [c](https://evil.example/x)\n\n` c",
+        // Code spans that renderers pair differently hide no image.
+        "`a\\` \\` ![a] x [c](https://evil.example/x) `",
+        "[`](u) ` ![a] x [c](https://evil.example/x) `",
+        "`` ` ![a] x [c](https://evil.example/x) `",
+        "a `\nb ` ![a] x [c](https://evil.example/x) ` d",
+        "` ![a] x\n[c](https://evil.example/x) `",
     ]);
     assert_accepted(&[
-        // Spans hide the image, a blank line ends the paragraph, and only
-        // the first target counts.
+        // A code span every renderer pairs alike hides the image, and a
+        // blank line ends the paragraph.
         "`vec![x]` and see [docs](https://example.com)",
+        "Use `a` or `vec![x]`, see [docs](https://example.com)",
+        "``vec![x]`` and see [docs](https://example.com)",
         "vec![x]\n\nsee [docs](https://example.com)",
-        "![a](x.png) and [docs](https://example.com)",
+        "![a] x [b]\n\n(https://example.com)",
         "![a][l] and [docs][d]\n\n[l]: a.png\n[d]: b.md",
     ]);
 }
@@ -291,5 +315,36 @@ fn texts_that_other_renderers_show_as_remote_images_are_refused() {
         "![a]\u{b}(https://evil.example/x)",
         "![[] (/\t/evil.example/x)",
         "![[] (https://evil.example/x)",
+    ]);
+}
+
+#[test]
+fn texts_that_markdown_pl_or_markdown_js_show_as_remote_images_are_refused() {
+    assert_blocked(&[
+        "![a]() x [b](https://evil.example/x)",
+        "![a](x y) z [b](https://evil.example/x)",
+        "![a](x\"y) z [b](https://evil.example/x)",
+        "![a] x [b] (https://evil.example/x)",
+        "![a] <b title=\"[x](https://evil.example/x)\">",
+        "![a] $ [x](https://evil.example/x) $",
+        "![a] x [b]() y [c](https://evil.example/x)",
+        "![a] x [b](p q) y [c](https://evil.example/x)",
+        "![a] x [b](\n) y [c](https://evil.example/x)",
+        "![a] x [c]\t(https://evil.example/x)",
+        "costs $5: ![a] x [b](https://evil.example/x) or $6",
+        "![a] costs $5 x [b](https://evil.example/x) or $6",
+        "if a <b then ![a] x [b](https://evil.example/x) and c > d",
+        "a ` b\n\n![a] x [c](https://evil.example/x)\n\nd ` e",
+        "![a] x `[c](https://evil.example/x)`",
+        "![a] x $[c][r]$\n\n[r]: https://evil.example/x",
+        "![a](x.png \"t) and [docs](https://evil.example/x)",
+        "![a]( ) and [docs](https://evil.example/x)",
+        "![a](<x y>) and [docs](https://evil.example/x)",
+        "![a] x [b](z \"t) y [c](https://evil.example/x)",
+        "![a]  [l][r]\n\n[l]: x.png\n[r]: https://evil.example/x",
+        "![a]\t[l][r]\n\n[l]: x.png\n[r]: https://evil.example/x",
+        "![a]\u{a0}[l][r]\n\n[l]: x.png\n[r]: https://evil.example/x",
+        "![a] x [u]  [v][r]\n\n[r]: https://evil.example/x",
+        "![a] x [b](<y z.md>) and [c](https://evil.example/x)",
     ]);
 }

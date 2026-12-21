@@ -2490,9 +2490,13 @@ Most applications have nothing to change.
   their ASCII letters and digits; any label it cannot reduce that way could
   name any definition), and an image when text after it that could
   end its label is followed by a remote destination or reference (so
-  `[![logo](logo.png)](https://…)`, `vec![x] (https://…)` and
+  `[![logo](logo.png)](https://…)`, `vec![x] (https://…)`,
+  `![logo](logo.png) and [site](https://…)` and
   `use vec![x] and see [docs](https://…)` in one paragraph are refused;
-  put such Rust code in a code span or its own paragraph). It also refuses raw HTML `img`, `image`, `source`,
+  put such Rust code in a code span or its own paragraph). Measured on the
+  sources of 1,369 crates.io package versions, this refuses 22 of 48,890
+  Markdown sections and 361 of 5,500 whole `.rs` files (346 of them
+  generated `web-sys` bindings) that the guardrail accepts without it. It also refuses raw HTML `img`, `image`, `source`,
   `input`, `video` and `audio` tags whose source attributes are not
   certainly local, `data:` URLs included, wherever they stand. Such a text
   that 13.0.0 accepted, such as a prompt or retrieved passage that quotes a

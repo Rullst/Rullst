@@ -4888,9 +4888,12 @@ provider](capital-custom-provider.md)); the
   remote definition. Such a `]` is one that closes no bracket opened after
   the image (paired with and without backslash escapes, and with and
   without code spans, `<…>` tags and `$…$` hiding brackets), the `]` of a
-  label right after the image's own, and, where those spans are hidden, the
-  first `](` and the first `]` before a `[` after the image in the same
-  paragraph. A nested `]` followed by white space and `(` makes a label
+  label right after the image's own, and every `]` after the image in the
+  same paragraph (up to a blank line), however brackets pair and whatever
+  spans stand between; for this last reading an image inside a code span
+  counts unless, from the start of its paragraph, every backtick run has
+  the same length and pairs on its line and no `[`, `<` or `\` stands
+  outside the spans before it. A nested `]` followed by white space and `(` makes a label
   unclear, and white space between the slashes of a leading `//` counts as
   an address. Since 13.1.0-rc.2 raw HTML `img`, `image`,
   `source`, `input`, `video` and `audio` start tags, which run to where the

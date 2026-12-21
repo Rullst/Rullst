@@ -23,7 +23,11 @@ mod markdown_tests;
 #[cfg(test)]
 mod property_tests;
 #[cfg(test)]
+mod run_on_markdown_js_model;
+#[cfg(test)]
 mod run_on_property_tests;
+#[cfg(test)]
+mod run_on_renderer_models;
 mod tax_ids;
 mod unicode;
 #[cfg(test)]

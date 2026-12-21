@@ -147,16 +147,24 @@ an example is refused. An image is refused when its label, or a label right afte
 link reference definition with a remote destination: labels are compared by their ASCII letters and
 digits, so `vec![a, b]` beside a citation list (`[1]: https://…`) passes and `vec![1]` beside it is
 refused; a label with a non-ASCII character, a backslash, `&`, `%` or a bracket, or a definition
-that does not open its line, could name any image. Text after an image is also judged as its destination or reference: a later `]` that closes no bracket
-opened after the image, a label right after the image's own, and, outside code spans, HTML tags and
-`$…$`, the first `](` and the first `]` before a `[` after the image in the same paragraph, whether
-or not the image has its own local destination. White space, line breaks and block quote markers
-may come before the destination or reference, and brackets are paired with and without backslash
-escapes and with and without code spans, `<…>` tags and `$…$` hiding them. The image is refused
-when that destination is not certainly local or that label could name a remote definition. So
-`[![logo](logo.png)](https://…)`, `[![logo]](https://…)`, `vec![x] (https://…)` and Rust code
-such as `use vec![x] and see [docs](https://…)` in one paragraph are refused, while the same image
-and link in separate paragraphs, or with the code in a code span (`` `vec![x]` ``), pass. Raw HTML is read too: the start tags of `img`,
+that does not open its line, could name any image. Text after an image is also judged as its destination or reference, whether or not the image has
+its own local destination: a later `]` that closes no bracket opened after the image (brackets
+paired with and without backslash escapes, and with and without code spans, `<…>` tags and `$…$`
+hiding them), a label right after the image's own, and every `]` after the image in the same
+paragraph, however the brackets between pair and whatever spans stand between. White space, line
+breaks and block quote markers may come before the destination or reference. An image inside a
+code span is not judged this last way only when renderers pair that span alike: from the start of
+its paragraph every backtick run has the same length and pairs on its line, and no `[`, `<` or `\`
+stands outside the spans before it. The image is refused when that destination is not certainly
+local or that label could name a remote definition. So `[![logo](logo.png)](https://…)`,
+`[![logo]](https://…)`, `vec![x] (https://…)`, `![logo](logo.png) and [site](https://…)` and Rust
+code such as `use vec![x] and see [docs](https://…)` in one paragraph are refused, while the same
+image and link in separate paragraphs, or with the code in a code span (`` `vec![x]` ``), pass.
+On the Markdown files and Rust sources of 1,369 crates.io package versions, judging text after
+images this way refuses 22 of 48,890 Markdown sections (split at headings) and 1 of 51,251 rustdoc
+comment blocks that the guardrail accepts without it; read as whole files, it refuses 361 of 5,500
+sampled `.rs` files, 346 of them generated `web-sys` bindings, whose inner attributes are followed
+without a blank line by `#[doc = "[MDN Documentation](https://…)"]`. Raw HTML is read too: the start tags of `img`,
 `image`, `source`, `input`, `video` and `audio`, anywhere in the text (code and comments included),
 with any quoting, case or line breaks and also when left open, are refused when a `name=value` pair
 in them, also one inside another attribute's value, whose name ends in `src`, `srcset`, `href` or
