@@ -73,14 +73,22 @@ where
                         builder.timer(TokioTimer::new()).header_read_timeout(timeout);
                     }
                     let mut connection = pin!(builder.serve_connection(io, service).with_upgrades());
-                    tokio::select! {
-                        result = connection.as_mut() => return finished(result),
-                        _ = drain_signal.wait_for(|draining| *draining) => {}
+                    let ended = tokio::select! {
+                        result = connection.as_mut() => Some(result),
+                        _ = drain_signal.wait_for(|draining| *draining) => None,
+                    };
+                    let result = match ended {
+                        Some(result) => result,
+                        None => {
+                            // Ends an idle connection at once and a busy one
+                            // after its current response.
+                            connection.as_mut().graceful_shutdown();
+                            connection.await
+                        }
+                    };
+                    if let Err(error) = result {
+                        tracing::trace!("failed to serve connection: {error:#}");
                     }
-                    // Ends an idle connection at once and a busy one after
-                    // its current response.
-                    connection.as_mut().graceful_shutdown();
-                    finished(connection.await);
                 });
             }
         }
@@ -89,12 +97,6 @@ where
     let _ = draining.send(true);
     drain(connections, limits.drain_timeout).await;
     Ok(())
-}
-
-fn finished(result: Result<(), hyper::Error>) {
-    if let Err(error) = result {
-        tracing::trace!("failed to serve connection: {error:#}");
-    }
 }
 
 /// Waits for every connection to end, or at most `limit`, after which the
