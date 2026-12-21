@@ -2366,8 +2366,21 @@ the same server-authoritative controls.
   `onload`/`onerror`/`onfocus`/`onmouseover` at a word start followed by
   optional spaces and `=`; numeric HTML character references of printable
   ASCII decoded as a browser reads them (leading zeros, optional `;`); a
-  second percent-decoding pass, also of the path; and the content of MySQL
-  executable comments (`/*!50000 … */`) checked in place of the comment.
+  second percent-decoding pass, also of the path; the content of MySQL
+  executable comments (`/*!50000 … */`) checked in place of the comment;
+  and, since 13.1.0-rc.2, `sleep` called with whitespace or a closed comment
+  before its parenthesis when the argument is a number closed at once, a
+  nested expression (`(`, `if(`, `if (`) or a `case when` expression, and
+  not when `sleep` continues a word after a letter; `pg_sleep`,
+  `pg_sleep_for` and `pg_sleep_until` called with or without one space
+  before the parenthesis; and `javascript:` with tabs, line feeds or
+  carriage returns between its characters, raw or as character references
+  (decimal or hexadecimal with any leading zeros and an optional `;`,
+  `&tab;`, `&newline;`), judged with them taken out in the context that
+  applies to `javascript:`. The default JSON path still reads a duplicated
+  key as `serde_json::Value` does (the last value), which is what Rullst's
+  extractors read: `Json<T>` with a derived struct refuses duplicate
+  fields, and a map or `Value` keeps the last one.
   These refuse ordinary content (inline SVG, `window.onload = init`), which
   is why they are opt-in. `Server` passes the project's setting; outside it
   `waf_middleware` and `apply_security_baseline` read a `BehaviorVersion`

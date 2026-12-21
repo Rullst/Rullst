@@ -648,7 +648,8 @@ Without `[app] behavior = "13.1"` it applies the rules of 13.0.0, of which
 `javascript:` and `sleep(` each pass in
 [one context](../security-layers.md#signatures-narrowed-in-131) since
 13.1.0; that setting adds inline `<svg`, more event-handler attributes, numeric character
-references, a second percent-decoding pass and MySQL executable comments,
+references, a second percent-decoding pass, MySQL executable comments, and
+more spellings of the delay and `javascript:` signatures,
 which also refuse ordinary content
 ([rules added in 13.1](../security-layers.md#waf-rules-added-in-131)). The
 body of a `MachineEndpoint::signed_webhook` request is not inspected once its

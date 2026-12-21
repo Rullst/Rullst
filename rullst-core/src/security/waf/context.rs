@@ -7,7 +7,7 @@
 //! signature. Every other occurrence refuses the text as before.
 
 /// The script URL scheme, lowercased as the inspected text is.
-const SCRIPT_SCHEME: &[u8; 11] = b"javascript:";
+pub(super) const SCRIPT_SCHEME: &[u8; 11] = b"javascript:";
 
 /// Whether `text` holds `javascript:` at `at`.
 pub(super) fn script_scheme_at(text: &[u8], at: usize) -> bool {
