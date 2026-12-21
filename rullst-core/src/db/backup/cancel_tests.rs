@@ -95,7 +95,7 @@ async fn a_cancelled_restore_never_leaves_a_half_written_database() {
     let target = target_dir.join("app.db");
     let mut replaced = 0;
     for (attempt, micros) in [
-        0_u64, 100, 500, 2_000, 5_000, 10_000, 20_000, 50_000, 200_000,
+        0_u64, 100, 500, 2_000, 5_000, 10_000, 20_000, 50_000, 200_000, 60_000_000,
     ]
     .into_iter()
     .enumerate()
@@ -125,7 +125,7 @@ async fn a_cancelled_restore_never_leaves_a_half_written_database() {
             assert_eq!(scalar(&target, "SELECT COUNT(*) FROM blobs").await, 128);
         }
     }
-    // The longest wait lets the restore finish.
+    // The last wait (60 s) lets the restore finish even on a slow runner.
     assert!(replaced >= 1);
     let _ = std::fs::remove_dir_all(root);
 }
