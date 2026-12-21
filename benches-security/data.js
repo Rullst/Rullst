@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797808430283,
+  "lastUpdate": 1797816535802,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -31502,6 +31502,60 @@ window.BENCHMARK_DATA = {
           {
             "name": "vault_secret/vault_secret_new_and_drop",
             "value": 7,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3ecc909026067e1e6db80e5fc3e9db81a6539076",
+          "message": "fix(ai): narrow guardrail false positives and inspect raw HTML images (#1046)\n\n* fix(ai): narrow guardrail false positives and inspect raw HTML images\n\nMatch image labels against remote definitions by ASCII key, accept one\nideographic variation selector after an ideograph and listed subdivision\nflags, and refuse raw HTML image tags with non-local sources.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* chore(ci): exclude the generated subdivision tables from the typo check\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* chore(sonar): skip the rullst-ai copy of the subdivision table in duplication\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* chore(sonar): skip both generated subdivision tables in duplication\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* refactor(ai): split label tags without index arithmetic\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(ai): state that HTML inspection has no opt-out and narrow the label claim\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T22:11:24-03:00",
+          "tree_id": "c960cc5bf94d7382e3b20920a1a433a2f6c4cb35",
+          "url": "https://github.com/Rullst/Rullst/commit/3ecc909026067e1e6db80e5fc3e9db81a6539076"
+        },
+        "date": 1797816535105,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 5751,
+            "range": "± 42",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 599,
+            "range": "± 26",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 11,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 13,
             "range": "± 0",
             "unit": "ns/iter"
           }
