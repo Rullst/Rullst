@@ -1283,6 +1283,7 @@ dependencies = [
  "reqwest",
  "rullst-core",
  "rullst-iot",
+ "rullst-orm",
  "rustix",
  "semver",
  "serde",

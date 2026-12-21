@@ -1439,6 +1439,7 @@ pub rullst_core::config::ConfigError::Read(alloc::string::String)
 pub rullst_core::config::ConfigError::Parse(alloc::string::String)
 pub rullst_core::config::ConfigError::InvalidSecurityConfiguration(alloc::string::String)
 pub rullst_core::config::ConfigError::InvalidDatabaseConfiguration(alloc::string::String)
+pub rullst_core::config::ConfigError::InvalidServerConfiguration(alloc::string::String)
 impl core::clone::Clone for rullst_core::config::ConfigError
 impl core::cmp::Eq for rullst_core::config::ConfigError
 impl core::cmp::PartialEq for rullst_core::config::ConfigError
@@ -1484,6 +1485,9 @@ pub rullst_core::config::ServerConfig::request_body_timeout_seconds: core::optio
 pub rullst_core::config::ServerConfig::max_connections: core::option::Option<u64>
 pub rullst_core::config::ServerConfig::shutdown_drain_timeout_seconds: core::option::Option<u64>
 pub rullst_core::config::ServerConfig::response_write_timeout_seconds: core::option::Option<u64>
+impl rullst_core::config::ServerConfig
+pub fn rullst_core::config::ServerConfig::unknown_keys(content: &str) -> alloc::vec::Vec<alloc::string::String>
+pub fn rullst_core::config::ServerConfig::validate(&self) -> core::result::Result<(), rullst_core::config::ConfigError>
 impl core::clone::Clone for rullst_core::config::ServerConfig
 impl core::cmp::Eq for rullst_core::config::ServerConfig
 impl core::cmp::PartialEq for rullst_core::config::ServerConfig

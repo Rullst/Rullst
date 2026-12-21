@@ -57,6 +57,7 @@ pub mod project;
 pub(crate) mod pwa;
 pub mod realtime_chat;
 pub mod resource;
+pub(crate) mod rullst_toml;
 pub(crate) mod rustfmt;
 pub mod scalar;
 pub mod schema_diff;
