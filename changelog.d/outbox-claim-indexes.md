@@ -1,0 +1,16 @@
+### Fixed
+
+- `Outbox::claim_next` (and the `OrmOutboxRelay` of `rullst-messaging` built on
+  it) read every row its stream ever held on each claim, delivered history
+  included, on SQLite while holding the write lock; on PostgreSQL, MySQL and
+  MariaDB draining a backlog read the delivered rows before the first pending
+  one on every claim. A claim now fixes one status per statement and
+  `Outbox::install` adds the indexes `rullst_outbox_claim_idx (stream, status,
+  id)` and `rullst_outbox_attempts_idx (stream, status, attempts)`, also to an
+  existing table. With 100,000 delivered rows, an idle poll on SQLite went from
+  27 ms to 0.1 ms; with 100,000 delivered and 100,000 pending rows, a claim went
+  from 76 to 2 ms on SQLite, 81 to 3 ms on PostgreSQL, 421 to 4 ms on MySQL and
+  258 to 3 ms on MariaDB. Claim order, leases, dead-lettering and
+  idempotency are unchanged. An `OutboxMigration` that already ran is not run
+  again: run `Outbox::install()` once from a new migration to add the indexes;
+  without them claims behave the same, more slowly.

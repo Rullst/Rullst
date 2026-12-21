@@ -97,6 +97,17 @@ version used the server's case-insensitive default collation; run
 `Outbox::install()` once, for example from a new migration, to convert it in
 place. The conversion rebuilds the table, so schedule it like other DDL.
 
+Since 13.1.0, `Outbox::install()` also adds two claim indexes,
+`rullst_outbox_claim_idx (stream, status, id)` and
+`rullst_outbox_attempts_idx (stream, status, attempts)`, so a claim reads only
+the rows it can claim or must dead-letter, not the delivered history. A table
+installed by 13.0 keeps working without them, more slowly; an
+`OutboxMigration` that already ran is not run again, so run
+`Outbox::install()` once from a new migration. Building an index blocks
+writes to the table on PostgreSQL and SQLite while it runs; on a large
+PostgreSQL table, create the two indexes first with
+`CREATE INDEX CONCURRENTLY` under the same names.
+
 ## 3. Claim, deliver and acknowledge
 
 Each worker supplies a stable identifier, lease duration and maximum number of

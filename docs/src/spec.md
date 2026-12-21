@@ -3889,6 +3889,20 @@ while portability and semantic review remain the model author's responsibility.
   active `Orm::transaction` they return `Validation` instead of committing
   before, and regardless of, the handler's work. Acknowledge after that work
   has committed.
+* A claim takes the lowest eligible id of its stream: a pending row available
+  now or a processing row whose lease expired, below the attempt limit. First
+  it moves every row of the stream at the attempt limit to `dead_letter`
+  (pending rows not yet available included). Each of its statements fixes the
+  stream and one status, so with the claim indexes `rullst_outbox_claim_idx`
+  `(stream, status, id)` and `rullst_outbox_attempts_idx`
+  `(stream, status, attempts)` it does not read the stream's delivered or
+  dead-lettered rows. `Outbox::install` creates them since 13.1.0, on an
+  existing table too; a table without them (installed by 13.0, before
+  `Outbox::install` runs again) gives the same claims more slowly. On
+  PostgreSQL and MySQL/MariaDB a claim skips rows locked by a concurrent
+  claim; when it finds a lease-expired row and then claims a pending row
+  with a lower id, it keeps the expired row locked until it commits, so a
+  concurrent claim passes over that row in that moment.
 * Delivery is **at least once**, not exactly once. A worker may perform its
   external effect and crash before acknowledgement, so consumers must use the
   stable stream/event key as their own idempotency key. Ordering across retries

@@ -2,7 +2,7 @@
 
 pub(super) const POSTGRES_TABLE: &str = "CREATE TABLE IF NOT EXISTS rullst_outbox (id BIGSERIAL PRIMARY KEY, stream VARCHAR(128) NOT NULL, event_key VARCHAR(128) NOT NULL, event_kind VARCHAR(128) NOT NULL, payload_json TEXT NOT NULL, status VARCHAR(16) NOT NULL, attempts INTEGER NOT NULL, claimed_by VARCHAR(128) NOT NULL, claim_key VARCHAR(128) NOT NULL, claim_expires_at_epoch BIGINT NOT NULL, last_error VARCHAR(512) NOT NULL, available_at_epoch BIGINT NOT NULL, created_at_epoch BIGINT NOT NULL, delivered_at_epoch BIGINT, insert_token VARCHAR(32) NOT NULL, UNIQUE (stream, event_key))";
 // MySQL/MariaDB default collations fold case; keys are case-sensitive ASCII.
-pub(super) const MYSQL_TABLE: &str = "CREATE TABLE IF NOT EXISTS rullst_outbox (id BIGINT AUTO_INCREMENT PRIMARY KEY, stream VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, event_key VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, event_kind VARCHAR(128) NOT NULL, payload_json LONGTEXT NOT NULL, status VARCHAR(16) NOT NULL, attempts INT NOT NULL, claimed_by VARCHAR(128) NOT NULL, claim_key VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, claim_expires_at_epoch BIGINT NOT NULL, last_error VARCHAR(512) NOT NULL, available_at_epoch BIGINT NOT NULL, created_at_epoch BIGINT NOT NULL, delivered_at_epoch BIGINT NULL, insert_token VARCHAR(32) NOT NULL, UNIQUE KEY rullst_outbox_stream_event_unique (stream, event_key), INDEX rullst_outbox_delivery_idx (stream, status, available_at_epoch, claim_expires_at_epoch, id))";
+pub(super) const MYSQL_TABLE: &str = "CREATE TABLE IF NOT EXISTS rullst_outbox (id BIGINT AUTO_INCREMENT PRIMARY KEY, stream VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, event_key VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, event_kind VARCHAR(128) NOT NULL, payload_json LONGTEXT NOT NULL, status VARCHAR(16) NOT NULL, attempts INT NOT NULL, claimed_by VARCHAR(128) NOT NULL, claim_key VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, claim_expires_at_epoch BIGINT NOT NULL, last_error VARCHAR(512) NOT NULL, available_at_epoch BIGINT NOT NULL, created_at_epoch BIGINT NOT NULL, delivered_at_epoch BIGINT NULL, insert_token VARCHAR(32) NOT NULL, UNIQUE KEY rullst_outbox_stream_event_unique (stream, event_key), INDEX rullst_outbox_delivery_idx (stream, status, available_at_epoch, claim_expires_at_epoch, id), INDEX rullst_outbox_claim_idx (stream, status, id), INDEX rullst_outbox_attempts_idx (stream, status, attempts))";
 pub(super) const MYSQL_KEY_COLLATION_CHECK: &str = "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rullst_outbox' AND COLUMN_NAME IN ('stream', 'event_key', 'claim_key') AND (COLLATION_NAME IS NULL OR COLLATION_NAME <> 'ascii_bin')";
 pub(super) const MYSQL_KEY_COLLATION_UPGRADE: &str = "ALTER TABLE rullst_outbox MODIFY stream VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, MODIFY event_key VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, MODIFY claim_key VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL";
 pub(super) const SQLITE_TABLE: &str = "CREATE TABLE IF NOT EXISTS rullst_outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, stream TEXT NOT NULL, event_key TEXT NOT NULL, event_kind TEXT NOT NULL, payload_json TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL, claimed_by TEXT NOT NULL, claim_key TEXT NOT NULL, claim_expires_at_epoch BIGINT NOT NULL, last_error TEXT NOT NULL, available_at_epoch BIGINT NOT NULL, created_at_epoch BIGINT NOT NULL, delivered_at_epoch BIGINT, insert_token TEXT NOT NULL, UNIQUE (stream, event_key))";
@@ -19,11 +19,52 @@ pub(super) const POSTGRES_ENQUEUED_SELECT: &str = "SELECT id, event_kind, payloa
 pub(super) const MYSQL_ENQUEUED_SELECT: &str = "SELECT id, event_kind, payload_json, insert_token FROM rullst_outbox WHERE stream = ? AND event_key = ? FOR UPDATE";
 pub(super) const SQLITE_ENQUEUED_SELECT: &str = "SELECT id, event_kind, payload_json, insert_token FROM rullst_outbox WHERE stream = ? AND event_key = ?";
 
-pub(super) const POSTGRES_EXHAUST: &str = "UPDATE rullst_outbox SET status = $1, claimed_by = $2, claim_key = $3, claim_expires_at_epoch = $4, last_error = $5 WHERE stream = $6 AND attempts >= $7 AND (status = $8 OR (status = $9 AND claim_expires_at_epoch <= $10))";
-pub(super) const PORTABLE_EXHAUST: &str = "UPDATE rullst_outbox SET status = ?, claimed_by = ?, claim_key = ?, claim_expires_at_epoch = ?, last_error = ? WHERE stream = ? AND attempts >= ? AND (status = ? OR (status = ? AND claim_expires_at_epoch <= ?))";
-pub(super) const POSTGRES_CLAIM_SELECT: &str = "SELECT id FROM rullst_outbox WHERE stream = $1 AND ((status = $2 AND available_at_epoch <= $3) OR (status = $4 AND claim_expires_at_epoch <= $5)) AND attempts < $6 ORDER BY id ASC LIMIT 1 FOR UPDATE SKIP LOCKED";
-pub(super) const MYSQL_CLAIM_SELECT: &str = "SELECT id FROM rullst_outbox WHERE stream = ? AND ((status = ? AND available_at_epoch <= ?) OR (status = ? AND claim_expires_at_epoch <= ?)) AND attempts < ? ORDER BY id ASC LIMIT 1 FOR UPDATE SKIP LOCKED";
-pub(super) const PORTABLE_CLAIM_SELECT: &str = "SELECT id FROM rullst_outbox WHERE stream = ? AND ((status = ? AND available_at_epoch <= ?) OR (status = ? AND claim_expires_at_epoch <= ?)) AND attempts < ? ORDER BY id ASC LIMIT 1";
+// The claim indexes `Outbox::install` adds since 13.1.0. Each claim statement
+// below fixes `stream` and `status`, so a claim reads only rows of one status
+// (never the delivered history) and finds its candidate in `id` order.
+pub(super) const CLAIM_INDEXES: [&str; 2] = [
+    "CREATE INDEX IF NOT EXISTS rullst_outbox_claim_idx ON rullst_outbox (stream, status, id)",
+    "CREATE INDEX IF NOT EXISTS rullst_outbox_attempts_idx ON rullst_outbox (stream, status, attempts)",
+];
+// MySQL has no `CREATE INDEX IF NOT EXISTS`: `install` looks the name up first.
+pub(super) const MYSQL_CLAIM_INDEXES: [(&str, &str); 2] = [
+    (
+        "rullst_outbox_claim_idx",
+        "CREATE INDEX rullst_outbox_claim_idx ON rullst_outbox (stream, status, id)",
+    ),
+    (
+        "rullst_outbox_attempts_idx",
+        "CREATE INDEX rullst_outbox_attempts_idx ON rullst_outbox (stream, status, attempts)",
+    ),
+];
+pub(super) const MYSQL_INDEX_COUNT: &str = "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rullst_outbox' AND INDEX_NAME = ?";
+
+// Dead-letters exhausted rows: pending ones, then those whose lease expired.
+pub(super) const POSTGRES_EXHAUST_PENDING: &str = "UPDATE rullst_outbox SET status = $1, claimed_by = $2, claim_key = $3, claim_expires_at_epoch = $4, last_error = $5 WHERE stream = $6 AND status = $7 AND attempts >= $8";
+pub(super) const PORTABLE_EXHAUST_PENDING: &str = "UPDATE rullst_outbox SET status = ?, claimed_by = ?, claim_key = ?, claim_expires_at_epoch = ?, last_error = ? WHERE stream = ? AND status = ? AND attempts >= ?";
+pub(super) const POSTGRES_EXHAUST_EXPIRED: &str = "UPDATE rullst_outbox SET status = $1, claimed_by = $2, claim_key = $3, claim_expires_at_epoch = $4, last_error = $5 WHERE stream = $6 AND status = $7 AND attempts >= $8 AND claim_expires_at_epoch <= $9";
+pub(super) const PORTABLE_EXHAUST_EXPIRED: &str = "UPDATE rullst_outbox SET status = ?, claimed_by = ?, claim_key = ?, claim_expires_at_epoch = ?, last_error = ? WHERE stream = ? AND status = ? AND attempts >= ? AND claim_expires_at_epoch <= ?";
+// The lowest-id lease-expired row, then the lowest-id available pending row
+// below it (`id < bound`); the claim takes the smaller of the two.
+//
+// `status` is fixed by a range on one literal and sorted on, so `ORDER BY
+// status, id` is `ORDER BY id`. Written as `status = ?` with `ORDER BY id`,
+// the primary key also yields that order, and PostgreSQL's generic plan and
+// MySQL pick it whenever many rows are pending: the scan then starts at the
+// oldest id and reads the delivered history before the first pending row. A
+// status range is not reduced to a constant, so only `rullst_outbox_claim_idx`
+// `(stream, status, id)` returns rows in this order.
+//
+// MySQL cannot estimate the rows of an index range bound to a statement
+// parameter, so it still prefers the primary key; the optimizer hint names
+// the claim index. MySQL ignores a hint whose index does not exist (with a
+// warning), and MariaDB ignores the hint syntax.
+pub(super) const POSTGRES_EXPIRED_CANDIDATE: &str = "SELECT id FROM rullst_outbox WHERE stream = $1 AND status >= 'processing' AND status <= 'processing' AND claim_expires_at_epoch <= $2 AND attempts < $3 ORDER BY status, id LIMIT 1 FOR UPDATE SKIP LOCKED";
+pub(super) const MYSQL_EXPIRED_CANDIDATE: &str = "SELECT /*+ INDEX(rullst_outbox rullst_outbox_claim_idx) */ id FROM rullst_outbox WHERE stream = ? AND status >= 'processing' AND status <= 'processing' AND claim_expires_at_epoch <= ? AND attempts < ? ORDER BY status, id LIMIT 1 FOR UPDATE SKIP LOCKED";
+pub(super) const SQLITE_EXPIRED_CANDIDATE: &str = "SELECT id FROM rullst_outbox WHERE stream = ? AND status >= 'processing' AND status <= 'processing' AND claim_expires_at_epoch <= ? AND attempts < ? ORDER BY status, id LIMIT 1";
+pub(super) const POSTGRES_PENDING_CANDIDATE: &str = "SELECT id FROM rullst_outbox WHERE stream = $1 AND status >= 'pending' AND status <= 'pending' AND available_at_epoch <= $2 AND attempts < $3 AND id < $4 ORDER BY status, id LIMIT 1 FOR UPDATE SKIP LOCKED";
+pub(super) const MYSQL_PENDING_CANDIDATE: &str = "SELECT /*+ INDEX(rullst_outbox rullst_outbox_claim_idx) */ id FROM rullst_outbox WHERE stream = ? AND status >= 'pending' AND status <= 'pending' AND available_at_epoch <= ? AND attempts < ? AND id < ? ORDER BY status, id LIMIT 1 FOR UPDATE SKIP LOCKED";
+pub(super) const SQLITE_PENDING_CANDIDATE: &str = "SELECT id FROM rullst_outbox WHERE stream = ? AND status >= 'pending' AND status <= 'pending' AND available_at_epoch <= ? AND attempts < ? AND id < ? ORDER BY status, id LIMIT 1";
 pub(super) const POSTGRES_CLAIM_UPDATE: &str = "UPDATE rullst_outbox SET status = $1, attempts = attempts + 1, claimed_by = $2, claim_key = $3, claim_expires_at_epoch = $4, last_error = $5 WHERE id = $6 AND stream = $7 AND ((status = $8 AND available_at_epoch <= $9) OR (status = $10 AND claim_expires_at_epoch <= $11)) AND attempts < $12";
 pub(super) const PORTABLE_CLAIM_UPDATE: &str = "UPDATE rullst_outbox SET status = ?, attempts = attempts + 1, claimed_by = ?, claim_key = ?, claim_expires_at_epoch = ?, last_error = ? WHERE id = ? AND stream = ? AND ((status = ? AND available_at_epoch <= ?) OR (status = ? AND claim_expires_at_epoch <= ?)) AND attempts < ?";
 pub(super) const POSTGRES_CLAIM_FETCH: &str = "SELECT id, stream, event_key, event_kind, payload_json, attempts, claim_key, claim_expires_at_epoch FROM rullst_outbox WHERE id = $1 AND stream = $2 AND status = $3 AND claim_key = $4";
@@ -35,7 +76,7 @@ pub(super) const PORTABLE_FAIL: &str = "UPDATE rullst_outbox SET status = CASE W
 
 #[cfg(test)]
 mod tests {
-    use super::{MYSQL_KEY_COLLATION_UPGRADE, MYSQL_TABLE};
+    use super::*;
 
     #[test]
     fn mysql_outbox_keys_compare_case_sensitively() {
@@ -47,6 +88,67 @@ mod tests {
                 MYSQL_KEY_COLLATION_UPGRADE.contains(&format!("MODIFY {declaration}")),
                 "{column} upgrade DDL"
             );
+        }
+    }
+
+    #[test]
+    fn mysql_creates_the_claim_indexes_it_checks_for() {
+        for (name, create) in MYSQL_CLAIM_INDEXES {
+            assert!(MYSQL_TABLE.contains(&format!("INDEX {name} (")), "{name}");
+            assert!(create.starts_with(&format!("CREATE INDEX {name} ON")));
+            assert!(CLAIM_INDEXES.iter().any(|portable| portable.contains(name)));
+        }
+    }
+
+    /// Without `ANALYZE` (an application database's usual state), SQLite
+    /// serves each claim statement from a claim index: the candidates in
+    /// index order without a sort, the dead-letter sweeps by attempts.
+    #[cfg(any(feature = "drivers-all", feature = "strict-sqlite"))]
+    #[tokio::test]
+    async fn sqlite_claim_statements_use_the_claim_indexes() {
+        use sqlx::Connection;
+
+        let mut connection = sqlx::SqliteConnection::connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::query(SQLITE_TABLE)
+            .execute(&mut connection)
+            .await
+            .unwrap();
+        sqlx::query(
+            "CREATE INDEX rullst_outbox_delivery_idx ON rullst_outbox (stream, status, available_at_epoch, claim_expires_at_epoch, id)",
+        )
+        .execute(&mut connection)
+        .await
+        .unwrap();
+        for create in CLAIM_INDEXES {
+            sqlx::query(create).execute(&mut connection).await.unwrap();
+        }
+        async fn plan(
+            connection: &mut sqlx::SqliteConnection,
+            sql: &'static str,
+            binds: usize,
+        ) -> String {
+            let explain = format!("EXPLAIN QUERY PLAN {sql}");
+            let mut query =
+                sqlx::query_as::<_, (i64, i64, i64, String)>(sqlx::AssertSqlSafe(explain));
+            for _ in 0..binds {
+                query = query.bind(1_i64);
+            }
+            let rows = query.fetch_all(connection).await.unwrap();
+            rows.into_iter()
+                .map(|row| row.3)
+                .collect::<Vec<_>>()
+                .join("; ")
+        }
+        for (sql, binds) in [(SQLITE_PENDING_CANDIDATE, 4), (SQLITE_EXPIRED_CANDIDATE, 3)] {
+            let plan = plan(&mut connection, sql, binds).await;
+            assert!(plan.contains("rullst_outbox_claim_idx"), "{plan}");
+            assert!(!plan.contains("TEMP B-TREE"), "{plan}");
+        }
+        for (sql, binds) in [(PORTABLE_EXHAUST_PENDING, 8), (PORTABLE_EXHAUST_EXPIRED, 9)] {
+            let plan = plan(&mut connection, sql, binds).await;
+            assert!(plan.contains("rullst_outbox_attempts_idx"), "{plan}");
         }
     }
 }
