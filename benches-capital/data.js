@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797856202538,
+  "lastUpdate": 1797867751776,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -24055,6 +24055,48 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/Rullst/Rullst/commit/9c9708d93a9676b94cef6436b98db6c5d7e0d1b0"
         },
         "date": 1797856201855,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 17,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 19,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 6,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d94f5391ee28c6b0adb594c6c831fb48ab68cf54",
+          "message": "fix(ai): judge every target after an image in its paragraph (#1068)\n\n* fix(ai): judge every target after an image in its paragraph\n\nRead the paragraph rule apart from the pairing readings: every `]`\nafter an image up to a blank line, white space before `(` allowed,\nspans not hiding targets, and an image in a code span skipped only when\nMarkdown.pl and markdown-js pair that span alike. Model both renderers\nin the property test.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(ai): pin the paragraph reading's code span and gap rules\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(ai): a line ending in white space continues the paragraph\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(ai): read separators, format characters and list-removed blank lines in run-on images\n\nCount U+001C to U+001F as gap, pair code spans from the start of the\ntext, end a span line at U+2028/U+2029, and run the bracket reader on\nthe text as written too. Pin the narrower paragraph shapes and rename\nthe renderer test; extend the property generator.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(ai): read U+0002 and U+0003 as white space before an image target\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T12:12:30-03:00",
+          "tree_id": "585f61cfc2b0b167e11b06e7342a31a4661988f7",
+          "url": "https://github.com/Rullst/Rullst/commit/d94f5391ee28c6b0adb594c6c831fb48ab68cf54"
+        },
+        "date": 1797867751086,
         "tool": "cargo",
         "benches": [
           {
