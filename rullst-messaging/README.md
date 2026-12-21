@@ -221,14 +221,27 @@ acknowledgement, is a new message with a new envelope ID. Purge only after a
 period longer than the relay's claim lease plus its retry horizon, and
 deduplicate relayed events on a key their payload carries.
 
-Limits count messages, not bytes: the in-memory and SQLite brokers hold up to
-retained messages × payload limit (about 10 GiB with the defaults), and a
-`receive` returns up to 100 messages with no byte cap. The retained-message
-limit counts every topic of the namespace, and consumer groups cannot be
-removed: a group that nothing consumes keeps its topic's messages from becoming
-terminal, so `purge_terminal` cannot remove them, and once the limit is
-reached `publish` fails with `CapacityExceeded` for every topic. Keep a
-consumer draining every registered group.
+By default the limits count messages, not bytes: the in-memory and SQLite
+brokers hold up to retained messages × payload limit (about 10 GiB with the
+defaults), and a `receive` returns up to 100 messages with no byte cap. Since
+13.1, `BrokerConfig::with_retained_byte_limit` and `with_receive_byte_limit`
+add opt-in byte ceilings: a publication that would exceed the retained bytes
+fails with `CapacityExceeded`, and a batch stops before the message that would
+exceed its byte ceiling (it always carries at least one message). The Redis
+adapter refuses them, because it has fixed ceilings of its own (64 MiB
+retained, 4 MiB per response), which its `mock_*` broker also applies since
+13.1.
+
+The retained-message limit counts every topic of the namespace, and a message
+is terminal only when every group registered on its topic has finished it, so
+a group that nothing consumes keeps its topic's messages from being purged;
+once the limit is reached, `publish` fails with `CapacityExceeded` for every
+topic. Keep a consumer draining every registered group, or remove a group you
+no longer need with `MessageAdmin::retire_group` (13.1). Retiring drops the
+group's pending, in-flight and dead-letter state and frees its subscription
+slot; `purge_terminal` can then remove the messages it held back. A topic with
+no group is never purged: after retiring its last group, register a group with
+`StartPosition::Latest` to make the earlier messages terminal.
 
 See the [crate roadmap](https://github.com/Rullst/Rullst/blob/main/rullst-messaging/ROADMAP.md) and the
 [brokered messaging tutorial](https://github.com/Rullst/Rullst/blob/main/docs/src/tutorials/49-brokered-messaging.md).

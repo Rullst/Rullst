@@ -2,17 +2,20 @@
 
 #[cfg(test)]
 mod bounds_tests;
+#[cfg(test)]
+mod byte_tests;
 mod helpers;
 #[cfg(test)]
 mod lock_time_tests;
 mod operations;
+mod retire;
 mod state;
 
 use crate::{
     AckToken, BrokerConfig, Clock, DeadLetter, DeadLetterQuery, Delivery, FailureCode,
     MessageAdmin, MessageBroker, PublishReceipt, PublishRequest, PurgeReceipt, PurgeRequest,
-    ReceiveRequest, Result, RetryDisposition, SubscriptionReceipt, SubscriptionRequest,
-    SystemClock,
+    ReceiveRequest, Result, RetireGroupReceipt, RetireGroupRequest, RetryDisposition,
+    SubscriptionReceipt, SubscriptionRequest, SystemClock,
 };
 use state::State;
 use std::sync::Arc;
@@ -91,5 +94,9 @@ impl<C: Clock> MessageAdmin for InMemoryBroker<C> {
 
     async fn purge_terminal(&self, request: PurgeRequest) -> Result<PurgeReceipt> {
         self.purge_terminal_inner(request).await
+    }
+
+    async fn retire_group(&self, request: RetireGroupRequest) -> Result<RetireGroupReceipt> {
+        self.retire_group_inner(request).await
     }
 }

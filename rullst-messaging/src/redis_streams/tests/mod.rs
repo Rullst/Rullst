@@ -130,3 +130,62 @@ async fn debug_output_shows_only_the_profile_and_mode() {
     let broker = RedisBroker::connect(config).await.unwrap();
     assert_eq!(format!("{broker:?}"), "RedisBroker { is_mock: true, .. }");
 }
+
+#[test]
+fn opt_in_byte_ceilings_are_refused_for_the_redis_profile() {
+    let refused = Some(MessagingError::Invalid {
+        field: "Redis profile byte limits",
+        reason: "the adapter's byte ceilings are fixed at 64 MiB retained and 4 MiB per response",
+    });
+    let retained = limits(1, 1).with_retained_byte_limit(1).unwrap();
+    let receive = limits(1, 1).with_receive_byte_limit(1).unwrap();
+    for broker in [retained, receive] {
+        assert_eq!(
+            configure(broker, "rediss://redis.example", "", "").err(),
+            refused
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_mock_applies_the_live_adapter_byte_ceilings() {
+    use crate::{
+        MessageBroker, PublishRequest, ReceiveRequest, StartPosition, SubscriptionRequest,
+    };
+    let mib = 1_048_576;
+    let broker = BrokerConfig::try_new("mock-bytes")
+        .and_then(|config| config.with_limits(100, 1, 1, mib))
+        .unwrap();
+    let broker = RedisBroker::connect(configure(broker, "rediss://redis.example", "", "").unwrap())
+        .await
+        .unwrap();
+    broker
+        .subscribe(
+            SubscriptionRequest::try_new("bulk", "workers", StartPosition::Earliest).unwrap(),
+        )
+        .await
+        .unwrap();
+    let publish = |index: usize| {
+        PublishRequest::try_new("bulk", "bulk.ready", format!("bulk/{index}"), vec![0; mib])
+            .unwrap()
+    };
+    for index in 0..64 {
+        broker.publish(publish(index)).await.unwrap();
+    }
+    assert_eq!(
+        broker.publish(publish(64)).await,
+        Err(MessagingError::CapacityExceeded {
+            resource: "retained message bytes",
+            limit: 64 * mib,
+        })
+    );
+    let receive = ReceiveRequest::try_new(
+        "bulk",
+        "workers",
+        "worker",
+        100,
+        std::time::Duration::from_secs(30),
+    )
+    .unwrap();
+    assert_eq!(broker.receive(receive).await.unwrap().len(), 4);
+}
