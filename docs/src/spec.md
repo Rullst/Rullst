@@ -3638,13 +3638,18 @@ while portability and semantic review remain the model author's responsibility.
   when the server or a proxy closes the connection (for the server,
   `wait_timeout`), which was not measured. A pool created by `Orm::init*`
   bounds this: on MySQL/MariaDB its release hook first reads the answers
-  still owed to a returning connection, for at most 5 s, and closes the
-  connection when they do not arrive (the server rolls back the transaction
-  of a closed connection); the pool opens a new one when it is needed. A
-  connection with nothing owed reads nothing, so the hook adds no round trip;
-  one that owes answers that take longer to read (the rest of a large result
-  a dropped stream left unread, a long rollback) is closed too instead of
-  being reused. A MySQL pool not created by `Orm::init*` keeps SQLx's
+  still owed to a returning connection and closes the connection when the
+  server has sent nothing for 5 s while answers are still owed (the server
+  rolls back the transaction of a closed connection); the pool opens a new
+  one when it is needed. A connection with nothing owed reads nothing, so the
+  hook adds no round trip. Answers that keep arriving are read to the end as
+  before, so the rest of a large result that a dropped stream left unread is
+  still read and the connection reused (in a measurement, 12.3 s for a
+  9-million-row result). A connection whose server stays quiet for 5 s (a
+  statement still running, a long rollback) is closed instead of reused: a
+  statement the application cancelled that is still running after 5 s then
+  has its connection closed, so the server may abort it; the application
+  never saw its result either way. A MySQL pool not created by `Orm::init*` keeps SQLx's
   unbounded wait. A statement still in the
   connection's statement cache is not affected.
 * A generated `stream()` running on a managed or task-scoped transaction keeps
