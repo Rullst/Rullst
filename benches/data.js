@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797850615092,
+  "lastUpdate": 1797855096318,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -45269,6 +45269,58 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 882,
             "range": "± 43",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "@venelouis",
+            "username": "venelouis",
+            "email": "37526748+venelouis@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "9c9708d93a9676b94cef6436b98db6c5d7e0d1b0",
+          "message": "fix(core): show dev panic details only to requests the telemetry rule treats as local (#1071)\n\n* fix(core): show dev panic details only to requests the telemetry rule treats as local\n\nThe panic page checked only the peer address. It now uses\ndev_telemetry::is_local, as GET /_rullst/errors/{id} does; other requests\nget a short 500 page with the error id.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(core): note that a router served without connect information shows dev panic details\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T11:36:36Z",
+          "url": "https://github.com/Rullst/Rullst/commit/9c9708d93a9676b94cef6436b98db6c5d7e0d1b0"
+        },
+        "date": 1797855090160,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 721,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 946,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 245,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1583,
+            "range": "± 19",
             "unit": "ns/iter"
           }
         ]
