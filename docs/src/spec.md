@@ -5579,7 +5579,11 @@ panic is still recorded. A developer who browses through a custom local host
 name opens `http://localhost:<port>/_rullst/errors/<id>` with the ID from that
 page to read the details. Where `Server` does not record errors (hot reload),
 such a request receives a plain `500`. In-process dispatch without peer
-information (`TestApp`) renders details. Production, Staging and Test never
+information (`TestApp`) renders details, and so does a router an application
+serves itself without connect information (`axum::serve(listener, router)`
+rather than `Server`), which cannot tell a local request from a remote one;
+serve it with `into_make_service_with_connect_info::<SocketAddr>()` to apply
+the rule. Production, Staging and Test never
 mount the console; their behaviour is unchanged.
 
 ## 🔄 12. Assisted Framework Upgrade Contract
