@@ -1694,7 +1694,16 @@ half a second), so an error status would give no backpressure. The
 channel's fixed broadcast queue is the only per-connection buffer: a connection
 that falls behind it ends instead of buffering without limit, and messages
 with an event name outside 1–128 bytes of `[A-Za-z0-9._:/-]` or a larger
-payload are skipped. `shutdown()` ends every stream and refuses new ones, so
+payload are skipped. Since 13.1.0-rc.2 the streams `channel` and
+`channel_revalidated` open share each message's encoding: `Channel::broadcast`
+encodes the event once when the channel has such a stream, and every stream of
+the channel writes the same bytes, so a subscriber no longer copies and
+re-encodes the payload. Streams of `subscribe`/`subscribe_revalidated` still
+encode each message themselves, because their `broadcast::Receiver<RealtimeMessage>`
+hands each one its own copy; to share the encoding, pass the channel name
+(`TenantRealtime::namespaced_channel` gives a tenant's) to `channel` or
+`channel_revalidated` instead. The bytes on the wire are unchanged.
+`shutdown()` ends every stream and refuses new ones, so
 open streams do not hold the server's graceful drain. Responses carry
 `Cache-Control: no-cache` and `X-Accel-Buffering: no`. Delivery is
 process-local and best effort; authentication, authorization of the channel

@@ -47,7 +47,7 @@ fn emitted_realtime_chat_rust_parses_and_enforces_security_invariants() {
         "TenantPresence",
         "impl Drop for PresenceGuard",
         "impl Drop for StreamSlot",
-        "subscribe_revalidated",
+        "hub.sse.channel_revalidated(&hub.channels, &channel, revalidator)",
         "RateLimiter",
         "const MAX_STREAMS_PER_MEMBER: usize = 4;",
         "report_limiter: RateLimiter::new(10, Duration::from_secs(60)),",

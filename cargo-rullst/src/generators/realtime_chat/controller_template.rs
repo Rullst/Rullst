@@ -296,7 +296,9 @@ async fn room_events(
 
     let room_key = logical_room(room_id);
     let realtime = TenantRealtime::from_context(hub.channels.clone(), &tenant);
-    let Ok(receiver) = realtime.subscribe(&room_key) else {
+    // The tenant's channel for the room. Streaming it by name lets every
+    // stream of the room share one encoding of each message.
+    let Ok(channel) = realtime.namespaced_channel(&room_key) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
 
@@ -328,7 +330,7 @@ async fn room_events(
         }
     });
 
-    hub.sse.subscribe_revalidated(receiver, revalidator)
+    hub.sse.channel_revalidated(&hub.channels, &channel, revalidator)
 }
 
 async fn post_message(
