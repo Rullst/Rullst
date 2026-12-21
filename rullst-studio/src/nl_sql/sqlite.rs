@@ -17,8 +17,9 @@
 //! a read-write connection opened, so there `PRAGMA query_only`, the commit
 //! hook and the rollback keep the statement from writing. An in-memory
 //! database private to each connection (the `:memory:` URL of a
-//! `sqlx::Any` pool, which `sqlx-sqlite` names anew on every parse, or
-//! `cache=private`) cannot be reached and is refused.
+//! `sqlx::Any` pool, which `sqlx-sqlite` names anew on every parse, a
+//! private cache, or a name that is not a `file:` URI) cannot be reached and
+//! is refused (`may_be_private`).
 
 use futures_util::TryStreamExt;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqliteRow};
@@ -59,36 +60,76 @@ where
 }
 
 fn from_url(database_url: &str) -> Result<SqliteConnectOptions, ExecuteError> {
-    if is_private_memory(database_url) {
+    let options =
+        SqliteConnectOptions::from_str(database_url).map_err(|_| ExecuteError::Database)?;
+    if may_be_private(database_url) {
         return Err(ExecuteError::Unsupported(PRIVATE_MEMORY));
     }
-    SqliteConnectOptions::from_str(database_url).map_err(|_| ExecuteError::Database)
+    Ok(options)
 }
 
-/// Whether the URL names an in-memory database that each connection opened
-/// from it has to itself, read as `sqlx-sqlite` reads it: `:memory:`, which
-/// it names anew on every parse, or `mode=memory` without a name or with
-/// `cache=private` (the last `cache` wins).
-fn is_private_memory(database_url: &str) -> bool {
+/// Whether the database `database_url` names may be one that each connection
+/// opened from the URL has to itself, so that Studio's connection would read
+/// another, empty database. The URL is read as `sqlx-sqlite` 0.9 parses it
+/// (`SqliteConnectOptions::from_str`, which accepted it) and the name as
+/// SQLite opens it; where that is not certain, the answer is yes.
+///
+/// - `:memory:` gets a new name on every parse.
+/// - `mode=memory` turns the shared cache on each time it appears; after it,
+///   `cache=private` or `cache=shared` decides (the last one wins).
+/// - SQLite shares an in-memory database only in shared-cache mode and by
+///   the name of a `file:` URI (`file:<name>`, or `file::memory:`), which
+///   `sqlx-sqlite` passes on unchanged without `vfs` or `immutable`.
+/// - Without `mode=memory` and a name other than `:memory:`, the URL names
+///   a file (an empty name is a temporary file of each connection's own).
+fn may_be_private(database_url: &str) -> bool {
     let location = database_url
         .trim_start_matches("sqlite://")
         .trim_start_matches("sqlite:");
-    let (name, query) = location.split_once('?').unwrap_or((location, ""));
-    if name == ":memory:" {
+    let (database, query) = location.split_once('?').unwrap_or((location, ""));
+    if database == ":memory:" {
         return true;
     }
     let mut in_memory = false;
-    let mut private = false;
-    for pair in query.split('&') {
+    let mut shared = false;
+    let mut vfs = false;
+    let mut immutable = false;
+    for pair in query.split('&').filter(|pair| !pair.is_empty()) {
         let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        let value = urlencoding::decode(value).unwrap_or_default();
-        match urlencoding::decode(key).unwrap_or_default().as_ref() {
-            "mode" if value == "memory" => in_memory = true,
-            "cache" => private = value == "private",
+        match (form_decode(key).as_str(), form_decode(value).as_str()) {
+            ("mode", "memory") => {
+                in_memory = true;
+                shared = true;
+            }
+            ("cache", "private") => shared = false,
+            ("cache", "shared") => shared = true,
+            ("vfs", _) => vfs = true,
+            ("immutable", flag) => immutable = matches!(flag, "true" | "1"),
             _ => {}
         }
     }
-    in_memory && (private || name.is_empty())
+    let Ok(filename) = urlencoding::decode(database) else {
+        return true;
+    };
+    let (is_uri, name) = match filename.strip_prefix("file:") {
+        // A query, fragment or authority inside the name: SQLite reads more
+        // into it than this function models.
+        Some(path) if path.contains(['?', '#']) || path.starts_with("//") => return true,
+        Some(path) => (true, path),
+        None => (false, filename.as_ref()),
+    };
+    // SQLite opens `:memory:` in memory, a URI path or not.
+    if !in_memory && name != ":memory:" {
+        return name.is_empty();
+    }
+    !(shared && is_uri && !vfs && !immutable && !name.is_empty())
+}
+
+/// A query-string key or value decoded as `application/x-www-form-urlencoded`,
+/// as `sqlx-sqlite` decodes them: `+` is a space.
+fn form_decode(text: &str) -> String {
+    let bytes = urlencoding::decode_binary(text.replace('+', " ").as_bytes()).into_owned();
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 /// Runs `statement` on a new connection opened with `options` and closes it.

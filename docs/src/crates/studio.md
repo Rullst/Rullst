@@ -291,25 +291,24 @@ separate statements only at that character.
   stops it after 5 seconds and closes the connection. The application's pool
   is not used, so a cancelled request cannot leave a pooled connection
   read-only or inside Studio's transaction.
-- **In-memory SQLite** (since 13.1.0-rc.2 with the default `sqlx::Any` pool):
-  Studio reads an in-memory database that the connections of the
-  application's pool share. That is `sqlite::memory:` with a `strict-sqlite`
-  pool, which `sqlx-sqlite` names once for the whole pool, or, with any pool,
-  a named database: `sqlite:file:<name>?mode=memory&cache=shared`. The
-  statement goes through the same guard, row bound, 5-second limit and error
-  pages as for a database file. SQLite does not apply `SQLITE_OPEN_READONLY`
-  to a connection that joins a shared in-memory database a read-write
-  connection opened, so there `PRAGMA query_only`, the commit hook and the
-  rollback keep the statement from writing (a file it attaches is still
-  opened read-only). SQLite locks the tables of a shared in-memory database
-  per table: while Studio's statement runs, at most 5 seconds, the
-  application's writes to a table it reads wait for it, and a statement that
-  reads a table the application is writing to waits until the application's
-  transaction ends (Studio answers `504` if that is after its 5 seconds). With the default `sqlx::Any` pool, `sqlite::memory:`
-  gives every connection of the pool a database of its own (`sqlx-sqlite`
-  names it anew for each connection), so there is no one database for Studio
-  to read: `/studio/sql` answers `501` and says how to name it. So does
-  `mode=memory` with `cache=private` or without a name.
+- **In-memory SQLite:** Studio reads an in-memory database that the
+  connections of the application's pool share: `sqlite::memory:` with a
+  `strict-sqlite` pool, which `sqlx-sqlite` names once for the whole pool,
+  or, with any pool, a database named by a `file:` URI in shared-cache mode,
+  `sqlite:file:<name>?mode=memory&cache=shared`. The statement goes through
+  the same guard, row bound, 5-second limit and error pages as for a
+  database file. SQLite does not apply `SQLITE_OPEN_READONLY` to a
+  connection that joins a shared in-memory database a read-write connection
+  opened, so there `PRAGMA query_only`, the commit hook and the rollback keep
+  the statement from writing (a file it attaches is still opened read-only).
+  Every other in-memory database is private to each connection, and
+  `/studio/sql` answers `501` with a text that says how to name it:
+  `sqlite::memory:` with the default `sqlx::Any` pool, which `sqlx-sqlite`
+  names anew for every connection (so the application's own connections do
+  not share it either), a name that is not a `file:` URI
+  (`sqlite://<name>?mode=memory`), a private cache, and spellings whose
+  sharing Studio cannot tell (`vfs` or `immutable` with `mode=memory`, a
+  query or an authority inside the `file:` name).
 - **PostgreSQL:** a pooled connection, a transaction opened with
   `BEGIN READ ONLY`, `SET LOCAL statement_timeout = 5000`, and the statement
   inside the same row-limited `SELECT`.
@@ -351,6 +350,22 @@ What this does not cover:
   that has no `LIMIT`. With a larger `LIMIT` of its own the server produces
   those rows; Studio shows 200 and reads the rest before it rolls back, within
   the same 5 seconds.
+- **Locks on in-memory SQLite.** SQLite locks a shared in-memory database
+  per table, and a connection that waits for a lock keeps the locks it
+  already holds. While a Studio statement runs on an in-memory database, an
+  application write to a table the statement reads waits for it, and it can
+  fail at once with a "database is deadlocked" error when the statement is
+  itself waiting for a table that an application transaction is writing to.
+  The progress handler does not run while a statement waits for a lock:
+  Studio answers `504` at 5 seconds, but its locks are released only when
+  the blocking transaction ends.
+- **Studio opening an in-memory database first.** If Studio's connection is
+  the first to open a named shared in-memory database, SQLite opens that
+  database read-only, and it stays read-only for the application for as
+  long as it lives. Open the application's pool before using Studio. The ORM
+  keeps one connection open to an in-memory database, and Studio initializes
+  the pool before it connects when none exists, so this needs the
+  application to open the database after Studio did.
 - **Replay.** The approval token is stateless: the same statement can be run
   again for 10 minutes.
 

@@ -3976,12 +3976,14 @@ while portability and semantic review remain the model author's responsibility.
 * An in-memory SQLite DSN (`sqlite::memory:` or `mode=memory`) exists only
   while one of its connections is open, so its pool keeps one connection and
   never closes it for idleness or age (the Turso offline in-memory fallback
-  does the same). With the `sqlx::Any` pool, `sqlite::memory:` (or
-  `mode=memory` with `cache=private`) gives every pooled connection a database
-  of its own, because `sqlx-sqlite` names the database anew for each
-  connection; a `strict-sqlite` pool names it once, and a named
-  `sqlite:file:<name>?mode=memory&cache=shared` DSN is one database for every
-  connection of either pool.
+  does the same). With the `sqlx::Any` pool, `sqlite::memory:` gives every
+  pooled connection a database of its own, because `sqlx-sqlite` names the
+  database anew for each connection; a `strict-sqlite` pool names it once. A
+  `file:` URI name in shared-cache mode
+  (`sqlite:file:<name>?mode=memory&cache=shared`) is one database for every
+  connection of either pool; an in-memory name that is not a `file:` URI
+  (`sqlite://<name>?mode=memory`), or a private cache, is a database of each
+  connection's own.
 * **SQLite journal mode** (since 13.0.0-alpha.6): `Orm::init` sets none, so a
   SQLite file keeps the mode recorded in it (the rollback journal, `DELETE`,
   for a new file). `Orm::init_with_config(url, OrmConfig::default()
@@ -5028,13 +5030,19 @@ provider](capital-custom-provider.md)); the
   `SQLITE_OPEN_READONLY`, `PRAGMA query_only` and, since 13.1.0-rc.2, a commit
   hook that rolls back every commit of that connection; the statement runs in
   a transaction that is rolled back, at most 201 rows are read and a progress
-  handler stops it after 5 seconds. Since 13.1.0-rc.2 that covers an in-memory
-  database the pool's connections share (`sqlite::memory:` with
-  `strict-sqlite`, or `sqlite:file:<name>?mode=memory&cache=shared` with any
-  pool), where SQLite does not apply `SQLITE_OPEN_READONLY` and the other
-  switches keep the statement from writing. An in-memory database private to
-  each connection (`sqlite::memory:` with the `sqlx::Any` pool, `cache=private`
-  or no name) answers `501` with a text that says how to name it.
+  handler stops it after 5 seconds. That covers an in-memory database the
+  pool's connections share (`sqlite::memory:` with `strict-sqlite`, or a
+  `file:` URI name in shared-cache mode, `sqlite:file:<name>?mode=memory&cache=shared`,
+  with any pool), where SQLite does not apply `SQLITE_OPEN_READONLY` and the
+  other switches keep the statement from writing. Since 13.1.0-rc.2 an
+  in-memory database that may be private to each connection
+  (`sqlite::memory:` with the `sqlx::Any` pool, a name that is not a `file:`
+  URI, a private cache, or a spelling whose sharing Studio cannot tell)
+  answers `501` with a text that says how to name it. While a Studio
+  statement runs on a shared in-memory database, SQLite's table locks can
+  make an application write wait or fail with "database is deadlocked"; a
+  database Studio's connection opens first stays read-only for as long as it
+  lives.
 * The database browser accepts a deliberately narrow ASCII SQL-identifier
   boundary. Reads are bounded: a page loads at most 25 rows, ordered by the
   complete primary key (otherwise by every selected column) so that pages

@@ -79,25 +79,84 @@ async fn approved(shared: &Shared, sql: &str) -> Result<RowSink, ExecuteError> {
     .await
 }
 
-#[test]
-fn a_database_private_to_each_connection_is_refused_by_name() {
-    for private in [
-        "sqlite::memory:",
-        "sqlite::memory:?cache=shared",
-        "sqlite:?mode=memory",
-        "sqlite:file:app?mode=memory&cache=private",
-        "sqlite:file:app?cache=private&mode=memory",
-        "sqlite:file:app?mode=memory&cache=shared&cache=private",
-        "sqlite:file:app?mode=%6Demory&cache=%70rivate",
+/// Whether two connections opened from `url` as `sqlx-sqlite` opens them
+/// see the same database.
+async fn connections_share(url: &str) -> bool {
+    let options = SqliteConnectOptions::from_str(url).unwrap();
+    let mut first = options.connect().await.unwrap();
+    let mut second = SqliteConnectOptions::from_str(url)
+        .unwrap()
+        .connect()
+        .await
+        .unwrap();
+    sqlx::query("CREATE TABLE IF NOT EXISTS rullst_share_probe (x)")
+        .execute(&mut first)
+        .await
+        .unwrap();
+    let seen = sqlx::query("SELECT * FROM rullst_share_probe")
+        .execute(&mut second)
+        .await
+        .is_ok();
+    sqlx::query("DROP TABLE IF EXISTS rullst_share_probe")
+        .execute(&mut first)
+        .await
+        .unwrap();
+    seen
+}
+
+fn studio_reads(url: &str) -> bool {
+    match read_only_options(&AnyConnectOptions::from_str(url).unwrap()) {
+        Ok(_) => true,
+        Err(ExecuteError::Unsupported(PRIVATE_MEMORY)) => false,
+        Err(other) => panic!("{url}: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn studio_reads_an_in_memory_database_exactly_when_connections_share_it() {
+    let id = std::process::id();
+    // Studio's verdict must be what two real connections show.
+    for url in [
+        // Private: a new name on every parse, no `file:` URI name, no name,
+        // or a private cache.
+        "sqlite::memory:".to_string(),
+        "sqlite::memory:?cache=shared".to_string(),
+        "sqlite::memory:?mode=memory".to_string(),
+        "sqlite:?mode=memory&cache=shared".to_string(),
+        format!("sqlite://rullst-plain-{id}?mode=memory"),
+        format!("sqlite:rullst-plain-{id}?mode=memory&cache=shared"),
+        "sqlite:file::memory:".to_string(),
+        format!("sqlite:file:rullst-private-{id}?mode=memory&cache=private"),
+        format!("sqlite:file:rullst-private-{id}?mode=memory&cache=shared&cache=private"),
+        format!("sqlite:file:rullst-private-{id}?mode=memory&cache=%70rivate"),
+        // Shared: a `file:` URI name in shared-cache mode. `mode=memory`
+        // turns the shared cache back on each time it appears.
+        format!("sqlite:file:rullst-shared-{id}?mode=memory&cache=shared"),
+        format!("sqlite:file:rullst-shared-{id}?mode=memory"),
+        format!("sqlite:file:rullst-shared-{id}?cache=private&mode=memory"),
+        format!("sqlite:file:rullst-shared-{id}?mode=memory&cache=private&mode=memory"),
+        format!("sqlite:file:rullst-shared-{id}?mode=memory&cache=private&cache=shared"),
+        format!("sqlite:file:rullst-shared-{id}?mode=%6Demory&cache=%73hared"),
+        format!("sqlite:file:rullst-shared-{id}?mode=memory&&cache=shared"),
+        format!("sqlite:file:rullst-shared-{id}?mode=memory&immutable=false"),
+        "sqlite:file::memory:?cache=shared".to_string(),
+        // Not `mode=memory`, but SQLite's in-memory VFS shares a name that
+        // starts with `/`: read like a file, as before.
+        format!("sqlite:/rullst-memdb-{id}?vfs=memdb"),
     ] {
-        let pool = AnyConnectOptions::from_str(private).unwrap();
-        assert!(
-            matches!(
-                read_only_options(&pool),
-                Err(ExecuteError::Unsupported(PRIVATE_MEMORY))
-            ),
-            "{private}"
-        );
+        assert_eq!(studio_reads(&url), connections_share(&url).await, "{url}");
+    }
+    // Refused without asking SQLite: what SQLite reads into these names is
+    // more than Studio models, or `sqlx-sqlite` rewrites the name.
+    for unsure in [
+        format!("sqlite:file:rullst-rewritten-{id}?mode=memory&vfs=memdb"),
+        format!("sqlite:file:rullst-rewritten-{id}?mode=memory&immutable=1"),
+        format!("sqlite:file:rullst-query-{id}%3Fmode%3Dmemory&cache=shared"),
+        format!("sqlite:file:%2F%2Flocalhost/rullst-authority-{id}?mode=memory"),
+        "sqlite:%3Amemory%3A?cache=shared".to_string(),
+        "sqlite:file:?mode=memory&cache=shared".to_string(),
+    ] {
+        assert!(!studio_reads(&unsure), "{unsure}");
     }
     assert_eq!(
         PRIVATE_MEMORY,
@@ -106,19 +165,21 @@ fn a_database_private_to_each_connection_is_refused_by_name() {
          so that the connections share it (sqlite:file:<name>?mode=memory&cache=shared), \
          use the strict-sqlite feature, or use a database file."
     );
-    for shared in [
-        "sqlite:file:app?mode=memory&cache=shared",
-        "sqlite:file:app?mode=memory",
-        "sqlite://app?mode=memory",
-        "sqlite:file:app?mode=memory&cache=private&cache=shared",
-        // Not in memory: `cache` does not matter for a file.
+}
+
+#[test]
+fn a_database_file_is_read_whatever_its_cache() {
+    for file in [
         "sqlite://data/app.db?cache=private",
         "sqlite://data/app.db?mode=rwc",
         "sqlite://data/app.db?mode=rwc&cache=private",
+        "sqlite://data/app.db?mode=ro&immutable=true",
+        "sqlite:file:data/app.db?mode=rwc",
     ] {
-        let pool = AnyConnectOptions::from_str(shared).unwrap();
-        assert!(read_only_options(&pool).is_ok(), "{shared}");
+        assert!(studio_reads(file), "{file}");
     }
+    // An empty name is a temporary file of each connection's own.
+    assert!(!studio_reads("sqlite:"));
 }
 
 #[tokio::test]

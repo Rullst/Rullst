@@ -1,16 +1,19 @@
 ### Fixed
 
-- `/studio/sql` reads an in-memory SQLite database that the connections of
-  the application's pool share: `sqlite::memory:` with `strict-sqlite`, or,
-  with any pool, a named database
-  (`sqlite:file:<name>?mode=memory&cache=shared`), with the same guard, row
-  bound, 5-second limit and error pages as a database file. SQLite does not
+- `/studio/sql` on SQLite: Studio's own connection now also has a commit hook
+  that turns every commit of that connection into a rollback. SQLite does not
   apply `SQLITE_OPEN_READONLY` to a connection that joins a shared in-memory
-  database a read-write connection opened, so Studio's connection now also
-  has a commit hook that turns every commit into a rollback; until now only
-  `PRAGMA query_only` and the rolled-back transaction kept a statement from
-  writing there. With the default `sqlx::Any` pool, `sqlite::memory:` gives
-  every pooled connection a database of its own, so there is no one database
-  to read: `/studio/sql` still answers `501` for it, and for `mode=memory`
-  with `cache=private` or without a name, and its text now says how to name
-  the database instead of only "use a database file".
+  database (`sqlite::memory:` with `strict-sqlite`, or
+  `sqlite:file:<name>?mode=memory&cache=shared`) that a read-write connection
+  opened, so the hook keeps nothing Studio's connection does from being
+  committed there.
+- `/studio/sql` answers `501` for every in-memory SQLite database that may be
+  private to each connection of the application's pool, with a text that
+  says how to name a database the connections share: `sqlite::memory:` with
+  the default `sqlx::Any` pool, a name that is not a `file:` URI
+  (`sqlite://<name>?mode=memory`), a private cache, or a spelling whose
+  sharing Studio cannot tell. It read such a database before as a new, empty
+  one, or answered `501` with "use a database file". CI now runs the
+  `/studio/sql` flow on a named in-memory database with the default pool, and
+  on a file, `sqlite::memory:` and a named in-memory database with
+  `strict-sqlite`.
