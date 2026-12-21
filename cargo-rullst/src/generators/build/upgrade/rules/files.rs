@@ -20,6 +20,8 @@ mod deploy;
 mod features;
 #[path = "files/footprint.rs"]
 mod footprint;
+#[path = "files/generated_limits.rs"]
+mod generated_limits;
 #[path = "files/gitignore.rs"]
 mod gitignore;
 #[path = "files/htmx.rs"]
@@ -38,6 +40,8 @@ pub(super) use csrf_scripts::{
 use features::{
     SQLX_RING_TLS, enables_sqlx_macros, feature_reference, has_feature, nexus_without_assistant,
 };
+#[cfg(test)]
+pub(super) use generated_limits::{age_controller_line, oauth_flow_line};
 #[cfg(test)]
 pub(super) use scripts::{
     passes_removed_blueprint, runs_academy_doctor, runs_island_command, runs_live_command,
@@ -580,6 +584,26 @@ pub(super) fn project_findings(
     }
     for (file, line) in csrf_scripts::comparisons(root) {
         push(&CSRF_TOKEN_COMPARED, &file, line);
+    }
+    // Generated files that store an entry in a shared, bounded store for
+    // each request, in the root and in every package of the workspace.
+    let mut packages: Vec<&Path> = plans
+        .iter()
+        .filter(|plan| plan.is_package)
+        .filter_map(|plan| plan.path.parent())
+        .chain([root])
+        .collect();
+    packages.sort_unstable();
+    packages.dedup();
+    for package in packages {
+        if let Some(line) = generated_limits::oauth_start_without_limits(package) {
+            let flow = package.join(generated_limits::OAUTH_FLOW);
+            findings.push(finding(&OAUTH_START_LIMITS, flow, line));
+        }
+        if let Some(line) = generated_limits::age_gate_without_account_limit(package) {
+            let controller = package.join(generated_limits::AGE_CONTROLLER);
+            findings.push(finding(&AGE_GATE_ACCOUNT_LIMIT, controller, line));
+        }
     }
     if kubernetes
         && let Some((manifest, name, line)) = package_name(root, plans)

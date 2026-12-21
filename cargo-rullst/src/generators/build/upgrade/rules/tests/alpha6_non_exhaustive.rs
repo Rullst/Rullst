@@ -188,3 +188,91 @@ fn media_types_are_reported_in_files_that_name_rullst_media() {
     let kept = "use rullst_media::{Action, Scope};\nfn f(a: Action) -> u8 { match a { Action::Manage => 1, Action::Play => 2 } }\n";
     assert_eq!(found(kept, MATCH), Vec::<usize>::new());
 }
+
+/// A match whose arms are `body`, on a `StorageError` inside other types.
+fn storage_match(body: &str) -> String {
+    format!(
+        "use rullst::storage::StorageError;\nfn f(r: Input) -> u8 {{\n    match r {{\n{body}\n    }}\n}}\n"
+    )
+}
+
+#[test]
+fn a_constructor_another_arm_matches_whole_covers_the_variants_inside_it() {
+    for body in [
+        // `Err(_)`, a binding, `..` and a path to the same variant.
+        "Ok(_) => 0, Err(StorageError::NotFound(_)) => 1, Err(_) => 2,",
+        "Ok(_) => 0, Err(StorageError::NotFound(_)) => 1, Err(error) => 2,",
+        "Ok(_) => 0, Err(StorageError::NotFound(_)) => 1, Err(..) => 2,",
+        "Ok(_) => 0, Err(StorageError::NotFound(_)) => 1, Result::Err(_) => 2,",
+        "Ok(_) => 0, Err(StorageError::NotFound(_)) => 1, Err(_) | Ok(_) => 2,",
+        // A reference, parentheses and an alternative of the same arm.
+        "&Ok(_) => 0, &Err(StorageError::NotFound(_)) => 1, &Err(_) => 2,",
+        "Ok(_) => 0, (Err(StorageError::NotFound(_))) => 1, Err(_) => 2,",
+        "Ok(_) => 0, Err(StorageError::NotFound(_)) | Ok(_) => 1, Err(_) => 2,",
+        // Nested constructors, element by element.
+        "Ok(Ok(_)) => 0, Ok(Err(StorageError::Io(_) | StorageError::Driver(_))) | Err(_) => 1, Ok(Err(_)) => 2,",
+        "Some((true, StorageError::Io(_))) => 1, Some((true, _)) => 2, Some((false, _)) => 3, Option::None => 4,",
+        // A struct pattern, with fields named or left to `..`.
+        "Failure { error: StorageError::Io(_), retries: 0 } => 1, Failure { .. } => 2,",
+        "Failure { error: StorageError::Io(_), retries: 0 } => 1, Failure { error: _, retries } => 2,",
+        "Failure { error: StorageError::Io(_), .. } => 1, Failure { error, .. } => 2,",
+        // A guarded arm covered by an unguarded one; a name only in a guard.
+        "Ok(_) => 0, Err(StorageError::NotFound(_)) if retry => 1, Err(_) => 2,",
+        "Ok(_) => 0, Err(error) if matches!(error, StorageError::NotFound(_)) => 1, Err(_) => 2,",
+    ] {
+        assert_eq!(
+            found(&storage_match(body), MATCH),
+            Vec::<usize>::new(),
+            "{body}"
+        );
+    }
+}
+
+#[test]
+fn variants_outside_a_constructor_matched_whole_are_still_reported() {
+    for body in [
+        // No catch-all for `Err`, or one behind a guard.
+        "Ok(_) => 0, Err(StorageError::NotFound(_)) => 1, Err(StorageError::Io(_)) => 2,",
+        "Ok(_) => 0, Err(StorageError::NotFound(_)) => 1, Err(_) if retry => 2, Err(StorageError::Io(_)) => 3,",
+        // A catch-all for another constructor.
+        // (`Option::None`: a bare `None` reads as a binding that catches all.)
+        "Some(StorageError::NotFound(_)) => 1, Some(StorageError::Io(_)) => 2, Option::None => 3,",
+        // A pattern of one of the enum's own variants covers no other one.
+        "StorageError::Io(_) => 1, StorageError::Io(error) => 2, StorageError::NotFound(_) => 3,",
+        "Ok(_) => 0, Err(StorageError::Io(_)) => 1, Err(StorageError::Io(error)) => 2,",
+        // Only part of the nested constructor is matched whole.
+        "Ok(Ok(_)) => 0, Ok(Err(StorageError::Io(_))) => 1, Err(_) => 2, Ok(Err(StorageError::NotFound(_))) => 3,",
+        "Some((true, StorageError::Io(_))) => 1, Some((false, _)) => 2, Some((true, StorageError::NotFound(_))) => 3, Option::None => 4,",
+        "Some((StorageError::Io(_), ..)) => 1, Some((_, true)) => 2, Option::None => 3,",
+        // A struct pattern that still restricts a field.
+        "Failure { error: StorageError::Io(_), retries: 0 } => 1, Failure { retries: 1, .. } => 2,",
+        "Failure { error: StorageError::Io(_), .. } => 1, Failure { retries: 1, .. } => 2,",
+        // Another struct of the same field.
+        "Failure { error: StorageError::Io(_) } => 1, Other { .. } => 2,",
+    ] {
+        assert_eq!(found(&storage_match(body), MATCH), [3], "{body}");
+    }
+}
+
+#[test]
+fn the_age_gate_files_this_cli_writes_are_not_reported() {
+    // `make:age-gate` writes these templates, formatted by rustfmt, which
+    // changes no pattern.
+    let controller = include_str!("../../../../age_gate/controller.rs.template");
+    for source in [
+        controller,
+        include_str!("../../../../age_gate/config.rs.template"),
+        include_str!("../../../../age_gate/page.rs.template"),
+    ] {
+        assert_eq!(found(source, MATCH), Vec::<usize>::new());
+    }
+    // The controller does match `AgeError` variants: without the `Err(_)`
+    // arm beside them, the rule fires.
+    let covered = "Err(AgeError::MethodNotAllowed) => return denied(),\n        Err(_) => return unavailable(),";
+    assert_eq!(controller.matches(covered).count(), 1);
+    let listed = controller.replace(
+        covered,
+        "Err(AgeError::MethodNotAllowed) => return denied(),\n        Err(AgeError::Expired) => return unavailable(),",
+    );
+    assert_eq!(found(&listed, MATCH).len(), 1);
+}

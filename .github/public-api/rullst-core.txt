@@ -135,6 +135,11 @@ impl core::marker::Unpin for rullst_core::Container
 #[non_exhaustive] pub struct rullst_core::DatabaseConfig
 pub rullst_core::DatabaseConfig::url: core::option::Option<alloc::string::String>
 pub rullst_core::DatabaseConfig::sqlite_journal_mode: core::option::Option<rullst_orm::pool::config::SqliteJournalMode>
+pub rullst_core::DatabaseConfig::max_connections: core::option::Option<u32>
+pub rullst_core::DatabaseConfig::query_timeout_secs: core::option::Option<u64>
+pub rullst_core::DatabaseConfig::single_statement_save: core::option::Option<bool>
+impl rullst_core::DatabaseConfig
+pub fn rullst_core::DatabaseConfig::validate(&self) -> core::result::Result<(), rullst_core::config::ConfigError>
 impl core::clone::Clone for rullst_core::DatabaseConfig
 impl core::cmp::PartialEq for rullst_core::DatabaseConfig
 impl core::default::Default for rullst_core::DatabaseConfig
@@ -1427,6 +1432,7 @@ pub rullst_core::config::ConfigError::NonUnicodeEnvironmentVariable(alloc::strin
 pub rullst_core::config::ConfigError::Read(alloc::string::String)
 pub rullst_core::config::ConfigError::Parse(alloc::string::String)
 pub rullst_core::config::ConfigError::InvalidSecurityConfiguration(alloc::string::String)
+pub rullst_core::config::ConfigError::InvalidDatabaseConfiguration(alloc::string::String)
 impl core::clone::Clone for rullst_core::config::ConfigError
 impl core::cmp::Eq for rullst_core::config::ConfigError
 impl core::cmp::PartialEq for rullst_core::config::ConfigError

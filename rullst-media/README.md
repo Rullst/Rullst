@@ -10,8 +10,13 @@ transcoding. It is **opt-in**, with its standalone package
 included in the v13 release inventory.
 A production application of the maintainer uses the Bunny adapter with a real Bunny
 Stream library (create, browser upload, status, update, deletion and private playback);
-no automated test runs against a live account. Rullst's own
-automated acceptance uses local HTTP protocol fixtures and controlled browser media,
+no automated test runs against a live account. The `bunny_live_check` example
+is a manual check to run against a dedicated test library
+([how](https://rullst.github.io/Rullst/book/managed-video.html#validating-against-a-real-account));
+it passed against a real test library on 21 December 2026 (lifecycle, signed
+embed and HLS playback with refused tampered and unsigned URLs, the operation
+timeout; not webhooks or the MP4 fallback).
+Rullst's own automated acceptance uses local HTTP protocol fixtures and controlled browser media,
 so transcoding, CDN and player edge cases are not covered by it.
 The `s3` adapter is tested offline only: no automated test runs against a live
 S3, R2 or MinIO service.
@@ -263,8 +268,8 @@ ledger. API and webhook numeric status mappings differ and are handled separatel
 | Result/state | Required handling |
 | --- | --- |
 | `Conflict` | Reload current revision/state before a deliberate new action |
-| `Busy` | Respect the in-flight lease (at most 45 seconds) or local store contention; retry with bounded backoff. Since 13.1, `update`, `delete`, `refresh` and `publish` drive an intent whose lease ran out, or that was never claimed, as `reconcile` does, and then return `Conflict` when it moved the revision: re-read the asset and repeat the call with the new revision |
-| `Unavailable`, `Uncertain`, timeout or process death | Inspect persisted intent; `reconcile` after its 45-second lease, rechecking management authorization |
+| `Busy` | Respect the in-flight lease (45 seconds, or the operation timeout plus 25 seconds when that is longer) or local store contention; retry with bounded backoff. Since 13.1, `update`, `delete`, `refresh` and `publish` drive an intent whose lease ran out, or that was never claimed, as `reconcile` does, and then return `Conflict` when it moved the revision: re-read the asset and repeat the call with the new revision |
+| `Unavailable`, `Uncertain`, timeout or process death | Inspect persisted intent; `reconcile` after its lease (45 seconds with the default operation timeout), rechecking management authorization |
 | Unknown create result | Search the persisted opaque marker; multiple matches stop the intent as `CreationUnconfirmed`. Zero matches stop it too (Bunny Stream: never generate another create request automatically), unless the provider's `create_is_idempotent()` is `true`: the S3 adapter's create writes a key derived from the marker, so it is sent again (13.1) |
 | `Asset.failure` set (stopped create/update) | Never retried automatically; mutations, `reconcile` and upload return `Conflict` while withdrawal and playback still work. Fix the cause, then call `retry_failed` or `discard_failed` with the current revision |
 | Pending refresh | Upload or the same notification can resume it after lease expiry; they cannot take over pending update/delete/create. Playback neither takes nor waits for leases |
@@ -285,7 +290,11 @@ Since 13.1 an `initialize` that fails before its schema commits (this error,
 `Storage`, a clock error) removes the file it created, so it can be called
 again; a file that already existed is never removed.
 Remote metadata updates and deletions are reconciled using authoritative reads.
-Every public operation has a 20-second total timeout; provider calls have bounded
+Every public operation has a total timeout, 20 seconds unless set from 5 to 120
+seconds with `MediaService::with_operation_timeout` (13.1; any other value is
+`OperationTimeoutOutOfRange`); it covers authorization, SQLite and the provider
+requests of the call, never upload bodies, which the browser sends to the
+provider. Each Bunny request keeps its own 8-second limit. Provider calls have bounded
 request and response sizes, with at most one GET retry and no automatic mutation
 retry. A timed-out future does not prove that the provider rolled back its work.
 Remote marker lookup is bounded to 100 results; out-of-band renaming before

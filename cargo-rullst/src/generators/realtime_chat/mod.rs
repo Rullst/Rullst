@@ -14,9 +14,12 @@ mod models_template;
 mod tests;
 
 use crate::generators::chat::ensure_rullst_features;
-use crate::generators::migration::regenerate_migrations_mod;
+use crate::generators::consumer_files::{self, Edit};
+use crate::generators::migration::planned_migrations_mod;
+use crate::generators::output_guard::reject_existing;
 use crate::generators::{
-    ProjectOrmBackend, is_rullst_project, project_orm_backend_from_manifest, register_mod_ast,
+    ProjectOrmBackend, insert_module_declaration, is_rullst_project,
+    project_orm_backend_from_manifest,
 };
 use std::fs;
 use std::io::{Error as IoError, ErrorKind};
@@ -51,40 +54,9 @@ pub(crate) fn scaffold_realtime_chat_in(root: &Path) -> Result<(), Box<dyn std::
     }
     require_sqlx(project_orm_backend_in(root))?;
 
-    reject_existing_outputs(root)?;
-    let timestamp = crate::clock::local_migration_stamp()?;
-    let migration_stem = format!("m{timestamp}_create_realtime_chat_tables");
-    let migration_path = root
-        .join("src/migrations")
-        .join(format!("{migration_stem}.rs"));
-    if migration_path.exists() {
-        return Err(IoError::new(
-            ErrorKind::AlreadyExists,
-            format!("refusing to overwrite {}", migration_path.display()),
-        )
-        .into());
-    }
-
-    let manifest_path = root.join("Cargo.toml");
-    let manifest = fs::read_to_string(&manifest_path)?;
-    let updated_manifest = ensure_rullst_features(&manifest, &["orm", "security"])?;
-
-    fs::create_dir_all(root.join("src/models"))?;
-    fs::create_dir_all(root.join("src/controllers"))?;
-    fs::create_dir_all(root.join("src/migrations"))?;
-
-    fs::write(root.join(MODEL_PATH), render_models())?;
-    fs::write(root.join(CONTROLLER_PATH), render_controller())?;
-    fs::write(&migration_path, render_migration(&migration_stem))?;
-    fs::write(&manifest_path, updated_manifest)?;
-
-    register_mod_ast(&root.join("src/models/mod.rs"), "realtime_chat")?;
-    register_mod_ast(&root.join("src/controllers/mod.rs"), "realtime_chat")?;
-    register_root_modules(root)?;
-
-    if root == Path::new(".") {
-        regenerate_migrations_mod()?;
-    }
+    let edits = plan(root)?;
+    let migration_stem = edits.migration_stem;
+    consumer_files::apply(&edits.edits)?;
 
     println!("✅ Tenant-isolated realtime chat scaffolded.");
     println!(
@@ -122,24 +94,55 @@ fn require_sqlx(backend: ProjectOrmBackend) -> Result<(), IoError> {
     }
 }
 
-fn reject_existing_outputs(root: &Path) -> Result<(), IoError> {
-    let collisions = [MODEL_PATH, CONTROLLER_PATH]
-        .into_iter()
-        .filter(|path| root.join(path).exists())
-        .collect::<Vec<_>>();
-    if collisions.is_empty() {
-        return Ok(());
-    }
-    Err(IoError::new(
-        ErrorKind::AlreadyExists,
-        format!(
-            "refusing to overwrite existing realtime chat scaffold: {}",
-            collisions.join(", ")
-        ),
-    ))
+/// Every file `make:chat` writes, prepared and checked before the first
+/// write: a refusal or a failure leaves the project as it was, so the
+/// command can be run again.
+struct Plan {
+    edits: Vec<Edit>,
+    migration_stem: String,
 }
 
-fn register_root_modules(root: &Path) -> Result<(), Box<dyn std::error::Error>> {
+fn plan(root: &Path) -> Result<Plan, Box<dyn std::error::Error>> {
+    let timestamp = crate::clock::local_migration_stamp()?;
+    let migration_stem = format!("m{timestamp}_create_realtime_chat_tables");
+    let migration = format!("src/migrations/{migration_stem}.rs");
+    let outputs = [MODEL_PATH, CONTROLLER_PATH, migration.as_str()];
+    // Named relative to the project when make:chat runs in it.
+    let shown = outputs
+        .iter()
+        .map(|rel| {
+            if root == Path::new(".") {
+                PathBuf::from(rel)
+            } else {
+                root.join(rel)
+            }
+        })
+        .collect::<Vec<_>>();
+    reject_existing("realtime chat scaffold", &shown, "; nothing was written")?;
+
+    let root = consumer_files::project_root(root)?;
+    let migrations = root.join("src/migrations");
+    let created = outputs.map(|rel| root.join(rel));
+
+    let manifest_path = root.join("Cargo.toml");
+    let manifest = consumer_files::read(&manifest_path)?;
+    let updated_manifest = ensure_rullst_features(&manifest, &["orm", "security"])?;
+
+    let [model, controller, migration] = created;
+    let mut edits = vec![
+        Edit::create(model, render_models().to_owned())?,
+        Edit::create(controller, render_controller().to_owned())?,
+        Edit::create(migration, render_migration(&migration_stem))?,
+        Edit::replace(manifest_path, manifest.clone(), updated_manifest),
+    ];
+    edits.push(with_modules(
+        root.join("src/models/mod.rs"),
+        &["realtime_chat"],
+    )?);
+    edits.push(with_modules(
+        root.join("src/controllers/mod.rs"),
+        &["realtime_chat"],
+    )?);
     let entry = ["src/lib.rs", "src/main.rs"]
         .into_iter()
         .map(|rel| root.join(rel))
@@ -150,8 +153,45 @@ fn register_root_modules(root: &Path) -> Result<(), Box<dyn std::error::Error>> 
                 "Rullst project has neither src/lib.rs nor src/main.rs",
             )
         })?;
-    register_mod_ast(&entry, "models")?;
-    register_mod_ast(&entry, "controllers")
+    edits.push(with_modules(entry, &["models", "controllers"])?);
+    let (index, existing, updated) = planned_migrations_mod(
+        &migrations,
+        Some(&migration_stem),
+        project_orm_backend_from_manifest(&manifest),
+    )?;
+    edits.push(match existing {
+        Some(existing) => Edit::replace(index, existing, updated),
+        None => Edit::create(index, updated)?,
+    });
+    Ok(Plan {
+        edits,
+        migration_stem,
+    })
+}
+
+/// `path` with a `pub mod` declaration for each of `names` it does not
+/// declare yet, as `register_mod_ast` writes it; a missing file is created.
+fn with_modules(path: PathBuf, names: &[&str]) -> Result<Edit, Box<dyn std::error::Error>> {
+    let existing = match consumer_files::read(&path) {
+        Ok(existing) => Some(existing),
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
+    };
+    let mut updated = existing.clone().unwrap_or_default();
+    for name in names {
+        let declared = syn::parse_file(&updated).is_ok_and(|file| {
+            file.items
+                .iter()
+                .any(|item| matches!(item, syn::Item::Mod(item) if item.ident == name))
+        });
+        if !declared {
+            updated = insert_module_declaration(&updated, name, &format!("pub mod {name};"));
+        }
+    }
+    Ok(match existing {
+        Some(existing) => Edit::replace(path, existing, updated),
+        None => Edit::create(path, updated)?,
+    })
 }
 
 pub(crate) fn render_models() -> &'static str {

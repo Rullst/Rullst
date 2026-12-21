@@ -1,7 +1,7 @@
 //! `cargo rullst make:oauth <provider>`: sign-in with Google, GitHub,
 //! Microsoft or Apple for the account model of `cargo rullst auth`, the SaaS
 //! starter and the LMS example, or for an application's own sign-in through
-//! its authentication contract (`src/auth_contract.rs`) (v13 preview).
+//! its authentication contract (`src/auth_contract.rs`).
 //!
 //! The generated code keeps login challenges in the application database
 //! through `rullst::connect::challenge`, links provider identities in one
@@ -67,6 +67,11 @@ const SECOND_STEP_MARKER: &str = "    // __RULLST_MFA_SECOND_STEP__\n";
 /// File-name suffix of the identities migration.
 const MIGRATION_SUFFIX: &str = "_create_oauth_identities_table.rs";
 const UNKNOWN_PROVIDER: &str = "make:oauth supports only: google, github, microsoft, apple";
+/// What a provider's `start` handler takes and passes on for the start
+/// budgets of the shared flow; left out for a flow of an earlier CLI.
+const CLIENT_PARAMETER: &str = "    client: super::Client,\n";
+const CLIENT_ARGUMENT: &str = ", &client).await";
+const EARLIER_FLOW: &str = "src/controllers/oauth/mod.rs was written by an earlier CLI: this provider starts sign-ins the way that flow does, without the start budgets and the replacement of a browser's earlier attempt that new projects have. `cargo rullst upgrade --dry-run` reports what to change (V13-OAUTH-START-LIMITS).";
 
 /// The shared flow of `provider` for `database`, for the starter's
 /// accounts (`registered` when the starter registers its sessions) or the
@@ -143,7 +148,7 @@ fn render_identity(accounts: Accounts, registered: bool, migration: &str) -> (St
 
 pub(crate) fn command() -> Command {
     Command::new("make:oauth")
-        .about("Add sign-in with an OAuth/OpenID Connect provider to the accounts of `cargo rullst auth`, the SaaS starter or the LMS example, or to an application's own sign-in through src/auth_contract.rs (v13 preview)")
+        .about("Add sign-in with an OAuth/OpenID Connect provider to the accounts of `cargo rullst auth`, the SaaS starter or the LMS example, or to an application's own sign-in through src/auth_contract.rs")
         .arg(
             Arg::new("provider")
                 .required(true)
@@ -238,9 +243,15 @@ fn plan(root: &Path, name: &str, timestamp: &str) -> Result<Plan, Box<dyn std::e
             provider.name,
         )?);
     }
+    let current_flow =
+        first_provider || project::flow_takes_client(&writes::read(&oauth_dir.join("mod.rs"))?);
+    let module = provider_module(provider.template, current_flow)?;
+    if !current_flow {
+        notes.push(EARLIER_FLOW.to_owned());
+    }
     edits.push(Edit::create(
         oauth_dir.join(format!("{}.rs", provider.name)),
-        rust(provider.template)?,
+        rust(&module)?,
     )?);
     edits.push(edits::manifest(&root.join("Cargo.toml"), database)?);
 
@@ -298,6 +309,24 @@ fn plan(root: &Path, name: &str, timestamp: &str) -> Result<Plan, Box<dyn std::e
         }.to_owned());
     }
     Ok(Plan { edits, notes })
+}
+
+/// The provider module for the shared flow of this CLI, or (`current_flow`
+/// false) for one of an earlier CLI, whose `start` takes no client address.
+fn provider_module(template: &str, current_flow: bool) -> Result<String, io::Error> {
+    if template.matches(CLIENT_PARAMETER).count() != 1
+        || template.matches(CLIENT_ARGUMENT).count() != 1
+    {
+        return Err(invalid(
+            "the provider template does not pass the client address once",
+        ));
+    }
+    if current_flow {
+        return Ok(template.to_owned());
+    }
+    Ok(template
+        .replacen(CLIENT_PARAMETER, "", 1)
+        .replacen(CLIENT_ARGUMENT, ").await", 1))
 }
 
 /// Parses `source` and normalizes it with rustfmt.

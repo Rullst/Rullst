@@ -281,7 +281,16 @@ of a one-shot upload, file type or byte limit. Library upload quotas and direct
 file protection remain required configuration. Embed SHA-256, TUS SHA-256 and
 CDN advanced HMAC-SHA256 directory tokens have independent documented formats.
 Redirects/ambient proxies/arbitrary remote endpoints are disabled; request,
-response, retry and total-operation budgets are finite. Secret-bearing errors,
+response, retry and total-operation budgets are finite. The total-operation
+budget of a `MediaService` call is 20 seconds by default and, since 13.1,
+`with_operation_timeout` sets it from 5 seconds (one SQLite lock wait must fit)
+to 120 seconds (beyond the slowest operation the adapters' fixed request limits
+allow); another value is `MediaError::OperationTimeoutOutOfRange` at
+construction. It covers authorization, SQLite and the call's provider requests,
+never upload bodies, which the browser sends to the provider. A claimed intent
+is leased for 45 seconds or the timeout plus 25 seconds, whichever is longer,
+so the lease outlives the call that holds it; a call that passes its deadline
+returns `Uncertain` and its intent is reconciled after the lease. Secret-bearing errors,
 credentials, grants and debug output must not leak keys or bearer URLs.
 
 An upload-only Bunny configuration (13.0.0-alpha.5) holds only the library API
@@ -304,9 +313,14 @@ builds pages with `ListedVideo::new` and `VideoPage::new`, which bound titles
 
 Empty or `mock_*` credentials select deterministic offline behavior; mixed modes
 fail configuration. Production rejects mock or loopback-fixture capabilities.
-Automated protocol/browser/disposable-state evidence is required. The owner's
-no-live-account-testing instruction remains in force: actual Bunny account,
-transcoding/CDN interoperability and paid DRM are not validated or implied.
+Automated protocol/browser/disposable-state evidence is required. No automated
+test runs against a live Bunny account: actual Bunny account,
+transcoding/CDN interoperability and paid DRM are not validated or implied by
+the automated suite. The `bunny_live_check` example is a manual check against a
+dedicated test library, never run by CI; it refuses to start without
+`RULLST_BUNNY_LIVE_TEST=1` and its credentials, prints no key or account
+identifier, and deletes the video it created even after a failed step
+([Validating against a real account](managed-video.md#validating-against-a-real-account)).
 See the [supported delivery target](managed-video-roadmap.md).
 
 The opt-in `s3` feature of the Extension `rullst-media` adds S3-compatible
@@ -457,7 +471,13 @@ binding references are domain-separated keyed digests of server-resolved user,
 tenant and authenticated session, never request-supplied identities. Application
 keys and replay storage are mandatory; initialization, timeout, stale context or
 unknown/negative answers cannot grant access. SQLite and PostgreSQL are explicit
-profiles with their existing deployment obligations. Generation refuses unknown
+profiles with their existing deployment obligations. Since 13.1.0-rc.2 the
+generated `submit` consumes one token of a `rullst::RateLimiter` bucket keyed
+by the authenticated account id (`DECLARATIONS_PER_MINUTE`, six, per process)
+after the challenge token opens and before the assessment claims its nonce,
+and answers `429` without it. The replay stores themselves have no
+per-subject quota: a claim records only its nonce digest and expiry, and
+`ReplayStore::claim` receives no subject. Generation refuses unknown
 or already-modified route shapes before writing. This command selects the matching
 registry dependency unless the caller explicitly supplies a matching local source
 (`--privacy-source`). Other blueprint adapters,
@@ -914,7 +934,26 @@ OIDC nonce, provider, same-site return path) is stored with
 application database, keyed by a digest of an opaque 256-bit id that is the
 only value in the `rullst_oauth_challenge` cookie (`Path=/auth/<provider>`,
 ten minutes, `HttpOnly`, `SameSite=Lax`, `Secure` in staging and production
-and on HTTPS). The callback consumes the challenge atomically before
+and on HTTPS). Since 13.1.0-rc.2 the generated `start` stores a challenge
+only after two in-memory token buckets of `rullst::RateLimiter` admit it,
+first one per IPv6 /48 of the client address (`NETWORK_STARTS_PER_MINUTE`,
+60; IPv4 and IPv4-mapped clients have none; subscribers of one residential
+or mobile operator can share a /48 and then this bucket), then one for all
+clients (`STARTS_PER_MINUTE`, `MAX_LIVE_CHALLENGES` divided by a challenge's
+lifetime in minutes plus one, 909 as generated, and never below one); a
+refusal is `429` with the login
+page, before the challenge store is used, and leaves the challenge cookie
+unchanged, and a refusal by the second bucket is written to standard error at
+most once a minute, without the client address. A refused start has passed
+the route's per-client limiter and spent one of its tokens. An admitted start
+first removes, with `ChallengeStore::remove`, the challenge named by the
+request's challenge cookie (read as the callback reads it: nothing for a
+missing, malformed, unknown or ambiguous value), and a failed removal is
+logged and does not stop the start. The provider handlers pass the request's
+`ConnectInfo<SocketAddr>`, which `[security] trusted_proxies` replaces with
+the forwarded client. The budgets are per process, and a provider added to a
+flow of an earlier CLI is generated without that argument. The callback
+consumes the challenge atomically before
 validating state, PKCE and, for OpenID Connect, the ID token and its nonce. A
 provider subject already in `oauth_identities` (provider and subject unique,
 user id cascading) signs in. Otherwise only an email the provider verified is
@@ -2402,8 +2441,13 @@ the same server-authoritative controls.
   `Server::with_db` value when `Server::run` intercepts the command, the process
   `DATABASE_URL`, `DATABASE_URL` in `./.env` (never overriding the process
   environment), then `[database].url` parsed as TOML. Both initialize the
-  pool with the `[database] sqlite_journal_mode` of `Rullst.toml` (see ORM
-  Driver Selection). There is no implicit
+  pool with the `[database] sqlite_journal_mode`, `max_connections`,
+  `query_timeout_secs` and `single_statement_save` of `Rullst.toml` (see ORM
+  Driver Selection); a non-boolean `single_statement_save` is a parse error,
+  and a
+  `max_connections` of 0 or a `query_timeout_secs` above 86,400 stops either
+  before it connects with an error naming the setting
+  (`ConfigError::InvalidDatabaseConfiguration`, since 13.1.0-rc.2). There is no implicit
   SQLite fallback: a `db:*` command without a configured database, and any
   configuration or `Orm::init` failure, exits with status 1. Parse errors
   report positions only, never file content. `Server::run` has no migration or
@@ -3663,13 +3707,28 @@ while portability and semantic review remain the model author's responsibility.
   session registry and AI's `SqlChatMemory`. Application code that calls
   `Pool::begin` or `begin_with` on a MySQL pool itself remains exposed; use
   `Orm::begin_transaction` or `Orm::transaction` there. A second limit of
-  SQLx's MySQL driver (0.9.1) is not covered by any of this: a statement
-  dropped inside a transaction while the server answers its first
-  preparation on that connection leaves the connection checked out. In a
-  measurement on MySQL 8.4.13 the pool had not freed its slot after 30 s; the
-  slot is expected to be freed when the server or a proxy closes the
-  connection (for the server, `wait_timeout`), which was not measured. A
-  statement still in the connection's statement cache is not affected.
+  SQLx's MySQL driver (0.9.1): a statement dropped inside a transaction while
+  the server answers its first preparation on that connection leaves the
+  driver unable to read the answers it still owes, and SQLx's release ping
+  waits for them with no time limit. In a measurement on MySQL 8.4.13 the
+  pool had not freed its slot after 30 s; the slot is expected to be freed
+  when the server or a proxy closes the connection (for the server,
+  `wait_timeout`), which was not measured. A pool created by `Orm::init*`
+  bounds this: on MySQL/MariaDB its release hook first reads the answers
+  still owed to a returning connection and closes the connection when the
+  server has sent nothing for 5 s while answers are still owed (the server
+  rolls back the transaction of a closed connection); the pool opens a new
+  one when it is needed. A connection with nothing owed reads nothing, so the
+  hook adds no round trip. Answers that keep arriving are read to the end as
+  before, so the rest of a large result that a dropped stream left unread is
+  still read and the connection reused (in a measurement, 12.3 s for a
+  9-million-row result). A connection whose server stays quiet for 5 s (a
+  statement still running, a long rollback) is closed instead of reused: a
+  statement the application cancelled that is still running after 5 s then
+  has its connection closed, so the server may abort it; the application
+  never saw its result either way. A MySQL pool not created by `Orm::init*` keeps SQLx's
+  unbounded wait. A statement still in the
+  connection's statement cache is not affected.
 * A generated `stream()` running on a managed or task-scoped transaction keeps
   that transaction locked between rows until it is consumed or dropped. While
   it is open, every other generated ORM call, `Orm::transaction` and
@@ -3733,11 +3792,16 @@ while portability and semantic review remain the model author's responsibility.
   restores the model's `id`, so a caller that catches the error and commits
   does not persist the failed write. A direct `save()` owns its transaction
   and needs no savepoint.
-* Since 13.1 a direct `save()` that sends one statement runs it without
+* Since 13.1 a direct `save()` that sends one statement can run it without
   `BEGIN`/`COMMIT`, so the statement commits on its own and the save records
-  no `rullst.orm.transaction.begin` span. That needs a model that is not
-  auditable and declares no `before_save`/`after_save` hook and no policy, no
-  registered observer, the query timeout off (`Orm::set_query_timeout(0)`;
+  no `rullst.orm.transaction.begin` span. That needs the application's opt-in
+  (`Orm::set_single_statement_save(true)`, `OrmConfig::with_single_statement_save`
+  or `[database] single_statement_save = true`, off by default; since
+  13.1.0-rc.2, as 13.1.0-rc.1 took the query timeout alone as the switch, so
+  a 13.0 application that turned the timeout off keeps its transactions;
+  `[app] behavior = "13.1"` does not turn it on), a model that is not auditable and declares no `before_save`/`after_save` hook
+  and no policy, no registered observer, the query timeout off
+  (`Orm::set_query_timeout(0)`;
   it is 30 seconds by default, and a statement that times out keeps running
   on the server, where only a transaction undoes it), and an insert, a
   full-row update, or a tracked update that writes every tracked column of a
@@ -4048,7 +4112,14 @@ while portability and semantic review remain the model author's responsibility.
 * An in-memory SQLite DSN (`sqlite::memory:` or `mode=memory`) exists only
   while one of its connections is open, so its pool keeps one connection and
   never closes it for idleness or age (the Turso offline in-memory fallback
-  does the same).
+  does the same). With the `sqlx::Any` pool, `sqlite::memory:` gives every
+  pooled connection a database of its own, because `sqlx-sqlite` names the
+  database anew for each connection; a `strict-sqlite` pool names it once. A
+  `file:` URI name in shared-cache mode
+  (`sqlite:file:<name>?mode=memory&cache=shared`) is one database for every
+  connection of either pool; an in-memory name that is not a `file:` URI
+  (`sqlite://<name>?mode=memory`), or a private cache, is a database of each
+  connection's own.
 * **SQLite journal mode** (since 13.0.0-alpha.6): `Orm::init` sets none, so a
   SQLite file keeps the mode recorded in it (the rollback journal, `DELETE`,
   for a new file). `Orm::init_with_config(url, OrmConfig::default()
@@ -4066,6 +4137,27 @@ while portability and semantic review remain the model author's responsibility.
   every process on one host and a local filesystem (not NFS, SMB or Azure
   Files), and makes the database file alone an incomplete backup: back up with
   `sqlite3 <file> ".backup <copy>"` or `VACUUM INTO`.
+* **Pool size, query timeout and single-statement save** (since
+  13.1.0-rc.2): without a choice the pool of `Orm::init`/`init_with_config`
+  holds at most SQLx's 10 connections, the query timeout is 30 seconds and
+  the single-statement save is off. `OrmConfig::with_max_connections(n)` (at
+  least 1, with no upper bound of Rullst's own; the database server's
+  connection limit, shared by every process that connects, still applies)
+  sizes the primary pool. `OrmConfig::with_query_timeout_secs(s)` (0 turns it
+  off, at most 86,400) and `OrmConfig::with_single_statement_save(b)` set the
+  timeout and the switch as `Orm::set_query_timeout` and
+  `Orm::set_single_statement_save` do, only after the pool is initialized; a
+  value out of range fails `init_with_config` with `Error::Validation` before
+  connecting and sets neither. `Server` and Artisan read them from
+  `[database] max_connections`, `query_timeout_secs` and
+  `single_statement_save` in `Rullst.toml`. Precedence, the same for all
+  three keys: a key applies where Core starts the pool, and only when it is
+  present (without the keys nothing changes); there it replaces what a
+  setter call made earlier chose. An application that started its own pool
+  before `Server` gets none of them (nor the journal mode), and a setter call
+  after the pool started (`Orm::set_query_timeout`,
+  `Orm::set_single_statement_save`) replaces the key's value. The pool size
+  has no setter and is fixed once the pool exists.
 * A SQLite file DSN without a `mode` parameter, or with `mode=rwc`, has its
   missing database file (and directory) created before connecting, at the
   percent-decoded path SQLx opens (`John%20Doe` is `John Doe`). An explicit
@@ -4899,6 +4991,40 @@ provider](capital-custom-provider.md)); the
   offline `mock_*` behaviour of the former `DeepSeekProvider` and
   `OllamaProvider`.
 * **Prompt Injection Firewall:** Real-time token heuristics intercepting prompt exfiltration, instruction overrides (`DAN mode`), and delimiter injection attacks.
+  `AiGuardrails` refuses as `data_exfiltration` an image that a renderer or
+  a browser could load from a remote address, wherever it stands (code
+  included). Markdown images are read by `pulldown-cmark` (plain, GFM and
+  all extensions) and by a bracket reader; since 13.1.0-rc.2 the reader
+  refuses an image beside a remote link reference definition only when its
+  label, or the label after it, could name that definition (labels compared
+  by their ASCII letters and digits; a non-ASCII label, one with a
+  backslash, `&`, `%` or bracket, and a definition that does not open its
+  line match everything). Since 13.1.0-rc.2 an image, with or without its own local
+  destination, is also refused when a later `]` that could end its label
+  is followed, after white space, line breaks or block quote markers, by a
+  destination that is not certainly local or a label that could name a
+  remote definition. Such a `]` is one that closes no bracket opened after
+  the image (paired with and without backslash escapes, and with and
+  without code spans, `<…>` tags and `$…$` hiding brackets), the `]` of a
+  label right after the image's own, and, where those spans are hidden, the
+  first `](` and the first `]` before a `[` after the image in the same
+  paragraph. A nested `]` followed by white space and `(` makes a label
+  unclear, and white space between the slashes of a leading `//` counts as
+  an address. Since 13.1.0-rc.2 raw HTML `img`, `image`,
+  `source`, `input`, `video` and `audio` start tags, which run to where the
+  HTML tokenizer ends them (or to the end of the text), are refused when a
+  `name=value` pair in them, quoted or not and also inside another value,
+  whose name ends in `src`, `srcset`, `href` or `poster` holds a value with
+  a `:` or a `//` or backslash authority, as written or after HTML
+  character references (percent-encoding is not decoded). More than 64
+  such pairs in a tag, a value over 4 KiB and more than 64 such tags in a
+  text are refused. Other elements,
+  CSS and `<meta>` refresh are not inspected. Invisible controls are refused
+  as `invisible_unicode`, except the characters ordinary text uses (removed
+  before phrase matching), flag emoji whose tag characters spell an
+  ISO 3166-2 subdivision code of the built-in table, and one ideographic
+  variation selector directly after a CJK unified ideograph (13.1.0-rc.2).
+  `rullst-security`'s `LlmFirewall` shares the invisible-character rule.
 * **Automated PII Masking:** Scrubs check-digit-valid CPF/CNPJ numbers (canonical formatted or unformatted), card-like digit runs and email usernames prior to outbound LLM dispatch. Alphanumeric CNPJs and other identifiers are not recognized.
 
 * **Token usage (v13):** `chat_with_usage`/`send_with_usage` return a
@@ -5089,6 +5215,25 @@ provider](capital-custom-provider.md)); the
   exists, the shared `Server`/Artisan database URL resolver (section 4.1). There
   is no implicit SQLite fallback; resolution errors never echo configuration
   content.
+* `/studio/sql` (13.1) runs an approved statement read-only (guide:
+  `crates/studio.md`, "What `/studio/sql` enforces"). On SQLite it uses a
+  connection of its own, never a pooled one, opened with
+  `SQLITE_OPEN_READONLY`, `PRAGMA query_only` and, since 13.1.0-rc.2, a commit
+  hook that rolls back every commit of that connection; the statement runs in
+  a transaction that is rolled back, at most 201 rows are read and a progress
+  handler stops it after 5 seconds. That covers an in-memory database the
+  pool's connections share (`sqlite::memory:` with `strict-sqlite`, or a
+  `file:` URI name in shared-cache mode, `sqlite:file:<name>?mode=memory&cache=shared`,
+  with any pool), where SQLite does not apply `SQLITE_OPEN_READONLY` and the
+  other switches keep the statement from writing. Since 13.1.0-rc.2 an
+  in-memory database that may be private to each connection
+  (`sqlite::memory:` with the `sqlx::Any` pool, a name that is not a `file:`
+  URI, a private cache with the `sqlx::Any` pool, or a spelling whose
+  sharing Studio cannot tell) answers `501` with a text that says how to name it. While a Studio
+  statement runs on a shared in-memory database, SQLite's table locks can
+  make an application write wait or fail with "database is deadlocked"; a
+  database Studio's connection opens first stays read-only for as long as it
+  lives.
 * The database browser accepts a deliberately narrow ASCII SQL-identifier
   boundary. Reads are bounded: a page loads at most 25 rows, ordered by the
   complete primary key (otherwise by every selected column) so that pages

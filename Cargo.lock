@@ -5636,7 +5636,9 @@ dependencies = [
  "criterion",
  "futures-util",
  "hmac",
+ "html5ever",
  "libc",
+ "proptest",
  "pulldown-cmark",
  "reqwest",
  "rullst-core",
@@ -5648,6 +5650,7 @@ dependencies = [
  "testcontainers-modules",
  "thiserror 2.0.21",
  "tokio",
+ "url",
  "zeroize",
 ]
 

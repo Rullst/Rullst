@@ -1,4 +1,4 @@
-//! Explicit preview consumer: authenticated choices and an own-account export,
+//! Explicit opt-in consumer: authenticated choices and an own-account export,
 //! for the recognized SaaS authentication or an application's own sign-in
 //! through its authentication contract (`src/auth_contract.rs`).
 use super::{auth_contract, consumer_files as files, consumer_support};
@@ -16,7 +16,7 @@ mod routing;
 
 pub(crate) fn command() -> Command {
     Command::new("make:privacy")
-        .about("Add authenticated privacy choices and an own-account profile export (v13 preview)")
+        .about("Add authenticated privacy choices and an own-account profile export")
         .arg(
             Arg::new("blueprint")
                 .long("blueprint")

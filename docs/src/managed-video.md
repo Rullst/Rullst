@@ -38,12 +38,124 @@ denial, media decoding, captions/keyboard interaction, withdrawal and deletion.
 A production application of the maintainer uses the Bunny adapter with a real Bunny
 Stream library (create, browser upload, status, update, deletion and private playback);
 no automated test runs against a live account, and transcoding, CDN and iframe edge
-cases are not covered by Rullst's own tests. Signed URLs do not imply
+cases are not covered by Rullst's own tests. The manual check below passed
+against a real test library on 21 December 2026 (see
+[Validating against a real account](#validating-against-a-real-account)). Signed URLs do not imply
 DRM, immediate revocation of existing capabilities or prevention of all copying.
 
 See the [managed-video acceptance roadmap](managed-video-roadmap.md) and the
 [specification](spec.md#v13-managed-video-implementation-boundary). Release
 acceptance remains separate from implementation and local test success.
+
+## Operation timeout
+
+Each public `MediaService` operation has a total deadline: 20 seconds unless
+the application sets another with `MediaService::with_operation_timeout`
+(13.1), from 5 to 120 seconds. Any other value returns
+`MediaError::OperationTimeoutOutOfRange` when the service is built.
+
+```rust,ignore
+let media = MediaService::new(provider, store)?
+    .with_operation_timeout(std::time::Duration::from_secs(45))?;
+```
+
+The deadline covers the host's authorization checks, the local SQLite
+transactions and every provider request of one call. It does not cover upload
+bodies: the browser sends them to Bunny Stream (or to S3 with a presigned
+`PUT`) with an upload grant, never through the server. For Bunny Stream a
+metadata update is a read, a write and a verifying read, and a create is
+followed by the metadata update of the new video, so one call can make up to
+four provider requests. Each request stays limited by the adapter, whatever
+the operation timeout: 8 seconds per request (3 to connect), and 12 seconds
+for a read and its single retry. With these limits a Bunny Stream create can
+use about 40 seconds of provider time, so the default 20 seconds can end a
+slow metadata update first; raise the timeout when a library's API is slow.
+The range has these reasons:
+
+- 5 seconds is the shortest: one SQLite lock or connection wait lasts up to 5
+  seconds before it returns `Busy`, and a shorter deadline would turn that
+  retryable answer into `Uncertain`.
+- 120 seconds is the longest: the adapters' own request limits already end the
+  slowest operation before it, so a longer deadline would bound nothing and
+  only keep an interrupted intent leased for longer.
+
+When the deadline passes, the call returns `MediaError::Uncertain` and its
+intent stays journaled; `reconcile` (or the next management call) drives it
+after its lease. The lease lasts 45 seconds, or the operation timeout plus 25
+seconds when that is longer, so a second caller cannot claim an intent while
+the call that holds it may still be working on it.
+
+## Validating against a real account
+
+No automated test runs against a live Bunny Stream account. The
+`bunny_live_check` example is a manual check that the maintainer, or anyone
+with a Bunny Stream account, runs once against a **dedicated test library**.
+CI and `cargo test` only compile it, and it refuses to start without its
+environment variables:
+
+| Variable | Value |
+| --- | --- |
+| `RULLST_BUNNY_LIVE_TEST` | `1`; required, against an accidental run |
+| `RULLST_BUNNY_MODE` | `full` (complete credentials, playback checks) or `upload-only` (API key only) |
+| `RULLST_BUNNY_LIBRARY_ID` | numeric id of the test library |
+| `RULLST_BUNNY_API_KEY` | the library's API key |
+| `RULLST_BUNNY_READ_ONLY_KEY` | `full` only: the library's read-only API key (webhook verification) |
+| `RULLST_BUNNY_EMBED_TOKEN_KEY` | `full` only: the embed view token authentication key |
+| `RULLST_BUNNY_CDN_TOKEN_KEY` | `full` only: the pull zone's token authentication key |
+| `RULLST_BUNNY_CDN_HOST` | `full` only: the pull zone host, `<zone>.b-cdn.net` |
+| `RULLST_BUNNY_OPERATION_TIMEOUT_SECS` | optional, 5 to 120 (default 20) |
+| `RULLST_BUNNY_PROCESSING_DEADLINE_SECS` | optional, 60 to 3600 (default 900) |
+| `RULLST_BUNNY_LIVE_VIDEO` | optional: a clip (`.mp4`, `.webm` or `.mov`, at most 50 MiB) to upload instead of one generated with `ffmpeg` |
+
+With `full`, embed and CDN token authentication must be enabled on the test
+library and its pull zone. Then run:
+
+```sh
+cargo run -p rullst-media --features bunny,sqlite --example bunny_live_check > report.md
+```
+
+The check lists the first library page, creates one video through
+`MediaService`, uploads a 3-second clip that `ffmpeg` generates (FFmpeg's
+synthetic test pattern; no video file is in the repository) with the same TUS
+requests and headers as `BUNNY_UPLOAD_MODULE`, refreshes until processing ends,
+publishes the video, and fetches signed embed, HLS and (when the library has the
+MP4 fallback) MP4 URLs, each of which must open, while the same URL with one
+token character changed and without its token must be refused. Upload-only
+credentials must refuse playback with `Unsupported` instead. It then holds one
+metadata update back for 3 seconds longer than the operation timeout, which
+must end the call with `Uncertain` before the update is sent, and, after the
+interrupted call's lease, lets a service with a longer timeout finish the same
+update. Last, it deletes the video and reads it back to confirm that it is
+gone. When an earlier step fails, it still deletes the video directly at Bunny,
+and it prints the video's id to stderr when the video is created, so a
+leftover can be deleted by hand. Notifications (webhooks) are not exercised:
+they need a public endpoint. Bunny's player answers a refused embed with HTTP
+200 and an error page whose title is the status; the check counts that page as
+the status in its title.
+
+Values are never printed; only whether each variable is set. stdout receives a
+Markdown report (date, crate version, the result, time and HTTP status or
+typed error of each step, and what was not exercised) without keys, URLs,
+library or video ids. The exit status is 0 when every step passed, 1 when one
+failed and 2 when the check refused to start, before creating anything.
+
+### What was validated
+
+On 21 December 2026 the maintainer's test library passed the check with
+13.1.0-rc.1 code in both modes:
+
+- `full`: library listing, create, TUS upload, processing, publish; signed
+  embed and HLS URLs opened, and the same URLs with one token character changed
+  or without the token were refused (embed and CDN token authentication on); a
+  metadata update held past the 20-second timeout ended with `Uncertain`, and
+  the same update finished with a 43-second timeout after the lease; delete and
+  read-back.
+- `upload-only`: the same lifecycle steps, and the playback grant was refused
+  with `Unsupported`.
+
+Not validated live: the MP4 fallback (off in that library), notifications
+(webhooks), resuming an interrupted upload, uploads of more than one 1 MiB
+chunk, DRM and CDN caching.
 
 ## S3-compatible object storage (S3, R2, MinIO)
 
@@ -60,7 +172,7 @@ H.264/AAC MP4).
 
 | Step | Mechanism |
 | --- | --- |
-| Create | The adapter derives the video id from the local creation marker and writes a small private `metadata.json` beside the object. Writing it again with the same marker writes the same object, so the adapter declares `create_is_idempotent()`, and a create that failed transiently (a timeout, `503 SlowDown`, an R2 `429`) is sent again by the next `reconcile`, `retry_failed` or management call after its 45-second lease instead of stopping as `CreationUnconfirmed` (13.1). |
+| Create | The adapter derives the video id from the local creation marker and writes a small private `metadata.json` beside the object. Writing it again with the same marker writes the same object, so the adapter declares `create_is_idempotent()`, and a create that failed transiently (a timeout, `503 SlowDown`, an R2 `429`) is sent again by the next `reconcile`, `retry_failed` or management call after its lease (45 seconds with the default [operation timeout](#operation-timeout)) instead of stopping as `CreationUnconfirmed` (13.1). |
 | Upload | `MediaService::upload_declared` checks the host's `Authorization`, then signs a presigned `PUT` for `{prefix}{video}/original`. The signature binds the declared `Content-Type` and exact `Content-Length`; types outside `with_content_types` and sizes above `with_max_object_bytes` are refused before signing. |
 | Confirm | `refresh` or `publish` sends `HEAD`; a non-empty object within `with_max_object_bytes` whose type is accepted becomes `Ready`, anything else `Failed` (a new grant may then replace it). |
 | Playback | `playback(..., PlaybackKind::Original)` returns a presigned `GET` after the usual entitlement and publication checks. `Range` requests go directly to the bucket. |

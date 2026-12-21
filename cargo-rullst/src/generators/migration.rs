@@ -165,10 +165,30 @@ pub fn regenerate_migrations_mod() -> Result<(), Box<dyn std::error::Error>> {
     if !migrations_dir.exists() {
         return Ok(());
     }
+    let (path, existing, updated) =
+        planned_migrations_mod(migrations_dir, None, project_orm_backend())?;
+    if existing.as_deref() != Some(updated.as_str()) {
+        fs::write(path, updated)?;
+    }
+    Ok(())
+}
 
-    let paths = fs::read_dir(migrations_dir)?;
-    let mut modules = vec![];
-    for path in paths {
+/// The `mod.rs` of `migrations_dir` registering its migration files and
+/// `adding`, a migration not written yet: its path, current content (none
+/// when it is missing) and updated content. The project's own items in
+/// mod.rs (seed modules, helpers) are kept.
+pub(crate) fn planned_migrations_mod(
+    migrations_dir: &Path,
+    adding: Option<&str>,
+    backend: ProjectOrmBackend,
+) -> Result<(std::path::PathBuf, Option<String>, String), Box<dyn std::error::Error>> {
+    let mut modules = adding.map(str::to_owned).into_iter().collect::<Vec<_>>();
+    let paths = match fs::read_dir(migrations_dir) {
+        Ok(paths) => Some(paths),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
+    };
+    for path in paths.into_iter().flatten() {
         let path = path?.path();
         if let Some(ext) = path.extension()
             && ext == "rs"
@@ -192,19 +212,16 @@ pub fn regenerate_migrations_mod() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     modules.sort();
+    modules.dedup();
 
-    // The project's own items in mod.rs (seed modules, helpers) are kept.
     let path = migrations_dir.join("mod.rs");
     let existing = match fs::read_to_string(&path) {
         Ok(existing) => Some(existing),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(error.into()),
     };
-    let updated = index::render(existing.as_deref(), &modules, project_orm_backend())?;
-    if existing.as_deref() != Some(updated.as_str()) {
-        fs::write(path, updated)?;
-    }
-    Ok(())
+    let updated = index::render(existing.as_deref(), &modules, backend)?;
+    Ok((path, existing, updated))
 }
 
 pub async fn create_auto_migration() -> Result<(), Box<dyn std::error::Error>> {

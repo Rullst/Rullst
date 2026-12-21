@@ -52,13 +52,20 @@ pub(crate) fn requirement_minor(requirement: &str) -> Option<u64> {
 
 /// The pin of a project on the CLI's major whose lowest admitted minor is
 /// older than the CLI's: code `make:*` generates may use items that minor
-/// lacks, so the pins are updated first.
+/// lacks, so the pins are updated first. A prerelease CLI suggests its exact
+/// version, as `make:*` does: a caret requirement such as `13.1` admits no
+/// 13.1.0 prerelease.
 fn older_minor_check(requirement: &str, cli_version: &str) -> Option<Check> {
     let cli = semver::Version::parse(cli_version).ok()?;
     if requirement_minor(requirement)? >= cli.minor {
         return None;
     }
     let target = format!("{}.{}", cli.major, cli.minor);
+    let pin = if cli.pre.is_empty() {
+        target.clone()
+    } else {
+        crate::generators::project::cargo_toml::version_requirement(cli_version)
+    };
     Some(Check::warn(
         "project.rullst_version",
         "Rullst version",
@@ -67,7 +74,7 @@ fn older_minor_check(requirement: &str, cli_version: &str) -> Option<Check> {
              targets {target}"
         ),
         format!(
-            "Update the pins first: rullst = \"{target}\" (and every rullst-* dependency) \
+            "Update the pins first: rullst = \"{pin}\" (and every rullst-* dependency) \
              in Cargo.toml, then cargo update"
         ),
     ))

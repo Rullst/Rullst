@@ -1,4 +1,4 @@
-# Authenticated privacy consumer — v13 preview
+# Authenticated privacy consumer
 
 This opt-in consumer adds `/privacy` preferences, `/privacy/personalization`
 and `/privacy/export`. It supports the recognized SaaS starter, where it

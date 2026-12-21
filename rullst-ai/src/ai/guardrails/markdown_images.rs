@@ -10,21 +10,30 @@
 //! That is deliberate.
 //!
 //! Destinations are read with backslash escapes and entity or numeric
-//! character references decoded. Reference images are not matched to
-//! definitions: any remote definition in a text with an image refuses it.
-//! A label is followed to its
+//! character references decoded. A reference image is matched to the
+//! definitions with a remote destination by a key that any renderer's label
+//! comparison preserves (see `markdown_labels.rs`): an image whose label, or
+//! the label after it, could name one is refused, and a label that cannot be
+//! reduced to such a key could name any of them. A label is followed to its
 //! closing bracket only while nothing in it could hold a bracket of its own
 //! (code, raw HTML, an autolink, math, a nested link, an escaped bracket).
 //! Otherwise the image is judged by the whole text: any destination or
 //! definition that is not certainly local refuses it.
+//!
+//! An image without an inline destination is also judged by what follows a
+//! later `]` its label could run on to (see `markdown_run_on.rs`).
 
-#[path = "markdown_decode.rs"]
-mod decode;
 #[path = "markdown_inline.rs"]
 mod inline;
+#[path = "markdown_labels.rs"]
+mod labels;
+#[path = "markdown_run_on.rs"]
+mod run_on;
 
-use decode::{decode, decode_lenient};
+use super::markdown_decode::{decode, decode_lenient};
 use inline::{LabelEnd, label_end};
+use labels::{Key, RemoteDefinitions, definition_key, label_key};
+use run_on::{Target, has_run_on_target, is_gap};
 
 /// Most Markdown images inspected individually; more are treated as remote.
 pub(super) const MAX_INSPECTED_IMAGES: usize = 64;
@@ -44,41 +53,76 @@ const MAX_SWEPT_DESTINATION_BYTES: usize = 4_096;
 /// Whether the lowercased `text` contains a Markdown image that may load a
 /// remote resource, or one this check cannot classify. Code is not exempt.
 ///
-/// A text with an image and any link reference definition, or text shaped
-/// like one, whose destination is not certainly local is refused: no label
-/// is matched, because renderers delimit and compare labels differently.
-/// Otherwise a reference image cannot load anything remote, and an inline
-/// image is judged by its destination. A label that never closes is remote
-/// when the text also names a remote destination. So is an unclear label,
-/// which is also remote when any `](` destination in the text is not
-/// certainly local.
+/// An image is refused when its label, or a label right after it, could
+/// name a link reference definition, or text shaped like one, whose
+/// destination is not certainly local. Otherwise a reference image cannot
+/// load anything remote, and an inline image is judged by its destination.
+/// A label that never closes, and an unclear label, are remote when the text
+/// holds such a definition or names a remote destination; an unclear label
+/// is also remote when any `](` destination in the text is not certainly
+/// local.
 pub(super) fn has_remote_image(text: &str) -> bool {
     if !text.contains("![") {
         return false;
     }
-    if any_remote_definition(text) {
-        return true;
-    }
+    let definitions = remote_definitions(text);
     let mut unresolved = false;
     let mut remote_inline = None;
     let mut budget = MAX_INLINE_CHECKS;
+    let mut candidates = Vec::new();
     for (index, (start, _)) in text.match_indices("![").enumerate() {
         if index >= MAX_INSPECTED_IMAGES {
             return true;
         }
-        match classify(&text[start + 2..], &mut budget) {
+        match classify(&text[start + 2..], &mut budget, &definitions) {
             Image::Remote => return true,
             Image::Unclear => {
-                if *remote_inline.get_or_insert_with(|| any_remote_inline(text)) {
+                if !definitions.is_empty()
+                    || *remote_inline.get_or_insert_with(|| any_remote_inline(text))
+                {
                     return true;
                 }
                 unresolved = true;
             }
+            Image::Unresolved if !definitions.is_empty() => return true,
             Image::Unresolved => unresolved = true,
-            Image::Local => {}
+            Image::Closed(end) => candidates.push((start, start + 2 + end)),
         }
     }
-    unresolved && mentions_remote_url(text)
+    // Nested images are found outer first; the scan needs label ends in
+    // order.
+    candidates.sort_unstable_by_key(|(_, end)| *end);
+    let mut judged = 0;
+    has_run_on_target(text, &candidates, |target| {
+        judged += 1;
+        judged > MAX_SWEPT_DESTINATIONS
+            || match target {
+                Target::Destination(rest) => remote_destination_at(rest),
+                Target::Label(label) => remote_reference(label, &definitions),
+            }
+    }) || unresolved && mentions_remote_url(text)
+}
+
+/// Whether the destination at the start of `rest` (after its `(`) is not
+/// certainly local, or does not close within [`MAX_SWEPT_DESTINATION_BYTES`].
+fn remote_destination_at(rest: &str) -> bool {
+    !rest
+        .bytes()
+        .take(MAX_SWEPT_DESTINATION_BYTES)
+        .position(|byte| byte == b')')
+        .is_some_and(|close| local_destination(&rest[..close]))
+}
+
+/// Whether the reference label at the start of `label` (from its `[`) could
+/// name a remote definition. An empty label stands for the label before it,
+/// which held a `]`, so it could name any.
+fn remote_reference(label: &str, definitions: &RemoteDefinitions) -> bool {
+    let key = if label.starts_with("[]") {
+        Some(Key::Any)
+    } else {
+        following_label(label)
+    };
+    key.is_some_and(|key| definitions.could_match(&key))
 }
 
 /// Whether any `](` in `text` opens a destination that is not certainly
@@ -88,20 +132,15 @@ fn any_remote_inline(text: &str) -> bool {
     text.match_indices("](")
         .enumerate()
         .any(|(count, (index, _))| {
-            let rest = &text[index + 2..];
-            count >= MAX_SWEPT_DESTINATIONS
-                || !rest
-                    .bytes()
-                    .take(MAX_SWEPT_DESTINATION_BYTES)
-                    .position(|byte| byte == b')')
-                    .is_some_and(|close| local_destination(&rest[..close]))
+            count >= MAX_SWEPT_DESTINATIONS || remote_destination_at(&text[index + 2..])
         })
 }
 
 enum Image {
-    /// An inline image with a local destination, or a reference image in a
-    /// text without a remote definition.
-    Local,
+    /// An image whose labels can name no remote definition. Its label closes
+    /// at this index; its own destination and those its label could run on
+    /// to are judged by `markdown_run_on.rs`.
+    Closed(usize),
     Remote,
     /// A label in which something could hold a bracket, so where it closes
     /// is not known: the whole text decides.
@@ -110,34 +149,57 @@ enum Image {
     Unresolved,
 }
 
-/// Classifies the image whose label starts at `label`. Only called when the
-/// text has no remote definition, so a reference image is local, and so is
-/// the shortcut reference that invalid inline syntax falls back to.
-fn classify(label: &str, budget: &mut usize) -> Image {
+/// Classifies the image whose label starts at `label`.
+///
+/// Its own label is compared with the remote definitions even when an
+/// inline destination follows, because a renderer that finds the inline
+/// syntax invalid falls back to a shortcut reference. So is the label that
+/// follows it after optional white space (`![a][r]`, `![a] [r]`), which
+/// CommonMark reads as a full reference only without the white space.
+fn classify(label: &str, budget: &mut usize, definitions: &RemoteDefinitions) -> Image {
     let end = match label_end(label, budget) {
         LabelEnd::At(end) => end,
         LabelEnd::Open => return Image::Unresolved,
         LabelEnd::Unclear => return Image::Unclear,
     };
-    let Some(inline) = label[end + 1..].strip_prefix('(') else {
-        return Image::Local;
-    };
-    match inline.find(')') {
-        Some(close) if local_destination(&inline[..close]) => Image::Local,
-        _ => Image::Remote,
+    let after = &label[end + 1..];
+    if definitions.could_match(&label_key(&label[..end]))
+        || following_label(after).is_some_and(|key| definitions.could_match(&key))
+    {
+        return Image::Remote;
     }
+    // Its own destination, which a `(` right after the label opens, is the
+    // first target the run-on reading judges.
+    Image::Closed(end)
 }
 
-/// Whether any `]:` in `text` is followed by a destination that is not
-/// certainly local, wherever it stands and whatever its label: inside a
-/// quote, a list item or code too.
+/// The key of the label that `after` opens after optional white space and
+/// block quote markers, if one does. A label that does not close before
+/// another `[` could match anything.
+fn following_label(after: &str) -> Option<Key> {
+    let label = after.trim_start_matches(is_gap).strip_prefix('[')?;
+    Some(match label.find(['[', ']']) {
+        Some(close) if label[close..].starts_with(']') => label_key(&label[..close]),
+        _ => Key::Any,
+    })
+}
+
+/// The keys of the definitions in `text`, wherever they stand (inside a
+/// quote, a list item or code too), whose destination is not certainly
+/// local.
 ///
 /// Each destination is read once. One that holds a later `]:` holds a `:`,
 /// which is not local, so the reading stops there; otherwise the next `]:`
-/// lies after it, and the pass is linear.
-fn any_remote_definition(text: &str) -> bool {
-    text.match_indices("]:")
-        .any(|(colon, _)| !local_destination(definition_destination(&text[colon + 2..])))
+/// lies after it, and the pass is linear. Each label is read back to the
+/// nearest bracket, which lies after the previous `]:`.
+fn remote_definitions(text: &str) -> RemoteDefinitions {
+    let mut definitions = RemoteDefinitions::default();
+    for (colon, _) in text.match_indices("]:") {
+        if !local_destination(definition_destination(&text[colon + 2..])) {
+            definitions.add(definition_key(&text[..colon], is_line_prefix));
+        }
+    }
+    definitions
 }
 
 /// White space or a container marker that can stand before a destination on
@@ -178,14 +240,23 @@ fn mentions_remote_url(text: &str) -> bool {
             && !previous.is_alphanumeric()
             && !is_slash(previous)
             && previous != ':'
-            && decoded[index + 1..].starts_with(is_slash)
-            && names_host(&decoded[index + 2..])
+            && second_slash(&decoded[index + 1..]).is_some_and(names_host)
         {
             return true;
         }
         previous = character;
     }
     false
+}
+
+/// The text after a second slash at the start of `text`, which URL parsers
+/// also find past white space and controls, as they drop them.
+fn second_slash(text: &str) -> Option<&str> {
+    let mut characters = text.char_indices();
+    characters
+        .find(|(_, character)| !character.is_whitespace() && !character.is_control())
+        .filter(|(_, character)| is_slash(*character))
+        .map(|(index, character)| &text[index + character.len_utf8()..])
 }
 
 const fn is_slash(character: char) -> bool {

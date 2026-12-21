@@ -68,7 +68,10 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         let first_dispatch = !pending.dispatched;
         pending.dispatched = true;
         pending.nonce = Some(nonce.clone());
-        pending.until = tx.now.checked_add(45).ok_or(Error::Clock)?;
+        pending.until = tx
+            .now
+            .checked_add(self.lease_seconds())
+            .ok_or(Error::Clock)?;
         pending.revision = revision.checked_add(1).ok_or(Error::Capacity)?;
         record.next(tx.now)?;
         tx.save(&record, revision).await?;

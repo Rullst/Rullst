@@ -9,19 +9,80 @@ use crate::{
 };
 use std::{future::Future, time::Duration};
 
+/// Default total time of one public operation.
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(20);
+/// Shortest accepted operation timeout: one SQLite lock or connection wait
+/// (5 seconds, then `Busy`) must fit in it.
+const MIN_TIMEOUT: Duration = Duration::from_secs(5);
+/// Longest accepted operation timeout: the slowest operation the adapters'
+/// own request limits allow (a create with its metadata update) fits in it.
+const MAX_TIMEOUT: Duration = Duration::from_secs(120);
+/// Shortest lease of a claimed intent, in seconds; the lease of the default
+/// timeout.
+const MIN_LEASE_SECONDS: i64 = 45;
+/// How much longer than the operation timeout a lease lasts, in seconds.
+const LEASE_MARGIN_SECONDS: i64 = 25;
+
 /// Composes current host authorization, durable ownership and one bound provider.
-/// Public lifecycle operations have a 20-second total deadline. A cancelled or
+/// Each public operation has a total deadline, 20 seconds unless set with
+/// [`with_operation_timeout`](Self::with_operation_timeout). A cancelled or
 /// timed-out remote mutation remains journaled; reconcile it after the lease.
 pub struct MediaService<P, C> {
     pub(super) provider: P,
     pub(super) store: SqliteMedia<C>,
+    timeout: Duration,
 }
 impl<P: VideoProvider, C: Clock> MediaService<P, C> {
     pub fn new(provider: P, store: SqliteMedia<C>) -> Result<Self, Error> {
         if provider.binding() != store.config.binding {
             return Err(Error::Configuration);
         }
-        Ok(Self { provider, store })
+        Ok(Self {
+            provider,
+            store,
+            timeout: DEFAULT_TIMEOUT,
+        })
+    }
+    /// Sets the total time of each public operation (13.1), from 5 to 120
+    /// seconds; the default is 20 seconds. The deadline covers the host's
+    /// authorization checks, the local SQLite transactions and every
+    /// provider request of the call (for Bunny Stream a metadata update is a
+    /// read, a write and a verifying read). It never covers upload bodies,
+    /// which the browser sends to the provider with an upload grant. When it
+    /// passes, the call returns [`MediaError::Uncertain`](Error::Uncertain)
+    /// and the journaled intent is reconciled after its lease, which lasts 45
+    /// seconds or the timeout plus 25 seconds, whichever is longer, so that a
+    /// second caller cannot claim an intent the first is still working on.
+    /// Any other value returns
+    /// [`MediaError::OperationTimeoutOutOfRange`](Error::OperationTimeoutOutOfRange).
+    /// The adapters' own request limits stay fixed: a Bunny Stream request
+    /// still ends after 8 seconds.
+    pub fn with_operation_timeout(mut self, timeout: Duration) -> Result<Self, Error> {
+        if !(MIN_TIMEOUT..=MAX_TIMEOUT).contains(&timeout) {
+            return Err(Error::OperationTimeoutOutOfRange);
+        }
+        self.timeout = timeout;
+        Ok(self)
+    }
+    /// The total time of each public operation (13.1).
+    pub fn operation_timeout(&self) -> Duration {
+        self.timeout
+    }
+    /// Seconds a claimed intent stays leased: at least the operation timeout
+    /// plus a margin, so the lease outlives the call that holds it.
+    pub(super) fn lease_seconds(&self) -> i64 {
+        let timeout = i64::try_from(self.timeout.as_millis().div_ceil(1000)).unwrap_or(i64::MAX);
+        timeout
+            .saturating_add(LEASE_MARGIN_SECONDS)
+            .max(MIN_LEASE_SECONDS)
+    }
+    pub(super) async fn bounded<T>(
+        &self,
+        work: impl Future<Output = Result<T, Error>>,
+    ) -> Result<T, Error> {
+        tokio::time::timeout(self.timeout, work)
+            .await
+            .map_err(|_| Error::Uncertain)?
     }
     /// Low-level adapter access for diagnostics and explicit offline fixtures.
     /// Calling provider methods directly does not apply application authorization.
@@ -65,7 +126,7 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         id: &Reference,
         metadata: Metadata,
     ) -> Result<Asset, Error> {
-        bounded(async {
+        self.bounded(async {
             let permit = self.permit(auth,actor,scope,Action::Manage).await?;
             let digest = create_digest(&metadata)?;
             let mut tx = Operation::begin(&self.store).await?;
@@ -109,7 +170,7 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         scope: &Scope,
         id: &Reference,
     ) -> Result<Asset, Error> {
-        bounded(self.drive(auth, actor, scope, id)).await
+        self.bounded(self.drive(auth, actor, scope, id)).await
     }
 
     pub async fn refresh<A: Authorization>(
@@ -120,7 +181,7 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         id: &Reference,
         expected_revision: i64,
     ) -> Result<Asset, Error> {
-        bounded(self.plan_and_drive(
+        self.bounded(self.plan_and_drive(
             auth,
             actor,
             scope,
@@ -141,7 +202,7 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         expected_revision: i64,
         metadata: Metadata,
     ) -> Result<Asset, Error> {
-        bounded(self.plan_and_drive(
+        self.bounded(self.plan_and_drive(
             auth,
             actor,
             scope,
@@ -163,7 +224,7 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         id: &Reference,
         expected_revision: i64,
     ) -> Result<Asset, Error> {
-        bounded(self.plan_and_drive(
+        self.bounded(self.plan_and_drive(
             auth,
             actor,
             scope,
@@ -262,10 +323,4 @@ pub(super) enum Planned {
     Ready,
     /// Nothing: an earlier intent is pending without a live lease.
     Abandoned,
-}
-
-pub(super) async fn bounded<T>(work: impl Future<Output = Result<T, Error>>) -> Result<T, Error> {
-    tokio::time::timeout(Duration::from_secs(20), work)
-        .await
-        .map_err(|_| Error::Uncertain)?
 }

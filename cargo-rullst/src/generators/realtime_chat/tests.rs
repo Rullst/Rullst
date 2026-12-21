@@ -261,3 +261,126 @@ fn scaffold_refuses_non_rullst_directory() {
     let err = scaffold_realtime_chat_in(dir.path()).unwrap_err();
     assert!(err.to_string().contains("Rullst project"));
 }
+
+/// Every file under `root`, with its content, to compare a project before
+/// and after a refused run.
+fn snapshot(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut files = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path.clone());
+            }
+            let content = if path.is_file() {
+                fs::read(&path).unwrap()
+            } else {
+                Vec::new()
+            };
+            files.push((path, content));
+        }
+    }
+    files.sort();
+    files
+}
+
+#[test]
+fn a_failed_plan_writes_nothing_and_a_rerun_succeeds() {
+    let dir = tempdir().expect("tempdir");
+    let root = dir.path();
+    write_project(
+        root,
+        "rullst = { version = \"13\", features = [\"orm\"] }\n",
+    );
+    // A migration file whose name cannot be a module stops the plan after the
+    // manifest, models and controllers were prepared.
+    fs::create_dir_all(root.join("src/migrations")).unwrap();
+    let bad = root.join("src/migrations/m1_bad.name.rs");
+    fs::write(&bad, "").unwrap();
+    let before = snapshot(root);
+    let error = scaffold_realtime_chat_in(root).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("is not a valid migration module name"),
+        "{error}"
+    );
+    assert_eq!(snapshot(root), before);
+
+    fs::remove_file(&bad).unwrap();
+    scaffold_realtime_chat_in(root).expect("the rerun succeeds");
+    let index = fs::read_to_string(root.join("src/migrations/mod.rs")).unwrap();
+    assert!(index.contains("_create_realtime_chat_tables;"), "{index}");
+    let models = fs::read_to_string(root.join("src/models/mod.rs")).unwrap();
+    assert_eq!(models, "pub mod realtime_chat;\n");
+}
+
+#[test]
+fn a_project_without_an_entry_file_is_refused_before_writing() {
+    let dir = tempdir().expect("tempdir");
+    let root = dir.path();
+    write_project(root, "rullst = \"13\"\n");
+    fs::remove_file(root.join("src/main.rs")).unwrap();
+    let before = snapshot(root);
+    let error = scaffold_realtime_chat_in(root).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "Rullst project has neither src/lib.rs nor src/main.rs"
+    );
+    assert_eq!(snapshot(root), before);
+}
+
+#[test]
+fn an_existing_output_is_named_and_nothing_is_written() {
+    let dir = tempdir().expect("tempdir");
+    let root = dir.path();
+    write_project(root, "rullst = \"13\"\n");
+    fs::create_dir_all(root.join("src/controllers")).unwrap();
+    fs::write(root.join(CONTROLLER_PATH), "// mine\n").unwrap();
+    let before = snapshot(root);
+    let error = scaffold_realtime_chat_in(root).unwrap_err();
+    let expected = format!(
+        "refusing to overwrite existing realtime chat scaffold: {}; nothing was written",
+        crate::generators::slash_path(&root.join(CONTROLLER_PATH))
+    );
+    assert_eq!(error.to_string(), expected);
+    assert_eq!(snapshot(root), before);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_dangling_symlink_output_is_refused_and_not_followed() {
+    let dir = tempdir().expect("tempdir");
+    let root = dir.path();
+    write_project(root, "rullst = \"13\"\n");
+    fs::create_dir_all(root.join("src/models")).unwrap();
+    let target = root.join("elsewhere.rs");
+    std::os::unix::fs::symlink(&target, root.join(MODEL_PATH)).unwrap();
+    let before = snapshot(root);
+    let error = scaffold_realtime_chat_in(root).unwrap_err();
+    assert!(
+        error.to_string().contains("refusing to overwrite"),
+        "{error}"
+    );
+    assert!(!target.exists());
+    assert_eq!(snapshot(root), before);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_module_directory_is_refused_before_writing() {
+    let dir = tempdir().expect("tempdir");
+    let root = dir.path();
+    write_project(root, "rullst = \"13\"\n");
+    let outside = tempdir().expect("tempdir");
+    std::os::unix::fs::symlink(outside.path(), root.join("src/models")).unwrap();
+    let before = snapshot(root);
+    let error = scaffold_realtime_chat_in(root).unwrap_err();
+    assert!(
+        error.to_string().contains("must not contain symlinks"),
+        "{error}"
+    );
+    assert_eq!(snapshot(root), before);
+    assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
+}

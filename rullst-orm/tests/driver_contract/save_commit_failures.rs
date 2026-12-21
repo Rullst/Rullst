@@ -52,9 +52,11 @@ pub(super) async fn exercise() {
     let (recorder, _guard) = Recorder::install_local(&["contract_commit_"]);
     let timeout = rullst_orm::schema::get_query_timeout().map_or(0, |timeout| timeout.as_secs());
 
-    // Seconds of query timeout, and the transactions the save then opens.
-    for (seconds, begins) in [(30, 1), (0, 0)] {
+    // Seconds of query timeout, whether the application opted in to the
+    // single-statement save, and the transactions the save then opens.
+    for (seconds, opted_in, begins) in [(30, true, 1), (0, false, 1), (0, true, 0)] {
         Orm::set_query_timeout(seconds);
+        Orm::set_single_statement_save(opted_in);
         let mut line = ContractCommitLine {
             id: 0,
             order_id: 404,
@@ -65,21 +67,31 @@ pub(super) async fn exercise() {
         let stored = stored_orders().await;
         assert!(
             matches!(saved, Err(Error::ForeignKeyViolation { .. })),
-            "{driver} timeout {seconds}: save() must report the failed commit: {saved:?} with \
+            "{driver} timeout {seconds} opt-in {opted_in}: save() must report the failed commit: {saved:?} with \
              id {}, orders stored {stored:?}",
             line.id
         );
         assert_eq!(
             seen.begins, begins,
-            "{driver} timeout {seconds}: transactions"
+            "{driver} timeout {seconds} opt-in {opted_in}: transactions"
         );
-        assert_eq!(stored, [0i32; 0], "{driver} timeout {seconds}: no row");
-        assert_eq!(line.id, 0, "{driver} timeout {seconds}: the handle is new");
+        assert_eq!(
+            stored, [0i32; 0],
+            "{driver} timeout {seconds} opt-in {opted_in}: no row"
+        );
+        assert_eq!(
+            line.id, 0,
+            "{driver} timeout {seconds} opt-in {opted_in}: the handle is new"
+        );
 
         execute("INSERT INTO contract_commit_orders (id) VALUES (404)").await;
         line.save().await.expect("retry with the order stored");
-        assert_ne!(line.id, 0, "{driver} timeout {seconds}");
-        assert_eq!(stored_orders().await, [404], "{driver} timeout {seconds}");
+        assert_ne!(line.id, 0, "{driver} timeout {seconds} opt-in {opted_in}");
+        assert_eq!(
+            stored_orders().await,
+            [404],
+            "{driver} timeout {seconds} opt-in {opted_in}"
+        );
 
         // An update is read to its end on every backend.
         line.order_id = 405;
@@ -87,15 +99,24 @@ pub(super) async fn exercise() {
         let saved = line.save().await;
         assert!(
             matches!(saved, Err(Error::ForeignKeyViolation { .. })),
-            "{driver} timeout {seconds}: update to a missing order: {saved:?}"
+            "{driver} timeout {seconds} opt-in {opted_in}: update to a missing order: {saved:?}"
         );
-        assert_eq!(recorder.take().begins, begins, "{driver} timeout {seconds}");
-        assert_eq!(stored_orders().await, [404], "{driver} timeout {seconds}");
+        assert_eq!(
+            recorder.take().begins,
+            begins,
+            "{driver} timeout {seconds} opt-in {opted_in}"
+        );
+        assert_eq!(
+            stored_orders().await,
+            [404],
+            "{driver} timeout {seconds} opt-in {opted_in}"
+        );
 
         execute("DELETE FROM contract_commit_lines").await;
         execute("DELETE FROM contract_commit_orders").await;
     }
 
+    Orm::set_single_statement_save(false);
     Orm::set_query_timeout(timeout);
     execute("DROP TABLE contract_commit_lines").await;
     execute("DROP TABLE contract_commit_orders").await;

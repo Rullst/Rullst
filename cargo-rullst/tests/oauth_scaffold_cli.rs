@@ -1,7 +1,8 @@
 //! `make:oauth` on real generated projects: Google, GitHub, Microsoft and
 //! Apple sign-in in one project run end to end through the generated router
 //! with the offline providers, together with the two-step verification of
-//! `make:mfa`, and the command refuses projects without the account model.
+//! `make:mfa` and the limits on starting a sign-in, and the command refuses
+//! projects without the account model.
 use cargo_rullst::{blueprints, generators::project::cargo_toml::build_cargo_toml};
 use std::{
     fs,
@@ -86,10 +87,15 @@ fn generated_sign_in_with_every_provider_runs_end_to_end_offline() {
         include_str!("fixtures/oauth_flow_contract.rs"),
     )
     .unwrap();
+    fs::write(
+        root.join("src/controllers/oauth/oauth_start_limits_contract.rs"),
+        include_str!("fixtures/oauth_start_limits_contract.rs"),
+    )
+    .unwrap();
     let path = root.join("src/controllers/oauth/mod.rs");
     let mut source = fs::read_to_string(&path).unwrap();
     source.push_str(
-        "\n#[cfg(test)]\n#[path = \"oauth_flow_contract.rs\"]\nmod oauth_flow_contract;\n",
+        "\n#[cfg(test)]\n#[path = \"oauth_flow_contract.rs\"]\nmod oauth_flow_contract;\n\n#[cfg(test)]\n#[path = \"oauth_start_limits_contract.rs\"]\nmod oauth_start_limits_contract;\n",
     );
     fs::write(path, source).unwrap();
     fs::write(
@@ -170,6 +176,30 @@ fn generated_sign_in_with_every_provider_runs_end_to_end_offline() {
             "{test} did not run:\n{stdout}"
         );
     }
+    // The start limits in their own process: the budgets they exhaust are
+    // statics, and each contract opens its own in-memory database.
+    let limits = success(
+        cargo(&[
+            "test",
+            "--lib",
+            "--features",
+            "oauth-mock",
+            "generated_start_limits_",
+            "-j",
+            "1",
+            "--",
+            "--test-threads=1",
+        ])
+        .output()
+        .unwrap(),
+    );
+    assert!(
+        String::from_utf8_lossy(&limits.stdout).contains(
+            "test controllers::oauth::oauth_start_limits_contract::generated_start_limits_contract ... ok"
+        ),
+        "{}",
+        String::from_utf8_lossy(&limits.stdout)
+    );
     // Two-step verification after the password and after a provider, in
     // its own process (each contract opens its own in-memory database).
     let second_step = success(

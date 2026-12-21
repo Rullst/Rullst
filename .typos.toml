@@ -19,6 +19,9 @@ extend-exclude = [
     "rullst-core/src/i18n/format/data_numbers.rs",
     "rullst-core/src/i18n/format/cldr_tests.rs",
     "rullst-core/src/i18n/format/cldr_date_tests.rs",
+    # ISO 3166-2 subdivision codes of the flag check (generated tables).
+    "rullst-ai/src/ai/guardrails/unicode_subdivisions.rs",
+    "rullst-security/src/ai_firewall/unicode_subdivisions.rs",
     # Generated public-API listings: paths and names come from the checked
     # sources and their dependencies (for example `serde::ser`).
     ".github/public-api/",

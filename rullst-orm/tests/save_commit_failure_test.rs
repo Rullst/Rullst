@@ -105,13 +105,14 @@ async fn an_insert_without_a_transaction_reports_a_failed_commit() {
     assert_eq!(pragma("PRAGMA journal_mode").await, "delete");
 
     // Under the default query timeout the save has a transaction, whose
-    // COMMIT reports the failure. Without a timeout it has none.
+    // COMMIT reports the failure. Opted in and without a timeout it has none.
     assert_eq!(
         rullst_orm::schema::get_query_timeout(),
         Some(Duration::from_secs(30))
     );
     locked_inserts("in a transaction", 0).await;
     Orm::set_query_timeout(0);
+    Orm::set_single_statement_save(true);
     locked_inserts("without a transaction", 1).await;
     assert_eq!(pragma("PRAGMA journal_mode = WAL").await, "wal");
     inserts_beside_a_wal_reader().await;

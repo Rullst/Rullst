@@ -2,16 +2,24 @@
 //!
 //! SQLite has no read-only transaction, and `sqlx-sqlite` runs every
 //! statement of a text. So Studio does not use the application's pool here:
-//! it opens the same database file with `SQLITE_OPEN_READONLY`, which no
-//! statement can undo and which SQLite also applies to a database the
-//! statement attaches. `PRAGMA query_only` is a second, independent switch
-//! (it also refuses temporary tables). The statement is stopped at the
-//! deadline and the connection is closed, so nothing of this reaches a pooled
-//! connection.
+//! it opens the same database with `SQLITE_OPEN_READONLY`, which no statement
+//! can undo and which SQLite also applies to a database the statement
+//! attaches. `PRAGMA query_only` is a second, independent switch (it also
+//! refuses temporary tables), and a commit hook turns every commit of the
+//! connection into a rollback. The statement runs in a transaction that is
+//! rolled back, it is stopped at the deadline and the connection is closed,
+//! so nothing of this reaches a pooled connection.
 //!
-//! The `:memory:` URL of a `sqlx::Any` pool names a new private database on
-//! every parse, so that database cannot be read this way and is refused. The
-//! options of a SQLite pool carry the name its connections share.
+//! An in-memory database is read when the pool's connections share it: a
+//! SQLite pool's `sqlite::memory:`, which `sqlx-sqlite` names once, or a
+//! named `file:<name>?mode=memory&cache=shared` under any pool. SQLite does
+//! not apply `SQLITE_OPEN_READONLY` to a connection that joins a shared cache
+//! a read-write connection opened, so there `PRAGMA query_only`, the commit
+//! hook and the rollback keep the statement from writing. An in-memory
+//! database private to each connection (the `:memory:` URL of a
+//! `sqlx::Any` pool, which `sqlx-sqlite` names anew on every parse, a
+//! private cache, or a name that is not a `file:` URI) cannot be reached and
+//! is refused (`may_be_private`).
 
 use futures_util::TryStreamExt;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqliteRow};
@@ -23,9 +31,12 @@ use crate::data_browser::cells::UNREADABLE_MARKER;
 
 use super::executor::{ExecuteError, RowSink, finish};
 
-/// Shown for a database only the connection that created it can read.
-pub(super) const IN_MEMORY: &str = "Studio runs SQL on its own read-only SQLite connection, \
-     which cannot see an in-memory database. Use a database file.";
+/// Shown for an in-memory database that each connection has to itself.
+pub(super) const PRIVATE_MEMORY: &str = "This in-memory SQLite database is private to each \
+     connection of the application pool, so the read-only connection Studio opens cannot see \
+     it. Name it so that the connections share it \
+     (sqlite:file:<name>?mode=memory&cache=shared), use the strict-sqlite feature, or use a \
+     database file.";
 
 /// Virtual-machine steps between two looks at the clock.
 const PROGRESS_INTERVAL: i32 = 1_000;
@@ -49,19 +60,76 @@ where
 }
 
 fn from_url(database_url: &str) -> Result<SqliteConnectOptions, ExecuteError> {
-    if is_anonymous_memory(database_url) {
-        return Err(ExecuteError::Unsupported(IN_MEMORY));
+    let options =
+        SqliteConnectOptions::from_str(database_url).map_err(|_| ExecuteError::Database)?;
+    if may_be_private(database_url) {
+        return Err(ExecuteError::Unsupported(PRIVATE_MEMORY));
     }
-    SqliteConnectOptions::from_str(database_url).map_err(|_| ExecuteError::Database)
+    Ok(options)
 }
 
-/// Whether the URL names `:memory:`, for which `sqlx-sqlite` makes a new
-/// private database on every parse.
-fn is_anonymous_memory(database_url: &str) -> bool {
+/// Whether the database `database_url` names may be one that each connection
+/// opened from the URL has to itself, so that Studio's connection would read
+/// another, empty database. The URL is read as `sqlx-sqlite` 0.9 parses it
+/// (`SqliteConnectOptions::from_str`, which accepted it) and the name as
+/// SQLite opens it; where that is not certain, the answer is yes.
+///
+/// - `:memory:` gets a new name on every parse.
+/// - `mode=memory` turns the shared cache on each time it appears; after it,
+///   `cache=private` or `cache=shared` decides (the last one wins).
+/// - SQLite shares an in-memory database only in shared-cache mode and by
+///   the name of a `file:` URI (`file:<name>`, or `file::memory:`), which
+///   `sqlx-sqlite` passes on unchanged without `vfs` or `immutable`.
+/// - Without `mode=memory` and a name other than `:memory:`, the URL names
+///   a file (an empty name is a temporary file of each connection's own).
+fn may_be_private(database_url: &str) -> bool {
     let location = database_url
         .trim_start_matches("sqlite://")
         .trim_start_matches("sqlite:");
-    location.split('?').next() == Some(":memory:")
+    let (database, query) = location.split_once('?').unwrap_or((location, ""));
+    if database == ":memory:" {
+        return true;
+    }
+    let mut in_memory = false;
+    let mut shared = false;
+    let mut vfs = false;
+    let mut immutable = false;
+    for pair in query.split('&').filter(|pair| !pair.is_empty()) {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        match (form_decode(key).as_str(), form_decode(value).as_str()) {
+            ("mode", "memory") => {
+                in_memory = true;
+                shared = true;
+            }
+            ("cache", "private") => shared = false,
+            ("cache", "shared") => shared = true,
+            ("vfs", _) => vfs = true,
+            ("immutable", flag) => immutable = matches!(flag, "true" | "1"),
+            _ => {}
+        }
+    }
+    let Ok(filename) = urlencoding::decode(database) else {
+        return true;
+    };
+    let (is_uri, name) = match filename.strip_prefix("file:") {
+        // A query, fragment or authority inside the name: SQLite reads more
+        // into it than this function models.
+        Some(path) if path.contains(['?', '#']) || path.starts_with("//") => return true,
+        Some(path) => (true, path),
+        None => (false, filename.as_ref()),
+    };
+    // SQLite opens `:memory:` in memory, a URI path or not.
+    if !in_memory && name != ":memory:" {
+        return name.is_empty();
+    }
+    !(shared && is_uri && !vfs && !immutable && !name.is_empty())
+}
+
+/// A query-string key or value decoded as `application/x-www-form-urlencoded`,
+/// as `sqlx-sqlite` decodes them: `+` is a space.
+fn form_decode(text: &str) -> String {
+    let bytes = urlencoding::decode_binary(text.replace('+', " ").as_bytes()).into_owned();
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 /// Runs `statement` on a new connection opened with `options` and closes it.
@@ -75,8 +143,9 @@ pub(super) async fn run(
         .await
         .map_err(|_| ExecuteError::Database)?;
     let outcome = run_on(&mut connection, statement, deadline).await;
-    // The connection is not reused, so its pragma and progress handler end
-    // here. A close error leaves nothing to undo on a read-only connection.
+    // The connection is not reused, so its pragma, commit hook and progress
+    // handler end here. Closing rolls back what is still open, so a close
+    // error leaves nothing to undo.
     let _ = connection.close().await;
     outcome
 }
@@ -86,14 +155,21 @@ async fn run_on(
     statement: &str,
     deadline: Instant,
 ) -> Result<RowSink, ExecuteError> {
-    connection
-        .lock_handle()
-        .await
-        .map_err(|_| ExecuteError::Database)?
-        .set_progress_handler(PROGRESS_INTERVAL, move || {
+    {
+        let mut handle = connection
+            .lock_handle()
+            .await
+            .map_err(|_| ExecuteError::Database)?;
+        handle.set_progress_handler(PROGRESS_INTERVAL, move || {
             // `false` interrupts the statement: no time is left.
             deadline.checked_duration_since(Instant::now()).is_some()
         });
+        // SQLite calls it only for a transaction that wrote; `false` rolls
+        // that transaction back. Where `SQLITE_OPEN_READONLY` does not hold
+        // (a shared in-memory database), nothing this connection writes can
+        // be committed, even with `query_only` switched off.
+        handle.set_commit_hook(|| false);
+    }
     sqlx::query("PRAGMA query_only = ON")
         .execute(&mut *connection)
         .await

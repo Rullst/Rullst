@@ -2,16 +2,32 @@ use rullst::async_runtime::tokio::sync::OnceCell;
 use rullst::config::Environment;
 use rullst::connect::ConnectUser;
 use rullst::connect::challenge::{
-    ChallengeCookie, ChallengeError, LoginError, LoginOptions, ReturnPath, SqlChallengeStore,
-    begin_login, finish_login,
+    ChallengeCookie, ChallengeError, ChallengeId, ChallengeStore as _, LoginError, LoginOptions,
+    MAX_CHALLENGE_LIFETIME_SECONDS, ReturnPath, SqlChallengeStore, begin_login, finish_login,
 };
 use rullst::connect::extractors::AuthCallback;
 use rullst::connect::provider::Provider;
+use rullst::extract::ConnectInfo;
 use rullst::server::{Extension, HeaderMap, HeaderValue, IntoResponse, Redirect, Response, StatusCode, header};
+use std::net::{IpAddr, SocketAddr};
+use std::sync::LazyLock;
 
 /// Sign-in attempts the database keeps at once; more are refused until
 /// some finish or expire (each lives at most ten minutes).
 const MAX_LIVE_CHALLENGES: u32 = 10_000;
+/// Sign-in attempts all clients together may start per minute (burst and
+/// refill): the store's limit spread over an attempt's lifetime plus the
+/// burst, so that the attempts started within one lifetime stay below
+/// `MAX_LIVE_CHALLENGES`.
+const STARTS_PER_MINUTE: f64 =
+    (MAX_LIVE_CHALLENGES as u64 / (MAX_CHALLENGE_LIFETIME_SECONDS / 60 + 1)) as f64;
+/// Sign-in attempts the clients of one IPv6 /48 (the prefix commonly
+/// delegated to one site) may start per minute together, so that addresses
+/// of one allocation use only a share of `STARTS_PER_MINUTE`. On
+/// residential and mobile networks the subscribers of one operator can share
+/// a /48, and then they share this budget. An IPv4 client has the per-client
+/// limit of `credential_rate_limit` alone.
+const NETWORK_STARTS_PER_MINUTE: f64 = 60.0;
 /// Where a sign-in lands when it did not start with a `?next=` page.
 const DEFAULT_RETURN_PATH: &str = "/dashboard";
 /// Where callbacks land in development when neither the provider's redirect
@@ -19,6 +35,7 @@ const DEFAULT_RETURN_PATH: &str = "/dashboard";
 const DEVELOPMENT_ORIGIN: &str = "http://localhost:3000";
 
 const UNAVAILABLE: &str = "Sign-in is temporarily unavailable. Try again in a moment.";
+const TOO_MANY: &str = "Too many sign-ins are starting right now. Try again in a minute.";
 const EXPIRED: &str = "That sign-in link expired or was already used. Start again.";
 const UNVERIFIED: &str = "That sign-in could not be verified. Start again.";
 const CANCELLED: &str = "Sign-in was cancelled.";
@@ -41,6 +58,66 @@ pub(crate) async fn challenges() -> Result<&'static ChallengeStore, ChallengeErr
             ChallengeStore::open(pool.clone(), MAX_LIVE_CHALLENGES).await
         })
         .await
+}
+
+/// The start budgets. They are kept in this process: several application
+/// processes on one database each have their own, so lower the two constants
+/// to match.
+static ALL_STARTS: LazyLock<rullst::RateLimiter> = LazyLock::new(|| {
+    rullst::RateLimiter::new(rullst::RateLimitConfig::per_minute(STARTS_PER_MINUTE.max(1.0)))
+});
+static NETWORK_STARTS: LazyLock<rullst::RateLimiter> = LazyLock::new(|| {
+    rullst::RateLimiter::new(rullst::RateLimitConfig::per_minute(NETWORK_STARTS_PER_MINUTE))
+});
+/// At most one log line a minute for the refusals of `ALL_STARTS`.
+static REFUSAL_REPORTS: LazyLock<rullst::RateLimiter> =
+    LazyLock::new(|| rullst::RateLimiter::new(rullst::RateLimitConfig::per_minute(1.0)));
+
+/// The client address of a request as the rate limiters see it: the
+/// connecting peer, or the forwarded client behind `[security]
+/// trusted_proxies`. Without that setting every visitor behind a reverse
+/// proxy counts as the proxy.
+pub(crate) type Client = Option<Extension<ConnectInfo<SocketAddr>>>;
+
+/// Whether one more sign-in may start now: the share of the client's
+/// network first, then the budget of all clients, so a network over its
+/// share takes nothing from the others.
+fn admits_start(client: &Client) -> bool {
+    let network = client
+        .as_ref()
+        .and_then(|Extension(ConnectInfo(peer))| network_key(peer.ip()));
+    if let Some(network) = network
+        && !NETWORK_STARTS.check_and_consume(&network)
+    {
+        return false;
+    }
+    if ALL_STARTS.check_and_consume("all clients") {
+        return true;
+    }
+    report_refusal();
+    false
+}
+
+/// Says, at most once a minute, that the budget of all clients is refusing
+/// sign-ins, so that their `429` answers have a cause in the log. It names
+/// no client.
+fn report_refusal() {
+    if REFUSAL_REPORTS.check_and_consume("all clients") {
+        eprintln!(
+            "provider sign-in: the budget of all clients (STARTS_PER_MINUTE) is refusing starts"
+        );
+    }
+}
+
+/// The /48 of an IPv6 client; `None` for IPv4, also when IPv4-mapped.
+fn network_key(client: IpAddr) -> Option<String> {
+    match client.to_canonical() {
+        IpAddr::V4(_) => None,
+        IpAddr::V6(address) => {
+            let [a, b, c, ..] = address.segments();
+            Some(format!("{a:x}:{b:x}:{c:x}::/48"))
+        }
+    }
 }
 
 /// The running environment, resolved once as `Server` resolves it;
@@ -110,10 +187,12 @@ pub(crate) fn challenge_cookie(provider: &str) -> Result<ChallengeCookie, Challe
     )
 }
 
-/// What the login page needs to render an error.
+/// What the login page needs to render an error, and the challenge cookie
+/// the request came with.
 pub(crate) struct PageContext {
     csrf: String,
     nonce: String,
+    challenge: Option<String>,
 }
 
 pub(crate) fn page_context(
@@ -128,7 +207,19 @@ pub(crate) fn page_context(
     PageContext {
         csrf,
         nonce: get_csp_nonce(csp_nonce).to_owned(),
+        challenge: presented_challenge(headers),
     }
+}
+
+/// The value of the request's challenge cookie: `None` without one, or with
+/// several that differ.
+fn presented_challenge(headers: &HeaderMap) -> Option<String> {
+    ChallengeCookie::read(
+        headers
+            .get_all(header::COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok()),
+    )
 }
 
 /// The login page with `message`, clearing the provider's challenge cookie.
@@ -140,6 +231,32 @@ pub(crate) fn refused(page: &PageContext, provider: &str, status: StatusCode, me
         response.headers_mut().append(header::SET_COOKIE, value);
     }
     response
+}
+
+/// The login page for a sign-in the start budgets refuse. The browser keeps
+/// its challenge cookie, so an attempt it already started can still finish.
+fn too_many(page: &PageContext) -> Response {
+    (
+        StatusCode::TOO_MANY_REQUESTS,
+        auth::login_page(&page.csrf, Some(TOO_MANY), None, &page.nonce),
+    )
+        .into_response()
+}
+
+/// Deletes the attempt that the browser's challenge cookie still names, so
+/// that starting again replaces it and one browser holds one attempt for
+/// each provider. The cookie value is looked up as the callback looks it
+/// up: only a browser that was given the random id can name its attempt,
+/// and a missing, malformed, ambiguous or unknown value deletes nothing. A
+/// storage failure leaves the earlier attempt to expire and does not stop
+/// the new one.
+async fn discard_previous(store: &ChallengeStore, provider_name: &str, presented: Option<&str>) {
+    let Some(id) = presented.and_then(|value| ChallengeId::parse(value).ok()) else {
+        return;
+    };
+    if let Err(error) = store.remove(&id).await {
+        eprintln!("{provider_name} sign-in could not discard its earlier attempt: {error}");
+    }
 }
 
 /// A `303 See Other` to `target` that also sets `cookies`.
@@ -159,6 +276,10 @@ fn redirect_with_cookies(target: &str, cookies: &[String]) -> Response {
 /// return to; anything else is ignored. `cross_site_post` is for a provider
 /// that POSTs the callback from its own site (Apple), whose challenge cookie
 /// must be `SameSite=None; Secure`.
+///
+/// Every stored challenge first passes the start budgets (`client` is the
+/// address they count), which answer `429` before the database is used, and
+/// replaces the one the browser's cookie still names.
 pub(crate) async fn start<P: Provider + ?Sized>(
     provider_name: &'static str,
     provider: &P,
@@ -166,7 +287,11 @@ pub(crate) async fn start<P: Provider + ?Sized>(
     next: Option<&str>,
     page: &PageContext,
     cross_site_post: bool,
+    client: &Client,
 ) -> Response {
+    if !admits_start(client) {
+        return too_many(page);
+    }
     let cookie = challenge_cookie(provider_name).map(|cookie| {
         if cross_site_post { cookie.for_cross_site_post() } else { cookie }
     });
@@ -181,6 +306,7 @@ pub(crate) async fn start<P: Provider + ?Sized>(
         Some(Ok(path)) => options.with_return_to(path),
         _ => options,
     };
+    discard_previous(store, provider_name, page.challenge.as_deref()).await;
     match begin_login(store, provider, options).await {
         Ok(redirect) => redirect_with_cookies(redirect.url(), &[redirect.set_cookie(&cookie)]),
         Err(error) => {
@@ -209,12 +335,7 @@ pub(crate) async fn complete<P: Provider + ?Sized>(
             return refused(page, provider_name, StatusCode::SERVICE_UNAVAILABLE, UNAVAILABLE);
         }
     };
-    let challenge_id = ChallengeCookie::read(
-        headers
-            .get_all(header::COOKIE)
-            .iter()
-            .filter_map(|value| value.to_str().ok()),
-    );
+    let challenge_id = presented_challenge(headers);
     let login = match finish_login(store, provider, provider_name, challenge_id.as_deref(), callback).await {
         Ok(login) => login,
         Err(error) => {

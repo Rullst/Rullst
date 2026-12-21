@@ -51,6 +51,7 @@ async fn orm_operations_match_plain_sqlx_statement_counts() {
     .await;
 
     Orm::set_query_timeout(0);
+    Orm::set_single_statement_save(true);
     let pool = Orm::pool().expect("pool");
 
     verify_insert_parity(&recorder, pool).await;

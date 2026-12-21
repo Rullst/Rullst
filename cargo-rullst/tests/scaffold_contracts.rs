@@ -461,6 +461,34 @@ fn state_changing_html_blueprints_emit_and_enforce_csrf_tokens() {
     }
 }
 
+/// `source` as `rustfmt --edition 2024` prints it, or unchanged without
+/// rustfmt, as `blueprints::apply` writes it.
+fn rustfmt(source: &str) -> String {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let Ok(mut child) = Command::new("rustfmt")
+        .args(["--edition", "2024", "--emit", "stdout"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return source.to_owned();
+    };
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(source.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    if output.status.success() {
+        String::from_utf8(output.stdout).unwrap()
+    } else {
+        source.to_owned()
+    }
+}
+
 #[test]
 fn apply_materializes_each_public_blueprint_without_path_drift() {
     for spec in BLUEPRINTS {
@@ -494,6 +522,12 @@ fn apply_materializes_each_public_blueprint_without_path_drift() {
         for (relative, contents) in expected {
             let actual = std::fs::read_to_string(root.join(relative))
                 .unwrap_or_else(|error| panic!("{}:{relative}: {error}", spec.key));
+            // Rust sources are written through rustfmt when it is installed.
+            let contents = if relative.ends_with(".rs") {
+                rustfmt(&contents)
+            } else {
+                contents
+            };
             assert_eq!(actual, contents, "{}:{relative}: write drift", spec.key);
         }
         let (idor_count, idor_findings) = scan_idor_vulnerabilities(&root.join("src"));

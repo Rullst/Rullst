@@ -58,7 +58,8 @@ pub(crate) fn write_project_files(
         env_config::append_api_token(path)?;
     }
 
-    crate::blueprints::apply(
+    let mut rustfmt = crate::generators::rustfmt::Batch::new();
+    crate::blueprints::apply_formatted(
         options.blueprint_selection,
         path,
         project_name,
@@ -68,6 +69,7 @@ pub(crate) fn write_project_files(
         db_needed,
         &options.orm_pattern,
         &options.frontend_engine,
+        &mut rustfmt,
     )?;
 
     if plan.docker {
@@ -90,19 +92,35 @@ pub(crate) fn write_project_files(
                 "  ✅ .github/workflows/ci.yml (format, Clippy, tests, daily cargo audit, secret scan) and .github/dependabot.yml"
                     .green()
             );
-            println!(
-                "{}",
-                "     Run `cargo fmt --all` before the first push: the workflow checks formatting."
-                    .white()
-                    .dimmed()
-            );
         }
+    }
+    // One line for the whole project, however many files were left as rendered.
+    if report == Report::Print
+        && let Some(problem) = rustfmt.problem()
+    {
+        println!("{}", unformatted_notice(problem, plan.ci).yellow());
     }
     match report {
         Report::Print => crate::generators::ai_context::generate_ai_context(Some(path))?,
         Report::Quiet => crate::generators::ai_context::write_project_context(path)?,
     }
     Ok(())
+}
+
+/// The warning printed when some Rust sources of the new project were
+/// written without rustfmt.
+pub(crate) fn unformatted_notice(
+    problem: &crate::generators::rustfmt::FormatError,
+    ci: bool,
+) -> String {
+    let check = if ci {
+        ", because the generated workflow checks formatting"
+    } else {
+        ""
+    };
+    format!(
+        "  ⚠️ Some Rust sources were written unformatted: {problem}. Run `cargo fmt --all` before the first push{check}."
+    )
 }
 
 fn bootstrap_database(path: &Path) {

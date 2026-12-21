@@ -58,11 +58,31 @@ fn a_label_spread_over_continuation_lines_is_refused_beside_a_remote_definition(
     }
 }
 
+/// No layer shows a remote image in `input`: neither CommonMark reading,
+/// as written or normalized, nor the bracket reader.
+fn no_layer_refuses(input: &str) {
+    assert_eq!(threat(input), None, "input: {input:?}");
+    assert!(
+        !markdown_parser::has_remote_image(input),
+        "parser, input: {input:?}"
+    );
+    assert!(
+        !markdown_images::has_remote_image(&input.to_lowercase()),
+        "reader, input: {input:?}"
+    );
+}
+
 #[test]
-fn a_remote_definition_with_another_label_refuses_the_image() {
-    reader_refuses("![x] text\n\n[y]: https://example.invalid/p.png");
-    reader_refuses("![x](local.png)\n\n[y]:\n> - 1. //example.invalid/p.png");
-    reader_refuses("![x]\n\n```\n[y]: <//example.invalid/p.png>\n```");
+fn a_remote_definition_with_another_label_does_not_refuse_the_image() {
+    // Accepted since 13.1.0-rc.2: the labels share no key, so no renderer
+    // can resolve the image to the remote definition.
+    no_layer_refuses("![x] text\n\n[y]: https://example.invalid/p.png");
+    no_layer_refuses("![x](local.png)\n\n[y]:\n> - 1. //example.invalid/p.png");
+    no_layer_refuses("![x]\n\n```\n[y]: <//example.invalid/p.png>\n```");
+    // The same shapes with labels that a renderer could match are refused.
+    reader_refuses("![x] text\n\n[X]: https://example.invalid/p.png");
+    reader_refuses("![x](local.png)\n\n[x]:\n> - 1. //example.invalid/p.png");
+    reader_refuses("![a][y]\n\n```\n[y]: <//example.invalid/p.png>\n```");
 }
 
 #[test]

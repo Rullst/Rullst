@@ -117,6 +117,13 @@ rules come from real failures; follow them on any similar machine.
   apply the same `cargo update -p <crate>@<version>` in the root and the
   affected `*/fuzz` directories on a fresh branch, run
   `.github/check-fuzz-locks.sh`, and close the old pull request with a link.
+- **SQLx updates.** The ORM pool's release hook (`rullst-orm/src/pool/release.rs`)
+  calls SQLx's `Connection::flush`, which SQLx marks `#[doc(hidden)]`, so a
+  0.9.x release may change what it does without a compile error. On every SQLx
+  update, re-read that method in `sqlx-mysql` (it must still only read the
+  answers owed to the connection) and check that the MySQL and MariaDB
+  driver-contract cases in `rullst-orm/tests/driver_contract/cancelled_begin.rs`
+  still pass.
 - **Dependabot action updates** change only `.github/workflows`. The
   workflows that `cargo rullst new` and `cargo rullst add browser-tests`
   write (`cargo-rullst/src/generators/project/ci/.github/workflows/ci.yml`,
@@ -464,6 +471,21 @@ ask the maintainer to paste one into a chat.
   usage limit or a crash never loses work.
 - Review every report before merging: the decisions an assistant made, what it
   could not verify locally, and the CI result of the merged combination.
+- A security-relevant pull request (WAF, guardrails, authentication, sessions,
+  rate limiting, cryptography, tenant isolation, generated security code) gets
+  an independent review by an assistant or a person who did not write it. The
+  reviewer runs code on the pull request's head, not only reads it: the changed
+  crates' tests, and a throwaway test for each bypass or defect hypothesis that
+  reading cannot settle. The review says in its first line whether code was
+  run, and marks each claim of the pull request as proved by a test or as not
+  verified.
+- If the author changes the design after that review (not only wording or
+  tests), the changed files are reviewed independently again before merging.
+  The coordinator's own reading of the new version does not replace it.
+- Public text of a fix (changelog fragment, migration guide, upgrade rule
+  message, pull request body) says what the new code does and what an operator
+  must do. It does not explain how to attack an application built with an
+  earlier release.
 - Usage limits are part of planning: estimate packages before starting them,
   and finish and merge work in progress before starting new work when a limit
   is close.

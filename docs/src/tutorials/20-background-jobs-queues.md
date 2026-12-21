@@ -66,7 +66,10 @@ async fn configure() -> Result<(Queue, WorkerHandle), QueueError> {
 ```
 
 Dropping `WorkerHandle` stops processing. On graceful shutdown, call
-`handle.shutdown().await` and inspect its typed error. It stops polling and
+`handle.shutdown().await` and inspect its typed error: besides a failure of the
+shutdown itself, it is the first worker error not yet read with
+`next_error()`, such as a job that failed earlier, so log it rather than fail
+the process with it. It stops polling and
 cancels running handlers; the SQLite and Redis drivers requeue each job whose
 handler was actually cancelled, while a handler that finished first keeps its
 own result. The worker never cancels a claim in flight: graceful shutdown waits

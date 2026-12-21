@@ -7,9 +7,10 @@
 //! 3. chat-template control tokens (`<|im_start|>`, `[INST]`, `<<SYS>>`);
 //! 4. Markdown image links to `http(s)` URLs, a common exfiltration beacon;
 //! 5. invisible characters that ordinary text does not need (zero-width
-//!    spaces, bidi embeddings, overrides and isolates, word joiners, fillers
-//!    and Unicode tag characters outside the England, Scotland and Wales flag
-//!    emoji).
+//!    spaces, bidi embeddings, overrides and isolates, word joiners, fillers,
+//!    Unicode tag characters outside flag emoji that spell a listed ISO
+//!    3166-2 subdivision code, and ideographic variation selectors anywhere
+//!    but directly after a CJK ideograph).
 //!
 //! **How:** a fixed list of English phrases and tokens, matched after
 //! lowercasing, removing soft hyphens, zero-width joiners and non-joiners,
@@ -20,14 +21,16 @@
 //! example Base64) instruction passes. Homoglyphs are not detected. Indirect
 //! injection through retrieved documents, tool results or files is not
 //! inspected unless you pass that text in yourself. Legitimate text can be
-//! refused, such as a question about prompt injection, any Markdown image
-//! with a web URL, a Japanese name written with an ideographic variation
-//! selector or a subdivision flag emoji other than the three above. The
-//! invisible characters that pass (zero-width joiners and non-joiners, soft
-//! hyphens, bidi marks, variation selectors) are accepted in any number, so
-//! a run of them can carry data a person does not see; since 13.1.0 the
-//! zero-width joiner and non-joiner are among them, because Persian, Indic
-//! scripts and emoji sequences need them. [`ai_firewall_middleware`] reads
+//! refused, such as a question about prompt injection or any Markdown image
+//! with a web URL. Raw HTML `<img>` elements are not inspected here
+//! (`rullst-ai`'s guardrail inspects them). The invisible characters that
+//! pass (zero-width joiners and non-joiners, soft hyphens, bidi marks,
+//! variation selectors) are accepted in any number, so a run of them can
+//! carry data a person does not see; since 13.1.0 the zero-width joiner and
+//! non-joiner are among them, because Persian, Indic scripts and emoji
+//! sequences need them, and so are listed subdivision flags and one
+//! ideographic variation selector after an ideograph, each of which carries
+//! a choice among the listed codes or the 240 selectors. [`ai_firewall_middleware`] reads
 //! at most 1 MiB and only the JSON fields named `prompt`, `content` or
 //! `message`.
 //!
@@ -228,8 +231,9 @@ impl LlmFirewall {
     /// spaces, bidi controls, fillers, tag characters and the others listed
     /// in the module documentation.
     ///
-    /// Since 13.1.0 the zero-width joiner and non-joiner and the England,
-    /// Scotland and Wales flag emoji are kept, as [`Self::inspect_prompt`]
+    /// Since 13.1.0 the zero-width joiner and non-joiner, flag emoji that
+    /// spell a listed subdivision code and an ideographic variation selector
+    /// directly after an ideograph are kept, as [`Self::inspect_prompt`]
     /// accepts them.
     pub fn sanitize_unicode(input: &str) -> String {
         unicode::classify(input)
