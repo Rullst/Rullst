@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797816356683,
+  "lastUpdate": 1797821593119,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -30687,6 +30687,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 4143,
             "range": "± 30",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8ab9491eb9b6b4b7749115a46f859554d9eff4ce",
+          "message": "fix(studio): commit hook on the SQLite connection of /studio/sql and a precise 501 for private in-memory databases (#1057)\n\n* fix(studio): read shared in-memory SQLite in /studio/sql and refuse commits on its connection\n\nSQLite ignores SQLITE_OPEN_READONLY for a connection joining a shared\nin-memory cache opened read-write, so Studio's SQLite connection now sets a\ncommit hook that rolls back every commit. Shared in-memory databases\n(strict-sqlite sqlite::memory:, named mode=memory&cache=shared URLs) are\ncovered by the flow tests; a database private to each connection of a\nsqlx::Any pool still answers 501, with a text that says how to name it.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(studio): refuse no file URL whose mode is not memory\n\nKills the missed mutant of the mode guard in is_private_memory.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(studio): classify in-memory SQLite URLs as sqlx and SQLite share them\n\nmay_be_private follows sqlx-sqlite 0.9's URL parsing (mode=memory turns\nthe shared cache back on; form decoding; empty pairs) and SQLite's naming\n(an in-memory database is shared only by a file: URI name), refusing\nspellings it cannot model. Tests compare each verdict with two real\nconnections. Docs: table locks can make an application write fail with\n\"database is deadlocked\"; a database Studio opens first stays read-only.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(studio): clarify the commit hook sentence and the strict-sqlite private-cache case\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T23:36:37-03:00",
+          "tree_id": "c9141ca503a91d531cf90aec3d829643364a52a8",
+          "url": "https://github.com/Rullst/Rullst/commit/8ab9491eb9b6b4b7749115a46f859554d9eff4ce"
+        },
+        "date": 1797821592116,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 805,
+            "range": "± 29",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 599,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1434,
+            "range": "± 38",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 2303,
+            "range": "± 42",
             "unit": "ns/iter"
           }
         ]
