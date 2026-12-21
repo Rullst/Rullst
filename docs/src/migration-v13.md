@@ -2218,9 +2218,13 @@ records one you have checked.
   to stop it. Dropping the handle when `main` returns aborts the worker: a job
   in flight stays `processing` until its lease stalls (`stalled_after`, 600
   seconds by default), and the fifth stall fails it. Keep the handle and call
-  `worker_handle.shutdown().await?` after `Server::run` returns, as the 13.1
-  CLI prints; the job then goes back to the queue at once. No rule reports
-  this.
+  `worker_handle.shutdown().await` after `Server::run` returns, as the 13.1
+  CLI prints; the job then goes back to the queue at once. Log the error it
+  returns (`if let Err(error) = worker_handle.shutdown().await {
+  tracing::warn!(%error, "queue worker reported an error before it stopped"); }`)
+  instead of passing it on with `?`: it is the first worker error not yet read
+  with `next_error()`, a job that failed hours earlier included, and `?` would
+  make the stop exit with an error. No rule reports this.
 - **JSON write routes of the API starter and `make:controller --api`.** A
   write route that is not registered in `machine_endpoints()` is guarded only
   by the browser CSRF check, which is not authentication: any client that

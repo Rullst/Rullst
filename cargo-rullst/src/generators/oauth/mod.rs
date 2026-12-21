@@ -1,7 +1,7 @@
 //! `cargo rullst make:oauth <provider>`: sign-in with Google, GitHub,
 //! Microsoft or Apple for the account model of `cargo rullst auth`, the SaaS
 //! starter and the LMS example, or for an application's own sign-in through
-//! its authentication contract (`src/auth_contract.rs`) (v13 preview).
+//! its authentication contract (`src/auth_contract.rs`).
 //!
 //! The generated code keeps login challenges in the application database
 //! through `rullst::connect::challenge`, links provider identities in one
@@ -148,7 +148,7 @@ fn render_identity(accounts: Accounts, registered: bool, migration: &str) -> (St
 
 pub(crate) fn command() -> Command {
     Command::new("make:oauth")
-        .about("Add sign-in with an OAuth/OpenID Connect provider to the accounts of `cargo rullst auth`, the SaaS starter or the LMS example, or to an application's own sign-in through src/auth_contract.rs (v13 preview)")
+        .about("Add sign-in with an OAuth/OpenID Connect provider to the accounts of `cargo rullst auth`, the SaaS starter or the LMS example, or to an application's own sign-in through src/auth_contract.rs")
         .arg(
             Arg::new("provider")
                 .required(true)

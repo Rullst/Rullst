@@ -470,5 +470,19 @@ fn new_projects_set_app_behavior_13_1_in_rullst_toml() {
             parsed.app.behavior,
             rullst_core::config::BehaviorVersion::V13_1
         );
+        // The comment names each of the four changes the setting switches on.
+        let comment = text
+            .split("behavior = \"13.1\"")
+            .next()
+            .expect("comment before the setting");
+        for change in [
+            "RULLST_ENV",
+            "Extension<SecurityConfig>",
+            "the WAF adds rules",
+            "Server::rate_limit",
+            "migration-v13.html#what-app-behavior--131-switches",
+        ] {
+            assert!(comment.contains(change), "{change}: {comment}");
+        }
     }
 }

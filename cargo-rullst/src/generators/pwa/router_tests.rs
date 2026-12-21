@@ -50,16 +50,25 @@ fn the_router_flag_is_read_from_the_command_line() {
 fn a_router_without_health_probes_is_mounted_inside_its_header_layer() {
     let temporary = tempfile::tempdir().unwrap();
     let root = saas(temporary.path());
-    let probes = format!(
-        "    // `/health` and `/ready` for container, Kubernetes and PaaS probes.\n    {HEALTH}\n"
-    );
     let main = read(&root, "src/main.rs");
+    // The router chain's indentation, as rustfmt wrote it (or not).
+    let comment = "// `/health` and `/ready` for container, Kubernetes and PaaS probes.";
+    let indent: String = main
+        .lines()
+        .find(|line| line.trim_start() == comment)
+        .unwrap()
+        .chars()
+        .take_while(|character| *character == ' ')
+        .collect();
+    let probes = format!("{indent}{comment}\n{indent}{HEALTH}\n");
     assert!(main.contains(&probes));
     // A router created before 13.0.0-alpha.6 still has its own header layer.
-    let headers = "    .layer(rullst::server::from_fn(rullst::security::headers_middleware))\n";
-    let server =
-        "    // `Server` adds CSRF, the secure headers and the WAF in every environment.\n";
-    let older = main.replace(&format!("{server}{probes}"), headers);
+    let headers =
+        format!("{indent}.layer(rullst::server::from_fn(rullst::security::headers_middleware))\n");
+    let server = format!(
+        "{indent}// `Server` adds CSRF, the secure headers and the WAF in every environment.\n"
+    );
+    let older = main.replace(&format!("{server}{probes}"), &headers);
     assert_ne!(older, main);
     fs::write(root.join("src/main.rs"), older).unwrap();
 
@@ -69,9 +78,9 @@ fn a_router_without_health_probes_is_mounted_inside_its_header_layer() {
     writes::apply(&planned.edits).unwrap();
     let mounted = read(&root, "src/main.rs");
     assert!(
-        mounted.contains(
-            "\n    // Service worker and offline page (cargo rullst make:pwa).\n    .merge_axum(crate::pwa::router().into_axum())\n    .layer(rullst::server::from_fn(rullst::security::headers_middleware))"
-        ),
+        mounted.contains(&format!(
+            "\n{indent}// Service worker and offline page (cargo rullst make:pwa).\n{indent}.merge_axum(crate::pwa::router().into_axum())\n{headers}"
+        )),
         "{mounted}"
     );
     syn::parse_file(&mounted).unwrap();

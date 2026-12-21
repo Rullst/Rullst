@@ -1,5 +1,6 @@
 //! `cargo rullst new` outside a terminal: dry runs, the never-prompt rule and
-//! the next steps; `cargo rullst tour` as a plain list. No project is built.
+//! the next steps; `cargo rullst tour` as a plain list. No project is built;
+//! `rustfmt` checks that the generated sources are formatted.
 use std::{
     fs,
     path::Path,
@@ -41,6 +42,38 @@ fn count_files(root: &Path) -> usize {
         }
     }
     count
+}
+
+/// The Rust sources below `root`, outside `.git`.
+fn rust_sources(root: &Path, sources: &mut Vec<std::path::PathBuf>) {
+    for entry in fs::read_dir(root).unwrap() {
+        let entry = entry.unwrap();
+        let kind = entry.file_type().unwrap();
+        if kind.is_dir() && entry.file_name() != ".git" {
+            rust_sources(&entry.path(), sources);
+        } else if kind.is_file() && entry.path().extension().is_some_and(|ext| ext == "rs") {
+            sources.push(entry.path());
+        }
+    }
+}
+
+/// Fails unless every Rust source of `project` is as `cargo fmt` (rustfmt,
+/// edition 2024) writes it: the generated workflow checks this first.
+fn assert_formatted(project: &Path, profile: &[&str]) {
+    let mut sources = Vec::new();
+    rust_sources(project, &mut sources);
+    assert!(!sources.is_empty(), "{profile:?}");
+    let check = Command::new("rustfmt")
+        .current_dir(project)
+        .args(["--edition", "2024", "--check"])
+        .args(&sources)
+        .output()
+        .expect("rustfmt runs");
+    assert!(
+        check.status.success(),
+        "{profile:?}: the starter is not formatted\n{}",
+        text(&check)
+    );
 }
 
 fn previewed_count(output: &str) -> usize {
@@ -101,6 +134,7 @@ fn dry_runs_preview_exactly_the_files_a_real_run_writes_and_write_nothing() {
 
         let created = cli(temporary.path(), &arguments);
         assert!(created.status.success(), "{}", text(&created));
+        assert_formatted(&temporary.path().join(&name), profile);
         assert_eq!(
             previewed_count(&preview_text),
             count_files(&temporary.path().join(&name)),

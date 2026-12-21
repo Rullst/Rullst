@@ -121,7 +121,9 @@ fn the_saas_starter_is_wired_end_to_end() {
         );
         assert!(
             router.find("\"/login/mfa\"").unwrap()
-                > router.find("\"/login\", rullst::routing::post").unwrap()
+                > router
+                    .find("rullst::routing::post(controllers::auth_controller::login_submit)")
+                    .unwrap()
         );
         assert!(!router.contains("csrf_middleware"));
         let main = read(&root, "src/main.rs");

@@ -12,7 +12,7 @@ use writes::Edit;
 
 pub(crate) fn command() -> Command {
     Command::new("make:age-gate")
-        .about("Add an explicit first-party age declaration to a SaaS dashboard (v13 preview)")
+        .about("Add an explicit first-party age declaration to a SaaS dashboard; answers are declared, not verified")
         .arg(Arg::new("blueprint").long("blueprint").default_value("saas").value_parser(["saas"]))
         .arg(
             Arg::new("privacy-source")
@@ -24,12 +24,14 @@ pub(crate) fn command() -> Command {
             Arg::new("minimum-age")
                 .long("minimum-age")
                 .required(true)
-                .value_parser(clap::value_parser!(u8).range(1..=120)),
+                .value_parser(clap::value_parser!(u8).range(1..=120))
+                .help("Minimum age in whole years (1 to 120) that a visitor declares to reach /dashboard; your policy decision, not a legal default"),
         )
         .arg(
             Arg::new("policy-version")
                 .long("policy-version")
-                .required(true),
+                .required(true)
+                .help("Identifier of this policy, recorded with every age decision; use a new one when the policy changes (letters, digits, _ - . :, at most 128)"),
         )
         .arg(
             Arg::new("tenant-ref")
@@ -212,6 +214,18 @@ fn plan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_policy_options_explain_their_values() {
+        let help = command().render_long_help().to_string();
+        for text in [
+            "Minimum age in whole years (1 to 120)",
+            "Identifier of this policy, recorded with every age decision",
+        ] {
+            assert!(help.contains(text), "{help}");
+        }
+        assert!(!help.contains("preview"), "{help}");
+    }
 
     #[test]
     fn generated_dashboard_binds_only_the_fixed_tenant() {

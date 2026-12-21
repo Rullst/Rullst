@@ -14,6 +14,8 @@ use syn::{Attribute, Expr, Fields, Lit, Pat, Token};
 mod capital_mail;
 #[path = "rust/functions.rs"]
 mod functions;
+#[path = "rust/match_cover.rs"]
+mod match_cover;
 #[path = "rust/nexus_build.rs"]
 mod nexus_build;
 #[path = "rust/non_exhaustive.rs"]
@@ -533,10 +535,12 @@ impl<'ast> Visit<'ast> for Visitor<'_, '_> {
 
     fn visit_expr_match(&mut self, expr: &'ast syn::ExprMatch) {
         if !expr.arms.iter().any(|arm| catches_all(&arm.pat)) {
+            // A name inside a constructor another arm matches whole
+            // (`Err(_)`) does not count.
             let names = |name: &str| {
                 expr.arms
                     .iter()
-                    .any(|arm| mentions(arm.pat.to_token_stream(), name))
+                    .any(|arm| match_cover::names_uncovered(&arm.pat, name, &expr.arms))
             };
             if names("FieldKind") {
                 self.hit(&NEXUS_FIELD_KIND_MATCH, line(expr.match_token.span()));

@@ -1,6 +1,6 @@
 # Optional dashboard age declaration
 
-This generated v13 preview asks for an explicit declaration before each dashboard
+This generated consumer asks for an explicit declaration before each dashboard
 visit. It does not verify age, capture a photo, request a birth date or establish
 guardianship. Use it only when the service's assessed policy permits declarations.
 Other actions, including billing, retain their own authorization requirements.
