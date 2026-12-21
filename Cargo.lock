@@ -5791,6 +5791,8 @@ dependencies = [
  "hmac",
  "http 1.5.0",
  "http-body",
+ "hyper",
+ "hyper-util",
  "jiff 1.0.0",
  "libloading",
  "opentelemetry",

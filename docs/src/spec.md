@@ -2074,6 +2074,69 @@ the same server-authoritative controls.
   before Axum waits for accepted requests and then becomes stopped. Dependency
   checks/timeouts, component updates, replica consensus, load-balancer timing,
   authorization and the deployment termination deadline remain host contracts.
+* **Connection and request limits (13.1.0-rc.2, opt-in):** four settings,
+  none set by default, each read from the `[server]` table of `Rullst.toml`
+  and replaced by the `Server` builder method of the same purpose:
+  `request_head_timeout_seconds` (`Server::request_head_timeout`),
+  `request_body_timeout_seconds` (`Server::request_body_timeout`),
+  `max_connections` (`Server::max_connections`) and
+  `shutdown_drain_timeout_seconds` (`Server::shutdown_drain_timeout`). A
+  timeout of zero or over 86,400 seconds (builder: zero or over 24 hours) and
+  a `max_connections` of zero or over 1,048,576 stop start-up with
+  `ServerError::Configuration` naming the key or method. With none of them
+  set, `Server` serves with `axum::serve` exactly as before. With any of them
+  set it accepts connections with its own loop (`server/limits/connections.rs`),
+  which speaks HTTP/1.1 with upgrades only: `axum::serve` also answers a
+  client that opens with the HTTP/2 preface (HTTP/2 over cleartext) when the
+  build enables hyper's HTTP/2 support, and the limited loop closes such a
+  connection without an answer. The development hot-reload server ignores
+  the four settings.
+  - The **head deadline** is hyper's `header_read_timeout`: a connection
+    that has not sent a complete request head within the deadline of being
+    accepted, or of its previous response on a keep-alive connection, is
+    closed without a response, so it is also the keep-alive idle limit.
+  - The **body deadline** is a layer outside the security baseline (whose
+    WAF and CSRF check read bodies) and inside the log of refused requests.
+    It starts when the request reaches the layer, right after its head was
+    read, and covers the whole body. When the deadline has passed while a
+    reader (the WAF, CSRF, an extractor, a handler streaming the body) waits
+    for the next part, that read fails, and whatever the reader answered is
+    replaced by `408 Request Timeout` with `Connection: close`,
+    `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`; the
+    access log writes `refused by body-timeout`, and the connection closes
+    after the response. A part already received is still delivered, so a
+    body read to its end in time, a request without a body, the time a
+    handler spends after reading the body, response streams (server-sent
+    events) and WebSocket messages are not affected. `408` was chosen over
+    closing the connection silently because the reader that failed is
+    inside the request's service, which can still answer, and RFC 9110
+    defines `408` with `close` for exactly this case. The layer sits outside
+    the baseline, so the `408` carries only the headers listed here.
+  - **`max_connections`** is a semaphore taken before each `accept`: at the
+    limit the server stops accepting, further connections wait in the
+    operating system's listen queue and are accepted as open ones close.
+    The place is released when the socket closes, so a keep-alive connection
+    between requests, a server-sent event stream and a WebSocket connection
+    after its upgrade each hold one. With HTTP/1.1 a connection carries one
+    request at a time, so this also bounds the requests and request bodies
+    in progress; a bound on bodies alone would leave idle and half-sent
+    heads, upgraded connections and file descriptors unbounded. Without the
+    two deadlines a client can hold every place by sending nothing.
+  - The **drain deadline** starts when the shutdown future resolves: the
+    server stops accepting, asks every connection to end after its current
+    response (an idle one closes at once) and waits; at the deadline it
+    aborts the connections still open, which drops their handlers' futures,
+    logs a `warn` event with their count and returns. Without it the wait
+    has no limit, as before. WebSocket connections run on tasks of their
+    own after the upgrade and were never part of the drain; they end when
+    the process exits.
+  Loopback tests in `rullst-core/src/server/limits_loopback_tests.rs`
+  cover a stalled half body (`408`, then closed, at the deadline), a body
+  still arriving steadily (cut at the deadline too), the head and keep-alive
+  deadlines, the connection limit with a plain and an upgraded connection,
+  the drain deadline ending a slow handler, a drain without deadline waiting
+  for one, and a slow but progressing upload succeeding with no limit and
+  within every limit. These settings may become defaults in 14.0.
 * **Access log and default log filter:** `Server` prints one `[HTTP] METHOD
   path -> status (ms)` line per request on stdout, never with the query
   string. Since 13.0.0-alpha.6 a background thread writes the lines: a

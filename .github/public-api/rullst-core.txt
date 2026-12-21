@@ -611,6 +611,7 @@ pub rullst_core::RullstConfig::app: rullst_core::AppConfig
 pub rullst_core::RullstConfig::database: rullst_core::DatabaseConfig
 pub rullst_core::RullstConfig::security: rullst_core::SecurityConfig
 pub rullst_core::RullstConfig::storage: rullst_core::config::StorageConfig
+pub rullst_core::RullstConfig::server: rullst_core::config::ServerConfig
 impl rullst_core::RullstConfig
 pub async fn rullst_core::RullstConfig::load_from_file(path: &str) -> core::result::Result<Self, rullst_core::config::ConfigError>
 pub fn rullst_core::RullstConfig::environment(&self) -> core::result::Result<rullst_core::config::Environment, rullst_core::config::ConfigError>
@@ -776,11 +777,15 @@ pub async fn rullst_core::Server::run(self, port: u16) -> core::result::Result<(
 pub async fn rullst_core::Server::run_with_shutdown<F>(self, port: u16, shutdown: F) -> core::result::Result<(), rullst_core::ServerError> where F: core::future::future::Future<Output = ()> + core::marker::Send + 'static
 pub fn rullst_core::Server::access_log_paths(self, paths: rullst_core::config::AccessLogPaths) -> Self
 pub fn rullst_core::Server::auto_migrate(self, enabled: bool) -> Self
+pub fn rullst_core::Server::max_connections(self, limit: usize) -> Self
 pub fn rullst_core::Server::new(router: rullst_core::Router) -> Self
 pub fn rullst_core::Server::new_hot<S: core::convert::Into<alloc::string::String>>(lib_path: S) -> Self
 pub fn rullst_core::Server::rate_limit(self, limiter: rullst_core::RateLimiter) -> Self
+pub fn rullst_core::Server::request_body_timeout(self, timeout: core::time::Duration) -> Self
+pub fn rullst_core::Server::request_head_timeout(self, timeout: core::time::Duration) -> Self
 pub fn rullst_core::Server::schedule(self, scheduler: rullst_core::Scheduler) -> Self
 pub fn rullst_core::Server::shield(self, shield: rullst_core::TrafficShield) -> Self
+pub fn rullst_core::Server::shutdown_drain_timeout(self, timeout: core::time::Duration) -> Self
 pub fn rullst_core::Server::trusted_proxies(self, config: rullst_core::security::TrustedProxyConfig) -> Self
 pub fn rullst_core::Server::with_db<S: core::convert::Into<alloc::string::String>>(self, db_url: S) -> Self
 pub fn rullst_core::Server::with_dev_queue(self, queue: impl core::convert::Into<alloc::sync::Arc<rullst_core::Queue>>) -> Self
@@ -1466,6 +1471,23 @@ impl core::panic::unwind_safe::RefUnwindSafe for rullst_core::config::Environmen
 impl core::panic::unwind_safe::UnwindSafe for rullst_core::config::Environment
 pub use rullst_core::config::RullstConfig = struct rullst_core::RullstConfig
 pub use rullst_core::config::SecurityConfig = struct rullst_core::SecurityConfig
+#[non_exhaustive] pub struct rullst_core::config::ServerConfig
+pub rullst_core::config::ServerConfig::request_head_timeout_seconds: core::option::Option<u64>
+pub rullst_core::config::ServerConfig::request_body_timeout_seconds: core::option::Option<u64>
+pub rullst_core::config::ServerConfig::max_connections: core::option::Option<u64>
+pub rullst_core::config::ServerConfig::shutdown_drain_timeout_seconds: core::option::Option<u64>
+impl core::clone::Clone for rullst_core::config::ServerConfig
+impl core::cmp::Eq for rullst_core::config::ServerConfig
+impl core::cmp::PartialEq for rullst_core::config::ServerConfig
+impl core::default::Default for rullst_core::config::ServerConfig
+impl core::fmt::Debug for rullst_core::config::ServerConfig
+impl core::marker::Copy for rullst_core::config::ServerConfig
+impl<'de> serde_core::de::Deserialize<'de> for rullst_core::config::ServerConfig
+impl core::marker::Send for rullst_core::config::ServerConfig
+impl core::marker::Sync for rullst_core::config::ServerConfig
+impl core::marker::Unpin for rullst_core::config::ServerConfig
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_core::config::ServerConfig
+impl core::panic::unwind_safe::UnwindSafe for rullst_core::config::ServerConfig
 #[non_exhaustive] pub struct rullst_core::config::StorageConfig
 pub rullst_core::config::StorageConfig::root: core::option::Option<alloc::string::String>
 impl core::clone::Clone for rullst_core::config::StorageConfig

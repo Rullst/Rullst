@@ -7,10 +7,12 @@ mod csrf_static;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod project_setting;
 mod security_validation;
+mod server_limits;
 mod waf_exemptions;
 
 pub use access_log::AccessLogPaths;
 pub use behavior::BehaviorVersion;
+pub use server_limits::ServerConfig;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use project_setting::parse_dotenv_entries;
@@ -145,6 +147,10 @@ pub struct RullstConfig {
     #[serde(default)]
     /// File storage settings.
     pub storage: StorageConfig,
+    #[serde(default)]
+    /// Opt-in connection and request limits of `Server` (`[server]`). Added
+    /// in 13.1.0-rc.2.
+    pub server: ServerConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Default)]
