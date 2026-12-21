@@ -22,9 +22,9 @@
 //! translator on any other prefix puts its IPv4 clients in one /64, which
 //! one hit bans. The ban decision reads client-sent headers (`Sec-Fetch-*`,
 //! `Origin`, `Referer`): a client that sends them, or a scanner that drives a
-//! real browser, is refused and recorded but not banned. Browsers send `Sec-Fetch-*` only over HTTPS (and to `localhost`),
-//! so over plain HTTP a link without a referrer still bans the person who
-//! opens it.
+//! real browser, is refused and recorded but not banned. Browsers send
+//! `Sec-Fetch-*` only over HTTPS (and to `localhost`), so over plain HTTP a
+//! link without a referrer still bans the person who opens it.
 //!
 //! **Operator duties:** take the peer address from the socket or a trusted
 //! proxy, choose trap paths your application never serves, and use network
