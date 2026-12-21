@@ -38,7 +38,9 @@ denial, media decoding, captions/keyboard interaction, withdrawal and deletion.
 A production application of the maintainer uses the Bunny adapter with a real Bunny
 Stream library (create, browser upload, status, update, deletion and private playback);
 no automated test runs against a live account, and transcoding, CDN and iframe edge
-cases are not covered by Rullst's own tests. Signed URLs do not imply
+cases are not covered by Rullst's own tests. The manual check below passed
+against a real test library on 21 December 2026 (see
+[Validating against a real account](#validating-against-a-real-account)). Signed URLs do not imply
 DRM, immediate revocation of existing capabilities or prevention of all copying.
 
 See the [managed-video acceptance roadmap](managed-video-roadmap.md) and the
@@ -127,13 +129,33 @@ update. Last, it deletes the video and reads it back to confirm that it is
 gone. When an earlier step fails, it still deletes the video directly at Bunny,
 and it prints the video's id to stderr when the video is created, so a
 leftover can be deleted by hand. Notifications (webhooks) are not exercised:
-they need a public endpoint.
+they need a public endpoint. Bunny's player answers a refused embed with HTTP
+200 and an error page whose title is the status; the check counts that page as
+the status in its title.
 
 Values are never printed; only whether each variable is set. stdout receives a
 Markdown report (date, crate version, the result, time and HTTP status or
 typed error of each step, and what was not exercised) without keys, URLs,
 library or video ids. The exit status is 0 when every step passed, 1 when one
 failed and 2 when the check refused to start, before creating anything.
+
+### What was validated
+
+On 21 December 2026 the maintainer's test library passed the check with
+13.1.0-rc.1 code in both modes:
+
+- `full`: library listing, create, TUS upload, processing, publish; signed
+  embed and HLS URLs opened, and the same URLs with one token character changed
+  or without the token were refused (embed and CDN token authentication on); a
+  metadata update held past the 20-second timeout ended with `Uncertain`, and
+  the same update finished with a 43-second timeout after the lease; delete and
+  read-back.
+- `upload-only`: the same lifecycle steps, and the playback grant was refused
+  with `Unsupported`.
+
+Not validated live: the MP4 fallback (off in that library), notifications
+(webhooks), resuming an interrupted upload, uploads of more than one 1 MiB
+chunk, DRM and CDN caching.
 
 ## S3-compatible object storage (S3, R2, MinIO)
 

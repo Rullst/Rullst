@@ -1,0 +1,2 @@
+### Fixed
+- `rullst-media`'s `bunny_live_check` example counts Bunny's player error page (HTTP 200 with the status in its title) as a refused embed, so a library with embed token authentication on no longer fails the tampered and unsigned embed steps. The check passed against a real Bunny Stream test library on 21 December 2026; `docs/src/managed-video.md` lists what it validated and what it did not.
