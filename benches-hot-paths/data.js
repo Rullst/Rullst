@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797807937361,
+  "lastUpdate": 1797816049292,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst 13.1 Hot Paths Benchmark": [
@@ -4793,6 +4793,288 @@ window.BENCHMARK_DATA = {
             "name": "security_stack/browser_form/13.1",
             "value": 6630,
             "range": "± 739",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3ecc909026067e1e6db80e5fc3e9db81a6539076",
+          "message": "fix(ai): narrow guardrail false positives and inspect raw HTML images (#1046)\n\n* fix(ai): narrow guardrail false positives and inspect raw HTML images\n\nMatch image labels against remote definitions by ASCII key, accept one\nideographic variation selector after an ideograph and listed subdivision\nflags, and refuse raw HTML image tags with non-local sources.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* chore(ci): exclude the generated subdivision tables from the typo check\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* chore(sonar): skip the rullst-ai copy of the subdivision table in duplication\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* chore(sonar): skip both generated subdivision tables in duplication\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* refactor(ai): split label tags without index arithmetic\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(ai): state that HTML inspection has no opt-out and narrow the label claim\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T22:11:24-03:00",
+          "tree_id": "c960cc5bf94d7382e3b20920a1a433a2f6c4cb35",
+          "url": "https://github.com/Rullst/Rullst/commit/3ecc909026067e1e6db80e5fc3e9db81a6539076"
+        },
+        "date": 1797816044764,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "reference/fnv_table_1mib",
+            "value": 1144901,
+            "range": "± 2310",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reference/ascii_lowercase_1mib",
+            "value": 30399,
+            "range": "± 99",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/13.0",
+            "value": 3205,
+            "range": "± 24",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/13.1",
+            "value": 3909,
+            "range": "± 25",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/no_waf",
+            "value": 1497,
+            "range": "± 17",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_96kib/13.0",
+            "value": 892887,
+            "range": "± 5854",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_96kib/13.1",
+            "value": 937182,
+            "range": "± 4508",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_96kib/13.0",
+            "value": 2223681,
+            "range": "± 5363",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_96kib/13.1",
+            "value": 6480341,
+            "range": "± 21969",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_1mib/13.0",
+            "value": 9588940,
+            "range": "± 183764",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_1mib/13.1",
+            "value": 9917912,
+            "range": "± 59745",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib/13.0",
+            "value": 23348723,
+            "range": "± 40894",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib/13.1",
+            "value": 68455607,
+            "range": "± 211954",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_s/13.0",
+            "value": 24445809,
+            "range": "± 62116",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_s/13.1",
+            "value": 71777091,
+            "range": "± 163612",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_concurrent/8x_crafted_text_1mib/13.0",
+            "value": 91670992,
+            "range": "± 849862",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_concurrent/8x_crafted_text_1mib/13.1",
+            "value": 266397970,
+            "range": "± 6225438",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf/generate_csrf_token",
+            "value": 105,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf/mask_csrf_token",
+            "value": 100,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csp_nonce/generate",
+            "value": 35,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csp_nonce/get_or_insert_and_read",
+            "value": 90,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reference/rng_base64_64b",
+            "value": 72,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/text_mint",
+            "value": 1789,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/text_cookie",
+            "value": 1662,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/post_verify",
+            "value": 2028,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/no_layers",
+            "value": 602,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/13.0",
+            "value": 3186,
+            "range": "± 16",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/13.1",
+            "value": 2622,
+            "range": "± 23",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/no_layers",
+            "value": 684,
+            "range": "± 19",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/13.0",
+            "value": 3562,
+            "range": "± 22",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/13.1",
+            "value": 3034,
+            "range": "± 31",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/no_layers",
+            "value": 721,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/13.0",
+            "value": 3815,
+            "range": "± 16",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/13.1",
+            "value": 3182,
+            "range": "± 36",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/no_layers",
+            "value": 813,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/13.0",
+            "value": 3849,
+            "range": "± 22",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/13.1",
+            "value": 3233,
+            "range": "± 33",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/no_layers",
+            "value": 1208,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/13.0",
+            "value": 6208,
+            "range": "± 81",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/13.1",
+            "value": 5704,
+            "range": "± 35",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/no_layers",
+            "value": 1508,
+            "range": "± 55",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/13.0",
+            "value": 8556,
+            "range": "± 177",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/13.1",
+            "value": 9197,
+            "range": "± 52",
             "unit": "ns/iter"
           }
         ]
