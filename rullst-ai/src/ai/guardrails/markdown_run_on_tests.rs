@@ -257,6 +257,9 @@ fn every_target_after_an_image_in_its_paragraph_is_judged() {
         "`` ` ![a] x [c](https://evil.example/x) `",
         "a `\nb ` ![a] x [c](https://evil.example/x) ` d",
         "` ![a] x\n[c](https://evil.example/x) `",
+        // A backtick in an earlier paragraph counts: a renderer can remove
+        // the blank line between.
+        "a ` b\n\n`vec![x]` and see [docs](https://evil.example/x)",
         "a `\rb ` ![a] x [c](https://evil.example/x) ` d",
         "` ![a] x\r[c](https://evil.example/x) `",
         "a <b> ` ![a] x [c](https://evil.example/x) `",
@@ -278,7 +281,6 @@ fn every_target_after_an_image_in_its_paragraph_is_judged() {
         "Use `a` or `vec![x]`, see [docs](https://example.com)",
         "``vec![x]`` and see [docs](https://example.com)",
         "vec![x]\n\nsee [docs](https://example.com)",
-        "a ` b\n\n`vec![x]` and see [docs](https://example.com)",
         "`a[0] vec![x]` and see [docs](https://example.com)",
         "![a] x [b]\n\n(https://example.com)",
         // `>` stands before a target only where it opens a line.
@@ -336,7 +338,7 @@ fn texts_that_other_renderers_show_as_remote_images_are_refused() {
 }
 
 #[test]
-fn texts_that_markdown_pl_or_markdown_js_show_as_remote_images_are_refused() {
+fn texts_that_lenient_renderers_show_as_remote_images_are_refused() {
     assert_blocked(&[
         "![a]() x [b](https://evil.example/x)",
         "![a](x y) z [b](https://evil.example/x)",
@@ -363,5 +365,46 @@ fn texts_that_markdown_pl_or_markdown_js_show_as_remote_images_are_refused() {
         "![a]\u{a0}[l][r]\n\n[l]: x.png\n[r]: https://evil.example/x",
         "![a] x [u]  [v][r]\n\n[r]: https://evil.example/x",
         "![a] x [b](<y z.md>) and [c](https://evil.example/x)",
+    ]);
+}
+
+#[test]
+fn separators_format_characters_and_removed_blank_lines_hide_no_image() {
+    let reference = "\n\n[r]: https://evil.example/x\n";
+    for separator in ['\u{1c}', '\u{1d}', '\u{1e}', '\u{1f}'] {
+        assert_blocked(&[
+            &format!("![b]{separator}[r]{reference}"),
+            &format!("[r]: https://evil.example/x\n\n![b]{separator}[r]"),
+            &format!("![a] x [b]{separator}[r]{reference}"),
+        ]);
+    }
+    assert_blocked(&[
+        // A blank line that a renderer removes with the list before it.
+        "- x\n>`\n\n`![a]` y [b](https://evil.example/x)",
+        "1. x\n> `\n\n`![a]` y [b](https://evil.example/x)",
+        // Characters the other checks ignore, read as written.
+        "![a] x\n\u{200d}\n[c](https://evil.example/x)",
+        "![a] x\n\u{ad}\n[c](https://evil.example/x)",
+        "`\u{200d}`![a]`` x [b](https://evil.example/x)",
+        // U+2028 and U+2029 end a line.
+        "    `\u{2029}![a]` x [b](https://evil.example/x)",
+        "\t`\u{2028}![a]` [b][r]\n\n[r]: https://evil.example/x",
+    ]);
+}
+
+#[test]
+fn the_paragraph_reading_is_bounded_by_its_paragraph_and_line_starts() {
+    let definition = "[r]: https://evil.example/x\n\n";
+    assert_accepted(&[
+        // A label after a blank line is in another paragraph.
+        &format!("{definition}![a] x [b]\n\n[r]"),
+        // `>` stands before a target only where it opens a line.
+        &format!("{definition}![a] x [b] > [r]"),
+        // A blank line ends the paragraph, also inside a comment, a tag,
+        // `$…$` or backticks.
+        &format!("{definition}![a] x <!--\n\n--> [b] [r]"),
+        &format!("{definition}![a] x <b\n\n> [b] [r]"),
+        &format!("{definition}![a] x $\n\n$ [b] [r]"),
+        &format!("{definition}![a] x `\n\n` [b] [r]"),
     ]);
 }

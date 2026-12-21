@@ -151,20 +151,22 @@ that does not open its line, could name any image. Text after an image is also j
 its own local destination: a later `]` that closes no bracket opened after the image (brackets
 paired with and without backslash escapes, and with and without code spans, `<…>` tags and `$…$`
 hiding them), a label right after the image's own, and every `]` after the image in the same
-paragraph, however the brackets between pair and whatever spans stand between. White space, line
-breaks and block quote markers may come before the destination or reference. An image inside a
-code span is not judged this last way only when renderers pair that span alike: from the start of
-its paragraph every backtick run has the same length and pairs on its line, and no `[`, `<` or `\`
-stands outside the spans before it. The image is refused when that destination is not certainly
-local or that label could name a remote definition. So `[![logo](logo.png)](https://…)`,
-`[![logo]](https://…)`, `vec![x] (https://…)`, `![logo](logo.png) and [site](https://…)` and Rust
-code such as `use vec![x] and see [docs](https://…)` in one paragraph are refused, while the same
-image and link in separate paragraphs, or with the code in a code span (`` `vec![x]` ``), pass.
-On the Markdown files and Rust sources of 1,369 crates.io package versions, judging text after
-images this way refuses 22 of 48,890 Markdown sections (split at headings) and 1 of 51,251 rustdoc
-comment blocks that the guardrail accepts without it; read as whole files, it refuses 361 of 5,500
-sampled `.rs` files, 346 of them generated `web-sys` bindings, whose inner attributes are followed
-without a blank line by `#[doc = "[MDN Documentation](https://…)"]`. Raw HTML is read too: the start tags of `img`,
+paragraph, however the brackets between pair and whatever spans stand between. White space (with
+the separators U+001C to U+001F), line breaks and block quote markers may come before the
+destination or reference; in the same-paragraph reading the white space does not cross a blank line
+and `>` counts only where it opens a line. An image inside a code span is not judged this last way
+only when renderers pair that span alike: from the start of the text every backtick run has the
+same length and pairs on its line, and no `[`, `<` or `\` stands outside the spans before it. The
+image is refused when that destination is not certainly local or that label could name a remote
+definition. So `[![logo](logo.png)](https://…)`, `[![logo]](https://…)`, `vec![x] (https://…)`,
+`![logo](logo.png) and [site](https://…)` and Rust code such as
+`use vec![x] and see [docs](https://…)` in one paragraph are refused, while the same image and link
+in separate paragraphs, or with the code in a code span (`` `vec![x]` ``), pass. On the Markdown
+files and Rust sources of 1,364 crates.io package versions, judging text after images this way
+refuses 24 of 48,714 Markdown sections (split at headings) and 4 of 64,708 rustdoc comment blocks
+that the guardrail accepts without it; read as whole files, it refuses 356 of 5,500 sampled `.rs`
+files, 344 of them generated `web-sys` bindings, whose inner attributes are followed without a
+blank line by `#[doc = "[MDN Documentation](https://…)"]`. Raw HTML is read too: the start tags of `img`,
 `image`, `source`, `input`, `video` and `audio`, anywhere in the text (code and comments included),
 with any quoting, case or line breaks and also when left open, are refused when a `name=value` pair
 in them, also one inside another attribute's value, whose name ends in `src`, `srcset`, `href` or
@@ -178,7 +180,7 @@ The invisible controls refused are zero-width spaces, bidirectional embeddings, 
 isolates, word joiners, fillers, Unicode tag characters and the variation selectors supplement. Soft
 hyphens, bidirectional marks, emoji variation selectors and, since 13.1.0, the zero-width joiner and
 non-joiner (emoji sequences, Persian, Indic scripts) are removed before phrase matching instead of
-being blocked. Since 13.1.0 the tag characters of a flag emoji are accepted when they spell a listed
+being blocked; the image checks read the text both with them removed and as written. Since 13.1.0 the tag characters of a flag emoji are accepted when they spell a listed
 ISO 3166-2 subdivision code (England, Scotland, Wales, Texas and about 5,000 others), and one
 ideographic variation selector is accepted directly after a CJK unified ideograph (a Japanese name
 variant). Any number of the removed characters passes, and each accepted flag or variation sequence

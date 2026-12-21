@@ -56,11 +56,10 @@ pub(super) fn has_run_on_target(
         })
     });
     paired || {
-        let starts = paragraph_starts(text.as_bytes());
         let mut bangs: Vec<usize> = images
             .iter()
             .map(|(bang, _)| *bang)
-            .filter(|bang| !in_plain_code_span(text, &starts, *bang))
+            .filter(|bang| !in_plain_code_span(text, *bang))
             .collect();
         bangs.sort_unstable();
         paragraph_targets(text, &bangs, &mut remote)
@@ -70,7 +69,13 @@ pub(super) fn has_run_on_target(
 /// White space or a block quote marker, which can stand between a `]` and
 /// what follows it.
 pub(super) fn is_gap(character: char) -> bool {
-    character.is_whitespace() || character == '>'
+    is_space(character) || character == '>'
+}
+
+/// White space, also the information separators U+001C to U+001F, which
+/// some renderers' patterns read as white space.
+fn is_space(character: char) -> bool {
+    character.is_whitespace() || matches!(character, '\u{1c}'..='\u{1f}')
 }
 
 fn inside(spans: &[Range<usize>], index: usize) -> bool {
@@ -190,7 +195,7 @@ fn target_in_paragraph(rest: &str) -> Option<Target<'_>> {
             (index, '\n') if blank_line_follows(&rest.as_bytes()[index + 1..]) => return None,
             (_, '\n' | '\r') => line_start = true,
             (_, '>') if line_start => {}
-            (_, character) if character.is_whitespace() => {}
+            (_, character) if is_space(character) => {}
             (index, _) => break index,
         }
     };
@@ -202,35 +207,16 @@ fn target_in_paragraph(rest: &str) -> Option<Target<'_>> {
     }
 }
 
-/// Where each paragraph of `bytes` starts: the start of the text and each
-/// line break before a blank line.
-fn paragraph_starts(bytes: &[u8]) -> Vec<usize> {
-    std::iter::once(0)
-        .chain(
-            bytes
-                .iter()
-                .enumerate()
-                .filter(|(index, byte)| **byte == b'\n' && blank_line_follows(&bytes[index + 1..]))
-                .map(|(index, _)| index),
-        )
-        .collect()
-}
-
 /// Whether the `!` at `bang` lies inside a code span that renderers which
 /// differ in how they pair backticks, read escapes, links and raw HTML, and
-/// split blocks all read alike. From the start of its paragraph (`starts`)
-/// every backtick run before it has the same length and pairs with the next
-/// one on the same line, no `[`, `<` or `\` stands outside those spans, the
-/// last run before the `!` opens a span, and a run of the same length
-/// follows the `!` on its line.
-fn in_plain_code_span(text: &str, starts: &[usize], bang: usize) -> bool {
+/// split blocks all read alike. From the start of the text (a renderer can
+/// remove the blank line that ends a paragraph) every backtick run before it
+/// has the same length and pairs with the next one on the same line, no `[`,
+/// `<` or `\` stands outside those spans, the last run before the `!` opens
+/// a span, and a run of the same length follows the `!` on its line. A line
+/// ends at a line feed, a carriage return, U+2028 or U+2029.
+fn in_plain_code_span(text: &str, bang: usize) -> bool {
     let bytes = text.as_bytes();
-    let start = starts
-        .partition_point(|start| *start <= bang)
-        .checked_sub(1)
-        .and_then(|last| starts.get(last))
-        .copied()
-        .unwrap_or(0);
     let run_at = |index: usize| {
         bytes[index..]
             .iter()
@@ -239,7 +225,7 @@ fn in_plain_code_span(text: &str, starts: &[usize], bang: usize) -> bool {
     };
     let mut length = None;
     let mut open = false;
-    let mut index = start;
+    let mut index = 0;
     while index < bang {
         match bytes[index] {
             b'`' => {
@@ -251,7 +237,7 @@ fn in_plain_code_span(text: &str, starts: &[usize], bang: usize) -> bool {
                 index += run;
                 continue;
             }
-            b'\n' | b'\r' if open => return false,
+            _ if open && line_break_at(bytes, index) => return false,
             b'[' | b'<' | b'\\' if !open => return false,
             _ => {}
         }
@@ -261,10 +247,9 @@ fn in_plain_code_span(text: &str, starts: &[usize], bang: usize) -> bool {
         return false;
     }
     // A run of that length closes the span on the same line.
-    let line = bytes[bang..]
-        .iter()
-        .position(|byte| matches!(byte, b'\n' | b'\r'))
-        .map_or(bytes.len(), |end| bang + end);
+    let line = (bang..bytes.len())
+        .find(|index| line_break_at(bytes, *index))
+        .unwrap_or(bytes.len());
     let mut index = bang;
     while index < line {
         let run = run_at(index);
@@ -274,6 +259,15 @@ fn in_plain_code_span(text: &str, starts: &[usize], bang: usize) -> bool {
         index += run.max(1);
     }
     false
+}
+
+/// Whether a line feed, a carriage return, U+2028 or U+2029 starts at
+/// `index`.
+fn line_break_at(bytes: &[u8], index: usize) -> bool {
+    matches!(
+        bytes.get(index..),
+        Some([b'\n' | b'\r', ..] | [0xe2, 0x80, 0xa8 | 0xa9, ..])
+    )
 }
 
 /// Whether `rest`, after a line break, holds only spaces, tabs and carriage

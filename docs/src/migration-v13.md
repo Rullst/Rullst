@@ -2513,9 +2513,13 @@ Most applications have nothing to change.
   `![logo](logo.png) and [site](https://…)` and
   `use vec![x] and see [docs](https://…)` in one paragraph are refused;
   put such Rust code in a code span or its own paragraph). Measured on the
-  sources of 1,369 crates.io package versions, this refuses 22 of 48,890
-  Markdown sections and 361 of 5,500 whole `.rs` files (346 of them
-  generated `web-sys` bindings) that the guardrail accepts without it. It also refuses raw HTML `img`, `image`, `source`,
+  sources of 1,364 crates.io package versions, this refuses 24 of 48,714
+  Markdown sections and 356 of 5,500 whole `.rs` files (344 of them
+  generated `web-sys` bindings) that the guardrail accepts without it.
+  The same-paragraph reading replaced a first-target rule before release
+  and is narrower than it in three ways: a label after a blank line, a `>`
+  that does not open a line, and a target after a blank line inside a
+  comment, tag, `$…$` or backticks do not count as the image's target. It also refuses raw HTML `img`, `image`, `source`,
   `input`, `video` and `audio` tags whose source attributes are not
   certainly local, `data:` URLs included, wherever they stand. Such a text
   that 13.0.0 accepted, such as a prompt or retrieved passage that quotes a

@@ -225,20 +225,22 @@ name any image, so they refuse every image beside a remote definition. Text afte
 its own local destination: a later `]` that closes no bracket opened after the image (brackets
 paired with and without backslash escapes, and with and without code spans, `<…>` tags and `$…$`
 hiding them), a label right after the image's own, and every `]` after the image in the same
-paragraph, however the brackets between pair and whatever spans stand between. White space, line
-breaks and block quote markers may come before the destination or reference. An image inside a
-code span is not judged this last way only when renderers pair that span alike: from the start of
-its paragraph every backtick run has the same length and pairs on its line, and no `[`, `<` or `\`
-stands outside the spans before it. The image is refused when that destination is not certainly
-local or that label could name a remote definition. So `[![logo](logo.png)](https://…)`,
-`[![logo]](https://…)`, `vec![x] (https://…)`, `![logo](logo.png) and [site](https://…)` and Rust
-code such as `use vec![x] and see [docs](https://…)` in one paragraph are refused, while the same
-image and link in separate paragraphs, or with the code in a code span (`` `vec![x]` ``), pass.
-On the Markdown files and Rust sources of 1,369 crates.io package versions, judging text after
-images this way refuses 22 of 48,890 Markdown sections (split at headings) and 1 of 51,251 rustdoc
-comment blocks that the guardrail accepts without it; read as whole files, it refuses 361 of 5,500
-sampled `.rs` files, 346 of them generated `web-sys` bindings, whose inner attributes are followed
-without a blank line by `#[doc = "[MDN Documentation](https://…)"]`. Code is therefore not exempt:
+paragraph, however the brackets between pair and whatever spans stand between. White space (with
+the separators U+001C to U+001F), line breaks and block quote markers may come before the
+destination or reference; in the same-paragraph reading the white space does not cross a blank line
+and `>` counts only where it opens a line. An image inside a code span is not judged this last way
+only when renderers pair that span alike: from the start of the text every backtick run has the
+same length and pairs on its line, and no `[`, `<` or `\` stands outside the spans before it. The
+image is refused when that destination is not certainly local or that label could name a remote
+definition. So `[![logo](logo.png)](https://…)`, `[![logo]](https://…)`, `vec![x] (https://…)`,
+`![logo](logo.png) and [site](https://…)` and Rust code such as
+`use vec![x] and see [docs](https://…)` in one paragraph are refused, while the same image and link
+in separate paragraphs, or with the code in a code span (`` `vec![x]` ``), pass. On the Markdown
+files and Rust sources of 1,364 crates.io package versions, judging text after images this way
+refuses 24 of 48,714 Markdown sections (split at headings) and 4 of 64,708 rustdoc comment blocks
+that the guardrail accepts without it; read as whole files, it refuses 356 of 5,500 sampled `.rs`
+files, 344 of them generated `web-sys` bindings, whose inner attributes are followed without a
+blank line by `#[doc = "[MDN Documentation](https://…)"]`. Code is therefore not exempt:
 a text that quotes a remote image as an example is refused (13.0 skipped images and definitions it
 read as code).
 

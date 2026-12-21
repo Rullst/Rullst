@@ -8,8 +8,10 @@
 //! Each models the inline grammar that decides images: code spans, backslash
 //! escapes, reference and inline images, and in markdown-js the links and
 //! autolinks it reads first. Of the block grammar each models paragraphs,
-//! block quotes and link reference definitions; other blocks rarely occur in
-//! the generated texts.
+//! block quotes and link reference definitions, keeping the blank lines
+//! around a definition; lists, headings and code blocks are read as
+//! paragraph text, so what a renderer does when it removes a list or a
+//! definition together with the blank line after it is not modelled.
 
 use std::collections::HashMap;
 

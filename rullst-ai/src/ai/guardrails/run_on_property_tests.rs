@@ -93,11 +93,12 @@ fn shows_run_on_remote(text: &str, escapes: bool, spans: bool, defined: bool) ->
     let bytes = text.as_bytes();
     let plain = plain(text, escapes, spans);
     let is = |index: usize, byte: u8| bytes.get(index) == Some(&byte) && plain[index];
-    // What follows the `]` at `close`, past white space and `>` markers.
+    // What follows the `]` at `close`, past white space (as Python's `\s`
+    // reads it, U+001C to U+001F included) and `>` markers.
     let remote_after = |close: usize| {
         let Some((offset, _)) = text[close + 1..]
             .char_indices()
-            .find(|(_, c)| !c.is_whitespace() && *c != '>')
+            .find(|(_, c)| !c.is_whitespace() && !matches!(c, '>' | '\u{1c}'..='\u{1f}'))
         else {
             return false;
         };
@@ -197,6 +198,15 @@ fn run_on_text() -> impl Strategy<Value = String> {
             "[l]",
             "a <b ",
             "c > d",
+            "\u{1c}",
+            "\u{1f}",
+            "\u{2028}",
+            "\u{2029}",
+            "\u{ad}",
+            "\u{200d}",
+            "\n- ",
+            "\n1. ",
+            "- x\n>",
         ])
     };
     let pieces = || proptest::collection::vec(piece(), 0..6).prop_map(|p| p.concat());
@@ -211,7 +221,21 @@ fn run_on_text() -> impl Strategy<Value = String> {
         "[]",
     ]);
     let gap = one_of(&[
-        "", "", " ", "  ", "\t", "\n", " \n\n ", "\u{a0}", "\u{b}", "\u{3000}", "\n> ", "\n>\n> ",
+        "",
+        "",
+        " ",
+        "  ",
+        "\t",
+        "\n",
+        " \n\n ",
+        "\u{a0}",
+        "\u{b}",
+        "\u{3000}",
+        "\n> ",
+        "\n>\n> ",
+        "\u{1e}",
+        "\u{2029}",
+        "\n\u{200d}\n",
     ]);
     let definitions = one_of(&["", DEFINITION]);
     (

@@ -4936,10 +4936,14 @@ provider](capital-custom-provider.md)); the
   without code spans, `<…>` tags and `$…$` hiding brackets), the `]` of a
   label right after the image's own, and every `]` after the image in the
   same paragraph (up to a blank line), however brackets pair and whatever
-  spans stand between; for this last reading an image inside a code span
-  counts unless, from the start of its paragraph, every backtick run has
-  the same length and pairs on its line and no `[`, `<` or `\` stands
-  outside the spans before it. A nested `]` followed by white space and `(` makes a label
+  spans stand between; for this last reading the white space before a
+  target does not cross a blank line, `>` counts only where it opens a
+  line, and an image inside a code span counts unless, from the start of
+  the text, every backtick run has the same length and pairs on its line
+  (U+2028 and U+2029 end a line) and no `[`, `<` or `\` stands outside the
+  spans before it. White space includes U+001C to U+001F, and the image
+  readers read the text both with the removed format characters removed
+  and as written. A nested `]` followed by white space and `(` makes a label
   unclear, and white space between the slashes of a leading `//` counts as
   an address. Since 13.1.0-rc.2 raw HTML `img`, `image`,
   `source`, `input`, `video` and `audio` start tags, which run to where the
