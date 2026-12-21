@@ -3630,13 +3630,23 @@ while portability and semantic review remain the model author's responsibility.
   session registry and AI's `SqlChatMemory`. Application code that calls
   `Pool::begin` or `begin_with` on a MySQL pool itself remains exposed; use
   `Orm::begin_transaction` or `Orm::transaction` there. A second limit of
-  SQLx's MySQL driver (0.9.1) is not covered by any of this: a statement
-  dropped inside a transaction while the server answers its first
-  preparation on that connection leaves the connection checked out. In a
-  measurement on MySQL 8.4.13 the pool had not freed its slot after 30 s; the
-  slot is expected to be freed when the server or a proxy closes the
-  connection (for the server, `wait_timeout`), which was not measured. A
-  statement still in the connection's statement cache is not affected.
+  SQLx's MySQL driver (0.9.1): a statement dropped inside a transaction while
+  the server answers its first preparation on that connection leaves the
+  driver unable to read the answers it still owes, and SQLx's release ping
+  waits for them with no time limit. In a measurement on MySQL 8.4.13 the
+  pool had not freed its slot after 30 s; the slot is expected to be freed
+  when the server or a proxy closes the connection (for the server,
+  `wait_timeout`), which was not measured. A pool created by `Orm::init*`
+  bounds this: on MySQL/MariaDB its release hook first reads the answers
+  still owed to a returning connection, for at most 5 s, and closes the
+  connection when they do not arrive (the server rolls back the transaction
+  of a closed connection); the pool opens a new one when it is needed. A
+  connection with nothing owed reads nothing, so the hook adds no round trip;
+  one that owes answers that take longer to read (the rest of a large result
+  a dropped stream left unread, a long rollback) is closed too instead of
+  being reused. A MySQL pool not created by `Orm::init*` keeps SQLx's
+  unbounded wait. A statement still in the
+  connection's statement cache is not affected.
 * A generated `stream()` running on a managed or task-scoped transaction keeps
   that transaction locked between rows until it is consumed or dropped. While
   it is open, every other generated ORM call, `Orm::transaction` and

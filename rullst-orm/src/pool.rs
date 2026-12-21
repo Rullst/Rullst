@@ -16,6 +16,7 @@ mod config;
 mod dsn;
 mod liveness;
 mod placeholders;
+mod release;
 mod savepoint;
 mod telemetry;
 // Used by `rullst-nexus`, `rullst-studio` and `rullst-capital`.
@@ -105,7 +106,7 @@ impl Orm {
             .acquire_time_level(tracing::log::LevelFilter::Info)
             .acquire_slow_level(tracing::log::LevelFilter::Warn)
             .acquire_slow_threshold(POOL_SLOW_ACQUIRE_THRESHOLD)
-            .after_release(savepoint::release_outside_transaction)
+            .after_release(release::settle_then_release)
     }
 
     /// `options` adjusted for the database `database_url` names: see
