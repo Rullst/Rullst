@@ -349,6 +349,8 @@ mod tests {
 
     #[test]
     fn writes_hand_the_system_at_most_one_chunk() {
+        // The cap the documentation states.
+        assert_eq!(WRITE_CHUNK, 262_144);
         let big = vec![0_u8; 3 * WRITE_CHUNK];
         assert_eq!(chunk(&big).len(), WRITE_CHUNK);
         assert_eq!(chunk(&big[..WRITE_CHUNK + 1]).len(), WRITE_CHUNK);
