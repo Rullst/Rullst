@@ -43,10 +43,30 @@ mod tests {
         let config = parse("[database]\nurl = \"sqlite://db.sqlite\"\n");
         assert_eq!(config.database.max_connections, None);
         assert_eq!(config.database.query_timeout_secs, None);
+        assert_eq!(config.database.single_statement_save, None);
         assert!(config.validate().is_ok());
         let debug = format!("{:?}", config.database);
         assert!(debug.contains("max_connections: None"), "{debug}");
         assert!(debug.contains("query_timeout_secs: None"), "{debug}");
+        assert!(debug.contains("single_statement_save: None"), "{debug}");
+    }
+
+    #[test]
+    fn the_single_statement_save_is_a_boolean() {
+        for enabled in [true, false] {
+            let config = parse(&format!(
+                "[database]\nquery_timeout_secs = 0\nsingle_statement_save = {enabled}\n"
+            ));
+            assert_eq!(config.database.single_statement_save, Some(enabled));
+            assert_eq!(config.validate(), Ok(()));
+        }
+        for value in ["\"true\"", "1", "\"yes\""] {
+            let toml = format!("[database]\nsingle_statement_save = {value}\n");
+            assert!(
+                matches!(RullstConfig::from_toml(&toml), Err(ConfigError::Parse(_))),
+                "{toml}"
+            );
+        }
     }
 
     #[test]

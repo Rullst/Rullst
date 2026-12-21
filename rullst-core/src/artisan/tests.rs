@@ -241,15 +241,16 @@ async fn artisan_reads_the_sqlite_journal_mode_of_rullst_toml() {
     assert_eq!(config, OrmConfig::default());
 }
 
-/// The pool size and query timeout of `Rullst.toml` reach the pool that
-/// Artisan (and `Server`) opens; a value out of range stops it first.
+/// The pool size, query timeout and single-statement save of `Rullst.toml`
+/// reach the pool that Artisan (and `Server`) opens; a value out of range
+/// stops it first.
 #[tokio::test]
-async fn artisan_reads_the_pool_size_and_query_timeout_of_rullst_toml() {
+async fn artisan_reads_the_pool_settings_of_rullst_toml() {
     use rullst_orm::OrmConfig;
     let sized = project(
         None,
         Some(
-            "[database]\nurl = \"sqlite://app.db\"\nmax_connections = 24\nquery_timeout_secs = 0\n",
+            "[database]\nurl = \"sqlite://app.db\"\nmax_connections = 24\nquery_timeout_secs = 0\nsingle_statement_save = true\n",
         ),
     );
     let (_, config) = resolve_project_database(sized.path(), None, environment(None))
@@ -260,6 +261,7 @@ async fn artisan_reads_the_pool_size_and_query_timeout_of_rullst_toml() {
         OrmConfig::default()
             .with_max_connections(24)
             .with_query_timeout_secs(0)
+            .with_single_statement_save(true)
     );
 
     for (toml, setting) in [

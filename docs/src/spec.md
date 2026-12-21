@@ -2441,8 +2441,10 @@ the same server-authoritative controls.
   `Server::with_db` value when `Server::run` intercepts the command, the process
   `DATABASE_URL`, `DATABASE_URL` in `./.env` (never overriding the process
   environment), then `[database].url` parsed as TOML. Both initialize the
-  pool with the `[database] sqlite_journal_mode`, `max_connections` and
-  `query_timeout_secs` of `Rullst.toml` (see ORM Driver Selection); a
+  pool with the `[database] sqlite_journal_mode`, `max_connections`,
+  `query_timeout_secs` and `single_statement_save` of `Rullst.toml` (see ORM
+  Driver Selection); a non-boolean `single_statement_save` is a parse error,
+  and a
   `max_connections` of 0 or a `query_timeout_secs` above 86,400 stops either
   before it connects with an error naming the setting
   (`ConfigError::InvalidDatabaseConfiguration`, since 13.1.0-rc.2). There is no implicit
@@ -3706,7 +3708,8 @@ while portability and semantic review remain the model author's responsibility.
 * Since 13.1 a direct `save()` that sends one statement can run it without
   `BEGIN`/`COMMIT`, so the statement commits on its own and the save records
   no `rullst.orm.transaction.begin` span. That needs the application's opt-in
-  (`Orm::set_single_statement_save(true)`, off by default; since
+  (`Orm::set_single_statement_save(true)`, `OrmConfig::with_single_statement_save`
+  or `[database] single_statement_save = true`, off by default; since
   13.1.0-rc.2, as 13.1.0-rc.1 took the query timeout alone as the switch, so
   a 13.0 application that turned the timeout off keeps its transactions;
   `[app] behavior = "13.1"` does not turn it on), a model that is not auditable and declares no `before_save`/`after_save` hook
@@ -4040,19 +4043,27 @@ while portability and semantic review remain the model author's responsibility.
   every process on one host and a local filesystem (not NFS, SMB or Azure
   Files), and makes the database file alone an incomplete backup: back up with
   `sqlite3 <file> ".backup <copy>"` or `VACUUM INTO`.
-* **Pool size and query timeout** (since 13.1.0-rc.2): without a choice the
-  pool of `Orm::init`/`init_with_config` holds at most SQLx's 10 connections
-  and the query timeout is 30 seconds. `OrmConfig::with_max_connections(n)`
-  (at least 1) sizes the primary pool, and
-  `OrmConfig::with_query_timeout_secs(s)` (0 turns it off, at most 86,400)
-  sets the timeout as `Orm::set_query_timeout` does, only after the pool is
-  initialized; a value out of range fails `init_with_config` with
-  `Error::Validation` before connecting, and later `Orm::set_query_timeout`
-  calls still change the timeout. `Server` and Artisan read them from
-  `[database] max_connections` and `query_timeout_secs` in `Rullst.toml`;
-  without the keys nothing changes. A pool that the application initialized
-  before `Server` starts is used as it is, and `[database]` is then not
-  applied (its journal mode neither).
+* **Pool size, query timeout and single-statement save** (since
+  13.1.0-rc.2): without a choice the pool of `Orm::init`/`init_with_config`
+  holds at most SQLx's 10 connections, the query timeout is 30 seconds and
+  the single-statement save is off. `OrmConfig::with_max_connections(n)` (at
+  least 1, with no upper bound of Rullst's own; the database server's
+  connection limit, shared by every process that connects, still applies)
+  sizes the primary pool. `OrmConfig::with_query_timeout_secs(s)` (0 turns it
+  off, at most 86,400) and `OrmConfig::with_single_statement_save(b)` set the
+  timeout and the switch as `Orm::set_query_timeout` and
+  `Orm::set_single_statement_save` do, only after the pool is initialized; a
+  value out of range fails `init_with_config` with `Error::Validation` before
+  connecting and sets neither. `Server` and Artisan read them from
+  `[database] max_connections`, `query_timeout_secs` and
+  `single_statement_save` in `Rullst.toml`. Precedence, the same for all
+  three keys: a key applies where Core starts the pool, and only when it is
+  present (without the keys nothing changes); there it replaces what a
+  setter call made earlier chose. An application that started its own pool
+  before `Server` gets none of them (nor the journal mode), and a setter call
+  after the pool started (`Orm::set_query_timeout`,
+  `Orm::set_single_statement_save`) replaces the key's value. The pool size
+  has no setter and is fixed once the pool exists.
 * A SQLite file DSN without a `mode` parameter, or with `mode=rwc`, has its
   missing database file (and directory) created before connecting, at the
   percent-decoded path SQLx opens (`John%20Doe` is `John Doe`). An explicit

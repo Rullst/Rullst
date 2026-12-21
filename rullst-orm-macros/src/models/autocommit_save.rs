@@ -2,7 +2,8 @@
 //! `COMMIT` (since 13.1): the statement commits on its own, and the save runs
 //! nothing after it that could fail and would need a rollback.
 //!
-//! The application opts in with `Orm::set_single_statement_save(true)` (since
+//! The application opts in with `Orm::set_single_statement_save(true)` or
+//! `[database] single_statement_save = true` (since
 //! 13.1.0-rc.2; 13.1.0-rc.1 took the query timeout alone as the switch).
 //! Without it every save keeps its transaction, as in 13.0. A model qualifies
 //! at compile time when it is not auditable and declares no `before_save` or

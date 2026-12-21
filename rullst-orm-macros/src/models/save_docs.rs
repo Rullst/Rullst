@@ -17,7 +17,8 @@ For a counter, run one atomic statement such as \
 (`$1`, `$2` on PostgreSQL); raw SQL skips the model's tenant scope, policy, hooks, \
 audit and cache invalidation.
 
-When the application opted in with `Orm::set_single_statement_save(true)`, with the \
+When the application opted in with `Orm::set_single_statement_save(true)` (or \
+`single_statement_save = true` under `[database]` in `Rullst.toml`), with the \
 query timeout off (`Orm::set_query_timeout(0)`; it is 30 seconds by default) and \
 without auditing, hooks, a policy or observers, the save runs its single statement \
 without a transaction.
@@ -35,7 +36,8 @@ columns persist; the columns it did not write are then refreshed from the stored
 With nothing changed it writes nothing, and runs nothing after the `saving` \
 observers; without a `before_save` hook, policy or observers it does not even open \
 a transaction. When the application opted in with \
-`Orm::set_single_statement_save(true)`, with the query timeout off \
+`Orm::set_single_statement_save(true)` (or `single_statement_save = true` under \
+`[database]` in `Rullst.toml`), with the query timeout off \
 (`Orm::set_query_timeout(0)`; it is 30 seconds by default) and without auditing, \
 hooks, a policy or observers, an insert, or \
 an update that writes every column of a model without `#[orm(db_default)]` or \

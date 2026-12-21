@@ -76,6 +76,7 @@ pub struct OrmConfig {
     sqlite_journal_mode: Option<SqliteJournalMode>,
     max_connections: Option<u32>,
     query_timeout_secs: Option<u64>,
+    single_statement_save: Option<bool>,
 }
 
 /// Largest query timeout [`OrmConfig::with_query_timeout_secs`] accepts: one
@@ -99,8 +100,9 @@ impl OrmConfig {
     }
 
     /// Sets the most connections the pool opens (at least 1; without it the
-    /// pool keeps SQLx's 10). Replicas are not affected. Added in
-    /// 13.1.0-rc.2.
+    /// pool keeps SQLx's 10). Replicas are not affected. The database's own
+    /// connection limit, shared by every process that connects, still
+    /// applies. Added in 13.1.0-rc.2.
     pub const fn with_max_connections(mut self, max_connections: u32) -> Self {
         self.max_connections = Some(max_connections);
         self
@@ -124,6 +126,20 @@ impl OrmConfig {
     /// any.
     pub const fn query_timeout_secs(&self) -> Option<u64> {
         self.query_timeout_secs
+    }
+
+    /// Turns the single-statement save on or off, as
+    /// [`Orm::set_single_statement_save`] does, once the pool has connected.
+    /// Without it the switch stays as it is (off unless the application
+    /// changed it). Added in 13.1.0-rc.2.
+    pub const fn with_single_statement_save(mut self, enabled: bool) -> Self {
+        self.single_statement_save = Some(enabled);
+        self
+    }
+
+    /// The choice of [`Self::with_single_statement_save`], if any.
+    pub const fn single_statement_save(&self) -> Option<bool> {
+        self.single_statement_save
     }
 
     /// Fails with `Error::Validation` when a chosen value is out of range.
@@ -164,8 +180,10 @@ impl Orm {
     /// while the mode changes, or the filesystem or VFS has no shared memory.
     ///
     /// A pool size or query timeout out of range fails with
-    /// `Error::Validation` before connecting. The query timeout is set only
-    /// once the pool is initialized.
+    /// `Error::Validation` before connecting. The query timeout and the
+    /// single-statement save are set only once the pool is initialized, so a
+    /// later [`Orm::set_query_timeout`] or [`Orm::set_single_statement_save`]
+    /// call replaces them.
     pub async fn init_with_config(
         database_url: &str,
         config: OrmConfig,
@@ -195,6 +213,9 @@ impl Orm {
         ))?;
         if let Some(secs) = config.query_timeout_secs {
             crate::schema::set_query_timeout(secs);
+        }
+        if let Some(enabled) = config.single_statement_save {
+            crate::schema::set_single_statement_save(enabled);
         }
         Ok(())
     }

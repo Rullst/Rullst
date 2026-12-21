@@ -37,13 +37,23 @@ fn the_default_config_keeps_the_pool_size_and_the_query_timeout() {
     let config = OrmConfig::default();
     assert_eq!(config.max_connections(), None);
     assert_eq!(config.query_timeout_secs(), None);
+    assert_eq!(config.single_statement_save(), None);
     assert!(config.validate().is_ok());
     let options = config.pool_options(crate::RullstPoolOptions::new());
     assert_eq!(options.get_max_connections(), 10, "SQLx's default");
 
     let chosen = OrmConfig::default()
         .with_max_connections(32)
-        .with_query_timeout_secs(0);
+        .with_query_timeout_secs(0)
+        .with_single_statement_save(true);
+    assert_eq!(chosen.single_statement_save(), Some(true));
+    assert_eq!(
+        chosen
+            .clone()
+            .with_single_statement_save(false)
+            .single_statement_save(),
+        Some(false)
+    );
     assert_eq!(chosen.max_connections(), Some(32));
     assert_eq!(chosen.query_timeout_secs(), Some(0));
     assert_eq!(chosen.sqlite_journal_mode(), None);

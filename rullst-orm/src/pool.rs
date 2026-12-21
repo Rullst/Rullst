@@ -366,6 +366,11 @@ impl Orm {
     /// transaction: an insert whose `id` does not decode as the model's key
     /// keeps the row when `save()` returns the decode error, and a save whose
     /// future is dropped after its statement was sent may still persist.
+    ///
+    /// `Server` and Artisan set it from `[database] single_statement_save`
+    /// in `Rullst.toml` when they open the pool and the key is present
+    /// ([`OrmConfig::with_single_statement_save`] in code); a call after that
+    /// replaces the key's value.
     pub fn set_single_statement_save(enabled: bool) {
         crate::schema::set_single_statement_save(enabled);
     }

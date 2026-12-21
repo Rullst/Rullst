@@ -2385,7 +2385,8 @@ These WAF changes apply to every application, whatever `behavior` says:
 ### `rullst-orm`
 
 - **Single-statement `save()`, opt-in.** With
-  `Orm::set_single_statement_save(true)` and the query timeout off
+  `Orm::set_single_statement_save(true)` (or `[database]
+  single_statement_save = true`, below) and the query timeout off
   (`Orm::set_query_timeout(0)`, or `query_timeout_secs = 0` below), a direct
   `save()` that sends one statement (an insert, a full-row update, or a
   tracked update that writes every column of a model without
@@ -2402,17 +2403,21 @@ These WAF changes apply to every application, whatever `behavior` says:
   13.1.0-rc.1 the timeout alone selected it: an application tried on rc.1
   with the timeout off gets its transactions back on rc.2 and calls
   `Orm::set_single_statement_save(true)` to keep the single statement.
-- **Pool size and query timeout in `Rullst.toml`** (since 13.1.0-rc.2,
-  opt-in). `[database] max_connections` (at least 1) sizes the pool that
-  `Server` and the Artisan commands open, which otherwise holds SQLx's 10
-  connections, and `[database] query_timeout_secs` (0 turns it off, at most
-  86,400) sets the query timeout, otherwise 30 seconds. A value out of range
-  stops start-up with an error naming the setting. Without the keys nothing
-  changes; a `query_timeout_secs` in `Rullst.toml` replaces a
-  `set_query_timeout` call made before `Server` opened the pool. In code,
-  `OrmConfig::with_max_connections` and `OrmConfig::with_query_timeout_secs`
-  do the same for `Orm::init_with_config`. See
-  [Pool size and query timeout](crates/orm.md#pool-size-and-query-timeout).
+- **Pool settings in `Rullst.toml`** (since 13.1.0-rc.2, opt-in).
+  `[database] max_connections` (at least 1; the database server's own
+  connection limit applies) sizes the pool that `Server` and the Artisan
+  commands open, which otherwise holds SQLx's 10 connections;
+  `[database] query_timeout_secs` (0 turns it off, at most 86,400) sets the
+  query timeout, otherwise 30 seconds; and `[database] single_statement_save
+  = true` allows the single-statement save above, otherwise off. A value out
+  of range stops start-up with an error naming the setting. Without the keys
+  nothing changes. A key applies where Core starts the pool and replaces a
+  setter call made before that; an application that started its own pool
+  before `Server` gets none of them, and a setter call after start replaces
+  the key's value. In code, `OrmConfig::with_max_connections`,
+  `with_query_timeout_secs` and `with_single_statement_save` do the same for
+  `Orm::init_with_config`. See
+  [Pool size, query timeout and single-statement save](crates/orm.md#pool-size-query-timeout-and-single-statement-save).
 - **Tracked updates of every column** no longer read the row back
   (`RETURNING *`, or a `SELECT` on MySQL and MariaDB), whatever the timeout, so
   a stored row that fails to decode or decrypt no longer fails such a save.

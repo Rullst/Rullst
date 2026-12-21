@@ -68,8 +68,8 @@ pub(crate) async fn resolve_project_database(
 }
 
 /// The pool settings that `[database]` in `Rullst.toml` chooses: the SQLite
-/// journal mode, the pool size and the query timeout, each only when its key
-/// is present.
+/// journal mode, the pool size, the query timeout and the single-statement
+/// save, each only when its key is present.
 #[cfg(feature = "orm")]
 pub(crate) fn orm_config(database: &crate::config::DatabaseConfig) -> rullst_orm::OrmConfig {
     let mut config = rullst_orm::OrmConfig::default();
@@ -81,6 +81,9 @@ pub(crate) fn orm_config(database: &crate::config::DatabaseConfig) -> rullst_orm
     }
     if let Some(secs) = database.query_timeout_secs {
         config = config.with_query_timeout_secs(secs);
+    }
+    if let Some(enabled) = database.single_statement_save {
+        config = config.with_single_statement_save(enabled);
     }
     config
 }

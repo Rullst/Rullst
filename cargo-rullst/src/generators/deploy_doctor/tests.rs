@@ -104,7 +104,7 @@ fn a_clean_production_snapshot_passes_every_inspected_check() {
 
 #[test]
 fn database_pool_settings_out_of_range_fail_on_their_own() {
-    let sized = "[database]\nmax_connections = 1\nquery_timeout_secs = 86400\n";
+    let sized = "[database]\nmax_connections = 1\nquery_timeout_secs = 86400\nsingle_statement_save = true\n";
     assert_eq!(
         statuses(&snapshot(sized, &PRODUCTION))[..2],
         [

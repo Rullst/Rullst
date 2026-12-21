@@ -200,8 +200,9 @@ pub struct DatabaseConfig {
     #[serde(default)]
     pub sqlite_journal_mode: Option<rullst_orm::SqliteJournalMode>,
     /// Most connections of the pool that `Server` and Artisan open
-    /// (`max_connections = 20`; at least 1). Without the key the pool keeps
-    /// SQLx's 10. Added in 13.1.0-rc.2.
+    /// (`max_connections = 20`; at least 1, and the database's own
+    /// connection limit applies). Without the key the pool keeps SQLx's 10.
+    /// Added in 13.1.0-rc.2.
     #[serde(default)]
     pub max_connections: Option<u32>,
     /// Query timeout in seconds that `Server` and Artisan set when they open
@@ -210,6 +211,13 @@ pub struct DatabaseConfig {
     /// `Orm::set_query_timeout`. Added in 13.1.0-rc.2.
     #[serde(default)]
     pub query_timeout_secs: Option<u64>,
+    /// Whether `Server` and Artisan allow the ORM's single-statement save
+    /// when they open the pool (`single_statement_save = true`; it also
+    /// needs `query_timeout_secs = 0`). Without the key it stays off, or what
+    /// the application set with `Orm::set_single_statement_save`. Added in
+    /// 13.1.0-rc.2.
+    #[serde(default)]
+    pub single_statement_save: Option<bool>,
 }
 
 impl fmt::Debug for DatabaseConfig {
@@ -220,6 +228,7 @@ impl fmt::Debug for DatabaseConfig {
         debug.field("sqlite_journal_mode", &self.sqlite_journal_mode);
         debug.field("max_connections", &self.max_connections);
         debug.field("query_timeout_secs", &self.query_timeout_secs);
+        debug.field("single_statement_save", &self.single_statement_save);
         debug.finish()
     }
 }
