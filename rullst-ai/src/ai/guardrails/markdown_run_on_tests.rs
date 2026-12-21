@@ -170,9 +170,10 @@ fn spans_hide_brackets_only_where_they_are_spans() {
 
 #[test]
 fn at_most_1024_run_on_targets_are_judged() {
-    // The count is shared by the four readings: each local target is judged
-    // once in each, and the first one once more in the two that hide spans.
-    let targets = |count: usize| format!("![a] {}", "b](local.png) ".repeat(count));
+    // The count is shared by the four readings: each target is judged once
+    // in each, and the first destination and the first label once more in
+    // the two that hide spans, so `count` targets take `4 * count + 4`.
+    let targets = |count: usize| format!("![a] {}b][l]", "b](local.png) ".repeat(count - 1));
     assert_eq!(threat(&targets(255)), None);
     assert_eq!(threat(&targets(256)), BLOCKED);
 }

@@ -137,9 +137,9 @@ fn any_remote_inline(text: &str) -> bool {
 }
 
 enum Image {
-    /// An image whose labels can name no remote definition and whose inline
-    /// destination, if it has one, is local. Its label closes at this index
-    /// and could still run on (see `markdown_run_on.rs`).
+    /// An image whose labels can name no remote definition. Its label closes
+    /// at this index; its own destination and those its label could run on
+    /// to are judged by `markdown_run_on.rs`.
     Closed(usize),
     Remote,
     /// A label in which something could hold a bracket, so where it closes
@@ -168,13 +168,9 @@ fn classify(label: &str, budget: &mut usize, definitions: &RemoteDefinitions) ->
     {
         return Image::Remote;
     }
-    let Some(inline) = after.strip_prefix('(') else {
-        return Image::Closed(end);
-    };
-    match inline.find(')') {
-        Some(close) if local_destination(&inline[..close]) => Image::Closed(end),
-        _ => Image::Remote,
-    }
+    // Its own destination, which a `(` right after the label opens, is the
+    // first target the run-on reading judges.
+    Image::Closed(end)
 }
 
 /// The key of the label that `after` opens after optional white space and
