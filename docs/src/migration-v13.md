@@ -2421,6 +2421,24 @@ These WAF changes apply to every application, whatever `behavior` says:
   [connection and request limits](security-layers.md#connection-and-request-limits);
   they may become defaults in 14.0. `cargo rullst deploy:doctor` knows the
   new keys.
+- **`MachineCaller` (new, since 13.1.0-rc.2).** A handler argument,
+  `rullst::security::MachineCaller`, that answers `401` (with
+  `WWW-Authenticate: Bearer`) unless a machine endpoint registered with
+  `Server::with_machine_endpoints` authenticated the request. A JSON write
+  route missing from `machine_endpoints()` is guarded only by the browser
+  CSRF check, which any client passes by sending a `rullst_csrf` cookie and
+  the same value in `X-CSRF-Token`; with this argument such a route refuses
+  every request instead. The 13.1 API starter's `create_message` and the
+  write handlers of `make:controller --api` take it. In an application
+  generated earlier, add `_caller: MachineCaller` as the first argument of
+  the handlers of routes registered in the machine-endpoint policy; nothing
+  changes for them. Do not add it to a handler whose route the policy does
+  not register, such as a webhook listed in `[security]
+  csrf_signed_webhook_paths` (the 13.0 SaaS starter's `/billing/webhook`):
+  that route gets no proof, so the handler would answer `401` to every
+  delivery. Register such a route as a `MachineEndpoint::signed_webhook`
+  first. The machine layer's own `401` now also carries
+  `WWW-Authenticate: Bearer`.
 
 ### `html!` (`rullst-macros`)
 
@@ -2580,7 +2598,11 @@ Most applications have nothing to change.
   The same-paragraph reading replaced a first-target rule before release
   and is narrower than it in three ways: a label after a blank line, a `>`
   that does not open a line, and a target after a blank line inside a
-  comment, tag, `$…$` or backticks do not count as the image's target. It also refuses raw HTML `img`, `image`, `source`,
+  comment, tag, `$…$` or backticks do not count as the image's target.
+  The image check also reads the text without link reference definition
+  lines, the blank lines that end a list holding a quote line, and C0
+  control characters other than tab and line feed, which some renderers
+  remove before reading it; on the same sources this refuses nothing more. It also refuses raw HTML `img`, `image`, `source`,
   `input`, `video` and `audio` tags whose source attributes are not
   certainly local, `data:` URLs included, wherever they stand. Such a text
   that 13.0.0 accepted, such as a prompt or retrieved passage that quotes a

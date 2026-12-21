@@ -1520,6 +1520,25 @@ its notifications: the verifier checks a high-entropy per-resource token in the
 request address, which authenticates only knowledge of that address (no body
 signature, freshness or replay protection), so the handler must confirm the
 notified state with the source before acting.
+Since 13.1.0-rc.2 a handler argument, `security::MachineCaller`
+(`FromRequestParts`), requires that proof: it reads the private
+authentication marker the policy attaches after verification, checks that it
+names the request's method and path (`OriginalUri`, the path the request
+arrived with, so a `nest` prefix inside the application's router does not
+matter) and otherwise rejects with `MachineCallerRejection`: `401`,
+`WWW-Authenticate: Bearer`, `Cache-Control: no-store`, the fixed body
+`Machine request rejected`, access-log layer `machine-caller`. It compares no
+credential and sees none. A route outside the policy, or an application
+without one, therefore fails closed in every environment. The baseline must
+wrap the outermost router, as `Server` does: applied to an inner router that
+is then `nest`ed, the policy matches and marks the inner path (`/c`) while
+the extractor compares the outer one (`/v1/c`), so every request is refused.
+The proof names the path the request arrived with; a handler reached by an
+in-application re-dispatch that rewrites the URI still accepts it, and
+`MachineCaller::route` reports the registered pattern of the original path.
+The machine layer's own `401` carries the same `WWW-Authenticate: Bearer`
+challenge (since 13.1.0-rc.2). The API starter's
+`create_message` and the `make:controller --api` write handlers take it.
 Cookie/Origin/Sec-Fetch-Site inputs are rejected on these routes; body
 size is bounded and WAF/secure headers remain composed. The development
 hot-reload server (`Server::new_hot`) authenticates the same routes in front of
@@ -2111,7 +2130,11 @@ the same server-authoritative controls.
     replaced by `408 Request Timeout` with `Connection: close`,
     `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`; the
     access log writes `refused by body-timeout`, and the connection closes
-    after the response. A part already received is still delivered, so a
+    after the response without reading the rest of the body. A client still
+    sending then may get a connection reset instead of the `408` (the
+    system resets a connection closed with data arriving, and a Windows
+    client discards a received response when the reset arrives; the loopback
+    test accepts either on Windows). A part already received is still delivered, so a
     body read to its end in time, a request without a body, the time a
     handler spends after reading the body, response streams (server-sent
     events) and WebSocket messages are not affected. `408` was chosen over
@@ -2129,8 +2152,16 @@ the same server-authoritative controls.
     connection and releases its place. It measures a stall, not a
     response's length: a download is not cut while the client takes about
     a third of the send buffer within each limit, and a slower reader of a
-    large response is cut. A connection with nothing to write (a quiet event stream or WebSocket, a
-    handler still working) is never timed. The operating system buffers
+    large response is cut. A connection with nothing to write (a quiet
+    event stream or WebSocket, a handler still working) is never timed.
+    Each write in the limited loop hands the system at most 256 KiB
+    (`WRITE_CHUNK`, whatever the limits set): Windows takes the whole of a
+    non-blocking write of any size while the send buffer is not full, so
+    one large body would be taken at once, the connection would end and
+    free its place, and the system would hold the response for a client
+    that never reads it, without the stall limit ever starting. Linux and
+    macOS take only what fits, so there the cap costs at most a system call
+    per 256 KiB. The operating system buffers
     some bytes before a write waits, so a small response completes on the
     server's side whatever the client does. A write is woken when the
     system reports room in the send buffer, which Linux does once about a
@@ -2235,7 +2266,9 @@ the same server-authoritative controls.
   (the CSRF check, machine-endpoint authentication, the enforcing WAF, the
   rate limiter, Traffic Shield, lifecycle admission) is written too, by a
   layer outside them, with ` refused by <layer>` (`csrf`,
-  `machine-endpoint`, `waf`, `rate-limit`, `traffic-shield`, `lifecycle`)
+  `machine-endpoint`, `waf`, `rate-limit`, `traffic-shield`, `lifecycle`,
+  `body-timeout`; and `machine-caller` for a handler's `MachineCaller`
+  argument, written by the inner access log)
   after the elapsed time; the layer marks its response, and a refusal inside
   the application's router is written once, by the inner access log. The
   hot-reload server of `cargo rullst dev` does the same.
@@ -5047,7 +5080,14 @@ provider](capital-custom-provider.md)); the
   (U+2028 and U+2029 end a line) and no `[`, `<` or `\` stands outside the
   spans before it. White space includes U+0002, U+0003 and U+001C to U+001F, and the image
   readers read the text both with the removed format characters removed
-  and as written. A nested `]` followed by white space and `(` makes a label
+  and as written. The bracket reader also reads the text without each line
+  that starts like a link reference definition (with a destination or
+  title line after it and the blank lines after them), with those lines
+  kept and only the blank lines after them removed, and without the
+  blank lines that end a list holding a line that starts with `>`, naming
+  labels by the definitions of the whole text; the three image readers
+  also read it without its C0 control characters other than tab and line
+  feed. A nested `]` followed by white space and `(` makes a label
   unclear, and white space between the slashes of a leading `//` counts as
   an address. Since 13.1.0-rc.2 raw HTML `img`, `image`,
   `source`, `input`, `video` and `audio` start tags, which run to where the
