@@ -355,6 +355,14 @@ release:
 | 13.1.0 | `V13-SIGNED-WEBHOOK-WAF-BODY` (signed webhooks authenticated before the WAF's body rules) |
 | 13.1.0 | `V13-OAUTH-START-LIMITS` (limits on starting a generated provider sign-in) |
 | 13.1.0 | `V13-AGE-GATE-ACCOUNT-LIMIT` (a per-account limit on generated age declarations) |
+| 13.1.0 | `V13-AUDIT-IGNORE-SQLITE-ADVISORY` (the SQLite advisory exception no longer needed) |
+| 13.1.0 | `V13-LIBSQLITE3-SYS-UPDATE` (a `libsqlite3-sys` below the fixed release) |
+| 13.1.0 | `V13-WORKER-HANDLE-DROPPED` (the worker handle that 13.0 `make:worker` dropped) |
+| 13.1.0 | `V13-SHUTDOWN-CTRL-C-ONLY` (a shutdown future without `SIGTERM`) |
+| 13.1.0 | `V13-AI-GUARDRAIL-IMAGES` (the guardrail's HTML and run-on image refusals) |
+| 13.1.0 | `V13-AI-TRUNCATED-REPLIES` (truncated OpenAI-compatible replies are errors) |
+| 13.1.0 | `V13-MAIL-MOCK-CHECKS` (the SMTP and SES mocks check messages) |
+| 13.1.0 | `V13-LOCAL-ACCESS-ERRORS` (the Studio and Nexus development-environment error) |
 
 A rule of the 13.0 line is dated by the first release tag whose catalog
 contains its code
@@ -621,6 +629,13 @@ totals, which every new row or rule would change.
 | Signed webhook bodies and the WAF | (b) review | `V13-SIGNED-WEBHOOK-WAF-BODY` | Each `csrf_signed_webhook_paths` entry of `Rullst.toml` that is neither in `waf_body_exempt_paths` nor named in a Rust file of the project that calls `signed_webhook`; introduced in 13.1.0 |
 | Generated provider sign-in starts | (b) review | `V13-OAUTH-START-LIMITS` | The first `begin_login(..)` call of `src/controllers/oauth/mod.rs`, in the root and in each package, when the file declares `MAX_LIVE_CHALLENGES` and lacks a `.check_and_consume(..)` call or a `.remove(..)` call beside a `ChallengeId`; comments and strings never count; introduced in 13.1.0 |
 | Generated age declarations | (b) review | `V13-AGE-GATE-ACCOUNT-LIMIT` | The first `.assess(..)` call of `src/controllers/age_controller.rs`, in the root and in each package, when the file defines `with_age_gate` and has no `.check_and_consume(..)` call; introduced in 13.1.0 |
+| SQLite advisory exception removed | (b) review | `V13-AUDIT-IGNORE-SQLITE-ADVISORY`, `V13-LIBSQLITE3-SYS-UPDATE` | `V13-AUDIT-IGNORE-SQLITE-ADVISORY`: each line outside a comment that names `RUSTSEC-2026-0459` and `ignore` in `.github/workflows` YAML files, a root `Makefile`, `justfile` or shell script, and each line outside a comment that names it in `deny.toml` or `.cargo/audit.toml`; `V13-LIBSQLITE3-SYS-UPDATE`: each `libsqlite3-sys` package below 0.39 in the root `Cargo.lock` (at its `name` line), and each manifest requirement that admits no version from 0.39 on (`0.38`, `<0.39`, `>=0.30, <=0.38.9`); introduced in 13.1.0 |
+| Queue worker shutdown | (b) review | `V13-WORKER-HANDLE-DROPPED` | A `let` whose pattern is `_` or a name starting with `_` and whose value calls `start_workers`, and a `?` after `.shutdown().await` on a name that the file binds to `start_workers(..)`, a worker's `run()` or a `WorkerHandle`, or on a receiver whose name contains `worker` (with a note); introduced in 13.1.0 |
+| Graceful shutdown signals | (b) review | `V13-SHUTDOWN-CTRL-C-ONLY` | Each `run_with_shutdown(..)` call of a file whose tokens, macro bodies included, name `ctrl_c` and none of `shutdown_signal`, `terminate` or `SIGTERM`; introduced in 13.1.0 |
+| AI guardrail images | (b) review | `V13-AI-GUARDRAIL-IMAGES` | The first line of each Rust file that names `AiClient`, `AiGuardrails`, `StatefulChat`, `StreamingAiClient`, `RagPipeline` or a built-in provider (`OpenAiProvider`, `AnthropicProvider`, `GeminiProvider`, `OpenAiCompatibleProvider`); the HTML text it may pass cannot be located; introduced in 13.1.0 |
+| AI truncated replies | (b) review | `V13-AI-TRUNCATED-REPLIES` | The first line of each Rust file that names `OpenAiCompatibleProvider` or calls `AiClient::auto`; introduced in 13.1.0 |
+| SMTP and SES mocks | (b) review | `V13-MAIL-MOCK-CHECKS` | The first line of each Rust file that names `SmtpDriver` or `AwsSesDriver` or passes `"MAIL_DRIVER"` with `smtp`, `ses` or `aws_ses`; each such `MAIL_DRIVER` line of a root `.env` or `.env.*` file, and the `driver` of `[mail]` or `[mailer]` in `Rullst.toml`; whether the mock is selected depends on credentials it does not read; introduced in 13.1.0 |
+| Studio and Nexus local access errors | (b) review | `V13-LOCAL-ACCESS-ERRORS` | Each `LocalAccessRequiresDebugBuild` in a Rust file that does not name `LocalAccessRequiresDevelopmentEnvironment`; introduced in 13.1.0 |
 | Account/session registry | (b) review | `V13-AUTH-RECOVERY-MIGRATE` |  |
 | Server-side login sessions | (b) review | `V13-AUTH-SESSION-REGISTRY`, `V13-AUTH-SESSION-EPOCH-CALLS` | `make_login_cookie_with_epoch` and `decrypt_session_claims` calls (not `use` lines) outside test code, in any file of the package (until the 13.0.0-rc.1 CLI, only in the files that `cargo rullst auth`, the SaaS starter, `make:mfa` and `make:oauth` generated before 13.0.0-alpha.6, so a renamed file went unreported), at every location: `V13-AUTH-SESSION-REGISTRY` while no manifest enables an `auth-session-registry-*` (or `rullst-auth` `session-registry-*`) feature, opt-in (the checklist lists the files to change, and no command rewrites them), introduced in 13.0.0-alpha.6; `V13-AUTH-SESSION-EPOCH-CALLS` once a manifest enables one, because the registry's middleware refuses the epoch cookies those calls read or issue, introduced in 13.0.0-rc.1 |
 | Private object storage | (c) none | — | Opt-in `storage-s3` candidate |

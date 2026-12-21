@@ -2086,7 +2086,10 @@ the same server-authoritative controls.
   a `max_connections` of zero or over 1,048,576 stop start-up with
   `ServerError::Configuration` naming the key or method; a `[server]` key
   that is none of these is ignored and named in a start-up `warn` event.
-  With none of them
+  `ServerConfig::validate` (error `ConfigError::InvalidServerConfiguration`,
+  with the same message) and `ServerConfig::unknown_keys` run both checks on
+  the file's values without a `Server`; `cargo rullst doctor` uses them, with
+  `RullstConfig::validate`. With none of them
   set, `Server` serves with `axum::serve` exactly as before. With any of them
   set it accepts connections with its own loop (`server/limits/connections.rs`),
   which speaks HTTP/1.1 with upgrades only: `axum::serve` also answers a
@@ -2107,7 +2110,11 @@ the same server-authoritative controls.
     replaced by `408 Request Timeout` with `Connection: close`,
     `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`; the
     access log writes `refused by body-timeout`, and the connection closes
-    after the response. A part already received is still delivered, so a
+    after the response without reading the rest of the body. A client still
+    sending then may get a connection reset instead of the `408` (the
+    system resets a connection closed with data arriving, and a Windows
+    client discards a received response when the reset arrives; the loopback
+    test accepts either on Windows). A part already received is still delivered, so a
     body read to its end in time, a request without a body, the time a
     handler spends after reading the body, response streams (server-sent
     events) and WebSocket messages are not affected. `408` was chosen over
@@ -2125,8 +2132,16 @@ the same server-authoritative controls.
     connection and releases its place. It measures a stall, not a
     response's length: a download is not cut while the client takes about
     a third of the send buffer within each limit, and a slower reader of a
-    large response is cut. A connection with nothing to write (a quiet event stream or WebSocket, a
-    handler still working) is never timed. The operating system buffers
+    large response is cut. A connection with nothing to write (a quiet
+    event stream or WebSocket, a handler still working) is never timed.
+    Each write in the limited loop hands the system at most 256 KiB
+    (`WRITE_CHUNK`, whatever the limits set): Windows takes the whole of a
+    non-blocking write of any size while the send buffer is not full, so
+    one large body would be taken at once, the connection would end and
+    free its place, and the system would hold the response for a client
+    that never reads it, without the stall limit ever starting. Linux and
+    macOS take only what fits, so there the cap costs at most a system call
+    per 256 KiB. The operating system buffers
     some bytes before a write waits, so a small response completes on the
     server's side whatever the client does. A write is woken when the
     system reports room in the send buffer, which Linux does once about a
@@ -5062,9 +5077,16 @@ provider](capital-custom-provider.md)); the
   remote definition. Such a `]` is one that closes no bracket opened after
   the image (paired with and without backslash escapes, and with and
   without code spans, `<…>` tags and `$…$` hiding brackets), the `]` of a
-  label right after the image's own, and, where those spans are hidden, the
-  first `](` and the first `]` before a `[` after the image in the same
-  paragraph. A nested `]` followed by white space and `(` makes a label
+  label right after the image's own, and every `]` after the image in the
+  same paragraph (up to a blank line), however brackets pair and whatever
+  spans stand between; for this last reading the white space before a
+  target does not cross a blank line, `>` counts only where it opens a
+  line, and an image inside a code span counts unless, from the start of
+  the text, every backtick run has the same length and pairs on its line
+  (U+2028 and U+2029 end a line) and no `[`, `<` or `\` stands outside the
+  spans before it. White space includes U+0002, U+0003 and U+001C to U+001F, and the image
+  readers read the text both with the removed format characters removed
+  and as written. A nested `]` followed by white space and `(` makes a label
   unclear, and white space between the slashes of a leading `//` counts as
   an address. Since 13.1.0-rc.2 raw HTML `img`, `image`,
   `source`, `input`, `video` and `audio` start tags, which run to where the
@@ -5695,6 +5717,24 @@ a read-only prompt quoting only what the page shows (message, location, the
 first project stack frames, request method and path) and, when `Server`
 records the error, the path of its loopback-only JSON context
 (`/_rullst/errors/{id}`). The retired `POST /_rullst/autofix` points there.
+
+The development error page shows details only for a request that the
+development telemetry rule treats as local: a direct loopback peer that names a
+loopback `Host` (and `Origin`, when sent) without proxy forwarding headers or
+HTTP/1.0 (`server::dev_telemetry::is_local`). `GET /_rullst/errors/{id}` applies
+the same rule and answers `404` otherwise. Any other request (another machine,
+a custom local host name such as `myapp.test`, a spoofed `Host`, a request
+through a proxy) receives a short `500` page with the error ID only, and the
+panic is still recorded. A developer who browses through a custom local host
+name opens `http://localhost:<port>/_rullst/errors/<id>` with the ID from that
+page to read the details. Where `Server` does not record errors (hot reload),
+such a request receives a plain `500`. In-process dispatch without peer
+information (`TestApp`) renders details, and so does a router an application
+serves itself without connect information (`axum::serve(listener, router)`
+rather than `Server`), which cannot tell a local request from a remote one;
+serve it with `into_make_service_with_connect_info::<SocketAddr>()` to apply
+the rule. Production, Staging and Test never
+mount the console; their behaviour is unchanged.
 
 ## 🔄 12. Assisted Framework Upgrade Contract
 

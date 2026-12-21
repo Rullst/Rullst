@@ -14,11 +14,14 @@ use super::{FindingKind, Rule};
 #[path = "catalog/removed.rs"]
 mod removed;
 pub(crate) use removed::*;
+#[path = "catalog/minor_13_1.rs"]
+mod minor_13_1;
+pub(crate) use minor_13_1::*;
 
 use FindingKind::{MustChange, Review};
 
 macro_rules! rules {
-    ($($name:ident: $code:literal, $kind:ident, $introduced:literal, $row:literal, $message:literal, $guidance:literal;)+) => {
+    (later: [$($later:ident),+]; $($name:ident: $code:literal, $kind:ident, $introduced:literal, $row:literal, $message:literal, $guidance:literal;)+) => {
         $(pub(crate) const $name: Rule = Rule {
             code: $code,
             kind: $kind,
@@ -27,12 +30,23 @@ macro_rules! rules {
             message: $message,
             guidance: $guidance,
         };)+
-        /// Every rule, in catalog order.
-        pub(crate) const CATALOG: &[&Rule] = &[$(&$name),+];
+        /// Every rule, in catalog order: the rules of this file, then the
+        /// `later` rules that [`minor_13_1`] defines.
+        pub(crate) const CATALOG: &[&Rule] = &[$(&$name),+, $(&$later),+];
     };
 }
 
 rules! {
+    later: [
+        AUDIT_IGNORE_SQLITE_ADVISORY,
+        LIBSQLITE3_SYS_UPDATE,
+        WORKER_HANDLE_DROPPED,
+        SHUTDOWN_CTRL_C_ONLY,
+        AI_GUARDRAIL_IMAGES,
+        AI_TRUNCATED_REPLIES,
+        MAIL_MOCK_CHECKS,
+        LOCAL_ACCESS_ERRORS
+    ];
     AUTH_RECOVERY_MIGRATE: "V13-AUTH-RECOVERY-MIGRATE", Review, "13.0.0-alpha.1", "Account/session registry",
         "run `SqlRecoveryStore::migrate()` before serving requests; the upgrade does not apply this SQL migration",
         "Call `SqlRecoveryStore::migrate()` once at start-up before requests are served, configure expired-session maintenance and authorize the new session inventory/logout routes.";

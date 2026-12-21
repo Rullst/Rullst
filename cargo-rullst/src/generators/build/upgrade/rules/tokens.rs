@@ -382,6 +382,9 @@ impl Scanner<'_, '_> {
         if let Some(rule) = super::rc1_experimental::ident_rule(name) {
             self.hit(rule, at);
         }
+        for rule in super::minor_13_1::ident_rule(name, self.context.text) {
+            self.hit(rule, at);
+        }
         match name {
             "health_router"
             | "health_router_with_lifecycle"
@@ -429,6 +432,9 @@ impl Scanner<'_, '_> {
             self.hit(rule, at);
         }
         if let Some(rule) = super::rc1_experimental::path_rule(segments) {
+            self.hit(rule, at);
+        }
+        if let Some(rule) = super::minor_13_1::path_rule(segments) {
             self.hit(rule, at);
         }
         for pair in segments.windows(2) {
@@ -618,6 +624,9 @@ impl Scanner<'_, '_> {
         }
         if removed_mail_string(value, key) {
             self.hit(&MAIL_REMOVED, at);
+        }
+        if let Some(rule) = super::minor_13_1::string_rule(value, key) {
+            self.hit(rule, at);
         }
         if let Some(rule) = super::alpha6_defaults::string_rule(value, self.context.text) {
             self.hit(rule, at);

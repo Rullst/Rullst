@@ -244,7 +244,9 @@ fn boot() {
     let event = SuppressionEvent::try_new("postmark", "evt", "a@example.com", reason, now);
 }
 "#,
-        &[],
+        // The current SMTP and SES drivers are not removed; their mocks
+        // check messages since 13.1.0.
+        &["V13-MAIL-MOCK-CHECKS"],
     );
 }
 

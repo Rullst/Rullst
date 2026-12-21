@@ -191,7 +191,17 @@ fn rules_carry_the_release_of_their_change() {
             "V13-SIGNED-WEBHOOK-WAF-BODY",
             "V13-OAUTH-START-LIMITS",
             "V13-AGE-GATE-ACCOUNT-LIMIT",
-            "V13-WORKFLOW-CLI-PIN"
+            "V13-WORKFLOW-CLI-PIN",
+            // Changes that still build, which a 13.0 application may need
+            // to review (#1052).
+            "V13-AUDIT-IGNORE-SQLITE-ADVISORY",
+            "V13-LIBSQLITE3-SYS-UPDATE",
+            "V13-WORKER-HANDLE-DROPPED",
+            "V13-SHUTDOWN-CTRL-C-ONLY",
+            "V13-AI-GUARDRAIL-IMAGES",
+            "V13-AI-TRUNCATED-REPLIES",
+            "V13-MAIL-MOCK-CHECKS",
+            "V13-LOCAL-ACCESS-ERRORS",
         ]
     );
     let alpha4 = version("13.0.0-alpha.4");

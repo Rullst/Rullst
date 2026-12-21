@@ -181,8 +181,8 @@ it takes.
 | `[server]` key | Builder method | What it does |
 | :--- | :--- | :--- |
 | `request_head_timeout_seconds` | `request_head_timeout` | Closes, without a response, a connection that has not sent a complete request head within this time of being accepted or of its previous response (so it is also the keep-alive idle limit) |
-| `request_body_timeout_seconds` | `request_body_timeout` | Answers `408` with `Connection: close` when a body is not complete this long after its head; it covers the whole body, so a large upload on a slow line is cut too |
-| `response_write_timeout_seconds` | `response_write_timeout` | Closes a connection whose client has taken none of the bytes being written for this long. It times a stall, not a response: a download is not cut while the client takes about a third of the socket's send buffer within each limit (about 1.5 MiB on Linux at worst), but a slower reader of a large response is cut; a server-sent event stream or WebSocket with nothing to send is never timed. A WebSocket whose client stops reading what the server sends is closed |
+| `request_body_timeout_seconds` | `request_body_timeout` | Answers `408` with `Connection: close` when a body is not complete this long after its head; it covers the whole body, so a large upload on a slow line is cut too. A client still sending may see a connection reset instead of the `408` (Windows clients discard the response when the reset arrives) |
+| `response_write_timeout_seconds` | `response_write_timeout` | Closes a connection whose client has taken none of the bytes being written for this long. It times a stall, not a response: a download is not cut while the client takes about a third of the socket's send buffer within each limit (about 1.5 MiB on Linux at worst), but a slower reader of a large response is cut; a server-sent event stream or WebSocket with nothing to send is never timed. A WebSocket whose client stops reading what the server sends is closed. On every system, including Windows (which otherwise takes a large write whole), each write hands the system at most 256 KiB, so a client that never reads cannot leave a whole large response buffered by the system after its connection has ended |
 | `max_connections` | `max_connections` | Stops accepting at this many open connections; the others wait in the system's listen queue. Keep-alive, server-sent event and upgraded WebSocket connections count |
 | `shutdown_drain_timeout_seconds` | `shutdown_drain_timeout` | After the shutdown signal, gives the requests in progress this long, then closes their connections and returns |
 
@@ -192,7 +192,8 @@ loop: a client that opens with the HTTP/2 preface over cleartext, which
 so browsers reach it over HTTP/1.1 through a proxy anyway. Values of zero or
 over a day (or 1,048,576 connections) stop start-up with an error naming the
 setting; a `[server]` key Rullst does not know is ignored, with a warning
-naming it at start-up.
+naming it at start-up. `cargo rullst doctor` reports both without starting
+the application.
 
 What the limits do not bound: they close connections that make no progress.
 The `max_connections` limit needs the deadlines and the write-stall limit
