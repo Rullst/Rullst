@@ -417,6 +417,40 @@ proxy address and logs one `tracing` event without header contents. Enable
 Nexus accepts an HTTPS report as its TLS evidence. Any host inside a listed
 network can choose the client address, so never list client-reachable ranges.
 
+### Connection and request limits
+
+Five opt-in limits (since 13.1.0-rc.2) bound a client that never finishes its
+request head or body or never reads its response, the number of open
+connections, and how long a shutdown waits for requests in progress. None is set by default:
+
+```rust,no_run
+use rullst_core::{Router, Server};
+use std::time::Duration;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    Server::new(Router::new())
+        .request_head_timeout(Duration::from_secs(75))
+        .request_body_timeout(Duration::from_secs(60))
+        .response_write_timeout(Duration::from_secs(30))
+        .max_connections(1024)
+        .shutdown_drain_timeout(Duration::from_secs(20))
+        .run(3000)
+        .await?;
+    Ok(())
+}
+```
+
+The `[server]` table of `Rullst.toml` sets the same limits
+(`request_head_timeout_seconds`, `request_body_timeout_seconds`,
+`response_write_timeout_seconds`, `max_connections`,
+`shutdown_drain_timeout_seconds`); a builder value replaces
+the file's. A body still incomplete at its deadline is answered `408` with
+`Connection: close`; a head is closed without a response. Setting any of them
+makes the server speak HTTP/1.1 only. See
+[connection and request limits](../security-layers.md#connection-and-request-limits)
+for what each covers and values for production.
+
 ### Deferrable jobs and time windows
 
 Opt-in v13 API. Work that need not run immediately (reports,

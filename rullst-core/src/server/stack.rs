@@ -157,6 +157,11 @@ impl Server {
         if let Some(policy) = self.machine_endpoints {
             app = app.layer(axum::Extension(policy));
         }
+        // Outside the WAF and CSRF, which read bodies, and inside the log of
+        // refused requests, which writes its `408`.
+        if let Some(timeout) = self.limits.body_timeout {
+            app = super::limits::apply_body_deadline(app, timeout);
+        }
 
         // The requests that the layers above refuse themselves (CSRF, the
         // WAF, Traffic Shield, the rate limiter, lifecycle admission) never

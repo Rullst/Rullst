@@ -8,10 +8,14 @@ mod database_validation;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod project_setting;
 mod security_validation;
+mod server_limits;
 mod waf_exemptions;
 
 pub use access_log::AccessLogPaths;
 pub use behavior::BehaviorVersion;
+pub use server_limits::ServerConfig;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use server_limits::{MAX_CONNECTIONS, MAX_TIMEOUT, file_max_connections, file_timeout};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use project_setting::parse_dotenv_entries;
@@ -123,6 +127,11 @@ pub enum ConfigError {
     /// in 13.1.0-rc.2.
     #[error("invalid database configuration: {0}")]
     InvalidDatabaseConfiguration(String),
+
+    /// A `[server]` limit is out of range; the message names it. Added in
+    /// 13.1.0-rc.2.
+    #[error("invalid server configuration: {0}")]
+    InvalidServerConfiguration(String),
 }
 
 fn read_environment_variable(name: &str) -> Result<Option<String>, ConfigError> {
@@ -151,6 +160,10 @@ pub struct RullstConfig {
     #[serde(default)]
     /// File storage settings.
     pub storage: StorageConfig,
+    #[serde(default)]
+    /// Opt-in connection and request limits of `Server` (`[server]`). Added
+    /// in 13.1.0-rc.2.
+    pub server: ServerConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Default)]

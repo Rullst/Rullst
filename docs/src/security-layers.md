@@ -133,7 +133,9 @@ request in line. The deadline is checked when a slot frees, not by a timer,
 so a request is refused at the latest when the first screening running at
 its deadline ends. The wait starts once the body has arrived, so a client
 sending its body slowly holds a connection and up to 1 MiB of memory, but no
-slot; the WAF sets no time limit on reading a body.
+slot; the WAF sets no time limit on reading a body. Since 13.1.0-rc.2
+`Server` can set one for every reader, together with a connection limit
+([connection and request limits](#connection-and-request-limits)).
 
 What an attacker can still do: clients that send crafted bodies of up to
 1 MiB faster than the slots screen them keep every slot busy, and other
@@ -143,7 +145,82 @@ are not delayed by the slots. Compared with 13.1.0-rc.1, a sustained
 overload holds less memory, but a short burst worth more than about five
 seconds of screening work now turns the large bodies behind it into `503`
 where rc.1 only delayed them. Limit request rates, body sizes and body read
-times in the reverse proxy.
+times in the reverse proxy, and set the limits below in `Server`.
+
+### Connection and request limits
+
+Since 13.1.0-rc.2 `Server` has five opt-in limits, none set by default.
+Without them a client can keep a connection open without ever finishing its
+request head, send part of a body and stop (the body read so far stays in
+memory until the client or a proxy gives up), request a large response and
+never read it, and open as many connections as the process has file
+descriptors; and a shutdown waits for every request in progress however long
+it takes.
+
+| `[server]` key | Builder method | What it does |
+| :--- | :--- | :--- |
+| `request_head_timeout_seconds` | `request_head_timeout` | Closes, without a response, a connection that has not sent a complete request head within this time of being accepted or of its previous response (so it is also the keep-alive idle limit) |
+| `request_body_timeout_seconds` | `request_body_timeout` | Answers `408` with `Connection: close` when a body is not complete this long after its head; it covers the whole body, so a large upload on a slow line is cut too. A client still sending may see a connection reset instead of the `408` (Windows clients discard the response when the reset arrives) |
+| `response_write_timeout_seconds` | `response_write_timeout` | Closes a connection whose client has taken none of the bytes being written for this long. It times a stall, not a response: a download is not cut while the client takes about a third of the socket's send buffer within each limit (about 1.5 MiB on Linux at worst), but a slower reader of a large response is cut; a server-sent event stream or WebSocket with nothing to send is never timed. A WebSocket whose client stops reading what the server sends is closed. On every system, including Windows (which otherwise takes a large write whole), each write hands the system at most 256 KiB, so a client that never reads cannot leave a whole large response buffered by the system after its connection has ended |
+| `max_connections` | `max_connections` | Stops accepting at this many open connections; the others wait in the system's listen queue. Keep-alive, server-sent event and upgraded WebSocket connections count |
+| `shutdown_drain_timeout_seconds` | `shutdown_drain_timeout` | After the shutdown signal, gives the requests in progress this long, then closes their connections and returns |
+
+Setting any of them makes `Server` accept connections with its own HTTP/1.1
+loop: a client that opens with the HTTP/2 preface over cleartext, which
+`axum::serve` can answer, is no longer served. Rullst does not terminate TLS,
+so browsers reach it over HTTP/1.1 through a proxy anyway. Values of zero or
+over a day (or 1,048,576 connections) stop start-up with an error naming the
+setting; a `[server]` key Rullst does not know is ignored, with a warning
+naming it at start-up. `cargo rullst doctor` reports both without starting
+the application.
+
+What the limits do not bound: they close connections that make no progress.
+The `max_connections` limit needs the deadlines and the write-stall limit
+beside it (alone, it lets a client that opens that many connections and sends
+nothing hold every place), and even with all of them a client keeps its place
+as long as it keeps moving: it completes a small request within every head
+deadline, reads a small response a few bytes at a time, or holds a server-sent event
+stream or WebSocket open. At the limit such connections stop every new accept,
+health probes included. Limit connections per client address in the reverse
+proxy (nginx `limit_conn`, HAProxy `maxconn` per source with a stick table),
+which sees the real clients.
+
+Recommended starting values for production (a recommendation, not a default;
+measure your own traffic):
+
+```toml
+[server]
+# Behind a reverse proxy, above the proxy's idle time for its connections to
+# the application (nginx `keepalive_timeout` in an `upstream` block, 60 s by
+# default), so the application never closes a connection the proxy is about
+# to reuse. Without a proxy in front, 10 to 20.
+request_head_timeout_seconds = 75
+# Above the time your largest accepted body takes on the slowest connection
+# you serve: 1 MiB at 256 kbit/s is about 33 s. A proxy that buffers bodies
+# (nginx's default) delivers them at once, so this only bounds what slips past it.
+request_body_timeout_seconds = 60
+# A client that stops reading. Behind a proxy that reads responses at once
+# this rarely triggers; set it above the longest pause a slow client's
+# network can cause. Progress is seen when about a third of the socket's send
+# buffer is free (Linux): plan for a client taking about 1.5 MiB per limit, so
+# 30 s keeps clients reading about 100 KiB/s or more and cuts slower readers of
+# large responses.
+response_write_timeout_seconds = 30
+# Above the proxy's connections to the application at peak, below the
+# process's file-descriptor limit (`ulimit -n`) minus the database pool and
+# other files, and within memory: each place can hold one buffered request
+# body (up to 1 MiB where the WAF or CSRF check reads it) for as long as the
+# body deadline allows, so 1024 places with a 60 s deadline can keep about
+# 1 GiB in use.
+max_connections = 1024
+# Below the time the orchestrator waits before killing the process: 30 s in
+# Kubernetes (`terminationGracePeriodSeconds`, so 20 fits), 10 s for
+# `docker stop` (use 8), 90 s for systemd (`TimeoutStopSec`).
+shutdown_drain_timeout_seconds = 20
+```
+
+They may become defaults in 14.0; in 13.x an application that sets nothing
+behaves as before.
 
 ```rust,ignore
 use axum::{Extension, Router, middleware::from_fn};

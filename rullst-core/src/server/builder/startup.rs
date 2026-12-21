@@ -62,6 +62,7 @@ impl Server {
                 .cloned(),
         );
         self.resolve_trusted_proxy(&app_config.security)?;
+        self.limits = self.limits.resolve(&app_config.server)?;
         if let Some(monitor) = self.monitor.as_mut() {
             let tokens = read_optional_environment_variable(crate::monitor::MONITOR_TOKENS_ENV)?
                 .or_else(|| dotenv.get(crate::monitor::MONITOR_TOKENS_ENV).cloned());
@@ -128,9 +129,17 @@ impl Server {
 
     #[cfg_attr(mutants, mutants::skip)]
     async fn load_config() -> Result<crate::config::RullstConfig, ServerError> {
-        let app_config =
-            crate::server::database_url::load_config_file(std::path::Path::new("Rullst.toml"))
-                .await?;
+        let (app_config, unknown_server_keys) =
+            crate::server::database_url::load_config_file_and_unknown_server_keys(
+                std::path::Path::new("Rullst.toml"),
+            )
+            .await?;
+        for key in unknown_server_keys {
+            tracing::warn!(
+                "Rullst.toml: `[server] {key}` is not a setting Rullst knows and is ignored; \
+                 check its spelling (`cargo rullst doctor` names such keys)"
+            );
+        }
 
         app_config
             .validate()
@@ -359,6 +368,7 @@ impl Server {
     {
         let lifecycle = self.lifecycle.clone();
         let behind_trusted_proxy = self.trusted_proxy_layer().is_some();
+        let limits = self.limits;
         let app = self.into_static_app_with_behavior(
             app_config.security,
             environment,
@@ -376,11 +386,12 @@ impl Server {
 
         let listener = tokio::net::TcpListener::bind(addr).await?;
         mark_lifecycle_ready(lifecycle.as_ref())?;
-        let result = axum::serve(
+        let result = crate::server::limits::serve(
             listener,
-            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            app,
+            limits,
+            shutdown_with_lifecycle(shutdown, lifecycle.clone()),
         )
-        .with_graceful_shutdown(shutdown_with_lifecycle(shutdown, lifecycle.clone()))
         .await
         .map_err(ServerError::from);
         mark_lifecycle_stopped(lifecycle.as_ref());

@@ -1,3 +1,4 @@
+use crate::generators::rullst_toml::journal_mode_is_valid;
 use clap::ArgMatches;
 use rullst_core::config::RullstConfig;
 use std::{
@@ -197,6 +198,16 @@ fn has_unknown_config(value: &toml::Table) -> bool {
         ),
         ("storage", &["root"]),
         (
+            "server",
+            &[
+                "request_head_timeout_seconds",
+                "request_body_timeout_seconds",
+                "max_connections",
+                "shutdown_drain_timeout_seconds",
+                "response_write_timeout_seconds",
+            ],
+        ),
+        (
             "security",
             &[
                 "csrf_same_site",
@@ -229,15 +240,6 @@ fn has_unknown_config(value: &toml::Table) -> bool {
             .as_table()
             .is_none_or(|table| table.keys().any(|key| !keys.contains(&key.as_str())))
     })
-}
-
-/// Core (with its ORM) refuses to start on a `[database]
-/// sqlite_journal_mode` other than `"wal"` or `"delete"`.
-fn journal_mode_is_valid(document: &toml::Table) -> bool {
-    document
-        .get("database")
-        .and_then(|database| database.get("sqlite_journal_mode"))
-        .is_none_or(|mode| matches!(mode.as_str(), Some("wal" | "delete")))
 }
 
 pub(super) fn load(matches: &ArgMatches) -> Result<Snapshot, InputError> {
@@ -328,6 +330,18 @@ mod tests {
             toml::from_str("[security]\nwaf_body_exempt_field = { '/profile' = ['bio'] }\n")
                 .unwrap_or_else(|_| panic!("valid TOML"));
         assert!(has_unknown_config(&misspelt));
+    }
+
+    #[test]
+    fn the_server_limits_are_recognized() {
+        let document: toml::Table = toml::from_str(
+            "[server]\nrequest_head_timeout_seconds = 75\nrequest_body_timeout_seconds = 60\nmax_connections = 1024\nshutdown_drain_timeout_seconds = 20\nresponse_write_timeout_seconds = 30\n",
+        )
+        .unwrap_or_else(|_| panic!("valid TOML"));
+        assert!(!has_unknown_config(&document));
+        let mistyped: toml::Table = toml::from_str("[server]\nmax_connection = 10\n")
+            .unwrap_or_else(|_| panic!("valid TOML"));
+        assert!(has_unknown_config(&mistyped));
     }
 
     #[test]
