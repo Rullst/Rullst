@@ -122,8 +122,10 @@ pub(super) async fn unwind_leaked(
     Ok(leaked)
 }
 
-/// Pool `after_release` hook: a connection whose transaction is still open is
-/// closed, which makes the server discard that work, instead of being reused.
+/// The last step of the pool's `after_release` hook
+/// ([`super::release::settle_then_release`]): a connection whose transaction
+/// is still open is closed, which makes the server discard that work, instead
+/// of being reused.
 ///
 /// "Open" is SQLx's own transaction depth, which costs no round trip. SQLx
 /// keeps the server's transaction status private, so a transaction the server
