@@ -84,6 +84,16 @@ class RepositoryTests(unittest.TestCase):
         self.assertLess(router.index("let password_change"), router.index("\n    routes![\n"))
         merges = re.findall(r"\.merge_axum\((\w+)\.into_axum\(\)\)", router.split("health::health_router")[0])
         self.assertEqual(merges[-4:], ["public_auth", "signed_in", "password_reset", "password_change"])
+        # `cargo rullst new` formats the starter: an import may span lines.
+        with tempfile.TemporaryDirectory() as directory:
+            session = Session(Path(directory))
+            (session.cwd / "src").mkdir()
+            grouped = "use rullst::{\n    Router, Server, html,\n    routes,\n};\n"
+            (session.cwd / "src/main.rs").write_text(grouped + main)
+            checks.wire_routes(session, block(checks.AUTHENTICATION, "auth-routes"))
+            wired = (session.cwd / "src/main.rs").read_text()
+        self.assertIn(grouped, wired)
+        self.assertTrue(wired.startswith("use rullst::{routing::post, server::from_fn};\n"), wired[:200])
 
     def test_migration_edits_keep_the_generated_names(self):
         generated = (HERE.parent / "cargo-rullst/src/generators/migration.rs").read_text()

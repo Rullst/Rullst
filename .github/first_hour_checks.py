@@ -279,9 +279,9 @@ def wire_routes(session, block) -> None:
     statements = [line for line in code if not line.startswith("use ")]
     while statements and not statements[0].strip():
         statements.pop(0)
+    # Before the first `use`: a formatted starter's imports span several lines.
     first = next(i for i, line in enumerate(lines) if line.startswith("use "))
-    last = next(i for i in range(first, len(lines)) if not lines[i].startswith("use "))
-    lines[last:last] = imports
+    lines[first:first] = imports
     start = next(i for i, line in enumerate(lines) if line.startswith("fn router() -> Router {"))
     body = next(i for i in range(start, len(lines)) if lines[i].strip() == "routes![")
     lines[body:body] = ["    " + line if line.strip() else "" for line in statements]
