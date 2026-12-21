@@ -72,9 +72,13 @@ impl std::fmt::Display for BodyTimedOut {
 
 impl std::error::Error for BodyTimedOut {}
 
-/// A request body that fails once `deadline` has passed while its reader
-/// waits for the next part. A part that is already available is still
-/// returned, so the deadline only ends a body that is not arriving.
+/// A request body that fails once `deadline` (counted from when the request
+/// head arrived) has passed while its reader waits for the next part. A
+/// part already received is still returned, but the deadline covers the
+/// whole body: a body still arriving steadily is cut too, and so is one
+/// whose reader starts reading late (a handler that works longer than the
+/// deadline before reading a large upload gets `408` however fast the
+/// client sends).
 struct DeadlineBody {
     inner: Body,
     deadline: Instant,

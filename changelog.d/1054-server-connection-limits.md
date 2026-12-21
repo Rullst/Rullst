@@ -11,6 +11,10 @@
   request body is not complete in time after its head (the access log writes
   `refused by body-timeout`), so a client that sends part of a body and
   stops no longer holds that memory until a proxy gives up;
+  `response_write_timeout_seconds` / `response_write_timeout` closes a
+  connection whose client has taken none of the bytes being written for
+  that long (a stall, not a response's length, so a download that keeps
+  moving and a quiet event stream or WebSocket are not cut);
   `max_connections` stops accepting at that many open connections, counting
   keep-alive, server-sent event and upgraded WebSocket connections; and
   `shutdown_drain_timeout_seconds` / `shutdown_drain_timeout` gives the
@@ -20,5 +24,9 @@
   cleartext with prior knowledge; the development hot-reload server ignores
   them. A timeout of zero or over a day, or a `max_connections` of zero or
   over 1,048,576, stops start-up with `ServerError::Configuration` naming the
-  setting. The security-layers guide recommends production values; they may
+  setting; an unknown `[server]` key is named in a start-up warning. The
+  limits close connections that make no progress: a client that keeps
+  completing requests, reads slowly but steadily or holds a stream keeps its
+  place, so limit connections per client address in the reverse proxy. The
+  security-layers guide recommends production values; they may
   become defaults in 14.0. `cargo rullst deploy:doctor` knows the new keys.

@@ -47,6 +47,10 @@ fn any_single_limit_selects_the_limited_loop() {
             drain_timeout: Some(SECOND),
             ..Limits::default()
         },
+        Limits {
+            write_timeout: Some(SECOND),
+            ..Limits::default()
+        },
     ];
     for limits in one {
         assert!(limits.any(), "{limits:?}");
@@ -57,7 +61,8 @@ fn any_single_limit_selects_the_limited_loop() {
 fn the_server_table_sets_the_limits() {
     let config = file(
         "[server]\nrequest_head_timeout_seconds = 10\nrequest_body_timeout_seconds = 30\n\
-         max_connections = 1024\nshutdown_drain_timeout_seconds = 20\n",
+         max_connections = 1024\nshutdown_drain_timeout_seconds = 20\n\
+         response_write_timeout_seconds = 40\n",
     );
     assert_eq!(
         Limits::default().resolve(&config).unwrap(),
@@ -66,6 +71,7 @@ fn the_server_table_sets_the_limits() {
             body_timeout: Some(Duration::from_secs(30)),
             max_connections: Some(1024),
             drain_timeout: Some(Duration::from_secs(20)),
+            write_timeout: Some(Duration::from_secs(40)),
         }
     );
 }
@@ -74,13 +80,15 @@ fn the_server_table_sets_the_limits() {
 fn the_builder_replaces_the_server_table() {
     let config = file(
         "[server]\nrequest_head_timeout_seconds = 10\nrequest_body_timeout_seconds = 30\n\
-         max_connections = 1024\nshutdown_drain_timeout_seconds = 20\n",
+         max_connections = 1024\nshutdown_drain_timeout_seconds = 20\n\
+         response_write_timeout_seconds = 40\n",
     );
     let server = Server::new(crate::Router::new())
         .request_head_timeout(Duration::from_millis(1500))
         .request_body_timeout(Duration::from_secs(5))
         .max_connections(7)
-        .shutdown_drain_timeout(Duration::from_secs(3));
+        .shutdown_drain_timeout(Duration::from_secs(3))
+        .response_write_timeout(Duration::from_secs(4));
     assert_eq!(
         server.limits.resolve(&config).unwrap(),
         Limits {
@@ -88,6 +96,7 @@ fn the_builder_replaces_the_server_table() {
             body_timeout: Some(Duration::from_secs(5)),
             max_connections: Some(7),
             drain_timeout: Some(Duration::from_secs(3)),
+            write_timeout: Some(Duration::from_secs(4)),
         }
     );
 }
@@ -98,6 +107,7 @@ fn timeouts_outside_one_second_to_a_day_name_their_setting() {
         ("request_head_timeout_seconds", "request_head_timeout"),
         ("request_body_timeout_seconds", "request_body_timeout"),
         ("shutdown_drain_timeout_seconds", "shutdown_drain_timeout"),
+        ("response_write_timeout_seconds", "response_write_timeout"),
     ] {
         for valid in [1, 86_400] {
             let limits = Limits::default()
@@ -118,7 +128,8 @@ fn timeouts_outside_one_second_to_a_day_name_their_setting() {
             match method {
                 "request_head_timeout" => server.request_head_timeout(value),
                 "request_body_timeout" => server.request_body_timeout(value),
-                _ => server.shutdown_drain_timeout(value),
+                "shutdown_drain_timeout" => server.shutdown_drain_timeout(value),
+                _ => server.response_write_timeout(value),
             }
             .limits
             .resolve(&ServerConfig::default())
@@ -219,4 +230,37 @@ async fn bare_health_probes_stay_exempt_from_the_rate_limit_with_a_body_deadline
             StatusCode::OK
         );
     }
+}
+
+#[tokio::test]
+async fn the_configuration_file_reports_its_unknown_server_keys() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("Rullst.toml");
+    let (config, unknown) =
+        crate::server::database_url::load_config_file_and_unknown_server_keys(&path)
+            .await
+            .unwrap();
+    assert_eq!(config.server, ServerConfig::default());
+    assert!(unknown.is_empty());
+
+    std::fs::write(
+        &path,
+        "[server]\nmax_connections = 5\nmax_connection = 10\n",
+    )
+    .unwrap();
+    let (config, unknown) =
+        crate::server::database_url::load_config_file_and_unknown_server_keys(&path)
+            .await
+            .unwrap();
+    assert_eq!(config.server.max_connections, Some(5));
+    assert_eq!(unknown, ["max_connection"]);
+    #[cfg(feature = "orm")]
+    assert_eq!(
+        crate::server::database_url::load_config_file(&path)
+            .await
+            .unwrap()
+            .server
+            .max_connections,
+        Some(5)
+    );
 }

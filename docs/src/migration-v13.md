@@ -2359,12 +2359,14 @@ These WAF changes apply to every application, whatever `behavior` says:
   default). See the shutdown item above.
 - **Connection and request limits (new, opt-in, since 13.1.0-rc.2).** A
   `[server]` table in `Rullst.toml` (`request_head_timeout_seconds`,
-  `request_body_timeout_seconds`, `max_connections`,
-  `shutdown_drain_timeout_seconds`), or the `Server` methods of the same
-  names without `_seconds`, bound how long a client may take to send a
-  request head and a request body (a late body is answered `408`), how many
-  connections are open at once, and how long a shutdown waits for requests
-  in progress. Nothing changes unless you set one. Setting any of them makes
+  `request_body_timeout_seconds`, `response_write_timeout_seconds`,
+  `max_connections`, `shutdown_drain_timeout_seconds`), or the `Server`
+  methods of the same names without `_seconds`, bound how long a client may
+  take to send a request head and a request body (a late body is answered
+  `408`), how long it may leave a response unread, how many connections are
+  open at once, and how long a shutdown waits for requests in progress.
+  Nothing changes unless you set one; an unknown `[server]` key is named in
+  a start-up warning. Setting any of them makes
   the server speak HTTP/1.1 only (it no longer answers HTTP/2 over cleartext
   with prior knowledge) and the development hot-reload server ignores them.
   An invalid value stops start-up with `ServerError::Configuration`.

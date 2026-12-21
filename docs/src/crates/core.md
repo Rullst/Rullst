@@ -419,9 +419,9 @@ network can choose the client address, so never list client-reachable ranges.
 
 ### Connection and request limits
 
-Four opt-in limits (since 13.1.0-rc.2) bound a client that never finishes its
-request head or body, the number of open connections, and how long a
-shutdown waits for requests in progress. None is set by default:
+Five opt-in limits (since 13.1.0-rc.2) bound a client that never finishes its
+request head or body or never reads its response, the number of open
+connections, and how long a shutdown waits for requests in progress. None is set by default:
 
 ```rust,no_run
 use rullst_core::{Router, Server};
@@ -432,6 +432,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Server::new(Router::new())
         .request_head_timeout(Duration::from_secs(75))
         .request_body_timeout(Duration::from_secs(60))
+        .response_write_timeout(Duration::from_secs(30))
         .max_connections(1024)
         .shutdown_drain_timeout(Duration::from_secs(20))
         .run(3000)
@@ -442,7 +443,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 The `[server]` table of `Rullst.toml` sets the same limits
 (`request_head_timeout_seconds`, `request_body_timeout_seconds`,
-`max_connections`, `shutdown_drain_timeout_seconds`); a builder value replaces
+`response_write_timeout_seconds`, `max_connections`,
+`shutdown_drain_timeout_seconds`); a builder value replaces
 the file's. A body still incomplete at its deadline is answered `408` with
 `Connection: close`; a head is closed without a response. Setting any of them
 makes the server speak HTTP/1.1 only. See

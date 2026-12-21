@@ -2074,23 +2074,26 @@ the same server-authoritative controls.
   before Axum waits for accepted requests and then becomes stopped. Dependency
   checks/timeouts, component updates, replica consensus, load-balancer timing,
   authorization and the deployment termination deadline remain host contracts.
-* **Connection and request limits (13.1.0-rc.2, opt-in):** four settings,
+* **Connection and request limits (13.1.0-rc.2, opt-in):** five settings,
   none set by default, each read from the `[server]` table of `Rullst.toml`
   and replaced by the `Server` builder method of the same purpose:
   `request_head_timeout_seconds` (`Server::request_head_timeout`),
   `request_body_timeout_seconds` (`Server::request_body_timeout`),
+  `response_write_timeout_seconds` (`Server::response_write_timeout`),
   `max_connections` (`Server::max_connections`) and
   `shutdown_drain_timeout_seconds` (`Server::shutdown_drain_timeout`). A
   timeout of zero or over 86,400 seconds (builder: zero or over 24 hours) and
   a `max_connections` of zero or over 1,048,576 stop start-up with
-  `ServerError::Configuration` naming the key or method. With none of them
+  `ServerError::Configuration` naming the key or method; a `[server]` key
+  that is none of these is ignored and named in a start-up `warn` event.
+  With none of them
   set, `Server` serves with `axum::serve` exactly as before. With any of them
   set it accepts connections with its own loop (`server/limits/connections.rs`),
   which speaks HTTP/1.1 with upgrades only: `axum::serve` also answers a
   client that opens with the HTTP/2 preface (HTTP/2 over cleartext) when the
   build enables hyper's HTTP/2 support, and the limited loop closes such a
   connection without an answer. The development hot-reload server ignores
-  the four settings.
+  the five settings.
   - The **head deadline** is hyper's `header_read_timeout`: a connection
     that has not sent a complete request head within the deadline of being
     accepted, or of its previous response on a keep-alive connection, is
@@ -2112,6 +2115,19 @@ the same server-authoritative controls.
     inside the request's service, which can still answer, and RFC 9110
     defines `408` with `close` for exactly this case. The layer sits outside
     the baseline, so the `408` carries only the headers listed here.
+    Because the deadline counts from the head, a handler that works longer
+    than the deadline before it starts reading a large body gets `408`
+    however fast the client sends.
+  - The **write-stall limit** is checked in every write to the socket,
+    response and upgraded WebSocket bytes alike: when a write finds the
+    send buffer full, a timer starts; a completed write stops it; if it
+    runs out first the write fails with `TimedOut`, which ends the
+    connection and releases its place. It measures a stall, not a
+    response's length, so a download that keeps moving is never cut, and a
+    connection with nothing to write (a quiet event stream or WebSocket, a
+    handler still working) is never timed. The operating system buffers
+    some bytes before a write waits, so a small response completes on the
+    server's side whatever the client does.
   - **`max_connections`** is a semaphore taken before each `accept`: at the
     limit the server stops accepting, further connections wait in the
     operating system's listen queue and are accepted as open ones close.
@@ -2121,7 +2137,16 @@ the same server-authoritative controls.
     request at a time, so this also bounds the requests and request bodies
     in progress; a bound on bodies alone would leave idle and half-sent
     heads, upgraded connections and file descriptors unbounded. Without the
-    two deadlines a client can hold every place by sending nothing.
+    two deadlines a client can hold every place by sending nothing, and
+    without the write-stall limit by never reading a large response. The
+    limits bound connections that make no progress; a client that keeps
+    completing requests within the head deadline, reads a response slowly
+    but steadily, or keeps an event stream or WebSocket open keeps its
+    place, and at the limit such connections stop every new accept, health
+    probes included. Connections per client address belong to the reverse
+    proxy. Each place can also hold one buffered request body (up to 1 MiB
+    where the WAF or CSRF check reads it) for the length of the body
+    deadline.
   - The **drain deadline** starts when the shutdown future resolves: the
     server stops accepting, asks every connection to end after its current
     response (an idle one closes at once) and waits; at the deadline it
@@ -2130,13 +2155,17 @@ the same server-authoritative controls.
     has no limit, as before. WebSocket connections run on tasks of their
     own after the upgrade and were never part of the drain; they end when
     the process exits.
-  Loopback tests in `rullst-core/src/server/limits_loopback_tests.rs`
-  cover a stalled half body (`408`, then closed, at the deadline), a body
-  still arriving steadily (cut at the deadline too), the head and keep-alive
+  Loopback tests (`rullst-core/src/server/limits_*_tests.rs`) cover a
+  stalled half body (`408`, then closed, at the deadline), a body still
+  arriving steadily (cut at the deadline too), the head and keep-alive
   deadlines, the connection limit with a plain and an upgraded connection,
-  the drain deadline ending a slow handler, a drain without deadline waiting
-  for one, and a slow but progressing upload succeeding with no limit and
-  within every limit. These settings may become defaults in 14.0.
+  a client that never reads a 64 MiB response (closed at the write-stall
+  limit, its place freed) next to a slow but steady reader, a quiet event
+  stream and a WebSocket that keep working and a WebSocket whose client
+  stops reading being closed, the drain deadline ending a slow handler, a
+  drain without deadline waiting for one, and a slow but progressing upload
+  succeeding with no limit and within every limit. These settings may
+  become defaults in 14.0.
 * **Access log and default log filter:** `Server` prints one `[HTTP] METHOD
   path -> status (ms)` line per request on stdout, never with the query
   string. Since 13.0.0-alpha.6 a background thread writes the lines: a

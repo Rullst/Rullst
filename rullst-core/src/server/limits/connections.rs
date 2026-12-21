@@ -1,6 +1,7 @@
 //! The connection loop of a [`crate::Server`] with limits: HTTP/1.1 with
 //! upgrades, an optional request-head deadline, an optional cap on open
-//! connections and an optional drain deadline at shutdown.
+//! connections, an optional response write-stall limit and an optional
+//! drain deadline at shutdown.
 //!
 //! It follows `axum::serve`: accepted connections are served on their own
 //! tasks, an accept error other than a reset connection is logged and
@@ -25,6 +26,7 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use tokio::task::JoinSet;
+use tokio::time::Sleep;
 use tower::{Service as _, ServiceExt};
 
 type MakeService = IntoMakeServiceWithConnectInfo<axum::Router, SocketAddr>;
@@ -64,7 +66,11 @@ where
                 let service = TowerToHyperService::new(
                     service.map_request(|request: hyper::Request<Incoming>| request.map(Body::new)),
                 );
-                let io = TokioIo::new(Counted { stream, _place: place });
+                let io = TokioIo::new(Counted {
+                    stream,
+                    _place: place,
+                    write_stall: limits.write_timeout.map(WriteStall::new),
+                });
                 let head_timeout = limits.head_timeout;
                 let mut drain_signal = drain_signal.clone();
                 connections.spawn(async move {
@@ -163,10 +169,54 @@ async fn accept_error(error: io::Error) {
 
 /// An accepted stream holding its place among the open connections until it
 /// is dropped, which happens when the socket closes, also after an upgrade
-/// (the upgraded connection owns the stream).
+/// (the upgraded connection owns the stream). With a write-stall limit, a
+/// write that makes no progress for that long fails, which ends the
+/// connection.
 struct Counted {
     stream: TcpStream,
     _place: Option<OwnedSemaphorePermit>,
+    write_stall: Option<WriteStall>,
+}
+
+/// How long a write may wait for the peer to take bytes
+/// ([`crate::Server::response_write_timeout`]). The clock starts when a
+/// write first finds the socket full and restarts whenever a write
+/// completes, so it measures a stall, not the length of a response; a
+/// connection with nothing to send is never timed.
+struct WriteStall {
+    limit: Duration,
+    /// Running while a write waits; `None` once one completes.
+    timer: Option<Pin<Box<Sleep>>>,
+}
+
+impl WriteStall {
+    fn new(limit: Duration) -> Self {
+        Self { limit, timer: None }
+    }
+
+    /// `write` is the stream's own result: a completed write (or error)
+    /// stops the clock; a waiting one starts it, or fails once it ran out.
+    fn check(
+        &mut self,
+        cx: &mut Context<'_>,
+        write: Poll<io::Result<usize>>,
+    ) -> Poll<io::Result<usize>> {
+        if write.is_ready() {
+            self.timer = None;
+            return write;
+        }
+        let limit = self.limit;
+        let timer = self
+            .timer
+            .get_or_insert_with(|| Box::pin(tokio::time::sleep(limit)));
+        match timer.as_mut().poll(cx) {
+            Poll::Ready(()) => Poll::Ready(Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "the peer took no response bytes within the write-stall limit",
+            ))),
+            Poll::Pending => Poll::Pending,
+        }
+    }
 }
 
 impl AsyncRead for Counted {
@@ -185,7 +235,12 @@ impl AsyncWrite for Counted {
         cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
-        Pin::new(&mut self.stream).poll_write(cx, buf)
+        let this = &mut *self;
+        let write = Pin::new(&mut this.stream).poll_write(cx, buf);
+        match this.write_stall.as_mut() {
+            Some(stall) => stall.check(cx, write),
+            None => write,
+        }
     }
 
     fn poll_write_vectored(
@@ -193,7 +248,12 @@ impl AsyncWrite for Counted {
         cx: &mut Context<'_>,
         bufs: &[io::IoSlice<'_>],
     ) -> Poll<io::Result<usize>> {
-        Pin::new(&mut self.stream).poll_write_vectored(cx, bufs)
+        let this = &mut *self;
+        let write = Pin::new(&mut this.stream).poll_write_vectored(cx, bufs);
+        match this.write_stall.as_mut() {
+            Some(stall) => stall.check(cx, write),
+            None => write,
+        }
     }
 
     fn is_write_vectored(&self) -> bool {
@@ -226,6 +286,7 @@ mod tests {
         let counted = Counted {
             stream,
             _place: None,
+            write_stall: None,
         };
         assert!(counted.is_write_vectored());
     }

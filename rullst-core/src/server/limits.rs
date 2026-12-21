@@ -1,6 +1,6 @@
 //! Opt-in connection and request limits of [`Server`]: the request-head and
-//! request-body read deadlines, the open-connection limit and the shutdown
-//! drain deadline (`[server]` in `Rullst.toml`, or the builder methods
+//! request-body read deadlines, the response write-stall limit, the
+//! open-connection limit and the shutdown drain deadline (`[server]` in `Rullst.toml`, or the builder methods
 //! below, which replace it).
 
 use super::builder::{Server, ServerError};
@@ -25,6 +25,7 @@ pub(crate) struct Limits {
     pub(crate) body_timeout: Option<Duration>,
     pub(crate) max_connections: Option<usize>,
     pub(crate) drain_timeout: Option<Duration>,
+    pub(crate) write_timeout: Option<Duration>,
 }
 
 impl Limits {
@@ -35,6 +36,7 @@ impl Limits {
             || self.body_timeout.is_some()
             || self.max_connections.is_some()
             || self.drain_timeout.is_some()
+            || self.write_timeout.is_some()
     }
 
     /// The limits set on the builder, each replacing the one of `file`
@@ -56,6 +58,11 @@ impl Limits {
                 self.drain_timeout,
                 file.shutdown_drain_timeout_seconds,
                 ("shutdown_drain_timeout", "shutdown_drain_timeout_seconds"),
+            )?,
+            write_timeout: timeout(
+                self.write_timeout,
+                file.response_write_timeout_seconds,
+                ("response_write_timeout", "response_write_timeout_seconds"),
             )?,
         })
     }
@@ -185,13 +192,26 @@ impl Server {
     /// connection counts until its socket closes, including keep-alive
     /// connections between requests, server-sent event streams and
     /// WebSocket connections after their upgrade. Combine it with
-    /// [`Self::request_head_timeout`] and [`Self::request_body_timeout`]:
-    /// without them a client that opens `limit` connections and sends
-    /// nothing, or only part of a request, holds every place.
+    /// [`Self::request_head_timeout`], [`Self::request_body_timeout`] and
+    /// [`Self::response_write_timeout`]: without them a client that opens
+    /// `limit` connections and sends nothing, only part of a request, or
+    /// never reads its response, holds every place.
+    ///
+    /// Even with all three, a place is held as long as its client keeps
+    /// making progress: a client that completes a request within every head
+    /// deadline, reads a slow response a little at a time, or keeps a
+    /// server-sent event stream or WebSocket open keeps its place. At the
+    /// limit such connections stop every new accept, health probes
+    /// included, so limit connections per client address in the reverse
+    /// proxy. Each place can also hold one buffered request body (up to
+    /// 1 MiB where the WAF or CSRF check reads it) for as long as the body
+    /// deadline allows, so size the limit by memory as well as by file
+    /// descriptors.
     ///
     /// Setting any limit of this group ([`Self::request_head_timeout`],
-    /// [`Self::request_body_timeout`], this one or
-    /// [`Self::shutdown_drain_timeout`], or their `[server]` keys) makes
+    /// [`Self::request_body_timeout`], [`Self::response_write_timeout`],
+    /// this one or [`Self::shutdown_drain_timeout`], or their `[server]`
+    /// keys) makes
     /// the server accept connections with its own loop, which speaks
     /// HTTP/1.1 only (with upgrades). Without them the server also accepts
     /// HTTP/2 over cleartext from a client that starts with the HTTP/2
@@ -227,6 +247,33 @@ impl Server {
         self.limits.drain_timeout = Some(timeout);
         self
     }
+
+    /// Closes a connection whose client has taken none of the bytes the
+    /// server is writing for `timeout`, so that a client that never reads
+    /// its response no longer holds the connection (and its place under
+    /// [`Self::max_connections`]). Off by default;
+    /// `[server] response_write_timeout_seconds` sets it from
+    /// `Rullst.toml`, and this method replaces that value.
+    ///
+    /// It times a stall, not a response: the clock starts when a write
+    /// finds the socket's send buffer full and restarts each time the
+    /// client takes bytes, so a large download that keeps moving, however
+    /// slowly, is never cut. A connection with nothing to write is never
+    /// timed: a server-sent event stream or WebSocket that is quiet on the
+    /// server's side stays open, and one whose client stops reading is
+    /// closed once the bytes the server sends it stall that long. The same
+    /// applies to WebSocket messages after the upgrade. The operating system
+    /// buffers some bytes before a write waits (often hundreds of KiB to a
+    /// few MiB on a fast link), so a response smaller than that completes
+    /// on the server's side whatever the client does.
+    ///
+    /// Setting it changes how the server accepts connections; see
+    /// [`Self::max_connections`]. A value of zero or over 24 hours stops
+    /// start-up with [`ServerError::Configuration`]. Added in 13.1.0-rc.2.
+    pub fn response_write_timeout(mut self, timeout: Duration) -> Self {
+        self.limits.write_timeout = Some(timeout);
+        self
+    }
 }
 
 #[cfg(test)]
@@ -238,5 +285,13 @@ mod tests;
 mod loopback_tests;
 
 #[cfg(test)]
+#[path = "limits_connection_tests.rs"]
+mod connection_tests;
+
+#[cfg(test)]
 #[path = "limits_drain_tests.rs"]
 mod drain_tests;
+
+#[cfg(test)]
+#[path = "limits_write_tests.rs"]
+mod write_tests;

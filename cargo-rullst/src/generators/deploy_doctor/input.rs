@@ -194,6 +194,7 @@ fn has_unknown_config(value: &toml::Table) -> bool {
                 "request_body_timeout_seconds",
                 "max_connections",
                 "shutdown_drain_timeout_seconds",
+                "response_write_timeout_seconds",
             ],
         ),
         (
@@ -333,7 +334,7 @@ mod tests {
     #[test]
     fn the_server_limits_are_recognized() {
         let document: toml::Table = toml::from_str(
-            "[server]\nrequest_head_timeout_seconds = 75\nrequest_body_timeout_seconds = 60\nmax_connections = 1024\nshutdown_drain_timeout_seconds = 20\n",
+            "[server]\nrequest_head_timeout_seconds = 75\nrequest_body_timeout_seconds = 60\nmax_connections = 1024\nshutdown_drain_timeout_seconds = 20\nresponse_write_timeout_seconds = 30\n",
         )
         .unwrap_or_else(|_| panic!("valid TOML"));
         assert!(!has_unknown_config(&document));

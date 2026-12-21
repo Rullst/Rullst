@@ -129,9 +129,17 @@ impl Server {
 
     #[cfg_attr(mutants, mutants::skip)]
     async fn load_config() -> Result<crate::config::RullstConfig, ServerError> {
-        let app_config =
-            crate::server::database_url::load_config_file(std::path::Path::new("Rullst.toml"))
-                .await?;
+        let (app_config, unknown_server_keys) =
+            crate::server::database_url::load_config_file_and_unknown_server_keys(
+                std::path::Path::new("Rullst.toml"),
+            )
+            .await?;
+        for key in unknown_server_keys {
+            tracing::warn!(
+                "Rullst.toml: `[server] {key}` is not a setting Rullst knows and is ignored; \
+                 check its spelling (`cargo rullst deploy:doctor` reports such keys)"
+            );
+        }
 
         app_config
             .validate()

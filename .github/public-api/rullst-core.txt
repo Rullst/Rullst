@@ -783,6 +783,7 @@ pub fn rullst_core::Server::new_hot<S: core::convert::Into<alloc::string::String
 pub fn rullst_core::Server::rate_limit(self, limiter: rullst_core::RateLimiter) -> Self
 pub fn rullst_core::Server::request_body_timeout(self, timeout: core::time::Duration) -> Self
 pub fn rullst_core::Server::request_head_timeout(self, timeout: core::time::Duration) -> Self
+pub fn rullst_core::Server::response_write_timeout(self, timeout: core::time::Duration) -> Self
 pub fn rullst_core::Server::schedule(self, scheduler: rullst_core::Scheduler) -> Self
 pub fn rullst_core::Server::shield(self, shield: rullst_core::TrafficShield) -> Self
 pub fn rullst_core::Server::shutdown_drain_timeout(self, timeout: core::time::Duration) -> Self
@@ -1476,12 +1477,12 @@ pub rullst_core::config::ServerConfig::request_head_timeout_seconds: core::optio
 pub rullst_core::config::ServerConfig::request_body_timeout_seconds: core::option::Option<u64>
 pub rullst_core::config::ServerConfig::max_connections: core::option::Option<u64>
 pub rullst_core::config::ServerConfig::shutdown_drain_timeout_seconds: core::option::Option<u64>
+pub rullst_core::config::ServerConfig::response_write_timeout_seconds: core::option::Option<u64>
 impl core::clone::Clone for rullst_core::config::ServerConfig
 impl core::cmp::Eq for rullst_core::config::ServerConfig
 impl core::cmp::PartialEq for rullst_core::config::ServerConfig
 impl core::default::Default for rullst_core::config::ServerConfig
 impl core::fmt::Debug for rullst_core::config::ServerConfig
-impl core::marker::Copy for rullst_core::config::ServerConfig
 impl<'de> serde_core::de::Deserialize<'de> for rullst_core::config::ServerConfig
 impl core::marker::Send for rullst_core::config::ServerConfig
 impl core::marker::Sync for rullst_core::config::ServerConfig

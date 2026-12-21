@@ -13,6 +13,8 @@ mod waf_exemptions;
 pub use access_log::AccessLogPaths;
 pub use behavior::BehaviorVersion;
 pub use server_limits::ServerConfig;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use server_limits::unknown_server_keys;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use project_setting::parse_dotenv_entries;
