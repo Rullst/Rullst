@@ -1,0 +1,215 @@
+//! Normalizes generated Rust with the installed `rustfmt` (edition 2024),
+//! read from stdin, so the files a generator writes are those `cargo fmt`
+//! would write. A `rustfmt` that does not finish within [`TIMEOUT`] is
+//! killed, so a broken toolchain cannot hang a generator.
+
+use std::ffi::OsStr;
+use std::fmt;
+use std::io::{self, Read, Write};
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+/// How long one `rustfmt` run may take.
+pub(crate) const TIMEOUT: Duration = Duration::from_secs(10);
+/// How often the child is checked for exit.
+const POLL: Duration = Duration::from_millis(10);
+/// How long after the deadline an exited rustfmt's pipes may take to close.
+const DRAIN: Duration = Duration::from_secs(1);
+
+/// Why a source was not formatted.
+#[derive(Debug)]
+pub(crate) enum FormatError {
+    /// `rustfmt` could not be started (not installed, or not on `PATH`).
+    Missing(io::Error),
+    /// `rustfmt` did not finish within the time limit and was killed.
+    TimedOut(Duration),
+    /// `rustfmt` ran and refused the source, or its output was unreadable.
+    Failed(String),
+}
+
+impl FormatError {
+    /// Whether another file would fail the same way: `rustfmt` is missing
+    /// or hangs, rather than refusing one source.
+    pub(crate) fn is_unavailable(&self) -> bool {
+        matches!(self, Self::Missing(_) | Self::TimedOut(_))
+    }
+}
+
+impl fmt::Display for FormatError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Missing(error) => write!(
+                formatter,
+                "rustfmt could not be started ({error}); install it with `rustup component add rustfmt`, which formats the generated Rust"
+            ),
+            Self::TimedOut(limit) => write!(
+                formatter,
+                "rustfmt did not finish within {} seconds and was stopped",
+                limit.as_secs()
+            ),
+            Self::Failed(reason) => write!(
+                formatter,
+                "rustfmt could not format the generated Rust: {reason}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for FormatError {}
+
+/// `source` as `rustfmt --edition 2024` prints it.
+pub(crate) fn formatted(source: &str) -> Result<String, FormatError> {
+    formatted_with(OsStr::new("rustfmt"), source, TIMEOUT)
+}
+
+/// [`formatted`] with another program and time limit (the tests use stubs).
+pub(crate) fn formatted_with(
+    program: &OsStr,
+    source: &str,
+    timeout: Duration,
+) -> Result<String, FormatError> {
+    let mut child = Command::new(program)
+        .args([
+            "--edition",
+            "2024",
+            "--emit",
+            "stdout",
+            "--config",
+            "skip_children=true",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(FormatError::Missing)?;
+    // Write and read on their own threads, which report through channels:
+    // a child that stops reading, never exits or leaves a descendant holding
+    // a pipe must not block this one past the deadline.
+    let input = child.stdin.take();
+    let bytes = source.as_bytes().to_vec();
+    let written = in_background(move || match input {
+        Some(mut input) => input.write_all(&bytes),
+        None => Err(io::Error::other("rustfmt stdin unavailable")),
+    });
+    let output = child.stdout.take();
+    let read = in_background(move || {
+        let mut text = Vec::new();
+        match output {
+            Some(mut output) => output.read_to_end(&mut text).map(|_| text),
+            None => Err(io::Error::other("rustfmt stdout unavailable")),
+        }
+    });
+    let (written, read) = match (written, read) {
+        (Ok(written), Ok(read)) => (written, read),
+        (Err(error), _) | (_, Err(error)) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(FormatError::Failed(error.to_string()));
+        }
+    };
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => thread::sleep(POLL),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(FormatError::TimedOut(timeout));
+            }
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(FormatError::Failed(error.to_string()));
+            }
+        }
+    };
+    if !status.success() {
+        return Err(FormatError::Failed(format!("it exited with {status}")));
+    }
+    // The pipes close when rustfmt exits; DRAIN covers reading what it
+    // printed just before the deadline.
+    let drained = deadline + DRAIN;
+    let text = received(&read, drained, timeout)?;
+    received(&written, drained, timeout)?;
+    String::from_utf8(text).map_err(|error| FormatError::Failed(error.to_string()))
+}
+
+/// Runs `work` on its own thread; the receiver gets its result.
+fn in_background<T: Send + 'static>(
+    work: impl FnOnce() -> io::Result<T> + Send + 'static,
+) -> io::Result<mpsc::Receiver<io::Result<T>>> {
+    let (sent, received) = mpsc::channel();
+    thread::Builder::new()
+        .name("rustfmt-pipe".to_owned())
+        .spawn(move || {
+            let _ = sent.send(work());
+        })?;
+    Ok(received)
+}
+
+/// The result of a pipe thread, waiting no later than `deadline`.
+fn received<T>(
+    receiver: &mpsc::Receiver<io::Result<T>>,
+    deadline: Instant,
+    timeout: Duration,
+) -> Result<T, FormatError> {
+    match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        Ok(result) => result.map_err(|error| FormatError::Failed(error.to_string())),
+        Err(mpsc::RecvTimeoutError::Timeout) => Err(FormatError::TimedOut(timeout)),
+        Err(mpsc::RecvTimeoutError::Disconnected) => Err(FormatError::Failed(
+            "a rustfmt pipe thread stopped".to_owned(),
+        )),
+    }
+}
+
+/// Formats the files of one generation: after rustfmt is found missing or
+/// hangs once, the remaining files are written as rendered without starting
+/// it again, and [`Self::problem`] reports the first reason, once.
+pub(crate) struct Batch {
+    program: std::ffi::OsString,
+    timeout: Duration,
+    unavailable: bool,
+    problem: Option<FormatError>,
+}
+
+impl Batch {
+    pub(crate) fn new() -> Self {
+        Self::with_program(OsStr::new("rustfmt"), TIMEOUT)
+    }
+
+    pub(crate) fn with_program(program: &OsStr, timeout: Duration) -> Self {
+        Self {
+            program: program.to_owned(),
+            timeout,
+            unavailable: false,
+            problem: None,
+        }
+    }
+
+    /// `source` formatted, or unchanged when rustfmt cannot format it.
+    pub(crate) fn format(&mut self, source: String) -> String {
+        if self.unavailable {
+            return source;
+        }
+        match formatted_with(&self.program, &source, self.timeout) {
+            Ok(text) => text,
+            Err(error) => {
+                self.unavailable = error.is_unavailable();
+                self.problem.get_or_insert(error);
+                source
+            }
+        }
+    }
+
+    /// The first reason a file was left unformatted, if any.
+    pub(crate) fn problem(&self) -> Option<&FormatError> {
+        self.problem.as_ref()
+    }
+}
+
+#[cfg(test)]
+#[path = "rustfmt_tests.rs"]
+mod tests;

@@ -1,6 +1,7 @@
 // src/blueprints/mod.rs — Root of the blueprints module.
 #![cfg_attr(mutants, mutants::skip)]
 
+use crate::generators::rustfmt::Batch;
 use std::fs;
 use std::path::Path;
 
@@ -33,6 +34,35 @@ pub fn apply(
     db_needed: bool,
     orm_pattern: &str,
     frontend_engine: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    apply_formatted(
+        id,
+        path,
+        project_name,
+        project_name_safe,
+        api,
+        hot_reload,
+        db_needed,
+        orm_pattern,
+        frontend_engine,
+        &mut Batch::new(),
+    )
+}
+
+/// [`apply`], formatting the Rust sources with `rustfmt`; `rustfmt` reports
+/// why sources were left unformatted.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn apply_formatted(
+    id: usize,
+    path: &Path,
+    project_name: &str,
+    project_name_safe: &str,
+    api: bool,
+    hot_reload: bool,
+    db_needed: bool,
+    orm_pattern: &str,
+    frontend_engine: &str,
+    rustfmt: &mut Batch,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let manifest = match id {
         BLANK_BLUEPRINT_ID => blank::file_manifest(
@@ -67,7 +97,7 @@ pub fn apply(
         // Formatted as `cargo fmt` would, so the project passes its own CI
         // format check; without rustfmt the source is written as rendered.
         let content = if rel_path.ends_with(".rs") {
-            crate::generators::consumer_support::formatted(&content).unwrap_or(content)
+            rustfmt.format(content)
         } else {
             content
         };

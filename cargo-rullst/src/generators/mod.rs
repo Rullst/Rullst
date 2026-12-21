@@ -25,6 +25,7 @@ pub mod chat;
 pub(crate) mod components;
 mod consumer_files;
 pub(crate) mod consumer_support;
+pub(crate) mod rustfmt;
 pub mod controller;
 pub mod cors_jwt;
 pub mod db;

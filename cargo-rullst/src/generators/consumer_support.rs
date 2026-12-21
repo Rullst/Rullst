@@ -2,10 +2,8 @@
 use super::consumer_files;
 use quote::ToTokens;
 use std::{
-    fs,
-    io::{self, Write},
+    fs, io,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
 };
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Value};
 
@@ -13,31 +11,10 @@ fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
 
+/// `source` normalized by rustfmt; the error names rustfmt when it is
+/// missing, hangs or refuses the source.
 pub(crate) fn formatted(source: &str) -> Result<String, Box<dyn std::error::Error>> {
-    let mut child = Command::new("rustfmt")
-        .args([
-            "--edition",
-            "2024",
-            "--emit",
-            "stdout",
-            "--config",
-            "skip_children=true",
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()?;
-    let write = child
-        .stdin
-        .take()
-        .ok_or_else(|| io::Error::other("rustfmt stdin unavailable"))?
-        .write_all(source.as_bytes());
-    let output = child.wait_with_output()?;
-    write?;
-    if !output.status.success() {
-        return Err(invalid("rustfmt could not normalize the starter source").into());
-    }
-    Ok(String::from_utf8(output.stdout)?)
+    Ok(super::rustfmt::formatted(source)?)
 }
 
 pub(super) fn equivalent(left: &str, right: &str) -> Result<bool, Box<dyn std::error::Error>> {
