@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797875434606,
+  "lastUpdate": 1797883108139,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -28092,6 +28092,54 @@ window.BENCHMARK_DATA = {
           {
             "name": "ai_pii_masking/mask_pii",
             "value": 272,
+            "range": "± 1",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7f3069055f979f47a0a7939c1740bf0580138e39",
+          "message": "fix(core): cap each write of the limited server loop at 256 KiB for Windows (#1078)\n\n* fix(core): cap each write of the limited server loop at 256 KiB for Windows\n\nWindows takes a whole non-blocking send while the send buffer is not\nfull, so a large response body was taken at once: the write-stall limit\nnever started and the connection freed its place with the response still\nbuffered. The body-deadline loopback test accepts a reset instead of the\n408 on Windows, where a reset discards received data; documented.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): pin the documented 256 KiB write cap\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T16:26:14-03:00",
+          "tree_id": "66b24a84b74457396f06a4ceabcb392f414984a9",
+          "url": "https://github.com/Rullst/Rullst/commit/7f3069055f979f47a0a7939c1740bf0580138e39"
+        },
+        "date": 1797883107567,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1043,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 233,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 274,
             "range": "± 1",
             "unit": "ns/iter"
           }
