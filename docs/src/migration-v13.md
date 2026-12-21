@@ -2561,7 +2561,11 @@ Most applications have nothing to change.
   The same-paragraph reading replaced a first-target rule before release
   and is narrower than it in three ways: a label after a blank line, a `>`
   that does not open a line, and a target after a blank line inside a
-  comment, tag, `$…$` or backticks do not count as the image's target. It also refuses raw HTML `img`, `image`, `source`,
+  comment, tag, `$…$` or backticks do not count as the image's target.
+  The image check also reads the text without link reference definition
+  lines, the blank lines that end a list holding a quote line, and C0
+  control characters other than tab and line feed, which some renderers
+  remove before reading it; on the same sources this refuses nothing more. It also refuses raw HTML `img`, `image`, `source`,
   `input`, `video` and `audio` tags whose source attributes are not
   certainly local, `data:` URLs included, wherever they stand. Such a text
   that 13.0.0 accepted, such as a prompt or retrieved passage that quotes a

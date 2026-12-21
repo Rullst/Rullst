@@ -22,7 +22,12 @@
 //!
 //! An image whose own destination, if any, is local is also judged by what
 //! follows a later `]` its label could run on to (see `markdown_run_on.rs`).
+//! The text is also read with the definitions and list ends that some
+//! renderers remove taken out (see `markdown_blocks.rs`), with the
+//! definitions of the whole text.
 
+#[path = "markdown_blocks.rs"]
+mod blocks;
 #[path = "markdown_inline.rs"]
 mod inline;
 #[path = "markdown_labels.rs"]
@@ -66,15 +71,24 @@ pub(super) fn has_remote_image(text: &str) -> bool {
         return false;
     }
     let definitions = remote_definitions(text);
+    has_remote_image_in(text, text, &definitions)
+        || blocks::joined_readings(text)
+            .iter()
+            .any(|reading| has_remote_image_in(reading, text, &definitions))
+}
+
+/// The images of `reading` judged with the `definitions` of `text`, which
+/// also decides an unclear or unclosed label.
+fn has_remote_image_in(reading: &str, text: &str, definitions: &RemoteDefinitions) -> bool {
     let mut unresolved = false;
     let mut remote_inline = None;
     let mut budget = MAX_INLINE_CHECKS;
     let mut candidates = Vec::new();
-    for (index, (start, _)) in text.match_indices("![").enumerate() {
+    for (index, (start, _)) in reading.match_indices("![").enumerate() {
         if index >= MAX_INSPECTED_IMAGES {
             return true;
         }
-        match classify(&text[start + 2..], &mut budget, &definitions) {
+        match classify(&reading[start + 2..], &mut budget, definitions) {
             Image::Remote => return true,
             Image::Unclear => {
                 if !definitions.is_empty()
@@ -93,12 +107,12 @@ pub(super) fn has_remote_image(text: &str) -> bool {
     // order.
     candidates.sort_unstable_by_key(|(_, end)| *end);
     let mut judged = 0;
-    has_run_on_target(text, &candidates, |target| {
+    has_run_on_target(reading, &candidates, |target| {
         judged += 1;
         judged > MAX_SWEPT_DESTINATIONS
             || match target {
                 Target::Destination(rest) => remote_destination_at(rest),
-                Target::Label(label) => remote_reference(label, &definitions),
+                Target::Label(label) => remote_reference(label, definitions),
             }
     }) || unresolved && mentions_remote_url(text)
 }
