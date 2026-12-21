@@ -51,11 +51,9 @@ impl DestFile {
             });
         }
         self.largest_buffer = self.largest_buffer.max(bytes.len());
-        if self.head.len() < HEAD_BYTES {
-            let take = (HEAD_BYTES - self.head.len()).min(bytes.len());
-            self.head
-                .extend_from_slice(bytes.get(..take).unwrap_or_default());
-        }
+        let take = HEAD_BYTES.saturating_sub(self.head.len()).min(bytes.len());
+        self.head
+            .extend_from_slice(bytes.get(..take).unwrap_or_default());
         self.hasher.update(bytes);
         self.file
             .as_mut()

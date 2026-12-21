@@ -9,7 +9,16 @@ use std::path::Path;
 /// the existing directory `dir` reports fewer than `needed` bytes available
 /// to this process. Passes where the platform cannot tell.
 pub(crate) fn ensure_room(dir: &Path, needed: u64) -> Result<(), StreamError> {
-    match available_bytes(dir) {
+    check_room(dir, needed, available_bytes(dir))
+}
+
+/// [`ensure_room`] with the available bytes already read.
+pub(crate) fn check_room(
+    dir: &Path,
+    needed: u64,
+    available: Option<u64>,
+) -> Result<(), StreamError> {
+    match available {
         Some(available) if available < needed => Err(StreamError::InsufficientSpace {
             path: dir.to_path_buf(),
             needed,
@@ -46,6 +55,9 @@ pub(crate) fn available_bytes(path: &Path) -> Option<u64> {
 /// Bytes available to this user on the volume holding `path`, quotas included.
 #[cfg(windows)]
 #[allow(unsafe_code)]
+// The mutation campaign runs on Linux, where this is not compiled; the
+// Windows test jobs run `free_space_is_reported_and_checked`.
+#[cfg_attr(mutants, mutants::skip)]
 pub(crate) fn available_bytes(path: &Path) -> Option<u64> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
@@ -73,6 +85,7 @@ pub(crate) fn available_bytes(path: &Path) -> Option<u64> {
 
 /// Other platforms do not report free space here; the check passes.
 #[cfg(not(any(unix, windows)))]
+#[cfg_attr(mutants, mutants::skip)] // not compiled where the campaign runs
 pub(crate) fn available_bytes(_path: &Path) -> Option<u64> {
     None
 }

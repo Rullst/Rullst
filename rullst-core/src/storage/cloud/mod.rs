@@ -13,6 +13,9 @@ mod signing;
 mod stream;
 #[cfg(all(test, not(target_arch = "wasm32"), feature = "orm"))]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
+mod stream_more_tests;
+#[cfg(all(test, not(target_arch = "wasm32"), feature = "orm"))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod stream_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

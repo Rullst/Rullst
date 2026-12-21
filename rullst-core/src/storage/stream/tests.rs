@@ -353,3 +353,41 @@ fn free_space_is_reported_and_enforced() {
     // A path that cannot be examined does not block the transfer.
     assert!(space::ensure_room(&root.0.join("missing/dir"), u64::MAX).is_ok());
 }
+
+#[test]
+fn exactly_the_space_needed_is_enough() {
+    let dir = Path::new("/backups");
+    assert!(space::check_room(dir, 100, Some(100)).is_ok());
+    assert!(matches!(
+        space::check_room(dir, 101, Some(100)),
+        Err(StreamError::InsufficientSpace {
+            needed: 101,
+            available: 100,
+            ..
+        })
+    ));
+    assert!(space::check_room(dir, u64::MAX, None).is_ok());
+}
+
+/// Small reads still record exactly the first 16 bytes, which the magic
+/// check of a snapshot reads.
+#[tokio::test]
+async fn the_head_is_the_first_sixteen_bytes_whatever_the_chunk() {
+    let root = TempRoot::new("head");
+    let bytes = pattern(100);
+    let path = root.0.join("source.db");
+    std::fs::write(&path, &bytes).unwrap();
+    let policy = StreamPolicy {
+        chunk_bytes: 5,
+        ..StreamPolicy::default()
+    };
+    let hashed = hash_file(&path, policy).await.unwrap();
+    assert_eq!(hashed.head, bytes[..HEAD_BYTES]);
+
+    let dest = root.0.join("dest.db");
+    let mut file = DestFile::create(&dest, 1_000).unwrap();
+    for piece in bytes.chunks(5) {
+        file.write(piece).unwrap();
+    }
+    assert_eq!(file.finish().unwrap().head, bytes[..HEAD_BYTES]);
+}

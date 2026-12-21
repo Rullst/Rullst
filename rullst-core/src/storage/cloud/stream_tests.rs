@@ -21,20 +21,20 @@ use std::{
 };
 use tokio::net::TcpListener;
 
-fn hex_of(bytes: &[u8]) -> String {
+pub(super) fn hex_of(bytes: &[u8]) -> String {
     crate::storage::stream::hex(&Sha256::digest(bytes).into())
 }
 
-fn pattern(len: usize) -> Vec<u8> {
+pub(super) fn pattern(len: usize) -> Vec<u8> {
     (0..len)
         .map(|i| (i % 253) as u8 ^ (i / 253) as u8)
         .collect()
 }
 
-struct TempRoot(PathBuf);
+pub(super) struct TempRoot(pub(super) PathBuf);
 
 impl TempRoot {
-    fn new(label: &str) -> Self {
+    pub(super) fn new(label: &str) -> Self {
         let path = std::env::temp_dir().join(format!(
             "rullst-cloud-stream-{label}-{}",
             uuid::Uuid::new_v4().simple()
@@ -50,25 +50,25 @@ impl Drop for TempRoot {
     }
 }
 
-type Shared<T> = Arc<Mutex<T>>;
+pub(super) type Shared<T> = Arc<Mutex<T>>;
 /// One request: method, query, `x-amz-content-sha256`, body SHA-256, body length.
 type Logged = (String, String, Option<String>, String, usize);
 
 #[derive(Clone, Default)]
-struct S3Fixture {
-    objects: Shared<BTreeMap<String, Vec<u8>>>,
+pub(super) struct S3Fixture {
+    pub(super) objects: Shared<BTreeMap<String, Vec<u8>>>,
     /// Upload id -> parts by number.
-    uploads: Shared<BTreeMap<String, BTreeMap<u16, Vec<u8>>>>,
-    log: Shared<Vec<Logged>>,
+    pub(super) uploads: Shared<BTreeMap<String, BTreeMap<u16, Vec<u8>>>>,
+    pub(super) log: Shared<Vec<Logged>>,
     /// A part number answered with HTTP 500.
-    fail_part: Shared<Option<u16>>,
+    pub(super) fail_part: Shared<Option<u16>>,
     /// A part number answered only after 30 seconds.
-    slow_part: Shared<Option<u16>>,
+    pub(super) slow_part: Shared<Option<u16>>,
     /// Answers naming another key: on initiation, on completion.
-    wrong_initiate_key: Shared<bool>,
-    wrong_complete_key: Shared<bool>,
+    pub(super) wrong_initiate_key: Shared<bool>,
+    pub(super) wrong_complete_key: Shared<bool>,
     /// Part ETags without quotes.
-    bad_etag: Shared<bool>,
+    pub(super) bad_etag: Shared<bool>,
 }
 
 fn param<'a>(query: &'a str, name: &str) -> Option<&'a str> {
@@ -191,7 +191,7 @@ async fn s3_fixture(
     }
 }
 
-async fn serve(state: S3Fixture) -> (String, tokio::task::JoinHandle<()>) {
+pub(super) async fn serve(state: S3Fixture) -> (String, tokio::task::JoinHandle<()>) {
     let app = Router::new()
         .route("/{*path}", any(s3_fixture))
         .with_state(state);
@@ -203,7 +203,7 @@ async fn serve(state: S3Fixture) -> (String, tokio::task::JoinHandle<()>) {
     (format!("http://{addr}"), server)
 }
 
-fn live_s3(endpoint: &str) -> Storage {
+pub(super) fn live_s3(endpoint: &str) -> Storage {
     Storage::s3("app-backups", "us-east-1")
         .with_cloud_config(
             CloudStorageConfig::new(CloudCredentials::new("AKIDEXAMPLE", "secret").unwrap())
@@ -268,6 +268,13 @@ async fn s3_single_put_streams_a_signed_body_and_get_streams_it_back() {
     assert_eq!(received.len, bytes.len() as u64);
     assert_eq!(received.sha256, hashed.sha256);
     assert_eq!(std::fs::read(&dest).unwrap(), bytes);
+    // A limit above the object's length is no reason to refuse it.
+    let roomy = root.0.join("roomy.db");
+    let received = storage
+        .get_to_file("backups/a.db", &roomy, u64::MAX, &policy)
+        .await
+        .unwrap();
+    assert_eq!(received.sha256, hashed.sha256);
 
     // The advertised length above the limit is refused before the body.
     let refused = root.0.join("refused.db");
@@ -400,193 +407,6 @@ async fn a_failed_part_aborts_the_upload_and_stores_nothing() {
     server.abort();
 }
 
-/// Initiation or completion naming another object, and an ETag without its
-/// quotes, fail the upload; it is aborted (no upload is left open) except
-/// after a completion the provider reports, which is kept as stored.
-#[cfg(feature = "storage-multipart")]
-#[tokio::test]
-async fn provider_answers_for_another_object_or_malformed_fail_the_upload() {
-    let root = TempRoot::new("s3-answers");
-    let source = root.0.join("snapshot.db");
-    std::fs::write(&source, pattern(10_000)).unwrap();
-    let policy = StreamPolicy {
-        chunk_bytes: 512,
-        single_put_max: 4_096,
-        min_part_bytes: 3_000,
-    };
-    let hashed = hash_file(&source, policy).await.unwrap();
-    for case in ["initiate", "complete", "etag"] {
-        let state = S3Fixture::default();
-        match case {
-            "initiate" => *state.wrong_initiate_key.lock().unwrap() = true,
-            "complete" => *state.wrong_complete_key.lock().unwrap() = true,
-            _ => *state.bad_etag.lock().unwrap() = true,
-        }
-        let (endpoint, server) = serve(state.clone()).await;
-        let error = live_s3(&endpoint)
-            .put_file("backups/a.db", &hashed, &policy)
-            .await
-            .unwrap_err();
-        assert!(
-            matches!(error, StreamError::Storage(StorageError::Driver(_))),
-            "{case}: {error:?}"
-        );
-        if case != "initiate" {
-            assert!(
-                state
-                    .log
-                    .lock()
-                    .unwrap()
-                    .iter()
-                    .any(|entry| entry.0 == "DELETE"),
-                "{case}: not aborted"
-            );
-        }
-        if case == "etag" {
-            assert!(state.objects.lock().unwrap().is_empty());
-            assert!(state.uploads.lock().unwrap().is_empty());
-        }
-        server.abort();
-    }
-}
-
-/// Dropping an upload in parts while a part is being sent aborts it from a
-/// spawned task.
-#[cfg(feature = "storage-multipart")]
-#[tokio::test]
-async fn a_dropped_upload_in_parts_is_aborted() {
-    let root = TempRoot::new("s3-dropped");
-    let state = S3Fixture::default();
-    *state.slow_part.lock().unwrap() = Some(2);
-    let (endpoint, server) = serve(state.clone()).await;
-    let storage = live_s3(&endpoint);
-    let source = root.0.join("snapshot.db");
-    std::fs::write(&source, pattern(10_000)).unwrap();
-    let policy = StreamPolicy {
-        chunk_bytes: 512,
-        single_put_max: 4_096,
-        min_part_bytes: 3_000,
-    };
-    let hashed = hash_file(&source, policy).await.unwrap();
-    let task =
-        tokio::spawn(async move { storage.put_file("backups/a.db", &hashed, &policy).await });
-    for _ in 0..1_000 {
-        if state
-            .log
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|entry| entry.1.contains("partNumber=2"))
-        {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-    task.abort();
-    let _ = task.await;
-    for _ in 0..1_000 {
-        if state.uploads.lock().unwrap().is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-    assert!(state.uploads.lock().unwrap().is_empty(), "not aborted");
-    assert!(state.objects.lock().unwrap().is_empty());
-    server.abort();
-}
-
-#[derive(Clone, Default)]
-struct BunnyFixture {
-    objects: Shared<BTreeMap<String, Vec<u8>>>,
-    lengths: Shared<Vec<Option<String>>>,
-}
-
-async fn bunny_fixture(
-    State(state): State<BunnyFixture>,
-    method: Method,
-    uri: Uri,
-    headers: HeaderMap,
-    body: Bytes,
-) -> (StatusCode, HeaderMap, Vec<u8>) {
-    let mut out = HeaderMap::new();
-    if headers.get("accesskey").and_then(|v| v.to_str().ok()) != Some("bunny-zone-key") {
-        return (StatusCode::UNAUTHORIZED, out, Vec::new());
-    }
-    let path = uri.path().to_string();
-    match method {
-        Method::PUT => {
-            state.lengths.lock().unwrap().push(
-                headers
-                    .get(axum::http::header::CONTENT_LENGTH)
-                    .and_then(|v| v.to_str().ok())
-                    .map(ToString::to_string),
-            );
-            state.objects.lock().unwrap().insert(path, body.to_vec());
-            (StatusCode::CREATED, out, Vec::new())
-        }
-        Method::GET => match state.objects.lock().unwrap().get(&path) {
-            Some(bytes) => {
-                out.insert(
-                    axum::http::header::CONTENT_LENGTH,
-                    bytes.len().to_string().parse().unwrap(),
-                );
-                (StatusCode::OK, out, bytes.clone())
-            }
-            None => (StatusCode::NOT_FOUND, out, Vec::new()),
-        },
-        _ => (StatusCode::METHOD_NOT_ALLOWED, out, Vec::new()),
-    }
-}
-
-/// Bunny Storage takes the snapshot in one streamed `PUT`, above the
-/// single-request size S3 and R2 split at, and answers `201 Created`.
-#[tokio::test]
-async fn bunny_streams_one_put_of_any_size_and_streams_it_back() {
-    let root = TempRoot::new("bunny");
-    let state = BunnyFixture::default();
-    let app = Router::new()
-        .route("/{*path}", any(bunny_fixture))
-        .with_state(state.clone());
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let server = tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    let storage = Storage::bunny_storage("zone")
-        .with_cloud_config(
-            CloudStorageConfig::new(CloudCredentials::access_key("bunny-zone-key").unwrap())
-                .with_loopback_test_endpoint(format!("http://{addr}"))
-                .unwrap(),
-        )
-        .unwrap();
-    let bytes = pattern(50_000);
-    let source = root.0.join("snapshot.db");
-    std::fs::write(&source, &bytes).unwrap();
-    let policy = StreamPolicy {
-        chunk_bytes: 1024,
-        single_put_max: 4_096,
-        min_part_bytes: 3_000,
-    };
-    let hashed = hash_file(&source, policy).await.unwrap();
-    storage
-        .put_file("backups/a.db", &hashed, &policy)
-        .await
-        .unwrap();
-    assert_eq!(
-        state.objects.lock().unwrap().get("/zone/backups/a.db"),
-        Some(&bytes)
-    );
-    assert_eq!(*state.lengths.lock().unwrap(), [Some("50000".to_string())]);
-    let dest = root.0.join("download.db");
-    let received = storage
-        .get_to_file("backups/a.db", &dest, 50_000, &policy)
-        .await
-        .unwrap();
-    assert_eq!(received.sha256, hashed.sha256);
-    assert_eq!(std::fs::read(&dest).unwrap(), bytes);
-    server.abort();
-}
-
 #[test]
 fn an_object_above_one_request_needs_uploads_in_parts_on_s3() {
     let storage = live_s3("http://127.0.0.1:9");
@@ -664,6 +484,23 @@ async fn the_offline_mock_round_trips_in_one_request_and_in_parts() {
                 max: 9_999
             })
         ));
+        // Refused from the stored size, before a chunk is written.
+        assert!(matches!(
+            storage
+                .get_to_file(&key, &root.0.join("half.db"), 5_000, &policy)
+                .await,
+            Err(StreamError::TooLarge {
+                at_least: 10_000,
+                max: 5_000
+            })
+        ));
+        // Exactly the limit is accepted.
+        let exact = root.0.join(format!("exact-{index}.db"));
+        storage
+            .get_to_file(&key, &exact, 10_000, &policy)
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(&exact).unwrap(), bytes);
     }
 
     // A file changed after it was hashed is not stored in the mock either.

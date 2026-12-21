@@ -217,10 +217,8 @@ fn hash_file_blocking(
         let mut bytes = buffer.get(..read).unwrap_or_default();
         total += read as u64;
         whole.update(bytes);
-        if head.len() < HEAD_BYTES {
-            let take = (HEAD_BYTES - head.len()).min(bytes.len());
-            head.extend_from_slice(bytes.get(..take).unwrap_or_default());
-        }
+        let take = HEAD_BYTES.saturating_sub(head.len()).min(bytes.len());
+        head.extend_from_slice(bytes.get(..take).unwrap_or_default());
         while part_bytes > 0 && !bytes.is_empty() {
             let room = usize::try_from(part_bytes - part_filled).unwrap_or(usize::MAX);
             let (now, rest) = bytes.split_at(room.min(bytes.len()));

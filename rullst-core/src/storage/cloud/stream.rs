@@ -118,6 +118,10 @@ impl CloudClient {
     /// which needs the `storage-multipart` feature. Bunny Storage takes any
     /// size in one request.
     #[cfg(not(feature = "storage-multipart"))]
+    // Compiled only without `storage-multipart`, where
+    // `an_object_above_one_request_needs_uploads_in_parts_on_s3` covers it;
+    // the mutation campaign builds every feature, so it never compiles this.
+    #[cfg_attr(mutants, mutants::skip)]
     pub(crate) fn check_upload_size(
         &self,
         len: u64,
@@ -299,7 +303,7 @@ impl CloudClient {
 /// one buffer at a time. The SHA-256 of what was read is checked before the
 /// last chunk is sent; if it differs (the file changed after it was hashed)
 /// the body fails instead, so the server never receives a complete body.
-struct FileBody {
+pub(super) struct FileBody {
     file: tokio::fs::File,
     remaining: u64,
     buffer: Vec<u8>,
@@ -309,7 +313,7 @@ struct FileBody {
 }
 
 impl FileBody {
-    async fn open(
+    pub(super) async fn open(
         path: &Path,
         offset: u64,
         len: u64,
