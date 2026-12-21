@@ -363,6 +363,7 @@ release:
 | 13.1.0 | `V13-AI-TRUNCATED-REPLIES` (truncated OpenAI-compatible replies are errors) |
 | 13.1.0 | `V13-MAIL-MOCK-CHECKS` (the SMTP and SES mocks check messages) |
 | 13.1.0 | `V13-LOCAL-ACCESS-ERRORS` (the Studio and Nexus development-environment error) |
+| 13.1.0 | `V13-CREDENTIAL-NETWORK-LIMIT` (a share per IPv6 /48 in the generated credential limit) |
 
 A rule of the 13.0 line is dated by the first release tag whose catalog
 contains its code
@@ -628,6 +629,7 @@ totals, which every new row or rule would change.
 | `html!` values in `<script>`, `<style>` and `srcdoc` | (b) review | `V13-HTML-RAW-TEXT-INTERPOLATION` | `{…}` values inside an `html!` `<script>` or `<style>` body and dynamic `srcdoc` values that are not a `Markup` (or `RawHtml` in a raw-text body), which raise a `deprecated` warning; a `Markup` it cannot see through can carry the reviewed marker; introduced in 13.1.0 |
 | Signed webhook bodies and the WAF | (b) review | `V13-SIGNED-WEBHOOK-WAF-BODY` | Each `csrf_signed_webhook_paths` entry of `Rullst.toml` that is neither in `waf_body_exempt_paths` nor named in a Rust file of the project that calls `signed_webhook`; introduced in 13.1.0 |
 | Generated provider sign-in starts | (b) review | `V13-OAUTH-START-LIMITS` | The first `begin_login(..)` call of `src/controllers/oauth/mod.rs`, in the root and in each package, when the file declares `MAX_LIVE_CHALLENGES` and lacks a `.check_and_consume(..)` call or a `.remove(..)` call beside a `ChallengeId`; comments and strings never count; introduced in 13.1.0 |
+| Generated credential limit per IPv6 /48 | (b) review | `V13-CREDENTIAL-NETWORK-LIMIT` | The `fn credential_rate_limit` of `src/controllers/auth_controller.rs`, in the root and in each package, when the file has fewer than two `.check_and_consume(..)` calls; comments and strings never count; introduced in 13.1.0 |
 | Generated age declarations | (b) review | `V13-AGE-GATE-ACCOUNT-LIMIT` | The first `.assess(..)` call of `src/controllers/age_controller.rs`, in the root and in each package, when the file defines `with_age_gate` and has no `.check_and_consume(..)` call; introduced in 13.1.0 |
 | SQLite advisory exception removed | (b) review | `V13-AUDIT-IGNORE-SQLITE-ADVISORY`, `V13-LIBSQLITE3-SYS-UPDATE` | `V13-AUDIT-IGNORE-SQLITE-ADVISORY`: each line outside a comment that names `RUSTSEC-2026-0459` and `ignore` in `.github/workflows` YAML files, a root `Makefile`, `justfile` or shell script, and each line outside a comment that names it in `deny.toml` or `.cargo/audit.toml`; `V13-LIBSQLITE3-SYS-UPDATE`: each `libsqlite3-sys` package below 0.39 in the root `Cargo.lock` (at its `name` line), and each manifest requirement that admits no version from 0.39 on (`0.38`, `<0.39`, `>=0.30, <=0.38.9`); introduced in 13.1.0 |
 | Queue worker shutdown | (b) review | `V13-WORKER-HANDLE-DROPPED` | A `let` whose pattern is `_` or a name starting with `_` and whose value calls `start_workers`, and a `?` after `.shutdown().await` on a name that the file binds to `start_workers(..)`, a worker's `run()` or a `WorkerHandle`, or on a receiver whose name contains `worker` (with a note); introduced in 13.1.0 |
