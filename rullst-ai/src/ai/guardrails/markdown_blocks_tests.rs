@@ -115,5 +115,14 @@ fn a_list_without_a_quote_line_or_one_that_goes_on_stays_apart() {
         "-x\n>![logo] y\n\n[docs](https://example.com)",
         "1.x\n>![logo] y\n\n[docs](https://example.com)",
         "2) x\n>![logo] y\n\n[docs](https://example.com)",
+        ". x\n>![logo] y\n\n[docs](https://example.com)",
+        // A list goes on at an indented line or an item after blank lines.
+        "- x\n>![logo] y\n\n  [docs](https://example.com)",
+        "- x\n>![logo] y\n\n- [docs](https://example.com)",
+        // A quote line in an earlier list does not count for a later one,
+        // and a list item's other lines are not quote lines.
+        "- a\n>b\n\nText\n\n- ![logo](logo.png)\n\n[docs](https://example.com)",
+        "- x\n  more ![logo] y\n\n[docs](https://example.com)",
+        "- x\n  more ![logo] y\n\n[docs](https://example.com) for a > b",
     ]);
 }

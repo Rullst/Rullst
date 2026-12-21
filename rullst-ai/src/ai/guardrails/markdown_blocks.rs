@@ -23,21 +23,8 @@
 //! holding a block quote line. Reading more text as joined only adds what
 //! the bracket reader judges, as the text itself is judged too.
 
-/// What a reading does with the lines that start like definitions.
-#[derive(Clone, Copy, PartialEq)]
-enum Definitions {
-    /// Removed, with the blank lines after them.
-    Removed,
-    /// Removed with a title line after them, and the blank lines after
-    /// those.
-    RemovedWithTitles,
-    /// Kept, with their title lines; only the blank lines after them are
-    /// removed.
-    Kept,
-}
-
 /// The readings of `text` with definitions and the blank lines that end a
-/// list holding a block quote line removed, as [`Definitions`] describes.
+/// list holding a block quote line removed, as the module describes.
 /// Carriage returns are read as line breaks. Empty when nothing would be
 /// removed.
 pub(super) fn joined_readings(text: &str) -> Vec<String> {
@@ -47,12 +34,9 @@ pub(super) fn joined_readings(text: &str) -> Vec<String> {
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
     let lines: Vec<&str> = text.split('\n').collect();
     let mut readings: Vec<String> = Vec::new();
-    for definitions in [
-        Definitions::Removed,
-        Definitions::RemovedWithTitles,
-        Definitions::Kept,
-    ] {
-        let (kept, removed) = without_definitions(&lines, definitions);
+    // Definitions removed without and with their title lines, then kept.
+    for (titles, keep) in [(false, false), (true, false), (true, true)] {
+        let (kept, removed) = without_definitions(&lines, titles, keep);
         let (kept, joined) = without_list_ends(&kept);
         if removed || joined {
             let reading = kept.join("\n");
@@ -86,9 +70,12 @@ fn is_title(line: &str) -> bool {
     line.starts_with(['"', '\'', '(']) && line.ends_with(['"', '\'', ')'])
 }
 
-/// `lines` with each definition handled as `definitions` says, and whether
-/// any line was removed.
-fn without_definitions<'a>(lines: &[&'a str], definitions: Definitions) -> (Vec<&'a str>, bool) {
+/// `lines` without the blank lines after each definition, and without the
+/// definition (with the line holding its destination when that is on the
+/// next line) unless `keep` is set; a title line after it, directly or
+/// after blank lines, counts as part of it when `titles` is set. Whether
+/// the text had a definition.
+fn without_definitions<'a>(lines: &[&'a str], titles: bool, keep: bool) -> (Vec<&'a str>, bool) {
     let mut kept = Vec::with_capacity(lines.len());
     let mut removed = false;
     let mut index = 0;
@@ -103,15 +90,14 @@ fn without_definitions<'a>(lines: &[&'a str], definitions: Definitions) -> (Vec<
             index += 1;
         }
         let next = skip_blank(lines, index);
-        if definitions != Definitions::Removed && lines.get(next).is_some_and(|line| is_title(line))
-        {
+        if titles && lines.get(next).is_some_and(|line| is_title(line)) {
             index = next + 1;
         }
         let end = skip_blank(lines, index);
-        if definitions == Definitions::Kept {
+        if keep {
             kept.extend(lines[start..index].iter().filter(|line| !is_blank(line)));
         }
-        removed |= definitions != Definitions::Kept || end > index;
+        removed = true;
         index = end;
     }
     (kept, removed)
