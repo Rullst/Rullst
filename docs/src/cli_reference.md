@@ -2733,8 +2733,10 @@ The doctor checks the project's `Rullst.toml` and, in a Cargo workspace, the
 workspace root's and each member's (literal `members` paths and `dir/*`
 patterns, without `exclude`d ones), each named from the workspace root
 (`app/Rullst.toml: valid`). A `Rullst.toml` it cannot read is named: ✗ for a
-directory or a file that is not UTF-8 text, which `Server` cannot read either,
-and ! for one larger than 1 MiB, which it does not check.
+directory or a file that is not UTF-8 text or may not be read, which `Server`
+cannot read either; ! for one larger than 1 MiB, which it does not check; and
+! for one it cannot look up (a directory on the way that may not be searched),
+which `Server` takes for no file and starts without.
 
 #### Doctor: database
 The primary database from `DATABASE_URL` (environment, then `.env`, then
