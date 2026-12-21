@@ -2554,7 +2554,8 @@ Most applications have nothing to change.
   share the rate limiters' per-/64 budget. Peers under the well-known NAT64
   prefix (`64:ff9b::/96`) or in the IPv4-translated form
   (`::ffff:0:a.b.c.d`) are banned by their IPv4 address, one client at a
-  time, as before.
+  time, as before; a translator on a network-specific prefix puts its IPv4
+  clients in one /64, which then shares one ban.
   `HoneypotState::is_banned` answers for the /64 too; telemetry still
   records the exact address.
 - **`FieldEncryptor` errors.** An envelope whose version field is not 1 to 8

@@ -7,7 +7,9 @@
   refused after the first hit, and its hits could evict other clients' bans
   from a full ban list. Clients that share one /64 now share its ban,
   including proxies or load balancer nodes numbered from one /64 when the
-  application sees their addresses; peers under the well-known NAT64 prefix
-  `64:ff9b::/96` are banned per embedded IPv4 address.
+  application sees their addresses. Peers under the well-known NAT64 prefix
+  `64:ff9b::/96` or in the IPv4-translated form (`::ffff:0:a.b.c.d`) are
+  banned per embedded IPv4 address; a translator on any other prefix puts its
+  IPv4 clients in one /64.
   `HoneypotState::is_banned` and `ban_ip` use the same keys; telemetry still
   records the exact address.

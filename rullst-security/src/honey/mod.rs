@@ -18,8 +18,9 @@
 //! shared NAT address, or an IPv6 /64 several clients share (proxies or load
 //! balancer nodes numbered from one /64), can be banned by one direct
 //! scanner. IPv4 clients behind a stateless translator on the well-known
-//! NAT64 prefix (`64:ff9b::/96`) are banned one IPv4 address at a time. The ban decision reads client-sent
-//! headers (`Sec-Fetch-*`, `Origin`, `Referer`): a client that sends them,
+//! NAT64 prefix (`64:ff9b::/96`) are banned one IPv4 address at a time; a
+//! translator on any other prefix puts its IPv4 clients in one /64, which
+//! one hit bans. The ban decision reads client-sent headers (`Sec-Fetch-*`, `Origin`, `Referer`): a client that sends them,
 //! or a scanner that drives a real browser, is refused and recorded but not
 //! banned. Browsers send `Sec-Fetch-*` only over HTTPS (and to `localhost`),
 //! so over plain HTTP a link without a referrer still bans the person who
