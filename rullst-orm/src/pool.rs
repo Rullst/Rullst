@@ -16,6 +16,7 @@ mod config;
 mod dsn;
 mod liveness;
 mod placeholders;
+mod release;
 mod savepoint;
 mod telemetry;
 // Used by `rullst-nexus`, `rullst-studio` and `rullst-capital`.
@@ -105,7 +106,7 @@ impl Orm {
             .acquire_time_level(tracing::log::LevelFilter::Info)
             .acquire_slow_level(tracing::log::LevelFilter::Warn)
             .acquire_slow_threshold(POOL_SLOW_ACQUIRE_THRESHOLD)
-            .after_release(savepoint::release_outside_transaction)
+            .after_release(release::settle_then_release)
     }
 
     /// `options` adjusted for the database `database_url` names: see
@@ -352,6 +353,27 @@ impl Orm {
     /// Set a global maximum execution timeout for all queries
     pub fn set_query_timeout(secs: u64) {
         crate::schema::set_query_timeout(secs);
+    }
+
+    /// Allows a direct `save()` that sends one statement to run it without
+    /// `BEGIN`/`COMMIT`, so the statement commits on its own (off by
+    /// default; added in 13.1.0-rc.2).
+    ///
+    /// It applies only while the query timeout is off
+    /// ([`Orm::set_query_timeout`]`(0)`), to a model that is not auditable
+    /// and declares no `before_save`/`after_save` hook and no policy, with no
+    /// registered observer, and to a save that sends one statement; see the
+    /// generated `save()` documentation. Two outcomes then differ from a
+    /// transaction: an insert whose `id` does not decode as the model's key
+    /// keeps the row when `save()` returns the decode error, and a save whose
+    /// future is dropped after its statement was sent may still persist.
+    ///
+    /// `Server` and Artisan set it from `[database] single_statement_save`
+    /// in `Rullst.toml` when they open the pool and the key is present
+    /// ([`OrmConfig::with_single_statement_save`] in code); a call after that
+    /// replaces the key's value.
+    pub fn set_single_statement_save(enabled: bool) {
+        crate::schema::set_single_statement_save(enabled);
     }
 
     /// Initializes Redis with the compatibility cache namespace `default`.

@@ -103,6 +103,30 @@ fn a_clean_production_snapshot_passes_every_inspected_check() {
 }
 
 #[test]
+fn database_pool_settings_out_of_range_fail_on_their_own() {
+    let sized = "[database]\nmax_connections = 1\nquery_timeout_secs = 86400\nsingle_statement_save = true\n";
+    assert_eq!(
+        statuses(&snapshot(sized, &PRODUCTION))[..2],
+        [
+            ("configuration_source", "PASS"),
+            ("security_configuration", "PASS")
+        ]
+    );
+    for database in ["max_connections = 0", "query_timeout_secs = 86401"] {
+        let checks = statuses(&snapshot(&format!("[database]\n{database}\n"), &PRODUCTION));
+        assert_eq!(
+            checks[..3],
+            [
+                ("configuration_source", "PASS"),
+                ("database_configuration", "FAIL"),
+                ("security_configuration", "PASS"),
+            ],
+            "{database}"
+        );
+    }
+}
+
+#[test]
 fn each_browser_policy_exception_is_reviewed_on_its_own() {
     for security in [
         "coep = 'unsafe-none'",

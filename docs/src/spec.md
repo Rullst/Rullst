@@ -2441,8 +2441,13 @@ the same server-authoritative controls.
   `Server::with_db` value when `Server::run` intercepts the command, the process
   `DATABASE_URL`, `DATABASE_URL` in `./.env` (never overriding the process
   environment), then `[database].url` parsed as TOML. Both initialize the
-  pool with the `[database] sqlite_journal_mode` of `Rullst.toml` (see ORM
-  Driver Selection). There is no implicit
+  pool with the `[database] sqlite_journal_mode`, `max_connections`,
+  `query_timeout_secs` and `single_statement_save` of `Rullst.toml` (see ORM
+  Driver Selection); a non-boolean `single_statement_save` is a parse error,
+  and a
+  `max_connections` of 0 or a `query_timeout_secs` above 86,400 stops either
+  before it connects with an error naming the setting
+  (`ConfigError::InvalidDatabaseConfiguration`, since 13.1.0-rc.2). There is no implicit
   SQLite fallback: a `db:*` command without a configured database, and any
   configuration or `Orm::init` failure, exits with status 1. Parse errors
   report positions only, never file content. `Server::run` has no migration or
@@ -3630,13 +3635,28 @@ while portability and semantic review remain the model author's responsibility.
   session registry and AI's `SqlChatMemory`. Application code that calls
   `Pool::begin` or `begin_with` on a MySQL pool itself remains exposed; use
   `Orm::begin_transaction` or `Orm::transaction` there. A second limit of
-  SQLx's MySQL driver (0.9.1) is not covered by any of this: a statement
-  dropped inside a transaction while the server answers its first
-  preparation on that connection leaves the connection checked out. In a
-  measurement on MySQL 8.4.13 the pool had not freed its slot after 30 s; the
-  slot is expected to be freed when the server or a proxy closes the
-  connection (for the server, `wait_timeout`), which was not measured. A
-  statement still in the connection's statement cache is not affected.
+  SQLx's MySQL driver (0.9.1): a statement dropped inside a transaction while
+  the server answers its first preparation on that connection leaves the
+  driver unable to read the answers it still owes, and SQLx's release ping
+  waits for them with no time limit. In a measurement on MySQL 8.4.13 the
+  pool had not freed its slot after 30 s; the slot is expected to be freed
+  when the server or a proxy closes the connection (for the server,
+  `wait_timeout`), which was not measured. A pool created by `Orm::init*`
+  bounds this: on MySQL/MariaDB its release hook first reads the answers
+  still owed to a returning connection and closes the connection when the
+  server has sent nothing for 5 s while answers are still owed (the server
+  rolls back the transaction of a closed connection); the pool opens a new
+  one when it is needed. A connection with nothing owed reads nothing, so the
+  hook adds no round trip. Answers that keep arriving are read to the end as
+  before, so the rest of a large result that a dropped stream left unread is
+  still read and the connection reused (in a measurement, 12.3 s for a
+  9-million-row result). A connection whose server stays quiet for 5 s (a
+  statement still running, a long rollback) is closed instead of reused: a
+  statement the application cancelled that is still running after 5 s then
+  has its connection closed, so the server may abort it; the application
+  never saw its result either way. A MySQL pool not created by `Orm::init*` keeps SQLx's
+  unbounded wait. A statement still in the
+  connection's statement cache is not affected.
 * A generated `stream()` running on a managed or task-scoped transaction keeps
   that transaction locked between rows until it is consumed or dropped. While
   it is open, every other generated ORM call, `Orm::transaction` and
@@ -3700,11 +3720,16 @@ while portability and semantic review remain the model author's responsibility.
   restores the model's `id`, so a caller that catches the error and commits
   does not persist the failed write. A direct `save()` owns its transaction
   and needs no savepoint.
-* Since 13.1 a direct `save()` that sends one statement runs it without
+* Since 13.1 a direct `save()` that sends one statement can run it without
   `BEGIN`/`COMMIT`, so the statement commits on its own and the save records
-  no `rullst.orm.transaction.begin` span. That needs a model that is not
-  auditable and declares no `before_save`/`after_save` hook and no policy, no
-  registered observer, the query timeout off (`Orm::set_query_timeout(0)`;
+  no `rullst.orm.transaction.begin` span. That needs the application's opt-in
+  (`Orm::set_single_statement_save(true)`, `OrmConfig::with_single_statement_save`
+  or `[database] single_statement_save = true`, off by default; since
+  13.1.0-rc.2, as 13.1.0-rc.1 took the query timeout alone as the switch, so
+  a 13.0 application that turned the timeout off keeps its transactions;
+  `[app] behavior = "13.1"` does not turn it on), a model that is not auditable and declares no `before_save`/`after_save` hook
+  and no policy, no registered observer, the query timeout off
+  (`Orm::set_query_timeout(0)`;
   it is 30 seconds by default, and a statement that times out keeps running
   on the server, where only a transaction undoes it), and an insert, a
   full-row update, or a tracked update that writes every tracked column of a
@@ -4040,6 +4065,27 @@ while portability and semantic review remain the model author's responsibility.
   every process on one host and a local filesystem (not NFS, SMB or Azure
   Files), and makes the database file alone an incomplete backup: back up with
   `sqlite3 <file> ".backup <copy>"` or `VACUUM INTO`.
+* **Pool size, query timeout and single-statement save** (since
+  13.1.0-rc.2): without a choice the pool of `Orm::init`/`init_with_config`
+  holds at most SQLx's 10 connections, the query timeout is 30 seconds and
+  the single-statement save is off. `OrmConfig::with_max_connections(n)` (at
+  least 1, with no upper bound of Rullst's own; the database server's
+  connection limit, shared by every process that connects, still applies)
+  sizes the primary pool. `OrmConfig::with_query_timeout_secs(s)` (0 turns it
+  off, at most 86,400) and `OrmConfig::with_single_statement_save(b)` set the
+  timeout and the switch as `Orm::set_query_timeout` and
+  `Orm::set_single_statement_save` do, only after the pool is initialized; a
+  value out of range fails `init_with_config` with `Error::Validation` before
+  connecting and sets neither. `Server` and Artisan read them from
+  `[database] max_connections`, `query_timeout_secs` and
+  `single_statement_save` in `Rullst.toml`. Precedence, the same for all
+  three keys: a key applies where Core starts the pool, and only when it is
+  present (without the keys nothing changes); there it replaces what a
+  setter call made earlier chose. An application that started its own pool
+  before `Server` gets none of them (nor the journal mode), and a setter call
+  after the pool started (`Orm::set_query_timeout`,
+  `Orm::set_single_statement_save`) replaces the key's value. The pool size
+  has no setter and is fixed once the pool exists.
 * A SQLite file DSN without a `mode` parameter, or with `mode=rwc`, has its
   missing database file (and directory) created before connecting, at the
   percent-decoded path SQLx opens (`John%20Doe` is `John Doe`). An explicit

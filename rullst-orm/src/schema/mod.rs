@@ -50,6 +50,8 @@ pub(crate) static MAX_QUERY_LIMIT: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(1000);
 pub(crate) static QUERY_TIMEOUT_SECS: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(30);
+static SINGLE_STATEMENT_SAVE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 pub fn enable_query_log() {
     QUERY_LOGGING.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -83,4 +85,18 @@ pub fn get_query_timeout() -> Option<std::time::Duration> {
     } else {
         Some(std::time::Duration::from_secs(secs))
     }
+}
+
+/// Allows a direct `save()` that sends one statement to run it without
+/// `BEGIN`/`COMMIT`; see [`crate::Orm::set_single_statement_save`]. Off by
+/// default. Added in 13.1.0-rc.2.
+pub fn set_single_statement_save(enabled: bool) {
+    SINGLE_STATEMENT_SAVE.store(enabled, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Whether [`set_single_statement_save`] allowed the single-statement save.
+/// The save still needs the query timeout off and a model and save that
+/// qualify. Added in 13.1.0-rc.2.
+pub fn is_single_statement_save_enabled() -> bool {
+    SINGLE_STATEMENT_SAVE.load(std::sync::atomic::Ordering::SeqCst)
 }

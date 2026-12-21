@@ -185,7 +185,16 @@ fn env_file(contents: &str) -> Result<BTreeMap<String, String>, InputError> {
 fn has_unknown_config(value: &toml::Table) -> bool {
     let known: &[(&str, &[&str])] = &[
         ("app", &["env", "port", "access_log_paths", "behavior"]),
-        ("database", &["url", "sqlite_journal_mode"]),
+        (
+            "database",
+            &[
+                "url",
+                "sqlite_journal_mode",
+                "max_connections",
+                "query_timeout_secs",
+                "single_statement_save",
+            ],
+        ),
         ("storage", &["root"]),
         (
             "security",
@@ -331,6 +340,10 @@ mod tests {
                 "[database]\nurl = 'sqlite://db.sqlite'\nsqlite_journal_mode = '{mode}'\n"
             ));
             assert!(!has_unknown_config(&document), "{mode}");
+            let pool = table(
+                "[database]\nmax_connections = 20\nquery_timeout_secs = 0\nsingle_statement_save = true\n",
+            );
+            assert!(!has_unknown_config(&pool));
             assert!(journal_mode_is_valid(&document), "{mode}");
         }
         assert!(journal_mode_is_valid(&table(
