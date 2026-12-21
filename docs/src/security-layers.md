@@ -171,7 +171,8 @@ loop: a client that opens with the HTTP/2 preface over cleartext, which
 so browsers reach it over HTTP/1.1 through a proxy anyway. Values of zero or
 over a day (or 1,048,576 connections) stop start-up with an error naming the
 setting; a `[server]` key Rullst does not know is ignored, with a warning
-naming it at start-up.
+naming it at start-up. `cargo rullst doctor` reports both without starting
+the application.
 
 What the limits do not bound: they close connections that make no progress.
 The `max_connections` limit needs the deadlines and the write-stall limit

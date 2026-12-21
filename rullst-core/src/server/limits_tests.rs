@@ -264,3 +264,33 @@ async fn the_configuration_file_reports_its_unknown_server_keys() {
         Some(5)
     );
 }
+
+/// `ServerConfig::validate`, which `cargo rullst doctor` runs, accepts and
+/// refuses exactly the `[server]` values that start-up does, with the same
+/// message.
+#[test]
+fn the_file_check_and_start_up_agree() {
+    for toml in [
+        "[server]\n",
+        "[server]\nrequest_head_timeout_seconds = 1\nmax_connections = 1048576\n",
+        "[server]\nrequest_head_timeout_seconds = 0\n",
+        "[server]\nrequest_body_timeout_seconds = 86401\n",
+        "[server]\nmax_connections = 0\n",
+        "[server]\nmax_connections = 1048577\nrequest_head_timeout_seconds = 0\n",
+        "[server]\nshutdown_drain_timeout_seconds = 0\nresponse_write_timeout_seconds = 0\n",
+        "[server]\nresponse_write_timeout_seconds = 86401\n",
+    ] {
+        let config = file(toml);
+        let start_up = Limits::default().resolve(&config).map(|_| ());
+        let checked = config.validate();
+        match (start_up, checked) {
+            (Ok(()), Ok(())) => {}
+            (Err(ServerError::Configuration(message)), Err(error)) => assert_eq!(
+                error,
+                crate::config::ConfigError::InvalidServerConfiguration(message),
+                "{toml}"
+            ),
+            (start_up, checked) => panic!("{toml}: start-up {start_up:?}, check {checked:?}"),
+        }
+    }
+}

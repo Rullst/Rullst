@@ -4,7 +4,9 @@
 //! below, which replace it).
 
 use super::builder::{Server, ServerError};
-use crate::config::ServerConfig;
+use crate::config::{
+    MAX_CONNECTIONS, MAX_TIMEOUT, ServerConfig, file_max_connections, file_timeout,
+};
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -12,11 +14,6 @@ mod body_deadline;
 mod connections;
 
 pub(crate) use body_deadline::apply_body_deadline;
-
-/// The longest timeout accepted: 24 hours.
-const MAX_TIMEOUT: Duration = Duration::from_secs(86_400);
-/// The largest `max_connections` accepted.
-const MAX_CONNECTIONS: usize = 1 << 20;
 
 /// The limits a [`Server`] applies; `None` leaves a limit off.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -81,12 +78,9 @@ fn timeout(
             )))
         }
         (Some(value), _) => Ok(Some(value)),
-        (None, Some(seconds)) if seconds == 0 || seconds > MAX_TIMEOUT.as_secs() => {
-            Err(ServerError::Configuration(format!(
-                "[server] {key} must be from 1 to 86400 seconds, got {seconds}"
-            )))
-        }
-        (None, Some(seconds)) => Ok(Some(Duration::from_secs(seconds))),
+        (None, Some(seconds)) => file_timeout(key, seconds)
+            .map(Some)
+            .map_err(ServerError::Configuration),
         (None, None) => Ok(None),
     }
 }
@@ -103,12 +97,9 @@ fn connections_limit(
             )))
         }
         (Some(value), _) => Ok(Some(value)),
-        (None, Some(value)) => match usize::try_from(value) {
-            Ok(value) if value != 0 && value <= MAX_CONNECTIONS => Ok(Some(value)),
-            _ => Err(ServerError::Configuration(format!(
-                "[server] max_connections must be from 1 to {MAX_CONNECTIONS}, got {value}"
-            ))),
-        },
+        (None, Some(value)) => file_max_connections(value)
+            .map(Some)
+            .map_err(ServerError::Configuration),
         (None, None) => Ok(None),
     }
 }
