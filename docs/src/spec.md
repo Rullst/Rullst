@@ -2399,7 +2399,9 @@ the same server-authoritative controls.
   Since 13.1.0-rc.2, under every `[app] behavior`, so is the request head
   when the parts the WAF screens there (the path and query, the first
   `User-Agent` and `Referer` values and every `Cookie` value) add up to more
-  than 64 KiB: they are copied and screened in a slot, with the same
+  than 64 KiB: they are screened in a slot (the URI and header values are
+  shared, reference-counted clones; only the `User-Agent` blocklist is
+  copied), with the same
   verdicts, the same wait and the same `503 body-screening-busy` refusal
   (its message still names request bodies); a smaller head is screened on
   the worker thread, as before. Without a Tokio runtime both are screened
@@ -2444,7 +2446,12 @@ the same server-authoritative controls.
   response future are done with it (it is released when that future ends
   or is dropped: a response, a panic, a client that goes away or a body
   deadline). The request bodies of shed requests are therefore no longer
-  read or screened; lifecycle admission now runs after the shield, so a
+  read or screened, and a shed response carries no CSRF cookie (CSRF never
+  ran). An admitted request counts as active while its client is still
+  sending its body, since it is admitted before the body is read: use the
+  shield with `Server::request_body_timeout`, and limit connections per
+  client address at the reverse proxy, so slow bodies cannot hold the
+  active count; lifecycle admission now runs after the shield, so a
   draining server that is also overloaded answers with the shield's `503`
   instead of lifecycle's. Under `"13.0"` lifecycle admission, then Traffic
   Shield, then the limiter run after the baseline, as in 13.0.0. Rate

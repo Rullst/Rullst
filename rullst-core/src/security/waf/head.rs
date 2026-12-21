@@ -13,7 +13,9 @@ use axum::http::{HeaderValue, Uri, header};
 /// `Referer` and each cookie pair.
 ///
 /// When the path, query, `User-Agent`, `Referer` and cookies add up to more
-/// than 64 KiB, they are copied and screened on Tokio's blocking pool with
+/// than 64 KiB, they are screened on Tokio's blocking pool (the URI and
+/// header values are shared, reference-counted clones; only the blocklist is
+/// copied) with
 /// the permits and the five-second wait of a large body; a head that waited
 /// that long is refused with [`Rule::BodyScreeningBusy`]. The verdict is the
 /// same in both places.
@@ -71,8 +73,8 @@ pub(super) fn screen_head(
     }
 }
 
-/// A head screened in place, or the copies of its screened parts (and of the
-/// `User-Agent` blocklist) that a blocking task screens.
+/// A head screened in place, or what a blocking task screens: shared clones
+/// of its screened parts and a copy of the `User-Agent` blocklist.
 enum Screening {
     Done(Option<Rule>),
     OffWorker(Box<OwnedHead>),

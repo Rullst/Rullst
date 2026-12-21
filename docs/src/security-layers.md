@@ -96,7 +96,12 @@ admits in the same place, just before the limiter: a request it sheds gets
 its `503` before the WAF screens anything of it, before CSRF reads its body
 and without taking a token, and an admitted request counts as active until
 the layers and the handler inside are done with it (or it is dropped: a
-panic, a client that goes away, a body deadline). Readiness and drain stay
+panic, a client that goes away, a body deadline). A shed response carries
+no CSRF cookie, because CSRF never ran. Because a request is admitted before
+its body is read, one whose client is still sending its body counts as
+active: use the shield with `Server::request_body_timeout`, and limit
+connections per client address at the reverse proxy, so slow bodies cannot
+hold the active count. Readiness and drain stay
 after the baseline, so an overloaded server that is also draining answers
 with Traffic Shield's `503`.
 
@@ -145,7 +150,8 @@ slot; the WAF sets no time limit on reading a body.
 The request head costs the same CPU time per byte. Since 13.1.0-rc.2, under
 either `behavior`, a head whose screened parts (path and query,
 `User-Agent`, `Referer` and cookies) add up to more than 64 KiB is screened
-in one of the same slots, with the same five-second wait and the same
+in one of the same slots (the URI and header values are shared, not
+copied; only the `User-Agent` blocklist is), with the same five-second wait and the same
 `503 body-screening-busy`; a smaller head is screened on the worker that
 read it. The verdicts do not change. Limit header sizes in the reverse
 proxy too. Since 13.1.0-rc.2

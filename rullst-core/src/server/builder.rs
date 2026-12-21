@@ -274,9 +274,13 @@ impl Server {
     /// limiter, the WAF and CSRF (since 13.1.0-rc.2): a request it sheds
     /// gets `503` before its head or body is screened or read, and an
     /// admitted request counts as active until the inner layers and the
-    /// handler are done with it or the request is dropped. With `"13.0"`
-    /// (the default) it runs after the baseline and lifecycle admission, as
-    /// in 13.0.0.
+    /// handler are done with it or the request is dropped. A shed response
+    /// carries no CSRF cookie, as CSRF never ran. A request is admitted
+    /// before its body is read, so one whose client is still sending its
+    /// body counts as active: use it with [`Self::request_body_timeout`] and
+    /// a per-client-address connection limit at the reverse proxy. With
+    /// `"13.0"` (the default) it runs after the baseline and lifecycle
+    /// admission, as in 13.0.0.
     pub fn shield(mut self, shield: crate::resilience::TrafficShield) -> Self {
         self.shield = Some(shield);
         self
