@@ -137,20 +137,36 @@ Call custom `AiProvider` implementations through `AiClient` when the application
 mandatory boundary.
 
 The current guardrail blocks deterministic injection patterns, provider delimiter tokens, external
-Markdown image beacons (images a renderer could load from a remote address: since 13.1.0 the text
-is parsed with a CommonMark parser, `pulldown-cmark`, as plain CommonMark, with the GFM extensions and
-with every extension of that parser, and a second reader refuses any image whose label or destination
-it cannot classify; code is not exempt, so a text that quotes a remote image as an example is refused;
-a text with an image and any remote link reference definition is refused whatever their labels,
-and otherwise a reference such as `vec![x]` is literal text; raw HTML `<img>` is not inspected;
-a renderer that departs from CommonMark and GFM can still differ from both readings), and
-invisible Unicode controls with no ordinary use in text: zero-width spaces, bidirectional
-embeddings, overrides and isolates, word joiners, fillers, Unicode tag characters and the
-variation selectors supplement. Soft hyphens, bidirectional marks, emoji variation selectors and,
-since 13.1.0, the zero-width joiner and non-joiner (emoji sequences, Persian, Indic scripts) are
-removed before phrase matching instead of being blocked, and the tag characters of the England,
-Scotland and Wales flag emoji are accepted as exactly those three sequences. Any number of the
-accepted invisible characters passes, so they can carry data a person does not see. Check-digit-valid CPF/CNPJ numbers (canonical formatted or unformatted),
+image beacons and invisible Unicode controls with no ordinary use in text.
+
+Image beacons are images a renderer or a browser could load from a remote address. Since 13.1.0
+the text is parsed with a CommonMark parser, `pulldown-cmark`, as plain CommonMark, with the GFM
+extensions and with every extension of that parser, and a second reader refuses any image whose
+label or destination it cannot classify. Code is not exempt, so a text that quotes a remote image as
+an example is refused. An image is refused when its label, or a label right after it, could name a
+link reference definition with a remote destination: labels are compared by their ASCII letters and
+digits, so `vec![a, b]` beside a citation list (`[1]: https://…`) passes and `vec![1]` beside it is
+refused; a label with a non-ASCII character, a backslash, `&`, `%` or a bracket, or a definition
+that does not open its line, could name any image. Raw HTML is read too: the start tags of `img`,
+`image`, `source`, `input`, `video` and `audio`, anywhere in the text (code and comments included),
+with any quoting, case or line breaks and also when left open, are refused when a `name=value` pair
+in them, also one inside another attribute's value, whose name ends in `src`, `srcset`, `href` or
+`poster` holds a value with a `:` (a scheme, `data:` included) or a `//` or backslash authority, as
+written or after HTML character references; percent-encoding is not decoded. Other elements (`script`, `iframe`, `link`, `track`, `object`,
+`embed`), CSS `url()` and `<meta>` refresh are not inspected, so an application that renders model
+replies as HTML must still sanitize them, and a renderer that departs from CommonMark, GFM and the
+HTML tokenizer can still differ from these readings. The HTML inspection has no setting to turn it off: an application that must pass text with remote image tags through the guardrail, for example an HTML e-mail relayed to a model, must strip or rewrite those tags before calling it.
+
+The invisible controls refused are zero-width spaces, bidirectional embeddings, overrides and
+isolates, word joiners, fillers, Unicode tag characters and the variation selectors supplement. Soft
+hyphens, bidirectional marks, emoji variation selectors and, since 13.1.0, the zero-width joiner and
+non-joiner (emoji sequences, Persian, Indic scripts) are removed before phrase matching instead of
+being blocked. Since 13.1.0 the tag characters of a flag emoji are accepted when they spell a listed
+ISO 3166-2 subdivision code (England, Scotland, Wales, Texas and about 5,000 others), and one
+ideographic variation selector is accepted directly after a CJK unified ideograph (a Japanese name
+variant). Any number of the removed characters passes, and each accepted flag or variation sequence
+carries a choice among the listed codes or the 240 selectors, so they can carry data a person does
+not see. Check-digit-valid CPF/CNPJ numbers (canonical formatted or unformatted),
 card-like digit runs and email usernames are masked before outbound transmission; alphanumeric CNPJs
 and other identifiers are not recognized. This is a bounded heuristic control, not proof that
 arbitrary input or model output is safe; authorization, tool permissions, output encoding, and

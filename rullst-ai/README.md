@@ -197,28 +197,52 @@ ordinary use in text: zero-width spaces, bidirectional embeddings, overrides and
 joiners, fillers, Unicode tag characters and the variation selectors supplement. Soft hyphens,
 bidirectional marks, emoji variation selectors and, since 13.1.0, the zero-width joiner and
 non-joiner (emoji sequences such as a shrugging woman, Persian, Indic scripts) are removed before
-phrase matching instead of being blocked, and the tag characters of the England, Scotland and Wales
-flag emoji are accepted as exactly those three sequences. Any number of the accepted invisible
-characters passes, so they can carry data a person does not see; encoded instructions are not
-detected. Check-digit-valid CPF/CNPJ numbers (canonical
+phrase matching instead of being blocked. Since 13.1.0 the tag characters of a flag emoji are
+accepted when they spell an ISO 3166-2 subdivision code from the guardrail's table (England,
+Scotland, Wales, Texas and about 5,000 others), and one ideographic variation selector (VS17 to
+VS256) is accepted directly after a CJK unified ideograph, as in a Japanese name variant. Any number
+of the removed invisible characters passes, and each accepted flag or variation sequence carries a
+choice among the listed codes or the 240 selectors, so they can carry data a person does not see;
+encoded instructions are not detected. Check-digit-valid CPF/CNPJ numbers (canonical
 formatted or unformatted), card-like digit runs and email usernames are masked before outbound
-transmission; alphanumeric CNPJs and other identifiers are not recognized. Markdown images are
-refused as `data_exfiltration` when a renderer could load them from a remote address. Since 13.1.0 the
-text is parsed with a CommonMark parser (`pulldown-cmark`), as plain CommonMark, with the GitHub
-Flavored Markdown extensions and with every extension of that parser (math, wikilinks and others), both
-as written and with the accepted invisible characters removed. Any image in any of these readings whose
-destination, after escapes and character references, has a scheme or a `//` (or backslash) authority
-is refused, whatever its link type (inline, reference, collapsed, shortcut). A second, independent
-reader refuses too: it judges every `![` in the text, inside a code span, a code block or a table cell
-as well, and when it cannot tell where an image label ends, it refuses the image if any destination,
-link reference definition or address in the text is remote. Labels are not matched to definitions:
-a text that holds an image and any link reference definition (or text shaped like one, in code too)
-with a remote destination is refused, whatever their labels. Code is therefore not exempt: a text that
-quotes a remote image as an example is refused (13.0 skipped images and definitions it read as code).
-Without such a definition a reference image is not blocked (so `vec![x]` next to a link passes). Renderers that depart from CommonMark and GFM in ways neither
-reading reproduces can still differ from both. Raw HTML `<img>` tags are not
-inspected. Like all heuristic filters, this is one boundary in a
-defense-in-depth design; it is not a proof that arbitrary model output is safe.
+transmission; alphanumeric CNPJs and other identifiers are not recognized.
+
+Images that a renderer or a browser could load from a remote address are refused as
+`data_exfiltration`. Since 13.1.0 the text is parsed with a CommonMark parser (`pulldown-cmark`), as
+plain CommonMark, with the GitHub Flavored Markdown extensions and with every extension of that
+parser (math, wikilinks and others), both as written and with the accepted invisible characters
+removed. Any image in any of these readings whose destination, after escapes and character
+references, has a scheme or a `//` (or backslash) authority is refused, whatever its link type
+(inline, reference, collapsed, shortcut). A second, independent reader refuses too: it judges every
+`![` in the text, inside a code span, a code block or a table cell as well, and when it cannot tell
+where an image label ends, it refuses the image if any destination, link reference definition or
+address in the text is remote. It refuses an image whose label, or a label right after it, could
+name a link reference definition (or text shaped like one, in code too) with a remote destination:
+labels are compared by their ASCII letters and digits, so `vec![a, b]` beside a citation list such
+as `[1]: https://…` passes, while `vec![1]` beside it is refused. A label with a non-ASCII
+character, a backslash, `&`, `%` or a bracket, and a definition that does not open its line, could
+name any image, so they refuse every image beside a remote definition. Code is therefore not exempt:
+a text that quotes a remote image as an example is refused (13.0 skipped images and definitions it
+read as code).
+
+Since 13.1.0 raw HTML is read too: the start tags of `img`, `image`, `source` (in `picture`, `video`
+and `audio`), `input`, `video` and `audio`, in any case, are judged wherever they stand (code and
+HTML comments included). A tag runs to where the HTML tokenizer ends it, or to the end of the text
+when it never closes, and every `name=value` pair in it whose name ends in `src`, `srcset`, `href` or
+`poster` (`lowsrc`, `data-src`, `xlink:href` too) is read: with any quoting or none, white space or
+line breaks around the `=`, after a `/`, and also inside another attribute's value. Such a value is
+refused unless, as written and with HTML character references decoded, it has no `:` (so `data:` URLs
+are refused) and neither it nor any `srcset` candidate starts with a `//` or backslash authority;
+percent-encoding is not decoded, because browsers read `%2F%2Fhost` as a path. More than 64 such
+pairs in one tag, a value longer than 4 KiB and more than 64 image tags in one text are refused.
+Other elements that load resources
+(`script`, `iframe`, `link`, `track`, `object`, `embed`), CSS (`style` attributes and
+elements, `url()`, `image-set()`), `<meta>` refresh and SVG `<use>` or `<feImage>` are not inspected:
+an application that renders model replies as HTML must still sanitize them. Renderers that depart
+from CommonMark, GFM and the HTML tokenizer in ways these readings do not reproduce can still differ.
+The HTML inspection has no setting to turn it off: an application that must pass text with remote image tags through the guardrail, for example an HTML e-mail relayed to a model, must strip or rewrite those tags before calling it.
+Like all heuristic filters, this is one boundary in a defense-in-depth design; it is not a proof
+that arbitrary model output is safe.
 
 ## Token usage (v13)
 

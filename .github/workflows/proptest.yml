@@ -102,3 +102,8 @@ jobs:
         env:
           PROPTEST_CASES: 10000
         run: cargo test -p rullst-security -p rullst-auth --release
+
+      - name: Run Proptests — AI guardrail (HTML and Markdown images, invisible characters)
+        env:
+          PROPTEST_CASES: 10000
+        run: cargo test -p rullst-ai --lib --release guardrails::property_tests
