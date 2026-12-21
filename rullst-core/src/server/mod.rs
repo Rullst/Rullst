@@ -13,6 +13,7 @@ pub(crate) mod dev_telemetry;
 pub(crate) mod dylib_loader;
 /// Atomic hot-swappable Tower service.
 pub mod hotswap;
+mod limits;
 mod project_settings;
 mod scheduler_supervision;
 /// Server-level HTTP middlewares (HMR script injection, static asset compression).

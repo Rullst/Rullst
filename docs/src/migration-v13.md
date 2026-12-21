@@ -2358,8 +2358,26 @@ These WAF changes apply to every application, whatever `behavior` says:
   was idle for at least 500 ms, as `Orm` does. A connection the server closed
   within that time surfaces as the failing operation's error.
 - **`RealtimeSse::shutdown`** ends open streams; `Server` drains with no
-  deadline, so without it an open stream holds the shutdown until its
-  `max_lifetime` (30 minutes by default). See the shutdown item above.
+  deadline unless `shutdown_drain_timeout` is set (below), so without it an
+  open stream holds the shutdown until its `max_lifetime` (30 minutes by
+  default). See the shutdown item above.
+- **Connection and request limits (new, opt-in, since 13.1.0-rc.2).** A
+  `[server]` table in `Rullst.toml` (`request_head_timeout_seconds`,
+  `request_body_timeout_seconds`, `response_write_timeout_seconds`,
+  `max_connections`, `shutdown_drain_timeout_seconds`), or the `Server`
+  methods of the same names without `_seconds`, bound how long a client may
+  take to send a request head and a request body (a late body is answered
+  `408`), how long it may leave a response unread, how many connections are
+  open at once, and how long a shutdown waits for requests in progress.
+  Nothing changes unless you set one; an unknown `[server]` key is named in
+  a start-up warning. Setting any of them makes
+  the server speak HTTP/1.1 only (it no longer answers HTTP/2 over cleartext
+  with prior knowledge) and the development hot-reload server ignores them.
+  An invalid value stops start-up with `ServerError::Configuration`.
+  Production values and what each one covers are in
+  [connection and request limits](security-layers.md#connection-and-request-limits);
+  they may become defaults in 14.0. `cargo rullst deploy:doctor` knows the
+  new keys.
 
 ### `html!` (`rullst-macros`)
 

@@ -111,6 +111,9 @@ pub struct Server {
     /// `RULLST_ACCESS_LOG` when the server starts.
     pub(crate) access_log_recording: super::console::Recording,
     pub(crate) monitor: Option<crate::monitor::Monitor>,
+    /// Connection and request limits; resolved with `[server]` when the
+    /// server starts.
+    pub(crate) limits: super::limits::Limits,
     #[cfg(feature = "orm")]
     pub(crate) migrations: Option<Vec<Box<dyn rullst_orm::schema::Migration>>>,
 }
@@ -136,6 +139,7 @@ impl Server {
             access_log_route_paths: false,
             access_log_recording: super::console::Recording::All,
             monitor: None,
+            limits: super::limits::Limits::default(),
             #[cfg(feature = "orm")]
             migrations: None,
         }
@@ -162,6 +166,7 @@ impl Server {
             access_log_route_paths: false,
             access_log_recording: super::console::Recording::All,
             monitor: None,
+            limits: super::limits::Limits::default(),
             #[cfg(feature = "orm")]
             migrations: None,
         }
