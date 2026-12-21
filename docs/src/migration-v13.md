@@ -2543,6 +2543,15 @@ Most applications have nothing to change.
   (`Sec-Fetch-Mode: navigate`, `Sec-Fetch-User: ?1`) is refused and recorded
   but no longer bans the address; requests without these headers ban as
   before.
+- **Honeypot bans cover an IPv6 /64 (security fix).** A `HoneypotLayer` ban
+  of an IPv6 peer refuses every address of its /64, and a peer that arrives
+  IPv4-mapped (`::ffff:192.0.2.10`) shares its IPv4 address's ban. 13.0.0
+  banned the exact address, so a client rotating addresses inside its /64
+  was never refused. Clients that share one /64, such as virtual machines
+  of a hosting provider that numbers them from one /64, now share a ban, as
+  they already share the rate limiters' per-/64 budget.
+  `HoneypotState::is_banned` answers for the /64 too; telemetry still
+  records the exact address.
 - **`FieldEncryptor` errors.** An envelope whose version field is not 1 to 8
   ASCII letters or digits is `VaultError::InvalidEnvelope`; 13.0.0 returned
   `UnsupportedEnvelopeVersion` with the field copied into it.

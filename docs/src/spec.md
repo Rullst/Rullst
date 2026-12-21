@@ -4804,6 +4804,18 @@ provider](capital-custom-provider.md)); the
   and a new offender evicts the soonest-expiring jail; expired state is pruned
   in time order on every call, and jail telemetry is emitted only for a jail
   that was actually created.
+* **Honeypot bans:** `HoneypotLayer` refuses every request for an exact trap
+  path. A direct hit bans the socket peer in this process (15 minutes and at
+  most 100,000 bans by default); a load a page initiated, or a navigation the
+  person at the browser started, is refused but not banned. Since
+  13.1.0-rc.2 (security fix) a ban covers the peer's IPv4 address, also when
+  it arrives IPv4-mapped (`::ffff:192.0.2.10`), or its whole IPv6 /64, the
+  prefix the rate limiters key IPv6 peers by; 13.0 banned the exact address,
+  so rotating addresses inside a /64 avoided the ban. Telemetry keeps the
+  exact address. A trap hit sweeps expired records out of the telemetry
+  store's ban table (at most 10,000) at most once per second instead of on
+  every hit; `active_bans`, `active_banned_count` and `snapshot` still sweep
+  on every read.
 
 ### 7.3. MFA and Security Evidence Boundaries
 * **TOTP enrollment:** Secrets contain 160 bits derived from the OS RNG,
