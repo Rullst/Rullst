@@ -2574,7 +2574,11 @@ Most applications have nothing to change.
   inspection has no setting to turn it off: an application that must pass
   text with remote image tags through the guardrail, for example an HTML
   e-mail relayed to a model, must strip or rewrite those tags before calling
-  it. `cargo rullst upgrade` reports each file that names `AiClient`,
+  it. Since 13.1.0-rc.2 a text longer than 64 KiB that holds a `![` or one
+  of those tags is refused the same way without its images being read, so
+  the check's time stays bounded (on the same sources, 46 of the 5,500
+  whole `.rs` files, those over 64 KiB with `#![…]` or `vec![…]`); send a
+  longer context as several messages of at most 64 KiB. `cargo rullst upgrade` reports each file that names `AiClient`,
   `AiGuardrails`, `StatefulChat`, `StreamingAiClient`, `RagPipeline` or a
   built-in provider, at its first such line (`V13-AI-GUARDRAIL-IMAGES`).
   See [Guarded client](crates/ai.md#guarded-client).

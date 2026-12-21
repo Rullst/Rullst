@@ -5075,7 +5075,12 @@ provider](capital-custom-provider.md)); the
   a `:` or a `//` or backslash authority, as written or after HTML
   character references (percent-encoding is not decoded). More than 64
   such pairs in a tag, a value over 4 KiB and more than 64 such tags in a
-  text are refused. Other elements,
+  text are refused. Since 13.1.0-rc.2 the image readers read texts of at
+  most 64 KiB: a longer text that holds a `![` or such a tag in any of the
+  readings is refused unread, and one that holds neither is accepted by
+  them, as before. Reading images takes time in proportion to the text, more
+  than 1 s per MiB for text written to be slow, on the caller's task;
+  64 KiB takes at most about 0.1 s. Other elements,
   CSS and `<meta>` refresh are not inspected. Invisible controls are refused
   as `invisible_unicode`, except the characters ordinary text uses (removed
   before phrase matching), flag emoji whose tag characters spell an

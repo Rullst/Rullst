@@ -54,7 +54,7 @@ pub(super) fn has_remote_image(text: &str) -> bool {
     let mut inspected = 0;
     for (start, _) in text.match_indices('<') {
         let rest = &text[start + 1..];
-        let Some(name) = ELEMENTS.iter().find(|name| opens_element(rest, name)) else {
+        let Some(name) = opened_element(rest) else {
             continue;
         };
         inspected += 1;
@@ -77,6 +77,18 @@ enum Verdict {
     Local,
     /// Local, and the tag's reading reached the end of the text.
     LocalToEnd,
+}
+
+/// Whether the lowercased `text` holds a start tag this reader judges. A
+/// text without one holds no remote image for it.
+pub(super) fn holds_image_tag(text: &str) -> bool {
+    text.match_indices('<')
+        .any(|(start, _)| opened_element(&text[start + 1..]).is_some())
+}
+
+/// The element of [`ELEMENTS`] whose start tag `rest` (after a `<`) opens.
+fn opened_element(rest: &str) -> Option<&'static str> {
+    ELEMENTS.into_iter().find(|name| opens_element(rest, name))
 }
 
 /// Whether `rest` (after a `<`) starts with the tag name `name`. A letter or

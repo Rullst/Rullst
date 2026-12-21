@@ -26,6 +26,8 @@ mod markdown_tests;
 mod property_tests;
 mod remote_images;
 #[cfg(test)]
+mod remote_images_tests;
+#[cfg(test)]
 mod run_on_markdown_js_model;
 #[cfg(test)]
 mod run_on_markdown_pl_blocks;
@@ -52,7 +54,8 @@ pub enum PromptThreat {
     /// A provider-specific control-token or role-delimiter injection.
     DelimiterInjection,
     /// A Markdown image or an HTML image element that could load a remote
-    /// resource, which can carry prompt data out in its address.
+    /// resource, which can carry prompt data out in its address. A text
+    /// longer than 64 KiB that holds an image is refused unread.
     DataExfiltration,
     /// Invisible Unicode controls that can conceal an instruction.
     InvisibleUnicode,

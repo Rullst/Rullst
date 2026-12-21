@@ -183,6 +183,16 @@ written or after HTML character references; percent-encoding is not decoded. Oth
 replies as HTML must still sanitize them, and a renderer that departs from CommonMark, GFM and the
 HTML tokenizer can still differ from these readings. The HTML inspection has no setting to turn it off: an application that must pass text with remote image tags through the guardrail, for example an HTML e-mail relayed to a model, must strip or rewrite those tags before calling it.
 
+Since 13.1.0-rc.2 the image readers read texts of at most 64 KiB (65,536 bytes, the most a reply
+stored for replay holds). A longer text that holds a `![` or one of these tags in any reading is
+refused with `data_exfiltration` without its images being read; one that holds neither is judged as
+before. Reading images takes time in proportion to the text, more than 1 s per MiB for text
+written to be slow, and the check runs on the caller's task, so the bound keeps the image reading to about 0.1 s;
+a longer text without images costs about 12 ms per MiB. On the same sources this refuses no
+Markdown section or rustdoc comment block, and 46 of the 5,500 whole `.rs` files: those over
+64 KiB that hold `#![…]` or `vec![…]`. Send a longer context, such as retrieved passages, as
+several messages of at most 64 KiB each, or remove its images first.
+
 The invisible controls refused are zero-width spaces, bidirectional embeddings, overrides and
 isolates, word joiners, fillers, Unicode tag characters and the variation selectors supplement. Soft
 hyphens, bidirectional marks, emoji variation selectors and, since 13.1.0, the zero-width joiner and
