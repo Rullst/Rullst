@@ -122,7 +122,9 @@ fn a_deleted_file_is_an_absent_setting() {
             .is_some()
     );
     std::fs::remove_file(project.dotenv()).unwrap();
+    let before = reads();
     assert_eq!(value_at(&project.dotenv(), "NAME", later()).unwrap(), None);
+    assert_eq!(reads(), before, "a missing file is not opened");
     assert!(
         CACHE.with(|cache| cache.borrow().is_none()),
         "the copy is dropped"
@@ -274,4 +276,21 @@ fn a_directory_is_read_uncached_and_reports_the_read_error() {
         ));
     }
     assert_eq!(reads(), before + 2);
+}
+
+/// A `metadata` error other than a missing file is not an absent setting:
+/// the file is read, which reports the error.
+#[cfg(unix)]
+#[test]
+fn a_path_that_cannot_be_examined_reports_the_read_error() {
+    let project = Project::new();
+    std::fs::write(project.0.join("file"), "").unwrap();
+    let below_a_file = project.0.join("file").join(".env");
+    let before = reads();
+    let error = value_at(&below_a_file, "NAME", later()).unwrap_err();
+    assert!(
+        matches!(&error, PrivacyError::EnvError(message) if message.starts_with(".env could not be read: ")),
+        "{error:?}"
+    );
+    assert_eq!(reads(), before + 1);
 }
