@@ -198,6 +198,43 @@ async fn a_proof_counts_only_for_its_own_method_and_path() {
     assert_eq!(caller.authentication(), MachineAuthentication::Bearer);
 }
 
+#[tokio::test]
+async fn the_layer_and_the_extractor_send_the_same_challenge() {
+    // A registered route with a wrong token: the machine layer refuses it.
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri("/api/a")
+        .header(
+            header::AUTHORIZATION,
+            "Bearer wrong-token-0123456789abcdefghijklmnop",
+        )
+        .body(Body::empty())
+        .unwrap();
+    let layer = app().oneshot(request).await.unwrap();
+    assert_eq!(layer.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(layer.headers()[header::WWW_AUTHENTICATE], "Bearer");
+    assert_eq!(
+        layer.extensions().get::<crate::server::Refusal>(),
+        Some(&crate::server::Refusal::MACHINE_ENDPOINT)
+    );
+    let extractor = app()
+        .oneshot(with_own_csrf_pair(Method::DELETE, "/api/b"))
+        .await
+        .unwrap();
+    for name in [header::WWW_AUTHENTICATE, header::CACHE_CONTROL] {
+        assert_eq!(
+            layer.headers().get(&name),
+            extractor.headers().get(&name),
+            "{name}"
+        );
+    }
+    assert_eq!(text(layer).await, text(extractor).await);
+
+    // Other refusals of the layer carry no challenge.
+    let too_large = crate::security::machine_rejection(StatusCode::PAYLOAD_TOO_LARGE);
+    assert!(!too_large.headers().contains_key(header::WWW_AUTHENTICATE));
+}
+
 #[test]
 fn the_rejection_names_nothing_of_the_request() {
     assert_eq!(

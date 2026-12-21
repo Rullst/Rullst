@@ -418,11 +418,18 @@ impl MachineEndpointPolicy {
 
 /// The response to a request that a machine endpoint does not authenticate,
 /// which the access log names ([`crate::server::Refusal::MACHINE_ENDPOINT`]).
+/// A `401` carries the same `WWW-Authenticate: Bearer` challenge as
+/// [`super::MachineCallerRejection`].
 pub(crate) fn rejection(status: StatusCode) -> axum::response::Response {
-    crate::server::refused(
-        axum::response::IntoResponse::into_response((status, "Machine request rejected")),
-        crate::server::Refusal::MACHINE_ENDPOINT,
-    )
+    let mut response =
+        axum::response::IntoResponse::into_response((status, "Machine request rejected"));
+    if status == StatusCode::UNAUTHORIZED {
+        response.headers_mut().insert(
+            header::WWW_AUTHENTICATE,
+            axum::http::HeaderValue::from_static("Bearer"),
+        );
+    }
+    crate::server::refused(response, crate::server::Refusal::MACHINE_ENDPOINT)
 }
 
 #[cfg(test)]

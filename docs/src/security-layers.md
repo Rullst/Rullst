@@ -506,7 +506,14 @@ async fn delete_post(_caller: MachineCaller, Path(id): Path<i64>) -> impl IntoRe
 The extractor reads the proof that the machine layer attaches after it has
 verified the credential (bearer tokens are compared in constant time); it
 compares nothing itself and never sees the credential. The proof must name
-the request's method and path (the path before a `nest` prefix is removed).
+the request's method and the path it arrived with (before a `nest` prefix is
+removed). Apply the security baseline to the outermost router, as `Server`
+does: an application that applies
+`apply_security_baseline_with_machine_endpoints` to an inner router and then
+nests it gets `401` for every request, because the proof names the inner
+path. A handler reached by an in-application re-dispatch that rewrites the
+URI still accepts the original request's proof, and `caller.route()` names
+the pattern that matched the original path.
 Without it the handler is not run and the answer is `401` with
 `WWW-Authenticate: Bearer`, `Cache-Control: no-store` and the fixed body
 `Machine request rejected`; the access log writes `refused by

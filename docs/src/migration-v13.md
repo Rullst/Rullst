@@ -2412,8 +2412,14 @@ These WAF changes apply to every application, whatever `behavior` says:
   every request instead. The 13.1 API starter's `create_message` and the
   write handlers of `make:controller --api` take it. In an application
   generated earlier, add `_caller: MachineCaller` as the first argument of
-  each handler that machine clients call; nothing changes for a route that
-  is registered.
+  the handlers of routes registered in the machine-endpoint policy; nothing
+  changes for them. Do not add it to a handler whose route the policy does
+  not register, such as a webhook listed in `[security]
+  csrf_signed_webhook_paths` (the 13.0 SaaS starter's `/billing/webhook`):
+  that route gets no proof, so the handler would answer `401` to every
+  delivery. Register such a route as a `MachineEndpoint::signed_webhook`
+  first. The machine layer's own `401` now also carries
+  `WWW-Authenticate: Bearer`.
 
 ### `html!` (`rullst-macros`)
 

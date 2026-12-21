@@ -129,9 +129,13 @@ fn mapping_instructions(snake_name: &str, api: bool) -> Vec<String> {
             "       {method}(\"{path}\" => {snake_name}::{action}),"
         ));
     }
-    lines.push("  3. In staging and production, JSON clients need each write route in".to_string());
     lines.push(
-        "     machine_endpoints() in src/main.rs, as in the Blank JSON API starter:".to_string(),
+        "  3. Register each write route in machine_endpoints() in src/main.rs, as in the"
+            .to_string(),
+    );
+    lines.push(
+        "     Blank JSON API starter; its handler answers 401 to every request until then:"
+            .to_string(),
     );
     for (method, path) in [("POST", &collection), ("PUT", &member), ("DELETE", &member)] {
         lines.push(format!(

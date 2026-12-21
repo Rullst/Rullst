@@ -53,7 +53,10 @@ use axum::response::{IntoResponse, Response};
 /// answers `401`, in every environment.
 ///
 /// The extractor checks that the proof belongs to this request's method and
-/// path (the path before any `nest` prefix was removed); it compares no
+/// the path it arrived with ([`OriginalUri`], before any `nest` prefix was
+/// removed), so the machine-endpoint policy must be applied to the outermost
+/// router, as `Server` does: applied to a router that is then nested, it
+/// marks the inner path and every request is refused. It compares no
 /// credential itself and never sees one, so nothing secret can reach a log
 /// or an error. Added in 13.1.0-rc.2.
 #[derive(Debug, Clone, PartialEq, Eq)]
