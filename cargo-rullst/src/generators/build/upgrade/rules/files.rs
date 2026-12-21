@@ -26,6 +26,8 @@ mod generated_limits;
 mod gitignore;
 #[path = "files/htmx.rs"]
 mod htmx;
+#[path = "files/minor_13_1.rs"]
+mod minor_13_1;
 #[path = "files/script_tokens.rs"]
 mod script_tokens;
 #[path = "files/scripts.rs"]
@@ -42,6 +44,11 @@ use features::{
 };
 #[cfg(test)]
 pub(super) use generated_limits::{age_controller_line, oauth_flow_line};
+#[cfg(test)]
+pub(super) use minor_13_1::{
+    advisory_ignore_lines, env_mail_driver_lines, old_libsqlite3_lock_lines, requirement_below_fix,
+    toml_mail_driver_line,
+};
 #[cfg(test)]
 pub(super) use scripts::{
     passes_removed_blueprint, runs_academy_doctor, runs_island_command, runs_live_command,
@@ -569,6 +576,9 @@ pub(super) fn project_findings(
         for (rule, line) in scripts::script_findings(&text, &mut reviewed) {
             push(rule, &script, line);
         }
+        for line in minor_13_1::advisory_ignore_lines(&text) {
+            push(&AUDIT_IGNORE_SQLITE_ADVISORY, &script, line);
+        }
         if script.starts_with(".github/workflows/")
             && (script.ends_with(".yml") || script.ends_with(".yaml"))
         {
@@ -585,6 +595,7 @@ pub(super) fn project_findings(
     for (file, line) in csrf_scripts::comparisons(root) {
         push(&CSRF_TOKEN_COMPARED, &file, line);
     }
+    minor_13_1::project_findings(root, plans, &mut findings);
     // Generated files that store an entry in a shared, bounded store for
     // each request, in the root and in every package of the workspace.
     let mut packages: Vec<&Path> = plans

@@ -306,7 +306,7 @@ impl Service<axum::extract::Request> for HotSwapService {
         if let Some(ref layer) = self.trusted_proxy {
             router = router.layer(layer.clone());
         }
-        let render_details = crate::error_console::console_details_allowed(req.extensions());
+        let render_details = crate::error_console::console_details_allowed(&req);
         let method = req.method().to_string();
         let path = req.uri().path().to_string();
         use tower::ServiceExt;

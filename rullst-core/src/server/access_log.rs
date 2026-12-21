@@ -78,6 +78,8 @@ impl Refusal {
     pub(crate) const TRAFFIC_SHIELD: Self = Self("traffic-shield");
     /// Lifecycle admission while the application is not ready or drains.
     pub(crate) const LIFECYCLE: Self = Self("lifecycle");
+    /// `Server::request_body_timeout`: the body did not arrive in time.
+    pub(crate) const BODY_TIMEOUT: Self = Self("body-timeout");
 
     /// The layer's name on an access-log line.
     pub(crate) fn layer(self) -> &'static str {
