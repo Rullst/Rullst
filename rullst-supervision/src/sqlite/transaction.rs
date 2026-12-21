@@ -1,6 +1,6 @@
 use super::{SqliteSupervision, startup, storage};
 use crate::{Clock, Revision, StoreConfig, SupervisionError as Error, clock::checked_time};
-use sqlx::{Sqlite, Transaction};
+use sqlx::{Sqlite, SqlitePool, Transaction};
 
 pub(super) struct Operation<'a, C> {
     pub tx: Transaction<'static, Sqlite>,
@@ -11,9 +11,15 @@ pub(super) struct Operation<'a, C> {
     previous_time: i64,
     deadline: Option<i64>,
     clock: &'a C,
+    /// The pool of an operation that only reads ([`Operation::read`]), which
+    /// `finish` uses to move the clock's high-water mark; `None` for one that
+    /// holds the write lock from its start.
+    read_from: Option<&'a SqlitePool>,
 }
 
 impl<'a, C: Clock> Operation<'a, C> {
+    /// An operation that may write: `BEGIN IMMEDIATE` takes the store's one
+    /// write lock first, so it serializes with every other writer.
     pub async fn begin(store: &'a SqliteSupervision<C>) -> Result<Self, Error> {
         let before = checked_time(store.clock.now()?)?;
         let tx = store
@@ -22,6 +28,19 @@ impl<'a, C: Clock> Operation<'a, C> {
             .await
             .map_err(storage)?;
         Self::started(store, before, tx).await
+    }
+
+    /// An operation that only reads: a deferred transaction reads one
+    /// consistent snapshot without the write lock, so reads neither queue
+    /// behind each other nor commit anything. It checks the configuration,
+    /// clock and capacities as [`begin`](Self::begin) does; `finish` moves the
+    /// clock's high-water mark when the operation ends in a later second.
+    pub async fn read(store: &'a SqliteSupervision<C>) -> Result<Self, Error> {
+        let before = checked_time(store.clock.now()?)?;
+        let tx = store.pool.begin().await.map_err(storage)?;
+        let mut operation = Self::started(store, before, tx).await?;
+        operation.read_from = Some(&store.pool);
+        Ok(operation)
     }
 
     /// [`begin`](Self::begin) for `open`, which retries a step whose wait
@@ -81,6 +100,7 @@ impl<'a, C: Clock> Operation<'a, C> {
             previous_time,
             deadline: None,
             clock: &store.clock,
+            read_from: None,
         })
     }
 
@@ -109,29 +129,18 @@ impl<'a, C: Clock> Operation<'a, C> {
     }
 
     fn check_time(&self) -> Result<i64, Error> {
-        let now = checked_time(self.clock.now()?)?;
-        if now < self.now || now < self.previous_time {
-            return Err(Error::Clock);
-        }
-        if self.deadline.is_some_and(|deadline| now >= deadline) {
-            return Err(Error::Expired);
-        }
-        Ok(now)
+        current_time(self.clock, self.now.max(self.previous_time), self.deadline)
     }
 
     pub async fn finish(mut self) -> Result<(), Error> {
         self.now = self.check_time()?;
-        let result = sqlx::query("UPDATE rullst_supervision_meta SET last_now=?,revision=? WHERE id=1 AND last_now=? AND revision=?")
-            .bind(self.now).bind(self.revision).bind(self.previous_time).bind(self.initial_revision)
-            .execute(&mut *self.tx).await.map_err(storage)?;
-        if result.rows_affected() != 1 {
-            return Err(Error::Configuration);
-        }
-        self.check_time()?;
         let clock = self.clock;
         let minimum = self.now;
         let deadline = self.deadline;
-        self.tx.commit().await.map_err(|_| Error::UncertainCommit)?;
+        match self.read_from {
+            None => self.commit_write().await?,
+            Some(pool) => self.end_read(pool).await?,
+        }
         let now = clock
             .now()
             .and_then(checked_time)
@@ -141,4 +150,69 @@ impl<'a, C: Clock> Operation<'a, C> {
         }
         Ok(())
     }
+
+    /// Records the operation's time and revision, checks the time again and
+    /// commits.
+    async fn commit_write(mut self) -> Result<(), Error> {
+        let result = sqlx::query("UPDATE rullst_supervision_meta SET last_now=?,revision=? WHERE id=1 AND last_now=? AND revision=?")
+            .bind(self.now).bind(self.revision).bind(self.previous_time).bind(self.initial_revision)
+            .execute(&mut *self.tx).await.map_err(storage)?;
+        if result.rows_affected() != 1 {
+            return Err(Error::Configuration);
+        }
+        self.check_time()?;
+        self.tx.commit().await.map_err(|_| Error::UncertainCommit)
+    }
+
+    /// Ends a read's snapshot, which wrote nothing. When the operation ended
+    /// in a later second than the stored high-water mark, a transaction of
+    /// its own then moves the mark there (unless another operation already
+    /// moved it as far), so a later operation whose clock reads an earlier
+    /// second still fails with [`Error::Clock`]; within one second a read
+    /// takes no lock at all. The time is checked again before that commit,
+    /// as a write checks it before its own.
+    async fn end_read(self, pool: &SqlitePool) -> Result<(), Error> {
+        let Self {
+            tx,
+            now,
+            previous_time,
+            deadline,
+            clock,
+            ..
+        } = self;
+        // The snapshot is released first: with four pooled connections,
+        // holding it while waiting for a second one could exhaust the pool.
+        tx.commit().await.map_err(storage)?;
+        let mark = if now > previous_time {
+            let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.map_err(storage)?;
+            sqlx::query("UPDATE rullst_supervision_meta SET last_now=? WHERE id=1 AND last_now<?")
+                .bind(now)
+                .bind(now)
+                .execute(&mut *tx)
+                .await
+                .map_err(storage)?;
+            Some(tx)
+        } else {
+            None
+        };
+        current_time(clock, now, deadline)?;
+        if let Some(tx) = mark {
+            tx.commit().await.map_err(|_| Error::UncertainCommit)?;
+        }
+        Ok(())
+    }
+}
+
+/// The clock's time when it reads at least `earliest` and before `deadline`:
+/// [`Error::Clock`] when it went back, [`Error::Expired`] once the deadline is
+/// reached.
+fn current_time<C: Clock>(clock: &C, earliest: i64, deadline: Option<i64>) -> Result<i64, Error> {
+    let now = checked_time(clock.now()?)?;
+    if now < earliest {
+        return Err(Error::Clock);
+    }
+    if deadline.is_some_and(|deadline| now >= deadline) {
+        return Err(Error::Expired);
+    }
+    Ok(now)
 }

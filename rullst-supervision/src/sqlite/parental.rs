@@ -114,7 +114,7 @@ impl<C: Clock> SqliteSupervision<C> {
         context: &Context,
         scope: &Scope,
     ) -> Result<Option<ManagedLearner>, Error> {
-        let mut op = self.begin().await?;
+        let mut op = self.read().await?;
         if context.require_subject(scope).is_err() {
             op.require_authority(context, scope, AuthorityAction::ParentalManage)
                 .await?;
@@ -133,7 +133,7 @@ impl<C: Clock> SqliteSupervision<C> {
         course: &OpaqueId,
     ) -> Result<AccessDecision, Error> {
         context.require_subject(scope)?;
-        let mut op = self.begin().await?;
+        let mut op = self.read().await?;
         let current = op.load_managed(scope).await?;
         let decision = match current.as_ref().map(|record| record.policy.as_ref()) {
             None => AccessDecision::Unmanaged,

@@ -215,6 +215,12 @@ impl<C: Clock> SqliteSupervision<C> {
     async fn begin(&self) -> Result<Operation<'_, C>, Error> {
         Operation::begin(self).await
     }
+
+    /// [`Operation::read`]: an operation that writes nothing but the clock's
+    /// high-water mark.
+    async fn read(&self) -> Result<Operation<'_, C>, Error> {
+        Operation::read(self).await
+    }
 }
 
 fn storage(_: sqlx::Error) -> Error {

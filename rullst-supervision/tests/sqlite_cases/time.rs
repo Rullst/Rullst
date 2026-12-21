@@ -54,6 +54,21 @@ async fn time_may_advance_but_never_regress_within_an_operation() {
 }
 
 #[tokio::test]
+async fn a_read_that_ends_in_a_later_second_moves_the_high_water_mark() {
+    let key = key(AuthorityAction::ExamReview);
+    let (_temp, store, clock) = scripted().await;
+    // The read begins in the stored second, 1000, and its commit checks
+    // read 1001.
+    clock.then(&[1000, 1000, 1001, 1001, 1001]);
+    assert!(store.authority(&operator(), &key).await.unwrap().is_none());
+    clock.then(&[1000]);
+    assert!(matches!(
+        store.authority(&operator(), &key).await,
+        Err(Error::Clock)
+    ));
+}
+
+#[tokio::test]
 async fn reaching_a_deadline_only_after_the_commit_is_uncertain() {
     let (_temp, store, clock) = scripted().await;
     let actor = context("learner-a");

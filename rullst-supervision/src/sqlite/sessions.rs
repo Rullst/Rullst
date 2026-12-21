@@ -109,7 +109,7 @@ impl<C: Clock> SqliteSupervision<C> {
         scope: &Scope,
     ) -> Result<Option<Session>, Error> {
         context.require_subject(scope)?;
-        let mut op = self.begin().await?;
+        let mut op = self.read().await?;
         let mut session = op.latest_session(scope).await?;
         if let Some(session) = &mut session {
             if op.now >= session.expires_at && session.state != SessionState::Ended {
@@ -131,7 +131,7 @@ impl<C: Clock> SqliteSupervision<C> {
         scope: &Scope,
         id: &OpaqueId,
     ) -> Result<Session, Error> {
-        let mut op = self.begin().await?;
+        let mut op = self.read().await?;
         op.require_exam_read(context, scope).await?;
         let mut session = op.load_session(scope, id).await?;
         if op.now >= session.expires_at && session.state != SessionState::Ended {

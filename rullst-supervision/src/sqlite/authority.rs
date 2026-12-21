@@ -63,7 +63,7 @@ impl<C: Clock> SqliteSupervision<C> {
         key: &AuthorityKey,
     ) -> Result<Option<AuthorityGrant>, Error> {
         operator.require_scope(key.scope())?;
-        let mut op = self.begin().await?;
+        let mut op = self.read().await?;
         let grant = op.load_grant(key).await?;
         op.finish().await?;
         Ok(grant)

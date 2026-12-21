@@ -187,7 +187,7 @@ impl<C: Clock> SqliteSupervision<C> {
         if after_sequence < 0 || !(1..=100).contains(&limit) {
             return Err(Error::InvalidInput);
         }
-        let mut op = self.begin().await?;
+        let mut op = self.read().await?;
         op.require_exam_read(context, scope).await?;
         let session = op.load_session(scope, id).await?;
         op.until(session.retain_until)?;

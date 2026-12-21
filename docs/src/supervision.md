@@ -148,11 +148,16 @@ epoch must match the independently retained configuration. A trusted-directory
 assumption is required; the adapter is not a sandbox for hostile filesystem
 administrators or network filesystems.
 
-`BEGIN IMMEDIATE` serializes authority reads, state changes and clock/revision
-advancement, so reads such as `learning_access` also queue for the store's one
-write lock. A read writes to disk only when the clock has moved to a later
-second (the stored high-water mark), so at most once per second; within the
-same second it commits nothing. Check time after waits and before returning an authorized result.
+`BEGIN IMMEDIATE` serializes state changes and clock/revision advancement.
+Since 13.1.0, operations that only read (`authority`, `parental`,
+`learning_access`, `latest_exam`, `session`, `events` and `observations`) read
+one consistent snapshot of committed state in a deferred transaction instead,
+with the same configuration, clock and capacity checks, so they neither queue
+for the store's one write lock nor wait for each other. A read takes the lock
+only to record a later second as the clock's high-water mark, in a short
+transaction of its own after its snapshot ends, so at most once per second;
+within the stored second it takes no lock and commits nothing. Check time
+after waits and before returning an authorized result.
 Clock rollback, malformed records, capacity exhaustion and uncertain commits
 fail closed. A failed or cancelled mutation can have an uncertain outcome;
 reload state before retrying, and never infer success from a timeout.
