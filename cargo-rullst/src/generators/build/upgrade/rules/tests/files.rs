@@ -560,7 +560,11 @@ fn removed_mail_settings_are_reviewed() {
             "Rullst.toml",
             "[mail]\ndriver = \"ses\"\n[queue]\ndriver = \"mailtrap\"\n",
         );
-    assert_eq!(current.findings("[package]\nname = \"app\"\n"), vec![]);
+    // SES is current; its fixture checks messages since 13.1.0.
+    assert_eq!(
+        current.findings("[package]\nname = \"app\"\n"),
+        [("Rullst.toml".to_string(), "V13-MAIL-MOCK-CHECKS", 2)]
+    );
 }
 
 /// Lemon Squeezy, the only removed provider 12.x billing code accepted, is
