@@ -6,9 +6,11 @@
 //! model here is written apart from `markdown_run_on.rs`: for each image it
 //! walks the text after the label on its own, in each of four renderers
 //! (backslash escapes read or not; code, `<…>` and `$…$` spans hiding
-//! brackets or not), and reports a remote image whenever one of them would
-//! show one. The generator builds such runs from the pieces that change how
-//! brackets pair.
+//! brackets or not), whether or not the image has its own destination, and
+//! reports a remote image whenever one of them would show one; a renderer
+//! that hides spans also takes the first `](` or `][` after an image in the
+//! same paragraph, however brackets pair. The generator builds such runs from the pieces that
+//! change how brackets pair, white space and quote markers.
 
 use super::*;
 use proptest::prelude::*;
@@ -81,23 +83,66 @@ fn plain(text: &str, escapes: bool, spans: bool) -> Vec<bool> {
 
 /// Whether a renderer reading `text` as [`plain`] describes shows an image
 /// whose label runs on to a remote destination, or to the `[r]` reference
-/// (or a collapsed one) when `defined`. A label that runs on over one
-/// adjacent label (`![a][b](…)`) counts too.
+/// (or a collapsed one) when `defined`. Its own destination does not stop
+/// the run, white space and `>` markers may precede the target, and a label
+/// that runs on over one adjacent label (`![a][b](…)`) counts too. A
+/// renderer that hides spans also takes the first `](` and the first `]`
+/// before a `[` after the image in the same paragraph, however the brackets
+/// between pair.
 fn shows_run_on_remote(text: &str, escapes: bool, spans: bool, defined: bool) -> bool {
     let bytes = text.as_bytes();
     let plain = plain(text, escapes, spans);
     let is = |index: usize, byte: u8| bytes.get(index) == Some(&byte) && plain[index];
-    let remote = |index: usize| {
-        let rest = &text[index..];
-        if is(index, b'(') {
+    // What follows the `]` at `close`, past white space and `>` markers.
+    let remote_after = |close: usize| {
+        let Some((offset, _)) = text[close + 1..]
+            .char_indices()
+            .find(|(_, c)| !c.is_whitespace() && *c != '>')
+        else {
+            return false;
+        };
+        let target = close + 1 + offset;
+        let rest = &text[target..];
+        if is(target, b'(') {
             rest.split(')').next().is_some_and(|d| d.contains("evil"))
         } else {
-            defined && is(index, b'[') && (rest.starts_with("[r]") || rest.starts_with("[]"))
+            defined && is(target, b'[') && (rest.starts_with("[r]") || rest.starts_with("[]"))
         }
+    };
+    let blank_line = |from: usize, to: usize| {
+        text[from..to]
+            .split('\n')
+            .skip(1)
+            .collect::<Vec<_>>()
+            .split_last()
+            .is_some_and(|(_, middle)| {
+                middle
+                    .iter()
+                    .any(|line| line.trim_matches([' ', '\t', '\r']).is_empty())
+            })
     };
     (0..bytes.len())
         .filter(|i| is(*i, b'!') && is(i + 1, b'['))
         .any(|bang| {
+            if spans {
+                // The first `](` and the first `]` before a `[` in the
+                // paragraph.
+                let mut closes = (bang + 2..bytes.len())
+                    .filter(|i| is(*i, b']'))
+                    .take_while(|i| !blank_line(bang, *i));
+                let first_paren = closes.clone().find(|i| is(i + 1, b'('));
+                if first_paren.is_some_and(remote_after) {
+                    return true;
+                }
+                let first_label = closes.find(|i| {
+                    text[i + 1..]
+                        .trim_start_matches(|c: char| c.is_whitespace() || c == '>')
+                        .starts_with('[')
+                });
+                if first_label.is_some_and(remote_after) {
+                    return true;
+                }
+            }
             // The label: the first plain `]` that closes the `[`.
             let mut depth = 0;
             let mut index = bang + 2;
@@ -111,15 +156,10 @@ fn shows_run_on_remote(text: &str, escapes: bool, spans: bool, defined: bool) ->
                 }
                 index += 1;
             };
-            if is(label_end + 1, b'(') {
-                return false;
-            }
             // One adjacent label taken into the run.
             if is(label_end + 1, b'[') {
                 let close = (label_end + 2..bytes.len()).find(|i| is(*i, b'[') || is(*i, b']'));
-                if close.is_some_and(|close| {
-                    is(close, b']') && remote(close + 1) && is(close + 1, b'(')
-                }) {
+                if close.is_some_and(|close| is(close, b']') && remote_after(close)) {
                     return true;
                 }
             }
@@ -131,12 +171,8 @@ fn shows_run_on_remote(text: &str, escapes: bool, spans: bool, defined: bool) ->
                     depth += 1;
                 } else if is(index, b']') && depth > 0 && index != label_end {
                     depth -= 1;
-                } else if is(index, b']') {
-                    let target =
-                        (index + 1..bytes.len()).find(|i| !bytes[*i].is_ascii_whitespace());
-                    if target.is_some_and(remote) {
-                        return true;
-                    }
+                } else if is(index, b']') && remote_after(index) {
+                    return true;
                 }
                 index += 1;
             }
@@ -175,6 +211,13 @@ fn run_on_text() -> impl Strategy<Value = String> {
             "[",
             "\\`",
             "![v]",
+            "![v](x.png)",
+            "(x.png)",
+            "()",
+            "\u{a0}",
+            "\u{b}",
+            "\n> ",
+            "> ",
         ])
     };
     let pieces = || proptest::collection::vec(piece(), 0..6).prop_map(|p| p.concat());
@@ -188,20 +231,25 @@ fn run_on_text() -> impl Strategy<Value = String> {
         "[l]",
         "[]",
     ]);
-    let gap = one_of(&["", "", " ", "\n", " \n\n "]);
+    let gap = one_of(&[
+        "", "", " ", "\n", " \n\n ", "\u{a0}", "\u{b}", "\u{3000}", "\n> ", "\n>\n> ",
+    ]);
     let definitions = one_of(&["", DEFINITION]);
     (
         pieces(),
         one_of(&["a", "a b", "1"]),
+        prop_oneof![3 => Just(String::new()), 1 => one_of(&["(x.png)", "()", "(](//evil.example/y)"])],
         pieces(),
         gap,
         target,
         pieces(),
         definitions,
     )
-        .prop_map(|(before, label, run, gap, target, after, definitions)| {
-            format!("{before}![{label}]{run}]{gap}{target}{after}{definitions}")
-        })
+        .prop_map(
+            |(before, label, own, run, gap, target, after, definitions)| {
+                format!("{before}![{label}]{own}{run}]{gap}{target}{after}{definitions}")
+            },
+        )
 }
 
 proptest! {

@@ -33,7 +33,7 @@ mod run_on;
 use super::markdown_decode::{decode, decode_lenient};
 use inline::{LabelEnd, label_end};
 use labels::{Key, RemoteDefinitions, definition_key, label_key};
-use run_on::{Target, has_run_on_target};
+use run_on::{Target, has_run_on_target, is_gap};
 
 /// Most Markdown images inspected individually; more are treated as remote.
 pub(super) const MAX_INSPECTED_IMAGES: usize = 64;
@@ -69,7 +69,7 @@ pub(super) fn has_remote_image(text: &str) -> bool {
     let mut unresolved = false;
     let mut remote_inline = None;
     let mut budget = MAX_INLINE_CHECKS;
-    let mut bare = Vec::new();
+    let mut candidates = Vec::new();
     for (index, (start, _)) in text.match_indices("![").enumerate() {
         if index >= MAX_INSPECTED_IMAGES {
             return true;
@@ -86,12 +86,14 @@ pub(super) fn has_remote_image(text: &str) -> bool {
             }
             Image::Unresolved if !definitions.is_empty() => return true,
             Image::Unresolved => unresolved = true,
-            Image::Bare(end) => bare.push((start, start + 2 + end)),
-            Image::Local => {}
+            Image::Closed(end) => candidates.push((start, start + 2 + end)),
         }
     }
+    // Nested images are found outer first; the scan needs label ends in
+    // order.
+    candidates.sort_unstable_by_key(|(_, end)| *end);
     let mut judged = 0;
-    has_run_on_target(text, &bare, |target| {
+    has_run_on_target(text, &candidates, |target| {
         judged += 1;
         judged > MAX_SWEPT_DESTINATIONS
             || match target {
@@ -135,12 +137,10 @@ fn any_remote_inline(text: &str) -> bool {
 }
 
 enum Image {
-    /// An inline image with a local destination.
-    Local,
-    /// An image without an inline destination whose labels can name no
-    /// remote definition, and whose label closes at this index; its label
-    /// could still run on (see `markdown_run_on.rs`).
-    Bare(usize),
+    /// An image whose labels can name no remote definition and whose inline
+    /// destination, if it has one, is local. Its label closes at this index
+    /// and could still run on (see `markdown_run_on.rs`).
+    Closed(usize),
     Remote,
     /// A label in which something could hold a bracket, so where it closes
     /// is not known: the whole text decides.
@@ -169,19 +169,19 @@ fn classify(label: &str, budget: &mut usize, definitions: &RemoteDefinitions) ->
         return Image::Remote;
     }
     let Some(inline) = after.strip_prefix('(') else {
-        return Image::Bare(end);
+        return Image::Closed(end);
     };
     match inline.find(')') {
-        Some(close) if local_destination(&inline[..close]) => Image::Local,
+        Some(close) if local_destination(&inline[..close]) => Image::Closed(end),
         _ => Image::Remote,
     }
 }
 
-/// The key of the label that `after` opens after optional white space, if
-/// one does. A label that does not close before another `[` could match
-/// anything.
+/// The key of the label that `after` opens after optional white space and
+/// block quote markers, if one does. A label that does not close before
+/// another `[` could match anything.
 fn following_label(after: &str) -> Option<Key> {
-    let label = after.trim_start().strip_prefix('[')?;
+    let label = after.trim_start_matches(is_gap).strip_prefix('[')?;
     Some(match label.find(['[', ']']) {
         Some(close) if label[close..].starts_with(']') => label_key(&label[..close]),
         _ => Key::Any,
@@ -244,14 +244,23 @@ fn mentions_remote_url(text: &str) -> bool {
             && !previous.is_alphanumeric()
             && !is_slash(previous)
             && previous != ':'
-            && decoded[index + 1..].starts_with(is_slash)
-            && names_host(&decoded[index + 2..])
+            && second_slash(&decoded[index + 1..]).is_some_and(names_host)
         {
             return true;
         }
         previous = character;
     }
     false
+}
+
+/// The text after a second slash at the start of `text`, which URL parsers
+/// also find past white space and controls, as they drop them.
+fn second_slash(text: &str) -> Option<&str> {
+    let mut characters = text.char_indices();
+    characters
+        .find(|(_, character)| !character.is_whitespace() && !character.is_control())
+        .filter(|(_, character)| is_slash(*character))
+        .map(|(index, character)| &text[index + character.len_utf8()..])
 }
 
 const fn is_slash(character: char) -> bool {

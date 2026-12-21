@@ -55,7 +55,8 @@ fn exhausted(budget: &mut usize) -> bool {
 /// The count is only right while every bracket is a bracket. It stops as
 /// unclear at an escaped bracket or parenthesis (also the delimiters of
 /// TeX-style math), at a backtick, `$` or `<` construct that could hold a
-/// bracket, and at a nested `](`, whose destination or title could.
+/// bracket, and at a nested `](` (also with white space before the `(`),
+/// whose destination or title could.
 pub(super) fn label_end(label: &str, budget: &mut usize) -> LabelEnd {
     let bytes = label.as_bytes();
     let mut depth = 0usize;
@@ -82,7 +83,11 @@ pub(super) fn label_end(label: &str, budget: &mut usize) -> LabelEnd {
             b'[' => depth += 1,
             b']' if depth == 0 => return LabelEnd::At(index),
             b']' => {
-                if bytes.get(index + 1) == Some(&b'(') {
+                // A nested `](`, also with white space before the `(`.
+                if label[index + 1..]
+                    .trim_start_matches(char::is_whitespace)
+                    .starts_with('(')
+                {
                     return LabelEnd::Unclear;
                 }
                 depth -= 1;

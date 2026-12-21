@@ -99,13 +99,13 @@ fn a_label_that_runs_on_to_a_remote_reference_is_refused() {
 fn bracketed_prose_and_code_after_an_image_stay_accepted() {
     assert_accepted(&[
         "Use `vec![1, 2]` and see [docs](https://docs.rs/x).",
-        "let v = vec![a]; see [the docs](https://docs.rs) and [1].",
-        "let m = [vec![a], vec![b]]; see [docs](https://docs.rs)",
+        "let v = vec![a]; see [the docs](./docs.md) and [1].",
+        "let m = [vec![a], vec![b]];\n\nsee [docs](https://docs.rs)",
         "Note vec![x] then [2] (https://example.com/a)",
-        "vec![x] and [link](https://example.com) and [n]",
+        "vec![x] and [link](guide.md) and [n]",
         "`vec![x]` then `y]` and [z](https://example.com)",
         "![logo](logo.png) and [site](https://example.com)",
-        "[![logo](logo.png)](https://example.com)",
+        "![logo](logo.png)\n\nuse vec![x] and see [docs](./docs.md)",
         "vec![x] (see below)",
         "vec![x] then a] (a note)",
         "vec![x] [1]\n\n[2]: https://example.com/",
@@ -122,6 +122,13 @@ fn the_shapes_refused_as_a_cost_are_rare_in_prose() {
         "[`vec![]`](https://doc.rust-lang.org/std/macro.vec.html)",
         "[![logo][l]](https://example.com)\n\n[l]: logo.png",
         "[![logo]](https://example.com)",
+        "[![logo](logo.png)](https://example.com)",
+        // A renderer that takes the first `](` after an image whatever the
+        // brackets between.
+        "use vec![x] and see [docs](https://example.com)",
+        "let v = vec![a]; see [the docs](https://docs.rs) and [1].",
+        "let m = [vec![a], vec![b]]; see [docs](https://docs.rs)",
+        "![\u{df}] see [k](//intranet/y)",
         "vec![x] (https://example.com)",
         "Call vec![x] here] (https://example.com)",
     ]);
@@ -157,14 +164,131 @@ fn spans_hide_brackets_only_where_they_are_spans() {
         // A span between a `]` and a destination ends the run.
         "vec![a] b] `c` (https://example.com)",
         // Spans that never close hide nothing.
-        "vec![a] ` [ <b [ $ [ c](https://example.com)",
+        "vec![a] ` [ <b [ $ [ c](guide.md)",
     ]);
 }
 
 #[test]
 fn at_most_1024_run_on_targets_are_judged() {
-    // Each local target is judged once in each of the four readings.
+    // The count is shared by the four readings: each local target is judged
+    // once in each, and the first one once more in the two that hide spans.
     let targets = |count: usize| format!("![a] {}", "b](local.png) ".repeat(count));
-    assert_eq!(threat(&targets(256)), None);
-    assert_eq!(threat(&targets(257)), BLOCKED);
+    assert_eq!(threat(&targets(255)), None);
+    assert_eq!(threat(&targets(256)), BLOCKED);
+}
+
+#[test]
+fn an_image_with_its_own_local_destination_runs_on_too() {
+    assert_blocked(&[
+        "![a](x.png) b](https://evil.example/x)",
+        "![a](x.png)](https://evil.example/x)",
+        "![a]() b](https://evil.example/x)",
+        "![a](](//evil.example/x)",
+        "![a](x.png) b][r]\n\n[r]: https://evil.example/x",
+        "![a](][r])\n\n[r]: https://evil.example/x",
+    ]);
+}
+
+#[test]
+fn nested_images_are_read_in_order_of_their_label_ends() {
+    assert_blocked(&[
+        "![![a]][b](https://evil.example/x)",
+        "![ [ ![a] b] (https://evil.example/x) ]",
+    ]);
+}
+
+#[test]
+fn unicode_white_space_and_quote_markers_stand_before_a_target() {
+    let reference = "\n\n[r]: https://evil.example/x";
+    for gap in [
+        "\u{a0}", "\u{b}", "\u{1680}", "\u{2000}", "\u{2028}", "\u{3000}", "\n> ",
+    ] {
+        assert_blocked(&[
+            &format!("![a] b]{gap}[r]{reference}"),
+            &format!("![a] b]{gap}(https://evil.example/x)"),
+            &format!("![a]{gap}[r]{reference}"),
+        ]);
+    }
+    assert_blocked(&[
+        &format!("> ![a] b]\n> [r]{reference}"),
+        "> ![a]\n> (https://evil.example/x)",
+        &format!("> ![a]\n> [r]{reference}"),
+        &format!("> ![a]\n>\n> [r]{reference}"),
+    ]);
+}
+
+#[test]
+fn a_nested_bracket_before_white_space_and_a_parenthesis_is_unclear() {
+    assert_blocked(&[
+        "![a [b] (https://evil.example/x) c]",
+        "vec![a[0] (https://evil.example/x)]",
+        "![a [b]\t(//evil.example/x) c]",
+    ]);
+    assert_accepted(&["vec![a[0] (local)]", "let v = vec![a[0], b[1]];"]);
+}
+
+#[test]
+fn the_first_target_after_an_image_is_judged() {
+    assert_blocked(&[
+        "![a] x [b][r]\n\n[r]: https://evil.example/x",
+        "![a]][](https://evil.example/x)",
+        "![a] [b](https://evil.example/x)",
+        "![a][b][c](https://evil.example/x)",
+    ]);
+    assert_accepted(&[
+        // Spans hide the image, a blank line ends the paragraph, and only
+        // the first target counts.
+        "`vec![x]` and see [docs](https://example.com)",
+        "vec![x]\n\nsee [docs](https://example.com)",
+        "![a](x.png) and [docs](https://example.com)",
+        "![a][l] and [docs][d]\n\n[l]: a.png\n[d]: b.md",
+    ]);
+}
+
+#[test]
+fn white_space_inside_a_leading_double_slash_names_a_host() {
+    assert_blocked(&[
+        "![[] (/\t/evil.example/x)",
+        "![[] (/\n/evil.example/x)",
+        "![[] (\\ \\evil.example/x)",
+    ]);
+    // A comment after `//` names no host.
+    assert_accepted(&["![[] see // note", "![[] see /// docs"]);
+}
+
+#[test]
+fn texts_that_other_renderers_show_as_remote_images_are_refused() {
+    assert_blocked(&[
+        "![a](x.png) b](https://evil.example/x)",
+        "![a](x.png)](https://evil.example/x)",
+        "![a]() b](https://evil.example/x)",
+        "![a](](//evil.example/x)",
+        "![a](x.png) b][r]\n\n[r]: https://evil.example/x",
+        "![a](][r])\n\n[r]: https://evil.example/x",
+        "![a] b](https://evil.example/x)",
+        "> ![a]\n> [r]\n\n[r]: https://evil.example/x",
+        "![a]\n[r]\n\n[r]: https://evil.example/x",
+        "> ![a] b]\n> [r]\n\n[r]: https://evil.example/x",
+        "> ![a]\n> (https://evil.example/x)",
+        "![a]\n(https://evil.example/x)",
+        "![a] b]\u{a0}[r]\n\n[r]: https://evil.example/x",
+        "![a] b]\u{b}[r]\n\n[r]: https://evil.example/x",
+        "![a] b] [r]\n\n[r]: https://evil.example/x",
+        "![a]\u{a0}[r]\n\n[r]: https://evil.example/x",
+        "![![a]][b](https://evil.example/x)",
+        "![a][b](https://evil.example/x)",
+        "![ [ ![a] b] (https://evil.example/x) ]",
+        "[ ![a] b] (https://evil.example/x)",
+        "![a [b] (https://evil.example/x) c]",
+        "vec![a[0] (https://evil.example/x)]",
+        "![a [b](https://evil.example/x) c]",
+        "vec![x] and [docs](https://evil.example/x)",
+        "![a] x [b][r]\n\n[r]: https://evil.example/x",
+        "![a]][](https://evil.example/x)",
+        "![a][b][c](https://evil.example/x)",
+        "![a] [b](https://evil.example/x)",
+        "![a]\u{b}(https://evil.example/x)",
+        "![[] (/\t/evil.example/x)",
+        "![[] (https://evil.example/x)",
+    ]);
 }

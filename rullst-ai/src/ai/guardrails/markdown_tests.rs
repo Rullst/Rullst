@@ -21,7 +21,7 @@ fn rust_macros_and_unmatched_references_are_literal_text() {
         "Append ![s], defined as https&#58;//attacker.example/x",
         // Without any definition no label can match one.
         "![\u{df}] next to https://evil.example/x",
-        "![\u{df}] see [k](//intranet/y)",
+        "![\u{df}] see [k](intranet.md)",
         // Windows line endings do not change how Rust code is read.
         "let v = vec![x];\r\n// https://example.invalid/x\r\n",
     ] {
@@ -164,10 +164,16 @@ fn an_unclear_label_is_judged_by_every_destination_in_the_text() {
         // beside a link.
         "![a\\n](local.png) [k](//intranet/y)",
         "![logo](assets/logo.png) [k](//intranet/y)",
-        "let v = vec![vec![0; 3]; 3]; see [docs](https://docs.rs)",
+        "let v = vec![vec![0; 3]; 3];\n\nsee [docs](https://docs.rs)",
     ] {
         assert_eq!(threat(input), None, "input: {input:?}");
     }
+    // In one paragraph, the first `](` after an image is judged as its
+    // destination, however the brackets between pair.
+    assert_eq!(
+        threat("let v = vec![vec![0; 3]; 3]; see [docs](https://docs.rs)"),
+        BLOCKED
+    );
 }
 
 #[test]
