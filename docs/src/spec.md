@@ -5082,9 +5082,15 @@ provider](capital-custom-provider.md)); the
   and as written. The bracket reader also reads the text without each line
   that starts like a link reference definition (with a destination or
   title line after it and the blank lines after them), with those lines
-  kept and only the blank lines after them removed, and without the
-  blank lines that end a list holding a line that starts with `>`, naming
-  labels by the definitions of the whole text; the three image readers
+  kept and only the blank lines after them removed, without the blank
+  lines between the items of a list holding a line that starts with `>`
+  and after it, and with the definition expressions of several renderers
+  applied as written (a definition removed only when its label is used, a
+  title after blank lines left as text, the removal repeated until none is
+  left, definitions removed inside list items), naming labels by the
+  definitions of the whole text; a text for which these readings cannot
+  be made within their bounds is refused. U+2424 counts as white space
+  between an image's label and its target. The three image readers
   also read it without its C0 control characters other than tab and line
   feed. A nested `]` followed by white space and `(` makes a label
   unclear, and white space between the slashes of a leading `//` counts as

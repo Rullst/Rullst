@@ -239,8 +239,14 @@ in separate paragraphs, or with the code in a code span (`` `vec![x]` ``), pass.
 remove parts of the text before reading paragraphs, so since 13.1.0-rc.2 the bracket reader also
 reads the text without each line that starts like a link reference definition (`[label]:`), with a
 destination or title line after it and the blank lines after them, once more with those lines kept
-and only the blank lines after them removed, and without the blank lines that end a list holding a
-line that starts with `>`; the definitions of the whole text still name the labels. All three image readers also read the text without its C0 control characters other than tab
+and only the blank lines after them removed, and without the blank lines between the items of a list
+holding a line that starts with `>` and after it; the definitions of the whole text still name the
+labels. It also reads the text with the definition expressions of several renderers applied as they
+are written: a definition removed only when its label is used, a title after blank lines left as a
+line of text, the removal repeated until no definition is left, and definitions removed inside list
+items. A text for which these readings cannot be made within their bounds (more than 32
+definitions holding a `!`, or a removal that would read the text again too many times) is refused.
+U+2424 counts as white space between an image's label and its target. All three image readers also read the text without its C0 control characters other than tab
 and line feed, which some renderers delete before parsing. On the Markdown files and Rust sources
 of 1,364 crates.io package versions, judging text after images this way refuses 24 of 48,714
 Markdown sections (split at headings) and 4 of 64,708 rustdoc comment blocks that the guardrail

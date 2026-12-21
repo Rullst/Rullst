@@ -38,6 +38,8 @@ sha2 = { workspace = true }
 hmac = { workspace = true }
 zeroize = { workspace = true }
 pulldown-cmark = { workspace = true }
+# The guardrail applies renderers' definition expressions as written.
+regex = "1.12.4"
 tokio = { workspace = true, features = ["fs", "io-util", "net", "sync", "time"] }
 sqlx = { workspace = true, optional = true, features = ["any", "sqlite", "postgres", "mysql", "runtime-tokio", "tls-rustls-aws-lc-rs"] }
 

@@ -67,12 +67,20 @@ const MAX_SWEPT_DESTINATION_BYTES: usize = 4_096;
 /// is also remote when any `](` destination in the text is not certainly
 /// local.
 pub(super) fn has_remote_image(text: &str) -> bool {
-    if !text.contains("![") {
+    let images = text.contains("![");
+    // A title given back on its own line can join a `!` to a `[`.
+    if !images && !(text.contains("]:") && blocks::may_return_image(text)) {
+        return false;
+    }
+    let Ok(readings) = blocks::joined_readings(text) else {
+        return true;
+    };
+    if !images && !readings.iter().any(|reading| reading.contains("![")) {
         return false;
     }
     let definitions = remote_definitions(text);
-    has_remote_image_in(text, text, &definitions)
-        || blocks::joined_readings(text)
+    (images && has_remote_image_in(text, text, &definitions))
+        || readings
             .iter()
             .any(|reading| has_remote_image_in(reading, text, &definitions))
 }

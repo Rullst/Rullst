@@ -2581,7 +2581,8 @@ Most applications have nothing to change.
   that does not open a line, and a target after a blank line inside a
   comment, tag, `$…$` or backticks do not count as the image's target.
   The image check also reads the text without link reference definition
-  lines, the blank lines that end a list holding a quote line, and C0
+  lines (also as renderers' own definition steps remove them), the blank
+  lines between the items of a list holding a quote line and after it, and C0
   control characters other than tab and line feed, which some renderers
   remove before reading it; on the same sources this refuses nothing more. It also refuses raw HTML `img`, `image`, `source`,
   `input`, `video` and `audio` tags whose source attributes are not
