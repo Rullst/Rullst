@@ -20,8 +20,8 @@
 //! Otherwise the image is judged by the whole text: any destination or
 //! definition that is not certainly local refuses it.
 //!
-//! An image without an inline destination is also judged by what follows a
-//! later `]` its label could run on to (see `markdown_run_on.rs`).
+//! An image whose own destination, if any, is local is also judged by what
+//! follows a later `]` its label could run on to (see `markdown_run_on.rs`).
 
 #[path = "markdown_inline.rs"]
 mod inline;
@@ -168,8 +168,8 @@ fn classify(label: &str, budget: &mut usize, definitions: &RemoteDefinitions) ->
     {
         return Image::Remote;
     }
-    // Its own destination, which a `(` right after the label opens, is the
-    // first target the run-on reading judges.
+    // Its own destination, which a `(` right after the label opens, is
+    // judged by the run-on readings with the targets after it.
     Image::Closed(end)
 }
 

@@ -23,7 +23,11 @@ mod markdown_tests;
 #[cfg(test)]
 mod property_tests;
 #[cfg(test)]
+mod run_on_markdown_js_model;
+#[cfg(test)]
 mod run_on_property_tests;
+#[cfg(test)]
+mod run_on_renderer_models;
 mod tax_ids;
 mod unicode;
 #[cfg(test)]
@@ -220,15 +224,18 @@ fn detect_threat(text: &str) -> Option<PromptThreat> {
 /// Whether a Markdown renderer or a browser could show an image loaded from
 /// a remote address. The CommonMark parser reads the text as written, which
 /// is what a renderer receives, and, when it differs, with the ignorable
-/// format characters removed; the bracket reader reads the lowercased
-/// normalized text, and the HTML reader reads it and, when it differs, the
-/// lowercased text as written. Any of them refuses.
+/// format characters removed; the bracket reader and the HTML reader read
+/// the lowercased normalized text and, when it differs, the lowercased text
+/// as written. Any of them refuses.
 fn has_remote_image(text: &str, normalized: &str, lowercase: &str) -> bool {
+    let written = (normalized != text).then(|| text.to_lowercase());
+    let written = written.as_deref();
     markdown_parser::has_remote_image(text)
         || (normalized != text && markdown_parser::has_remote_image(normalized))
         || markdown_images::has_remote_image(lowercase)
+        || written.is_some_and(markdown_images::has_remote_image)
         || html_images::has_remote_image(lowercase)
-        || (normalized != text && html_images::has_remote_image(&text.to_lowercase()))
+        || written.is_some_and(html_images::has_remote_image)
 }
 
 fn canonical_words(text: &str) -> String {
