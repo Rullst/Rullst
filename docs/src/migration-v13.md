@@ -2119,7 +2119,7 @@ notice, by crate, with what to do; most applications only change their pins.
 `[app] behavior` in `Rullst.toml` selects the defaults of a release. Without it,
 or with `behavior = "13.0"`, an application keeps the defaults of 13.0.0. New
 projects that the 13.1 CLI creates set `behavior = "13.1"`, which switches
-exactly four things, all in `rullst-core`:
+exactly five things, all in `rullst-core`:
 
 - **Release builds need an explicit environment.** A release build refuses to
   start unless `RULLST_ENV`, `APP_ENV` or `[app] env` selects the environment,
@@ -2153,16 +2153,27 @@ exactly four things, all in `rullst-core`:
   `TrustedProxyLayer` resolves first, or a header), or limit verified
   identities in the handler or a route layer. See
   [the recommended production composition](security-layers.md#recommended-production-composition).
+- **The CSRF cookie leaves every response a shared cache may store** (since
+  13.1.0-rc.2). The `rullst_csrf` cookie that a first `GET` or `HEAD` mints
+  is not set on a response whose `Cache-Control` has neither `no-store` nor
+  `private`, such as `max-age=300` or `no-cache` alone, where 13.0.0 withheld
+  it only from a `public` or `s-maxage` response. A shared cache may store
+  such a response with its `Set-Cookie` and hand one visitor's token to the
+  next (RFC 9111). A response without `Cache-Control` still gets the cookie,
+  since the secure headers label it `no-store`. A page that renders a form
+  for a first-time visitor and sets such a policy now gets no cookie, so its
+  form is refused with `403`: keep the default `no-store` there, or use
+  `private` (`rullst::cache_control::private`).
 
-`cargo rullst upgrade` lists the four items, and `deploy:doctor` accepts the
+`cargo rullst upgrade` lists the five items, and `deploy:doctor` accepts the
 key. It reads `Rullst.toml` at the workspace root and in every package of
 the workspace (a virtual workspace whose application member holds it, for
 example), names the file when it is not the root's own, and says which
 `Rullst.toml` it could not read (not valid, larger than 1 MiB, not UTF-8 or a
 symbolic link), instead of leaving the section out. `rullst-security`, `rullst-ai` and the other crates read no `[app]`
 setting, so their changes below apply whatever `behavior` says. An application
-that mounts `waf_middleware` or `apply_security_baseline` itself, outside
-`Server`, selects the 13.1 WAF rules with
+that mounts `waf_middleware`, `csrf_middleware` or `apply_security_baseline`
+itself, outside `Server`, selects the 13.1 WAF rules and CSRF cookie rule with
 `.layer(Extension(BehaviorVersion::V13_1))` outside them.
 
 ### Code the 13.0 CLI generated
