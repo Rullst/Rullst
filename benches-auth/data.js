@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797875137769,
+  "lastUpdate": 1797882814122,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -31021,6 +31021,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 1935,
             "range": "± 9",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7f3069055f979f47a0a7939c1740bf0580138e39",
+          "message": "fix(core): cap each write of the limited server loop at 256 KiB for Windows (#1078)\n\n* fix(core): cap each write of the limited server loop at 256 KiB for Windows\n\nWindows takes a whole non-blocking send while the send buffer is not\nfull, so a large response body was taken at once: the write-stall limit\nnever started and the connection freed its place with the response still\nbuffered. The body-deadline loopback test accepts a reset instead of the\n408 on Windows, where a reset discards received data; documented.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): pin the documented 256 KiB write cap\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T16:26:14-03:00",
+          "tree_id": "66b24a84b74457396f06a4ceabcb392f414984a9",
+          "url": "https://github.com/Rullst/Rullst/commit/7f3069055f979f47a0a7939c1740bf0580138e39"
+        },
+        "date": 1797882813495,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 722,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 555,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1285,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 1956,
+            "range": "± 13",
             "unit": "ns/iter"
           }
         ]
