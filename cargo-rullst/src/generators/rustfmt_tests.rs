@@ -2,7 +2,6 @@
 
 use super::*;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
 
 const SOURCE: &str = "fn main(){}\n";
 
@@ -60,6 +59,7 @@ fn a_batch_without_rustfmt_tries_once_and_keeps_every_source() {
 mod stubs {
     use super::*;
     use std::fs;
+    use std::time::Instant;
 
     struct Stub {
         _dir: tempfile::TempDir,

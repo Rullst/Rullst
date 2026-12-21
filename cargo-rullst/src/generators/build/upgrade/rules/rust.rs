@@ -3,7 +3,7 @@
 //! Attributes are read here explicitly; [`super::tokens`] skips them.
 
 use super::catalog::*;
-use super::{Collector, Rule, WorkspaceFacts, markup, raw_text, test_code, tokens};
+use super::{Collector, Rule, WorkspaceFacts, markup, minor_13_1, raw_text, test_code, tokens};
 use quote::ToTokens;
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
@@ -68,7 +68,9 @@ pub(super) fn scan_source(
     nexus_build::scan(&file, visitor.out);
     raw_text::scan(&file, visitor.out);
     removed_ui::scan(file.to_token_stream(), visitor.out);
+    minor_13_1::scan(&file, visitor.out);
     let facts = tokens::scan(file.to_token_stream(), context, visitor.out);
+    minor_13_1::keep_first(visitor.out);
     if facts.protects_router
         && let Some(line) = facts.root_route
     {

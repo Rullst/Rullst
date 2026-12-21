@@ -99,6 +99,13 @@ Three things outside the Rust code change with every upgrade:
 | Signed webhook bodies and the WAF | From 13.1.0: a route registered with `MachineEndpoint::signed_webhook` is authenticated in the WAF step and its verified body is not inspected; a path listed only in `[security] csrf_signed_webhook_paths`, as the 13.0 SaaS starter lists `/billing/webhook`, keeps its body inspected, so a payer-typed `ACME; cat food` refuses the event with `403` in staging and production on every delivery. Register the route as a `signed_webhook` machine endpoint, as the 13.1 SaaS starter does, or list the path in `waf_body_exempt_paths` too. `cargo rullst upgrade` reports each such path of `Rullst.toml` (`V13-SIGNED-WEBHOOK-WAF-BODY`). |
 | Generated provider sign-in starts | From 13.1.0-rc.2, the shared flow that `cargo rullst make:oauth` writes bounds the starting of a sign-in: `start` passes a budget for all clients together and one for each IPv6 /48 before it stores a challenge (`429` beyond them, without using the database), and deletes the challenge the browser's cookie still names. Library defaults are unchanged. `cargo rullst upgrade` reports a flow generated earlier (`V13-OAUTH-START-LIMITS`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
 | Generated age declarations | From 13.1.0-rc.2, the controller that `cargo rullst make:age-gate` writes limits the declarations assessed for each signed-in account (`DECLARATIONS_PER_MINUTE`, `429` beyond it). `cargo rullst upgrade` reports a controller generated earlier (`V13-AGE-GATE-ACCOUNT-LIMIT`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
+| SQLite advisory exception removed | From 13.1.0-rc.2, Rullst requires `sqlx` 0.9.1, which accepts the `libsqlite3-sys` release (0.39 and later) that fixes `RUSTSEC-2026-0459`, and the CI workflow that `cargo rullst new` writes runs `cargo audit` with no ignore. Cargo keeps the `libsqlite3-sys` that `Cargo.lock` names: run `cargo update -p libsqlite3-sys`, then remove `--ignore RUSTSEC-2026-0459` from the workflow an earlier CLI wrote. `cargo rullst upgrade` reports each workflow, `Makefile`, `justfile`, root shell script, `deny.toml` or `.cargo/audit.toml` line that still ignores the advisory (`V13-AUDIT-IGNORE-SQLITE-ADVISORY`), and a `Cargo.lock` entry or manifest requirement below 0.39 (`V13-LIBSQLITE3-SYS-UPDATE`). |
+| Queue worker shutdown | The 13.0 `make:worker` printed `let _worker_handle = workers::start_workers(worker)?;`, which aborts the worker when `main` returns, and the 13.0 Mail guide ended `main` with `worker_handle.shutdown().await?`, which exits with an error after any earlier job failure. Keep the handle and log what `shutdown` returns, as the 13.1 CLI prints; see [Code the 13.0 CLI generated](#code-the-130-cli-generated). `cargo rullst upgrade` reports both (`V13-WORKER-HANDLE-DROPPED`). |
+| Graceful shutdown signals | A `run_with_shutdown` future that waits only for `ctrl_c()`, as tutorial 34 showed in 13.0, replaces the `SIGTERM` handling of `Server::run`; wait for `rullst::server::builder::shutdown_signal()` instead. `cargo rullst upgrade` reports a `run_with_shutdown` call in a file that waits for `ctrl_c` and names neither `shutdown_signal` nor `SignalKind::terminate` (`V13-SHUTDOWN-CTRL-C-ONLY`). |
+| AI guardrail images | From 13.1.0 (security fix), the `rullst-ai` guardrail refuses raw HTML image tags whose source is not certainly local and a Markdown image that text after it could turn into a link to a remote destination, with `AiError::BlockedByFirewall("data_exfiltration")`; the HTML inspection has no setting to turn it off. See [`rullst-security` and the AI guardrail](#rullst-security-and-the-ai-guardrail). `cargo rullst upgrade` reports each file that names the AI client, guardrail or a built-in provider, once (`V13-AI-GUARDRAIL-IMAGES`). |
+| AI truncated replies | From 13.1.0, `OpenAiCompatibleProvider` returns `AiError::ApiError` for a reply that is not streamed and stopped at the output token limit or was withheld by a content filter, where 13.0 returned the partial text. See [`rullst-ai`](#rullst-ai). `cargo rullst upgrade` reports each file that names `OpenAiCompatibleProvider` or calls `AiClient::auto`, once (`V13-AI-TRUNCATED-REPLIES`). |
+| SMTP and SES mocks | From 13.1.0, Mail's SMTP mock and SES fixture run the checks of live delivery before recording a message, so a message without a sender or a body returns an error where 13.0 returned `Ok(())`. See [`rullst-mail`](#rullst-mail). `cargo rullst upgrade` reports each Rust file that names `SmtpDriver` or `AwsSesDriver` or sets `MAIL_DRIVER` to `smtp`, `ses` or `aws_ses`, once, and each such `MAIL_DRIVER` line of a root `.env` file and `[mail] driver` of `Rullst.toml` (`V13-MAIL-MOCK-CHECKS`). |
+| Studio and Nexus local access errors | From 13.1.0, the local Studio boundary or a loopback Nexus policy built in a debug build whose environment is staging, production or invalid fails with `LocalAccessRequiresDevelopmentEnvironment`, and `LocalAccessRequiresDebugBuild` means a release build only. See [`rullst-studio` and `rullst-nexus`](#rullst-studio-and-rullst-nexus). `cargo rullst upgrade` reports `LocalAccessRequiresDebugBuild` in a file that does not name the new variant (`V13-LOCAL-ACCESS-ERRORS`). |
 | Account/session registry | Before serving requests with the new Auth recovery store, explicitly run `SqlRecoveryStore::migrate()` to add session details and the expiry index. Existing opaque sessions remain valid with unknown historical metadata. Configure expired-session maintenance and authorize new inventory/logout routes; see [session management](session-management.md). The CLI manifest updater does not apply this SQL migration. |
 | Server-side login sessions | Opt-in, since 13.0.0-alpha.6. A `make_login_cookie_with_epoch` cookie stays valid after sign-out until it expires; to make sign-out end every copy and to list and sign out devices, enable `auth-session-registry-sqlite`, `-postgres` or `-mysql` (the facade feature of your strict database profile), add a migration whose `up` calls `rullst::auth::session_registry::SessionRegistry::create_table(pool)` and whose `down` drops `rullst_auth_sessions`, then `SessionRegistry::connect` over your SQLx pool at startup (or `SessionRegistry::open`, which creates the table on first use instead), issue cookies with `sign_in` (or `create_session`), check them with `authenticate_request` in your authentication middleware (keep comparing the session epoch from `claims()`), sign out with `sign_out`, and call `revoke_all_sessions` where you bump the epoch (password change and reset, sign out everywhere, deactivation). Cookies issued before the switch are refused, so every user signs in once more; to avoid that, accept `decrypt_session_claims` cookies beside registry cookies for at most their remaining lifetime (30 days by default). Schedule `purge_expired`. For Server-Sent Events and WebSockets, pass `revalidation(session.current())` to `RealtimeSse::channel_revalidated` or `WebSocket::with_revalidation` so they end when the session does. Projects generated by `cargo rullst auth` or the SaaS starter before 13.0.0-alpha.6 keep epoch cookies; new ones use the registry, and `cargo rullst upgrade` reports each call that still issues or accepts an epoch cookie, in any file outside tests: while no manifest enables a registry feature (`V13-AUTH-SESSION-REGISTRY`), and, once one does, because the registry's middleware refuses those cookies at run time (`V13-AUTH-SESSION-EPOCH-CALLS`, since the 13.0.0-rc.1 CLI). See [session management](session-management.md#server-side-login-sessions). |
 | Private object storage | The optional `storage-s3` candidate requires explicit signing credentials and production validation. Existing cloud constructors stay unconfigured; no bucket, IAM policy or credentials are inferred. See [private storage](private-object-storage.md). |
@@ -2092,9 +2099,16 @@ notice, by crate, with what to do; most applications only change their pins.
    `--ignore RUSTSEC-2026-0459` from the `cargo audit` step of a CI workflow
    written by an earlier `cargo rullst new`
    ([security advisory exceptions](security-advisory-exceptions.md#remediation-history)).
+   `cargo rullst upgrade` reports both (`V13-LIBSQLITE3-SYS-UPDATE`,
+   `V13-AUDIT-IGNORE-SQLITE-ADVISORY`).
 2. **Run `cargo rullst upgrade --dry-run`** with the 13.1 CLI. It reports the
-   generated code listed under [Code the 13.0 CLI generated](#code-the-130-cli-generated)
-   and every workflow line that pins the CLI (`V13-WORKFLOW-CLI-PIN`).
+   generated code listed under [Code the 13.0 CLI generated](#code-the-130-cli-generated),
+   every workflow line that pins the CLI (`V13-WORKFLOW-CLI-PIN`), and, for
+   review, the files that use an API whose behaviour changed below without
+   `[app] behavior`: the AI guardrail (`V13-AI-GUARDRAIL-IMAGES`),
+   `OpenAiCompatibleProvider` (`V13-AI-TRUNCATED-REPLIES`), the SMTP and SES
+   mocks (`V13-MAIL-MOCK-CHECKS`) and the Studio and Nexus local-access
+   errors (`V13-LOCAL-ACCESS-ERRORS`).
 3. **Build with `-D warnings` and run the tests.** The new `html!` warnings,
    the stricter mail mocks and the errors listed below show up there first.
 4. **Decide about `[app] behavior = "13.1"`** (next section). Nothing in it is
@@ -2141,7 +2155,11 @@ exactly four things, all in `rullst-core`:
   [the recommended production composition](security-layers.md#recommended-production-composition).
 
 `cargo rullst upgrade` lists the four items, and `deploy:doctor` accepts the
-key. `rullst-security`, `rullst-ai` and the other crates read no `[app]`
+key. It reads `Rullst.toml` at the workspace root and in every package of
+the workspace (a virtual workspace whose application member holds it, for
+example), names the file when it is not the root's own, and says which
+`Rullst.toml` it could not read (not valid, larger than 1 MiB, not UTF-8 or a
+symbolic link), instead of leaving the section out. `rullst-security`, `rullst-ai` and the other crates read no `[app]`
 setting, so their changes below apply whatever `behavior` says. An application
 that mounts `waf_middleware` or `apply_security_baseline` itself, outside
 `Server`, selects the 13.1 WAF rules with
@@ -2150,7 +2168,7 @@ that mounts `waf_middleware` or `apply_security_baseline` itself, outside
 ### Code the 13.0 CLI generated
 
 Run `cargo rullst upgrade --dry-run` with the 13.1 CLI: it reports the
-locations of the first four items below by rule code, and
+locations of every item below but the last by rule code, and
 `rullst-upgrade: reviewed <CODE>` on the line, or alone on the line above it,
 records one you have checked.
 
@@ -2212,7 +2230,9 @@ records one you have checked.
   `run_with_shutdown` future that waits only for `tokio::signal::ctrl_c()`,
   as tutorial 34 showed in 13.0, replaces the `SIGTERM` handling of
   `Server::run`; wait for `rullst::server::builder::shutdown_signal()` before
-  `RealtimeSse::shutdown()` instead. No rule reports this.
+  `RealtimeSse::shutdown()` instead (`V13-SHUTDOWN-CTRL-C-ONLY`, reported
+  where a file calls `run_with_shutdown`, waits for `ctrl_c` and names
+  neither `shutdown_signal` nor `SignalKind::terminate`).
 - **Queue workers started as `make:worker` printed (review).** The 13.0 CLI
   printed `let _worker_handle = workers::start_workers(worker)?;` and nothing
   to stop it. Dropping the handle when `main` returns aborts the worker: a job
@@ -2224,7 +2244,11 @@ records one you have checked.
   tracing::warn!(%error, "queue worker reported an error before it stopped"); }`)
   instead of passing it on with `?`: it is the first worker error not yet read
   with `next_error()`, a job that failed hours earlier included, and `?` would
-  make the stop exit with an error. No rule reports this.
+  make the stop exit with an error. `V13-WORKER-HANDLE-DROPPED` reports a
+  `start_workers` result bound to `_` or an underscore name, and a `?` after
+  the `shutdown().await` of a worker handle (a name the file binds to
+  `start_workers`, a worker's `run()` or a `WorkerHandle`, or a receiver whose
+  name contains `worker`), as the 13.0 Mail guide wrote.
 - **JSON write routes of the API starter and `make:controller --api`.** A
   write route that is not registered in `machine_endpoints()` is guarded only
   by the browser CSRF check, which is not authentication: any client that
@@ -2358,8 +2382,26 @@ These WAF changes apply to every application, whatever `behavior` says:
   was idle for at least 500 ms, as `Orm` does. A connection the server closed
   within that time surfaces as the failing operation's error.
 - **`RealtimeSse::shutdown`** ends open streams; `Server` drains with no
-  deadline, so without it an open stream holds the shutdown until its
-  `max_lifetime` (30 minutes by default). See the shutdown item above.
+  deadline unless `shutdown_drain_timeout` is set (below), so without it an
+  open stream holds the shutdown until its `max_lifetime` (30 minutes by
+  default). See the shutdown item above.
+- **Connection and request limits (new, opt-in, since 13.1.0-rc.2).** A
+  `[server]` table in `Rullst.toml` (`request_head_timeout_seconds`,
+  `request_body_timeout_seconds`, `response_write_timeout_seconds`,
+  `max_connections`, `shutdown_drain_timeout_seconds`), or the `Server`
+  methods of the same names without `_seconds`, bound how long a client may
+  take to send a request head and a request body (a late body is answered
+  `408`), how long it may leave a response unread, how many connections are
+  open at once, and how long a shutdown waits for requests in progress.
+  Nothing changes unless you set one; an unknown `[server]` key is named in
+  a start-up warning. Setting any of them makes
+  the server speak HTTP/1.1 only (it no longer answers HTTP/2 over cleartext
+  with prior knowledge) and the development hot-reload server ignores them.
+  An invalid value stops start-up with `ServerError::Configuration`.
+  Production values and what each one covers are in
+  [connection and request limits](security-layers.md#connection-and-request-limits);
+  they may become defaults in 14.0. `cargo rullst deploy:doctor` knows the
+  new keys.
 
 ### `html!` (`rullst-macros`)
 
@@ -2520,7 +2562,9 @@ Most applications have nothing to change.
   inspection has no setting to turn it off: an application that must pass
   text with remote image tags through the guardrail, for example an HTML
   e-mail relayed to a model, must strip or rewrite those tags before calling
-  it.
+  it. `cargo rullst upgrade` reports each file that names `AiClient`,
+  `AiGuardrails`, `StatefulChat`, `StreamingAiClient`, `RagPipeline` or a
+  built-in provider, at its first such line (`V13-AI-GUARDRAIL-IMAGES`).
   See [Guarded client](crates/ai.md#guarded-client).
 - **Stream raw-response limit.** The streaming transports of `rullst-ai`
   (OpenAI-compatible, Anthropic, Gemini) read up to 64 MiB of raw events for
@@ -2544,6 +2588,9 @@ Most applications have nothing to change.
   `incomplete`. Set a higher output limit with the new
   `OpenAiCompatibleProvider::with_max_tokens` (without it no limit is sent
   and the server's own default applies), or handle the error.
+  `cargo rullst upgrade` reports each file that names
+  `OpenAiCompatibleProvider` or calls `AiClient::auto`, at its first such
+  line (`V13-AI-TRUNCATED-REPLIES`).
 - **Stream timeouts.** A stream from `AnthropicProvider`, `GeminiProvider` or
   `OpenAiCompatibleProvider` waits for its response headers up to the request
   timeout (30 seconds by default), for each read of the body up to the stream
@@ -2622,7 +2669,10 @@ Most applications have nothing to change.
   `ValidationError` where 13.0.0 returned `Ok(())`. Tests or development
   flows that sent such a message through these mocks now get the error
   production would have returned; set `MAIL_FROM` (or `[mail] from`) or the
-  message's `from`, and a body.
+  message's `from`, and a body. `cargo rullst upgrade` reports the Rust files
+  that name `SmtpDriver` or `AwsSesDriver` or set `MAIL_DRIVER` to `smtp`,
+  `ses` or `aws_ses` (once per file), and each such driver setting of a root
+  `.env` file or `Rullst.toml` (`V13-MAIL-MOCK-CHECKS`).
 - **`lettre` 0.11.26** is the minimum, for its security advisories.
 
 ### `rullst-media` and `rullst-labs`
@@ -2666,7 +2716,9 @@ Most applications have nothing to change.
   code that matched `LocalAccessRequiresDebugBuild` to start without Studio or
   Nexus, and returned every other error, stops at start-up in that
   configuration: match the new variant too. This is not behind
-  `[app] behavior`. No rule reports it.
+  `[app] behavior`. `cargo rullst upgrade` reports
+  `LocalAccessRequiresDebugBuild` in a file that does not name the new
+  variant (`V13-LOCAL-ACCESS-ERRORS`).
 - **Nexus AI assistant.** When a configured provider does not answer, or its
   settings cannot be read, the assistant says so and logs a warning, instead
   of answering with the offline schema helper.
@@ -2700,6 +2752,12 @@ Most applications have nothing to change.
   authentication.
 - Docker images written by `cargo rullst new --docker` use Rust 1.100.1; the
   Rust 1.96 minimum is unchanged.
+- `cargo rullst upgrade` reports, for review, the 13.0 code and settings
+  listed in this section that still build: an audit step that ignores
+  `RUSTSEC-2026-0459`, a `libsqlite3-sys` below 0.39, a dropped worker handle,
+  a Ctrl+C-only shutdown future, and the AI, Mail, Studio and Nexus APIs whose
+  behaviour changed (since 13.1.0-rc.2). Its `[app] behavior` section covers
+  every package of a workspace and names a `Rullst.toml` it cannot read.
 - The 13.1 upgrade rules carry the release `13.1.0`, also in its candidates,
   so an application that tried `13.1.0-rc.1` runs them again when it moves to
   `13.1.0`.

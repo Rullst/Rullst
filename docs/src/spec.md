@@ -2074,6 +2074,106 @@ the same server-authoritative controls.
   before Axum waits for accepted requests and then becomes stopped. Dependency
   checks/timeouts, component updates, replica consensus, load-balancer timing,
   authorization and the deployment termination deadline remain host contracts.
+* **Connection and request limits (13.1.0-rc.2, opt-in):** five settings,
+  none set by default, each read from the `[server]` table of `Rullst.toml`
+  and replaced by the `Server` builder method of the same purpose:
+  `request_head_timeout_seconds` (`Server::request_head_timeout`),
+  `request_body_timeout_seconds` (`Server::request_body_timeout`),
+  `response_write_timeout_seconds` (`Server::response_write_timeout`),
+  `max_connections` (`Server::max_connections`) and
+  `shutdown_drain_timeout_seconds` (`Server::shutdown_drain_timeout`). A
+  timeout of zero or over 86,400 seconds (builder: zero or over 24 hours) and
+  a `max_connections` of zero or over 1,048,576 stop start-up with
+  `ServerError::Configuration` naming the key or method; a `[server]` key
+  that is none of these is ignored and named in a start-up `warn` event.
+  With none of them
+  set, `Server` serves with `axum::serve` exactly as before. With any of them
+  set it accepts connections with its own loop (`server/limits/connections.rs`),
+  which speaks HTTP/1.1 with upgrades only: `axum::serve` also answers a
+  client that opens with the HTTP/2 preface (HTTP/2 over cleartext) when the
+  build enables hyper's HTTP/2 support, and the limited loop closes such a
+  connection without an answer. The development hot-reload server ignores
+  the five settings.
+  - The **head deadline** is hyper's `header_read_timeout`: a connection
+    that has not sent a complete request head within the deadline of being
+    accepted, or of its previous response on a keep-alive connection, is
+    closed without a response, so it is also the keep-alive idle limit.
+  - The **body deadline** is a layer outside the security baseline (whose
+    WAF and CSRF check read bodies) and inside the log of refused requests.
+    It starts when the request reaches the layer, right after its head was
+    read, and covers the whole body. When the deadline has passed while a
+    reader (the WAF, CSRF, an extractor, a handler streaming the body) waits
+    for the next part, that read fails, and whatever the reader answered is
+    replaced by `408 Request Timeout` with `Connection: close`,
+    `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`; the
+    access log writes `refused by body-timeout`, and the connection closes
+    after the response. A part already received is still delivered, so a
+    body read to its end in time, a request without a body, the time a
+    handler spends after reading the body, response streams (server-sent
+    events) and WebSocket messages are not affected. `408` was chosen over
+    closing the connection silently because the reader that failed is
+    inside the request's service, which can still answer, and RFC 9110
+    defines `408` with `close` for exactly this case. The layer sits outside
+    the baseline, so the `408` carries only the headers listed here.
+    Because the deadline counts from the head, a handler that works longer
+    than the deadline before it starts reading a large body gets `408`
+    however fast the client sends.
+  - The **write-stall limit** is checked in every write to the socket,
+    response and upgraded WebSocket bytes alike: when a write finds the
+    send buffer full, a timer starts; a completed write stops it; if it
+    runs out first the write fails with `TimedOut`, which ends the
+    connection and releases its place. It measures a stall, not a
+    response's length: a download is not cut while the client takes about
+    a third of the send buffer within each limit, and a slower reader of a
+    large response is cut. A connection with nothing to write (a quiet event stream or WebSocket, a
+    handler still working) is never timed. The operating system buffers
+    some bytes before a write waits, so a small response completes on the
+    server's side whatever the client does. A write is woken when the
+    system reports room in the send buffer, which Linux does once about a
+    third of it is free, so a client must take about that much (up to about
+    1.4 MiB with the default 4 MiB `net.ipv4.tcp_wmem` maximum) within the
+    limit. Planned with a margin of about 1.5 MiB per limit, a 30-second
+    limit keeps readers of about 100 KiB/s or more. When the limit closes
+    a connection, a `debug` event names the limit, without client data, so
+    operators can tell how often it cuts connections.
+  - **`max_connections`** is a semaphore taken before each `accept`: at the
+    limit the server stops accepting, further connections wait in the
+    operating system's listen queue and are accepted as open ones close.
+    The place is released when the socket closes, so a keep-alive connection
+    between requests, a server-sent event stream and a WebSocket connection
+    after its upgrade each hold one. With HTTP/1.1 a connection carries one
+    request at a time, so this also bounds the requests and request bodies
+    in progress; a bound on bodies alone would leave idle and half-sent
+    heads, upgraded connections and file descriptors unbounded. Without the
+    two deadlines a client can hold every place by sending nothing, and
+    without the write-stall limit by never reading a large response. The
+    limits bound connections that make no progress; a client that keeps
+    completing requests within the head deadline, reads a small response
+    slowly, or keeps an event stream or WebSocket open keeps its
+    place, and at the limit such connections stop every new accept, health
+    probes included. Connections per client address belong to the reverse
+    proxy. Each place can also hold one buffered request body (up to 1 MiB
+    where the WAF or CSRF check reads it) for the length of the body
+    deadline.
+  - The **drain deadline** starts when the shutdown future resolves: the
+    server stops accepting, asks every connection to end after its current
+    response (an idle one closes at once) and waits; at the deadline it
+    aborts the connections still open, which drops their handlers' futures,
+    logs a `warn` event with their count and returns. Without it the wait
+    has no limit, as before. WebSocket connections run on tasks of their
+    own after the upgrade and were never part of the drain; they end when
+    the process exits.
+  Loopback tests (`rullst-core/src/server/limits_*_tests.rs`) cover a
+  stalled half body (`408`, then closed, at the deadline), a body still
+  arriving steadily (cut at the deadline too), the head and keep-alive
+  deadlines, the connection limit with a plain and an upgraded connection,
+  a client that never reads a 64 MiB response (closed at the write-stall
+  limit, its place freed) next to a slow but steady reader, a quiet event
+  stream and a WebSocket that keep working and a WebSocket whose client
+  stops reading being closed, the drain deadline ending a slow handler, a
+  drain without deadline waiting for one, and a slow but progressing upload
+  succeeding with no limit and within every limit. These settings may
+  become defaults in 14.0.
 * **Access log and default log filter:** `Server` prints one `[HTTP] METHOD
   path -> status (ms)` line per request on stdout, never with the query
   string. Since 13.0.0-alpha.6 a background thread writes the lines: a
@@ -3638,13 +3738,28 @@ while portability and semantic review remain the model author's responsibility.
   session registry and AI's `SqlChatMemory`. Application code that calls
   `Pool::begin` or `begin_with` on a MySQL pool itself remains exposed; use
   `Orm::begin_transaction` or `Orm::transaction` there. A second limit of
-  SQLx's MySQL driver (0.9.1) is not covered by any of this: a statement
-  dropped inside a transaction while the server answers its first
-  preparation on that connection leaves the connection checked out. In a
-  measurement on MySQL 8.4.13 the pool had not freed its slot after 30 s; the
-  slot is expected to be freed when the server or a proxy closes the
-  connection (for the server, `wait_timeout`), which was not measured. A
-  statement still in the connection's statement cache is not affected.
+  SQLx's MySQL driver (0.9.1): a statement dropped inside a transaction while
+  the server answers its first preparation on that connection leaves the
+  driver unable to read the answers it still owes, and SQLx's release ping
+  waits for them with no time limit. In a measurement on MySQL 8.4.13 the
+  pool had not freed its slot after 30 s; the slot is expected to be freed
+  when the server or a proxy closes the connection (for the server,
+  `wait_timeout`), which was not measured. A pool created by `Orm::init*`
+  bounds this: on MySQL/MariaDB its release hook first reads the answers
+  still owed to a returning connection and closes the connection when the
+  server has sent nothing for 5 s while answers are still owed (the server
+  rolls back the transaction of a closed connection); the pool opens a new
+  one when it is needed. A connection with nothing owed reads nothing, so the
+  hook adds no round trip. Answers that keep arriving are read to the end as
+  before, so the rest of a large result that a dropped stream left unread is
+  still read and the connection reused (in a measurement, 12.3 s for a
+  9-million-row result). A connection whose server stays quiet for 5 s (a
+  statement still running, a long rollback) is closed instead of reused: a
+  statement the application cancelled that is still running after 5 s then
+  has its connection closed, so the server may abort it; the application
+  never saw its result either way. A MySQL pool not created by `Orm::init*` keeps SQLx's
+  unbounded wait. A statement still in the
+  connection's statement cache is not affected.
 * A generated `stream()` running on a managed or task-scoped transaction keeps
   that transaction locked between rows until it is consumed or dropped. While
   it is open, every other generated ORM call, `Orm::transaction` and

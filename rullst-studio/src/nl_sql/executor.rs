@@ -108,8 +108,17 @@ pub(super) enum Engine {
 /// `remaining` from now: MySQL's `max_execution_time` (milliseconds, top-level
 /// `SELECT` statements) or MariaDB's `max_statement_time` (seconds). Neither
 /// server knows the other's variable. `version` is `SELECT VERSION()`.
+///
+/// `remaining` is rounded up to the next millisecond. The server starts
+/// counting when the statement starts, after `remaining` was measured, so the
+/// limit never expires before Studio's deadline, and whatever the server
+/// answers when it stops the statement arrives at or after that deadline
+/// ([`at_deadline`], [`in_time`]).
 pub(super) fn mysql_time_limit(version: &str, remaining: Duration) -> String {
-    let millis = remaining.as_millis().clamp(1, u128::from(u32::MAX));
+    let millis = remaining
+        .as_micros()
+        .div_ceil(1000)
+        .clamp(1, u128::from(u32::MAX));
     if version.to_ascii_lowercase().contains("mariadb") {
         format!(
             "SET SESSION max_statement_time = {}.{:03}",
@@ -228,6 +237,22 @@ pub(super) fn at_deadline(error: ExecuteError, now: Instant, deadline: Instant) 
     }
 }
 
+/// An answer complete only at or after the deadline (rows read and the
+/// transaction rolled back) came too late, and the answer is the deadline's. A server that stopped the statement at the deadline does
+/// not always fail it: MySQL ends an interrupted `SLEEP()` with the value 1
+/// and no error, which would otherwise read as a result.
+pub(super) fn in_time(
+    sink: RowSink,
+    now: Instant,
+    deadline: Instant,
+) -> Result<RowSink, ExecuteError> {
+    if now >= deadline {
+        Err(ExecuteError::Timeout)
+    } else {
+        Ok(sink)
+    }
+}
+
 /// Runs the approved `sql` against the application's database.
 pub(super) async fn execute_read_only_query(sql: &str) -> Result<QueryResults, ExecuteError> {
     let pool = ensure_pool_initialized()
@@ -268,7 +293,7 @@ pub(super) async fn execute_read_only_query(sql: &str) -> Result<QueryResults, E
         }
     };
     let sink = match tokio::time::timeout_at(deadline.into(), run).await {
-        Ok(Ok(sink)) => sink,
+        Ok(Ok(sink)) => in_time(sink, Instant::now(), deadline)?,
         Ok(Err(error)) => return Err(at_deadline(error, Instant::now(), deadline)),
         Err(_) => return Err(ExecuteError::Timeout),
     };

@@ -117,6 +117,13 @@ rules come from real failures; follow them on any similar machine.
   apply the same `cargo update -p <crate>@<version>` in the root and the
   affected `*/fuzz` directories on a fresh branch, run
   `.github/check-fuzz-locks.sh`, and close the old pull request with a link.
+- **SQLx updates.** The ORM pool's release hook (`rullst-orm/src/pool/release.rs`)
+  calls SQLx's `Connection::flush`, which SQLx marks `#[doc(hidden)]`, so a
+  0.9.x release may change what it does without a compile error. On every SQLx
+  update, re-read that method in `sqlx-mysql` (it must still only read the
+  answers owed to the connection) and check that the MySQL and MariaDB
+  driver-contract cases in `rullst-orm/tests/driver_contract/cancelled_begin.rs`
+  still pass.
 - **Dependabot action updates** change only `.github/workflows`. The
   workflows that `cargo rullst new` and `cargo rullst add browser-tests`
   write (`cargo-rullst/src/generators/project/ci/.github/workflows/ci.yml`,

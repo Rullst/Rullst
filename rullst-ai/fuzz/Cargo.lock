@@ -1428,6 +1428,8 @@ dependencies = [
  "futures-util",
  "http",
  "http-body",
+ "hyper",
+ "hyper-util",
  "jiff",
  "libloading",
  "rand 0.10.3",

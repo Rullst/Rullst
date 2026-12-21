@@ -341,7 +341,11 @@ What this does not cover:
   stops the statement then by itself: SQLite through Studio's progress
   handler, PostgreSQL through `statement_timeout`, MySQL and MariaDB through
   the limit above (since 13.1.0-rc.2; earlier the server could keep working
-  on the statement after Studio closed the connection). MySQL applies
+  on the statement after Studio closed the connection). That limit is the
+  time left until the deadline, rounded up to the millisecond, so it never
+  expires before the deadline, and an answer complete only at or after the
+  deadline is a `504` too: on MySQL an interrupted `SLEEP()` ends with the
+  value 1 and no error, which would otherwise show as a result. MySQL applies
   `max_execution_time` only to read-only `SELECT` statements: a `SELECT` that
   calls a stored function which modifies data is not covered, so MySQL does
   not stop it at the deadline. The read-only transaction refuses the
