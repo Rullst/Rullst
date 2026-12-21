@@ -13,7 +13,7 @@ fn invalid(message: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
 
-pub(super) fn formatted(source: &str) -> Result<String, Box<dyn std::error::Error>> {
+pub(crate) fn formatted(source: &str) -> Result<String, Box<dyn std::error::Error>> {
     let mut child = Command::new("rustfmt")
         .args([
             "--edition",

@@ -41,6 +41,20 @@ pub(crate) const SQLITE_WAL_SETTING: &str = r#"# WAL: reads stop locking the fil
 sqlite_journal_mode = "wal"
 "#;
 
+/// The `[app]` section of a new `Rullst.toml`: the four changes
+/// `behavior = "13.1"` switches on, as `cargo rullst upgrade` lists them.
+const APP_BEHAVIOR_SECTION: &str = r#"[app]
+# Opts in to the Rullst 13.1 defaults:
+# - release builds refuse to start unless RULLST_ENV, APP_ENV or [app] env is set;
+# - the security baseline shares Extension<Arc<SecurityConfig>>: a handler that
+#   extracts Extension<SecurityConfig> answers 500;
+# - the WAF adds rules in staging and production that also refuse content such as
+#   an inline SVG or `window.onload = init` (see [security] waf_body_exempt_fields);
+# - Server::rate_limit answers 429 before the WAF and CSRF checks run.
+# https://rullst.github.io/Rullst/book/migration-v13.html#what-app-behavior--131-switches
+behavior = "13.1"
+"#;
+
 pub fn generate_env_and_configs(
     path: &Path,
     db_needed: bool,
@@ -68,9 +82,7 @@ pub fn generate_env_and_configs(
 
     fs::write(cargo_dir.join("config.toml"), config_toml)?;
 
-    let mut rullst_toml = String::from(
-        "[app]\n# Opt in to Rullst 13.1 safer defaults (release builds require RULLST_ENV).\nbehavior = \"13.1\"\n",
-    );
+    let mut rullst_toml = String::from(APP_BEHAVIOR_SECTION);
     if db_needed && db_provider != "Turso" {
         let (db_url, journal) = match db_provider {
             "Postgres" => ("postgres://user:password@localhost:5432/db", ""),

@@ -30,6 +30,21 @@ fn only_the_unchanged_starter_users_migration_is_extended() {
         .replace("}).await", "})\n        .await")
         .replace("table.id();", "table.id(); // primary key");
     assert!(is_starter_users_migration(&reformatted));
+    // As rustfmt writes it: `use` items and the names in braces sorted.
+    let sorted = STARTER_USERS_MIGRATION
+        .replace(
+            "use rullst::db::schema::{Schema, Migration};\nuse rullst::db::async_trait;",
+            "use rullst::db::async_trait;\nuse rullst::db::schema::{Migration, Schema};",
+        )
+        .replace("}).await", "})\n        .await");
+    assert_ne!(sorted, STARTER_USERS_MIGRATION);
+    assert!(is_starter_users_migration(&sorted));
+    // Another import is still a change.
+    let imported = STARTER_USERS_MIGRATION.replace(
+        "use rullst::db::async_trait;",
+        "use rullst::db::async_trait;\nuse std::fmt;",
+    );
+    assert!(!is_starter_users_migration(&imported));
 
     let with_email = STARTER_USERS_MIGRATION.replace(
         "table.timestamps();",

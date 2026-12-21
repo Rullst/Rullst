@@ -56,10 +56,22 @@ fn an_older_minor_pin_warns_before_generating_code() {
                  targets 13.1"
             )
         );
-        assert!(
-            check.fix.as_deref().unwrap().contains("rullst = \"13.1\""),
-            "{:?}",
-            check.fix
+        // A caret `13.1` admits no 13.1.0 prerelease: the exact version.
+        assert_eq!(
+            check.fix.as_deref(),
+            Some(
+                "Update the pins first: rullst = \"=13.1.0-rc.1\" (and every rullst-* \
+                 dependency) in Cargo.toml, then cargo update"
+            )
+        );
+        let stable = version_check(Some(requirement), "13.1.0");
+        assert_eq!(stable.status, Status::Warn, "{requirement}");
+        assert_eq!(
+            stable.fix.as_deref(),
+            Some(
+                "Update the pins first: rullst = \"13.1\" (and every rullst-* dependency) \
+                 in Cargo.toml, then cargo update"
+            )
         );
     }
     for requirement in ["13.1", "13.1.0-rc.1", "^13.1.2", "13.2.0"] {

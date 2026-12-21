@@ -64,7 +64,7 @@ pub(crate) fn plan() -> Result<UsersTable, IoError> {
 }
 
 /// Whether `source` is the starter's `users` migration, ignoring formatting
-/// and comments.
+/// and comments, including the order rustfmt gives `use` items.
 pub(crate) fn is_starter_users_migration(source: &str) -> bool {
     match (tokens(source), tokens(STARTER_USERS_MIGRATION)) {
         (Some(source), Some(starter)) => source == starter,
@@ -72,10 +72,36 @@ pub(crate) fn is_starter_users_migration(source: &str) -> bool {
     }
 }
 
+/// The tokens of `source` with its `use` items, and the names in their
+/// braces, sorted: rustfmt reorders both (`cargo rullst new` formats the
+/// starter with it).
 fn tokens(source: &str) -> Option<String> {
-    syn::parse_file(source)
-        .ok()
-        .map(|file| file.into_token_stream().to_string())
+    let mut file = syn::parse_file(source).ok()?;
+    let (mut uses, others): (Vec<syn::Item>, Vec<syn::Item>) = file
+        .items
+        .into_iter()
+        .partition(|item| matches!(item, syn::Item::Use(_)));
+    for item in &mut uses {
+        if let syn::Item::Use(declaration) = item {
+            sort_use_tree(&mut declaration.tree);
+        }
+    }
+    uses.sort_by_key(|item| item.to_token_stream().to_string());
+    file.items = uses.into_iter().chain(others).collect();
+    Some(file.into_token_stream().to_string())
+}
+
+fn sort_use_tree(tree: &mut syn::UseTree) {
+    match tree {
+        syn::UseTree::Path(path) => sort_use_tree(&mut path.tree),
+        syn::UseTree::Group(group) => {
+            let mut items: Vec<syn::UseTree> = group.items.iter().cloned().collect();
+            items.iter_mut().for_each(sort_use_tree);
+            items.sort_by_key(|item| item.to_token_stream().to_string());
+            group.items = items.into_iter().collect();
+        }
+        _ => {}
+    }
 }
 
 /// The migration named `migration_name` that adds the account columns to

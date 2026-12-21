@@ -12,7 +12,7 @@ use writes::Edit;
 
 pub(crate) fn command() -> Command {
     Command::new("make:age-gate")
-        .about("Add an explicit first-party age declaration to a SaaS dashboard (v13 preview)")
+        .about("Add an explicit first-party age declaration to a SaaS dashboard; answers are declared, not verified")
         .arg(Arg::new("blueprint").long("blueprint").default_value("saas").value_parser(["saas"]))
         .arg(
             Arg::new("privacy-source")

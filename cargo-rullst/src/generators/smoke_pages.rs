@@ -9,21 +9,39 @@ const LIST: &str = "const PAGES: &[(&str, u16)] = &[";
 
 /// `source` with every `(path, status)` it does not list yet appended to its
 /// `PAGES`; `None` when there is no such list or nothing is missing. A path
-/// already listed keeps the status written there.
+/// already listed keeps the status written there. A list on one line, as
+/// rustfmt writes a short one, stays on one line.
 pub(crate) fn with_pages(source: &str, pages: &[(&str, u16)]) -> Option<String> {
-    let start = source.find(LIST)?;
-    let end = start + source.get(start..)?.find("\n];")?;
-    let list = source.get(start..end)?;
+    let open = source.find(LIST)? + LIST.len();
+    let close = open + source.get(open..)?.find("];")?;
+    let list = source.get(open..close)?;
     let missing: Vec<String> = pages
         .iter()
         .filter(|(path, _)| !list.contains(&format!("(\"{path}\",")))
-        .map(|(path, status)| format!("\n    (\"{path}\", {status}),"))
+        .map(|(path, status)| format!("(\"{path}\", {status})"))
         .collect();
     if missing.is_empty() {
         return None;
     }
     let mut updated = source.to_owned();
-    updated.insert_str(end, &missing.concat());
+    if list.ends_with('\n') {
+        let lines: String = missing
+            .iter()
+            .map(|page| format!("    {page},\n"))
+            .collect();
+        updated.insert_str(close, &lines);
+    } else {
+        let listed = list.trim_end();
+        let separator = match listed.chars().last() {
+            None => "",
+            Some(',') => " ",
+            Some(_) => ", ",
+        };
+        updated.insert_str(
+            open + listed.len(),
+            &format!("{separator}{}", missing.join(", ")),
+        );
+    }
     Some(updated)
 }
 
@@ -54,5 +72,28 @@ mod tests {
         );
         // A path that only starts like a listed one is still added.
         assert!(with_pages(SMOKE, &[("/dash", 303)]).is_some());
+    }
+
+    #[test]
+    fn a_list_on_one_line_stays_on_one_line() {
+        let short = "const PAGES: &[(&str, u16)] = &[(\"/\", 200), (\"/health\", 200)];\n";
+        let updated = with_pages(short, &[("/offline", 200), ("/a", 303)]).unwrap();
+        assert_eq!(
+            updated,
+            "const PAGES: &[(&str, u16)] = &[(\"/\", 200), (\"/health\", 200), (\"/offline\", 200), (\"/a\", 303)];\n"
+        );
+        assert_eq!(with_pages(&updated, &[("/health", 200), ("/a", 303)]), None);
+        for (list, expected) in [
+            ("&[];", "&[(\"/x\", 200)];"),
+            ("&[(\"/\", 200),];", "&[(\"/\", 200), (\"/x\", 200)];"),
+            ("&[(\"/\", 200) ];", "&[(\"/\", 200), (\"/x\", 200) ];"),
+        ] {
+            let source = format!("const PAGES: &[(&str, u16)] = {list}");
+            assert_eq!(
+                with_pages(&source, &[("/x", 200)]),
+                Some(format!("const PAGES: &[(&str, u16)] = {expected}")),
+                "{list}"
+            );
+        }
     }
 }

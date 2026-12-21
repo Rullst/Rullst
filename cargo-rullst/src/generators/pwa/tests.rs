@@ -74,7 +74,7 @@ fn every_html_starter_is_wired_once_and_a_second_run_changes_nothing() {
                 planned.changed
             );
             let smoke = read(&root, "src/security_tests.rs");
-            assert_eq!(smoke.matches("(\"/offline\", 200),").count(), 1, "{smoke}");
+            assert_eq!(smoke.matches("(\"/offline\", 200)").count(), 1, "{smoke}");
         }
         for path in planned.changed {
             syn::parse_file(&read(&root, &path)).unwrap();

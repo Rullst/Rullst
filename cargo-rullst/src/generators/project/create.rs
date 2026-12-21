@@ -90,12 +90,16 @@ pub(crate) fn write_project_files(
                 "  ✅ .github/workflows/ci.yml (format, Clippy, tests, daily cargo audit, secret scan) and .github/dependabot.yml"
                     .green()
             );
-            println!(
-                "{}",
-                "     Run `cargo fmt --all` before the first push: the workflow checks formatting."
-                    .white()
-                    .dimmed()
-            );
+            // The starter's Rust sources were formatted with rustfmt when
+            // it is installed; otherwise the workflow's format check fails.
+            if !rustfmt_found() {
+                println!(
+                    "{}",
+                    "     rustfmt was not found, so the sources are unformatted: run `cargo fmt --all` before the first push, because the workflow checks formatting."
+                        .white()
+                        .dimmed()
+                );
+            }
         }
     }
     match report {
@@ -103,6 +107,16 @@ pub(crate) fn write_project_files(
         Report::Quiet => crate::generators::ai_context::write_project_context(path)?,
     }
     Ok(())
+}
+
+/// Whether `rustfmt --version` runs.
+fn rustfmt_found() -> bool {
+    std::process::Command::new("rustfmt")
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
 }
 
 fn bootstrap_database(path: &Path) {

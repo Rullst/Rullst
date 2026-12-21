@@ -64,6 +64,13 @@ pub fn apply(
         if let Some(parent) = full_path.parent() {
             fs::create_dir_all(parent)?;
         }
+        // Formatted as `cargo fmt` would, so the project passes its own CI
+        // format check; without rustfmt the source is written as rendered.
+        let content = if rel_path.ends_with(".rs") {
+            crate::generators::consumer_support::formatted(&content).unwrap_or(content)
+        } else {
+            content
+        };
         fs::write(&full_path, content)?;
     }
 

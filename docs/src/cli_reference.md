@@ -372,6 +372,12 @@ The choices that materially change the generated application:
   * `--vcs <git|none>` (v13, default `git`): Like `cargo new`, initializes a Git repository in the new project when `git` is installed and the destination is not already inside a Git work tree; `none` skips it. The generated `.gitignore` keeps `.env`, `.env.*` (except `.env.example`) and `/target` out. Without Git, `new` prints a warning and keeps the project; `cargo rullst audit` checks committed secrets through Git.
   * `--no-ci` (since 13.0.0-alpha.5): Skips `.github/workflows/ci.yml` (formatting, Clippy with `-D warnings`, tests, a daily `cargo audit` and a TruffleHog secret scan, every action pinned by commit SHA) and `.github/dependabot.yml` (Cargo and GitHub Actions, monthly, grouped), which `new` writes otherwise. See [Testing your application](testing-your-app.md).
 
+Since 13.1.0-rc.2, `new` passes each Rust source of the starter through the
+installed `rustfmt` (edition 2024) before writing it, so a new project passes
+the `cargo fmt --all -- --check` step of its workflow. Without `rustfmt` the
+sources are written unformatted and `new` says to run `cargo fmt --all` before
+the first push.
+
 Since v13, `--blueprint`, `--database`, `--no-database`, `--ai` and `--redis`
 no longer require `--default`: in a terminal they answer their questions and
 the wizard asks the rest. `--api` selects the API starter; `--no-database` and
@@ -1136,8 +1142,11 @@ dependency enables no queue backend, the command enables `queue-sqlite`, and it
 prints the startup lines: a SQLite queue in the application's `DATABASE_URL`
 (read with `rullst::config::project_setting`, so `.env` counts), or a Redis
 queue on `REDIS_URL` when `queue-redis` is enabled, then the worker started
-before the server and `worker_handle.shutdown().await?` after `Server::run`
-returns. The 13.0 CLI printed a handle kept alive for the application's
+before the server and `worker_handle.shutdown().await` after `Server::run`
+returns. The printed code logs an error that `shutdown` returns rather than
+returning it from `main`: `shutdown` also returns the first worker error not
+yet read with `next_error()`, a job that failed earlier included, so `?` would
+make every normal stop after such a failure exit with an error. The 13.0 CLI printed a handle kept alive for the application's
 lifetime and never shut down: dropping it aborts the worker, so a job in flight
 at a restart stays `processing` until its lease stalls (`stalled_after`, 600
 seconds by default) and counts toward the five stalls that fail it.
@@ -2661,7 +2670,9 @@ The enclosing Rullst project (a `Cargo.toml` that depends on `rullst`) and its
 suggests `cargo rullst upgrade --dry-run`. Since 13.1, a requirement on the
 CLI's major whose lowest admitted minor is older than the CLI's (`13.0.0` or
 `13` with the 13.1 CLI) also warns: code that `make:*` generates may use items
-added in the CLI's minor, so update the pins (`rullst = "13.1"`) first. With the Tailwind kit of
+added in the CLI's minor, so update the pins (`rullst = "13.1"`, or the exact
+version such as `rullst = "=13.1.0-rc.2"` for a release candidate CLI, since
+`13.1` admits no 13.1.0 prerelease) first. With the Tailwind kit of
 `cargo rullst add tailwind`, `project.tailwind` warns when `static/app.css` is
 missing or older than `assets/css/app.css` or a file under its
 `@source "<dir>/**/*.<ext>"` lines: plain `cargo build`/`cargo run` never
