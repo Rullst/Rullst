@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797820927101,
+  "lastUpdate": 1797834186648,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -44945,6 +44945,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1172,
             "range": "± 21",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0147ad53059c699fe354833a782b93eeeecf1608",
+          "message": "fix(cli): upgrade match rule, worker shutdown advice and starter polish (#1062)\n\n* fix(cli): let a constructor wildcard arm cover non-exhaustive variants\n\nV13-NON-EXHAUSTIVE-MATCH no longer counts enum variants named inside a\nconstructor that another unguarded arm matches whole (Err(_), Some(_),\nFoo { .. }), so the make:age-gate controller is no longer must-change.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(cli): log the worker shutdown error instead of failing main\n\nshutdown() also returns the first unread job failure, so `?` turned a\nnormal stop after any failed job into an error exit. The make:worker\nguidance and the docs log it with tracing::warn! instead.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(cli): format new starters and correct doctor, Rullst.toml and help text\n\n- blueprints::apply writes Rust sources through rustfmt when installed,\n  so a new project passes its own cargo fmt check; make:pwa/make:mfa\n  smoke-page edits and cargo rullst auth accept the formatted starter.\n- doctor suggests the exact version for a prerelease CLI.\n- Rullst.toml names the four behavior = \"13.1\" changes.\n- make:oauth, make:age-gate and make:privacy drop the \"v13 preview\" label.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* ci(first-hour): put tutorial imports before the first use line\n\nThe formatted starter's first import spans several lines, so inserting\nafter the run of `use` lines landed inside its braces.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(cli): stop rustfmt after 10 s and name it when it cannot run\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(cli): prepare every make:chat write before the first one\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(cli): explain the age gate policy options and rustfmt limits\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* style(cli): sort the rustfmt module declaration\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T03:17:26-03:00",
+          "tree_id": "f49afcf32ce5882442ec9b0aff3b3bb2336a18c7",
+          "url": "https://github.com/Rullst/Rullst/commit/0147ad53059c699fe354833a782b93eeeecf1608"
+        },
+        "date": 1797834180576,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 693,
+            "range": "± 73",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 915,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 2,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 267,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1503,
+            "range": "± 17",
             "unit": "ns/iter"
           }
         ]
