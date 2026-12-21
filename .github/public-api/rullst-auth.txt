@@ -751,6 +751,8 @@ pub fn rullst_auth::passkey::shared::PasskeyCeremonyStore::confirm(&self, consum
 pub fn rullst_auth::passkey::shared::PasskeyCeremonyStore::consume(&self, challenge: [u8; 32], binding: [u8; 32], kind: rullst_auth::passkey::shared::CeremonyKind) -> impl core::future::future::Future<Output = core::result::Result<rullst_auth::passkey::shared::ConsumedCeremony, rullst_auth::passkey::shared::PasskeyCeremonyError>> + core::marker::Send
 pub fn rullst_auth::passkey::shared::PasskeyCeremonyStore::durability(&self) -> rullst_auth::passkey::shared::CeremonyDurability
 pub fn rullst_auth::passkey::shared::PasskeyCeremonyStore::issue(&self, intent: &rullst_auth::passkey::shared::CeremonyIntent) -> impl core::future::future::Future<Output = core::result::Result<(), rullst_auth::passkey::shared::PasskeyCeremonyError>> + core::marker::Send
+pub fn rullst_auth::passkey::shared::PasskeyCeremonyStore::issue_replacing(&self, intent: &rullst_auth::passkey::shared::CeremonyIntent) -> impl core::future::future::Future<Output = core::result::Result<(), rullst_auth::passkey::shared::PasskeyCeremonyError>> + core::marker::Send
+pub fn rullst_auth::passkey::shared::PasskeyCeremonyStore::replaces_pending_per_binding(&self) -> bool
 pub struct rullst_auth::passkey::shared::PostgresCeremonyStore<C = rullst_auth::passkey::shared::SystemCeremonyClock>
 impl rullst_auth::passkey::shared::PostgresCeremonyStore
 pub async fn rullst_auth::passkey::shared::PostgresCeremonyStore::connect(url: impl core::convert::Into<alloc::string::String>, config: rullst_auth::passkey::shared::CeremonyStoreConfig) -> core::result::Result<Self, rullst_auth::passkey::shared::PasskeyCeremonyError>
@@ -773,6 +775,7 @@ pub async fn rullst_auth::passkey::shared::SharedPasskeyAuth::finish_register(&s
 pub async fn rullst_auth::passkey::shared::SharedPasskeyAuth::start_authenticate(&self, binding: &rullst_auth::passkey::shared::PasskeyBinding, allowed: &[rullst_auth::passkey::Passkey]) -> core::result::Result<(rullst_auth::passkey::RequestChallengeResponse, alloc::string::String), rullst_auth::passkey::shared::PasskeyCeremonyError>
 pub async fn rullst_auth::passkey::shared::SharedPasskeyAuth::start_register(&self, binding: &rullst_auth::passkey::shared::PasskeyBinding, username: impl core::convert::Into<alloc::string::String>, display_name: impl core::convert::Into<alloc::string::String>) -> core::result::Result<(rullst_auth::passkey::CreationChallengeResponse, alloc::string::String), rullst_auth::passkey::shared::PasskeyCeremonyError>
 pub fn rullst_auth::passkey::shared::SharedPasskeyAuth::new(config: &rullst_auth::passkey::PasskeyConfig, store: S) -> core::result::Result<Self, rullst_auth::passkey::shared::PasskeyCeremonyError>
+pub fn rullst_auth::passkey::shared::SharedPasskeyAuth::with_one_pending_per_binding(self) -> core::result::Result<Self, rullst_auth::passkey::shared::PasskeyCeremonyError>
 impl<S: core::clone::Clone> core::clone::Clone for rullst_auth::passkey::shared::SharedPasskeyAuth<S>
 impl<S> core::marker::Send for rullst_auth::passkey::shared::SharedPasskeyAuth<S> where S: core::marker::Send
 impl<S> core::marker::Sync for rullst_auth::passkey::shared::SharedPasskeyAuth<S> where S: core::marker::Sync

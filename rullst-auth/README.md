@@ -291,7 +291,10 @@ by separate hosts. It binds tenant/account/session, RP configuration and current
 credential fingerprints, consumes once under a database transaction, and checks
 expiry again after cryptographic work. Store capacity, lifetime and an
 independently retained deployment epoch must match every instance. Normal startup
-opens existing state; deployment initialization is explicit.
+opens existing state; deployment initialization is explicit. Since 13.1.0,
+`SharedPasskeyAuth::with_one_pending_per_binding()` keeps at most one pending
+ceremony per binding and kind: a new start replaces the earlier pending one
+instead of adding another (off by default).
 
 The host still establishes registration authority, resolves the account, forwards
 an optional authenticator user handle, and atomically persists current credential
