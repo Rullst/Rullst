@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797821922163,
+  "lastUpdate": 1797836729502,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -27807,6 +27807,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 304,
             "range": "± 6",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b1f83b4a4bddd052062ecc3104c9f27c8b0dddeb",
+          "message": "feat(orm): make the single-statement save opt-in and add [database] pool settings (#1063)\n\n* feat(orm): make the single-statement save opt-in and add [database] pool settings\n\nThe single-statement save of 13.1.0-rc.1 turned on whenever the query\ntimeout was 0, a 13.0 setting. It now also needs\nOrm::set_single_statement_save(true); without it every save keeps its\ntransaction. [app] behavior does not enable it.\n\nAdd opt-in [database] max_connections and query_timeout_secs, validated\nat start-up and applied by Server and Artisan through\nOrmConfig::with_max_connections and OrmConfig::with_query_timeout_secs.\ndeploy:doctor knows both keys.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): allow expect in the database settings tests\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* feat(core): add [database] single_statement_save and document key precedence\n\nThe single-statement save can now also be enabled from Rullst.toml,\napplied with the other pool settings where Core starts the pool\n(OrmConfig::with_single_statement_save). Spec and ORM guide state the\nprecedence of all three keys and that the database's own connection\nlimit bounds max_connections.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T03:35:32-03:00",
+          "tree_id": "e8b1ad4f09f7580ba3d6c3b61ee60158fad1c344",
+          "url": "https://github.com/Rullst/Rullst/commit/b1f83b4a4bddd052062ecc3104c9f27c8b0dddeb"
+        },
+        "date": 1797836728510,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1470,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 278,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 2,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 342,
+            "range": "± 4",
             "unit": "ns/iter"
           }
         ]
