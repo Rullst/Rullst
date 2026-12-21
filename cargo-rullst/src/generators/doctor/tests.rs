@@ -424,3 +424,47 @@ fn dotenv_parsing_distinguishes_missing_invalid_and_parsed() {
         Some("1")
     );
 }
+
+/// Outside a package, a virtual workspace root still gets its members'
+/// `Rullst.toml` checks, and an invalid one fails the doctor.
+#[test]
+fn a_virtual_workspace_root_checks_its_members_rullst_toml() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(
+        root.path().join("Cargo.toml"),
+        "[workspace]\nmembers = [\"app\"]\n",
+    )
+    .unwrap();
+    fs::create_dir(root.path().join("app")).unwrap();
+    fs::write(
+        root.path().join("app/Rullst.toml"),
+        "[server]\nrequest_body_timeout_seconds = 0\n",
+    )
+    .unwrap();
+    let vars: HashMap<String, String> = HashMap::new();
+    let report = collect(
+        root.path(),
+        None,
+        &healthy_probes(),
+        &vars,
+        FixOutcome::NotAttempted,
+    );
+    let config = report.check("config.rullst_toml").unwrap();
+    assert_eq!(config.status, Status::Fail);
+    assert!(
+        config
+            .detail
+            .starts_with("app/Rullst.toml: invalid server configuration")
+    );
+    assert!(!report.ok);
+
+    let empty = tempfile::tempdir().unwrap();
+    let report = collect(
+        empty.path(),
+        None,
+        &healthy_probes(),
+        &vars,
+        FixOutcome::NotAttempted,
+    );
+    assert!(report.groups.iter().all(|group| group.id != "config"));
+}

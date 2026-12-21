@@ -370,8 +370,11 @@ single_statement_save = true
 
 `max_connections = 0` or a `query_timeout_secs` above 86,400 stops start-up
 with an error naming the setting, and a `single_statement_save` that is not
-`true` or `false` is a configuration parse error; `cargo rullst deploy:doctor`
-reports an out-of-range value as `database_configuration`. Without the keys
+`true` or `false` is a configuration parse error; `cargo rullst doctor`
+reports each of them as `config.rullst_toml`, and `single_statement_save =
+true` with the timeout on as `config.single_statement_save`, and
+`cargo rullst deploy:doctor` reports an out-of-range value as
+`database_configuration`. Without the keys
 nothing changes. Code that initializes the ORM itself passes the same
 settings to `Orm::init_with_config`:
 

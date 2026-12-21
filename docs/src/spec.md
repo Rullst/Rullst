@@ -2086,7 +2086,10 @@ the same server-authoritative controls.
   a `max_connections` of zero or over 1,048,576 stop start-up with
   `ServerError::Configuration` naming the key or method; a `[server]` key
   that is none of these is ignored and named in a start-up `warn` event.
-  With none of them
+  `ServerConfig::validate` (error `ConfigError::InvalidServerConfiguration`,
+  with the same message) and `ServerConfig::unknown_keys` run both checks on
+  the file's values without a `Server`; `cargo rullst doctor` uses them, with
+  `RullstConfig::validate`. With none of them
   set, `Server` serves with `axum::serve` exactly as before. With any of them
   set it accepts connections with its own loop (`server/limits/connections.rs`),
   which speaks HTTP/1.1 with upgrades only: `axum::serve` also answers a
