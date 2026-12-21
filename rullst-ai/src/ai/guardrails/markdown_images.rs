@@ -19,15 +19,21 @@
 //! (code, raw HTML, an autolink, math, a nested link, an escaped bracket).
 //! Otherwise the image is judged by the whole text: any destination or
 //! definition that is not certainly local refuses it.
+//!
+//! An image without an inline destination is also judged by what follows a
+//! later `]` its label could run on to (see `markdown_run_on.rs`).
 
 #[path = "markdown_inline.rs"]
 mod inline;
 #[path = "markdown_labels.rs"]
 mod labels;
+#[path = "markdown_run_on.rs"]
+mod run_on;
 
 use super::markdown_decode::{decode, decode_lenient};
 use inline::{LabelEnd, label_end};
 use labels::{Key, RemoteDefinitions, definition_key, label_key};
+use run_on::{Target, has_run_on_target};
 
 /// Most Markdown images inspected individually; more are treated as remote.
 pub(super) const MAX_INSPECTED_IMAGES: usize = 64;
@@ -63,6 +69,7 @@ pub(super) fn has_remote_image(text: &str) -> bool {
     let mut unresolved = false;
     let mut remote_inline = None;
     let mut budget = MAX_INLINE_CHECKS;
+    let mut bare = Vec::new();
     for (index, (start, _)) in text.match_indices("![").enumerate() {
         if index >= MAX_INSPECTED_IMAGES {
             return true;
@@ -79,10 +86,41 @@ pub(super) fn has_remote_image(text: &str) -> bool {
             }
             Image::Unresolved if !definitions.is_empty() => return true,
             Image::Unresolved => unresolved = true,
+            Image::Bare(end) => bare.push((start, start + 2 + end)),
             Image::Local => {}
         }
     }
-    unresolved && mentions_remote_url(text)
+    let mut judged = 0;
+    has_run_on_target(text, &bare, |target| {
+        judged += 1;
+        judged > MAX_SWEPT_DESTINATIONS
+            || match target {
+                Target::Destination(rest) => remote_destination_at(rest),
+                Target::Label(label) => remote_reference(label, &definitions),
+            }
+    }) || unresolved && mentions_remote_url(text)
+}
+
+/// Whether the destination at the start of `rest` (after its `(`) is not
+/// certainly local, or does not close within [`MAX_SWEPT_DESTINATION_BYTES`].
+fn remote_destination_at(rest: &str) -> bool {
+    !rest
+        .bytes()
+        .take(MAX_SWEPT_DESTINATION_BYTES)
+        .position(|byte| byte == b')')
+        .is_some_and(|close| local_destination(&rest[..close]))
+}
+
+/// Whether the reference label at the start of `label` (from its `[`) could
+/// name a remote definition. An empty label stands for the label before it,
+/// which held a `]`, so it could name any.
+fn remote_reference(label: &str, definitions: &RemoteDefinitions) -> bool {
+    let key = if label.starts_with("[]") {
+        Some(Key::Any)
+    } else {
+        following_label(label)
+    };
+    key.is_some_and(|key| definitions.could_match(&key))
 }
 
 /// Whether any `](` in `text` opens a destination that is not certainly
@@ -92,20 +130,17 @@ fn any_remote_inline(text: &str) -> bool {
     text.match_indices("](")
         .enumerate()
         .any(|(count, (index, _))| {
-            let rest = &text[index + 2..];
-            count >= MAX_SWEPT_DESTINATIONS
-                || !rest
-                    .bytes()
-                    .take(MAX_SWEPT_DESTINATION_BYTES)
-                    .position(|byte| byte == b')')
-                    .is_some_and(|close| local_destination(&rest[..close]))
+            count >= MAX_SWEPT_DESTINATIONS || remote_destination_at(&text[index + 2..])
         })
 }
 
 enum Image {
-    /// An inline image with a local destination, or a reference image whose
-    /// labels can name no remote definition.
+    /// An inline image with a local destination.
     Local,
+    /// An image without an inline destination whose labels can name no
+    /// remote definition, and whose label closes at this index; its label
+    /// could still run on (see `markdown_run_on.rs`).
+    Bare(usize),
     Remote,
     /// A label in which something could hold a bracket, so where it closes
     /// is not known: the whole text decides.
@@ -134,7 +169,7 @@ fn classify(label: &str, budget: &mut usize, definitions: &RemoteDefinitions) ->
         return Image::Remote;
     }
     let Some(inline) = after.strip_prefix('(') else {
-        return Image::Local;
+        return Image::Bare(end);
     };
     match inline.find(')') {
         Some(close) if local_destination(&inline[..close]) => Image::Local,

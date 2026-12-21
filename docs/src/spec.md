@@ -4874,7 +4874,13 @@ provider](capital-custom-provider.md)); the
   label, or the label after it, could name that definition (labels compared
   by their ASCII letters and digits; a non-ASCII label, one with a
   backslash, `&`, `%` or bracket, and a definition that does not open its
-  line match everything). Since 13.1.0-rc.2 raw HTML `img`, `image`,
+  line match everything). Since 13.1.0-rc.2 an image without its own `(…)`
+  destination is also refused when a later `]` that closes no bracket
+  opened after it (paired with and without backslash escapes, and with and
+  without code spans, `<…>` tags and `$…$` hiding brackets) is followed,
+  after optional white space, by a destination that is not certainly local
+  or a label that could name a remote definition; a label right after the
+  image's own (`![a][b](…)`) counts as such a `]`. Since 13.1.0-rc.2 raw HTML `img`, `image`,
   `source`, `input`, `video` and `audio` start tags, which run to where the
   HTML tokenizer ends them (or to the end of the text), are refused when a
   `name=value` pair in them, quoted or not and also inside another value,

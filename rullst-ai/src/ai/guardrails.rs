@@ -17,9 +17,13 @@ mod markdown_parser;
 #[cfg(test)]
 mod markdown_parser_tests;
 #[cfg(test)]
+mod markdown_run_on_tests;
+#[cfg(test)]
 mod markdown_tests;
 #[cfg(test)]
 mod property_tests;
+#[cfg(test)]
+mod run_on_property_tests;
 mod tax_ids;
 mod unicode;
 #[cfg(test)]

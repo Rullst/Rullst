@@ -221,7 +221,12 @@ name a link reference definition (or text shaped like one, in code too) with a r
 labels are compared by their ASCII letters and digits, so `vec![a, b]` beside a citation list such
 as `[1]: https://…` passes, while `vec![1]` beside it is refused. A label with a non-ASCII
 character, a backslash, `&`, `%` or a bracket, and a definition that does not open its line, could
-name any image, so they refuse every image beside a remote definition. Code is therefore not exempt:
+name any image, so they refuse every image beside a remote definition. An image without its own
+`(…)` destination is also refused when a later `]` that closes no bracket opened after it is
+followed, after optional white space, by a destination that is not certainly local or by a label
+that could name a remote definition, with brackets paired with and without backslash escapes and
+with and without code spans, `<…>` tags and `$…$` hiding them: `[![logo]](https://…)` and
+`vec![x] (https://…)` are refused, `vec![x] and [docs](https://…)` passes. Code is therefore not exempt:
 a text that quotes a remote image as an example is refused (13.0 skipped images and definitions it
 read as code).
 
