@@ -488,3 +488,16 @@ async fn test_run_artisan_entrypoint() {
     let result = run_artisan(vec![], vec![]).await;
     assert!(result.is_ok());
 }
+
+#[test]
+fn the_single_statement_save_is_off_until_enabled() {
+    // The only test of this binary that changes the switch.
+    assert!(!is_single_statement_save_enabled());
+    crate::Orm::set_single_statement_save(true);
+    assert!(is_single_statement_save_enabled());
+    set_single_statement_save(false);
+    assert!(!is_single_statement_save_enabled());
+    set_single_statement_save(true);
+    crate::Orm::set_single_statement_save(false);
+    assert!(!is_single_statement_save_enabled());
+}

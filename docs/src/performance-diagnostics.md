@@ -69,7 +69,7 @@ records every `sqlx::query` event and `rullst.orm.transaction.begin` span
 sent to SQLite and fails CI if common ORM operations emit hidden extra queries
 or per-row transactions compared to equivalent plain SQLx queries:
 
-- `save()` insert (`1` statement, `0` transactions when timeout = `0`)
+- `save()` insert (`1` statement, `0` transactions with the single-statement save opted in and the timeout `0`)
 - `find(id)`, `all()`, filtered/ordered/limit-offset `get()`, and `count()` (`1` statement, `0` transactions)
 - `paginate()` (`2` statements: `COUNT(*)` + `SELECT LIMIT/OFFSET`, `0` transactions)
 - Tracked single-column dirty `save()` (`1` `UPDATE ... RETURNING *`, zero hidden `SELECT`)
@@ -83,7 +83,9 @@ What it does not count. SQLx emits no `sqlx::query` event for `BEGIN`,
 counted only through the `rullst.orm.transaction.begin` span, and savepoints
 not at all. A "transaction" above is therefore two more round trips that plain
 SQLx does not send (`BEGIN` and `COMMIT`): `delete()`, `update_partial()` and,
-with the default 30-second query timeout, `save()` itself. Each `save()` inside
+unless the application opted in to the single-statement save
+(`Orm::set_single_statement_save(true)` with the query timeout off, which the
+file sets), `save()` itself. Each `save()` inside
 `Orm::transaction` runs in a savepoint, so N saves there send N `SAVEPOINT` and
 N `RELEASE` statements besides `BEGIN`, the N writes and `COMMIT` (three saves:
 11 round trips, where plain SQLx in one transaction sends 5). The file runs on

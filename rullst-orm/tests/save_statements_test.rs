@@ -64,62 +64,68 @@ async fn plain_save_paths_send_their_pinned_statements() {
         "CREATE TABLE sp_ledgers (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, amount INTEGER NOT NULL)",
     ])
     .await;
-    default_timeout_saves(&recorder).await;
-    Orm::set_query_timeout(0);
-    plain_saves(&recorder).await;
-    failed_plain_saves(&recorder).await;
-}
-
-/// Under a query timeout, 30 seconds by default, every save keeps its
-/// transaction: a statement that outlives the timeout keeps running on the
-/// server, and only the rollback undoes it.
-async fn default_timeout_saves(recorder: &Recorder) {
     assert_eq!(
         rullst_orm::schema::get_query_timeout(),
         Some(std::time::Duration::from_secs(30)),
         "the default query timeout"
     );
+    assert!(!rullst_orm::schema::is_single_statement_save_enabled());
+    // Under a query timeout, 30 seconds by default, every save keeps its
+    // transaction: a statement that outlives the timeout keeps running on
+    // the server, and only the rollback undoes it.
+    transactional_saves(&recorder, "the default timeout", "l-0").await;
+    // The timeout off alone keeps 13.0's transaction (13.1.0-rc.1 dropped
+    // it); the application opts in with `Orm::set_single_statement_save`.
+    Orm::set_query_timeout(0);
+    transactional_saves(&recorder, "no timeout and no opt-in", "l-00").await;
+    Orm::set_single_statement_save(true);
+    plain_saves(&recorder).await;
+    failed_plain_saves(&recorder).await;
+}
+
+/// Saves that keep their transaction although each sends one statement.
+async fn transactional_saves(recorder: &Recorder, under: &str, ledger_code: &str) {
     let mut tally = Tally {
         id: 0,
         hits: 1,
         snapshot: RowSnapshot::default(),
     };
     let (saved, seen) = record(recorder, tally.save()).await;
-    saved.expect("insert tally under the default timeout");
+    saved.expect(under);
     assert_sent(
         &seen,
         1,
         &["INSERT INTO sp_tallies (hits) VALUES (?) RETURNING id"],
-        "insert under the default timeout",
+        &format!("insert under {under}"),
     );
     tally.hits = 2;
     let (saved, seen) = record(recorder, tally.save()).await;
-    saved.expect("update tally under the default timeout");
+    saved.expect(under);
     assert_sent(
         &seen,
         1,
         &["UPDATE sp_tallies SET hits = ? WHERE id = ?"],
-        "tracked update under the default timeout",
+        &format!("tracked update under {under}"),
     );
     let mut ledger = Ledger {
         id: 0,
-        code: "l-0".into(),
+        code: ledger_code.into(),
         amount: 1,
     };
     ledger.save().await.expect("insert ledger");
     ledger.amount = 2;
     let (saved, seen) = record(recorder, ledger.save()).await;
-    saved.expect("update ledger under the default timeout");
+    saved.expect(under);
     assert_sent(
         &seen,
         1,
         &["UPDATE sp_ledgers SET code = ?, amount = ? WHERE id = ?"],
-        "full-row update under the default timeout",
+        &format!("full-row update under {under}"),
     );
 }
 
-/// With the query timeout off, saves of models without hooks, policy,
-/// observers or auditing run an insert, a full-row update and a tracked
+/// With the opt-in and the query timeout off, saves of models without hooks,
+/// policy, observers or auditing run an insert, a full-row update and a tracked
 /// update of every column as a single statement without a transaction
 /// (since 13.1); a tracked update that reads the row back, or any save under
 /// a query timeout, keeps its transaction.
@@ -299,7 +305,7 @@ async fn failed_plain_saves(recorder: &Recorder) {
     );
     assert_eq!(seen.begins, 0, "full-row insert of a duplicate");
     assert_eq!(ledger.id, 0);
-    assert_eq!(row_count("sp_ledgers").await, 2);
+    assert_eq!(row_count("sp_ledgers").await, 3);
 
     let mut vanished = Tally::find(1).await.expect("load").expect("tally 1");
     execute("DELETE FROM sp_tallies WHERE id = 1").await;
