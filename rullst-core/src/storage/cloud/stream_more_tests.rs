@@ -8,7 +8,6 @@ use super::stream_tests::{S3Fixture, serve};
 use super::stream_tests::{Shared, TempRoot, live_s3, pattern};
 use super::*;
 use crate::Storage;
-#[cfg(feature = "storage-multipart")]
 use crate::StorageError;
 use crate::storage::stream::{StreamError, StreamPolicy, hash_file};
 use axum::{
@@ -259,4 +258,59 @@ async fn the_request_body_reports_its_length_and_end() {
     assert!(body.is_end_stream());
     assert_eq!(sent, bytes[500..]);
     assert!(!changed.load(std::sync::atomic::Ordering::Acquire));
+}
+
+/// The offline mock takes an object of exactly its 64 MiB capacity and refuses
+/// a larger one before reading the file (the digest below is wrong, which a
+/// read would report). The files are sparse: no disk blocks are written.
+#[tokio::test]
+async fn the_mock_refuses_an_object_above_its_capacity_before_reading_it() {
+    let root = TempRoot::new("mock-capacity");
+    let storage = Storage::s3("app-backups", "us-east-1")
+        .with_cloud_config(CloudStorageConfig::new(
+            CloudCredentials::new("mock_access", "mock_secret").unwrap(),
+        ))
+        .unwrap();
+    let capacity = super::mock::MAX_BYTES as u64;
+    let policy = StreamPolicy::default();
+
+    let above = root.0.join("above.db");
+    std::fs::File::create(&above)
+        .unwrap()
+        .set_len(capacity + 1)
+        .unwrap();
+    let unread = crate::storage::stream::HashedFile {
+        path: above,
+        len: capacity + 1,
+        sha256: [0; 32],
+        head: Vec::new(),
+        part_bytes: 0,
+        part_sha256: Vec::new(),
+        largest_buffer: 0,
+    };
+    assert!(matches!(
+        storage.put_file("backups/above.db", &unread, &policy).await,
+        Err(StreamError::Storage(StorageError::Cloud(
+            CloudError::MockUnavailable
+        )))
+    ));
+
+    let exact = root.0.join("exact.db");
+    std::fs::File::create(&exact)
+        .unwrap()
+        .set_len(capacity)
+        .unwrap();
+    let hashed = hash_file(&exact, policy).await.unwrap();
+    storage
+        .put_file("backups/exact.db", &hashed, &policy)
+        .await
+        .unwrap();
+    assert_eq!(
+        storage
+            .metadata("backups/exact.db")
+            .await
+            .unwrap()
+            .size_bytes,
+        capacity
+    );
 }

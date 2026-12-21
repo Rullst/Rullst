@@ -3017,19 +3017,26 @@ equal parts of at least 64 MiB (at most 10,000), each signed with its own
 precomputed SHA-256, with the `storage-multipart` feature; without it the
 backup fails with `StorageError::Unsupported` before uploading. A failed
 upload in parts is aborted; one whose future is dropped is aborted by a task
-spawned on the current runtime. A streamed request's deadline is the cloud
+spawned on the current runtime. No abort is sent when the runtime is shutting
+down, or when the future is dropped during the abort that follows a failed
+part; the parts then stay in the bucket until a lifecycle rule for incomplete
+multipart uploads (`AbortIncompleteMultipartUpload`, see the VM deployment
+guide) removes them. A streamed request's deadline is the cloud
 client's deadline or one second per MiB, whichever is longer. The offline
 mock keeps objects in memory (64 MiB in all) and takes them whole.
 
-The object is complete before its `<key>.meta.json` record (key, SHA-256,
-size, creation time, source journal mode) is written and before
-`<prefix>/index.json` lists it, so a dropped or failed backup never leaves a
-record for a partial object, and a restore with `require_checksum` (the
-default) refuses an object without a record. Local storage never puts a
-partial object in place (its temporary file is removed); a cloud request
-whose body is cut short does not complete, and an upload in parts that is not
-completed is not an object (S3 and R2 semantics; Bunny Storage is tested
-against a loopback fixture only).
+The `<key>.meta.json` record (key, SHA-256, size, creation time, source
+journal mode) is written, and `<prefix>/index.json` lists the snapshot, only
+after the storage answered that the object was stored. A restore with
+`require_checksum` (the default) refuses an object without a record. Local
+storage never puts a partial object in place (its temporary file is
+removed). S3 and R2 check the signed SHA-256 of a request's body before they
+answer, so a request whose body is cut short stores nothing, and an upload in
+parts that is not completed is not an object. A server that answers success
+before the whole body arrived (not S3 or R2 behaviour; Bunny Storage is tested
+against a loopback fixture only) can leave a record and an index entry for a
+truncated object: a default restore refuses it because its size or SHA-256
+differs from the record, and retention counts it as a backup.
 
 `max_backup_bytes` (64 MiB by default, `RULLST_BACKUP_MAX_MIB`) has no
 ceiling of its own since snapshots are streamed (13.1.0-rc.1 limited it to

@@ -70,8 +70,6 @@ pub(crate) async fn put_file(
 
 /// Whether the offline mock could hold an object of `len` bytes, checked
 /// before the file is read into memory.
-// The boundary would need a 64 MiB file; the mock enforces its capacity again.
-#[cfg_attr(mutants, mutants::skip)]
 fn fits_mock(len: u64) -> bool {
     len <= super::mock::MAX_BYTES as u64
 }

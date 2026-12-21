@@ -353,7 +353,8 @@ backup that fails or is cancelled during the upload leaves no snapshot a
 restore accepts: the local driver removes its temporary file and never renames
 it into place, an S3 or R2 request whose body was not sent in full stores
 nothing, an upload in parts is aborted (a bucket lifecycle rule for incomplete
-multipart uploads removes any parts an abort could not), and no metadata is
+multipart uploads, `AbortIncompleteMultipartUpload`, removes any parts an abort
+could not, such as after a shutdown during the upload), and no metadata is
 written for an upload that did not complete. One that
 fails or is cancelled after the upload and before the metadata can leave a
 complete snapshot without metadata: the index does not list it, and a restore
