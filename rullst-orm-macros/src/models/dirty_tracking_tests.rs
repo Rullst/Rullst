@@ -182,7 +182,8 @@ fn a_tracked_update_writes_only_changed_columns_and_reloads_the_rest() {
     assert!(update.contains("check_rows () ;"));
     assert!(update.contains("\"SELECT * FROM posts WHERE id = ?\""));
     assert!(update.contains("return Err (rullst_orm :: Error :: RecordNotFound) ;"));
-    assert!(update.contains("stored . __rullst_decrypt_encrypted_fields () ? ;"));
+    // Nothing is encrypted, so nothing is decrypted.
+    assert!(!update.contains("decrypt"), "{update}");
     assert!(update.contains(
         "if ! written [0usize] { :: core :: mem :: swap (& mut self . title , & mut stored . title) ; }"
     ));
@@ -223,7 +224,7 @@ fn a_tracked_update_of_every_column_reads_nothing_back() {
         "if autocommit { return Err (rullst_orm :: Error :: Internal (\"a save without a transaction cannot read its row back\" . to_string ())) ; }"
     ), "{read_back}");
     assert!(read_back.contains("\"SELECT * FROM posts WHERE id = ?\""));
-    assert!(read_back.contains("stored . __rullst_decrypt_encrypted_fields () ? ;"));
+    assert!(!read_back.contains("decrypt"), "{read_back}");
     assert!(!has_database_managed_columns(&parsed));
     assert!(!plain.contains("stored"), "{plain}");
     assert!(!plain.contains("fetch_optional"), "{plain}");
@@ -356,4 +357,47 @@ fn json_columns_are_fingerprinted_canonically() {
             "{column}: {methods}"
         );
     }
+}
+
+/// The read-back decrypts only the encrypted columns this save did not write,
+/// and the database-managed ones (here the soft-delete marker), all before
+/// any value is swapped in.
+#[test]
+fn a_tracked_update_decrypts_only_the_columns_it_reads_back() {
+    let parsed = parse(parse_quote! {
+        #[orm(table = "posts")]
+        struct Post {
+            id: i32,
+            #[orm(encrypted)]
+            title: String,
+            #[orm(encrypted)]
+            body: Option<String>,
+            // The soft-delete marker is database-managed: always read back.
+            #[orm(encrypted)]
+            deleted_at: Option<String>,
+            #[sqlx(skip)]
+            snapshot: RowSnapshot,
+        }
+    });
+    let update = update_parts(&parsed, "", quote! {});
+    assert!(
+        !update.contains("__rullst_decrypt_encrypted_fields"),
+        "{update}"
+    );
+    let read_back = update
+        .split_once("let Some (mut stored) = stored else")
+        .expect("read-back")
+        .1;
+    let title = "if ! written [0usize] { stored . title = rullst_orm :: privacy :: decrypt_model_field (& stored . title , \"posts\" , \"title\" ,) ? ; }";
+    let body = "if ! written [1usize] { if let Some (encrypted_value) = stored . body . as_deref () { stored . body = Some (rullst_orm :: privacy :: decrypt_model_field (encrypted_value , \"posts\" , \"body\" ,) ?) ; } }";
+    let marker = "if let Some (encrypted_value) = stored . deleted_at . as_deref () { stored . deleted_at = Some (rullst_orm :: privacy :: decrypt_model_field (encrypted_value , \"posts\" , \"deleted_at\" ,) ?) ; }";
+    let swap = read_back.find(":: core :: mem :: swap").expect("swaps");
+    for decrypt in [title, body, marker] {
+        let at = read_back
+            .find(decrypt)
+            .unwrap_or_else(|| panic!("{decrypt} in {read_back}"));
+        assert!(at < swap, "decrypted before any swap: {read_back}");
+    }
+    assert_eq!(read_back.matches("decrypt_model_field").count(), 3);
+    assert!(!read_back.contains("written [2usize]"), "{read_back}");
 }
