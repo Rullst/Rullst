@@ -22,8 +22,8 @@ fn routes() -> Router {
     Router::new()
         .route("/api/a", post(describe))
         // Left out of the policy below, as a forgotten route would be.
-        .route("/api/b/{id}", delete(describe))
-        .route("/api/open/{id}", delete(|| async { "deleted" }))
+        .route("/api/b", delete(describe))
+        .route("/api/open", delete(|| async { "deleted" }))
         .nest("/v1", Router::new().route("/c", post(describe)))
 }
 
@@ -102,20 +102,20 @@ async fn a_route_left_out_of_the_policy_refuses_a_self_chosen_csrf_pair() {
     // Without the extractor the pair passes the CSRF check, which is not
     // authentication.
     let response = app()
-        .oneshot(with_own_csrf_pair(Method::DELETE, "/api/open/1"))
+        .oneshot(with_own_csrf_pair(Method::DELETE, "/api/open"))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
 
     let response = app()
-        .oneshot(with_own_csrf_pair(Method::DELETE, "/api/b/1"))
+        .oneshot(with_own_csrf_pair(Method::DELETE, "/api/b"))
         .await
         .unwrap();
     assert_refused(&response);
     assert_eq!(text(response).await, "Machine request rejected");
 
     // A bearer token does not help a route that is not registered.
-    let mut request = with_token(Method::DELETE, "/api/b/1");
+    let mut request = with_token(Method::DELETE, "/api/b");
     request
         .headers_mut()
         .insert(header::COOKIE, HeaderValue::from_static("rullst_csrf=a"));
