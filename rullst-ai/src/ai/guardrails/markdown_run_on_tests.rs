@@ -265,6 +265,9 @@ fn every_target_after_an_image_in_its_paragraph_is_judged() {
         // A block quote marker opens a line.
         "![a] x [b]\n> (https://evil.example/x)",
         "![a] x [b]\r> (https://evil.example/x)",
+        // A line that ends in white space does not end the paragraph.
+        "![a] x [b] \n[c](https://evil.example/x)",
+        "![a] x [b]\r\n[c](https://evil.example/x)",
         // Images read in the order of their `!`.
         "![![a] b]\n\n![c] x [d](https://evil.example/x)",
     ]);
