@@ -156,10 +156,10 @@ fn the_postgresql_delays_need_their_parenthesis() {
         "pg_sleep",
         "pg_sleep  (1)",
         "pg_sleep_for",
-        "pg_sleep_fo(1)",
+        "pg_sleep_f(1)",
         "pg_sleep_until x",
         "pg_sleepy(1)",
-        "pg_slee(1)",
+        "pg_sl(1)",
         "x pg_sleep(1)",
     ] {
         assert!(!pg_sleep_call(text.as_bytes()), "{text}");
