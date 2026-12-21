@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797808259467,
+  "lastUpdate": 1797816356683,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -30639,6 +30639,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 3210,
             "range": "± 52",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3ecc909026067e1e6db80e5fc3e9db81a6539076",
+          "message": "fix(ai): narrow guardrail false positives and inspect raw HTML images (#1046)\n\n* fix(ai): narrow guardrail false positives and inspect raw HTML images\n\nMatch image labels against remote definitions by ASCII key, accept one\nideographic variation selector after an ideograph and listed subdivision\nflags, and refuse raw HTML image tags with non-local sources.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* chore(ci): exclude the generated subdivision tables from the typo check\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* chore(sonar): skip the rullst-ai copy of the subdivision table in duplication\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* chore(sonar): skip both generated subdivision tables in duplication\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* refactor(ai): split label tags without index arithmetic\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(ai): state that HTML inspection has no opt-out and narrow the label claim\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T22:11:24-03:00",
+          "tree_id": "c960cc5bf94d7382e3b20920a1a433a2f6c4cb35",
+          "url": "https://github.com/Rullst/Rullst/commit/3ecc909026067e1e6db80e5fc3e9db81a6539076"
+        },
+        "date": 1797816356022,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 966,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 716,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1707,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 4143,
+            "range": "± 30",
             "unit": "ns/iter"
           }
         ]
