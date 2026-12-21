@@ -137,14 +137,11 @@ impl Outbox {
                     .execute(Orm::pool()?)
                     .await?;
             }
-            for (name, create) in MYSQL_CLAIM_INDEXES {
-                let (existing,): (i64,) = sqlx::query_as(MYSQL_INDEX_COUNT)
-                    .bind(name)
-                    .fetch_one(Orm::pool()?)
-                    .await?;
-                if existing == 0 {
-                    sqlx::query(create).execute(Orm::pool()?).await?;
-                }
+            let existing: Vec<String> = sqlx::query_scalar(MYSQL_INDEX_NAMES)
+                .fetch_all(Orm::pool()?)
+                .await?;
+            for create in missing_mysql_claim_indexes(&existing) {
+                sqlx::query(create).execute(Orm::pool()?).await?;
             }
         } else {
             sqlx::query(
@@ -334,7 +331,7 @@ impl Outbox {
         let claim_key = uuid::Uuid::new_v4().simple().to_string();
         let driver = Orm::driver()?;
         let claim = claim::Claim {
-            driver,
+            sql: claim_statements(driver),
             stream,
             worker_id,
             now_epoch_seconds,

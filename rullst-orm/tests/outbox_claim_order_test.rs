@@ -1,5 +1,4 @@
-//! Claim order, eager dead-lettering and the claim indexes of the outbox, on
-//! SQLite.
+//! The outbox claim contract on SQLite.
 #![cfg(not(any(
     feature = "strict-postgres",
     feature = "strict-mysql",
@@ -7,10 +6,8 @@
 )))]
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
-use rullst_orm::{ClaimedOutboxEvent, Error, Orm, Outbox};
-use serde_json::json;
-
-const CLAIM_INDEXES: [&str; 2] = ["rullst_outbox_claim_idx", "rullst_outbox_attempts_idx"];
+#[path = "outbox_claims/scenario.rs"]
+mod scenario;
 
 #[tokio::test]
 async fn claims_keep_their_order_and_dead_letter_eagerly() {
@@ -19,206 +16,12 @@ async fn claims_keep_their_order_and_dead_letter_eagerly() {
         std::process::id(),
         rand::random::<u64>()
     ));
-    Orm::init(&format!("sqlite:{}?mode=rwc", database_path.display()))
+    rullst_orm::Orm::init(&format!("sqlite:{}?mode=rwc", database_path.display()))
         .await
         .expect("initialize isolated SQLite ORM");
-    Outbox::install().await.expect("install outbox");
-    assert_eq!(
-        claim_index_count().await,
-        2,
-        "install adds the claim indexes"
-    );
-    Outbox::install().await.expect("install is idempotent");
-
-    lowest_eligible_id_across_statuses().await;
-    exhausted_rows_are_dead_lettered_before_they_are_available().await;
-
-    // A table created before the claim indexes keeps working without them.
-    for index in CLAIM_INDEXES {
-        sqlx::query(sqlx::AssertSqlSafe(format!("DROP INDEX {index}")))
-            .execute(Orm::pool().unwrap())
-            .await
-            .unwrap();
-    }
-    assert_eq!(claim_index_count().await, 0);
-    sqlx::query("DELETE FROM rullst_outbox")
-        .execute(Orm::pool().unwrap())
-        .await
-        .unwrap();
-    lowest_eligible_id_across_statuses().await;
-    exhausted_rows_are_dead_lettered_before_they_are_available().await;
-    Outbox::install()
-        .await
-        .expect("install adds missing indexes");
-    assert_eq!(claim_index_count().await, 2);
-
-    let _ = std::fs::remove_file(database_path);
-}
-
-/// The claim takes the lowest id among available pending rows and rows whose
-/// lease expired, skips rows that are not available yet and never returns a
-/// delivered row.
-async fn lowest_eligible_id_across_statuses() {
-    let stream = "order-stream";
-    for key in ["e1", "e2", "e3", "e4", "e5"] {
-        enqueue(stream, key).await;
-    }
-    let now = unix_now();
-    let e1 = claim(stream, now).await.expect("e1");
-    let e2 = claim(stream, now).await.expect("e2");
-    let e3 = claim(stream, now).await.expect("e3");
-    let e4 = claim(stream, now).await.expect("e4");
-    assert!(e1.id < e2.id && e2.id < e3.id && e3.id < e4.id);
-    assert_eq!(key_of(&e1), "e1");
-    // e1 is retried immediately (pending, below the processing e2), e2 keeps
-    // its lease, e3 is delivered and e4 is retried an hour from now.
-    assert!(
-        Outbox::fail(e1.id, &e1.claim_key, "retry", 5, 0)
-            .await
-            .unwrap()
-    );
-    assert!(Outbox::acknowledge(e3.id, &e3.claim_key).await.unwrap());
-    assert!(
-        Outbox::fail(e4.id, &e4.claim_key, "later", 5, 3_600)
-            .await
-            .unwrap()
-    );
-
-    // Before e2's lease expires: the pending e1, then e5.
-    let mid = now + 10;
-    let again = claim(stream, mid).await.expect("pending e1");
-    assert_eq!((key_of(&again), again.attempts), ("e1".to_string(), 2));
-    let e5 = claim(stream, mid).await.expect("e5");
-    assert_eq!(key_of(&e5), "e5");
-    assert!(claim(stream, mid).await.is_none(), "e2 is leased, e4 waits");
-
-    // After the leases expire they are reclaimed in id order; e4 is still
-    // not available.
-    let later = now + 60;
-    let order: Vec<String> = [
-        claim(stream, later).await,
-        claim(stream, later).await,
-        claim(stream, later).await,
-    ]
-    .iter()
-    .map(|event| key_of(event.as_ref().expect("expired lease")))
-    .collect();
-    assert_eq!(order, ["e1", "e2", "e5"]);
-    assert!(claim(stream, later).await.is_none());
-
-    // A lease-expired row below a pending row is claimed first.
-    let stream = "expired-first";
-    for key in ["q1", "q2"] {
-        enqueue(stream, key).await;
-    }
-    let q1 = claim(stream, now).await.expect("q1");
-    let first = claim(stream, later).await.expect("expired q1");
-    let second = claim(stream, later).await.expect("pending q2");
-    assert_eq!(first.id, q1.id);
-    assert_eq!(key_of(&second), "q2");
-
-    // A pending row below a lease-expired row is claimed first.
-    let stream = "pending-first";
-    for key in ["p1", "p2"] {
-        enqueue(stream, key).await;
-    }
-    let p1 = claim(stream, now).await.expect("p1");
-    let p2 = claim(stream, now).await.expect("p2");
-    assert!(
-        Outbox::fail(p1.id, &p1.claim_key, "retry", 5, 0)
-            .await
-            .unwrap()
-    );
-    let first = claim(stream, later).await.expect("pending p1");
-    let second = claim(stream, later).await.expect("expired p2");
-    assert_eq!((first.id, second.id), (p1.id, p2.id));
-}
-
-/// A claim dead-letters every row of the stream at the attempt limit, pending
-/// rows not yet available included, before it picks its candidate.
-async fn exhausted_rows_are_dead_lettered_before_they_are_available() {
-    let stream = "exhaust-stream";
-    enqueue(stream, "x1").await;
-    enqueue(stream, "x2").await;
-    let now = unix_now();
-    let x1 = claim(stream, now).await.expect("x1");
-    assert!(
-        Outbox::fail(x1.id, &x1.claim_key, "later", 5, 3_600)
-            .await
-            .unwrap()
-    );
-    // With a limit of one attempt, x1 (one attempt, pending until an hour from
-    // now) is exhausted; x2 has none and is claimed.
-    let x2 = Outbox::claim_next_at(stream, "worker", now, 30, 1)
-        .await
-        .unwrap()
-        .expect("x2");
-    assert_eq!(key_of(&x2), "x2");
-    let (status, last_error): (String, String) =
-        sqlx::query_as("SELECT status, last_error FROM rullst_outbox WHERE id = ?")
-            .bind(x1.id)
-            .fetch_one(Orm::pool().unwrap())
-            .await
-            .unwrap();
-    assert_eq!(
-        (status.as_str(), last_error.as_str()),
-        ("dead_letter", "claim attempt limit reached")
-    );
-    // Other streams are untouched by the sweep.
-    let (other,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM rullst_outbox WHERE stream <> ? AND status = 'dead_letter'",
-    )
-    .bind(stream)
-    .fetch_one(Orm::pool().unwrap())
-    .await
-    .unwrap();
-    assert_eq!(other, 0);
-    sqlx::query("DELETE FROM rullst_outbox")
-        .execute(Orm::pool().unwrap())
-        .await
-        .unwrap();
-}
-
-async fn claim(stream: &str, now: i64) -> Option<ClaimedOutboxEvent> {
-    Outbox::claim_next_at(stream, "worker", now, 30, 5)
-        .await
-        .expect("claim")
-}
-
-fn key_of(event: &ClaimedOutboxEvent) -> String {
-    event.event_key.clone()
-}
-
-async fn claim_index_count() -> i64 {
-    let (count,): (i64,) = sqlx::query_as(
+    scenario::claim_contract(
         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name IN ('rullst_outbox_claim_idx', 'rullst_outbox_attempts_idx')",
     )
-    .fetch_one(Orm::pool().unwrap())
-    .await
-    .unwrap();
-    count
-}
-
-async fn enqueue(stream: &'static str, event_key: &'static str) {
-    Orm::transaction(move |_| {
-        Box::pin(async move {
-            Outbox::enqueue(
-                stream,
-                event_key,
-                "test.created",
-                &json!({"key": event_key}),
-            )
-            .await?;
-            Ok::<(), Error>(())
-        })
-    })
-    .await
-    .expect("enqueue fixture event");
-}
-
-fn unix_now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("test clock must follow Unix epoch")
-        .as_secs() as i64
+    .await;
+    let _ = std::fs::remove_file(database_path);
 }

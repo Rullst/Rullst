@@ -28,10 +28,11 @@ received a test or is listed under
   runs and the `orm-sqlite`, `orm-polyglot`, `orm-sql-servers`,
   `orm-strict-postgres`, `orm-strict-mysql` and `orm-polyglot-servers`
   contract modes): 2,414 mutants, 1,967 caught, 421 unviable, 17 timeouts and
-  9 missed. Eight are accepted equivalents. The ninth is the MySQL
-  `FOR UPDATE SKIP LOCKED` claim query, since 13.1.0-rc.2 the two candidate
-  queries of `Claim::candidate` (`rullst-orm/src/outbox/claim.rs`), which
-  only concurrent claims tell apart from the portable queries. A full
+  9 missed. Eight are accepted equivalents. The ninth was the MySQL
+  `FOR UPDATE SKIP LOCKED` claim query of `Outbox::claim_next_at_inner`, which
+  only concurrent claims tell apart from the portable query; since
+  13.1.0-rc.2 `claim_statements` (`rullst-orm/src/outbox/sql.rs`) chooses
+  each driver's claim statements and a unit test checks that choice. A full
   all-feature campaign still reports the mutants that only those contract
   modes reach.
 - **`rullst-orm-macros`**: 542 mutants, 514 caught, 26 unviable and 2 accepted

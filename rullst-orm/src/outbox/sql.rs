@@ -37,7 +37,7 @@ pub(super) const MYSQL_CLAIM_INDEXES: [(&str, &str); 2] = [
         "CREATE INDEX rullst_outbox_attempts_idx ON rullst_outbox (stream, status, attempts)",
     ),
 ];
-pub(super) const MYSQL_INDEX_COUNT: &str = "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rullst_outbox' AND INDEX_NAME = ?";
+pub(super) const MYSQL_INDEX_NAMES: &str = "SELECT DISTINCT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rullst_outbox'";
 
 // Dead-letters exhausted rows: pending ones, then those whose lease expired.
 pub(super) const POSTGRES_EXHAUST_PENDING: &str = "UPDATE rullst_outbox SET status = $1, claimed_by = $2, claim_key = $3, claim_expires_at_epoch = $4, last_error = $5 WHERE stream = $6 AND status = $7 AND attempts >= $8";
@@ -69,6 +69,57 @@ pub(super) const POSTGRES_CLAIM_UPDATE: &str = "UPDATE rullst_outbox SET status 
 pub(super) const PORTABLE_CLAIM_UPDATE: &str = "UPDATE rullst_outbox SET status = ?, attempts = attempts + 1, claimed_by = ?, claim_key = ?, claim_expires_at_epoch = ?, last_error = ? WHERE id = ? AND stream = ? AND ((status = ? AND available_at_epoch <= ?) OR (status = ? AND claim_expires_at_epoch <= ?)) AND attempts < ?";
 pub(super) const POSTGRES_CLAIM_FETCH: &str = "SELECT id, stream, event_key, event_kind, payload_json, attempts, claim_key, claim_expires_at_epoch FROM rullst_outbox WHERE id = $1 AND stream = $2 AND status = $3 AND claim_key = $4";
 pub(super) const PORTABLE_CLAIM_FETCH: &str = "SELECT id, stream, event_key, event_kind, payload_json, attempts, claim_key, claim_expires_at_epoch FROM rullst_outbox WHERE id = ? AND stream = ? AND status = ? AND claim_key = ?";
+/// The statements of one claim transaction for a driver.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct ClaimStatements {
+    pub(super) exhaust_pending: &'static str,
+    pub(super) exhaust_expired: &'static str,
+    pub(super) expired_candidate: &'static str,
+    pub(super) pending_candidate: &'static str,
+    pub(super) update: &'static str,
+    pub(super) fetch: &'static str,
+}
+
+pub(super) fn claim_statements(driver: &str) -> ClaimStatements {
+    match driver {
+        "postgres" => ClaimStatements {
+            exhaust_pending: POSTGRES_EXHAUST_PENDING,
+            exhaust_expired: POSTGRES_EXHAUST_EXPIRED,
+            expired_candidate: POSTGRES_EXPIRED_CANDIDATE,
+            pending_candidate: POSTGRES_PENDING_CANDIDATE,
+            update: POSTGRES_CLAIM_UPDATE,
+            fetch: POSTGRES_CLAIM_FETCH,
+        },
+        "mysql" => ClaimStatements {
+            exhaust_pending: PORTABLE_EXHAUST_PENDING,
+            exhaust_expired: PORTABLE_EXHAUST_EXPIRED,
+            expired_candidate: MYSQL_EXPIRED_CANDIDATE,
+            pending_candidate: MYSQL_PENDING_CANDIDATE,
+            update: PORTABLE_CLAIM_UPDATE,
+            fetch: PORTABLE_CLAIM_FETCH,
+        },
+        _ => ClaimStatements {
+            exhaust_pending: PORTABLE_EXHAUST_PENDING,
+            exhaust_expired: PORTABLE_EXHAUST_EXPIRED,
+            expired_candidate: SQLITE_EXPIRED_CANDIDATE,
+            pending_candidate: SQLITE_PENDING_CANDIDATE,
+            update: PORTABLE_CLAIM_UPDATE,
+            fetch: PORTABLE_CLAIM_FETCH,
+        },
+    }
+}
+
+/// The MySQL claim indexes missing from `existing`, the index names of the
+/// table.
+pub(super) fn missing_mysql_claim_indexes(
+    existing: &[String],
+) -> impl Iterator<Item = &'static str> + '_ {
+    MYSQL_CLAIM_INDEXES
+        .into_iter()
+        .filter(|(name, _)| !existing.iter().any(|index| index == name))
+        .map(|(_, create)| create)
+}
+
 pub(super) const POSTGRES_ACK: &str = "UPDATE rullst_outbox SET status = $1, claimed_by = $2, claim_key = $3, claim_expires_at_epoch = $4, delivered_at_epoch = $5 WHERE id = $6 AND status = $7 AND claim_key = $8 AND claim_expires_at_epoch > $9";
 pub(super) const PORTABLE_ACK: &str = "UPDATE rullst_outbox SET status = ?, claimed_by = ?, claim_key = ?, claim_expires_at_epoch = ?, delivered_at_epoch = ? WHERE id = ? AND status = ? AND claim_key = ? AND claim_expires_at_epoch > ?";
 pub(super) const POSTGRES_FAIL: &str = "UPDATE rullst_outbox SET status = CASE WHEN attempts >= $1 THEN $2 ELSE $3 END, available_at_epoch = $4, claimed_by = $5, claim_key = $6, claim_expires_at_epoch = $7, last_error = $8 WHERE id = $9 AND status = $10 AND claim_key = $11 AND claim_expires_at_epoch > $12";
@@ -89,6 +140,67 @@ mod tests {
                 "{column} upgrade DDL"
             );
         }
+    }
+
+    #[test]
+    fn each_driver_gets_its_own_claim_statements() {
+        let postgres = claim_statements("postgres");
+        let mysql = claim_statements("mysql");
+        let sqlite = claim_statements("sqlite");
+        assert_eq!(postgres.pending_candidate, POSTGRES_PENDING_CANDIDATE);
+        assert_eq!(postgres.expired_candidate, POSTGRES_EXPIRED_CANDIDATE);
+        assert_eq!(postgres.exhaust_pending, POSTGRES_EXHAUST_PENDING);
+        assert_eq!(postgres.exhaust_expired, POSTGRES_EXHAUST_EXPIRED);
+        assert_eq!(postgres.update, POSTGRES_CLAIM_UPDATE);
+        assert_eq!(postgres.fetch, POSTGRES_CLAIM_FETCH);
+        assert_eq!(mysql.pending_candidate, MYSQL_PENDING_CANDIDATE);
+        assert_eq!(mysql.expired_candidate, MYSQL_EXPIRED_CANDIDATE);
+        assert_eq!(sqlite.pending_candidate, SQLITE_PENDING_CANDIDATE);
+        assert_eq!(sqlite.expired_candidate, SQLITE_EXPIRED_CANDIDATE);
+        for portable in [&mysql, &sqlite] {
+            assert_eq!(portable.exhaust_pending, PORTABLE_EXHAUST_PENDING);
+            assert_eq!(portable.exhaust_expired, PORTABLE_EXHAUST_EXPIRED);
+            assert_eq!(portable.update, PORTABLE_CLAIM_UPDATE);
+            assert_eq!(portable.fetch, PORTABLE_CLAIM_FETCH);
+        }
+        // PostgreSQL and MySQL skip rows a concurrent claim locked; MySQL
+        // names the claim index.
+        for locking in [&postgres, &mysql] {
+            assert!(
+                locking
+                    .pending_candidate
+                    .ends_with("FOR UPDATE SKIP LOCKED")
+            );
+            assert!(
+                locking
+                    .expired_candidate
+                    .ends_with("FOR UPDATE SKIP LOCKED")
+            );
+        }
+        assert!(
+            mysql
+                .pending_candidate
+                .contains("INDEX(rullst_outbox rullst_outbox_claim_idx)")
+        );
+        assert!(!sqlite.pending_candidate.contains("FOR UPDATE"));
+        assert_eq!(claim_statements("any-other"), sqlite);
+    }
+
+    #[test]
+    fn mysql_adds_only_the_missing_claim_indexes() {
+        let names = |existing: &[&str]| {
+            let existing: Vec<String> = existing.iter().map(ToString::to_string).collect();
+            missing_mysql_claim_indexes(&existing).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names(&["PRIMARY"]),
+            [MYSQL_CLAIM_INDEXES[0].1, MYSQL_CLAIM_INDEXES[1].1]
+        );
+        assert_eq!(
+            names(&["rullst_outbox_claim_idx"]),
+            [MYSQL_CLAIM_INDEXES[1].1]
+        );
+        assert!(names(&["rullst_outbox_claim_idx", "rullst_outbox_attempts_idx"]).is_empty());
     }
 
     #[test]
