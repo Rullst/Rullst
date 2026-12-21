@@ -75,17 +75,14 @@ fn scan(
     let mut span = 0;
     let mut index = 0;
     while index < bytes.len() {
-        if let Some(range) = hidden.get(span) {
-            if range.end <= index {
-                span += 1;
-                continue;
-            }
-            if range.start <= index {
-                pending = false;
-                index = range.end;
-                span += 1;
-                continue;
-            }
+        // Spans are sorted and apart, and no escape skips a span's start.
+        if let Some(range) = hidden.get(span)
+            && range.start <= index
+        {
+            pending = false;
+            index = index.max(range.end);
+            span += 1;
+            continue;
         }
         let byte = bytes[index];
         if pending && !byte.is_ascii_whitespace() {
