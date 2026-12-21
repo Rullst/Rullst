@@ -105,7 +105,7 @@ fn a_ctrl_c_only_shutdown_is_reported() {
         ),
         tutorial_13_0.replace(
             "sse.shutdown();",
-            "let mut term = signal(SignalKind::terminate()).unwrap(); term.recv().await;",
+            "let mut term = signal(SignalKind::terminate())?; term.recv().await;",
         ),
         // `run_with_shutdown` named without a call, and no `ctrl_c`.
         "fn f() { let run = Server::run_with_shutdown; server.run_with_shutdown(3000, stop).await; }\n"
@@ -123,7 +123,7 @@ fn client() -> AiClient {
     let provider = OpenAiCompatibleProvider::deepseek("key");
     AiClient::new(provider)
 }
-fn auto() -> AiClient { AiClient::auto().unwrap() }
+fn auto() -> AiClient { AiClient::auto()? }
 "#;
     assert_eq!(lines(source, GUARDRAIL), [1]);
     assert_eq!(lines(source, TRUNCATED), [1]);
@@ -164,7 +164,7 @@ fn auto() -> AiClient { AiClient::auto().unwrap() }
 fn smtp_and_ses_drivers_in_code_are_reported_once_per_file() {
     let source = r#"fn mailer() -> SmtpDriver {
     std::env::set_var("MAIL_DRIVER", "smtp");
-    SmtpDriver::try_new("mock_smtp", 25, None, None).unwrap()
+    SmtpDriver::try_new("mock_smtp", 25, None, None)?
 }
 "#;
     assert_eq!(lines(source, MAIL), [1]);
