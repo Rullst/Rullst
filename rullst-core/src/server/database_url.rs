@@ -120,5 +120,5 @@ pub(crate) async fn load_config_file_and_unknown_server_keys(
     })?;
     let config = RullstConfig::from_toml(&content)
         .map_err(|error| ServerError::Configuration(error.to_string()))?;
-    Ok((config, crate::config::unknown_server_keys(&content)))
+    Ok((config, crate::config::ServerConfig::unknown_keys(&content)))
 }
