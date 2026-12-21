@@ -253,6 +253,11 @@ fn hash_file_blocking(
 impl Storage {
     /// Refuses, before anything is read, an upload this destination cannot
     /// take in one request and could not take in parts in this build.
+    // Only a build without `storage-multipart` refuses anything here, and
+    // `an_object_above_one_request_needs_uploads_in_parts_on_s3` covers that
+    // build; the mutation campaign builds every feature, where this is
+    // always `Ok(())`.
+    #[cfg_attr(mutants, mutants::skip)]
     pub(crate) fn check_upload_size(
         &self,
         len: u64,
