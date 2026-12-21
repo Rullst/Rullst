@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797851447845,
+  "lastUpdate": 1797856138377,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -27951,6 +27951,52 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 200,
             "range": "± 4",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "@venelouis",
+            "username": "venelouis",
+            "email": "37526748+venelouis@users.noreply.github.com"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "9c9708d93a9676b94cef6436b98db6c5d7e0d1b0",
+          "message": "fix(core): show dev panic details only to requests the telemetry rule treats as local (#1071)\n\n* fix(core): show dev panic details only to requests the telemetry rule treats as local\n\nThe panic page checked only the peer address. It now uses\ndev_telemetry::is_local, as GET /_rullst/errors/{id} does; other requests\nget a short 500 page with the error id.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(core): note that a router served without connect information shows dev panic details\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T11:36:36Z",
+          "url": "https://github.com/Rullst/Rullst/commit/9c9708d93a9676b94cef6436b98db6c5d7e0d1b0"
+        },
+        "date": 1797856137700,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1633,
+            "range": "± 54",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 323,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 3,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 388,
+            "range": "± 6",
             "unit": "ns/iter"
           }
         ]
