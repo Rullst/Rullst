@@ -343,13 +343,16 @@ Both bundled stores cap token-ID rows at three quarters of the entry quota and a
 rows per subject. Past either cap, `revoke_token` records a subject cutoff instead: every
 token of that subject issued no later than the revoked one is rejected, which is broader but
 never weaker. One principal that repeatedly logs in and out therefore cannot exhaust the
-quota, and subject revocations keep the remaining quarter. Subject entries are never pruned;
-size `max_entries` for the subjects that may revoke. Once token and subject rows fill the
+quota, and subject revocations keep the remaining quarter. Since 13.1.0 a subject cutoff
+that `revoke_token` wrote is removed once it is older than the longest token lifetime (30 days)
+plus 5 minutes, when every token it could reject has expired; entries that
+`revoke_subject_before` raised above session version 1 are never pruned. Size `max_entries` for the subjects that may revoke
+within 30 days and for every subject revoked by session version. Once token and subject rows fill the
 quota, revoking a token or a subject of an account that has no subject row yet fails with
 `JwtError::RevocationStoreCapacity` and revokes nothing, so that account's tokens stay valid
 until they expire. Widened `revoke_token` calls write subject rows too, so ordinary sign-outs
-consume the reserve over time: monitor the store and treat `RevocationStoreCapacity` on a
-sign-out as an incident. `SqliteJwtRevocationStore::connect`
+consume the reserve within those 30 days: monitor the store and treat `RevocationStoreCapacity`
+on a sign-out as an incident. `SqliteJwtRevocationStore::connect`
 adds a `subject` and a `revoked_through_iat` column to an existing file. Earlier releases can
 still open it but ignore subject cutoffs, so upgrade every process sharing the file.
 

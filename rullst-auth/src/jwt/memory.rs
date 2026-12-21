@@ -13,8 +13,9 @@ use std::sync::{Mutex, MutexGuard};
 /// `max_entries` covers token and subject entries together. Token entries may
 /// use at most three quarters of it and 64 per subject; beyond either bound,
 /// `revoke_token` records a subject cutoff that rejects every token of that
-/// subject issued no later than the revoked one. Subject entries are retained
-/// for the lifetime of the store.
+/// subject issued no later than the revoked one. Since 13.1.0 such a
+/// cutoff is dropped once every token it could reject has expired; entries
+/// that raise the session version are retained for the lifetime of the store.
 pub struct InMemoryJwtRevocationStore {
     state: Mutex<InMemoryRevocationState>,
     max_entries: usize,
@@ -25,6 +26,22 @@ struct InMemoryRevocationState {
     /// Active token revocations: `jti` to (`exp`, subject).
     revoked_tokens: HashMap<String, (u64, String)>,
     subjects: HashMap<String, SubjectRevocation>,
+}
+
+impl InMemoryRevocationState {
+    /// Drops expired token entries and subject cutoffs that can no longer
+    /// reject a live token ([`super::quota::subject_row_expired`]).
+    fn prune(&mut self, now: u64) {
+        self.revoked_tokens
+            .retain(|_, (expires_at, _)| *expires_at > now);
+        self.subjects.retain(|_, revocation| {
+            !super::quota::subject_row_expired(
+                revocation.minimum_session_version,
+                revocation.revoked_through_iat.unwrap_or(0),
+                now,
+            )
+        });
+    }
 }
 
 #[derive(Default)]
@@ -60,9 +77,7 @@ impl InMemoryJwtRevocationStore {
             return Ok(());
         }
         let mut state = self.lock_state()?;
-        state
-            .revoked_tokens
-            .retain(|_, (expires_at, _)| *expires_at > now);
+        state.prune(now);
         if let Some((expires_at, _)) = state.revoked_tokens.get_mut(&claims.jti) {
             *expires_at = (*expires_at).max(claims.exp);
             return Ok(());
@@ -104,9 +119,7 @@ impl InMemoryJwtRevocationStore {
         }
         let now = unix_time()?;
         let mut state = self.lock_state()?;
-        state
-            .revoked_tokens
-            .retain(|_, (expires_at, _)| *expires_at > now);
+        state.prune(now);
         let entry = self.subject_entry(&mut state, &subject)?;
         entry.minimum_session_version = entry.minimum_session_version.max(minimum_session_version);
         Ok(())
@@ -148,9 +161,7 @@ impl JwtRevocationStore for InMemoryJwtRevocationStore {
 
     fn is_revoked(&self, claims: &ApplicationJwtClaims, now: u64) -> Result<bool, JwtError> {
         let mut state = self.lock_state()?;
-        state
-            .revoked_tokens
-            .retain(|_, (expires_at, _)| *expires_at > now);
+        state.prune(now);
         if state.revoked_tokens.contains_key(&claims.jti) {
             return Ok(true);
         }

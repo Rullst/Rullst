@@ -55,8 +55,11 @@ impl SqliteJwtRevocationSnapshot {
 /// Token rows may use at most three quarters of `max_entries` and 64 active
 /// rows per subject. Beyond either bound, `revoke_token` records a subject
 /// cutoff that rejects every token of that subject issued no later than the
-/// revoked one, so one principal cannot exhaust the quota for others. Subject
-/// rows are never pruned; size `max_entries` for the subjects that may revoke.
+/// revoked one, so one principal cannot exhaust the quota for others. Since
+/// 13.1.0 such a cutoff row is deleted once its cutoff is more than the
+/// longest token lifetime (30 days) plus 5 minutes old, when every token it
+/// could reject has expired. Rows that `revoke_subject_before` raised above
+/// session version 1 are never pruned; size `max_entries` for the subjects that may revoke.
 /// `connect` adds the nullable `subject` and `revoked_through_iat` columns to
 /// an older file; releases without this change ignore subject cutoffs.
 #[derive(Clone)]
@@ -300,13 +303,26 @@ impl AsyncJwtRevocationStore for SqliteJwtRevocationStore {
     }
 }
 
+/// Deletes expired token rows and the subject rows that are only an
+/// issue-time cutoff older than any token that could still be live
+/// ([`super::quota::subject_row_expired`]); rows that raise the session
+/// version are kept.
 async fn prune_expired(connection: &mut SqliteConnection, now: u64) -> Result<(), JwtError> {
+    let bound = i64::try_from(super::quota::expired_cutoff_bound(now))
+        .map_err(|_| JwtError::InvalidSystemTime)?;
     let now = i64::try_from(now).map_err(|_| JwtError::InvalidSystemTime)?;
     sqlx::query("DELETE FROM rullst_auth_jwt_tokens WHERE expires_at <= ?")
         .bind(now)
         .execute(&mut *connection)
         .await
         .map_err(|_| backend_error("prune expired token revocations"))?;
+    sqlx::query(
+        "DELETE FROM rullst_auth_jwt_subjects WHERE minimum_session_version <= 1 AND revoked_through_iat > 0 AND revoked_through_iat < ?",
+    )
+    .bind(bound)
+    .execute(&mut *connection)
+    .await
+    .map_err(|_| backend_error("prune expired subject cutoffs"))?;
     Ok(())
 }
 

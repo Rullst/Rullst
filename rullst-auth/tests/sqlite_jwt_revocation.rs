@@ -430,3 +430,69 @@ async fn legacy_revocation_files_gain_additive_columns_and_stay_compatible() {
     reopened.close().await;
     remove_database(&path);
 }
+
+#[tokio::test]
+async fn widened_cutoffs_older_than_any_live_token_are_pruned() {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("system clock should follow epoch")
+        .as_secs();
+    let old = now - (30 * 24 * 60 * 60 + 5 * 60) - 10;
+    for (label, cutoff, versioned, room) in [
+        ("old", old, false, true),
+        ("recent", now - 10, false, false),
+        ("versioned", old, true, false),
+    ] {
+        let path = temporary_database(&format!("prune-{label}"));
+        let store = SqliteJwtRevocationStore::connect(&database_url(&path), 4)
+            .await
+            .expect("store");
+        for index in 0..3 {
+            store
+                .revoke_token(&claims_issued_at(
+                    format!("token-{index}"),
+                    &format!("learner-{index}"),
+                    now - 1,
+                ))
+                .await
+                .expect("token row");
+        }
+        if versioned {
+            store
+                .revoke_subject_before("learner-3", 2)
+                .await
+                .expect("subject row");
+        }
+        // The token share is full, so this widens to a subject cutoff.
+        store
+            .revoke_token(&claims_issued_at(
+                "widened".to_string(),
+                "learner-3",
+                cutoff,
+            ))
+            .await
+            .expect("widened revocation");
+        let next = claims_issued_at("next".to_string(), "learner-4", now - 1);
+        match store.revoke_token(&next).await {
+            Ok(()) => {
+                assert!(room, "{label}");
+                assert!(revoked(&store, &next).await);
+            }
+            Err(JwtError::RevocationStoreCapacity) => assert!(!room, "{label}"),
+            Err(error) => panic!("unexpected revocation error: {error}"),
+        }
+        let snapshot = store.snapshot().await.expect("snapshot");
+        assert_eq!(
+            (snapshot.token_revocations(), snapshot.subject_revocations()),
+            (3, 1),
+            "{label}"
+        );
+        if versioned {
+            let mut older_session = claims_issued_at("older".to_string(), "learner-3", now);
+            older_session.session_version = 1;
+            assert!(revoked(&store, &older_session).await);
+        }
+        store.close().await;
+        remove_database(&path);
+    }
+}
