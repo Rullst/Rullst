@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797834186648,
+  "lastUpdate": 1797834863146,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -44999,6 +44999,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1503,
             "range": "± 17",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4c8eaf9d9070ec8da51925dc7c49b79e6e59a179",
+          "message": "fix(ai): refuse images whose label runs on to a remote destination (#1060)\n\n* fix(ai): refuse images whose label runs on to a remote destination\n\nRead each `]` that closes no bracket opened after a non-inline image as\na possible end of its label, in four bracket readings, and judge the\ndestination or reference that follows it.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* refactor(ai): drop the unreachable span branch of the run-on scan\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(ai): judge more run-on targets after Markdown images\n\nMake images with a local destination candidates, sort label ends, accept\nUnicode white space and quote markers before a target, judge the first\n`](` and `][` after an image in a paragraph where spans are hidden, treat\na nested `] (` as unclear and white space inside a leading `//` as an\naddress.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(ai): judge inline destinations in the run-on reading and pin the cap\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T03:29:21-03:00",
+          "tree_id": "7fa85afe8d3458fc33020d678e5a5ec50846a220",
+          "url": "https://github.com/Rullst/Rullst/commit/4c8eaf9d9070ec8da51925dc7c49b79e6e59a179"
+        },
+        "date": 1797834858168,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 390,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 506,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 139,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 811,
+            "range": "± 12",
             "unit": "ns/iter"
           }
         ]
