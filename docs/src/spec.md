@@ -870,9 +870,10 @@ cookies only.
 The same scaffolds generate a password change and a password reset by email
 (`src/controllers/password_controller.rs`, `src/models/password_reset.rs` and
 a `password_reset_tokens` migration) and enable the `mail` feature. Every
-submission is behind CSRF and the per-client `credential_rate_limit`, and every
-new password follows the registration policy (12 characters to 72 bytes) and
-must match its confirmation.
+submission is behind CSRF and `credential_rate_limit` (a budget per client and
+a share per IPv6 /48, kept in the application process), and every new password
+follows the registration policy (12 characters to 72 bytes) and must match its
+confirmation.
 
 - `GET`/`POST /password/change`, behind `auth_middleware`, verifies the current
   password with Argon2id on the bounded blocking pool (an account without a

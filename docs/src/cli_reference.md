@@ -1710,7 +1710,9 @@ compile or apply the users migration. Generated code names the ORM through the
 `rullst::orm` facade, so no direct `rullst-orm` dependency is needed. Mounting
 routes (including `POST /logout/everywhere`, `/password/change` and the three
 `/sessions` routes behind `auth_middleware`, and `credential_rate_limit` on the
-password submissions),
+password submissions, which budgets each client and, since 13.1.0-rc.2, the
+clients of each IPv6 /48 together; behind a reverse proxy it needs
+`[security] trusted_proxies`),
 the security baseline and the mail settings (`MAIL_DRIVER`, `MAIL_FROM`,
 `RULLST_PUBLIC_ORIGIN`) remain application work, as does calling
 `User::revoke_sessions` when you deactivate an account. The SaaS starter and

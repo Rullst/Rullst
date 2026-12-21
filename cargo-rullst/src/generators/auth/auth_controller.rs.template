@@ -7,6 +7,7 @@ use rullst::server::{
     Extension, Form, HeaderMap, IntoResponse, Next, Redirect, Request, Response, StatusCode, Uri,
 };
 use serde::Deserialize;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
@@ -20,28 +21,77 @@ pub(crate) const DUMMY_PASSWORD_HASH: &str =
 const MAX_CONCURRENT_PASSWORD_WORK: usize = 4;
 /// How long a submission waits for password capacity before receiving 503.
 const PASSWORD_WORK_WAIT: Duration = Duration::from_secs(2);
-/// Credential submissions each client may make per minute (burst and refill).
+/// Credential submissions each client (an IPv4 address or an IPv6 /64) may
+/// make per minute (burst and refill).
 const CREDENTIAL_ATTEMPTS_PER_MINUTE: f64 = 10.0;
+/// Credential submissions the clients of one IPv6 /48 (the prefix commonly
+/// delegated to one site) may make per minute together: twelve clients'
+/// budgets, so a household or office is not refused while the /64s of one
+/// allocation do not each get their own. The subscribers of one residential
+/// or mobile operator can share a /48, and then this budget. IPv4 has none.
+const NETWORK_CREDENTIAL_ATTEMPTS_PER_MINUTE: f64 = 120.0;
 const BUSY_MESSAGE: &str = "Too many sign-in requests are in progress. Try again in a moment.";
 
 static PASSWORD_WORK: LazyLock<Arc<Semaphore>> =
     LazyLock::new(|| Arc::new(Semaphore::new(MAX_CONCURRENT_PASSWORD_WORK)));
 
+/// The credential budgets. They are kept in this process: several
+/// application processes each have their own, so lower the two constants to
+/// match.
 static CREDENTIAL_LIMITER: LazyLock<rullst::RateLimiter> = LazyLock::new(|| {
     rullst::RateLimiter::new(rullst::RateLimitConfig::per_minute(
         CREDENTIAL_ATTEMPTS_PER_MINUTE,
     ))
 });
+static NETWORK_CREDENTIAL_LIMITER: LazyLock<rullst::RateLimiter> = LazyLock::new(|| {
+    rullst::RateLimiter::new(rullst::RateLimitConfig::per_minute(
+        NETWORK_CREDENTIAL_ATTEMPTS_PER_MINUTE,
+    ))
+});
+/// No tokens: a refusal gets the framework's `429` (`refused by rate-limit`).
+static REFUSED: LazyLock<rullst::RateLimiter> = LazyLock::new(|| {
+    rullst::RateLimiter::new(rullst::RateLimitConfig::new(0.0, 0.0))
+        .with_key_extractor(|_| String::new())
+});
 
 /// Route middleware for `POST /login`, `POST /register` and the password
 /// change and reset submissions. Each one runs Argon2id or sends mail, so it
-/// is budgeted per client before the handler runs. The
-/// budget is keyed by the connecting peer: behind a reverse proxy, configure
+/// is budgeted per client and per IPv6 /48 before the handler runs. The
+/// budgets are keyed by the connecting peer: behind a reverse proxy, configure
 /// `[security] trusted_proxies` so clients do not share the proxy's budget
 /// (`cargo rullst deploy --platform vps` does this for its Caddy proxy).
 pub async fn credential_rate_limit(request: Request, next: Next) -> Response {
-    rullst::rate_limit_middleware(rullst::RateLimiter::clone(&CREDENTIAL_LIMITER), request, next)
-        .await
+    if admits_credentials(&request) {
+        next.run(request).await
+    } else {
+        rullst::rate_limit_middleware(rullst::RateLimiter::clone(&REFUSED), request, next).await
+    }
+}
+
+/// Takes an attempt from the client's budget, then one from the share of
+/// its IPv6 /48. The client's budget comes first, so a client over its own
+/// limit does not spend the share of the other clients of its network.
+fn admits_credentials(request: &Request) -> bool {
+    let client = rullst::resilience::default_key_extractor(request);
+    if !CREDENTIAL_LIMITER.check_and_consume(&client) {
+        return false;
+    }
+    let network = request
+        .extensions()
+        .get::<rullst::extract::ConnectInfo<SocketAddr>>()
+        .and_then(|rullst::extract::ConnectInfo(peer)| network_key(peer.ip()));
+    network.is_none_or(|network| NETWORK_CREDENTIAL_LIMITER.check_and_consume(&network))
+}
+
+/// The /48 of an IPv6 client; `None` for IPv4, also when IPv4-mapped.
+fn network_key(client: IpAddr) -> Option<String> {
+    match client.to_canonical() {
+        IpAddr::V4(_) => None,
+        IpAddr::V6(address) => {
+            let [a, b, c, ..] = address.segments();
+            Some(format!("{a:x}:{b:x}:{c:x}::/48"))
+        }
+    }
 }
 
 pub(crate) enum PasswordWorkError {
