@@ -8,7 +8,7 @@
 //! than [`SETTLE_MARGIN`] older than the lookup is read but not cached, so an
 //! edit within the file system's timestamp granularity cannot hide behind an
 //! unchanged stamp. A missing file is an absent setting and drops the cached
-//! copy; anything else unexpected (a directory, a failed `metadata` call) is
+//! copy; anything that is not a regular file, or a failed `metadata` call, is
 //! read without the cache, which reports the errors the uncached lookup did.
 //!
 //! The cache is per thread, so lookups share no lock; each thread reads the
@@ -58,6 +58,8 @@ fn value_at(path: &Path, name: &str, now: SystemTime) -> Result<Option<String>, 
             replace(None);
             return Ok(None);
         }
+        // Not a regular file (a device or pipe may give other content on
+        // every open), or `metadata` failed: read without the cache.
         _ => None,
     };
     if let Some(parsed) = stamp.as_ref().and_then(|stamp| cached(path, stamp)) {
@@ -236,7 +238,9 @@ fn changed(metadata: &std::fs::Metadata) -> Option<SystemTime> {
     SystemTime::UNIX_EPOCH.checked_add(Duration::new(seconds, nanoseconds))
 }
 
+// Not compiled on Linux, where the mutation gate runs.
 #[cfg(not(unix))]
+#[cfg_attr(test, mutants::skip)]
 fn changed(metadata: &std::fs::Metadata) -> Option<SystemTime> {
     metadata.created().ok()
 }
@@ -247,8 +251,10 @@ fn identity(_path: &Path, metadata: &std::fs::Metadata) -> Option<Identity> {
     Some((metadata.dev(), metadata.ino()))
 }
 
-/// `./.env` names another file after the working directory changes.
+/// `./.env` names another file after the working directory changes. Not
+/// compiled on Linux, where the mutation gate runs.
 #[cfg(not(unix))]
+#[cfg_attr(test, mutants::skip)]
 fn identity(path: &Path, _metadata: &std::fs::Metadata) -> Option<Identity> {
     std::path::absolute(path).ok()
 }

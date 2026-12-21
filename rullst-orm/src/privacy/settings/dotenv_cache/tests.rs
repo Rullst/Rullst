@@ -294,3 +294,17 @@ fn a_path_that_cannot_be_examined_reports_the_read_error() {
     );
     assert_eq!(reads(), before + 1);
 }
+
+/// Only a regular file is cached: a device or pipe may give other content on
+/// every open.
+#[cfg(unix)]
+#[test]
+fn a_file_that_is_not_regular_is_read_on_every_lookup() {
+    let project = Project::new();
+    std::os::unix::fs::symlink("/dev/null", project.dotenv()).unwrap();
+    let before = reads();
+    for _ in 0..2 {
+        assert_eq!(value_at(&project.dotenv(), "NAME", later()).unwrap(), None);
+    }
+    assert_eq!(reads(), before + 2);
+}
