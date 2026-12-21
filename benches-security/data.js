@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797867561813,
+  "lastUpdate": 1797875323633,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -31878,6 +31878,60 @@ window.BENCHMARK_DATA = {
           {
             "name": "vault_secret/vault_secret_new_and_drop",
             "value": 13,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "014c19c1b4cb4dd0fff1d61f6d09762846847656",
+          "message": "feat(cli): run Server's Rullst.toml start-up checks in cargo rullst doctor (#1077)\n\n* feat(cli): run Server's Rullst.toml start-up checks in cargo rullst doctor\n\n- doctor fails config.rullst_toml with the error start-up stops on: parse\n  (journal mode included), [database], [security] and [server] limits,\n  through Core's RullstConfig::validate and the new ServerConfig::validate.\n- Warns on unknown [server] keys and on single_statement_save = true while\n  the query timeout is on.\n- Checks the workspace root's and each member's Rullst.toml, also from a\n  virtual workspace root, and names a file it cannot read.\n- The environment check follows Server's precedence, reads [app].env and\n  warns when 13.1 behavior has no environment.\n- Core: ServerConfig::validate, ServerConfig::unknown_keys and\n  ConfigError::InvalidServerConfiguration; Limits::resolve shares the range\n  checks.\n\nFixes #1051\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(cli): accept Core's own journal-mode parse error when it is built with the ORM\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T14:26:00-03:00",
+          "tree_id": "726518904190480fd8cd2a150a1812bf1f700f05",
+          "url": "https://github.com/Rullst/Rullst/commit/014c19c1b4cb4dd0fff1d61f6d09762846847656"
+        },
+        "date": 1797875323058,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 3555,
+            "range": "± 18",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 392,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 7,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 3,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 10,
             "range": "± 0",
             "unit": "ns/iter"
           }
