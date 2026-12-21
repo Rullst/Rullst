@@ -145,7 +145,12 @@ let message = Message::new()
 Mail::enqueue(&queue, message).await?;
 
 // Keep `worker_handle` in application state; shut it down during graceful exit.
-worker_handle.shutdown().await?;
+// `shutdown` also returns the first worker error not yet read with
+// `next_error()`, a failed delivery included, so log it rather than fail the
+// exit with it.
+if let Err(error) = worker_handle.shutdown().await {
+    tracing::warn!(%error, "queue worker reported an error before it stopped");
+}
 # Ok(())
 # }
 ```

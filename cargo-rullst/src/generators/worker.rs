@@ -124,8 +124,12 @@ fn startup_guidance(backend: QueueBackend) -> Vec<&'static str> {
         "     let worker_handle = workers::start_workers(worker)?;",
         "  3. After the server returns (Server::run ends on Ctrl+C or SIGTERM), stop the",
         "     worker, so a job in flight goes back to the queue at once instead of waiting",
-        "     for its lease to stall (dropping the handle aborts the worker without that):",
-        "     worker_handle.shutdown().await?;",
+        "     for its lease to stall (dropping the handle aborts the worker without that).",
+        "     shutdown() also returns the first worker error not yet read with next_error(),",
+        "     such as a job that failed hours ago, so log it instead of failing main with it:",
+        "     if let Err(error) = worker_handle.shutdown().await {",
+        "         tracing::warn!(%error, \"queue worker reported an error before it stopped\");",
+        "     }",
     ]);
     lines
 }
@@ -386,7 +390,11 @@ mod tests {
     fn generated_startup_guidance_uses_the_fallible_worker_api() {
         let guidance = startup_guidance(QueueBackend::Sqlite).join("\n");
         assert!(guidance.contains("let worker_handle = workers::start_workers(worker)?;"));
-        assert!(guidance.contains("worker_handle.shutdown().await?;"));
+        assert!(guidance.contains(
+            "     if let Err(error) = worker_handle.shutdown().await {\n         tracing::warn!(%error, \"queue worker reported an error before it stopped\");\n     }"
+        ));
+        // A job that failed earlier must not make a normal stop fail.
+        assert!(!guidance.contains("shutdown().await?"), "{guidance}");
         assert!(!guidance.contains("_worker_handle"), "{guidance}");
         assert!(!guidance.contains("worker.run();"));
         assert!(WORKER_START_HELPER.contains("worker.run()?"));
