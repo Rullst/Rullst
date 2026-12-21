@@ -28,12 +28,13 @@ const CASES: [(&[&str], bool, bool); 14] = [
     (&["no-cache=\"X-Id, private\", max-age=60"], true, false),
 ];
 
-/// Answers `/case/<n>` with the `Cache-Control` values of `CASES[n]`.
+/// Answers `/case?n=<n>` with the `Cache-Control` values of `CASES[n]`.
 fn routes() -> Router {
     Router::new().route(
-        "/case/{n}",
+        "/case",
         get(
-            |axum::extract::Path(n): axum::extract::Path<usize>| async move {
+            |axum::extract::Query(case): axum::extract::Query<Case>| async move {
+                let n = case.n;
                 let mut response = "page".into_response();
                 for value in CASES[n].0 {
                     response.headers_mut().append(
@@ -47,13 +48,18 @@ fn routes() -> Router {
     )
 }
 
-/// Whether a first `GET /case/<n>` sets the cookie, and the response's
+#[derive(serde::Deserialize)]
+struct Case {
+    n: usize,
+}
+
+/// Whether a first `GET /case?n=<n>` sets the cookie, and the response's
 /// `Cache-Control` values.
 async fn first_visit(app: &Router, n: usize) -> (bool, Vec<String>) {
     let response = app
         .clone()
         .oneshot(
-            Request::get(format!("/case/{n}"))
+            Request::get("/case?n=".to_owned() + &n.to_string())
                 .body(Body::empty())
                 .unwrap(),
         )
