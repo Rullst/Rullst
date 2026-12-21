@@ -54,10 +54,7 @@ pub(super) fn value(path: &Path, name: &str) -> Result<Option<String>, PrivacyEr
 fn value_at(path: &Path, name: &str, now: SystemTime) -> Result<Option<String>, PrivacyError> {
     let stamp = match std::fs::metadata(path) {
         Ok(metadata) if metadata.is_file() => FileStamp::new(path, &metadata),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            replace(None);
-            return Ok(None);
-        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return unreadable(&error),
         // Not a regular file (a device or pipe may give other content on
         // every open), or `metadata` failed: read without the cache.
         _ => None,
@@ -65,9 +62,9 @@ fn value_at(path: &Path, name: &str, now: SystemTime) -> Result<Option<String>, 
     if let Some(parsed) = stamp.as_ref().and_then(|stamp| cached(path, stamp)) {
         return lookup(&parsed, name);
     }
-    let Some(content) = read(path)? else {
-        replace(None);
-        return Ok(None);
+    let content = match read(path) {
+        Ok(content) => content,
+        Err(error) => return unreadable(&error),
     };
     // Recorded before parsing: a variable changed in between leaves the copy
     // stale, never wrongly current.
@@ -109,17 +106,23 @@ fn replace(entry: Option<Cached>) {
     });
 }
 
-fn read(path: &Path) -> Result<Option<Zeroizing<String>>, PrivacyError> {
+fn read(path: &Path) -> std::io::Result<Zeroizing<String>> {
     #[cfg(test)]
     READS.with(|reads| reads.set(reads.get() + 1));
-    match std::fs::read_to_string(path) {
-        Ok(content) => Ok(Some(Zeroizing::new(content))),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(PrivacyError::EnvError(format!(
-            ".env could not be read: {}",
-            error.kind()
-        ))),
+    std::fs::read_to_string(path).map(Zeroizing::new)
+}
+
+/// A missing file is an absent setting and drops the cached copy; any other
+/// failure is reported by kind, never with the path or content.
+fn unreadable(error: &std::io::Error) -> Result<Option<String>, PrivacyError> {
+    if error.kind() == std::io::ErrorKind::NotFound {
+        replace(None);
+        return Ok(None);
     }
+    Err(PrivacyError::EnvError(format!(
+        ".env could not be read: {}",
+        error.kind()
+    )))
 }
 
 /// Every entry, the last one winning. Errors name the failing entry, never
