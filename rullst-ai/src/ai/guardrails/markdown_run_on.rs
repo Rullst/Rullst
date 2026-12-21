@@ -202,8 +202,8 @@ fn target_in_paragraph(rest: &str) -> Option<Target<'_>> {
     }
 }
 
-/// The index where each paragraph of `bytes` starts: the start of the text
-/// and the start of each line that follows a line break before a blank line.
+/// Where each paragraph of `bytes` starts: the start of the text and each
+/// line break before a blank line.
 fn paragraph_starts(bytes: &[u8]) -> Vec<usize> {
     std::iter::once(0)
         .chain(
@@ -211,7 +211,7 @@ fn paragraph_starts(bytes: &[u8]) -> Vec<usize> {
                 .iter()
                 .enumerate()
                 .filter(|(index, byte)| **byte == b'\n' && blank_line_follows(&bytes[index + 1..]))
-                .map(|(index, _)| index + 1),
+                .map(|(index, _)| index),
         )
         .collect()
 }
@@ -268,7 +268,7 @@ fn in_plain_code_span(text: &str, starts: &[usize], bang: usize) -> bool {
     let mut index = bang;
     while index < line {
         let run = run_at(index);
-        if run > 0 && Some(run) == length {
+        if Some(run) == length {
             return true;
         }
         index += run.max(1);

@@ -257,6 +257,16 @@ fn every_target_after_an_image_in_its_paragraph_is_judged() {
         "`` ` ![a] x [c](https://evil.example/x) `",
         "a `\nb ` ![a] x [c](https://evil.example/x) ` d",
         "` ![a] x\n[c](https://evil.example/x) `",
+        "a `\rb ` ![a] x [c](https://evil.example/x) ` d",
+        "` ![a] x\r[c](https://evil.example/x) `",
+        "a <b> ` ![a] x [c](https://evil.example/x) `",
+        "`a` ![a] `b` [c](https://evil.example/x)",
+        "` ![a] x `` [c](https://evil.example/x)",
+        // A block quote marker opens a line.
+        "![a] x [b]\n> (https://evil.example/x)",
+        "![a] x [b]\r> (https://evil.example/x)",
+        // Images read in the order of their `!`.
+        "![![a] b]\n\n![c] x [d](https://evil.example/x)",
     ]);
     assert_accepted(&[
         // A code span every renderer pairs alike hides the image, and a
@@ -265,7 +275,11 @@ fn every_target_after_an_image_in_its_paragraph_is_judged() {
         "Use `a` or `vec![x]`, see [docs](https://example.com)",
         "``vec![x]`` and see [docs](https://example.com)",
         "vec![x]\n\nsee [docs](https://example.com)",
+        "a ` b\n\n`vec![x]` and see [docs](https://example.com)",
+        "`a[0] vec![x]` and see [docs](https://example.com)",
         "![a] x [b]\n\n(https://example.com)",
+        // `>` stands before a target only where it opens a line.
+        "vec![x] AsRef<[u8]>>(data: T)",
         "![a][l] and [docs][d]\n\n[l]: a.png\n[d]: b.md",
     ]);
 }
