@@ -32,6 +32,7 @@ mod functions;
 mod generated_limits;
 mod limits;
 mod markup;
+mod minor_13_1;
 mod non_exhaustive_globs;
 mod raw_text;
 mod rc1_experimental;

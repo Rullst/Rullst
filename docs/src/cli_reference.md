@@ -585,6 +585,12 @@ version or be combined with `--all-rules`. When the project already uses the
 target version, the rules introduced in it were skipped too, and the plan says
 so with a `WARNING:` line that suggests `--from` with the release before it
 (`rule_selection.target_rules_skipped` in JSON).
+For a 13.1 or later target the plan lists the defaults that `[app] behavior`
+can opt in to when a `Rullst.toml` selects an earlier behavior, or when an
+application has none; since 13.1.0-rc.2 it reads `Rullst.toml` at the
+workspace root and in every package, names the file when it is not the
+root's own, and names a `Rullst.toml` it cannot read instead of leaving the
+section out (`behavior_version` in JSON, with `sources` and `unreadable`).
 `update project verify`/`review`/`apply` refuse a preparation with must-change
 findings; preparations apply every rule. In JSON, each
 `source_findings` element keeps `path`, `line`, `code`, `severity` (`BLOCKER`

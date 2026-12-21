@@ -222,18 +222,8 @@ pub(super) fn plan_text(
             lines.push(format!("{label}: {url}"));
         }
     }
-    if let Some(behavior) = super::behavior::summary(root, target) {
-        lines.push(format!(
-            "Behavior defaults ([app] behavior): project uses {}; target {target} offers {} (opt-in)",
-            behavior.current, behavior.latest
-        ));
-        for (version, summary) in behavior.opt_in_changes {
-            lines.push(format!("  - {version}: {summary}"));
-        }
-        lines.push(format!(
-            "  Opt in by setting `behavior = \"{}\"` under `[app]` in `Rullst.toml` after verifying production sets `RULLST_ENV`.",
-            behavior.latest
-        ));
+    if let Some(behavior) = super::behavior::summary(root, plans, target) {
+        lines.extend(behavior.text_lines(target));
     }
     lines.join("\n")
 }
@@ -341,18 +331,8 @@ pub(super) fn render_report(
             relative_report_path(root, path)
         ));
     }
-    if let Some(behavior) = super::behavior::summary(root, target) {
-        report.push_str(&format!(
-            "\n## Behavior defaults\n\nProject `[app] behavior`: `{}` (target `{target}` offers `{}` as opt-in):\n\n",
-            behavior.current, behavior.latest
-        ));
-        for (version, summary) in behavior.opt_in_changes {
-            report.push_str(&format!("- `{version}`: {summary}\n"));
-        }
-        report.push_str(&format!(
-            "\nOpt in by setting `behavior = \"{}\"` under `[app]` in `Rullst.toml` after verifying deployment environments set `RULLST_ENV`.\n",
-            behavior.latest
-        ));
+    if let Some(behavior) = super::behavior::summary(root, plans, target) {
+        report.push_str(&behavior.markdown(target));
     }
     report.push_str(
         "\n## Mandatory manual gates\n\n- Review every diff and the migration guide for the target major.\n- Restore a database backup into a disposable environment and rehearse migrations and rollback.\n- Run formatting, Clippy, the complete application tests, authorization negatives and a production-profile smoke test.\n- Revalidate Nexus, Studio, providers, proxy trust, CSRF/CORS and secrets.\n",
@@ -372,6 +352,9 @@ pub(super) fn render_report(
 /// (`path`, `line`, `from`, `to`), `migration_guides` lists every section
 /// the plan links, in reading order (`migration_guide` is the first), and
 /// `rule_selection.hidden_by_rule` counts the hidden findings per rule code.
+/// `behavior_version` adds `sources` (the `Rullst.toml` files behind the
+/// latest behavior) and `unreadable` (`path` and `reason`), and its `current`
+/// is `null` when no `Rullst.toml` could be read.
 pub(super) fn render_json_report(
     root: &Path,
     target: &Version,
@@ -448,20 +431,8 @@ pub(super) fn render_json_report(
             "target_rules_skipped": at_target_warning(target, &scan.selection).is_some(),
         },
         "unscanned_sources": unscanned,
-        "behavior_version": super::behavior::summary(root, target).map(|behavior| {
-            serde_json::json!({
-                "current": behavior.current.as_str(),
-                "latest": behavior.latest.as_str(),
-                "opt_in_changes": behavior
-                    .opt_in_changes
-                    .into_iter()
-                    .map(|(version, summary)| serde_json::json!({
-                        "version": version,
-                        "summary": summary,
-                    }))
-                    .collect::<Vec<_>>(),
-            })
-        }),
+        "behavior_version": super::behavior::summary(root, plans, target)
+            .map(|behavior| behavior.json()),
         "migration_guide": guide_urls(&scan.selection, target).first(),
         "migration_guides": guide_urls(&scan.selection, target),
         "automatic_scope": [
