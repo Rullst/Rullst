@@ -211,10 +211,23 @@ async fn under_13_1_the_shield_count_is_released_on_every_exit() {
     shield.shutdown();
 }
 
+/// What a client that sent half of its body saw within its patience.
+#[derive(Debug, PartialEq, Eq)]
+enum Seen {
+    /// The status line of a response.
+    Answer(String),
+    /// The connection was closed or reset: the server answered without
+    /// reading the rest of the body, and on Windows the reset can discard
+    /// the response before the client reads it.
+    Closed,
+    /// Nothing.
+    Nothing,
+}
+
 /// Sends the head of a 1 MiB `text/plain` `POST` and half its body to
-/// `app` over a loopback connection, and returns the status line that
-/// arrives within `patience`, if any.
-async fn half_a_body(app: axum::Router, patience: Duration) -> Option<String> {
+/// `app` over a loopback connection, and returns what arrives within
+/// `patience`.
+async fn half_a_body(app: axum::Router, patience: Duration) -> Seen {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let server = tokio::spawn(async move {
@@ -243,9 +256,14 @@ async fn half_a_body(app: axum::Router, patience: Duration) -> Option<String> {
     let read = tokio::time::timeout(patience, reader.read(&mut answer)).await;
     server.abort();
     sender.abort();
-    let read = read.ok()?.unwrap();
-    let answer = String::from_utf8_lossy(&answer[..read]).into_owned();
-    answer.lines().next().map(str::to_owned)
+    match read {
+        Err(_) => Seen::Nothing,
+        Ok(Ok(0) | Err(_)) => Seen::Closed,
+        Ok(Ok(read)) => String::from_utf8_lossy(&answer[..read])
+            .lines()
+            .next()
+            .map_or(Seen::Closed, |line| Seen::Answer(line.to_owned())),
+    }
 }
 
 #[tokio::test]
@@ -256,11 +274,12 @@ async fn under_13_1_a_shed_request_is_answered_before_its_body_arrives() {
         BehaviorVersion::V13_1,
     );
     let started = std::time::Instant::now();
-    let status = half_a_body(app, Duration::from_secs(5)).await;
-    assert_eq!(
-        status.as_deref(),
-        Some("HTTP/1.1 503 Service Unavailable"),
-        "after {:?}",
+    let seen = half_a_body(app, Duration::from_secs(5)).await;
+    // The status itself is checked without a socket in the first test.
+    assert!(
+        matches!(&seen, Seen::Closed)
+            || seen == Seen::Answer("HTTP/1.1 503 Service Unavailable".to_owned()),
+        "{seen:?} after {:?}",
         started.elapsed()
     );
     shield.shutdown();
@@ -272,6 +291,9 @@ async fn under_13_1_a_shed_request_is_answered_before_its_body_arrives() {
         Server::new(application()).shield(shield.clone()),
         BehaviorVersion::V13_0,
     );
-    assert_eq!(half_a_body(app, Duration::from_millis(500)).await, None);
+    assert_eq!(
+        half_a_body(app, Duration::from_millis(500)).await,
+        Seen::Nothing
+    );
     shield.shutdown();
 }
