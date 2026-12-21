@@ -112,4 +112,27 @@ fn ban_keys_keep_ipv4_and_mask_ipv6_to_64_bits() {
     assert_eq!(key("2001:db8:a:b::"), "2001:db8:a:b::");
     assert_eq!(key("::1"), "::");
     assert_eq!(key("fe80::1:2:3:4"), "fe80::");
+    // Translated IPv4 clients keep one key each.
+    assert_eq!(key("64:ff9b::192.0.2.10"), "192.0.2.10");
+    assert_eq!(key("64:ff9b::198.51.100.7"), "198.51.100.7");
+    assert_eq!(key("::ffff:0:192.0.2.1"), "192.0.2.1");
+    // Only the well-known /96 forms: other prefixes are /64s.
+    assert_eq!(key("64:ff9b:1::192.0.2.10"), "64:ff9b:1::");
+    assert_eq!(key("64:ff9b:0:0:1::"), "64:ff9b::");
+    assert_eq!(key("::ffff:1:192.0.2.1"), "::");
+}
+
+#[tokio::test]
+async fn translated_ipv4_clients_are_banned_one_by_one() {
+    let state = HoneypotState::new(vec!["/.env".to_string()]);
+    let app = app(&state);
+    assert_eq!(
+        status(&app, "/.env", "[64:ff9b::c000:20a]:5000").await,
+        StatusCode::FORBIDDEN
+    );
+    assert!(state.is_banned("192.0.2.10"));
+    assert_eq!(
+        status(&app, "/", "[64:ff9b::c000:20b]:5000").await,
+        StatusCode::OK
+    );
 }

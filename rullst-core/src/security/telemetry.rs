@@ -322,9 +322,11 @@ impl SecurityStore {
         self.prune_expired_bans_at(unix_timestamp_secs());
     }
 
-    /// Expiry is kept in whole seconds, so a second sweep within the same
-    /// second finds nothing new: trap hits sweep the whole map at most once
-    /// per second instead of on every hit. Readers still sweep every time.
+    /// Trap hits sweep the whole map at most once per second instead of on
+    /// every hit. Expiry is kept in whole seconds, so a later sweep in the
+    /// same second could only remove a ban recorded with a lifetime under
+    /// about two seconds; readers still sweep every time and `is_banned`
+    /// checks expiry itself.
     fn prune_expired_bans_once_per_second(&self, now: u64) {
         let last = self.last_ban_sweep.load(Ordering::Relaxed);
         if last != now

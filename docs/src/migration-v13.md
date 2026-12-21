@@ -2548,8 +2548,13 @@ Most applications have nothing to change.
   IPv4-mapped (`::ffff:192.0.2.10`) shares its IPv4 address's ban. 13.0.0
   banned the exact address, so a client rotating addresses inside its /64
   was never refused. Clients that share one /64, such as virtual machines
-  of a hosting provider that numbers them from one /64, now share a ban, as
-  they already share the rate limiters' per-/64 budget.
+  of a hosting provider that numbers them from one /64, or reverse proxies
+  and load balancer nodes numbered from one /64 when the application sees
+  their addresses instead of the clients', now share a ban, as they already
+  share the rate limiters' per-/64 budget. Peers under the well-known NAT64
+  prefix (`64:ff9b::/96`) or in the IPv4-translated form
+  (`::ffff:0:a.b.c.d`) are banned by their IPv4 address, one client at a
+  time, as before.
   `HoneypotState::is_banned` answers for the /64 too; telemetry still
   records the exact address.
 - **`FieldEncryptor` errors.** An envelope whose version field is not 1 to 8

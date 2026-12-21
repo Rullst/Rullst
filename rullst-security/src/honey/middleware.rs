@@ -8,7 +8,7 @@ use axum::{
 };
 use std::collections::HashSet;
 use std::future::Future;
-use std::net::{IpAddr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
@@ -197,15 +197,23 @@ impl HoneypotState {
     }
 }
 
-/// The address a ban is stored under: an IPv4 address as is (also when it
-/// arrives IPv4-mapped), an IPv6 address as its /64.
+/// The address a ban is stored under: an IPv4 address as is, also when it
+/// arrives IPv4-mapped (`::ffff:0:0/96`), IPv4-translated (`::ffff:0:0:0/96`)
+/// or under the well-known NAT64 prefix (`64:ff9b::/96`), where each IPv4
+/// client has its own address; any other IPv6 address as its /64.
 fn ban_key(ip: IpAddr) -> IpAddr {
     match ip.to_canonical() {
         IpAddr::V4(v4) => IpAddr::V4(v4),
-        IpAddr::V6(v6) => {
-            let prefix = u128::from(v6) & !(u128::from(u64::MAX));
-            IpAddr::V6(Ipv6Addr::from(prefix))
-        }
+        IpAddr::V6(v6) => match v6.segments() {
+            [0x64, 0xff9b, 0, 0, 0, 0, ..] | [0, 0, 0, 0, 0xffff, 0, ..] => {
+                let [.., a, b, c, d] = v6.octets();
+                IpAddr::V4(Ipv4Addr::new(a, b, c, d))
+            }
+            _ => {
+                let prefix = u128::from(v6) & !(u128::from(u64::MAX));
+                IpAddr::V6(Ipv6Addr::from(prefix))
+            }
+        },
     }
 }
 
