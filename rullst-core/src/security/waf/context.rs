@@ -38,10 +38,15 @@ pub(super) fn has_script_scheme(text: &[u8]) -> bool {
 /// precedes whitespace or the end of `text`.
 fn inside_a_sentence(text: &[u8], at: usize) -> bool {
     let (before, scheme) = text.split_at(at);
-    if scheme
-        .get(SCRIPT_SCHEME.len())
-        .is_some_and(|byte| !byte.is_ascii_whitespace())
-    {
+    sentence_context(before, scheme.get(SCRIPT_SCHEME.len()).copied())
+}
+
+/// Whether a scheme between `before` and the byte `after` it (`None` at the
+/// end of the text) stands inside a sentence: after a letter and one or
+/// more spaces, and before whitespace or the end of the text. It reads only
+/// the end of `before`, so judging every scheme of a text stays linear.
+pub(super) fn sentence_context(before: &[u8], after: Option<u8>) -> bool {
+    if after.is_some_and(|byte| !byte.is_ascii_whitespace()) {
         return false;
     }
     let word = before.trim_ascii_end();

@@ -2381,9 +2381,12 @@ the same server-authoritative controls.
   second percent-decoding pass, also of the path; the content of MySQL
   executable comments (`/*!50000 … */`) checked in place of the comment;
   and, since 13.1.0-rc.2, `sleep` called with whitespace or a closed comment
-  before its parenthesis when the argument is a number closed at once, a
-  nested expression (`(`, `if(`, `if (`) or a `case when` expression, and
-  not when `sleep` continues a word after a letter; `pg_sleep`,
+  before its parenthesis when the argument is a number closed at once
+  (`5`, `.5`, `'5'`), a number followed by an operator and `(`, numbers
+  joined by `+` or `*` and closed at once, a nested expression (`(`, `if(`,
+  `if (`) or a `case when` expression, and not when `sleep` continues a word
+  after a letter (a range or fraction of plain numbers, such as
+  "sleep (7-9 hours)" or "sleep (1/2)", passes); `pg_sleep`,
   `pg_sleep_for` and `pg_sleep_until` called with or without one space
   before the parenthesis; and `javascript:` with tabs, line feeds or
   carriage returns between its characters, raw or as character references

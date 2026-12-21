@@ -6,7 +6,8 @@
 //! The texts these functions read are lowercased, and every run of
 //! whitespace is one space, except where a function says otherwise.
 
-use super::context::{SCRIPT_SCHEME, has_script_scheme};
+use super::Ruleset;
+use super::context::{SCRIPT_SCHEME, has_script_scheme, sentence_context};
 use super::detect::{skip_spaces, word_at};
 
 /// Inline HTML event handler attributes matched at a word start with
@@ -33,9 +34,13 @@ pub(super) fn event_handler_attr(text: &[u8]) -> bool {
 /// 13.0.0 refuses `sleep(` with any argument. With the space, the text reads
 /// as prose as often as as SQL ("enough sleep (7 to 9 hours)"), so only an
 /// argument that a delay probe passes and prose does not refuses it: a
-/// number closed at once (`(5)`, `( 0.5 )`), a nested expression (`((`,
-/// `(if(`, `(if (`) or a `case when` expression. `sleep` must not continue a
-/// word (`asleep (5)` passes); `pg_sleep (5)` and `x.sleep (5)` are refused.
+/// number closed at once (`(5)`, `( 0.5 )`, `(.5)`, `('5')`), a number with
+/// an operator and a nested expression (`(5-(`), numbers added or
+/// multiplied and closed at once (`(5+0)`, `(5*1)`), a nested expression
+/// (`((`, `(if(`, `(if (`) or a `case when` expression. A range or a
+/// fraction of plain numbers passes ("sleep (7-9 hours)", "sleep (1/2)"), as
+/// does "sleep (8+ hours)". `sleep` must not continue a word (`asleep (5)`
+/// passes); `pg_sleep (5)` and `x.sleep (5)` are refused.
 pub(super) fn spaced_sleep_call(text: &[u8], at: usize) -> bool {
     let Some(argument) = text
         .get(at..)
@@ -56,18 +61,58 @@ pub(super) fn spaced_sleep_call(text: &[u8], at: usize) -> bool {
 
 /// An argument that only a delay probe passes: see [`spaced_sleep_call`].
 fn delay_argument(argument: &[u8]) -> bool {
-    if argument.first().is_some_and(u8::is_ascii_digit) {
-        let number = argument
-            .iter()
-            .take_while(|byte| byte.is_ascii_hexdigit() || matches!(byte, b'.' | b'x'))
-            .count();
-        let after = &argument[number..];
-        let after = after.strip_prefix(b" ").unwrap_or(after);
-        return after.first() == Some(&b')');
+    if let Some(after) = number(argument).or_else(|| quoted_number(argument)) {
+        return computed_delay(after);
     }
     [b"(".as_slice(), b"if(", b"if (", b"case when "]
         .iter()
         .any(|start| argument.starts_with(start))
+}
+
+/// The bytes after the number at the start of `text` (`5`, `0.5`, `.5`,
+/// `0x5`), or `None` when no number starts it.
+fn number(text: &[u8]) -> Option<&[u8]> {
+    let digits = text.strip_prefix(b".").unwrap_or(text);
+    if !digits.first().is_some_and(u8::is_ascii_digit) {
+        return None;
+    }
+    let length = text
+        .iter()
+        .take_while(|byte| byte.is_ascii_hexdigit() || matches!(byte, b'.' | b'x'))
+        .count();
+    Some(&text[length..])
+}
+
+/// The bytes after a number in quotes closed at once (`'5'`, `"5"`).
+fn quoted_number(text: &[u8]) -> Option<&[u8]> {
+    let quote = *text.first().filter(|byte| matches!(byte, b'\'' | b'"'))?;
+    number(&text[1..])?.strip_prefix(&[quote])
+}
+
+/// Whether the argument goes on, after a number, as a delay probe's does:
+/// `)` after an optional space, an operator and then `(`, or `+` or `*` and
+/// another number that goes on the same way. It reads each byte once.
+fn computed_delay(mut text: &[u8]) -> bool {
+    loop {
+        text = text.strip_prefix(b" ").unwrap_or(text);
+        let Some((&first, rest)) = text.split_first() else {
+            return false;
+        };
+        match first {
+            b')' => return true,
+            b'+' | b'-' | b'*' | b'/' => {
+                let operand = rest.strip_prefix(b" ").unwrap_or(rest);
+                if operand.first() == Some(&b'(') {
+                    return true;
+                }
+                match number(operand) {
+                    Some(after) if matches!(first, b'+' | b'*') => text = after,
+                    _ => return false,
+                }
+            }
+            _ => return false,
+        }
+    }
 }
 
 /// Whether `text` starts with one of PostgreSQL's delay functions called:
@@ -130,21 +175,25 @@ fn url_ignored_at(text: &[u8]) -> Option<usize> {
 }
 
 /// Whether `text`, read before whitespace is collapsed, holds `javascript:`
+/// where it can be a URL scheme; under the 13.1 rules also one split by
+/// characters a URL ignores ([`broken_script_scheme`]).
+pub(super) fn script_scheme(text: &[u8], rules: Ruleset) -> bool {
+    has_script_scheme(text) || (rules.adds_13_1() && broken_script_scheme(text))
+}
+
+/// Whether `text`, read before whitespace is collapsed, holds `javascript:`
 /// with a tab, line feed or carriage return (or a character reference to
 /// one) between two of its characters, where it can be a URL scheme: a
 /// browser removes those from a URL, so `java<TAB>script:` runs as
-/// `javascript:`. The scheme is judged as [`has_script_scheme`] judges it,
-/// with those characters taken out and its surroundings as written.
+/// `javascript:`. The scheme is judged in place as
+/// [`has_script_scheme`] judges an intact
+/// one, from the bytes before it and the byte after it, so a text with many
+/// such schemes costs one pass, not one per scheme.
 pub(super) fn broken_script_scheme(text: &[u8]) -> bool {
     (0..text.len()).any(|at| {
         text[at] == b'j'
-            && broken_scheme_end(text, at).is_some_and(|end| {
-                let mut joined = Vec::with_capacity(text.len());
-                joined.extend_from_slice(&text[..at]);
-                joined.extend_from_slice(SCRIPT_SCHEME);
-                joined.extend_from_slice(&text[end..]);
-                has_script_scheme(&joined)
-            })
+            && broken_scheme_end(text, at)
+                .is_some_and(|end| !sentence_context(&text[..at], text.get(end).copied()))
     })
 }
 

@@ -22,15 +22,15 @@
 
 use super::Ruleset;
 use super::additions::{
-    broken_script_scheme, event_handler_attr, pg_sleep_call, spaced_sleep_call, split_scheme_at,
-    svg_tag,
+    event_handler_attr, pg_sleep_call, script_scheme, spaced_sleep_call, split_scheme_at, svg_tag,
 };
-use super::context::{has_script_scheme, script_scheme_at, sleep_probe};
+use super::context::{script_scheme_at, sleep_probe};
 use super::entities::decode_ascii_html_entities;
 use super::first_byte::FirstByteIndex;
 
 /// Cross-site scripting signatures, matched as substrings. `javascript:` is
-/// one too, where [`has_script_scheme`] finds it.
+/// one too, where [`has_script_scheme`](super::context::has_script_scheme)
+/// finds it.
 const XSS_SIGNATURES: &[&str] = &["<script", "document.cookie"];
 
 /// The event-handler signatures of 13.0.0, matched anywhere in the text,
@@ -161,13 +161,6 @@ pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
         }
     }
     false
-}
-
-/// Whether `text`, read before whitespace is collapsed, holds `javascript:`
-/// where it can be a URL scheme; under the 13.1 rules also one split by
-/// characters a URL ignores ([`broken_script_scheme`]).
-fn script_scheme(text: &[u8], rules: Ruleset) -> bool {
-    has_script_scheme(text) || (rules.adds_13_1() && broken_script_scheme(text))
 }
 
 /// [`scan`] of a text whose `javascript:` is judged in another one.
