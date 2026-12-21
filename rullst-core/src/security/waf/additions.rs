@@ -37,6 +37,12 @@ pub(super) fn event_handler_attr(text: &[u8]) -> bool {
 /// `(if(`, `(if (`) or a `case when` expression. `sleep` must not continue a
 /// word (`asleep (5)` passes); `pg_sleep (5)` and `x.sleep (5)` are refused.
 pub(super) fn spaced_sleep_call(text: &[u8], at: usize) -> bool {
+    let Some(argument) = text
+        .get(at..)
+        .and_then(|rest| rest.strip_prefix(b"sleep ("))
+    else {
+        return false;
+    };
     if at > 0
         && text
             .get(at - 1)
@@ -44,12 +50,6 @@ pub(super) fn spaced_sleep_call(text: &[u8], at: usize) -> bool {
     {
         return false;
     }
-    let Some(argument) = text
-        .get(at..)
-        .and_then(|rest| rest.strip_prefix(b"sleep ("))
-    else {
-        return false;
-    };
     let argument = argument.strip_prefix(b" ").unwrap_or(argument);
     delay_argument(argument)
 }
@@ -148,14 +148,36 @@ pub(super) fn broken_script_scheme(text: &[u8]) -> bool {
     })
 }
 
+/// Whether the collapsed text holds at `at` a `javascript:` that
+/// [`broken_script_scheme`] may find in the text before collapsing: spaces
+/// (which tabs and line breaks became) or character references between its
+/// characters. A cheap test in the detector's one scan, so that the exact
+/// one runs only on a text that has such a candidate.
+pub(super) fn split_scheme_at(text: &[u8], at: usize) -> bool {
+    scheme_end(text, at, |rest| {
+        if rest.first() == Some(&b' ') {
+            Some(1)
+        } else {
+            url_ignored_at(rest)
+        }
+    })
+    .is_some()
+}
+
 /// The offset after `javascript:` spelled from `at` with at least one
 /// character a URL ignores between its characters.
 fn broken_scheme_end(text: &[u8], at: usize) -> Option<usize> {
+    scheme_end(text, at, url_ignored_at)
+}
+
+/// The offset after `javascript:` spelled from `at` with at least one run
+/// that `skipped` measures between its characters.
+fn scheme_end(text: &[u8], at: usize, skipped: impl Fn(&[u8]) -> Option<usize>) -> Option<usize> {
     let mut position = at;
     let mut ignored = false;
     for (index, expected) in SCRIPT_SCHEME.iter().enumerate() {
         if index > 0 {
-            while let Some(length) = text.get(position..).and_then(url_ignored_at) {
+            while let Some(length) = text.get(position..).and_then(&skipped) {
                 position += length;
                 ignored = true;
             }

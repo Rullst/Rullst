@@ -227,3 +227,16 @@ fn a_broken_scheme_is_judged_in_its_context() {
     assert_eq!(broken_scheme_end(b"\tjavascript:", 0), None);
     assert_eq!(broken_scheme_end(b"javascript:", 0), None);
 }
+
+#[test]
+fn the_scan_flags_a_scheme_that_spaces_or_references_may_split() {
+    let split = |text: &str| split_scheme_at(text.as_bytes(), 0);
+    assert!(split("java script:"));
+    assert!(split("j a v a s c r i p t :"));
+    assert!(split("java&#9;script:"));
+    assert!(split("java &tab; script:"));
+    assert!(!split("javascript:"));
+    assert!(!split("java-script:"));
+    assert!(!split("java script"));
+    assert!(!split("xjava script:"));
+}

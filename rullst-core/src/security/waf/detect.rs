@@ -22,7 +22,8 @@
 
 use super::Ruleset;
 use super::additions::{
-    broken_script_scheme, event_handler_attr, pg_sleep_call, spaced_sleep_call, svg_tag,
+    broken_script_scheme, event_handler_attr, pg_sleep_call, spaced_sleep_call, split_scheme_at,
+    svg_tag,
 };
 use super::context::{has_script_scheme, script_scheme_at, sleep_probe};
 use super::entities::decode_ascii_html_entities;
@@ -131,10 +132,7 @@ pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
     // This scan meets every `javascript:` of `text` and of the texts below;
     // its context is read in `text`, where a line break is not yet a space.
     let mut scheme = false;
-    if scan(&collapsed, rules, &mut scheme)
-        || (scheme && has_script_scheme(bytes))
-        || (rules.adds_13_1() && broken_script_scheme(bytes))
-    {
+    if scan(&collapsed, rules, &mut scheme) || (scheme && script_scheme(bytes, rules)) {
         return true;
     }
     if may_contain_sql_comment(bytes) {
@@ -157,13 +155,19 @@ pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
         let mut scheme = false;
         if decoded.as_slice() != bytes
             && (scan(&collapse(&decoded, Comments::Keep).0, rules, &mut scheme)
-                || (scheme && has_script_scheme(&decoded))
-                || broken_script_scheme(&decoded))
+                || (scheme && script_scheme(&decoded, rules)))
         {
             return true;
         }
     }
     false
+}
+
+/// Whether `text`, read before whitespace is collapsed, holds `javascript:`
+/// where it can be a URL scheme; under the 13.1 rules also one split by
+/// characters a URL ignores ([`broken_script_scheme`]).
+fn script_scheme(text: &[u8], rules: Ruleset) -> bool {
+    has_script_scheme(text) || (rules.adds_13_1() && broken_script_scheme(text))
 }
 
 /// [`scan`] of a text whose `javascript:` is judged in another one.
@@ -199,11 +203,14 @@ const QUOTE_BREAKOUT_STARTS: &[u8] = b"-/#aox|&";
 /// The first bytes of the statements [`chains_statement`] recognises.
 const STATEMENT_VERB_STARTS: &[u8] = b"acdeistu";
 
-/// Checks the structures that start at `at`; `javascript:` only sets `scheme`.
+/// Checks the structures that start at `at`; `javascript:` only sets
+/// `scheme`, and so does, under the 13.1 rules, a `javascript:` that spaces
+/// or character references may split ([`split_scheme_at`]).
 fn structural_match(text: &[u8], at: usize, rules: Ruleset, scheme: &mut bool) -> bool {
     match text[at] {
         b'j' => {
-            *scheme |= script_scheme_at(text, at);
+            *scheme |=
+                script_scheme_at(text, at) || (rules.adds_13_1() && split_scheme_at(text, at));
             false
         }
         b's' => sleep_probe(&text[at..]) || (rules.adds_13_1() && spaced_sleep_call(text, at)),
