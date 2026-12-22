@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797922306607,
+  "lastUpdate": 1797934538906,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -45699,6 +45699,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 857,
             "range": "± 10",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d8ecb27b4269f2587fecaee4ccd6a6d7354bdbb9",
+          "message": "perf(core): screen large request heads off the worker; shield before the WAF under 13.1 (#1073)\n\n* perf(core): screen large request heads off the worker; shield before the WAF under 13.1\n\n- A head whose path, query, User-Agent, Referer and cookies exceed 64 KiB\n  is screened on the blocking pool with the large-body permits and wait;\n  verdicts unchanged (new module security/waf/head.rs).\n- Under [app] behavior = \"13.1\", Server::shield admits inside the security\n  baseline before the rate limiter, the WAF and CSRF (BaselineAdmission);\n  the active-request guard is held around the inner checks and routes.\n  Under \"13.0\" the order is unchanged.\n- Shield admission extracted from backpressure_middleware (admit,\n  ShieldRefusal); spec, security layers, migration guide and upgrade\n  report updated.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): accept a reset after the early shed answer on Windows loopback\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(core): note slow bodies count as active under the 13.1 shield order\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(core): a request Traffic Shield sheds takes no limiter token under 13.1\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T06:42:48-03:00",
+          "tree_id": "02ab84eb846827879e04b3c523d4bd2795739af0",
+          "url": "https://github.com/Rullst/Rullst/commit/d8ecb27b4269f2587fecaee4ccd6a6d7354bdbb9"
+        },
+        "date": 1797934532692,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 488,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 680,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 207,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1082,
+            "range": "± 9",
             "unit": "ns/iter"
           }
         ]
