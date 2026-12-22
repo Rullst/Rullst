@@ -221,7 +221,7 @@ pub enum NexusAuditPolicy {
     /// the same database transaction.
     Required,
     /// As [`Self::Required`], and a batch writes one row for each record it
-    /// changed, with that record's key, instead of one row with a count
+    /// matched, with that record's key, instead of one row with a count
     /// ([`Nexus::with_required_record_audit`](crate::Nexus::with_required_record_audit)).
     /// Added in 13.1.0-rc.2.
     RequiredPerRecord,

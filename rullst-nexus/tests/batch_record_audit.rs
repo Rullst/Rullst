@@ -1,4 +1,4 @@
-//! `with_required_record_audit`: the audit names every record a batch changed,
+//! `with_required_record_audit`: the audit names every record a batch matched,
 //! and only those, in the batch's own transaction.
 #![cfg(not(any(feature = "strict-postgres", feature = "strict-mysql")))]
 
@@ -95,7 +95,7 @@ async fn execute(sql: &'static str) {
 }
 
 #[tokio::test]
-async fn a_batch_names_each_record_it_changed() {
+async fn a_batch_names_each_record_it_matched() {
     Orm::init_with_options("sqlite::memory:", 1, 10)
         .await
         .expect("isolated single-connection database");
@@ -132,6 +132,10 @@ async fn a_batch_names_each_record_it_changed() {
         StatusCode::BAD_REQUEST
     );
     assert!(take_audits().await.is_empty());
+
+    // A record that already is inactive matched, so it is named too.
+    assert!(batch(&named, "deactivate", &[2]).await.is_redirection());
+    assert_eq!(take_audits().await, [row("batch_deactivate", Some("2"), 1)]);
 
     // An audit that fails on the second record undoes the first one too.
     execute("CREATE TRIGGER refuse_two BEFORE INSERT ON rullst_nexus_audits WHEN NEW.record_key = '2' BEGIN SELECT RAISE(ABORT, 'refused'); END").await;

@@ -126,8 +126,10 @@ fn build_batch_sql(
 }
 
 /// The keys each statement of a batch changes: all of them at once, or one by
-/// one when every changed record is audited with its key. A key selected twice
-/// is then changed and recorded once.
+/// one when every record is audited with its key. A key selected twice is then
+/// changed and recorded once, and the keys are taken in one order, whatever
+/// order they were submitted in, so that two batches that share records wait
+/// for each other instead of deadlocking.
 fn audit_groups<'k, 'a>(
     keys: &'k [RecordKey<'a>],
     policy: NexusAuditPolicy,
@@ -135,10 +137,24 @@ fn audit_groups<'k, 'a>(
     if policy != NexusAuditPolicy::RequiredPerRecord {
         return vec![keys];
     }
-    let mut seen = std::collections::HashSet::new();
-    keys.chunks(1)
-        .filter(|key| key.iter().all(|key| seen.insert(key.text())))
-        .collect()
+    let mut groups = keys.chunks(1).collect::<Vec<_>>();
+    groups.sort_by(|left, right| {
+        let texts = right.iter().map(RecordKey::text);
+        left.iter().map(RecordKey::text).cmp(texts)
+    });
+    groups.dedup_by(|next, kept| {
+        let texts = kept.iter().map(RecordKey::text);
+        next.iter().map(RecordKey::text).eq(texts)
+    });
+    groups
+}
+
+/// Whether the audit can name every record of the batch, when it has to.
+fn audit_can_name(keys: &[RecordKey<'_>], policy: NexusAuditPolicy) -> bool {
+    policy != NexusAuditPolicy::RequiredPerRecord
+        || keys
+            .iter()
+            .all(|key| auditable_record_key(key.text()).is_some())
 }
 
 /// POST /nexus/table/{table}/batch — applies a bounded delete or deactivate operation.
@@ -190,6 +206,15 @@ pub async fn nexus_batch_action(
         )
             .into_response();
     };
+
+    if !audit_can_name(&keys, state.audit_policy) {
+        return (
+            StatusCode::BAD_REQUEST,
+            "The audit cannot record the key of a selected record: it is longer than 256 bytes, \
+             starts or ends with a space, or contains a control character.",
+        )
+            .into_response();
+    }
 
     let Some(pool) = rullst_core::db::safe_pool() else {
         return (StatusCode::INTERNAL_SERVER_ERROR, "Database not configured").into_response();

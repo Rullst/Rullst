@@ -190,7 +190,7 @@ fn a_batch_may_select_exactly_1000_records() {
 #[test]
 fn only_the_per_record_audit_splits_a_batch_and_drops_repeated_keys() {
     let entry = entry(vec![]);
-    let keys = ["7", "8", "7"].map(|key| RecordKey::parse(&entry, key).expect("key"));
+    let keys = ["8", "7", "8"].map(|key| RecordKey::parse(&entry, key).expect("key"));
     let groups = |policy| {
         audit_groups(&keys, policy)
             .into_iter()
@@ -198,7 +198,25 @@ fn only_the_per_record_audit_splits_a_batch_and_drops_repeated_keys() {
             .collect::<Vec<_>>()
     };
     for policy in [NexusAuditPolicy::Disabled, NexusAuditPolicy::Required] {
-        assert_eq!(groups(policy), [["7", "8", "7"]]);
+        assert_eq!(groups(policy), [["8", "7", "8"]]);
     }
     assert_eq!(groups(NexusAuditPolicy::RequiredPerRecord), [["7"], ["8"]]);
+}
+
+#[test]
+fn a_per_record_batch_is_refused_when_the_audit_cannot_hold_a_key() {
+    let fields = vec![FieldMeta::new("id", "ID", FieldKind::Text)];
+    let entry = entry(fields);
+    let keys = |last| ["a", last].map(|key| RecordKey::parse(&entry, key).expect("key"));
+    for (key, held) in [("b", true), (" b", false), ("b ", false), ("b\tc", false)] {
+        let keys = keys(key);
+        assert_eq!(
+            audit_can_name(&keys, NexusAuditPolicy::RequiredPerRecord),
+            held,
+            "{key:?}"
+        );
+        for policy in [NexusAuditPolicy::Disabled, NexusAuditPolicy::Required] {
+            assert!(audit_can_name(&keys, policy), "{key:?}");
+        }
+    }
 }

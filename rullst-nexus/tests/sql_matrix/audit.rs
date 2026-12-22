@@ -73,6 +73,41 @@ fn now_ms() -> i64 {
     .expect("millisecond clock")
 }
 
+/// Two batches over the same records in opposite orders wait for each other.
+async fn overlapping_batches(pool: &RullstPool, app: &axum::Router, driver: &str) {
+    const FIRST: i32 = 5_000;
+    const RECORDS: i32 = 60;
+    let rows = (FIRST..FIRST + RECORDS)
+        .map(|id| format!("({id}, 'acme', 'shared', 1)"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    execute(
+        pool,
+        &format!(
+            "INSERT INTO nexus_matrix_audited_notes (id, tenant_id, title, is_active) VALUES {rows}"
+        ),
+    )
+    .await;
+    let body = |ids: &mut dyn Iterator<Item = i32>| {
+        ids.fold("action=deactivate".to_string(), |body, id| {
+            format!("{body}&selected_ids={id}")
+        })
+    };
+    let ascending = body(&mut (FIRST..FIRST + RECORDS));
+    let descending = body(&mut (FIRST..FIRST + RECORDS).rev());
+    for round in 0..8 {
+        let uri = "/table/nexus_matrix_audited_notes/batch";
+        let (up, down) = tokio::join!(
+            send(app, "POST", uri, &ascending),
+            send(app, "POST", uri, &descending)
+        );
+        assert!(
+            up.is_redirection() && down.is_redirection(),
+            "{driver} round {round}: {up} and {down}"
+        );
+    }
+}
+
 pub async fn required_audit_round_trip(pool: &RullstPool, driver: &str) {
     let serial = if driver == "postgres" {
         "SERIAL PRIMARY KEY"
@@ -191,6 +226,8 @@ pub async fn required_audit_round_trip(pool: &RullstPool, driver: &str) {
         .filter_map(|audit| Some((audit.record_key?, audit.record_count)))
         .collect::<Vec<_>>();
     assert_eq!(named, [(key.clone(), 1)], "{driver}");
+
+    overlapping_batches(pool, &per_record, driver).await;
 
     // Without its audit table a required-audit mutation is refused and its
     // change rolled back.

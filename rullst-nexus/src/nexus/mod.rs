@@ -117,9 +117,15 @@ impl Nexus {
     }
 
     /// [`Self::with_required_audit`], and a batch delete or deactivation
-    /// writes one audit row for each record it changed, with the record's key
-    /// and a count of 1, so the trail names what a batch removed. The rows
-    /// share the batch's action and correlation ID.
+    /// writes one audit row for each record it matched, with the record's key
+    /// and a count of 1, so the trail names what a batch removed. A record
+    /// that was already inactive is matched too. The rows share the batch's
+    /// action and correlation ID.
+    ///
+    /// The key is stored as submitted. A batch is refused when the audit
+    /// cannot hold one of its keys: longer than 256 bytes, with a space at
+    /// either end, or with a control character. The keys stay in the audit
+    /// table after a deletion, personal data in a key included.
     ///
     /// Without it a batch writes one row with the count and no key. With it
     /// Nexus sends two statements for each selected record (at most 1,000
