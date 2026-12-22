@@ -268,7 +268,7 @@ macro_rules! execute_query {
         if let Ok(tx_arc) = $crate::CURRENT_TX.try_with(|tx| tx.clone()) {
             let mut tx_guard = tx_arc.lock().await;
             if let Some(tx) = tx_guard.as_mut() {
-                $crate::__transaction_access::ensure_open(tx).await?;
+                $crate::__transaction_access::ensure_open_for_statement(tx).await?;
                 let result = $query.$method(&mut **tx).await;
                 $crate::__transaction_access::note_managed_result(&result);
                 result
@@ -290,7 +290,7 @@ macro_rules! dispatch_executor {
         if let Ok(tx_arc) = $crate::CURRENT_TX.try_with(|tx| tx.clone()) {
             let mut tx_guard = tx_arc.lock().await;
             if let Some(tx) = tx_guard.as_mut() {
-                $crate::__transaction_access::ensure_open(tx).await?;
+                $crate::__transaction_access::ensure_open_for_statement(tx).await?;
                 let $executor = &mut **tx;
                 $e
             } else {

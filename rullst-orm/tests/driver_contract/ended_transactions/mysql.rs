@@ -57,6 +57,28 @@ pub(super) async fn deadlock_victim() {
     }
 }
 
+/// DDL commits the transaction. After a later error the ORM asks the server,
+/// which has no transaction, so nothing more is stored.
+pub(super) async fn error_after_an_implicit_commit() {
+    let result = Orm::transaction(|_| {
+        Box::pin(async {
+            run(&insert("before")).await;
+            run("CREATE TABLE contract_ended_ddl (id INT)").await;
+            // HY000: `n` has no default.
+            let failed = Orm::raw("INSERT INTO contract_ended_rows () VALUES ()")
+                .execute()
+                .await;
+            assert!(failed.is_err(), "{failed:?}");
+            assert_ended(Orm::raw(insert("after")).execute().await, "after DDL");
+            Ok::<_, Error>(())
+        })
+    })
+    .await;
+    run("DROP TABLE contract_ended_ddl").await;
+    assert_ended(result, "a transaction that DDL committed");
+    assert_eq!(take_notes().await, ["before"]);
+}
+
 /// Lock wait timeout (1205) undoes only its own statement by default, so the
 /// transaction goes on.
 pub(super) async fn lock_wait_timeout_keeps_the_transaction() {

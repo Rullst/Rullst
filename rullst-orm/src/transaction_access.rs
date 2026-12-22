@@ -17,7 +17,9 @@ static STREAMING_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 // Used by `#[derive(Orm)]`.
 #[doc(hidden)]
-pub use crate::transaction_health::{ensure_open, note_managed_result, watch};
+pub use crate::transaction_health::{
+    ensure_open, ensure_open_for_statement, note_managed_result, watch,
+};
 
 type SharedTransaction =
     std::sync::Arc<tokio::sync::Mutex<Option<crate::db::Transaction<'static>>>>;

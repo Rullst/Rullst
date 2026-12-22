@@ -3993,15 +3993,21 @@ while portability and semantic review remain the model author's responsibility.
   `Orm::transaction` returns that error instead of `Ok` and discards its
   `after_commit` callbacks. A deadlock is recognized by its error number: a
   trigger that signals SQLSTATE 40001 leaves the transaction open.
-* Where a later statement could be stored without the work before it, every
-  application gets the error; where the database stores nothing of the
-  transaction, 13.0's `Ok` stays unless transactions are strict.
+* Once the server has already ended the transaction, whether it rolled it back
+  or committed it (MySQL/MariaDB do for DDL), every application gets the
+  error, because later statements would be stored on their own; where the
+  database stores nothing of the transaction, 13.0's `Ok` stays unless
+  transactions are strict.
 * PostgreSQL refuses every statement after any error and answers `COMMIT` with
-  a rollback. Later ORM calls in the closure fail before they are sent: when
-  a `SAVEPOINT` fails, SQLx also rolls back the transaction around it, and
-  later statements would commit on their own. One that SQLx rolled back for a
-  savepoint opened on the shared handle fails for every application too. A closure that ignores the error and returns `Ok` gets `Ok`, as
-  in 13.0, and since 13.1.0-rc.2 a warning. With strict transactions
+  a rollback. Later generated queries, saves and nested transactions in the
+  closure fail before they are sent: when a `SAVEPOINT` fails, SQLx also rolls
+  back the transaction around it, and later statements would commit on their
+  own. `Orm::raw`, `execute_query!` and `dispatch_executor!` send their
+  statement, which PostgreSQL refuses unless it repairs the transaction: a
+  `ROLLBACK TO SAVEPOINT` or, without strict transactions, one that ends it.
+  A transaction that SQLx rolled back for a savepoint opened on the shared
+  handle fails for every application too. A closure that ignores the error and
+  returns `Ok` gets `Ok`, as in 13.0, and since 13.1.0-rc.2 a warning. With strict transactions
   (`[app] behavior = "13.1"`, `OrmConfig::with_strict_transactions(true)` or
   `Orm::set_strict_transactions(true)`; off by default) it gets
   `DatabaseError`, which names the constraint or SQLSTATE and the ways to go
@@ -4021,13 +4027,14 @@ while portability and semantic review remain the model author's responsibility.
 * A transaction is checked only after one of its statements failed, at two
   round trips on MySQL/MariaDB (for `HY000` errors and SQLSTATE class 40; a
   deadlock needs none) and one on SQLite and PostgreSQL, where an aborted
-  transaction is asked again before each later ORM call. The
+  transaction is asked again before each later generated call. The
   `#[rullst_orm::test]` sandbox has the same checks. Not detected: an error of
   a statement run with SQLx on the shared handle that is never converted to
   `rullst_orm::Error`; a lock wait timeout on MariaDB with
   `innodb_rollback_on_timeout` on (MariaDB still reports an open transaction);
-  and statements that commit implicitly or from inside, such as DDL and
-  `SET autocommit = 1` on MySQL/MariaDB, a compound statement or a `CALL`.
+  and, until a later statement fails, statements that commit implicitly or
+  from inside, such as DDL and `SET autocommit = 1` on MySQL/MariaDB, a
+  compound statement or a `CALL`.
   After a deadlock, a statement run with SQLx on the shared handle still
   commits on its own, also when `Orm::transaction` then returns the error.
   Transactions from `Orm::begin_transaction`, which the caller ends, are not

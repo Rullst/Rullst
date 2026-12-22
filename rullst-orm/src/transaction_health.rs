@@ -10,8 +10,8 @@
 //! SQLx keeps the server's transaction status private, so a database error
 //! only marks the managed transaction *suspect*, at no cost for a transaction
 //! without errors. A suspect transaction is probed before its next statement
-//! and before its commit. One found ended refuses every later statement and is reported as an error instead of
-//! as committed.
+//! and before its commit. One found ended refuses every later statement and
+//! is reported as an error instead of as committed.
 //!
 //! A deadlock on the managed connection itself needs no probe, and MariaDB
 //! gives it none: it keeps reporting an open transaction after rolling the
@@ -111,9 +111,10 @@ impl Health {
     /// suspect.
     ///
     /// An aborted PostgreSQL transaction stays suspect until its commit,
-    /// because a savepoint rollback can repair it. Its later statements fail
-    /// here instead of on the server: when a `SAVEPOINT` fails, SQLx queues
-    /// the rollback of the enclosing level too, which ends the transaction.
+    /// because a savepoint rollback can repair it. Its later calls fail here
+    /// instead of on the server: when a `SAVEPOINT` fails, SQLx queues the
+    /// rollback of the enclosing level too, which ends the transaction. Only
+    /// [`ensure_open_for_statement`] lets a call through.
     ///
     /// SQLx's own depth, free to read, shows a transaction that it rolled
     /// back this way for a savepoint of the application's own.
@@ -268,9 +269,23 @@ fn state_after(
 /// would run outside it. Costs one task-local read and SQLx's depth unless a
 /// statement of the transaction failed. The caller holds the handle's lock, so a call that
 /// sends nothing never waits for it.
-// Used by `#[derive(Orm)]`, `execute_query!` and `dispatch_executor!`.
+// Used by `#[derive(Orm)]`.
 #[doc(hidden)]
 pub async fn ensure_open(transaction: &mut Transaction) -> Result<(), Error> {
+    ensure(transaction, false).await
+}
+
+/// [`ensure_open`] before one plain statement, which PostgreSQL judges itself
+/// after an error: it refuses all but those that end the transaction or go
+/// back to a savepoint, which are how the application repairs it, and stores
+/// nothing meanwhile.
+// Used by `execute_query!` and `dispatch_executor!`.
+#[doc(hidden)]
+pub async fn ensure_open_for_statement(transaction: &mut Transaction) -> Result<(), Error> {
+    ensure(transaction, true).await
+}
+
+async fn ensure(transaction: &mut Transaction, plain_statement: bool) -> Result<(), Error> {
     let rolled_back = Manager::get_transaction_depth(transaction) == 0;
     let suspect = HEALTH
         .try_with(|health| (rolled_back || health.state() != OPEN).then(|| health.clone()))
@@ -280,6 +295,9 @@ pub async fn ensure_open(transaction: &mut Transaction) -> Result<(), Error> {
         return Ok(());
     };
     let driver = crate::Orm::driver()?;
+    if plain_statement && !rolled_back && health.state() == SUSPECT && driver == "postgres" {
+        return Ok(());
+    }
     Box::pin(health.verify(transaction, driver, false)).await
 }
 

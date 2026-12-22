@@ -63,6 +63,18 @@ fn assert_ended<T: std::fmt::Debug>(result: Result<T, Error>, case: &str) {
     );
 }
 
+/// A plain statement after the failed one: PostgreSQL refuses it itself.
+fn assert_not_stored<T: std::fmt::Debug>(result: Result<T, Error>, case: &str) {
+    if Orm::driver().expect("driver") == "postgres" {
+        assert!(
+            matches!(&result, Err(Error::DatabaseError(message)) if message.contains("aborted")),
+            "{case}: {result:?}"
+        );
+    } else {
+        assert_ended(result, case);
+    }
+}
+
 /// A PostgreSQL error, which no retry can cure, names the way out.
 fn assert_discarded<T: std::fmt::Debug>(result: Result<T, Error>, failed: &str) {
     assert!(
@@ -95,18 +107,24 @@ pub(super) async fn exercise() {
     let driver = Orm::driver().expect("driver");
     handled_postgres_errors_keep_the_13_0_result(driver).await;
     own_transaction_control_keeps_the_13_0_result(driver).await;
+    if driver == "postgres" {
+        postgres::own_control_repairs_a_failed_transaction().await;
+    }
     for strict in [false, true] {
         Orm::set_strict_transactions(strict);
         swallowed_error(driver, strict).await;
         failed_save_after_a_recovered_one(driver, strict).await;
         if driver == "postgres" {
             postgres::failed_savepoint_on_the_handle().await;
+            postgres::savepoint_repairs_a_failed_transaction().await;
         }
         recovered_error_still_commits(driver).await;
+        each_way_to_see_an_error_is_enough(driver, strict).await;
         clean_save_never_waits_for_a_held_handle(driver).await;
         savepoints_stay_available().await;
         if driver == "mysql" {
             mysql::deadlock_victim().await;
+            mysql::error_after_an_implicit_commit().await;
             mysql::lock_wait_timeout_keeps_the_transaction().await;
             mysql::signalled_deadlock_state_keeps_the_transaction().await;
             mysql::compound_statement_is_not_transaction_control().await;
@@ -158,9 +176,9 @@ async fn swallowed_error(driver: &'static str, strict: bool) {
                     read.expect("read");
                 }
                 _ => {
-                    assert_ended(later, "raw statement");
+                    assert_not_stored(later, "raw statement");
                     assert_ended(saved, "model save");
-                    assert_ended(again, "second raw statement");
+                    assert_not_stored(again, "second raw statement");
                     assert_ended(read, "read");
                     let nested = Orm::transaction(|_| Box::pin(async { Ok::<_, Error>(()) })).await;
                     assert_ended(nested, "nested transaction");
@@ -266,6 +284,53 @@ async fn ignore_an_optional_read() -> Result<(i64, bool), Error> {
         })
     })
     .await
+}
+
+/// A failed statement counts when the closure sees only its SQLx error, from
+/// `execute_query!`, or only converts one of its own on the shared handle.
+async fn each_way_to_see_an_error_is_enough(driver: &'static str, strict: bool) {
+    if driver == "mysql" {
+        // A duplicate key leaves the transaction open.
+        return;
+    }
+    for converted in [false, true] {
+        run(&insert("taken")).await;
+        let result = Orm::transaction(move |handle| {
+            Box::pin(async move {
+                run(&insert("before")).await;
+                let failing = insert("taken").replacen(
+                    "INSERT",
+                    if driver == "sqlite" {
+                        "INSERT OR ROLLBACK"
+                    } else {
+                        "INSERT"
+                    },
+                    1,
+                );
+                let failing = sqlx::query(sqlx::AssertSqlSafe(failing));
+                if converted {
+                    let mut held = handle.lock().await;
+                    let transaction = held.as_mut().ok_or(Error::RecordNotFound)?;
+                    let failed = failing.execute(&mut **transaction).await;
+                    let error = Error::from(failed.expect_err("a duplicate"));
+                    assert!(matches!(error, Error::UniqueViolation { .. }), "{error:?}");
+                } else {
+                    assert!(
+                        rullst_orm::execute_query!(failing, execute, pool).is_err(),
+                        "a duplicate"
+                    );
+                }
+                Ok::<_, Error>(())
+            })
+        })
+        .await;
+        if driver == "postgres" && !strict {
+            result.expect("13.0's result");
+        } else {
+            assert_ended(result, "an error seen in one way");
+        }
+        assert_eq!(take_notes().await, ["taken"], "{driver} {converted}");
+    }
 }
 
 /// Counts the ORM's warnings on this thread until the guard drops.
