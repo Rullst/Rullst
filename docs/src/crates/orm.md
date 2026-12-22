@@ -630,12 +630,15 @@ may have ended the whole transaction.
 
 | After an ignored | Since 13.1.0-rc.2 |
 | :--- | :--- |
-| MySQL/MariaDB deadlock (1213) or MariaDB snapshot conflict (1020), SQLite `ON CONFLICT ROLLBACK` | Later ORM calls in the closure and `Orm::transaction` itself return `DatabaseError`. In 13.0 later statements committed without the earlier ones. |
+| MySQL/MariaDB deadlock (1213) or MariaDB snapshot conflict (1020), an `HY000` error after DDL has committed the transaction there, SQLite `ON CONFLICT ROLLBACK` | Later ORM calls in the closure and `Orm::transaction` itself return `DatabaseError`. In 13.0 later statements committed without the earlier ones. |
 | Any PostgreSQL error | Later ORM calls in the closure return `DatabaseError`, and PostgreSQL stores nothing of the transaction. `Orm::transaction` returns `Ok`, as in 13.0, with a warning; with strict transactions it returns `DatabaseError`. |
 
-The error reaches every application where a later statement could be stored
-without the work before it, and only strict transactions where nothing is
-stored.
+The error reaches every application once the server has already ended the
+transaction, rolled back or committed, because later statements would be
+stored on their own; where nothing is stored, only strict transactions get it.
+
+On PostgreSQL, `Orm::raw("ROLLBACK TO SAVEPOINT …")` to a savepoint of your own
+repairs the transaction after a failed statement.
 
 To retry a deadlock, call `Orm::transaction` again. To go on after an expected
 error such as a duplicate, run that statement in a nested `Orm::transaction`,
