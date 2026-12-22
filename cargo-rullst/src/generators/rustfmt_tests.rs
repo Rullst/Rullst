@@ -179,6 +179,79 @@ mod stubs {
         assert!(!error.is_unavailable());
     }
 
+    const HUNG: &str = "RULLST_TEST_HUNG_RUSTFMT";
+
+    /// The generator of the test below; does nothing in a normal run.
+    #[test]
+    fn interrupted_generator() {
+        if let Some(program) = std::env::var_os(HUNG) {
+            let _ = formatted_with(&program, SOURCE, Duration::from_secs(60));
+        }
+    }
+
+    #[test]
+    fn an_interrupted_generator_leaves_no_rustfmt_behind() {
+        for signal in ["-INT", "-KILL"] {
+            let dir = tempfile::tempdir().unwrap();
+            let child = dir.path().join("child");
+            let stub = Stub::new(&format!(
+                "sleep 60 &\necho $! > '{}'\nwait",
+                child.display()
+            ));
+            let (_, module) = module_path!().split_once("::").unwrap();
+            let mut command = Command::new(std::env::current_exe().unwrap());
+            command
+                .args([&format!("{module}::interrupted_generator"), "--exact"])
+                .env(HUNG, &stub.program)
+                .stdout(Stdio::null());
+            // The terminal signals the generator's whole group.
+            configure_group(&mut command);
+            let mut generator = command.spawn().unwrap();
+            let started = Instant::now();
+            let id = loop {
+                match fs::read_to_string(&child) {
+                    Ok(id) if id.ends_with('\n') => break id.trim().to_owned(),
+                    _ => assert!(started.elapsed() < Duration::from_secs(30), "never ran"),
+                }
+                thread::sleep(POLL);
+            };
+            // The watchdog starts right after rustfmt does.
+            thread::sleep(Duration::from_millis(500));
+            assert!(running(&id));
+            let sent = Command::new("kill")
+                .args([signal, "--", &format!("-{}", generator.id())])
+                .status()
+                .unwrap();
+            assert!(sent.success());
+            assert!(!generator.wait().unwrap().success());
+            let waited = Instant::now();
+            while running(&id) {
+                assert!(
+                    waited.elapsed() < Duration::from_secs(5),
+                    "{signal}: {id} still runs"
+                );
+                thread::sleep(POLL);
+            }
+        }
+    }
+
+    /// As on a system where an exit cannot be observed without reaping.
+    #[test]
+    fn a_reaped_rustfmt_keeps_its_status_and_gives_its_group_up() {
+        let mut run = Run::start(&mut Command::new("sleep").arg("60")).unwrap();
+        assert!(!run.reap_if_exited().unwrap());
+        assert!(run.group.is_armed());
+        run.child.kill().unwrap();
+        let started = Instant::now();
+        while !run.reap_if_exited().unwrap() {
+            assert!(started.elapsed() < Duration::from_secs(5));
+            thread::sleep(POLL);
+        }
+        assert!(!run.group.is_armed());
+        assert!(run.watchdog.is_none());
+        assert!(!run.reap().unwrap().success());
+    }
+
     #[test]
     fn a_rustfmt_that_succeeds_while_a_child_holds_its_output_is_stopped() {
         // The shell exits 0 at once, but its background `sleep` keeps the

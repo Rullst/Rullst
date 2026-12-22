@@ -2,9 +2,13 @@
 //! read from stdin, so the files a generator writes are those `cargo fmt`
 //! would write. A `rustfmt` that does not finish within [`TIMEOUT`] is
 //! killed with every process it started, so a broken toolchain can neither
-//! hang a generator nor leave processes behind.
+//! hang a generator nor leave processes behind. An interrupted generator
+//! (Ctrl-C) leaves none either; see `Watchdog` for Unix. On Windows rustfmt
+//! stays in the console's group, which Ctrl-C ends as a whole.
 
-use super::dev::process::{configure_group, group::ProcessGroup};
+#[cfg(unix)]
+use super::dev::process::configure_group;
+use super::dev::process::group::ProcessGroup;
 use std::ffi::OsStr;
 use std::fmt;
 use std::io::{self, Read, Write};
@@ -85,6 +89,8 @@ pub(crate) fn formatted_with(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
+    // Windows finds the tree through the parent, without a group of its own.
+    #[cfg(unix)]
     configure_group(&mut command);
     let mut run = Run::start(&mut command).map_err(FormatError::Missing)?;
     // Write and read on their own threads, which report through channels:
@@ -156,8 +162,49 @@ pub(crate) fn formatted_with(
 struct Run {
     child: Child,
     group: ProcessGroup,
-    #[cfg(not(unix))]
+    #[cfg(unix)]
+    watchdog: Option<Watchdog>,
+    /// The status, once `exited` has reaped rustfmt.
     status: Option<ExitStatus>,
+}
+
+/// Kills the group of a rustfmt whose generator ended first. In its own group
+/// rustfmt gets no Ctrl-C from the terminal, and the generator, which that
+/// signal ends, runs no destructor. So a shell in a third group waits on a
+/// pipe that only the generator holds: however the generator ends, the pipe
+/// closes and the shell kills the group.
+#[cfg(unix)]
+struct Watchdog(Child);
+
+#[cfg(unix)]
+impl Watchdog {
+    /// `None` on a system without `sh`: rustfmt is then stopped at the time
+    /// limit only.
+    fn start(group: u32) -> Option<Self> {
+        let mut command = Command::new("sh");
+        command
+            // No `--` before the group: BusyBox refuses it.
+            .args(["-c", "read -r _; kill -KILL \"-$1\"", "rustfmt-watchdog"])
+            .arg(group.to_string())
+            .current_dir("/")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        configure_group(&mut command);
+        command.spawn().ok().map(Self)
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Watchdog {
+    /// Must run before rustfmt is reaped, while its group ID is reserved.
+    fn drop(&mut self) {
+        // `wait` closes the pipe, so the shell must be dead by then.
+        let pipe = self.0.stdin.take();
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+        drop(pipe);
+    }
 }
 
 impl Run {
@@ -165,8 +212,9 @@ impl Run {
         let child = command.spawn()?;
         Ok(Self {
             group: ProcessGroup::new(child.id()),
+            #[cfg(unix)]
+            watchdog: Watchdog::start(child.id()),
             child,
-            #[cfg(not(unix))]
             status: None,
         })
     }
@@ -176,14 +224,23 @@ impl Run {
     /// still use it.
     fn exited(&mut self) -> io::Result<bool> {
         #[cfg(unix)]
-        {
-            self.group.exit_observed()
+        if let Ok(exited) = self.group.exit_observed() {
+            return Ok(exited);
         }
-        #[cfg(not(unix))]
-        {
-            self.status = self.child.try_wait()?;
-            Ok(self.status.is_some())
+        self.reap_if_exited()
+    }
+
+    /// [`Self::exited`] where an exit cannot be observed without reaping
+    /// rustfmt. On Unix that gives its group up: only a rustfmt that still
+    /// runs is stopped with the processes it started.
+    fn reap_if_exited(&mut self) -> io::Result<bool> {
+        self.status = self.child.try_wait()?;
+        #[cfg(unix)]
+        if self.status.is_some() {
+            self.watchdog = None;
+            self.group.disarm();
         }
+        Ok(self.status.is_some())
     }
 
     /// Kills the whole group once.
@@ -193,7 +250,10 @@ impl Run {
 
     /// The status of an exited rustfmt.
     fn reap(&mut self) -> io::Result<ExitStatus> {
-        #[cfg(not(unix))]
+        #[cfg(unix)]
+        {
+            self.watchdog = None;
+        }
         if let Some(status) = self.status {
             self.group.disarm();
             return Ok(status);
@@ -208,6 +268,10 @@ impl Drop for Run {
     fn drop(&mut self) {
         if self.group.is_armed() {
             self.group.finish();
+            #[cfg(unix)]
+            {
+                self.watchdog = None;
+            }
             // The group is gone; these cover a system without `kill` or
             // `taskkill`, where at least rustfmt itself is stopped.
             let _ = self.child.kill();

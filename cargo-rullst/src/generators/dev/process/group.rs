@@ -60,7 +60,10 @@ impl ProcessGroup {
     pub(crate) fn exit_observed(&self) -> io::Result<bool> {
         #[cfg(target_os = "linux")]
         {
-            let stat = std::fs::read_to_string(format!("/proc/{}/stat", self.id))?;
+            // Some containers and chroots have no `/proc`.
+            let Ok(stat) = std::fs::read_to_string(format!("/proc/{}/stat", self.id)) else {
+                return exited_without_reaping(self.id);
+            };
             let state = stat
                 .rsplit_once(')')
                 .and_then(|(_, fields)| fields.split_whitespace().next())
@@ -115,7 +118,6 @@ impl ProcessGroup {
         target_os = "redox"
     ))
 ))]
-#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub(super) fn exited_without_reaping(id: u32) -> io::Result<bool> {
     use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
     let pid = i32::try_from(id)
