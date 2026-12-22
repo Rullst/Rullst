@@ -1540,8 +1540,9 @@ omit provider bodies while retaining status and bounded retry metadata. The
 Mailjet and Mailtrap transports added in 12.1 were removed in 13.0.
 
 **13.1 Mail reliability:** `LocalAttachmentInspector` scans an attachment of
-64 KiB or more on the blocking pool, with one permit per CPU that is held until
-the scan ends; a scan that cannot finish is `Unavailable`, so the guard refuses
+64 KiB or more on a thread of its own, not on Tokio's blocking pool, where a
+caller in `Handle::block_on` could wait for the thread it holds. One permit per
+CPU is held until the scan ends; a scan that cannot finish is `Unavailable`, so the guard refuses
 the message. `TrackingVerifier` drops expired tokens in expiry order instead of
 walking every remembered token on each call; it still refuses a new token while
 `max_entries` live ones are remembered. A queued mail job carries an optional
@@ -1551,7 +1552,9 @@ worker passes it to `send_with_delivery_id` or, for a tenant,
 `MailDriver::send_for_tenant_with_delivery_id`, whose default keeps the tenant
 and drops the ID; every built-in wrapper and the tenant resolver forward both.
 Only Resend uses it (`Idempotency-Key`, 24 hours), so delivery stays
-at-least-once elsewhere. `PaidInvoiceDelivery::deduplicated` opts in to sending
+at-least-once elsewhere. While Resend still handles an earlier request with the
+ID (409), the driver repeats after 1 and 3 seconds, then returns the transient,
+never failed-over `MailError::DeliveryInProgress`. `PaidInvoiceDelivery::deduplicated` opts in to sending
 its `delivery_key` as that ID. Suppression keys keep the exact local part;
 `CaseInsensitiveSuppressionStore` opts in to ignoring its ASCII case over any
 store by recording and looking up the lowercase address beside the exact one,
@@ -3202,6 +3205,8 @@ the same server-authoritative controls.
 * A waiting scheduler reads the wall clock again at least every 30 seconds
   (since 13.1), so after a forward clock step or a suspended host a due run
   starts within 30 seconds; it used to be late by the whole step or pause.
+  After a backward step a task waits for the clock to reach its next tick and
+  repeats none that ran.
 * `Scheduler::task` matches POSIX five-field cron against UTC. Since
   13.0.0-alpha.6 Core evaluates the fields itself instead of with the `cron`
   crate (Messaging's recurring definitions created since then use the same
@@ -5139,7 +5144,8 @@ provider](capital-custom-provider.md)); the
   the `warn` line name the covered range (`2001:db8:1:2::/64` or the IPv4
   address). `HoneypotState::unban_ip` (13.1.0-rc.2) lifts the ban that covers
   an address, in this process and in every clone of the state, and removes its
-  records from the telemetry store (`SecurityStore::forget_ban`). Telemetry
+  records from the telemetry store (`SecurityStore::forget_ban`) unless another
+  state in the process still bans the peer. Telemetry
   keeps the exact address. A trap hit sweeps expired records out of the telemetry
   store's ban table (at most 10,000) at most once per second instead of on
   every hit; `active_bans`, `active_banned_count` and `snapshot` still sweep
@@ -5542,8 +5548,11 @@ provider](capital-custom-provider.md)); the
   do not hold runtime workers during the flush. `ToolRegistry::execute` and the
   trails' `entries` stay synchronous. A trail whose last append was cut short
   by a crash fails to open until the host calls the trail's `discard_torn_tail`
-  (since 13.1), which removes only what follows the last complete record,
-  returns its size and refuses any earlier defect.
+  (since 13.1), which removes at most one unfinished record, puts back a
+  missing newline after an intact last record, and refuses any other defect.
+  An open trail holds a shared file lock (on Windows, the file's sharing mode)
+  that makes the repair fail with `DurableAuditError::InUse`; trails of 13.0
+  and 13.1.0-rc.1 take no lock.
   They are single-process writers; their SHA-256 frames detect corruption but
   do not authenticate events. Production hosts own authoritative tenant and
   ownership predicates, durable/external vector adapters, ingestion/deletion,
