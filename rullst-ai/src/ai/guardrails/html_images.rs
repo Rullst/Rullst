@@ -151,10 +151,14 @@ fn tag_end(tag: &str) -> usize {
             Some(b'>') => return index,
             Some(_) => {}
         }
-        // One character of the name, part of it even when it is `=`. The
-        // next one, if any, is read the same way: only the character before
-        // an `=` matters here.
-        index = skip_spaces(index + 1);
+        // The name: its first character is part of it even when it is `=`.
+        index = bytes
+            .iter()
+            .enumerate()
+            .skip(index + 1)
+            .find(|(_, b)| is_space(**b) || matches!(b, b'/' | b'>' | b'='))
+            .map_or(bytes.len(), |(end, _)| end);
+        index = skip_spaces(index);
         if byte(index) != Some(b'=') {
             continue;
         }

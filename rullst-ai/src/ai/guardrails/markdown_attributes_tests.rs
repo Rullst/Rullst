@@ -67,7 +67,7 @@ fn reads_attribute_lists_in_braces() {
     assert_all(
         &[
             "`a`{srcset =//e.x/a}",
-            "`a`{b}srcset=//e.x/a",
+            "`a`{b} srcset=//e.x/a",
             "`a`{b\nsrcset=//e.x/a}",
             "x {srcset=//e.x/a}",
             "`a`{srcset=l.png}",
@@ -102,6 +102,9 @@ fn judges_the_attribute_by_name_and_value() {
         "background=//e.x/a",
         "poster=//e.x/a",
         "srcdoc=x",
+        "srcset=\"{a, //e.x/a\"",
+        "imagesrcset=\"{a, //e.x/a\"",
+        "style=\"{a:url(//e.x/a)\"",
         "oncut=x",
         "onload = x",
         "src='//e.x/a",
@@ -124,6 +127,9 @@ fn judges_the_attribute_by_name_and_value() {
         "on=x",
         "once1=x",
         "oneormore => x",
+        "oneof=x",
+        "src={a::b(//e.x)}",
+        "poster=\"{a::b}\"",
         "x.onload=x",
         "style=\"color:red\"",
         "style=\"width:calc(1px)\"",
@@ -163,6 +169,47 @@ fn leaves_ordinary_text_and_code_alone() {
             "x ```\" onload=x",
             "#[a] x [\"b\", \"onload=x\"]",
             "#[\n]\nx [\"onload=x\"]",
+        ],
+        false,
+    );
+}
+
+/// What a label holds counts on its later lines, and not after it.
+#[test]
+fn a_label_may_go_on_over_lines() {
+    assert_all(
+        &[
+            "[a\"\nonload=x](l)",
+            "[a\" onload=x\nb](l)",
+            "[a\" x=\nb](l) onload=x",
+            "#[a\" onload=x\nb]",
+            "#[a\nb\" onload=x]",
+            // Past a first `]`, up to a blank line.
+            "[a] x\" onload=x ](l)",
+            "[a] x \"b\nonload=x ](l)",
+            "[a] x \" onload=x\n](l)",
+            "[a] x \" y=\n](l) onload=x",
+            // Over a blank line while no `]` closes it.
+            "[a\n\n\" onload=x](l)",
+            "[a\"\n\nonload=x](l)",
+            "[a\" onload=x\n\nb](l)",
+            // A destination or title up to two lines after its label's.
+            "[a]: l\" \nonload=x",
+            "[a]:\nl\n\"onload=x",
+        ],
+        true,
+    );
+    assert_all(
+        &[
+            "a\" onload=x ](l)",
+            "[a]\n\nx \" onload=x ](l)",
+            "[a] x \"b\n\nonload=x ](l)",
+            "[a] x \" onload=x\n>\n[b](l)",
+            "[a] x \" y=\n \t\n[b](l) onload=x",
+            "#[a]\nb\" onload=x [c]",
+            "#[a]\n\nx [b\" onload=x]",
+            "[a]:\nl\nb\n\"onload=x",
+            "[a]: l\"\nb\nc\nonload=x",
         ],
         false,
     );
@@ -238,6 +285,21 @@ fn overlapping_values_are_judged_up_to_the_bound() {
     assert!(has_remote_attribute(&count(1)));
     // Values that do not overlap never reach it.
     assert!(!has_remote_attribute(&"src=/ ".repeat(50_000)));
+}
+
+#[test]
+fn a_carriage_return_ends_a_line() {
+    assert_all(
+        &[
+            "a\r```js\" onload=x\rb\r```",
+            "a\r{onload=x}",
+            "| a\" onload=x | b |\r\n|---|---|\r\n",
+            "[r]:\r\nl.png\r\n't\" onload=x'",
+        ],
+        true,
+    );
+    // It is one break with the line feed after it.
+    assert_all(&["a\r\n\"b onload=x ](l)"], false);
 }
 
 #[test]

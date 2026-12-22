@@ -36,7 +36,7 @@ const MAX_TARGET_GAP: usize = 64;
 /// do not overlap stay under twice the length; a text that repeats
 /// attributes inside the value of another could need far more, and is
 /// refused.
-const MAX_JUDGED_BYTES: usize = 64 * 1024;
+const MAX_JUDGED_BYTES: usize = 65_536;
 
 /// The attributes whose value is an address, or a list of them, that a
 /// browser loads on its own.
@@ -54,7 +54,8 @@ struct Place {
     depth: usize,
     /// One of those is `#[`, a tag that needs no destination.
     tag: bool,
-    /// A `[` stands before it on its line.
+    /// A `[` stands before it in its paragraph: a renderer can end that label
+    /// at a later `]` than the first.
     bracket: bool,
     /// A `"` stands before it where a label may be.
     quoted: bool,
@@ -86,12 +87,16 @@ struct Place {
 impl Place {
     fn start_line(&mut self, start: usize, line: &str, next: &str) {
         self.tail = self.tail.saturating_sub(1);
-        self.bracket = false;
         self.braces = false;
-        self.quoted &= self.depth > 0;
-        self.pending &= self.depth > 0;
-        self.pending_open &= self.depth > 0;
-        self.tag &= self.depth > 0;
+        if line.chars().all(|c| is_white(c) || c == '>') {
+            // Only a label with an unclosed `[` goes on after a blank line.
+            self.bracket = false;
+            if self.depth == 0 {
+                self.quoted = false;
+                self.pending = false;
+                self.pending_open = false;
+            }
+        }
         self.ended &= self.tail > 0;
         let next = next.trim_matches(|c| is_white(c) || c == '>');
         self.head = next.contains('-')
@@ -123,8 +128,17 @@ impl Place {
 
 /// Whether a renderer could write an attribute from the lowercased `text`
 /// that loads a remote address or runs a script without a click. Takes time
-/// in proportion to the text.
+/// in proportion to the text. Carriage returns are read as line breaks.
 pub(super) fn has_remote_attribute(text: &str) -> bool {
+    if text.contains('\r') {
+        reads_attribute(&text.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        reads_attribute(text)
+    }
+}
+
+/// [`has_remote_attribute`] for a text whose lines end at line feeds.
+fn reads_attribute(text: &str) -> bool {
     let mut place = Place::default();
     // An attribute that loads, and one whose value stays open, wherever
     // they stand.
@@ -203,7 +217,7 @@ pub(super) fn has_remote_attribute(text: &str) -> bool {
 /// the end, so the quote the renderer writes there opens it.
 fn stays_open(after: &str) -> bool {
     let value = after.trim_start_matches([' ', '\t', '\u{b}', '\u{c}']);
-    value.is_empty() || value.starts_with(['\'', ')', ']', '|', '>', '\n', '\r'])
+    value.is_empty() || value.starts_with(['\'', ')', ']', '|', '>', '\n'])
 }
 
 /// Whether a destination, reference or definition may follow the `]` before
@@ -247,10 +261,12 @@ fn attribute_name(before: &str) -> &str {
 /// (after its `=`) loads a remote address or runs a script. The bytes of the
 /// value are taken from `budget`.
 fn loads(name: &str, rest: &str, budget: &mut usize) -> bool {
-    // Event names are letters; the shortest have five (`oncut`).
-    let event = name
-        .strip_prefix("on")
-        .is_some_and(|event| event.len() > 2 && event.bytes().all(|b| b.is_ascii_lowercase()));
+    // Event names are letters; the shortest have five (`oncut`). `oneof` is
+    // none, but common in code.
+    let event = name != "oneof"
+        && name
+            .strip_prefix("on")
+            .is_some_and(|event| event.len() > 2 && event.bytes().all(|b| b.is_ascii_lowercase()));
     if event || name == "srcdoc" {
         // `on…=>` ends the tag without a value, as a match arm in code does.
         return !rest.trim_start_matches(is_white).starts_with('>');
@@ -268,6 +284,11 @@ fn loads(name: &str, rest: &str, budget: &mut usize) -> bool {
     let Some(value) = value else {
         return true;
     };
+    // A name that takes one address: a value that opens with a brace, as an
+    // expression in a template does, has no scheme and no authority.
+    if value.starts_with('{') && !is_style && !name.ends_with("srcset") {
+        return false;
+    }
     if is_style {
         decode_html(value).is_none_or(|value| {
             value.contains('(') && STYLE_LOADS.iter().any(|part| value.contains(part))

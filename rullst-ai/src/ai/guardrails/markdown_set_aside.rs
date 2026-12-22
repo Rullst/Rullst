@@ -47,13 +47,14 @@ pub(in super::super) fn without_code(text: &str) -> Result<Option<String>, Uncle
     let (Some(tag), Some(edge)) = (CODE_TAG.as_ref(), BLOCK_EDGE.as_ref()) else {
         return Err(Unclear);
     };
+    // Where each open tag starts, and the elements that ended before it.
     let mut open = Vec::new();
     let mut elements: Vec<std::ops::Range<usize>> = Vec::new();
     for found in tag.find_iter(text) {
         if !found.as_str().starts_with("</") {
-            open.push(found.start());
-        } else if let Some(start) = open.pop() {
-            while elements.pop_if(|inner| inner.start > start).is_some() {}
+            open.push((found.start(), elements.len()));
+        } else if let Some((start, before)) = open.pop() {
+            elements.truncate(before);
             elements.push(start..found.end());
         }
     }

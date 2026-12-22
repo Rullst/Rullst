@@ -358,16 +358,24 @@ fn hidden_spans(text: &str, escapes: bool) -> Vec<Range<usize>> {
 mod tests {
     use super::*;
 
+    fn spans(text: &str, escapes: bool) -> Vec<(usize, usize)> {
+        let spans = hidden_spans(text, escapes).into_iter();
+        spans.map(|span| (span.start, span.end)).collect()
+    }
+
     #[test]
     fn a_backslash_hides_an_opener_only_when_escapes_are_read() {
-        assert_eq!(hidden_spans("\\`a`", false), [1..4]);
-        assert!(hidden_spans("\\`a`", true).is_empty());
-        assert_eq!(hidden_spans("\\<a>$b$", false), [1..4, 4..7]);
-        assert_eq!(hidden_spans("\\<a>$b$", true), [4..7]);
+        assert_eq!(spans("\\`a`", false), [(1, 4)]);
+        assert!(spans("\\`a`", true).is_empty());
+        assert_eq!(spans("\\<a>$b$", false), [(1, 4), (4, 7)]);
+        assert_eq!(spans("\\<a>$b$", true), [(4, 7)]);
         // An escape of a letter hides nothing.
-        assert_eq!(hidden_spans("\\a`b`", true), [2..5]);
+        assert_eq!(spans("\\a`b`", true), [(2, 5)]);
+        // A `<` opens before a letter, `/`, `!` or `?` only.
+        assert!(spans("< a> <1> <", false).is_empty());
+        assert_eq!(spans("</a><!b><?c>", false), [(0, 4), (4, 8), (8, 12)]);
         // A run closes at the next one of its length.
-        assert_eq!(hidden_spans("``a`b``c`", false), [0..7]);
+        assert_eq!(spans("``a`b``c`", false), [(0, 7)]);
     }
 
     #[test]
@@ -388,5 +396,27 @@ mod tests {
         assert!(blank_line_follows(b" \t\r\nx"));
         assert!(!blank_line_follows(b" x\n"));
         assert!(!blank_line_follows(b"  "));
+    }
+
+    /// Whether the image at the start of `text` runs on to a destination;
+    /// the blank line keeps the paragraph reading out of it.
+    fn runs_on(text: &str) -> bool {
+        let end = text.find(']').unwrap();
+        has_run_on_target(text, &[(0, end)], |target| {
+            matches!(target, Target::Destination(_))
+        })
+    }
+
+    #[test]
+    fn brackets_pair_with_and_without_escapes_and_spans() {
+        assert!(runs_on("![a] b\n\n](c)"));
+        assert!(!runs_on("![a] [b\n\n](c)"));
+        // The bracket is escaped, or inside a code span.
+        assert!(runs_on("![a] \\[b\n\n](c)"));
+        assert!(runs_on("![a] `[` b\n\n](c)"));
+        // A `]` after a backslash ends the label where escapes are not read.
+        assert!(runs_on("![a] b\n\n\\](c)"));
+        // One before a span counts in every reading.
+        assert!(!runs_on("![a] [b `x`\n\n](c)"));
     }
 }

@@ -72,7 +72,7 @@ fn a_tag_ends_where_the_tokenizer_ends_it() {
 #[test]
 fn a_stray_quote_does_not_shorten_or_lengthen_a_tag() {
     // The value of `b` holds the `>`.
-    assert_blocked(&["<img a' b=' > ' src=//evil.example/x>"]);
+    assert_blocked(&["<img a' b=' xy > ' src=//evil.example/x>"]);
     // The unquoted value of `a` holds a quote, which opens nothing.
     assert_eq!(threat("<img c' a=b=' > ' src=//example.invalid/x"), None);
 }
