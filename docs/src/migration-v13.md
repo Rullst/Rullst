@@ -2141,8 +2141,8 @@ exactly five things, all in `rullst-core`:
   13.1.0-rc.2). The limiter runs inside the security baseline, after the
   secure headers and CORS, so a request it refuses gets its `429` before
   anything of its head or body is screened or read. Requests that the WAF,
-  CSRF, lifecycle admission or Traffic Shield then refuse have taken a token,
-  where 13.0.0 counted only the requests that passed them, and a client over
+  CSRF or lifecycle admission then refuse have taken a token, where 13.0.0
+  counted only the requests that passed them, and a client over
   its budget gets `429` where 13.0.0 answered `403` for a request the WAF or
   CSRF refuses. The default key is derived as before. A custom key
   extractor (`RateLimiter::with_key_extractor`) now runs before the WAF step

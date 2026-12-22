@@ -28,7 +28,12 @@ use std::fmt;
 ///   the security baseline, after the secure headers and CORS and before the
 ///   WAF and CSRF, so a request it refuses has nothing of its head or body
 ///   screened or read; every request it admits then takes a token, also one
-///   that the WAF, CSRF, lifecycle admission or Traffic Shield refuses;
+///   that the WAF, CSRF or lifecycle admission refuses;
+/// - runs [`Server::shield`](crate::Server::shield)'s Traffic Shield in the
+///   same place, just before the limiter: a request it sheds gets `503`
+///   before its head is screened or its body read and takes no limiter
+///   token, an admitted request stays counted until the handler is done with
+///   it, and lifecycle admission comes after the shield;
 /// - withholds the `rullst_csrf` cookie that a first `GET` or `HEAD` mints
 ///   from every response that a shared cache may store (RFC 9111): one whose
 ///   `Cache-Control` has neither `no-store` nor `private`, such as

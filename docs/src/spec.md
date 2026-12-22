@@ -2488,9 +2488,8 @@ the same server-authoritative controls.
   extractor, health-probe and development-poll exemptions: a request over
   its budget gets the limiter's `429` without its head or body being
   screened or read, and every request it does not exempt takes a token,
-  including those the WAF, CSRF, lifecycle admission or Traffic Shield then
-  refuse. The key extractor therefore runs before the WAF step and CSRF: it
-  no longer sees the request a `MachineRequestVerifier::verify` returned
+  including those the WAF, CSRF or lifecycle admission then refuse. The key
+  extractor therefore runs before the WAF step and CSRF: it no longer sees the request a `MachineRequestVerifier::verify` returned
   (an extension the verifier attached, such as a verified machine
   identity) nor `CsrfToken`, and an extractor that keyed on them falls back
   to its own default; key on what the client sends (the socket peer after
