@@ -141,7 +141,7 @@ The common failures have their own title and fix: not inside a Rullst project
 (`cargo`, `rustc`, `rustup`, `git`, `docker`, `kubectl` or
 `npm`), a missing Rust target (`rustup target add <target>`), an unreachable
 database, a port already in
-use, permission denied, invalid input, network failures, an interrupted
+use, permission denied, a file that a generator would overwrite, invalid input, network failures, an interrupted
 prompt and a starter that moved to the repository's examples (`new --blueprint
 lms|blog|portfolio|erp`). Anything else gets a generic report naming the failed command.
 Connection-string passwords (up to the host, even when they contain an
