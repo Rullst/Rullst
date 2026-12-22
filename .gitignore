@@ -55,6 +55,10 @@ val_test_*
 **/val_test_*
 build_rows_*
 **/build_rows_*
+# Written and removed by the facade tests; a killed test leaves them behind.
+/rullst/Rullst.toml
+/rullst/Rullst.toml.test-lock
+/rullst/Rullst_edge.toml
 studio_data_test_*
 **/studio_data_test_*
 studio_test_db_*
