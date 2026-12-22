@@ -4219,12 +4219,24 @@ while portability and semantic review remain the model author's responsibility.
   concurrent claim passes over that row in that moment. MySQL honours the
   index hint of the claim statements from 8.0.20; on 8.0.13 to 8.0.19 claims
   are the same but may read the delivered history, as before 13.1.0.
-* On MySQL/MariaDB, InnoDB can choose a claim, acknowledgement or failure
-  of concurrent workers as a deadlock victim (error 1213, SQLSTATE `40001`)
-  and roll it back. Since 13.1.0 `claim_next`, `acknowledge` and `fail` run
-  it again up to three times, after a random pause of 5 to 50 ms that
-  doubles for each retry, and return the error after the third retry; the
-  rolled-back attempt changed nothing. Other errors, and every error on
+* On MySQL/MariaDB, a claim since 13.1.0 finds its rows with a plain read
+  outside a transaction and locks rows only by primary key, checking them
+  again under the lock. It takes no range lock, the claim itself waits for
+  no row, and the move to `dead_letter` waits for rows in id order, so
+  workers of the same version do not deadlock. That move commits before the
+  claim, at most 500 rows at a time; PostgreSQL and SQLite do both in one
+  transaction. A claim looks at no more than 512 of the lowest eligible rows
+  of each status: when other transactions hold all of them, it returns `None`
+  although a free row may follow, and a later claim finds it.
+* The lease a claim returns starts when the row is claimed, after exhausted
+  rows were moved to `dead_letter`.
+* On MySQL/MariaDB, InnoDB can still choose a claim, acknowledgement or
+  failure as a deadlock victim (error 1213, SQLSTATE `40001`) and roll it
+  back, for example beside a worker of an earlier version or an application
+  transaction that locks outbox rows. Since 13.1.0 `claim_next`, `acknowledge`
+  and `fail` run it again up to three times, after a random pause of 5 to 50
+  ms that doubles for each retry, and return the error after the third retry;
+  the rolled-back attempt changed nothing. Other errors, and every error on
   PostgreSQL and SQLite, are returned at once.
 * Delivery is **at least once**, not exactly once. A worker may perform its
   external effect and crash before acknowledgement, so consumers must use the
