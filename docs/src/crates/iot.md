@@ -210,8 +210,31 @@ stale manager, or a different image with the same counter, still receives the
 conflict. The framework tests
 restart/replay, transient retry, corruption and stale-writer conflict at the
 adapter boundary, but those tests do not certify a particular flash, secure
-element or board. A failure after the durable counter advances can require
-platform recovery and a newer signed update.
+element or board.
+
+A power loss after the durable counter advances and before the bootloader
+selects the new bank leaves the old firmware running with the new counter, so
+`begin_update` refuses the update already in the inactive bank. To finish it
+(13.1), the store must record the committed manifest with the counter, in the
+same power-loss-safe transition: implement `compare_and_set_with_manifest`
+(the counters and the SHA-256 of the signing bytes) and
+`load_committed_manifest`. When the platform finds after a start that the bank
+of the last commit was not the one started, it keeps or fetches the same
+manifest and signature and reads the image back:
+
+```rust,ignore
+let mut verifier = manager.resume_committed_update(&manifest, signature, counter_store)?;
+for chunk in inactive_bank_chunks {
+    verifier.update(chunk)?;
+}
+verifier.finish()?;
+// No second counter transition; then switch the bootloader to its bank.
+let receipt = manager.commit_verified_update_with_store(counter_store)?;
+```
+
+The target, signature, length and image digest are checked again, and only the
+exact manifest committed last is accepted. A store with the two required
+methods only works as in 13.0: the device then needs a newer signed update.
 
 ### Signing firmware with the CLI
 
