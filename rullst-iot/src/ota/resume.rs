@@ -67,6 +67,8 @@ impl OtaManager {
                 proposed: manifest.rollback_counter,
             });
         }
+        // Also when the digest matches, as a store that is not atomic can leave
+        // it: this update's counter still has to be committed.
         if manifest.rollback_counter > self.rollback_counter {
             return Err(OtaError::NotTheCommittedUpdate);
         }

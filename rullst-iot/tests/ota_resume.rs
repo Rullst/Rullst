@@ -7,6 +7,7 @@ use rullst_iot::{
     BootPartition, OtaError, OtaManager, OtaManifest, OtaStatus, RollbackCounterError,
     RollbackCounterStore,
 };
+use sha2::{Digest, Sha256};
 
 const IMAGE: &[u8] = b"firmware image in the inactive bank";
 
@@ -240,6 +241,7 @@ fn a_store_that_records_no_manifest_resumes_nothing() {
     let mut required_only = CounterOnly(7);
     commit_then_lose_power(&mut required_only, &update);
     assert_eq!(required_only.0, 8);
+    assert_eq!(required_only.load_committed_manifest(), Ok(None));
     assert_eq!(
         boot(&mut required_only)
             .resume_committed_update(&update.0, &update.1, &mut required_only)
@@ -314,4 +316,28 @@ fn a_store_failure_or_a_later_commit_stops_the_resumed_commit() {
             .into()
         )
     );
+}
+
+#[test]
+fn a_digest_stored_without_its_counter_never_skips_the_transition() {
+    // A store that is not atomic lost power between the digest and the
+    // counter: the manifest of counter 9 is recorded while 8 is committed.
+    let next = signed("resume-board", "12.2.0", 9, IMAGE);
+    let mut store = Store {
+        counter: 8,
+        manifest: Some(Sha256::digest(next.0.signing_bytes().unwrap()).into()),
+        ..Store::default()
+    };
+    let mut manager = boot(&mut store);
+    assert_eq!(
+        manager
+            .resume_committed_update(&next.0, &next.1, &mut store)
+            .err(),
+        Some(OtaError::NotTheCommittedUpdate)
+    );
+    manager.verify_update(&next.0, IMAGE, &next.1).unwrap();
+    manager
+        .commit_verified_update_with_store(&mut store)
+        .unwrap();
+    assert_eq!((store.counter, store.transitions), (9, 1));
 }
