@@ -79,3 +79,29 @@ async fn sse_fanout_cost() {
         );
     }
 }
+
+/// Mean cost of one `publish` to a channel with one `subscribe` receiver,
+/// with and without the frame queue a closed SSE stream leaves behind
+/// (`broadcast` encodes a frame whenever that queue exists).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "measurement; run with --release --ignored --nocapture"]
+async fn publish_cost_with_an_idle_frame_queue() {
+    const PUBLISHES: u32 = 20_000;
+    let sse = RealtimeSse::new(RealtimeSseConfig::new());
+    for (label, payload) in [("100 B", "x".repeat(100)), ("64 KiB", payload())] {
+        for idle_queue in [false, true] {
+            let manager = Arc::new(BroadcastManager::new());
+            let mut receiver = manager.get_or_create("fan").subscribe();
+            if idle_queue {
+                drop(sse.channel(&manager, "fan"));
+            }
+            let started = Instant::now();
+            for _ in 0..PUBLISHES {
+                assert_eq!(manager.publish("fan", "fragment", &payload), Ok(1));
+                receiver.try_recv().expect("message");
+            }
+            let mean = started.elapsed() / PUBLISHES;
+            println!("payload={label} idle_frame_queue={idle_queue} mean={mean:?} per publish");
+        }
+    }
+}

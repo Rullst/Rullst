@@ -244,7 +244,7 @@ impl RealtimeSse {
     /// together.
     ///
     /// All streams of one channel share each message's encoding, made once
-    /// when it is published, whereas [`Self::subscribe`] encodes every
+    /// per message, whereas [`Self::subscribe`] encodes every
     /// message for its own stream. For a tenant's channel, pass
     /// [`TenantRealtime::namespaced_channel`](super::TenantRealtime::namespaced_channel).
     /// The caller authorizes the channel for the request.
@@ -390,7 +390,7 @@ impl RealtimeSse {
         let retry = encode_retry(self.config.reconnect_delay);
         let stream = futures_util::stream::once(std::future::ready(Ok(retry)))
             .chain(futures_util::stream::unfold(connection, next_event));
-        // The events are already encoded, so the body streams their bytes
+        // The events arrive as encoded bytes, so the body streams them
         // with the headers Axum's `Sse` sets.
         let mut response = Body::from_stream(stream).into_response();
         let headers = response.headers_mut();

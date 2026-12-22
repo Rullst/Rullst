@@ -1,12 +1,14 @@
 //! The Server-Sent Events encoding of channel messages.
 //!
 //! A channel opened by [`super::RealtimeSse::channel`] encodes each message
-//! once, when it is published, and every stream of the channel writes the
-//! same bytes: a subscriber costs a reference count, not a copy of the
-//! payload. The encoding is byte for byte the one Axum's `sse::Event` writes.
+//! once, when the first of its streams sends it, and every stream of the
+//! channel writes the same bytes: a subscriber costs a reference count, not
+//! a copy of the payload. The encoding is byte for byte the one Axum's
+//! `sse::Event` writes.
 
 use super::{MAX_EVENT_BYTES, MAX_PAYLOAD_BYTES, RealtimeError, validate_name};
 use axum::body::Bytes;
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 /// The comment an idle stream sends every keep-alive interval.
@@ -16,22 +18,45 @@ pub(crate) const KEEP_ALIVE: &[u8] = b": keep-alive\n\n";
 #[derive(Debug)]
 pub(crate) struct SseFrame {
     payload_len: usize,
+    /// The event name and payload of a [`Self::deferred`] frame, until a
+    /// stream encodes them.
+    pending: Mutex<Option<(Box<str>, Box<str>)>>,
     /// `None` when no stream can send the message: the event name is not
     /// 1–128 bytes of `[A-Za-z0-9._:/-]`, or the payload is larger than the
-    /// limit it was encoded for.
-    encoded: Option<Bytes>,
+    /// limit it was made for.
+    encoded: OnceLock<Option<Bytes>>,
 }
 
 impl SseFrame {
-    /// Encodes the message unless SSE cannot carry it or its payload is
+    /// Encodes the message now unless SSE cannot carry it or its payload is
     /// larger than `max_payload_bytes` (at most [`MAX_PAYLOAD_BYTES`] counts).
     pub(crate) fn new(event: &str, payload: &str, max_payload_bytes: usize) -> Self {
-        let sendable = payload.len() <= max_payload_bytes.min(MAX_PAYLOAD_BYTES)
-            && validate_name(event, MAX_EVENT_BYTES, RealtimeError::InvalidEvent).is_ok();
+        let encoded =
+            sendable(event, payload, max_payload_bytes).then(|| encode_event(event, payload));
         Self {
             payload_len: payload.len(),
-            encoded: sendable.then(|| encode_event(event, payload)),
+            pending: Mutex::new(None),
+            encoded: OnceLock::from(encoded),
         }
+    }
+
+    /// Keeps a copy of the message for the first stream that sends it to
+    /// encode, so a channel publishes to its frame queue without encoding a
+    /// message that no stream receives.
+    pub(crate) fn deferred(event: &str, payload: &str) -> Self {
+        let pending =
+            sendable(event, payload, MAX_PAYLOAD_BYTES).then(|| (event.into(), payload.into()));
+        Self {
+            payload_len: payload.len(),
+            pending: Mutex::new(pending),
+            encoded: OnceLock::new(),
+        }
+    }
+
+    /// Whether the frame has been encoded.
+    #[cfg(test)]
+    pub(crate) fn is_encoded(&self) -> bool {
+        self.encoded.get().is_some()
     }
 
     /// Length of the message's payload in bytes.
@@ -45,8 +70,24 @@ impl SseFrame {
         if self.payload_len > max_payload_bytes {
             return None;
         }
-        self.encoded.clone()
+        self.encoded
+            .get_or_init(|| {
+                let pending = self
+                    .pending
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take();
+                pending.map(|(event, payload)| encode_event(&event, &payload))
+            })
+            .clone()
     }
+}
+
+/// Whether a stream can send `event` with `payload` under a payload limit of
+/// `max_payload_bytes` (at most [`MAX_PAYLOAD_BYTES`] counts).
+fn sendable(event: &str, payload: &str, max_payload_bytes: usize) -> bool {
+    payload.len() <= max_payload_bytes.min(MAX_PAYLOAD_BYTES)
+        && validate_name(event, MAX_EVENT_BYTES, RealtimeError::InvalidEvent).is_ok()
 }
 
 /// `event: <name>`, then one `data:` line per line of the payload (none for

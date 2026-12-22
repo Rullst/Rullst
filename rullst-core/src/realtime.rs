@@ -100,22 +100,29 @@ impl Channel {
     ///
     /// Each [`Self::subscribe`] receiver gets its own copy of the message.
     /// The streams [`RealtimeSse::channel`] opens share one Server-Sent
-    /// Events encoding of it instead, made here once per message.
+    /// Events encoding of it instead, made once per message: here when the
+    /// channel has such streams, otherwise by the first stream that
+    /// subscribed in the meantime.
     pub fn broadcast(&self, event: &str, payload: &str) -> Result<usize, RealtimeError> {
-        let mut delivered = 0;
-        if self.sender.receiver_count() != 0 {
-            let message = RealtimeMessage {
-                channel: self.name.clone(),
-                event: event.to_string(),
-                payload: payload.to_string(),
+        // Each `send` decides who receives the message, as in 13.0: a
+        // receiver subscribed before it returns gets the message. A queue
+        // without receivers refuses it and counts nobody.
+        let message = RealtimeMessage {
+            channel: self.name.clone(),
+            event: event.to_string(),
+            payload: payload.to_string(),
+        };
+        let mut delivered = self.sender.send(message).unwrap_or(0);
+        if let Some(frames) = self.frames.get() {
+            // Encoded now for the streams the queue has. Without one, the
+            // frame keeps a copy for a stream that subscribes before the send
+            // to encode, so a message nobody streams is not encoded.
+            let frame = if frames.receiver_count() != 0 {
+                SseFrame::new(event, payload, MAX_PAYLOAD_BYTES)
+            } else {
+                SseFrame::deferred(event, payload)
             };
-            // A receiver dropped since the count leaves nobody to send to.
-            delivered += self.sender.send(message).unwrap_or(0);
-        }
-        if let Some(frames) = self.frames.get()
-            && frames.receiver_count() != 0
-        {
-            let frame = Arc::new(SseFrame::new(event, payload, MAX_PAYLOAD_BYTES));
+            let frame = Arc::new(frame);
             delivered += frames.send(frame).unwrap_or(0);
         }
         if delivered == 0 {

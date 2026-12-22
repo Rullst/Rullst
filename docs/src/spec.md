@@ -1715,10 +1715,14 @@ channel's fixed broadcast queue is the only per-connection buffer: a connection
 that falls behind it ends instead of buffering without limit, and messages
 with an event name outside 1–128 bytes of `[A-Za-z0-9._:/-]` or a larger
 payload are skipped. Since 13.1.0-rc.2 the streams `channel` and
-`channel_revalidated` open share each message's encoding: `Channel::broadcast`
-encodes the event once when the channel has such a stream, and every stream of
-the channel writes the same bytes, so a subscriber no longer copies and
-re-encodes the payload. Streams of `subscribe`/`subscribe_revalidated` still
+`channel_revalidated` open share each message's encoding: once such a stream
+has opened on the channel, `Channel::broadcast` also queues one shared
+encoding of each message (made when it sends, or, when the channel had no such
+stream at that moment, by the first stream that subscribed meanwhile), and
+every stream of the channel writes the same bytes, so a subscriber no longer copies and re-encodes
+the payload. As in 13.0, a stream or receiver subscribed before `broadcast`
+sends the message receives it, and `broadcast` counts the receivers that the
+sends reached. Streams of `subscribe`/`subscribe_revalidated` still
 encode each message themselves, because their `broadcast::Receiver<RealtimeMessage>`
 hands each one its own copy; to share the encoding, pass the channel name
 (`TenantRealtime::namespaced_channel` gives a tenant's) to `channel` or

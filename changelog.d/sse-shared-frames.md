@@ -10,4 +10,5 @@
   wire are unchanged. Streams of
   `subscribe`/`subscribe_revalidated` still encode per stream;
   `cargo rullst make:chat` now streams the room by channel name with
-  `channel_revalidated`, so its streams share the encoding.
+  `channel_revalidated`, so its streams share the encoding, and opens the
+  stream before the member joins the room's presence.

@@ -142,3 +142,25 @@ async fn passed_in_subscriptions_keep_the_payload_limit() {
 }
 
 const KEEP_ALIVE_BYTES: &[u8] = b": keep-alive\n\n";
+
+#[test]
+fn a_channel_with_streams_encodes_each_message_when_it_sends_it() {
+    let channel = Channel::new("fan", 8);
+    let mut frames = channel.subscribe_frames();
+    let mut messages = channel.subscribe();
+    assert_eq!(channel.broadcast("tick", "a"), Ok(2));
+    let frame = frames.try_recv().unwrap();
+    assert!(frame.is_encoded());
+    assert_eq!(
+        frame.for_stream(MAX_PAYLOAD_BYTES).as_deref(),
+        Some(&b"event: tick\ndata: a\n\n"[..])
+    );
+    assert_eq!(messages.try_recv().unwrap().payload, "a");
+
+    // A queue whose streams have all closed refuses the frame; the
+    // receiver still counts.
+    drop(frames);
+    assert_eq!(channel.broadcast("tick", "b"), Ok(1));
+    drop(messages);
+    assert!(channel.broadcast("tick", "c").is_err());
+}

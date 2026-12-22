@@ -18,7 +18,17 @@ async fn axum_bytes(event: Event) -> Bytes {
 async fn assert_same_as_axum(event: &str, payload: &str) {
     let ours = SseFrame::new(event, payload, MAX_PAYLOAD_BYTES).for_stream(MAX_PAYLOAD_BYTES);
     let theirs = axum_bytes(Event::default().event(event).data(payload)).await;
-    assert_eq!(ours, Some(theirs), "event {event:?}, payload {payload:?}");
+    assert_eq!(
+        ours,
+        Some(theirs.clone()),
+        "event {event:?}, payload {payload:?}"
+    );
+    let deferred = SseFrame::deferred(event, payload).for_stream(MAX_PAYLOAD_BYTES);
+    assert_eq!(
+        deferred,
+        Some(theirs),
+        "deferred: event {event:?}, payload {payload:?}"
+    );
 }
 
 #[tokio::test]
@@ -89,6 +99,10 @@ fn unsendable_messages_have_no_bytes() {
             SseFrame::new(event, "ok", MAX_PAYLOAD_BYTES).for_stream(MAX_PAYLOAD_BYTES),
             None
         );
+        assert_eq!(
+            SseFrame::deferred(event, "ok").for_stream(MAX_PAYLOAD_BYTES),
+            None
+        );
     }
     let largest = "x".repeat(MAX_PAYLOAD_BYTES);
     let frame = SseFrame::new("big", &largest, MAX_PAYLOAD_BYTES);
@@ -123,4 +137,21 @@ fn a_frame_encoded_for_a_smaller_limit_skips_larger_payloads() {
     let over = SseFrame::new("e", "123456789", 8);
     assert_eq!(over.payload_len(), 9);
     assert_eq!(over.for_stream(MAX_PAYLOAD_BYTES), None);
+}
+
+#[test]
+fn a_deferred_frame_is_encoded_once_for_every_stream() {
+    let largest = "x".repeat(MAX_PAYLOAD_BYTES);
+    let frame = SseFrame::deferred("big", &largest);
+    assert_eq!(frame.payload_len(), MAX_PAYLOAD_BYTES);
+    assert_eq!(frame.for_stream(MAX_PAYLOAD_BYTES - 1), None);
+    let first = frame.for_stream(MAX_PAYLOAD_BYTES).unwrap();
+    let second = frame.for_stream(usize::MAX).unwrap();
+    assert_eq!(first.as_ptr(), second.as_ptr(), "encoded twice");
+    assert!(frame.pending.lock().unwrap().is_none(), "the copy is kept");
+
+    let too_large = SseFrame::deferred("big", &"x".repeat(MAX_PAYLOAD_BYTES + 1));
+    assert_eq!(too_large.payload_len(), MAX_PAYLOAD_BYTES + 1);
+    assert!(too_large.pending.lock().unwrap().is_none());
+    assert_eq!(too_large.for_stream(usize::MAX), None);
 }
