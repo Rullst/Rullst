@@ -160,3 +160,147 @@ async fn a_withheld_cookie_still_leaves_the_handler_a_token() {
         .unwrap();
     assert_eq!(&body[..], b"token");
 }
+
+/// Whether a first `GET /` to `app` sets the cookie.
+async fn first_answer(app: Router) -> bool {
+    let response = app
+        .oneshot(Request::get("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .any(|cookie| cookie.to_str().unwrap().starts_with("rullst_csrf="))
+}
+
+/// Answers `GET /` with `status` and an optional `Cache-Control`.
+fn answering(status: StatusCode, cache_control: Option<&'static str>) -> Router {
+    Router::new().route(
+        "/",
+        get(move || async move {
+            let mut response = status.into_response();
+            if let Some(value) = cache_control {
+                response.headers_mut().insert(
+                    header::CACHE_CONTROL,
+                    header::HeaderValue::from_static(value),
+                );
+            }
+            response
+        }),
+    )
+}
+
+#[tokio::test]
+async fn a_304_never_sets_the_cookie_under_either_behavior() {
+    for behavior in [BehaviorVersion::V13_0, BehaviorVersion::V13_1] {
+        for cache_control in [None, Some("private"), Some("no-store")] {
+            let standalone = |status| {
+                answering(status, cache_control)
+                    .layer(axum::middleware::from_fn(csrf_middleware))
+                    .layer(Extension(behavior))
+            };
+            assert!(
+                !first_answer(standalone(StatusCode::NOT_MODIFIED)).await,
+                "{behavior}: {cache_control:?}"
+            );
+            assert!(
+                first_answer(standalone(StatusCode::OK)).await,
+                "{behavior}: {cache_control:?}"
+            );
+            let server = |status| {
+                super::super::apply_server_baseline_with_behavior(
+                    answering(status, cache_control),
+                    SecurityConfig::default(),
+                    Environment::Production,
+                    false,
+                    behavior,
+                    None,
+                )
+                .unwrap()
+            };
+            assert!(
+                !first_answer(server(StatusCode::NOT_MODIFIED)).await,
+                "{behavior}: {cache_control:?}"
+            );
+            assert!(
+                first_answer(server(StatusCode::OK)).await,
+                "{behavior}: {cache_control:?}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_withheld_cookie_is_logged_at_debug_level() {
+    #[derive(Clone, Default)]
+    struct Capture(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Capture {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let capture = Capture::default();
+    let writer = capture.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .without_time()
+        .with_ansi(false)
+        .with_max_level(tracing::Level::DEBUG)
+        .with_writer(move || writer.clone())
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+    let app = |status, cache_control| {
+        answering(status, cache_control)
+            .layer(axum::middleware::from_fn(csrf_middleware))
+            .layer(Extension(BehaviorVersion::V13_1))
+    };
+    // Tests on other threads register the call sites concurrently, and a
+    // call site registered while this subscriber was being installed can
+    // keep an interest computed without it, so the first round registers
+    // them and the cache is rebuilt before the round that is checked.
+    for round in 0..2 {
+        tracing::callsite::rebuild_interest_cache();
+        capture.0.lock().unwrap().clear();
+        assert!(
+            first_answer(app(StatusCode::OK, Some("private"))).await,
+            "{round}"
+        );
+        assert!(
+            !first_answer(app(StatusCode::NOT_MODIFIED, None)).await,
+            "{round}"
+        );
+        assert!(
+            !first_answer(app(StatusCode::OK, Some("max-age=60"))).await,
+            "{round}"
+        );
+    }
+    let logs = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
+    let lines: Vec<&str> = logs
+        .lines()
+        .filter(|line| line.contains("CSRF cookie withheld"))
+        .collect();
+    assert_eq!(lines.len(), 2, "{logs}");
+    assert!(lines.iter().all(|line| line.contains("DEBUG")), "{logs}");
+    assert!(
+        lines
+            .iter()
+            .all(|line| line.contains("path=\"/\"") || line.contains("path=/")),
+        "{logs}"
+    );
+    assert!(
+        lines[0].contains("status=304")
+            && lines[0].contains("a 304 response")
+            && !lines[0].contains("no-store"),
+        "{logs}"
+    );
+    assert!(
+        lines[1].contains("status=200")
+            && lines[1].contains("shared cache")
+            && lines[1].contains("no-store or private"),
+        "{logs}"
+    );
+}

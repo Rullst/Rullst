@@ -58,8 +58,10 @@ impl BillingHarness for InfinitePayHarness {
         request: Option<&OneOffCheckoutRequest>,
     ) -> Option<WebhookDelivery> {
         let reference = request.map_or("order-2026-0001", OneOffCheckoutRequest::reference);
+        // Its own transaction: the adapter's paid-transaction record is
+        // process-wide, and other tests confirm `nsu-1` for another order.
         let body = format!(
-            r#"{{"order_nsu":"{reference}","transaction_nsu":"nsu-1","invoice_slug":"slug-1","amount":15000,"paid_amount":15000,"capture_method":"pix"}}"#
+            r#"{{"order_nsu":"{reference}","transaction_nsu":"nsu-conformance","invoice_slug":"slug-1","amount":15000,"paid_amount":15000,"capture_method":"pix"}}"#
         );
         Some(WebhookDelivery::new(body).with_header("Content-Type", "application/json"))
     }

@@ -97,6 +97,30 @@ version used the server's case-insensitive default collation; run
 `Outbox::install()` once, for example from a new migration, to convert it in
 place. The conversion rebuilds the table, so schedule it like other DDL.
 
+Since 13.1.0, `Outbox::install()` also adds two claim indexes,
+`rullst_outbox_claim_idx (stream, status, id)` and
+`rullst_outbox_attempts_idx (stream, status, attempts)`, so a claim reads only
+the rows it can claim or must dead-letter, not the delivered history. A table
+installed by 13.0 keeps working without them, more slowly; an
+`OutboxMigration` that already ran is not run again, so run
+`Outbox::install()` once from a new migration. Building an index blocks
+writes to the table on PostgreSQL and SQLite while it runs; on a large
+PostgreSQL table, create the two indexes first with
+`CREATE INDEX CONCURRENTLY` under the same names. If such a build fails, it
+leaves an invalid index under that name, which `Outbox::install()` does not
+replace and claims do not use: list them with
+`SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid`, drop the
+index and build it again. MySQL uses the claim index from 8.0.20; on 8.0.13 to
+8.0.19 claims stay correct but may read the delivered history.
+
+On MySQL/MariaDB, concurrent workers can make InnoDB pick a claim,
+acknowledgement or failure as a deadlock victim (error 1213). The database
+rolls it back and `claim_next`, `acknowledge` or `fail` runs it again, up to
+three times after a short random pause, so a worker sees the error only when
+all four attempts fail. Treat it like any other error: poll again, and an
+event whose acknowledgement failed is delivered again when its lease
+expires.
+
 ## 3. Claim, deliver and acknowledge
 
 Each worker supplies a stable identifier, lease duration and maximum number of

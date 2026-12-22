@@ -346,10 +346,20 @@ fn json_columns_are_fingerprinted_canonically() {
     let methods = generate_methods(&parsed, &quote! {}).to_string();
     for column in ["tags", "settings", "extra", "raw", "alias"] {
         assert!(
-            methods.contains(&format!("fingerprint_json (& self . {column})")),
+            methods.contains(&format!(
+                "(& rullst_orm :: snapshot :: JsonColumn (& self . {column})) . fingerprint_json ()"
+            )),
             "{column}: {methods}"
         );
     }
+    // Both traits are in scope, so a `serde_json::Value` column resolves to
+    // `FingerprintJsonValue` and any other type to `FingerprintJsonSerialize`.
+    assert!(
+        methods.contains(
+            "use rullst_orm :: snapshot :: { FingerprintJsonSerialize as _ , FingerprintJsonValue as _ , }"
+        ),
+        "{methods}"
+    );
     for column in ["name", "other", "maybe"] {
         assert!(
             methods.contains(&format!("snapshot :: fingerprint (& self . {column})")),

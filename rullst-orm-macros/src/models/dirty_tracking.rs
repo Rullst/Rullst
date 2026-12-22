@@ -72,7 +72,17 @@ pub(crate) fn generate_methods(parsed: &ParsedModel, tenant_prepare: &TokenStrea
     let names = columns.iter().map(ToString::to_string);
     let fingerprints = columns.iter().map(|column| {
         if is_json_document(parsed, column) {
-            quote! { rullst_orm::snapshot::fingerprint_json(&self.#column) }
+            // `FingerprintJsonValue` for a `serde_json::Value` column,
+            // `FingerprintJsonSerialize` for any other type.
+            quote! {
+                {
+                    #[allow(unused_imports)]
+                    use rullst_orm::snapshot::{
+                        FingerprintJsonSerialize as _, FingerprintJsonValue as _,
+                    };
+                    (&rullst_orm::snapshot::JsonColumn(&self.#column)).fingerprint_json()
+                }
+            }
         } else {
             quote! { rullst_orm::snapshot::fingerprint(&self.#column) }
         }
@@ -103,6 +113,9 @@ pub(crate) fn generate_methods(parsed: &ParsedModel, tenant_prepare: &TokenStrea
         const __RULLST_TRACKED_COLUMNS: [&'static str; #count] = [#(#names),*];
 
         #[doc(hidden)]
+        // A JSON column's `(&JsonColumn(..)).fingerprint_json()` borrows on
+        // purpose: the borrow picks the trait.
+        #[allow(clippy::needless_borrow)]
         pub fn __rullst_fingerprints(&self) -> [u64; #count] {
             [#(#fingerprints),*]
         }
