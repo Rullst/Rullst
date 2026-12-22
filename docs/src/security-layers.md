@@ -214,13 +214,14 @@ which sees the real clients.
 
 Two interactions to plan for:
 
-- **Traffic Shield and the body deadline.** `Server::shield` decides after the
-  security baseline, with `behavior = "13.1"` as well (only the per-peer rate
-  limit moves before the WAF), so the WAF and CSRF read a request's body, up
-  to 1 MiB, before the shield can shed it. The body deadline sits outside the
-  baseline: with `request_body_timeout` set, a client that stalls mid-body
-  gets `408` instead of holding a read that the shield cannot see. Without it
-  nothing in `Server` limits how long that read waits.
+- **Traffic Shield and the body deadline.** Set `request_body_timeout`
+  whenever you use `Server::shield`. With `behavior = "13.1"` the shield
+  admits a request before its body is read, so a client that stalls mid-body
+  holds a place in the active count. Without that setting the shield decides
+  after the security baseline, so the WAF and CSRF read up to 1 MiB of a body
+  before the shield can shed the request. The body deadline sits outside the
+  baseline and covers both: the stalled client gets `408`. Without it nothing
+  in `Server` limits how long that read waits.
 - **`cargo rullst doctor`.** It runs the checks `Server` runs on the `[server]`
   table (a value out of range is a failure, an unknown key a warning) without
   starting the application; see
