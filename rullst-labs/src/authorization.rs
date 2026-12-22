@@ -18,7 +18,8 @@ pub enum Action {
 ///
 /// A `Submit` permission's expiry also bounds the submitted job's lifetime. It
 /// must cover the expected queueing time plus the exercise's wall limit and 5
-/// seconds; `SqliteLabs::submit` refuses a job that could never be claimed.
+/// seconds (15 with `StoreConfig::strict_lease_margin`); `SqliteLabs::submit`
+/// refuses a job that could never be claimed.
 pub trait Authorization: Send + Sync {
     fn check(
         &self,

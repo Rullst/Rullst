@@ -270,3 +270,52 @@ fn an_expired_ban_stays_out_of_is_banned_before_it_is_pruned() {
     );
     assert!(store.is_banned("192.0.2.44"));
 }
+
+#[test]
+fn trap_hits_sweep_expired_bans_at_most_once_per_second() {
+    let store = SecurityStore::new();
+    let now = 1_000_000;
+    store
+        .banned_ips
+        .insert("192.0.2.1".to_string(), ban_record("192.0.2.1", now - 1));
+    store.prune_expired_bans_once_per_second(now);
+    assert!(
+        store.banned_ips.is_empty(),
+        "the first hit of a second sweeps"
+    );
+
+    store
+        .banned_ips
+        .insert("192.0.2.2".to_string(), ban_record("192.0.2.2", now - 1));
+    store.prune_expired_bans_once_per_second(now);
+    assert_eq!(
+        store.banned_ips.len(),
+        1,
+        "a later hit of that second does not"
+    );
+    assert!(
+        !store.is_banned("192.0.2.2"),
+        "readers still see it expired"
+    );
+
+    store.prune_expired_bans_once_per_second(now + 1);
+    assert!(store.banned_ips.is_empty(), "the next second sweeps again");
+    // A clock that steps back sweeps too.
+    store
+        .banned_ips
+        .insert("192.0.2.3".to_string(), ban_record("192.0.2.3", 1));
+    store.prune_expired_bans_once_per_second(now - 10);
+    assert!(store.banned_ips.is_empty());
+}
+
+#[test]
+fn a_full_table_of_expired_bans_makes_room_for_the_next_trap_hit() {
+    let store = SecurityStore::new();
+    for index in 0..MAX_TELEMETRY_BANS {
+        let ip = format!("10.0.{}.{}", index / 256, index % 256);
+        store.banned_ips.insert(ip.clone(), ban_record(&ip, 1));
+    }
+    store.record_honeypot_trap("192.0.2.200", "/wp-admin");
+    assert!(store.is_banned("192.0.2.200"));
+    assert_eq!(store.banned_ips.len(), 1);
+}

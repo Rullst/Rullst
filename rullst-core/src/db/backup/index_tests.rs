@@ -1,4 +1,4 @@
-//! Backup index bounds, ownership and concurrent writers (RSR-CD-06, RSR-CD-07).
+//! Backup index bounds, ownership and concurrent writers.
 
 use super::*;
 use std::path::{Path, PathBuf};

@@ -3,6 +3,7 @@
 mod crypto;
 
 use crate::storage_keys::{MessagingKeyring, MessagingStorageKey, valid_key_id};
+use crate::validation::{MAX_HEADER_COUNT, MAX_HEADER_TOTAL_BYTES};
 use crate::{MessageHeaders, MessagingError, Namespace, Result};
 use std::sync::Arc;
 use zeroize::{Zeroize, Zeroizing};
@@ -13,6 +14,17 @@ const PLAINTEXT_PROFILE: &str = "plaintext-v1";
 const ENCRYPTED_PROFILE: &str = "aes-256-gcm-v1";
 const ENCRYPTED_MARKER_PREFIX: &str = "rullst.messaging.encrypted.v1:";
 const PROBE_PLAINTEXT: &[u8] = b"rullst.messaging.storage.probe.v1";
+
+/// Longest JSON encoding of valid headers: names are one-byte identifiers
+/// (never escaped), every remaining byte is a value byte that JSON doubles
+/// (`"` or `\`; control characters are refused), and each of the 32 entries
+/// adds four quotes, a colon and a separating comma inside the braces.
+const MAX_HEADER_JSON_BYTES: usize =
+    2 * MAX_HEADER_TOTAL_BYTES - MAX_HEADER_COUNT + 6 * MAX_HEADER_COUNT + 1;
+
+/// Bytes an encrypted record stores beyond its payload, at most: the 4-byte
+/// header length, the serialized headers and the envelope without its key ID.
+const ENCRYPTED_RECORD_BYTES: usize = 4 + MAX_HEADER_JSON_BYTES + crypto::ENVELOPE_BYTES;
 
 #[derive(Clone, Copy)]
 pub(super) struct MessageBinding<'value> {
@@ -79,6 +91,30 @@ impl StorageProfile {
             Self::Plaintext => PLAINTEXT_PROFILE,
             Self::Encrypted(_) => ENCRYPTED_PROFILE,
         }
+    }
+
+    /// Refuses a retained byte ceiling that cannot hold one record of the
+    /// payload limit as this profile stores it (13.1). An encrypted record
+    /// carries its headers, their length, the envelope and the key ID.
+    pub(super) fn check_retained_limit(&self, config: &crate::BrokerConfig) -> Result<()> {
+        let Some(limit) = config.max_retained_bytes() else {
+            return Ok(());
+        };
+        let overhead = match self {
+            Self::Plaintext => 0,
+            Self::Encrypted(keyring) => ENCRYPTED_RECORD_BYTES + keyring.primary_key_id().len(),
+        };
+        if config
+            .max_payload_bytes()
+            .checked_add(overhead)
+            .is_none_or(|needed| needed > limit)
+        {
+            return Err(MessagingError::Invalid {
+                field: "retained byte limit",
+                reason: "must hold one encrypted record of the payload byte limit",
+            });
+        }
+        Ok(())
     }
 
     pub(super) fn primary_key_id(&self) -> Option<&str> {

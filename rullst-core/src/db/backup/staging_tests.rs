@@ -1,4 +1,4 @@
-//! Privacy of the `VACUUM INTO` staging copy (RSR-CD-03).
+//! Privacy of the `VACUUM INTO` staging copy.
 
 use super::*;
 use std::time::{Duration, SystemTime};
@@ -198,7 +198,7 @@ async fn staged_snapshot_is_not_readable_by_other_users_while_it_uploads() {
 }
 
 /// The size limit is checked from the staged file's metadata, before the
-/// snapshot is read into memory (RSR-CD-04): an unreadable file over the
+/// snapshot is read into memory: an unreadable file over the
 /// limit is refused for its size, not for the failed read.
 #[cfg(unix)]
 #[tokio::test]
