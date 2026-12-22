@@ -1,4 +1,4 @@
-use super::{SqliteSupervision, storage, transaction::Operation};
+use super::{READ_ATTEMPTS, SqliteSupervision, storage, transaction::Operation};
 use crate::{
     AuthorityAction, Clock, Context, OpaqueId, Operator, Revision, Scope,
     SupervisionError as Error,
@@ -114,14 +114,18 @@ impl<C: Clock> SqliteSupervision<C> {
         context: &Context,
         scope: &Scope,
     ) -> Result<Option<ManagedLearner>, Error> {
-        let mut op = self.begin().await?;
-        if context.require_subject(scope).is_err() {
-            op.require_authority(context, scope, AuthorityAction::ParentalManage)
-                .await?;
+        for _ in 0..READ_ATTEMPTS {
+            let mut op = self.read().await?;
+            if context.require_subject(scope).is_err() {
+                op.require_authority(context, scope, AuthorityAction::ParentalManage)
+                    .await?;
+            }
+            let result = op.load_managed(scope).await?;
+            if op.finish_read().await? {
+                return Ok(result);
+            }
         }
-        let result = op.load_managed(scope).await?;
-        op.finish().await?;
-        Ok(result)
+        Err(Error::Conflict)
     }
 
     /// Additional gate for an authenticated learner's original course/lesson
@@ -133,22 +137,28 @@ impl<C: Clock> SqliteSupervision<C> {
         course: &OpaqueId,
     ) -> Result<AccessDecision, Error> {
         context.require_subject(scope)?;
-        let mut op = self.begin().await?;
-        let current = op.load_managed(scope).await?;
-        let decision = match current.as_ref().map(|record| record.policy.as_ref()) {
-            None => AccessDecision::Unmanaged,
-            Some(None) => AccessDecision::MissingPolicy,
-            Some(Some(policy)) if op.now < policy.not_before || op.now >= policy.expires_at => {
-                AccessDecision::OutsideWindow
+        for _ in 0..READ_ATTEMPTS {
+            let mut op = self.read().await?;
+            let current = op.load_managed(scope).await?;
+            let decision = match current.as_ref().map(|record| record.policy.as_ref()) {
+                None => AccessDecision::Unmanaged,
+                Some(None) => AccessDecision::MissingPolicy,
+                Some(Some(policy)) if op.now < policy.not_before || op.now >= policy.expires_at => {
+                    AccessDecision::OutsideWindow
+                }
+                Some(Some(policy)) if !policy.courses.contains(course) => {
+                    AccessDecision::CourseDenied
+                }
+                Some(Some(policy)) => {
+                    op.until(policy.expires_at)?;
+                    AccessDecision::Allowed
+                }
+            };
+            if op.finish_read().await? {
+                return Ok(decision);
             }
-            Some(Some(policy)) if !policy.courses.contains(course) => AccessDecision::CourseDenied,
-            Some(Some(policy)) => {
-                op.until(policy.expires_at)?;
-                AccessDecision::Allowed
-            }
-        };
-        op.finish().await?;
-        Ok(decision)
+        }
+        Err(Error::Conflict)
     }
 }
 

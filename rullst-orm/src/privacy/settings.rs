@@ -3,9 +3,14 @@
 //! This is the precedence of `rullst::config::project_setting` and the
 //! server's own settings. `.env` never overrides the process environment and
 //! is never loaded into it; it is read only when the process lacks the name.
+//! The parsed file is cached per thread and checked on every lookup (see
+//! `dotenv_cache`), so an edited or deleted `.env` takes effect on the next
+//! call, as it did when the file was read every time.
 
 use super::PrivacyError;
 use std::path::Path;
+
+mod dotenv_cache;
 
 /// Reads `name` for the application in the current working directory.
 pub(super) fn setting(name: &str) -> Result<Option<String>, PrivacyError> {
@@ -23,37 +28,7 @@ pub(super) fn setting_in(project_dir: &Path, name: &str) -> Result<Option<String
             )));
         }
     }
-    let content = match std::fs::read_to_string(project_dir.join(".env")) {
-        Ok(content) => content,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => {
-            return Err(PrivacyError::EnvError(format!(
-                ".env could not be read: {}",
-                error.kind()
-            )));
-        }
-    };
-    dotenv_value(&content, name)
-}
-
-/// The last `.env` entry for `name`. Errors name the failing entry, never
-/// content: dotenvy's own parse error embeds the unparsed remainder.
-fn dotenv_value(content: &str, name: &str) -> Result<Option<String>, PrivacyError> {
-    let mut value = None;
-    for (index, entry) in dotenvy::from_read_iter(content.as_bytes()).enumerate() {
-        let (key, entry_value) = entry.map_err(|error| {
-            PrivacyError::EnvError(match error {
-                dotenvy::Error::LineParse(..) => {
-                    format!("invalid .env syntax in entry {}", index + 1)
-                }
-                _ => "invalid .env file".to_string(),
-            })
-        })?;
-        if key == name {
-            value = Some(entry_value);
-        }
-    }
-    Ok(value)
+    dotenv_cache::value(&project_dir.join(".env"), name)
 }
 
 /// `name`, or an error naming where it was looked up.
