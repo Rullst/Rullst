@@ -260,23 +260,44 @@ impl CloudClient {
             return Err(CloudError::MockUnavailable);
         };
         let url = signing::object_url(&self.endpoint, &self.bucket, key)?;
-        let headers = match self.auth {
-            AuthMode::SigV4 => signing::headers(
-                &self.config,
-                &self.region,
-                &method,
-                &url,
-                body,
-                SystemTime::now(),
-            )?,
-            AuthMode::BunnyAccessKey => bunny_headers(
-                self.config.credentials.credentials.secret_access_key(),
-                &method,
-            )?,
+        // The one copy of an upload made for the request is also what is
+        // hashed, off the worker thread when it is large.
+        let (headers, body) = match self.auth {
+            AuthMode::SigV4 if method == Method::PUT => {
+                let body = signing::SignedBody::prepare(body).await?;
+                let headers = signing::headers_with_payload(
+                    &self.config,
+                    &self.region,
+                    &method,
+                    &url,
+                    body.sha256,
+                    SystemTime::now(),
+                    HeaderMap::new(),
+                )?;
+                (headers, body.bytes)
+            }
+            AuthMode::SigV4 => (
+                signing::headers(
+                    &self.config,
+                    &self.region,
+                    &method,
+                    &url,
+                    body,
+                    SystemTime::now(),
+                )?,
+                Vec::new(),
+            ),
+            AuthMode::BunnyAccessKey => (
+                bunny_headers(
+                    self.config.credentials.credentials.secret_access_key(),
+                    &method,
+                )?,
+                body.to_vec(),
+            ),
         };
         let mut request = client.request(method.clone(), url).headers(headers);
         if method == Method::PUT {
-            request = request.body(body.to_vec());
+            request = request.body(body);
         }
         request.send().await.map_err(transport)
     }
