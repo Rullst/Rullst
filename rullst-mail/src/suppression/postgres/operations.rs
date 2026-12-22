@@ -1,14 +1,27 @@
+use super::storage::NamespaceRead;
 use super::*;
 use sqlx::Row;
+use sqlx::postgres::PgRow;
 
 impl SuppressionStore for PostgresSuppressionStore {
-    /// Reads authoritative state under the namespace lock; no positive cache.
+    /// Reads authoritative state in a read-only transaction, without the
+    /// namespace lock or a write; no positive cache. A suppression committed
+    /// before the lookup starts is always seen. One committed while it runs
+    /// is seen or not, as if it had committed just after or just before.
+    ///
+    /// The recipient row is read before the namespace clock, so the clock is
+    /// at least the one its writer recorded and its times validate.
     async fn lookup(&self, recipient: &str) -> Result<Option<SuppressionRecord>, SuppressionError> {
         bounded(async {
             let recipient = normalize_recipient(recipient)?;
-            let (mut tx, current) = self.begin().await?;
-            let result = self.fetch(&mut tx, &recipient, current).await?;
-            self.commit(tx, current).await?;
+            let started = now()?;
+            let mut tx = self.begin_read().await?;
+            let row = self.fetch_row(&mut tx, &recipient).await?;
+            let current = self
+                .read_namespace(&mut tx, started, NamespaceRead::Plain)
+                .await?;
+            let result = self.decode_row(row, &recipient, current)?;
+            self.finish_read(tx, current).await?;
             Ok(result)
         })
         .await
@@ -119,12 +132,28 @@ impl PostgresSuppressionStore {
         recipient: &str,
         current: i64,
     ) -> Result<Option<SuppressionRecord>, SuppressionError> {
+        let row = self.fetch_row(tx, recipient).await?;
+        self.decode_row(row, recipient, current)
+    }
+    async fn fetch_row(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        recipient: &str,
+    ) -> Result<Option<PgRow>, SuppressionError> {
         let tag = self.tag(b"recipient", &[recipient.as_bytes()])?;
-        let row = sqlx::query(
+        sqlx::query(
             "SELECT reason,provider,first_seen_at,last_seen_at
              FROM rullst_mail_pg_suppression_recipients WHERE namespace = $1 AND recipient_tag = $2",
         ).bind(&self.config.namespace).bind(tag).fetch_optional(&mut **tx).await
-            .map_err(|_| unavailable("lookup recipient"))?;
+            .map_err(|_| unavailable("lookup recipient"))
+    }
+    /// Validates a stored recipient row against the namespace clock `current`.
+    fn decode_row(
+        &self,
+        row: Option<PgRow>,
+        recipient: &str,
+        current: i64,
+    ) -> Result<Option<SuppressionRecord>, SuppressionError> {
         let Some(row) = row else {
             return Ok(None);
         };

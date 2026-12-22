@@ -1,6 +1,7 @@
 //! Tenant-bound retrieval, context budgeting, guarded generation, and audit orchestration.
 
 use super::{RagAuditEvent, RagAuditOutcome, RagAuditSink, RagConfig, build_rag_prompt};
+use crate::ai::guardrails::redact_pii;
 use crate::ai::{AiClient, AiError, AiGuardrails};
 use async_trait::async_trait;
 use rullst_core::security::TenantContext;
@@ -443,17 +444,20 @@ fn select_context(
         if remaining == 0 {
             break;
         }
-        let prepared =
-            AiGuardrails::prepare(&document.content).map_err(|error| RagError::UnsafeContext {
-                document_id: document.id.clone(),
-                reason: error.to_string(),
-            })?;
-        let total_chars = prepared.chars().count();
+        // Masked whole first, so a value cut at the end of the included part
+        // is still masked; then the guardrail checks the part that is sent.
+        let redacted = redact_pii(&document.content);
+        let total_chars = redacted.chars().count();
         let included_chars = total_chars.min(config.max_document_chars).min(remaining);
         if included_chars == 0 {
             continue;
         }
-        let context = prepared.chars().take(included_chars).collect::<String>();
+        let included = redacted.chars().take(included_chars).collect::<String>();
+        let context =
+            AiGuardrails::prepare(&included).map_err(|error| RagError::UnsafeContext {
+                document_id: document.id.clone(),
+                reason: error.to_string(),
+            })?;
         contexts.push(context);
         sources.push(RagSource {
             document_id: document.id,

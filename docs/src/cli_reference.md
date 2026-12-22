@@ -1028,7 +1028,7 @@ automatically.
   module or type would not be a non-keyword Rust identifier (for example
   `Bad.Name`) is rejected before any file is edited.
 * **Optional Flags:**
-  * `--api`: Instead of returning HTML Views via the `html!` macro, the generated methods will automatically extract/return `Json<T>`. The command prints the `routes!` lines (`/api/<name>` and `/api/<name>/{id}`) and the `MachineEndpoint::bearer` lines for `machine_endpoints()` in `src/main.rs`: a write route registered there requires the bearer API token. A write route left out of `machine_endpoints()` is guarded only by the browser CSRF check, which refuses a plain request with 403 but is not authentication: any client that sends a `rullst_csrf` cookie and the same value in `X-CSRF-Token` passes it. Register every write route, or authenticate it in its handler (see [which security layer to use](security-layers.md#what-generated-applications-already-have)).
+  * `--api`: Instead of returning HTML Views via the `html!` macro, the generated methods will automatically extract/return `Json<T>`. The command prints the `routes!` lines (`/api/<name>` and `/api/<name>/{id}`) and the `MachineEndpoint::bearer` lines for `machine_endpoints()` in `src/main.rs`: a write route registered there requires the bearer API token. A write route left out of `machine_endpoints()` is guarded only by the browser CSRF check, which refuses a plain request with 403 but is not authentication: any client that sends a `rullst_csrf` cookie and the same value in `X-CSRF-Token` passes it. Register every write route. Since 13.1.0-rc.2 the generated `store`, `update` and `delete` handlers take a `MachineCaller` argument, so a write route left out of `machine_endpoints()` answers `401` instead of running (see [requiring the machine credential in a handler](security-layers.md#requiring-the-machine-credential-in-a-handler)).
 
 ### `cargo rullst make:model <name>`
 Creates a model struct in `src/models/` with the ORM annotations. SQLx projects
@@ -1710,7 +1710,9 @@ compile or apply the users migration. Generated code names the ORM through the
 `rullst::orm` facade, so no direct `rullst-orm` dependency is needed. Mounting
 routes (including `POST /logout/everywhere`, `/password/change` and the three
 `/sessions` routes behind `auth_middleware`, and `credential_rate_limit` on the
-password submissions),
+password submissions, which budgets each client and, since 13.1.0-rc.2, the
+clients of each IPv6 /48 together; behind a reverse proxy it needs
+`[security] trusted_proxies`),
 the security baseline and the mail settings (`MAIL_DRIVER`, `MAIL_FROM`,
 `RULLST_PUBLIC_ORIGIN`) remain application work, as does calling
 `User::revoke_sessions` when you deactivate an account. The SaaS starter and
@@ -2647,7 +2649,8 @@ to its group below. The command
 exits with status `1` when any check failed; warnings do not fail it.
 `--fix` installs missing rustfmt/clippy components with
 `rustup component add rustfmt clippy`, then checks again. Outside a project
-only the toolchain, project, security (cargo-audit) and disk groups appear.
+only the toolchain, project, security (cargo-audit) and disk groups appear,
+and the config group for a workspace root whose members have a `Rullst.toml`.
 Checks are local and bounded: tool probes are `--version` calls run in
 parallel, the database probe is a 2-second TCP connect (no credentials are
 sent) and a SQLite file is opened read-only. Kani is only looked up as a
@@ -2697,8 +2700,45 @@ rebuild it, `cargo rullst dev` and `cargo rullst build` do.
 
 #### Doctor: config and .env
 Whether `.env` parses, which keys listed in `.env.example` are set neither in
-`.env` nor in the process environment (names only), whether `RULLST_ENV`
-(or `APP_ENV`) names a known environment, and whether `Rullst.toml` is valid.
+`.env` nor in the process environment (names only), and the environment
+`Server` selects: the process `RULLST_ENV`, the process `APP_ENV`, the same
+two in `.env`, then `[app].env` of `Rullst.toml` (✗ for a name Rullst does
+not know, such as `live`; ! when none is set and
+`[app] behavior = "13.1"`, since a release build then refuses to start).
+
+`config.rullst_toml` runs the checks `Server` runs on `Rullst.toml` at
+start-up, without starting the application, and fails (✗) with the error
+start-up would stop on, which names the setting: a value that does not parse
+(the line and column; `[app] behavior`, `access_log_paths` and a
+non-boolean `[database] single_statement_save` are parse errors), a
+`[database] sqlite_journal_mode` other than `"wal"` or `"delete"`, a
+`[database]` pool setting out of range (`max_connections` of 0,
+`query_timeout_secs` above 86,400), a `[security]` setting Core refuses (CSP,
+COEP, SameSite, CORS origins, CSRF and WAF exemption routes and fields, HSTS
+preload, `rate_limit_ipv6_48_per_minute` outside 120 to 4,096, trusted
+proxies), and a `[server]` limit out of range (a timeout outside 1 to 86,400
+seconds, `max_connections` outside 1 to 1,048,576). It uses Core's own
+validation (`RullstConfig::from_toml`, `RullstConfig::validate`,
+`ServerConfig::validate`). A `[server]` value that a `Server` builder method
+replaces is not checked at start-up, but the doctor, which does not read code,
+still reports it. Two warnings (!) follow a valid file: `config.server_keys`
+names the `[server]` keys Rullst does not know, which start-up ignores with a
+warning, and `config.single_statement_save` reports
+`single_statement_save = true` while the query timeout is on
+(`query_timeout_secs` unset, which keeps 30 seconds, or above 0): with a
+timeout every `save()` keeps its transaction, so set `query_timeout_secs = 0`
+or remove the key, unless the application turns the timeout off in code
+(`Orm::set_query_timeout(0)`; with the key set, only a call after the pool
+starts replaces it).
+
+The doctor checks the project's `Rullst.toml` and, in a Cargo workspace, the
+workspace root's and each member's (literal `members` paths and `dir/*`
+patterns, without `exclude`d ones), each named from the workspace root
+(`app/Rullst.toml: valid`). A `Rullst.toml` it cannot read is named: ✗ for a
+directory or a file that is not UTF-8 text or may not be read, which `Server`
+cannot read either; ! for one larger than 1 MiB, which it does not check; and
+! for one it cannot look up (a directory on the way that may not be searched),
+which `Server` takes for no file and starts without.
 
 #### Doctor: database
 The primary database from `DATABASE_URL` (environment, then `.env`, then

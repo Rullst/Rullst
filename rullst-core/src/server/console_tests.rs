@@ -154,6 +154,7 @@ fn an_access_line_names_the_refusing_layer() {
     for (refusal, layer) in [
         (Refusal::CSRF, "csrf"),
         (Refusal::MACHINE_ENDPOINT, "machine-endpoint"),
+        (Refusal::MACHINE_CALLER, "machine-caller"),
         (Refusal::WAF, "waf"),
         (Refusal::RATE_LIMIT, "rate-limit"),
         (Refusal::TRAFFIC_SHIELD, "traffic-shield"),

@@ -85,6 +85,7 @@ trimming or group operations into this layout.
 | `retry` | Delays up to seven days; the next receive claims due messages. Reaching the configured attempt ceiling sends the delivery to the group's DLQ. |
 | `dead_letter` / `dead_letters` | Explicit current-lease terminal failure and bounded inspection without ACK secrets. Lease-expiry attempt exhaustion is processed on subsequent operations. |
 | `purge_terminal` | Removes at most 100 messages per call, even if a larger limit is requested, and only after every current group is terminal or started after the message. With no groups it removes nothing. It also removes publication deduplication records. |
+| `retire_group` (13.1) | Removes one group with its ready, lease, terminal and dead-letter indexes in one script, revokes its outstanding lease tokens (they answer `LeaseNotFound`) and frees its subscription slot. Each message the group had not finished stops waiting for it and becomes terminal once no other group waits for it. Retiring an unknown group changes nothing and reports `was_retired() == false`. The script's work is bounded by the retained-message limit. |
 
 Server-side scripts serialize mutations, so independently connected consumers
 cannot claim the same live lease. Delivery remains **at least once**: an external
@@ -103,9 +104,12 @@ The profile accepts at most **10,000 retained messages**, **128 subscriptions**,
 also enforced. Canonical retained envelope bytes have a separate **64 MiB**
 ceiling. Header/routing overhead counts toward that ceiling. Delivery and DLQ
 responses stop at **4 MiB** of encoded envelopes, so a batch can contain fewer
-than the requested maximum. These bounds are not a total Redis or process memory
-quota: indexes, protocol buffers, concurrent calls and separate namespaces also
-consume memory. The server is a trusted authenticated dependency, not an
+than the requested maximum. These ceilings are fixed: a `BrokerConfig` with the
+opt-in byte ceilings of 13.1 (`with_retained_byte_limit`,
+`with_receive_byte_limit`) is refused by `RedisBrokerConfig::try_new`. Only the
+live adapter has these ceilings; the `mock_*` broker applies no byte budget.
+These bounds are not a total Redis or process memory quota: indexes, protocol
+buffers, concurrent calls and separate namespaces also consume memory. The server is a trusted authenticated dependency, not an
 untrusted RESP parser sandbox.
 
 At most **eight operations per cloned broker family** are admitted concurrently;

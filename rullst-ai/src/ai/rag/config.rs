@@ -54,6 +54,14 @@ impl RagConfig {
     }
 
     /// Maximum Unicode scalar count included across all documents.
+    ///
+    /// The assembled prompt (this context, the question and a few hundred
+    /// bytes of instructions) passes the guardrail as one text. When it is
+    /// longer than 64 KiB and any included passage holds a Markdown image or
+    /// an image tag, the guardrail's size bound refuses it and the query
+    /// ends with `ContextRejected`. The default of 32,768 characters stays
+    /// within that for one-byte text; CJK text takes up to three bytes a
+    /// character, so lower this or store documents without images.
     pub fn max_context_chars(self) -> usize {
         self.max_context_chars
     }

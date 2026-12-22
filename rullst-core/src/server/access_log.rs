@@ -70,6 +70,9 @@ impl Refusal {
     pub(crate) const CSRF: Self = Self("csrf");
     /// The authentication of a `Server::with_machine_endpoints` route.
     pub(crate) const MACHINE_ENDPOINT: Self = Self("machine-endpoint");
+    /// A handler's [`crate::security::MachineCaller`] argument, on a request
+    /// that no machine endpoint authenticated.
+    pub(crate) const MACHINE_CALLER: Self = Self("machine-caller");
     /// The WAF of the security baseline.
     pub(crate) const WAF: Self = Self("waf");
     /// `Server::rate_limit` (`rate_limit_middleware`).

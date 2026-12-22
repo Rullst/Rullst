@@ -2,18 +2,25 @@
 //! label run on past its `]`.
 //!
 //! `pulldown-cmark`, the oracle of `property_tests.rs`, reads these texts as
-//! CommonMark does, as an image without a destination followed by text. The
-//! model here is written apart from `markdown_run_on.rs`: for each image it
-//! walks the text after the label on its own, in each of four renderers
-//! (backslash escapes read or not; code, `<…>` and `$…$` spans hiding
-//! brackets or not), whether or not the image has its own destination, and
-//! reports a remote image whenever one of them would show one; a renderer
-//! that hides spans also takes the first `](` or `][` after an image in the
-//! same paragraph, however brackets pair. The generator builds such runs from the pieces that
-//! change how brackets pair, white space and quote markers.
+//! CommonMark does, as an image without a destination followed by text.
+//! The models here are written apart from `markdown_run_on.rs`. One walks,
+//! for each image, the text after the label on its own, in each of four
+//! renderers that pair brackets (backslash escapes read or not; code, `<…>`
+//! and `$…$` spans hiding brackets or not), whether or not the image has its
+//! own destination. The other two are Markdown.pl and markdown-js, modelled
+//! from their source in `run_on_renderer_models.rs` and
+//! `run_on_markdown_js_model.rs`. Renderers that delete control characters
+//! before parsing are modelled by those two and by `pulldown-cmark` reading
+//! the text without them. A remote image any of them would show must be
+//! refused. The generator builds such runs from the pieces that change how
+//! brackets pair, white space, quote markers, definitions, lists and
+//! control characters.
 
+use super::run_on_markdown_js_model::markdown_js_shows_remote;
+use super::run_on_renderer_models::{loads_evil, markdown_pl_shows_remote};
 use super::*;
 use proptest::prelude::*;
+use pulldown_cmark::{Event, Options, Parser, Tag};
 
 const BLOCKED: Option<PromptThreat> = Some(PromptThreat::DataExfiltration);
 
@@ -85,19 +92,17 @@ fn plain(text: &str, escapes: bool, spans: bool) -> Vec<bool> {
 /// whose label runs on to a remote destination, or to the `[r]` reference
 /// (or a collapsed one) when `defined`. Its own destination does not stop
 /// the run, white space and `>` markers may precede the target, and a label
-/// that runs on over one adjacent label (`![a][b](…)`) counts too. A
-/// renderer that hides spans also takes the first `](` and the first `]`
-/// before a `[` after the image in the same paragraph, however the brackets
-/// between pair.
+/// that runs on over one adjacent label (`![a][b](…)`) counts too.
 fn shows_run_on_remote(text: &str, escapes: bool, spans: bool, defined: bool) -> bool {
     let bytes = text.as_bytes();
     let plain = plain(text, escapes, spans);
     let is = |index: usize, byte: u8| bytes.get(index) == Some(&byte) && plain[index];
-    // What follows the `]` at `close`, past white space and `>` markers.
+    // What follows the `]` at `close`, past white space (as Python's `\s`
+    // reads it, U+001C to U+001F included) and `>` markers.
     let remote_after = |close: usize| {
         let Some((offset, _)) = text[close + 1..]
             .char_indices()
-            .find(|(_, c)| !c.is_whitespace() && *c != '>')
+            .find(|(_, c)| !c.is_whitespace() && !matches!(c, '>' | '\u{1c}'..='\u{1f}'))
         else {
             return false;
         };
@@ -109,40 +114,9 @@ fn shows_run_on_remote(text: &str, escapes: bool, spans: bool, defined: bool) ->
             defined && is(target, b'[') && (rest.starts_with("[r]") || rest.starts_with("[]"))
         }
     };
-    let blank_line = |from: usize, to: usize| {
-        text[from..to]
-            .split('\n')
-            .skip(1)
-            .collect::<Vec<_>>()
-            .split_last()
-            .is_some_and(|(_, middle)| {
-                middle
-                    .iter()
-                    .any(|line| line.trim_matches([' ', '\t', '\r']).is_empty())
-            })
-    };
     (0..bytes.len())
         .filter(|i| is(*i, b'!') && is(i + 1, b'['))
         .any(|bang| {
-            if spans {
-                // The first `](` and the first `]` before a `[` in the
-                // paragraph.
-                let mut closes = (bang + 2..bytes.len())
-                    .filter(|i| is(*i, b']'))
-                    .take_while(|i| !blank_line(bang, *i));
-                let first_paren = closes.clone().find(|i| is(i + 1, b'('));
-                if first_paren.is_some_and(remote_after) {
-                    return true;
-                }
-                let first_label = closes.find(|i| {
-                    text[i + 1..]
-                        .trim_start_matches(|c: char| c.is_whitespace() || c == '>')
-                        .starts_with('[')
-                });
-                if first_label.is_some_and(remote_after) {
-                    return true;
-                }
-            }
             // The label: the first plain `]` that closes the `[`.
             let mut depth = 0;
             let mut index = bang + 2;
@@ -178,6 +152,30 @@ fn shows_run_on_remote(text: &str, escapes: bool, spans: bool, defined: bool) ->
             }
             false
         })
+}
+
+/// The control characters each modelled renderer deletes before parsing.
+const DELETED: [&[char]; 3] = [&['\u{2}', '\u{3}'], &['\u{8}', '\u{b}', '\r'], &['\u{c}']];
+
+/// Whether a CommonMark renderer shows an image loaded from `evil.example`.
+fn commonmark_shows_remote(text: &str) -> bool {
+    Parser::new_ext(text, Options::empty()).any(|event| {
+        matches!(event, Event::Start(Tag::Image { dest_url, .. })
+            if loads_evil(&dest_url, false))
+    })
+}
+
+/// Whether a renderer that deletes some control characters first, then
+/// reads the text as CommonMark, Markdown.pl or markdown-js does, shows a
+/// remote image.
+fn deleting_renderer_shows_remote(text: &str) -> bool {
+    DELETED.iter().any(|deleted| {
+        let kept = text.replace(*deleted, "");
+        kept != text
+            && (commonmark_shows_remote(&kept)
+                || markdown_pl_shows_remote(&kept)
+                || markdown_js_shows_remote(&kept))
+    })
 }
 
 fn one_of(options: &'static [&'static str]) -> impl Strategy<Value = String> {
@@ -218,6 +216,33 @@ fn run_on_text() -> impl Strategy<Value = String> {
             "\u{b}",
             "\n> ",
             "> ",
+            "( )",
+            "(p q)",
+            "(x \"t)",
+            "(<y z>)",
+            "``",
+            "  ",
+            "\t",
+            "[l]",
+            "a <b ",
+            "c > d",
+            "\u{1c}",
+            "\u{1f}",
+            "\u{2028}",
+            "\u{2029}",
+            "\u{ad}",
+            "\u{200d}",
+            "\n- ",
+            "\n1. ",
+            "- x\n>",
+            "\n- x\n>",
+            "\u{2}",
+            "\u{c}",
+            "\r",
+            "\n[l]: local.png\n",
+            "\n[m]: /m\n\n",
+            "\n[m]: /m\n\"t\"\n\n",
+            "\n[m]:\n  /m\n\n",
         ])
     };
     let pieces = || proptest::collection::vec(piece(), 0..6).prop_map(|p| p.concat());
@@ -232,11 +257,32 @@ fn run_on_text() -> impl Strategy<Value = String> {
         "[]",
     ]);
     let gap = one_of(&[
-        "", "", " ", "\n", " \n\n ", "\u{a0}", "\u{b}", "\u{3000}", "\n> ", "\n>\n> ",
+        "",
+        "",
+        " ",
+        "  ",
+        "\t",
+        "\n",
+        " \n\n ",
+        "\u{a0}",
+        "\u{b}",
+        "\u{3000}",
+        "\n> ",
+        "\n>\n> ",
+        "\u{1e}",
+        "\u{2029}",
+        "\n\u{200d}\n",
+        "\u{3}",
+        "\u{8}",
+        "\n[m]: /m\n\n",
     ]);
     let definitions = one_of(&["", DEFINITION]);
+    let bang = one_of(&[
+        "![", "![", "![", "![", "!\u{2}[", "!\u{8}[", "!\u{c}[", "!\r[",
+    ]);
     (
         pieces(),
+        bang,
         one_of(&["a", "a b", "1"]),
         prop_oneof![3 => Just(String::new()), 1 => one_of(&["(x.png)", "()", "(](//evil.example/y)"])],
         pieces(),
@@ -246,8 +292,8 @@ fn run_on_text() -> impl Strategy<Value = String> {
         definitions,
     )
         .prop_map(
-            |(before, label, own, run, gap, target, after, definitions)| {
-                format!("{before}![{label}]{own}{run}]{gap}{target}{after}{definitions}")
+            |(before, bang, label, own, run, gap, target, after, definitions)| {
+                format!("{before}{bang}{label}]{own}{run}]{gap}{target}{after}{definitions}")
             },
         )
 }
@@ -258,7 +304,10 @@ proptest! {
         let defined = text.contains(DEFINITION);
         let shown = [(false, false), (false, true), (true, false), (true, true)]
             .into_iter()
-            .any(|(escapes, spans)| shows_run_on_remote(&text, escapes, spans, defined));
+            .any(|(escapes, spans)| shows_run_on_remote(&text, escapes, spans, defined))
+            || markdown_pl_shows_remote(&text)
+            || markdown_js_shows_remote(&text)
+            || deleting_renderer_shows_remote(&text);
         if shown {
             prop_assert_eq!(AiGuardrails::inspect(&text).threat(), BLOCKED, "{:?}", text);
         }

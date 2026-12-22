@@ -134,11 +134,12 @@ impl Server {
 
         // Exact GET/HEAD `/health` and `/ready` probes (and the development
         // reload poll, when mounted) bypass both controls. Under
-        // `[app] behavior = "13.1"` the limiter decides inside the baseline,
-        // before the WAF and CSRF read anything of the request.
-        let (inner_limiter, baseline_limiter) =
-            super::traffic::place_rate_limit(self.limiter, behavior, dev_reload);
-        app = super::traffic::apply_traffic_controls(app, inner_limiter, self.shield, dev_reload);
+        // `[app] behavior = "13.1"` the shield and then the limiter decide
+        // inside the baseline, before the WAF and CSRF read anything of the
+        // request.
+        let (inner_limiter, inner_shield, baseline_admission) =
+            super::traffic::place_traffic_controls(self.limiter, self.shield, behavior, dev_reload);
+        app = super::traffic::apply_traffic_controls(app, inner_limiter, inner_shield, dev_reload);
 
         if let Some(lifecycle) = self.lifecycle {
             app = apply_lifecycle(app, lifecycle);
@@ -150,7 +151,7 @@ impl Server {
             environment,
             vary_in_baseline,
             behavior,
-            baseline_limiter,
+            baseline_admission,
         )
         .map_err(|error| ServerError::Configuration(error.to_string()))?;
         // As `apply_security_baseline_with_machine_endpoints` does.
@@ -263,3 +264,7 @@ mod rate_limit_order_tests;
 #[cfg(test)]
 #[path = "rate_limit_probe_tests.rs"]
 mod rate_limit_probe_tests;
+
+#[cfg(test)]
+#[path = "shield_order_tests.rs"]
+mod shield_order_tests;

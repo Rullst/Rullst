@@ -104,6 +104,9 @@ windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Netw
 # `scheduler::__test_hooks::cron_next_after`: checks `V13-MESSAGING-CRON-POSIX`
 # notes against messaging's recorded cron occurrences.
 rullst-core = { workspace = true, features = ["test-util"] }
+# The ORM's own `SqliteJournalMode` parser, which the `Rullst.toml` check of
+# `doctor` and `deploy:doctor` is tested against.
+rullst-orm = { workspace = true }
 # Keeps the generated Tera blueprint dependency locked and cached for the
 # packaged-distribution compile gate without adding it to the CLI runtime graph.
 tera = "2.4.0"

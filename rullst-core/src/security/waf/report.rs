@@ -39,7 +39,7 @@ pub(crate) async fn with_waf_report(
     if !signed_webhook {
         mark_multipart_fields(&mut req, MultipartFieldInspection::Report(rules));
     }
-    if let Some(rule) = screen_head(&req, rules) {
+    if let Some(rule) = screen_head(&req, rules).await {
         would_refuse(rule, req.uri().path());
         return next.run(req).await;
     }

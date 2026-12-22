@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, sync::Mutex};
 mod multipart;
 
 const MAX_OBJECTS: usize = 256;
-const MAX_BYTES: usize = 64 * 1024 * 1024;
+pub(super) const MAX_BYTES: usize = 64 * 1024 * 1024;
 
 pub(super) struct MockStore(
     Mutex<State>,

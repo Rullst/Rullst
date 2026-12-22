@@ -15,7 +15,8 @@ impl<C: Clock> SqliteLabs<C> {
     ///
     /// The job expires at the earlier of `ttl_seconds` and the Submit
     /// permission's expiry. A job must outlive the exercise's wall limit plus
-    /// 5 seconds to be claimed, so a shorter `ttl_seconds` is `InvalidInput` and
+    /// 5 seconds (15 with `StoreConfig::strict_lease_margin`) to be claimed,
+    /// so a shorter `ttl_seconds` is `InvalidInput` and
     /// a shorter-lived Submit permission is `Expired`; queueing time still
     /// counts against that lifetime.
     pub async fn submit<A: Authorization>(
@@ -50,8 +51,8 @@ impl<C: Clock> SqliteLabs<C> {
                 .bind(scope.tenant.as_str()).bind(scope.course.as_str()).bind(actor.as_str()).fetch_one(&mut *tx.tx).await.map_err(storage)?;
             if own>=i64::from(self.config.learner_jobs) { return Err(Error::Capacity); }
             // claim_next expires a job whose remaining lifetime does not exceed
-            // the wall limit plus 5 s, so never queue one that could not run.
-            let needed=i64::from(exercise.limits().wall_seconds())+5;
+            // the wall limit plus the claim margin, so never queue one that could not run.
+            let needed=i64::from(exercise.limits().wall_seconds())+self.config.claim_margin();
             if i64::from(submission.ttl_seconds)<=needed { return Err(Error::InvalidInput); }
             let expires_at=tx.now.checked_add(i64::from(submission.ttl_seconds)).ok_or(Error::Clock)?.min(permission.expires_at());
             if expires_at.saturating_sub(tx.now)<=needed { return Err(Error::Expired); }

@@ -1,10 +1,11 @@
 //! Project, configuration and security-baseline checks. Secret values are
 //! only measured (present, placeholder, length), never displayed.
 
-use super::context::{DotEnv, ProjectContext, Vars, lookup};
+use super::context::{DotEnv, ProjectContext, Source, Vars, lookup};
 use super::probe;
 use super::report::Check;
 use crate::ui::home::{display_safe, rullst_requirement};
+use rullst_core::config::RullstConfig;
 use std::path::Path;
 use std::str::FromStr;
 
@@ -211,20 +212,53 @@ fn env_keys_check(project: &ProjectContext, vars: &impl Vars) -> Option<Check> {
     })
 }
 
+/// The environment `Server` start-up selects: the process `RULLST_ENV`, the
+/// process `APP_ENV`, `RULLST_ENV` then `APP_ENV` in `.env`, then `[app].env`
+/// of `Rullst.toml`.
+fn environment_source(
+    project: &ProjectContext,
+    vars: &impl Vars,
+    config: Option<&RullstConfig>,
+) -> Option<(&'static str, String, Source)> {
+    let names = ["RULLST_ENV", "APP_ENV"];
+    names
+        .iter()
+        .find_map(|name| {
+            vars.var(name)
+                .map(|value| (*name, value, Source::Environment))
+        })
+        .or_else(|| {
+            names.iter().find_map(|name| {
+                project
+                    .dotenv
+                    .get(name)
+                    .map(|value| (*name, value.to_string(), Source::DotEnv))
+            })
+        })
+        .or_else(|| {
+            config
+                .and_then(|config| config.app.env.clone())
+                .map(|value| ("[app].env", value, Source::RullstToml))
+        })
+}
+
 fn environment_check(project: &ProjectContext, vars: &impl Vars) -> Check {
     const ID: &str = "config.environment";
     const TITLE: &str = "Environment";
-    let value = lookup(project, vars, "RULLST_ENV")
-        .map(|(value, source)| ("RULLST_ENV", value, source))
-        .or_else(|| {
-            lookup(project, vars, "APP_ENV").map(|(value, source)| ("APP_ENV", value, source))
-        });
-    let Some((name, value, source)) = value else {
-        return Check::info(
-            ID,
-            TITLE,
-            "RULLST_ENV not set; [app].env or the default applies",
-        );
+    let config = project
+        .rullst_toml
+        .as_deref()
+        .and_then(|text| RullstConfig::from_toml(text).ok());
+    let Some((name, value, source)) = environment_source(project, vars, config.as_ref()) else {
+        if config.is_some_and(|config| config.app.behavior.requires_explicit_env_in_release()) {
+            return Check::warn(
+                ID,
+                TITLE,
+                "not set; with [app] behavior = \"13.1\" a release build refuses to start without it",
+                "Set RULLST_ENV (production, staging, development or test) where the application runs, or [app].env in Rullst.toml",
+            );
+        }
+        return Check::info(ID, TITLE, "not set; development applies (the default)");
     };
     match rullst_core::config::Environment::from_str(&value) {
         Ok(environment) => Check::pass(
@@ -245,31 +279,11 @@ fn environment_check(project: &ProjectContext, vars: &impl Vars) -> Check {
     }
 }
 
-fn rullst_toml_check(contents: &str) -> Check {
-    const ID: &str = "config.rullst_toml";
-    const TITLE: &str = "Rullst.toml";
-    match rullst_core::config::RullstConfig::from_toml(contents) {
-        Ok(_) => Check::pass(ID, TITLE, "valid"),
-        Err(error) => {
-            let message = crate::ui::error_report::sanitize(&error.to_string());
-            let first = message.lines().next().unwrap_or_default().to_string();
-            Check::fail(
-                ID,
-                TITLE,
-                format!("invalid: {first}"),
-                "Fix Rullst.toml at the reported line (see the configuration reference)",
-            )
-        }
-    }
-}
-
 pub(crate) fn config_checks(project: &ProjectContext, vars: &impl Vars) -> Vec<Check> {
     let mut checks = vec![env_file_check(project)];
     checks.extend(env_keys_check(project, vars));
     checks.push(environment_check(project, vars));
-    if let Some(contents) = &project.rullst_toml {
-        checks.push(rullst_toml_check(contents));
-    }
+    checks.extend(super::rullst_toml::checks(&project.root));
     checks
 }
 
