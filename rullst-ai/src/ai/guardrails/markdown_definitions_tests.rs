@@ -164,6 +164,8 @@ fn the_repeated_removal_finds_a_definition_an_earlier_removal_made() {
         removed(repeated("x\n[l]: /u\n\n\n\n")),
         Some("x\n".to_string())
     );
+    // At the end of the text the expression ends it.
+    assert_eq!(removed(repeated("x\n[l]: /u")), Some("x\n".to_string()));
     assert_eq!(removed(repeated("[l]: /u =10x10 \"t\"\n[l]")), None);
 }
 

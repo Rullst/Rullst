@@ -163,7 +163,7 @@ mod tests {
         assert_eq!(list_item("  - > q"), Some(" > q"));
         assert_eq!(list_item("12.\tq"), Some("\tq"));
         assert_eq!(list_item("-q"), None);
-        assert_eq!(list_item(".q"), None);
+        assert_eq!(list_item(". q"), None);
         assert_eq!(list_item("1)q"), None);
         assert_eq!(skip_blank(&["", " ", "x", ""], 0), 2);
         assert_eq!(skip_blank(&["", ""], 0), 2);

@@ -149,11 +149,14 @@ pub(in super::super) fn repeated(text: &str) -> Result<Option<String>, Unclear> 
         window.clear();
         taken.clear();
         let mut at = line;
-        while at < count && taken.len() < 3 {
+        for _ in 0..3 {
+            let Some(text) = lines.get(at) else {
+                break;
+            };
             if !taken.is_empty() {
                 window.push('\n');
             }
-            window.push_str(lines[at]);
+            window.push_str(text);
             taken.push(at);
             at = next[at];
         }

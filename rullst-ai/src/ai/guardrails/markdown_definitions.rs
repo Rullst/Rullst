@@ -235,29 +235,23 @@ pub(super) fn is_blank(line: &str) -> bool {
         .all(|character| matches!(character, ' ' | '\t'))
 }
 
-/// The source's tab expansion: a tab before a tab becomes four spaces; of
-/// the others, the first on a line becomes four spaces and each later one
-/// the spaces that bring the text since the previous one to a multiple of
-/// four, counted in UTF-16 units, with `$` and `¨` counted twice (the
+/// The source's tab expansion. It makes a tab before a tab four spaces;
+/// of the others, the first on a line becomes four spaces and each later
+/// one the spaces that bring the text since the previous one to a multiple
+/// of four, counted in UTF-16 units, with `$` and `¨` counted twice (the
 /// converter has escaped them by then). Lines end at line terminators.
+/// Reading every tab as one of the others gives the same text: a run of
+/// tabs still ends at the same multiple of four.
 fn detab(text: &str) -> String {
     if !text.contains('\t') {
         return text.to_string();
     }
     let mut out = String::with_capacity(text.len() + 16);
     let mut since: Option<usize> = None;
-    let mut characters = text.chars().peekable();
-    while let Some(character) = characters.next() {
+    for character in text.chars() {
         match character {
-            '\t' if characters.peek() == Some(&'\t') => {
-                out.push_str("    ");
-                since = since.map(|since| since + 4);
-            }
             '\t' => {
-                let spaces = match since {
-                    Some(since) if since > 0 => 4 - since % 4,
-                    _ => 4,
-                };
+                let spaces = since.map_or(4, |since| 4 - since % 4);
                 out.extend(std::iter::repeat_n(' ', spaces));
                 since = Some(0);
             }
