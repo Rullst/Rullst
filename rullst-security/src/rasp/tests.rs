@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use super::signatures::fold_ascii_byte;
 use super::*;
 use axum::{
     Router,
@@ -529,4 +530,29 @@ async fn a_rejection_is_recorded_in_security_telemetry() {
                 .details
                 .contains("uri=false, headers=true, body=false")
     }));
+}
+
+#[tokio::test]
+async fn a_large_body_gets_the_same_verdicts_off_the_worker() {
+    for size in [MAX_INLINE_BYTES, MAX_INLINE_BYTES + 1, 900_000] {
+        for (end, status) in [("", StatusCode::OK), ("../", StatusCode::FORBIDDEN)] {
+            let body = format!("{}{end}", "a".repeat(size - end.len()));
+            let response = guarded_app()
+                .oneshot(
+                    Request::post("/echo")
+                        .header(header::CONTENT_TYPE, "text/plain")
+                        .body(Body::from(body.clone()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), status, "{size} {end:?}");
+            if status == StatusCode::OK {
+                let echoed = axum::body::to_bytes(response.into_body(), size)
+                    .await
+                    .unwrap();
+                assert_eq!(echoed, body);
+            }
+        }
+    }
 }
