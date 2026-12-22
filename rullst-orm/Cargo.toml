@@ -48,7 +48,9 @@ rustls = { workspace = true, features = ["aws-lc-rs", "std"], optional = true }
 url = { version = "2.5.8", optional = true }
 reqwest = { workspace = true, features = ["json", "rustls", "stream"], optional = true }
 pgvector = { version = "0.4.2", features = ["serde", "sqlx"], optional = true }
-aes-gcm = "0.11.0"
+# `zeroize` wipes the AES-256 key schedule of a cached field-encryption
+# cipher when it is dropped.
+aes-gcm = { version = "0.11.0", features = ["zeroize"] }
 base64 = { workspace = true }
 rand = { workspace = true }
 async-stream = "0.3.5"
@@ -91,6 +93,8 @@ rullst-orm = { path = ".", features = ["test-util"] }
 mutants = "0.0.4"
 rand = { workspace = true }
 axum = { workspace = true }
+# Paused time for the Scout polling schedule tests.
+tokio = { workspace = true, features = ["test-util"] }
 criterion = { workspace = true, features = ["async_tokio"] }
 diesel = { version = "=2.4.1", default-features = false, features = ["sqlite", "returning_clauses_for_sqlite_3_35"] }
 sea-orm = { version = "=2.0.4", default-features = false, features = ["macros", "runtime-tokio", "sqlx-sqlite", "sqlite-use-returning-for-3_35"] }

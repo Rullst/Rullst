@@ -15,6 +15,7 @@ use crate::scout::{
 /// Bounded Elasticsearch Scout adapter with a deterministic offline mode.
 pub struct ElasticsearchEngine {
     mode: Mode,
+    wait_for_refresh: bool,
 }
 
 enum Mode {
@@ -41,6 +42,7 @@ impl ElasticsearchEngine {
         }
         validate_credential("Elasticsearch API key", &api_key)?;
         Ok(Self {
+            wait_for_refresh: true,
             mode: Mode::Live(Live {
                 client: client()?,
                 endpoint: endpoint(&endpoint_value)?,
@@ -59,6 +61,7 @@ impl ElasticsearchEngine {
             ));
         }
         Ok(Self {
+            wait_for_refresh: true,
             mode: Mode::Live(Live {
                 client: client()?,
                 endpoint,
@@ -71,7 +74,27 @@ impl ElasticsearchEngine {
     pub fn offline() -> Self {
         Self {
             mode: Mode::Offline(MockSearchEngine::new()),
+            wait_for_refresh: true,
         }
+    }
+
+    /// Sends `update` and `delete` without `refresh=wait_for` (13.1, opt-in):
+    /// they return once Elasticsearch has stored the write, before the next
+    /// index refresh makes it searchable.
+    ///
+    /// The consistency window is the index's refresh interval (one second by
+    /// default in Elasticsearch, longer for an idle index). The write is
+    /// still acknowledged synchronously, so every error is returned by the
+    /// call.
+    #[must_use]
+    pub fn without_indexing_wait(mut self) -> Self {
+        self.wait_for_refresh = false;
+        self
+    }
+
+    /// Whether `update` and `delete` wait for an index refresh (the default).
+    pub fn waits_for_indexing(&self) -> bool {
+        self.wait_for_refresh
     }
 
     pub fn is_offline(&self) -> bool {
@@ -101,7 +124,9 @@ impl SearchEngine for ElasticsearchEngine {
             return Ok(());
         };
         let mut url = join(&live.endpoint, &format!("{table}/_doc/{id}"))?;
-        url.query_pairs_mut().append_pair("refresh", "wait_for");
+        if self.wait_for_refresh {
+            url.query_pairs_mut().append_pair("refresh", "wait_for");
+        }
         let response = live
             .authorize(live.client.put(url))
             .json(&payload)
@@ -131,7 +156,9 @@ impl SearchEngine for ElasticsearchEngine {
             return Ok(());
         };
         let mut url = join(&live.endpoint, &format!("{table}/_doc/{id}"))?;
-        url.query_pairs_mut().append_pair("refresh", "wait_for");
+        if self.wait_for_refresh {
+            url.query_pairs_mut().append_pair("refresh", "wait_for");
+        }
         let response = live
             .authorize(live.client.delete(url))
             .send()

@@ -235,6 +235,20 @@ pub(crate) fn tracked_update(parsed: &ParsedModel, update: &TrackedUpdate<'_>) -
         }
     };
     let managed = database_managed_columns(parsed);
+    // The stored values of the columns this save wrote are discarded below,
+    // so only the others are decrypted. All of them are decrypted before any
+    // is swapped in, so a decryption error leaves `self` unchanged.
+    let decrypt_stored = parsed.encrypted_fields.iter().map(|field| {
+        let decrypt = super::decrypt_field(table_name, field, &quote! { stored });
+        match columns.iter().position(|column| **column == field.name) {
+            Some(index) => quote! {
+                if !written[#index] {
+                    #decrypt
+                }
+            },
+            None => decrypt,
+        }
+    });
     let execute_update = quote! {
         if let Some(t) = timeout {
             rullst_orm::_tokio::time::timeout(t, query.execute(&mut *conn))
@@ -281,7 +295,7 @@ pub(crate) fn tracked_update(parsed: &ParsedModel, update: &TrackedUpdate<'_>) -
         let Some(mut stored) = stored else {
             #missing_row
         };
-        stored.__rullst_decrypt_encrypted_fields()?;
+        #(#decrypt_stored)*
         // Columns this save did not write take their stored values, which
         // another writer may have changed since this handle was read.
         #(
