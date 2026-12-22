@@ -105,7 +105,6 @@ async fn a_new_event_takes_one_statement() {
 /// The row is read back when the table has a trigger, before or after the
 /// insert, so enqueue never accepts an event that is not stored as sent.
 async fn triggers_on_the_table_keep_their_say() {
-    let pool = Orm::pool().unwrap();
     for (when, body, expected) in [
         (
             "BEFORE",
@@ -129,45 +128,60 @@ async fn triggers_on_the_table_keep_their_say() {
         ),
         ("BEFORE", "RETURN NULL;", "missing"),
         ("BEFORE", "RETURN NEW;", "inserted"),
-        (
-            "AFTER",
-            "UPDATE rullst_outbox SET payload_json = '{}' WHERE id = NEW.id; RETURN NULL;",
-            "different",
-        ),
-        (
-            "AFTER",
-            "DELETE FROM rullst_outbox WHERE id = NEW.id; RETURN NULL;",
-            "missing",
-        ),
+        ("AFTER", CHANGE, "different"),
+        ("AFTER", DELETE, "missing"),
     ] {
-        for statement in [
-            format!(
-                "CREATE FUNCTION change_outbox() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN {body} END $$"
-            ),
-            format!(
-                "CREATE TRIGGER change_outbox {when} INSERT ON rullst_outbox FOR EACH ROW EXECUTE PROCEDURE change_outbox()"
-            ),
-        ] {
-            sqlx::query(sqlx::AssertSqlSafe(statement))
-                .execute(pool)
-                .await
-                .unwrap();
-        }
-        let result = enqueue("triggered").await;
-        let seen = match &result {
-            Ok(event) if event.inserted => "inserted",
-            Ok(_) => "not inserted",
-            Err(Error::Validation(_)) => "different",
-            Err(Error::DatabaseError(_)) => "missing",
-            Err(error) => panic!("{when} {body}: {error}"),
-        };
-        assert_eq!(seen, expected, "{when} {body}: {result:?}");
-        for statement in [
-            "DROP TRIGGER change_outbox ON rullst_outbox",
-            "DROP FUNCTION change_outbox()",
-            "DELETE FROM rullst_outbox",
-        ] {
-            sqlx::query(statement).execute(pool).await.unwrap();
-        }
+        with_trigger(when, "ROW", body, expected).await;
     }
+    with_trigger("AFTER", "STATEMENT", CHANGE, "different").await;
+    with_trigger("AFTER", "STATEMENT", DELETE, "missing").await;
+
+    // Triggers of a partitioned table: PostgreSQL gives the partition an
+    // internal copy of a row trigger and none of a statement trigger.
+    for statement in [
+        "ALTER TABLE rullst_outbox RENAME TO plain_outbox",
+        "CREATE TABLE rullst_outbox (LIKE plain_outbox INCLUDING DEFAULTS, UNIQUE (stream, event_key)) PARTITION BY LIST (stream)",
+        "CREATE TABLE outbox_partition PARTITION OF rullst_outbox FOR VALUES IN ('triggered')",
+    ] {
+        execute(statement).await;
+    }
+    assert!(enqueue("triggered").await.unwrap().inserted);
+    execute("DELETE FROM rullst_outbox").await;
+    for level in ["ROW", "STATEMENT"] {
+        with_trigger("AFTER", level, CHANGE, "different").await;
+        with_trigger("AFTER", level, DELETE, "missing").await;
+    }
+}
+
+const CHANGE: &str = "UPDATE rullst_outbox SET payload_json = '{}'; RETURN NULL;";
+const DELETE: &str = "DELETE FROM rullst_outbox; RETURN NULL;";
+
+async fn with_trigger(when: &str, level: &str, body: &str, expected: &str) {
+    execute(&format!(
+        "CREATE FUNCTION change_outbox() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN {body} END $$"
+    ))
+    .await;
+    execute(&format!(
+        "CREATE TRIGGER change_outbox {when} INSERT ON rullst_outbox FOR EACH {level} EXECUTE PROCEDURE change_outbox()"
+    ))
+    .await;
+    let result = enqueue("triggered").await;
+    let seen = match &result {
+        Ok(event) if event.inserted => "inserted",
+        Ok(_) => "not inserted",
+        Err(Error::Validation(_)) => "different",
+        Err(Error::DatabaseError(_)) => "missing",
+        Err(error) => panic!("{when} {level} {body}: {error}"),
+    };
+    assert_eq!(seen, expected, "{when} {level} {body}: {result:?}");
+    execute("DROP TRIGGER change_outbox ON rullst_outbox").await;
+    execute("DROP FUNCTION change_outbox()").await;
+    execute("DELETE FROM rullst_outbox").await;
+}
+
+async fn execute(statement: &str) {
+    sqlx::query(sqlx::AssertSqlSafe(statement.to_string()))
+        .execute(Orm::pool().unwrap())
+        .await
+        .unwrap();
 }
