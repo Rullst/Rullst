@@ -232,6 +232,15 @@ request.
   that a browser replaces its attempt instead of adding one. The flow that
   `make:oauth` generates does both; see
   [its limits](../cli_reference.md#cargo-rullst-makeoauth-provider).
+- `replace_oldest_when_full()` (13.1.0, on both stores) makes a save into a
+  full store delete the challenge that expires first instead of refusing. A
+  full store then ends the oldest sign-ins still in progress, whose
+  callbacks report an unknown id, instead of refusing every new sign-in. It
+  does not replace the budgets above: it helps when several processes, each
+  with its own budget, share one table and together can reach the limit. Set
+  it in every process that shares the table, with the same entry limit: a save
+  through a handle with a smaller limit deletes live challenges down to that
+  limit.
 
 Concurrent login tabs each have their own challenge, unlike the one active
 challenge of a `tower-sessions` session.

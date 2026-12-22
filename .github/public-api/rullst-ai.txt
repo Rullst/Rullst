@@ -497,6 +497,7 @@ pub rullst_ai::DurableAuditError::UnhealthyWriter
 pub rullst_ai::DurableAuditError::DurabilityUncertain
 pub rullst_ai::DurableAuditError::RecoveryFailed
 pub rullst_ai::DurableAuditError::LockUnavailable
+pub rullst_ai::DurableAuditError::AppendInterrupted
 pub rullst_ai::DurableAuditError::Io { .. }
 pub rullst_ai::DurableAuditError::Io::operation: &'static str
 pub rullst_ai::DurableAuditError::Io::kind: core::io::error::ErrorKind
@@ -1271,6 +1272,7 @@ pub use rullst_ai::ai::rag::InMemoryRagRetriever = struct rullst_ai::rag::InMemo
 pub use rullst_ai::ai::rag::RagAnswer = struct rullst_ai::rag::RagAnswer
 pub use rullst_ai::ai::rag::RagAuditError = struct rullst_ai::rag::RagAuditError
 pub use rullst_ai::ai::rag::RagAuditEvent = struct rullst_ai::rag::RagAuditEvent
+pub use rullst_ai::ai::rag::RagAuditFuture = type_alias rullst_ai::rag::RagAuditFuture
 pub use rullst_ai::ai::rag::RagAuditOutcome = enum rullst_ai::rag::RagAuditOutcome
 pub use rullst_ai::ai::rag::RagAuditSink = trait rullst_ai::rag::RagAuditSink
 pub use rullst_ai::ai::rag::RagConfig = struct rullst_ai::rag::RagConfig
@@ -1501,6 +1503,7 @@ impl core::marker::Sync for rullst_ai::rag::RagAuditEvent
 impl core::marker::Unpin for rullst_ai::rag::RagAuditEvent
 impl core::panic::unwind_safe::RefUnwindSafe for rullst_ai::rag::RagAuditEvent
 impl core::panic::unwind_safe::UnwindSafe for rullst_ai::rag::RagAuditEvent
+pub type rullst_ai::rag::RagAuditFuture<'a> = core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = core::result::Result<(), rullst_ai::rag::RagAuditError>> + core::marker::Send + 'a>>
 #[non_exhaustive] pub enum rullst_ai::rag::RagAuditOutcome
 pub rullst_ai::rag::RagAuditOutcome::QuestionRejected
 pub rullst_ai::rag::RagAuditOutcome::EmbeddingFailed
@@ -1523,6 +1526,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for rullst_ai::rag::RagAuditOutcome
 impl core::panic::unwind_safe::UnwindSafe for rullst_ai::rag::RagAuditOutcome
 pub trait rullst_ai::rag::RagAuditSink: core::marker::Send + core::marker::Sync
 pub fn rullst_ai::rag::RagAuditSink::record(&self, event: rullst_ai::rag::RagAuditEvent) -> core::result::Result<(), rullst_ai::rag::RagAuditError>
+pub fn rullst_ai::rag::RagAuditSink::record_async(&self, event: rullst_ai::rag::RagAuditEvent) -> rullst_ai::rag::RagAuditFuture<'_>
 impl<T> rullst_ai::rag::RagAuditSink for alloc::sync::Arc<T> where T: rullst_ai::rag::RagAuditSink + ?core::marker::Sized
 pub struct rullst_ai::rag::RagConfig
 impl rullst_ai::rag::RagConfig

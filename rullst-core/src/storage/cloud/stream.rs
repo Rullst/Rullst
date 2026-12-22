@@ -47,7 +47,7 @@ pub(crate) async fn put_file(
 ) -> Result<usize, StreamError> {
     signing::validate_key(key)?;
     cloud.check_upload_size(file.len, policy)?;
-    if !cloud.is_bunny() && file.len > policy.single_put_max {
+    if !cloud.is_bunny() && !policy.one_request(file.len) {
         return put_in_parts(cloud, key, file, policy).await;
     }
     if let Backend::Mock(store) = &cloud.backend {
@@ -125,7 +125,7 @@ impl CloudClient {
         len: u64,
         policy: &StreamPolicy,
     ) -> Result<(), StorageError> {
-        if self.is_bunny() || len <= policy.single_put_max {
+        if self.is_bunny() || policy.one_request(len) {
             return Ok(());
         }
         Err(StorageError::Unsupported(format!(

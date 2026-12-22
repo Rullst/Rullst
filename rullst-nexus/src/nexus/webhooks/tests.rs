@@ -400,6 +400,8 @@ mod enabled_tests {
         assert!(html.contains("Leased by a worker"));
         assert!(html.contains("Acknowledged by receiver"));
         assert!(html.contains("Dead Letters"));
+        // The count includes dead letters whose window has ended.
+        assert!(html.contains("Retry within the delivery window"));
         assert!(html.contains("Permanently fenced"));
         assert!(html.contains("invoice.created"));
         assert!(html.contains("invoice.failed"));

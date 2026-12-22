@@ -85,7 +85,13 @@ not at all. A "transaction" above is therefore two more round trips that plain
 SQLx does not send (`BEGIN` and `COMMIT`): `delete()`, `update_partial()` and,
 unless the application opted in to the single-statement save
 (`Orm::set_single_statement_save(true)` with the query timeout off, which the
-file sets), `save()` itself. Each `save()` inside
+file sets), `save()` itself. These direct calls, and `force_delete()`,
+`restore()`, `restore_revision()` and an auditable `save()`, open no savepoint
+inside their own transaction (since 13.1.0-rc.2; before, `delete()` sent
+`BEGIN`, `SAVEPOINT`, `DELETE`, `RELEASE`, `COMMIT`, and `update_partial()`
+two savepoints). The driver contract's `own_transaction_savepoints` checks
+that on PostgreSQL and MySQL/MariaDB, where SQLx logs `COMMIT`, `ROLLBACK`
+and the savepoint releases and rollbacks. Each `save()` inside
 `Orm::transaction` runs in a savepoint, so N saves there send N `SAVEPOINT` and
 N `RELEASE` statements besides `BEGIN`, the N writes and `COMMIT` (three saves:
 11 round trips, where plain SQLx in one transaction sends 5). The file runs on

@@ -383,6 +383,28 @@ pub struct SecurityConfig {
     /// limiter does not read it. Added in 13.1.0.
     #[serde(default = "default_rate_limit_ipv6_48_per_minute")]
     pub rate_limit_ipv6_48_per_minute: u64,
+    /// Bytes of request bodies the WAF may hold at once: the bodies it is
+    /// reading, that wait for a screening slot and that it is screening.
+    /// Unset (the default) sets no bound, as in 13.0. When set, a body is
+    /// counted frame by frame as its bytes arrive, so a body costs what it
+    /// has sent, not what it declares; a body whose next bytes would take
+    /// the total over this many is refused with `503`, `Retry-After: 5`
+    /// (rule `body-screening-busy`) and the rest is not kept, and a body
+    /// gives its bytes back when its screening ends, it is refused or the
+    /// request is dropped. Set it to the memory the process can spend on
+    /// bodies under inspection: while that much is held, other inspected
+    /// bodies are refused. Set `[server] request_body_timeout_seconds` with
+    /// it (off by default): without it a body that stops arriving keeps its
+    /// bytes until its connection closes. It covers the bodies the WAF reads (textual,
+    /// JSON, XML and URL-encoded bodies outside `waf_body_exempt_paths`),
+    /// not multipart uploads. The count is process-wide: applications in
+    /// one process share it, each comparing it with its own setting. In
+    /// development the WAF logs the request it would refuse and passes it
+    /// on uninspected. [`SecurityConfig::validate`] accepts 1,048,576 (one
+    /// body of the WAF's 1 MiB limit) to 1,099,511,627,776 (1 TiB). Added
+    /// in 13.1.0-rc.2.
+    #[serde(default)]
+    pub waf_max_body_bytes_in_flight: Option<u64>,
 }
 
 /// Strict default CSP template. `{NONCE}` is replaced by the secure headers middleware for each
@@ -459,6 +481,7 @@ impl Default for SecurityConfig {
             hsts_include_subdomains: true,
             hsts_preload: false,
             rate_limit_ipv6_48_per_minute: default_rate_limit_ipv6_48_per_minute(),
+            waf_max_body_bytes_in_flight: None,
         }
     }
 }

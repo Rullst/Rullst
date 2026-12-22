@@ -14,7 +14,7 @@ use super::input::{FormInputError, FormMode, ValidatedFieldValue, validate_form_
 use super::key::{RecordKey, key_predicate, record_address};
 use super::query::sanitize_identifier;
 use crate::nexus::audit::{MutationAudit, append_mutation, auditable_record_key, correlation_id};
-use crate::nexus::{NexusAuditPolicy, NexusPrincipal, NexusState, RegistryEntry};
+use crate::nexus::{NexusPrincipal, NexusState, RegistryEntry};
 use rullst_core::security::TenantContext;
 
 pub(super) async fn create_record(
@@ -57,7 +57,7 @@ pub(super) async fn create_record(
             return database_failure("create", entry.table);
         }
     };
-    if state.audit_policy == NexusAuditPolicy::Required
+    if state.audit_policy.is_required()
         && append_mutation(
             &mut transaction,
             &MutationAudit {
@@ -165,7 +165,7 @@ pub(super) async fn update_record(
         }
     };
     let record_key = key.text();
-    if state.audit_policy == NexusAuditPolicy::Required
+    if state.audit_policy.is_required()
         && append_mutation(
             &mut transaction,
             &MutationAudit {
@@ -238,7 +238,7 @@ pub(super) async fn delete_record(
         }
     };
     let record_key = key.text();
-    if state.audit_policy == NexusAuditPolicy::Required
+    if state.audit_policy.is_required()
         && append_mutation(
             &mut transaction,
             &MutationAudit {

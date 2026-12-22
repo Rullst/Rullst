@@ -175,7 +175,7 @@ fn render_summary_metrics(out: &mut String, summary: &WebhookDeliverySummary) {
            <div class=\"nexus-metric\">\
              <div class=\"nexus-metric-label\">Dead Letters</div>\
              <div class=\"nexus-metric-value nexus-tone-rose\">{}</div>\
-             <div class=\"nexus-metric-hint\">Eligible for operator retry</div>\
+             <div class=\"nexus-metric-hint\">Retry within the delivery window</div>\
            </div>\
            <div class=\"nexus-metric\">\
              <div class=\"nexus-metric-label\">Cancelled</div>\

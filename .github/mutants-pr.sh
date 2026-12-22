@@ -110,7 +110,7 @@ case "${1:-}" in
       cp -R "$cli_output/mutants.out" "$root/mutants.out/cli"
     fi
     # cargo-mutants exits 0 when every mutant is caught or unviable, 2 when
-    # one is missed and 3 when one only timed out; anything else is a failure.
+    # one is missed and 3 when one timed out; anything else is a failure.
     result=0
     for status in "${statuses[@]}"; do
       case "$status" in
@@ -120,6 +120,11 @@ case "${1:-}" in
         *) exit "$status" ;;
       esac
     done
+    # With both a timeout and a missed mutant cargo-mutants exits 3, so the
+    # list of missed mutants decides, not the status.
+    if [ "$result" -ne 0 ] && [ -s "$root/mutants.out/missed.txt" ]; then
+      result=2
+    fi
     exit "$result"
     ;;
   *)

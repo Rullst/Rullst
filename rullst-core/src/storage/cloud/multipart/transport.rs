@@ -59,19 +59,22 @@ impl CloudClient {
         if query.is_empty() {
             url.set_query(None);
         }
-        let headers = signing::headers_with_extra(
+        // The one copy of the body made for the request is also what is
+        // hashed, off the worker thread when it is large (a part is MiBs).
+        let body = signing::SignedBody::prepare(body).await?;
+        let headers = signing::headers_with_payload(
             &self.config,
             &self.region,
             &method,
             &url,
-            body,
+            body.sha256,
             SystemTime::now(),
             headers,
         )?;
         tokio::time::timeout(self.config.timeout, async {
             let mut request = client.request(method.clone(), url).headers(headers);
             if method == Method::PUT || method == Method::POST {
-                request = request.body(body.to_vec());
+                request = request.body(body.bytes);
             }
             let mut response = request.send().await.map_err(transport)?;
             let status = response.status().as_u16();

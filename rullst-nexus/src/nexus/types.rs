@@ -220,6 +220,18 @@ pub enum NexusAuditPolicy {
     /// Commit each mutation only when its minimized audit row is written in
     /// the same database transaction.
     Required,
+    /// As [`Self::Required`], and a batch writes one row for each record it
+    /// matched, with that record's key, instead of one row with a count
+    /// ([`Nexus::with_required_record_audit`](crate::Nexus::with_required_record_audit)).
+    /// Added in 13.1.0-rc.2.
+    RequiredPerRecord,
+}
+
+impl NexusAuditPolicy {
+    /// Whether a mutation commits only with its audit row.
+    pub(crate) fn is_required(self) -> bool {
+        self != Self::Disabled
+    }
 }
 
 /// Shared state passed into all Nexus route handlers.

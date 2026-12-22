@@ -105,6 +105,8 @@ async fn report_inner(config: &BillingConfig, identity: &BillingIdentity, gatewa
 
 fn protected(mut response: Response) -> Response {
     response.headers_mut().insert("cache-control", rullst::server::HeaderValue::from_static("no-store"));
-    response.headers_mut().insert("referrer-policy", rullst::server::HeaderValue::from_static("no-referrer"));
+    // rullst-upgrade: reviewed V13-REFERRER-NO-REFERRER: the page keeps its URL from other sites
+    let no_referrer = rullst::server::HeaderValue::from_static("no-referrer");
+    response.headers_mut().insert("referrer-policy", no_referrer);
     response
 }

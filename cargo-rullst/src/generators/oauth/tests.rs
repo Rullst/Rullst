@@ -75,6 +75,20 @@ fn the_saas_starter_gets_routes_link_store_identities_and_features() {
             .iter()
             .any(|note| note.contains("--features oauth-mock"))
     );
+    // The output names the proxy setting and the start budgets it points at.
+    let budgets = notes
+        .iter()
+        .find(|note| note.contains("`[security] trusted_proxies`"))
+        .unwrap();
+    let controller = read(&root, "src/controllers/oauth/mod.rs");
+    for name in ["STARTS_PER_MINUTE", "NETWORK_STARTS_PER_MINUTE"] {
+        assert!(budgets.contains(name), "{budgets}");
+        assert!(controller.contains(&format!("const {name}: f64")), "{name}");
+    }
+    assert!(
+        budgets.contains("src/controllers/oauth/mod.rs"),
+        "{budgets}"
+    );
 
     let router = read(&root, "src/main.rs");
     let login = router
@@ -372,3 +386,56 @@ fn an_unrecognized_router_and_page_become_instructions() {
 mod providers_tests;
 #[path = "start_limits_tests.rs"]
 mod start_limits_tests;
+
+/// The callback joins an existing list without touching the comments in it,
+/// such as another entry's review marker after the last comma.
+#[test]
+fn a_callback_joins_the_signed_paths_and_keeps_every_comment() {
+    for (list, comments) in [
+        ("[\"/billing/webhook\"]", &[][..]),
+        (
+            "[\n    \"/billing/webhook\", # rullst-upgrade: reviewed V13-SIGNED-WEBHOOK-WAF-BODY: ours\n]",
+            &["# rullst-upgrade: reviewed V13-SIGNED-WEBHOOK-WAF-BODY: ours"],
+        ),
+        (
+            "[\n    \"/billing/webhook\", # inline\n    # keep: alone\n]",
+            &["# inline", "# keep: alone"],
+        ),
+        ("[\n    \"/billing/webhook\" # no comma\n]", &["# no comma"]),
+    ] {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path().canonicalize().unwrap();
+        let original = format!(
+            "[security]\n# Stripe.\ncsrf_signed_webhook_paths = {list}\ncsp = \"default-src 'self'\"\n"
+        );
+        fs::write(root.join("Rullst.toml"), original).unwrap();
+        let edit = edits::csrf_exemption(&root, "/auth/apple/callback")
+            .unwrap()
+            .unwrap();
+        writes::apply(&[edit]).unwrap();
+        let config = read(&root, "Rullst.toml");
+        for comment in comments {
+            assert!(config.contains(comment), "{comment}: {config}");
+        }
+        assert!(config.contains("# Stripe."), "{config}");
+        // A marker after an entry still sits on that entry's line.
+        if comments.iter().any(|comment| comment.contains("reviewed")) {
+            let line = config.lines().find(|line| line.contains("reviewed"));
+            assert!(line.unwrap().contains("/billing/webhook"), "{config}");
+        }
+        let parsed: toml::Table = config.parse().unwrap();
+        let paths = parsed["security"]["csrf_signed_webhook_paths"]
+            .as_array()
+            .unwrap();
+        assert_eq!(paths.len(), 2, "{config}");
+        assert_eq!(
+            parsed["security"]["csp"].as_str(),
+            Some("default-src 'self'")
+        );
+        assert!(
+            edits::csrf_exemption(&root, "/auth/apple/callback")
+                .unwrap()
+                .is_none()
+        );
+    }
+}

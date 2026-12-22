@@ -393,6 +393,8 @@ async fn start_google(
 `SqlChallengeStore::open(pool, max_entries)` stores them in the application's
 SQLite, PostgreSQL or MySQL database instead (features `sqlite`, `postgres`,
 `mysql`), consuming each row with one atomic statement or transaction.
+A full store refuses a new attempt, or with `replace_oldest_when_full()`
+(13.1.0) replaces the one that expires first.
 `cargo rullst make:oauth google|github|microsoft|apple` generates the
 handlers, account linking and sign-in for a Rullst application: the accounts
 of `cargo rullst auth` or the SaaS starter, or an application's own sign-in

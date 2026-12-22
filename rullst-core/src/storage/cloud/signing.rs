@@ -66,6 +66,7 @@ fn push_uri_encoded(path: &mut String, segment: &str) {
     }
 }
 
+#[cfg(any(test, all(not(target_arch = "wasm32"), feature = "orm")))]
 pub(super) fn headers(
     config: &CloudStorageConfig,
     region: &str,
@@ -77,23 +78,48 @@ pub(super) fn headers(
     headers_with_extra(config, region, method, url, body, now, HeaderMap::new())
 }
 
+#[cfg(any(test, all(not(target_arch = "wasm32"), feature = "orm")))]
 #[allow(clippy::too_many_arguments)]
-pub(super) fn headers_with_extra(
+fn headers_with_extra(
     config: &CloudStorageConfig,
     region: &str,
     method: &Method,
     url: &Url,
     body: &[u8],
     now: SystemTime,
-    mut headers: HeaderMap,
+    headers: HeaderMap,
 ) -> Result<HeaderMap, CloudError> {
+    let headers = with_put_content_type(method, headers);
+    sign_headers(config, region, method, url, body, now, headers)
+}
+
+/// [`headers_with_extra`] for a body whose payload hash
+/// ([`SignedBody::prepare`]) is already known: the same headers and
+/// signature for the same bytes.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn headers_with_payload(
+    config: &CloudStorageConfig,
+    region: &str,
+    method: &Method,
+    url: &Url,
+    payload_sha256: String,
+    now: SystemTime,
+    headers: HeaderMap,
+) -> Result<HeaderMap, CloudError> {
+    let headers = with_put_content_type(method, headers);
+    sign_with_payload(config, region, method, url, payload_sha256, now, headers)
+}
+
+/// A `PUT` without a content type is signed and sent as
+/// `application/octet-stream`.
+fn with_put_content_type(method: &Method, mut headers: HeaderMap) -> HeaderMap {
     if *method == Method::PUT && !headers.contains_key(reqwest::header::CONTENT_TYPE) {
         headers.insert(
             reqwest::header::CONTENT_TYPE,
             HeaderValue::from_static("application/octet-stream"),
         );
     }
-    sign_headers(config, region, method, url, body, now, headers)
+    headers
 }
 
 /// Signs a `PUT` whose body is streamed from a file: `payload_sha256` is the
@@ -125,6 +151,7 @@ pub(super) fn headers_for_streamed_put(
 
 /// Signs `headers` (plus `host`, `x-amz-date` and `x-amz-content-sha256`)
 /// exactly as given; the URL path must already be the canonical URI.
+#[cfg(any(test, all(not(target_arch = "wasm32"), feature = "orm")))]
 #[allow(clippy::too_many_arguments)]
 fn sign_headers(
     config: &CloudStorageConfig,
@@ -135,13 +162,59 @@ fn sign_headers(
     now: SystemTime,
     headers: HeaderMap,
 ) -> Result<HeaderMap, CloudError> {
-    // Never give upload bytes to the signer's optional raw-body trace formatter.
+    sign_with_payload(
+        config,
+        region,
+        method,
+        url,
+        payload_sha256(body)?,
+        now,
+        headers,
+    )
+}
+
+/// The SigV4 payload hash of `body`: its SHA-256 in lowercase hexadecimal.
+///
+/// Computed here rather than by the signer, so upload bytes never reach the
+/// signer's optional raw-body trace formatter.
+fn payload_sha256(body: &[u8]) -> Result<String, CloudError> {
     let digest = <sha2::Sha256 as sha2::Digest>::digest(body);
     let mut checksum = String::with_capacity(64);
     for byte in digest.iter() {
         write!(checksum, "{byte:02x}").map_err(|_| CloudError::Signing)?;
     }
-    sign_with_payload(config, region, method, url, checksum, now, headers)
+    Ok(checksum)
+}
+
+/// Bodies up to this size are hashed on the calling task; larger ones on
+/// Tokio's blocking pool, so a large upload does not stall the worker thread
+/// that also serves requests (SHA-256 takes about 0.5 ms per MiB on a core
+/// with SHA extensions, several times that without: 8 ms or more for a
+/// 16 MiB object).
+const INLINE_HASH_MAX: usize = 64 * 1024;
+
+/// A request body owned for sending, with its SigV4 payload hash.
+pub(super) struct SignedBody {
+    pub(super) bytes: Vec<u8>,
+    pub(super) sha256: String,
+}
+
+impl SignedBody {
+    /// Copies `body` once, for the request, and hashes the copy: on the
+    /// blocking pool above [`INLINE_HASH_MAX`] bytes.
+    pub(super) async fn prepare(body: &[u8]) -> Result<Self, CloudError> {
+        let bytes = body.to_vec();
+        if bytes.len() <= INLINE_HASH_MAX {
+            let sha256 = payload_sha256(&bytes)?;
+            return Ok(Self { bytes, sha256 });
+        }
+        tokio::task::spawn_blocking(move || {
+            let sha256 = payload_sha256(&bytes)?;
+            Ok(Self { bytes, sha256 })
+        })
+        .await
+        .map_err(|_| CloudError::Signing)?
+    }
 }
 
 /// [`sign_headers`] for a body whose SHA-256 (lowercase hexadecimal) is known.
