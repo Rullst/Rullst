@@ -82,7 +82,7 @@ impl __NAME__ {
     }
 
     pub async fn send(&self) -> Result<(), MailError> {
-        // rullst-upgrade: reviewed V13-MAIL-FACADE-CONFIG: `.env` lists MAIL_FROM and MAIL_DRIVER
+        // rullst-upgrade: reviewed V13-MAIL-FACADE-CONFIG: providers refuse mail without a sender, and a deployment without MAIL_DRIVER fails
         Mail::send(self.build()?).await
     }
 }
@@ -227,7 +227,7 @@ impl __NAME__ {
     }
 
     pub async fn send(&self) -> Result<(), MailError> {
-        // rullst-upgrade: reviewed V13-MAIL-FACADE-CONFIG: `.env` lists MAIL_FROM and MAIL_DRIVER
+        // rullst-upgrade: reviewed V13-MAIL-FACADE-CONFIG: providers refuse mail without a sender, and a deployment without MAIL_DRIVER fails
         Mail::send(self.build()?).await
     }
 }

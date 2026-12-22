@@ -4,15 +4,15 @@
   the same CLI just generated. The starters and the `make:*` generators mark
   the lines that already follow a review rule with
   `rullst-upgrade: reviewed <code>` and a short reason: the `no-referrer`
-  pages, the `Mail` sends (`.env` lists `MAIL_FROM` and `MAIL_DRIVER`), the
-  signed or token-checked `with_machine_endpoints` routes, the session
-  registry errors wrapped in `DatabaseError`, the presence tracking of
-  `make:chat`, the GitHub provider of `make:oauth`, the AI client of
-  `make:chat-session`, the `nexus` dependency of a starter made without
-  `--ai`, and the Apple callback that `make:oauth apple` adds to
-  `csrf_signed_webhook_paths`, now on its own line (a sign-in callback, not
-  a signed webhook, so the WAF still inspects its body). A test now runs the check on fresh starters and on a SaaS starter
-  after every code generator.
+  pages, the `Mail` sends, the signed or token-checked
+  `with_machine_endpoints` routes, the session registry errors wrapped in
+  `DatabaseError`, the presence tracking of `make:chat`, the GitHub provider
+  of `make:oauth`, the AI client of `make:chat-session`, and the `nexus`
+  dependency of a starter made without `--ai`. `V13-SIGNED-WEBHOOK-WAF-BODY`
+  leaves out the callback that `make:oauth apple` lists in
+  `csrf_signed_webhook_paths`: it is a sign-in callback, not a signed
+  webhook, and the WAF still inspects its body. A test now runs the check on
+  fresh starters and on a SaaS starter after every code generator.
 - New SQLite projects no longer get an empty `rullst.db` file. Development
   uses `db.sqlite` from `DATABASE_URL`, created on the first start, and the
   container keeps its database in the data volume; a project made earlier

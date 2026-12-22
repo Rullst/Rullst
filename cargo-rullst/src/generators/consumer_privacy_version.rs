@@ -13,12 +13,15 @@ pub(super) fn requirement(cli_version: &str) -> String {
 }
 
 /// Whether an existing requirement is the one this CLI writes, or the exact
-/// pin `cargo rullst upgrade` writes for the same version.
+/// pin `cargo rullst upgrade` writes for the same version. The caret may be
+/// spelled out only for a stable CLI: `^13.1.0-rc.2` and the bare
+/// `13.1.0-rc.2` mean the same to Cargo and both admit later releases.
 pub(super) fn accepted(existing: &str, cli_version: &str) -> bool {
     let existing = existing.trim();
-    existing == requirement(cli_version)
+    let expected = requirement(cli_version);
+    existing == expected
         || existing == format!("={cli_version}")
-        || existing == format!("^{cli_version}")
+        || (expected == cli_version && existing.strip_prefix('^') == Some(cli_version))
 }
 
 /// The error for a requirement from another release, naming the expected one
@@ -52,6 +55,8 @@ mod tests {
         for (existing, cli, expected) in [
             ("=13.1.0-rc.2", "13.1.0-rc.2", true),
             ("13.1.0-rc.2", "13.1.0-rc.2", false),
+            ("^13.1.0-rc.2", "13.1.0-rc.2", false),
+            ("^=13.1.0-rc.2", "13.1.0-rc.2", false),
             ("=13.1.0-rc.1", "13.1.0-rc.2", false),
             ("13.1.0", "13.1.0", true),
             ("^13.1.0", "13.1.0", true),

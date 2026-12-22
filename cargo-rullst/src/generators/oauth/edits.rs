@@ -260,10 +260,7 @@ pub(super) fn csrf_exemption(root: &Path, path: &str) -> Result<Option<Edit>> {
     let file = root.join("Rullst.toml");
     let comment = "# make:oauth: the identity provider POSTs this callback from its own site,\n# without this site's CSRF token; the handler requires the state of the\n# login challenge that the browser's challenge cookie names instead.\n";
     if !file.try_exists()? {
-        let source = format!(
-            "[security]\n{comment}csrf_signed_webhook_paths = [{}\n]\n",
-            callback_entry(path)
-        );
+        let source = format!("[security]\n{comment}csrf_signed_webhook_paths = [\"{path}\"]\n");
         return Ok(Some(Edit::create(file, source)?));
     }
     let source = writes::read(&file)?;
@@ -277,7 +274,7 @@ pub(super) fn csrf_exemption(root: &Path, path: &str) -> Result<Option<Edit>> {
     match security.get_mut("csrf_signed_webhook_paths") {
         None => {
             let mut paths = Array::new();
-            push_callback(&mut paths, path);
+            paths.push(path);
             security["csrf_signed_webhook_paths"] = value(paths);
             if let Some(mut key) = security.key_mut("csrf_signed_webhook_paths") {
                 key.leaf_decor_mut().set_prefix(comment);
@@ -290,28 +287,10 @@ pub(super) fn csrf_exemption(root: &Path, path: &str) -> Result<Option<Edit>> {
             if paths.iter().any(|listed| listed.as_str() == Some(path)) {
                 return Ok(None);
             }
-            push_callback(paths, path);
+            paths.push(path);
         }
     }
     Ok(Some(Edit::replace(file, source, document.to_string())))
-}
-
-/// Why `cargo rullst upgrade` need not review the callback: the rule it
-/// marks is about signed webhooks, whose verified body skips the WAF.
-const CALLBACK_REVIEWED: &str = "# rullst-upgrade: reviewed V13-SIGNED-WEBHOOK-WAF-BODY: a sign-in callback, not a webhook; the WAF still inspects its body";
-
-/// The callback on its own line under the marker, so the marker covers this
-/// path and no other entry of the list.
-fn callback_entry(path: &str) -> String {
-    format!("\n    {CALLBACK_REVIEWED}\n    \"{path}\",")
-}
-
-fn push_callback(paths: &mut Array, path: &str) {
-    paths.push_formatted(
-        toml_edit::Value::from(path).decorated(format!("\n    {CALLBACK_REVIEWED}\n    "), ""),
-    );
-    paths.set_trailing_comma(true);
-    paths.set_trailing("\n");
 }
 
 /// Tokens of a call chain without trailing argument commas, so formatting

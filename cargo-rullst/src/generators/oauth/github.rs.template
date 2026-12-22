@@ -26,7 +26,7 @@ use rullst::config::Environment;
 use rullst::connect::challenge::LoginOptions;
 use rullst::connect::extractors::AuthCallback;
 use rullst::connect::prelude::SecretString;
-// rullst-upgrade: reviewed V13-CONNECT-GITHUB-EMAIL: only a verified primary email signs in
+// rullst-upgrade: reviewed V13-CONNECT-GITHUB-EMAIL: only a verified primary email creates or links an account; a linked one signs in by account id
 use rullst::connect::providers::GithubProvider as Provider;
 use rullst::html;
 use rullst::html::Markup;

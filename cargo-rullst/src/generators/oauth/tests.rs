@@ -387,43 +387,55 @@ mod providers_tests;
 #[path = "start_limits_tests.rs"]
 mod start_limits_tests;
 
-/// The Apple callback joins an existing list on its own line, under the
-/// marker that covers it and no other entry, and the file stays valid.
+/// The callback joins an existing list without touching the comments in it,
+/// such as another entry's review marker after the last comma.
 #[test]
-fn a_callback_joins_the_signed_paths_under_its_own_review_marker() {
-    let temporary = tempfile::tempdir().unwrap();
-    let root = temporary.path().canonicalize().unwrap();
-    let original = "[security]\n# Stripe.\ncsrf_signed_webhook_paths = [\"/billing/webhook\"]\ncsp = \"default-src 'self'\"\n";
-    fs::write(root.join("Rullst.toml"), original).unwrap();
-    let edit = edits::csrf_exemption(&root, "/auth/apple/callback")
-        .unwrap()
-        .unwrap();
-    writes::apply(&[edit]).unwrap();
-    let config = read(&root, "Rullst.toml");
-    let lines: Vec<&str> = config.lines().collect();
-    let callback = lines
-        .iter()
-        .position(|line| line.contains("\"/auth/apple/callback\""))
-        .unwrap();
-    assert!(!lines[callback].contains("/billing/webhook"), "{config}");
-    assert!(
-        lines[callback - 1]
-            .trim()
-            .starts_with("# rullst-upgrade: reviewed V13-SIGNED-WEBHOOK-WAF-BODY:"),
-        "{config}"
-    );
-    let parsed: toml::Table = config.parse().unwrap();
-    let paths = parsed["security"]["csrf_signed_webhook_paths"]
-        .as_array()
-        .unwrap();
-    assert_eq!(paths.len(), 2);
-    assert_eq!(
-        parsed["security"]["csp"].as_str(),
-        Some("default-src 'self'")
-    );
-    assert!(
-        edits::csrf_exemption(&root, "/auth/apple/callback")
+fn a_callback_joins_the_signed_paths_and_keeps_every_comment() {
+    for (list, comments) in [
+        ("[\"/billing/webhook\"]", &[][..]),
+        (
+            "[\n    \"/billing/webhook\", # rullst-upgrade: reviewed V13-SIGNED-WEBHOOK-WAF-BODY: ours\n]",
+            &["# rullst-upgrade: reviewed V13-SIGNED-WEBHOOK-WAF-BODY: ours"],
+        ),
+        (
+            "[\n    \"/billing/webhook\", # inline\n    # keep: alone\n]",
+            &["# inline", "# keep: alone"],
+        ),
+        ("[\n    \"/billing/webhook\" # no comma\n]", &["# no comma"]),
+    ] {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path().canonicalize().unwrap();
+        let original = format!(
+            "[security]\n# Stripe.\ncsrf_signed_webhook_paths = {list}\ncsp = \"default-src 'self'\"\n"
+        );
+        fs::write(root.join("Rullst.toml"), original).unwrap();
+        let edit = edits::csrf_exemption(&root, "/auth/apple/callback")
             .unwrap()
-            .is_none()
-    );
+            .unwrap();
+        writes::apply(&[edit]).unwrap();
+        let config = read(&root, "Rullst.toml");
+        for comment in comments {
+            assert!(config.contains(comment), "{comment}: {config}");
+        }
+        assert!(config.contains("# Stripe."), "{config}");
+        // A marker after an entry still sits on that entry's line.
+        if comments.iter().any(|comment| comment.contains("reviewed")) {
+            let line = config.lines().find(|line| line.contains("reviewed"));
+            assert!(line.unwrap().contains("/billing/webhook"), "{config}");
+        }
+        let parsed: toml::Table = config.parse().unwrap();
+        let paths = parsed["security"]["csrf_signed_webhook_paths"]
+            .as_array()
+            .unwrap();
+        assert_eq!(paths.len(), 2, "{config}");
+        assert_eq!(
+            parsed["security"]["csp"].as_str(),
+            Some("default-src 'self'")
+        );
+        assert!(
+            edits::csrf_exemption(&root, "/auth/apple/callback")
+                .unwrap()
+                .is_none()
+        );
+    }
 }

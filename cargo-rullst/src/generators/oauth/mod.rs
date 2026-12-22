@@ -146,6 +146,21 @@ fn render_identity(accounts: Accounts, registered: bool, migration: &str) -> (St
     (identity, migration)
 }
 
+/// Whether `path` is the callback `make:oauth` lists for a provider that
+/// answers with a form POST (Apple), in a project that has that provider's
+/// module. It is exempt from CSRF without being a signed webhook.
+pub(crate) fn is_form_post_callback(root: &Path, path: &str) -> bool {
+    path.strip_prefix("/auth/")
+        .and_then(|rest| rest.strip_suffix("/callback"))
+        .and_then(providers::find)
+        .is_some_and(|provider| {
+            provider.form_post
+                && root
+                    .join(format!("src/controllers/oauth/{}.rs", provider.name))
+                    .is_file()
+        })
+}
+
 pub(crate) fn command() -> Command {
     Command::new("make:oauth")
         .about("Add sign-in with an OAuth/OpenID Connect provider to the accounts of `cargo rullst auth`, the SaaS starter or the LMS example, or to an application's own sign-in through src/auth_contract.rs")

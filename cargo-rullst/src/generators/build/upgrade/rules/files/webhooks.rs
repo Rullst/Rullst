@@ -19,8 +19,9 @@ const REGISTRATION: &str = "signed_webhook";
 
 /// The 1-based `Rullst.toml` line of each `csrf_signed_webhook_paths` entry
 /// that is neither in `waf_body_exempt_paths` nor passed to a
-/// `signed_webhook(..)` call in a Rust file of the project. A file `Server`
-/// cannot read reports nothing.
+/// `signed_webhook(..)` call in a Rust file of the project. The form POST
+/// callback of a `make:oauth` provider is no webhook and is left out. A file
+/// `Server` cannot read reports nothing.
 pub(super) fn unregistered_paths(root: &Path) -> Vec<usize> {
     let Some(text) = read_small(&root.join("Rullst.toml")) else {
         return Vec::new();
@@ -33,6 +34,7 @@ pub(super) fn unregistered_paths(root: &Path) -> Vec<usize> {
         .csrf_signed_webhook_paths
         .iter()
         .filter(|path| !security.waf_body_exempt_paths.contains(path))
+        .filter(|path| !crate::generators::oauth::is_form_post_callback(root, path))
         .collect();
     if pending.is_empty() {
         return Vec::new();
