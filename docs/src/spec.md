@@ -3159,6 +3159,9 @@ the same server-authoritative controls.
   `dispatch_at`, so stored rows and keys are unchanged; Core ships no network
   source and makes no emissions claim. `Scheduler::deferrable_task` applies the
   window rule to each tick within a maximum delay.
+* A waiting scheduler reads the wall clock again at least every 30 seconds
+  (since 13.1), so after a forward clock step or a suspended host a due run
+  starts within 30 seconds; it used to be late by the whole step or pause.
 * `Scheduler::task` matches POSIX five-field cron against UTC. Since
   13.0.0-alpha.6 Core evaluates the fields itself instead of with the `cron`
   crate (Messaging's recurring definitions created since then use the same

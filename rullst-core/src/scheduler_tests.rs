@@ -256,3 +256,41 @@ fn the_test_hook_reports_the_scheduler_occurrences() {
     assert!(cron_next_after("0 9 * * 8", 0).is_err());
     assert!(cron_next_after("* * * * *", i64::MAX).is_err());
 }
+
+/// A tick five hours away on the wall clock, after `steps` changes that clock
+/// during the first sleep. Returns the monotonic time the wait took.
+async fn wait_across(step: jiff::SignedDuration) -> Duration {
+    let started = tokio::time::Instant::now();
+    let base = Timestamp::now();
+    let now = || {
+        let elapsed = started.elapsed();
+        let wall = base + elapsed;
+        if elapsed.is_zero() { wall } else { wall + step }
+    };
+    let (_running, mut shutdown) = watch::channel(false);
+    let target = base + jiff::SignedDuration::from_hours(5);
+    assert!(wait_until_on(now, target, &mut shutdown).await);
+    started.elapsed()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_wait_notices_wall_clock_changes_within_one_check() {
+    let hour = Duration::from_secs(3_600);
+    let slack = Duration::from_secs(1);
+    // The host slept four hours, or the clock was set four hours forward.
+    let forward = wait_across(jiff::SignedDuration::from_hours(4)).await;
+    assert!(forward >= hour && forward < hour + slack, "{forward:?}");
+    // Past the tick already: the run starts at the next reading.
+    let past = wait_across(jiff::SignedDuration::from_hours(9)).await;
+    assert!(
+        past >= CLOCK_CHECK && past < CLOCK_CHECK + slack,
+        "{past:?}"
+    );
+    let steady = wait_across(jiff::SignedDuration::ZERO).await;
+    assert!(
+        steady >= hour * 5 && steady < hour * 5 + slack,
+        "{steady:?}"
+    );
+    let back = wait_across(jiff::SignedDuration::from_hours(-2)).await;
+    assert!(back >= hour * 7 && back < hour * 7 + slack, "{back:?}");
+}
