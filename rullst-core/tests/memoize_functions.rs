@@ -28,6 +28,11 @@ fn repeated<const N: usize>(text: &str) -> String {
     text.repeat(N)
 }
 
+#[memoize]
+fn inline<const N: usize>((left, right): (u32, u32), width: usize) -> String {
+    format!("{left}-{right:>width$}/{N}")
+}
+
 struct Table<T>(std::marker::PhantomData<T>);
 
 impl<T> Table<T> {
@@ -67,6 +72,8 @@ fn instances_with_equal_arguments_never_share_a_result() {
         assert_eq!(anonymous(1_i64), 8);
         assert_eq!(repeated::<2>("ab"), "abab");
         assert_eq!(repeated::<3>("ab"), "ababab");
+        assert_eq!(inline::<2>((1, 2), 3), "1-  2/2");
+        assert_eq!(inline::<3>((1, 2), 3), "1-  2/3");
         assert_eq!(Table::<u8>::name("t:"), "t:u8");
         assert_eq!(Table::<&str>::name("t:"), "t:&str");
         assert_eq!(Cat::label(2), "2 cats");
@@ -133,4 +140,30 @@ async fn a_call_that_is_dropped_while_it_awaits_leaves_nothing_behind() {
     // The cache still works for other calls: no lock was left held.
     assert_eq!(slow(1).await, 1);
     assert_eq!(slow(1).await, 1);
+}
+
+static AVERAGES: AtomicUsize = AtomicUsize::new(0);
+
+#[derive(Debug, PartialEq, Serialize, serde::Deserialize)]
+struct Averages {
+    by_name: std::collections::HashMap<String, f64>,
+    all: Vec<f64>,
+}
+
+#[memoize]
+fn averages(total: u32) -> Averages {
+    AVERAGES.fetch_add(1, Ordering::SeqCst);
+    let all: Vec<f64> = (0..200).map(|part| f64::from(total + part) / 7.0).collect();
+    let by_name = all.iter().map(|value| (value.to_string(), *value));
+    Averages {
+        by_name: by_name.collect(),
+        all: all.clone(),
+    }
+}
+
+#[test]
+fn a_cached_float_is_the_computed_one() {
+    let computed = averages(1);
+    assert_eq!(averages(1), computed);
+    assert_eq!(AVERAGES.load(Ordering::SeqCst), 1);
 }

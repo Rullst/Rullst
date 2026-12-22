@@ -1,98 +1,242 @@
 //! What a memoized function's tokens use. Macro arguments are searched like
 //! any other tokens, because `syn` does not parse them.
 
-use proc_macro2::{Delimiter, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Ident, Literal, TokenStream, TokenTree};
 
-/// Macros that await their arguments without an `await` of their own there.
+/// Macros that await their arguments without an `await` of their own there,
+/// and the crates they come from. Without its crate, such a name can be the
+/// application's own macro, which awaits nothing.
 const AWAITING_MACROS: [&str; 4] = ["join", "try_join", "select", "select_biased"];
+const AWAITING_CRATES: [&str; 3] = ["tokio", "futures", "futures_util"];
+
+/// Macros that evaluate every argument, so that a `self` among them is used.
+/// The compiler itself refuses a `self` that another macro uses.
+const EVALUATING_MACROS: [&str; 23] = [
+    "assert",
+    "assert_eq",
+    "assert_ne",
+    "dbg",
+    "debug_assert",
+    "debug_assert_eq",
+    "debug_assert_ne",
+    "eprint",
+    "eprintln",
+    "format",
+    "format_args",
+    "html",
+    "json",
+    "matches",
+    "panic",
+    "print",
+    "println",
+    "todo",
+    "unimplemented",
+    "unreachable",
+    "vec",
+    "write",
+    "writeln",
+];
+
+/// What to do with a token.
+enum Step<'a> {
+    Found,
+    /// Search inside it if it is a group, then go on after it.
+    Enter,
+    /// Go on with these tokens.
+    Resume(&'a [TokenTree]),
+}
+
+/// Whether `step`, which gets each token and those after it, finds something.
+fn search(
+    tokens: TokenStream,
+    step: &impl for<'a> Fn(&'a TokenTree, &'a [TokenTree]) -> Step<'a>,
+) -> bool {
+    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+    let mut rest = tokens.as_slice();
+    while let Some((token, after)) = rest.split_first() {
+        rest = match (step(token, after), token) {
+            (Step::Found, _) => return true,
+            (Step::Enter, TokenTree::Group(group)) if search(group.stream(), step) => return true,
+            (Step::Enter, _) => after,
+            (Step::Resume(tokens), _) => tokens,
+        };
+    }
+    false
+}
+
+/// `ident` without the `r#` of a raw identifier, which names the same thing.
+pub(super) fn name_of(ident: &Ident) -> String {
+    let name = ident.to_string();
+    name.strip_prefix("r#").map_or(name.clone(), str::to_owned)
+}
 
 /// Whether `tokens` hold an identifier that `matches`, at any depth.
 pub(super) fn mentions(tokens: TokenStream, matches: &impl Fn(&str) -> bool) -> bool {
-    tokens.into_iter().any(|token| match token {
-        TokenTree::Ident(ident) => matches(&ident.to_string()),
-        TokenTree::Group(group) => mentions(group.stream(), matches),
-        _ => false,
+    search(tokens, &|token, _| match token {
+        TokenTree::Ident(ident) if matches(&name_of(ident)) => Step::Found,
+        _ => Step::Enter,
+    })
+}
+
+/// Whether a function body holds a name that `matches`, outside nested items,
+/// which cannot use the function's own names. Inside a macro a string may be a
+/// format string, so the names in its `{name}` count too.
+pub(super) fn body_mentions(tokens: TokenStream, matches: &impl Fn(&str) -> bool) -> bool {
+    names_in_body(tokens, false, matches)
+}
+
+fn names_in_body(tokens: TokenStream, in_macro: bool, matches: &impl Fn(&str) -> bool) -> bool {
+    search(tokens, &|token, after| match token {
+        TokenTree::Ident(ident) => match macro_arguments(ident, after) {
+            _ if matches(&name_of(ident)) => Step::Found,
+            Some((arguments, _)) if names_in_body(arguments.clone(), true, matches) => Step::Found,
+            Some((_, after)) => Step::Resume(after),
+            None if starts_item(ident, after) => Step::Resume(after_item(after)),
+            None => Step::Enter,
+        },
+        TokenTree::Literal(literal) if in_macro && names_inline(literal, matches) => Step::Found,
+        _ => Step::Enter,
     })
 }
 
 /// Whether the function itself awaits: an `await`, or a macro that awaits its
 /// arguments, outside `async` blocks and closures and outside nested items.
 pub(super) fn awaits(tokens: TokenStream) -> bool {
-    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
-    let mut index = 0;
-    while let Some(token) = tokens.get(index) {
-        match token {
-            TokenTree::Group(group) if awaits(group.stream()) => return true,
-            TokenTree::Ident(ident) => {
-                let name = ident.to_string();
-                if name == "async" || starts_item(&name, tokens.get(index + 1)) {
-                    index = end_of(&tokens, index, name == "async");
-                    continue;
-                }
-                if name == "await"
-                    || (AWAITING_MACROS.contains(&name.as_str())
-                        && is_punct(tokens.get(index + 1), '!'))
-                {
-                    return true;
-                }
-            }
-            _ => {}
+    search(tokens, &|token, after| match token {
+        TokenTree::Ident(ident) if ident == "await" || names_awaiting_macro(ident, after) => {
+            Step::Found
         }
-        index += 1;
-    }
-    false
+        TokenTree::Ident(ident) if ident == "async" => Step::Resume(after_async(after)),
+        TokenTree::Ident(ident) if starts_item(ident, after) => Step::Resume(after_item(after)),
+        _ => Step::Enter,
+    })
 }
 
 /// Whether the function uses its receiver: a `self` outside nested items that
 /// is not a path (`self::helper`) or an import (`use a::{self, B}`).
 pub(super) fn uses_receiver(tokens: TokenStream) -> bool {
-    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
-    let mut index = 0;
-    while let Some(token) = tokens.get(index) {
-        match token {
-            TokenTree::Group(group) if uses_receiver(group.stream()) => return true,
-            TokenTree::Ident(ident) => {
-                let name = ident.to_string();
-                if starts_item(&name, tokens.get(index + 1)) {
-                    index = end_of(&tokens, index, false);
-                    continue;
-                }
-                let path =
-                    is_punct(tokens.get(index + 1), ':') && is_punct(tokens.get(index + 2), ':');
-                if name == "self" && !path {
-                    return true;
+    receiver_in(tokens, false)
+}
+
+fn receiver_in(tokens: TokenStream, in_macro: bool) -> bool {
+    search(tokens, &|token, after| match token {
+        TokenTree::Ident(ident) if ident == "self" => match after {
+            [first, second, ..] if is_punct(first, ':') && is_punct(second, ':') => Step::Enter,
+            _ => Step::Found,
+        },
+        TokenTree::Ident(ident) if starts_item(ident, after) => Step::Resume(after_item(after)),
+        TokenTree::Ident(ident) => match macro_arguments(ident, after) {
+            Some((arguments, after)) => {
+                let evaluated = EVALUATING_MACROS.iter().any(|name| ident == name);
+                if evaluated && receiver_in(arguments, true) {
+                    Step::Found
+                } else {
+                    Step::Resume(after)
                 }
             }
-            _ => {}
+            None => Step::Enter,
+        },
+        TokenTree::Literal(literal)
+            if in_macro && names_inline(literal, &|name| name == "self") =>
+        {
+            Step::Found
         }
-        index += 1;
+        _ => Step::Enter,
+    })
+}
+
+/// The arguments of the macro call that `ident` starts, and what follows it. A
+/// keyword before `!(..)`, as in `if !(a)`, is not a macro.
+fn macro_arguments<'a>(
+    ident: &Ident,
+    after: &'a [TokenTree],
+) -> Option<(TokenStream, &'a [TokenTree])> {
+    match after {
+        [bang, TokenTree::Group(arguments), after @ ..]
+            if is_punct(bang, '!') && syn::parse_str::<Ident>(&ident.to_string()).is_ok() =>
+        {
+            Some((arguments.stream(), after))
+        }
+        _ => None,
     }
-    false
 }
 
-fn is_punct(token: Option<&TokenTree>, expected: char) -> bool {
-    matches!(token, Some(TokenTree::Punct(punct)) if punct.as_char() == expected)
+/// Whether `literal` is a string that names, as a format string does in
+/// `{name}`, `{name:?}`, `{:width$}` and `{:.precision$}`, one that `matches`.
+fn names_inline(literal: &Literal, matches: &impl Fn(&str) -> bool) -> bool {
+    let Ok(text) = syn::parse2::<syn::LitStr>(TokenTree::from(literal.clone()).into()) else {
+        return false;
+    };
+    let text = text.value().replace("{{", "");
+    text.split('{').skip(1).any(|field| {
+        let field = field.split('}').next().unwrap_or_default();
+        let (name, spec) = field.split_once(':').unwrap_or((field, ""));
+        let counts = spec.rsplit_once('$').map_or("", |(counts, _)| counts);
+        matches(name.trim())
+            || counts.split('$').any(|count| {
+                let name = |character: char| character == '_' || character.is_alphanumeric();
+                let count = count.rsplit(|character| !name(character)).next();
+                // `{:08$}` and the `0` of `{:0width$}` are flags and positions.
+                count.is_some_and(|count| matches(count.trim_start_matches(char::is_numeric)))
+            })
+    })
 }
 
-/// Whether `name` starts a nested item with its own `self` and `await`. A
-/// function pointer type (`fn(i32)`) is not an item.
-fn starts_item(name: &str, next: Option<&TokenTree>) -> bool {
-    match name {
-        "fn" => matches!(next, Some(TokenTree::Ident(_))),
+fn is_punct(token: &TokenTree, expected: char) -> bool {
+    matches!(token, TokenTree::Punct(punct) if punct.as_char() == expected)
+}
+
+/// Whether `ident` starts `tokio::join!` or another macro that awaits.
+fn names_awaiting_macro(ident: &Ident, after: &[TokenTree]) -> bool {
+    let [first, second, TokenTree::Ident(name), bang, ..] = after else {
+        return false;
+    };
+    is_punct(first, ':')
+        && is_punct(second, ':')
+        && is_punct(bang, '!')
+        && AWAITING_CRATES.iter().any(|known| ident == known)
+        && AWAITING_MACROS.iter().any(|known| name == known)
+}
+
+/// Whether `ident` starts a nested item, which has its own `self`, `await` and
+/// parameters. A function pointer type (`fn(i32)`) is not an item.
+fn starts_item(ident: &Ident, after: &[TokenTree]) -> bool {
+    match ident.to_string().as_str() {
+        "fn" | "struct" | "enum" | "type" => matches!(after, [TokenTree::Ident(_), ..]),
         "impl" | "trait" | "mod" | "use" => true,
         _ => false,
     }
 }
 
-/// The index after the item or `async` expression that starts at `index`: its
-/// first brace group, or its closing `;` (or `,` for an expression).
-fn end_of(tokens: &[TokenTree], index: usize, expression: bool) -> usize {
-    let length = tokens[index..].iter().position(|token| match token {
-        TokenTree::Group(group) => group.delimiter() == Delimiter::Brace,
-        TokenTree::Punct(punct) => punct.as_char() == ';' || (expression && punct.as_char() == ','),
-        _ => false,
-    });
-    length.map_or(tokens.len(), |length| index + length + 1)
+/// What follows an item: its first brace group or its `;` ends it.
+fn after_item(tokens: &[TokenTree]) -> &[TokenTree] {
+    let ends = |token: &TokenTree| is_brace(token) || is_punct(token, ';');
+    tokens.splitn(2, ends).nth(1).unwrap_or_default()
+}
+
+/// What follows an `async` block, function or closure, given what is after
+/// its `async`. A closure without braces goes on up to the `,` or `;`.
+fn after_async(tokens: &[TokenTree]) -> &[TokenTree] {
+    let parameters = match tokens {
+        [TokenTree::Ident(keyword), after @ ..] if keyword == "move" => after,
+        _ => tokens,
+    };
+    let bar = |token: &TokenTree| is_punct(token, '|');
+    let Some((_, parameters)) = parameters.split_first().filter(|(first, _)| bar(first)) else {
+        return after_item(tokens);
+    };
+    let body = parameters.splitn(2, bar).nth(1).unwrap_or_default();
+    match body {
+        [first, ..] if is_brace(first) || is_punct(first, '-') => after_item(body),
+        _ => body
+            .splitn(2, |token| is_punct(token, ',') || is_punct(token, ';'))
+            .nth(1)
+            .unwrap_or_default(),
+    }
+}
+
+fn is_brace(token: &TokenTree) -> bool {
+    matches!(token, TokenTree::Group(group) if group.delimiter() == Delimiter::Brace)
 }
 
 #[cfg(test)]
@@ -111,12 +255,26 @@ mod tests {
             ("vec![load(id).await]", true),
             ("tokio::join!(a, b)", true),
             ("futures::select! { x = a => x }", true),
+            ("::tokio::try_join!(a, b)", true),
+            ("tokio::pin!(a)", false),
+            ("tokio::join(a, b)", false),
+            ("tokio.x.join!(a)", false),
+            ("tokio:x join!(a)", false),
+            // The application's own macros.
+            ("join!(a, b)", false),
+            ("own::join!(a, b)", false),
             ("join(a, b)", false),
             ("1 + 1", false),
             ("let later = async { load(id).await }; 1", false),
             ("let later = async move { load(id).await }; x.await", true),
             ("run(async |id| load(id).await, 1)", false),
             ("run(async |id| load(id).await, x.await)", true),
+            ("run(async |P { x }: P| x.await)", false),
+            ("run(async move |P { x }: P| { x.await }, y.await)", true),
+            ("run(async |x| -> u8 { x.await }, 1)", false),
+            ("let f = async |x| x.await; 1", false),
+            ("let f = async |x| x.await; f(1).await", true),
+            ("run(async || { x.await })", false),
             ("async fn inner() { x.await } 1", false),
             ("async fn inner() { x.await } inner().await", true),
             ("let f: fn(i32) = g; f.await", true),
@@ -137,6 +295,20 @@ mod tests {
             ("impl X { fn f(&self) { self.y } } 1", false),
             ("fn inner(x: i32) { x } inner(self.x)", true),
             ("Self::compute(1)", false),
+            ("a(self : b)", true),
+            ("a(self, ::b)", true),
+            ("format!(\"{self}\")", true),
+            ("std::write!(f, \"{self:?}\")", true),
+            ("format!(\"{{self}}\")", false),
+            ("\"{self}\"", false),
+            ("own!(self)", false),
+            ("own!(1); self.x", true),
+            ("own!(\"{self}\")", false),
+            ("vec![own!(self), 1]", false),
+            ("vec![1, self.x]", true),
+            ("if !(self.x) { 1 } else { 2 }", true),
+            ("a != (self.x)", true),
+            ("struct S(u8); self.x", true),
         ] {
             assert_eq!(uses_receiver(tokens(source)), expected, "{source}");
         }
@@ -146,6 +318,48 @@ mod tests {
     fn identifiers_are_found_at_any_depth() {
         let is_t = |name: &str| name == "T";
         assert!(mentions(tokens("Vec<(u8, [T; 2])>"), &is_t));
+        assert!(mentions(tokens("impl Fn(T)"), &is_t));
         assert!(!mentions(tokens("Vec<(u8, [U; 2])>"), &is_t));
+        assert!(mentions(tokens("r#type"), &|name| name == "type"));
+    }
+
+    #[test]
+    fn a_body_names_things_in_format_strings_and_not_in_nested_items() {
+        for (source, expected) in [
+            ("a", true),
+            ("{ [1, a] }", true),
+            ("r#a", true),
+            ("own!(a)", true),
+            ("b!(1); a", true),
+            ("if !(a) { 1 }", true),
+            // Format strings.
+            ("format!(\"{a}\")", true),
+            ("format!(r#\"x {a:?}\"#)", true),
+            ("format!(\"{b} { a }\")", true),
+            ("format!(\"{:a$}\", 1)", true),
+            ("format!(\"{b:>0a$.c$}\")", true),
+            ("format!(\"{b:.a$}\")", true),
+            ("format!(\"{b:c$.a$?}\")", true),
+            ("vec![(1, format!(\"{a}\"))]", true),
+            ("format!(\"{{{a}}}\")", true),
+            ("format!(\"{{a}}\")", false),
+            ("format!(\"a {b:a} {ab} {b:ba$}\")", false),
+            ("format!(\"{}\", b)", false),
+            ("format!(b\"{a}\")", false),
+            // Not in a macro, so not a format string.
+            ("\"{a}\"", false),
+            // Items cannot name what is outside them.
+            ("fn g<a>(x: a) -> a { x } 1", false),
+            ("fn g() {} a", true),
+            ("struct S<a>(a); 1", false),
+            ("enum E<a> { X(a) } 1", false),
+            ("type X<a> = [a; 2]; a", true),
+            ("type X<a> = [a; 2]; 1", false),
+            ("let f: fn(a) = g;", true),
+            ("x.fn_type(a)", true),
+        ] {
+            let found = body_mentions(tokens(source), &|name| name == "a");
+            assert_eq!(found, expected, "{source}");
+        }
     }
 }
