@@ -66,6 +66,7 @@ fn push_uri_encoded(path: &mut String, segment: &str) {
     }
 }
 
+#[cfg(any(test, all(not(target_arch = "wasm32"), feature = "orm")))]
 pub(super) fn headers(
     config: &CloudStorageConfig,
     region: &str,
@@ -77,6 +78,7 @@ pub(super) fn headers(
     headers_with_extra(config, region, method, url, body, now, HeaderMap::new())
 }
 
+#[cfg(any(test, all(not(target_arch = "wasm32"), feature = "orm")))]
 #[allow(clippy::too_many_arguments)]
 fn headers_with_extra(
     config: &CloudStorageConfig,
@@ -149,6 +151,7 @@ pub(super) fn headers_for_streamed_put(
 
 /// Signs `headers` (plus `host`, `x-amz-date` and `x-amz-content-sha256`)
 /// exactly as given; the URL path must already be the canonical URI.
+#[cfg(any(test, all(not(target_arch = "wasm32"), feature = "orm")))]
 #[allow(clippy::too_many_arguments)]
 fn sign_headers(
     config: &CloudStorageConfig,

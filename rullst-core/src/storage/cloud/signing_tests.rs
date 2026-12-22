@@ -327,6 +327,7 @@ async fn worker_ran_during_prepare(len: usize) -> bool {
 
 #[tokio::test(flavor = "current_thread")]
 async fn bodies_above_64_kib_are_hashed_off_the_worker_thread() {
+    assert_eq!(INLINE_HASH_MAX, 65_536);
     // Hashed inline, the body leaves the worker no chance to run the probe.
     assert!(!worker_ran_during_prepare(INLINE_HASH_MAX).await);
     // On the blocking pool, the worker runs the probe while it waits (a

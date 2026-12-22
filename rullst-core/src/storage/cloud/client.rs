@@ -261,9 +261,10 @@ impl CloudClient {
         };
         let url = signing::object_url(&self.endpoint, &self.bucket, key)?;
         // The one copy of an upload made for the request is also what is
-        // hashed, off the worker thread when it is large.
+        // hashed, off the worker thread when it is large. Other methods have
+        // an empty body, hashed in place.
         let (headers, body) = match self.auth {
-            AuthMode::SigV4 if method == Method::PUT => {
+            AuthMode::SigV4 => {
                 let body = signing::SignedBody::prepare(body).await?;
                 let headers = signing::headers_with_payload(
                     &self.config,
@@ -276,17 +277,6 @@ impl CloudClient {
                 )?;
                 (headers, body.bytes)
             }
-            AuthMode::SigV4 => (
-                signing::headers(
-                    &self.config,
-                    &self.region,
-                    &method,
-                    &url,
-                    body,
-                    SystemTime::now(),
-                )?,
-                Vec::new(),
-            ),
             AuthMode::BunnyAccessKey => (
                 bunny_headers(
                     self.config.credentials.credentials.secret_access_key(),
