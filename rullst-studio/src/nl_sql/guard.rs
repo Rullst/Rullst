@@ -407,7 +407,6 @@ fn scan_sql_words(bytes: &[u8]) -> Result<Vec<Word>, SqlGuardError> {
             b'0'..=b'9' => i = number_end(bytes, i)?,
             b if b.is_ascii_alphabetic() || b == b'_' => {
                 let start = i;
-                i += 1;
                 while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
                     i += 1;
                 }

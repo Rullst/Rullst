@@ -329,8 +329,19 @@ async fn dropping_the_future_stops_the_blocking_job() {
 
 /// A download cancelled at any point leaves no destination file once its
 /// blocking job has stopped.
-#[tokio::test]
-async fn a_cancelled_download_leaves_no_file() {
+#[test]
+fn a_cancelled_download_leaves_no_file() {
+    // With one blocking thread, a job queued after the cancelled download
+    // runs once that download's own job has ended.
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap()
+        .block_on(cancel_downloads());
+}
+
+async fn cancel_downloads() {
     let root = TempRoot::new("cancel");
     let storage = Storage::local(root.0.join("store").to_string_lossy());
     storage.put("b/x.db", &pattern(512 * 1024)).await.unwrap();
@@ -346,11 +357,7 @@ async fn a_cancelled_download_leaves_no_file() {
             assert_eq!(std::fs::read(&dest).unwrap(), pattern(512 * 1024));
             continue;
         }
-        let mut waited = 0;
-        while dest.exists() && waited < 1_000 {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-            waited += 1;
-        }
+        tokio::task::spawn_blocking(|| ()).await.unwrap();
         assert!(!dest.exists(), "attempt {attempt} left {}", dest.display());
     }
 }
