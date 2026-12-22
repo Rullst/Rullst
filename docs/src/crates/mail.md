@@ -698,6 +698,11 @@ Markup that declares DTD entities, which can assemble a namespace URI from
 pieces, is treated as SVG unless its root is `html`, and a UTF-16 document is
 read by its byte-order mark. (v13)
 
+`LocalAttachmentInspector` copies an attachment of 64 KiB or more and scans it
+on Tokio's blocking pool, at most one per CPU at a time, so a large message
+does not hold a runtime worker (since 13.1). Smaller attachments, and calls
+outside a Tokio runtime, are scanned on the calling task.
+
 Attachment limits are 32 items, 20 MiB per item and 25 MiB of raw bytes in
 aggregate before transport encoding. Provider/account limits can be lower. The
 base pipeline validates metadata but treats bytes as opaque. The opt-in local

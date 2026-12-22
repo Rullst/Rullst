@@ -1535,6 +1535,11 @@ external; no exactly-once promise is inferred from a delivery ID. HTTP failures
 omit provider bodies while retaining status and bounded retry metadata. The
 Mailjet and Mailtrap transports added in 12.1 were removed in 13.0.
 
+**13.1 Mail reliability:** `LocalAttachmentInspector` scans an attachment of
+64 KiB or more on the blocking pool, with one permit per CPU that is held until
+the scan ends; a scan that cannot finish is `Unavailable`, so the guard refuses
+the message.
+
 **v13 Mail provider scope:** `rullst-mail` keeps Resend, AWS SES (native SigV4
 behind `aws-ses`, or the offline fixture and explicit bearer proxy), SendPulse
 and SMTP, the `log`, `memory` and offline `mock_*` drivers, and the shared

@@ -6,6 +6,7 @@ use crate::{Attachment, DeliveryPipeline, MailError, Message};
 use async_trait::async_trait;
 use sniff::{Kind, Markup, contains_ascii_case_insensitive};
 
+mod blocking;
 mod sniff;
 
 /// Typed inspection failures which omit filenames and attachment bytes.
@@ -69,6 +70,11 @@ pub enum OpaqueAttachmentPolicy {
 /// substitute for an independently operated content-disarm/scanning service.
 /// PDF names written with `#xx` escapes or hidden in compressed streams are
 /// not decoded.
+///
+/// Within a Tokio runtime, an attachment of 64 KiB or more is copied and
+/// scanned on the blocking pool, at most one per CPU at a time (since 13.1).
+/// A scan that cannot finish there is reported as
+/// [`AttachmentInspectionError::Unavailable`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LocalAttachmentInspector {
     opaque_policy: OpaqueAttachmentPolicy,
@@ -167,7 +173,7 @@ impl LocalAttachmentInspector {
 
 impl AttachmentInspector for LocalAttachmentInspector {
     async fn inspect(&self, attachment: &Attachment) -> Result<(), AttachmentInspectionError> {
-        self.inspect_local(attachment)
+        blocking::inspect(*self, attachment).await
     }
 }
 
