@@ -102,3 +102,14 @@ async fn assessments_count_for_the_subject_of_their_challenge() {
         Err(AgeError::SubjectCapacity)
     );
 }
+
+/// `store` has a limit, but its schema was put back to version 1 meanwhile.
+#[cfg(any(feature = "sqlite", feature = "postgres"))]
+pub(super) async fn refuses_a_version_1_store(store: &impl ReplayStore) {
+    // Later than every claim before.
+    const NOW: i64 = 1_800_000_000;
+    assert_eq!(
+        store.claim_for(&binding(), [77; 32], NOW + 100, NOW).await,
+        Err(AgeError::StoreConfiguration)
+    );
+}

@@ -121,6 +121,12 @@ async fn subject_limit(url: &str, database: &mut PgConnection) {
         .await
         .unwrap();
     subject_limit::one_subject_cannot_fill_the_store(&limited).await;
+    // A schema put back to version 1 under a running handle with the limit.
+    sqlx::query("UPDATE rullst_age_replay.metadata SET schema_version = 1")
+        .execute(database)
+        .await
+        .unwrap();
+    subject_limit::refuses_a_version_1_store(&limited).await;
     limited.close().await;
     old.close().await;
 }

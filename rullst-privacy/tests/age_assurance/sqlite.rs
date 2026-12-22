@@ -443,3 +443,23 @@ async fn the_documented_repair_of_a_wrong_stored_time_works() {
     .await;
     store.close().await;
 }
+
+#[tokio::test]
+async fn a_subject_limit_refuses_a_file_put_back_to_version_1() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("replay.sqlite");
+    let limited = SqliteReplayStore::open(&path, 4)
+        .await
+        .unwrap()
+        .with_subject_limit(subject_limit::two_per_subject())
+        .await
+        .unwrap();
+    let mut database = connection(&path).await;
+    sqlx::query("UPDATE rullst_age_replay_meta SET schema_version = 1")
+        .execute(&mut database)
+        .await
+        .unwrap();
+    subject_limit::refuses_a_version_1_store(&limited).await;
+    limited.close().await;
+    database.close().await.unwrap();
+}
