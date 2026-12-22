@@ -776,8 +776,12 @@ with optional `exam`, `parental`, `sqlite` and `analysis` features, no Core/defa
 and a concrete SQLite adapter generic over a trusted clock. Tests use real local
 SQLite and an injected deterministic clock; no memory mock is needed for this
 initial backend. One private initialized database owns scoped authority,
-sessions, parental enrollment/policy and allowlisted events. Serialize operations
-with `BEGIN IMMEDIATE`, persist configuration, a clock high-water mark and a
+sessions, parental enrollment/policy and allowlisted events. Serialize changes
+with `BEGIN IMMEDIATE` (reads use a consistent snapshot of committed state and
+take the write lock only to move the clock high-water mark to a later second,
+in the same transaction, reading again when a change committed after the
+snapshot; `purge_expired` truncates the write-ahead log, best effort),
+persist configuration, a clock high-water mark and a
 global revision counter, and enforce bounded quotas and retention. One learner
 has bounded retained-session and unexpired-event quotas inside the store-wide
 limits, and rows already past retention never block admission. An opener
@@ -1791,7 +1795,20 @@ half a second), so an error status would give no backpressure. The
 channel's fixed broadcast queue is the only per-connection buffer: a connection
 that falls behind it ends instead of buffering without limit, and messages
 with an event name outside 1–128 bytes of `[A-Za-z0-9._:/-]` or a larger
-payload are skipped. `shutdown()` ends every stream and refuses new ones, so
+payload are skipped. Since 13.1.0-rc.2 the streams `channel` and
+`channel_revalidated` open share each message's encoding: once such a stream
+has opened on the channel, `Channel::broadcast` also queues one shared
+encoding of each message (made when it sends, or, when the channel had no such
+stream at that moment, by the first stream that subscribed meanwhile), and
+every stream of the channel writes the same bytes, so a subscriber no longer copies and re-encodes
+the payload. As in 13.0, a stream or receiver subscribed before `broadcast`
+sends the message receives it, and `broadcast` counts the receivers that the
+sends reached. Streams of `subscribe`/`subscribe_revalidated` still
+encode each message themselves, because their `broadcast::Receiver<RealtimeMessage>`
+hands each one its own copy; to share the encoding, pass the channel name
+(`TenantRealtime::namespaced_channel` gives a tenant's) to `channel` or
+`channel_revalidated` instead. The bytes on the wire are unchanged.
+`shutdown()` ends every stream and refuses new ones, so
 open streams do not hold the server's graceful drain. Responses carry
 `Cache-Control: no-cache` and `X-Accel-Buffering: no`. Delivery is
 process-local and best effort; authentication, authorization of the channel
@@ -2286,6 +2303,17 @@ the same server-authoritative controls.
   drain without deadline waiting for one, and a slow but progressing upload
   succeeding with no limit and within every limit. These settings may
   become defaults in 14.0.
+* **WebSocket message size:** Rullst sets no message or frame limit. A
+  `WebSocketUpgrade` (`rullst::extract::WebSocketUpgrade`, Axum's) uses the
+  defaults of `tungstenite` 0.29: `max_message_size` 64 MiB and
+  `max_frame_size` 16 MiB. A message is buffered until complete, so one
+  connection can hold up to 64 MiB, and `ws::WebSocket::recv` copies the
+  message into a `String` (about twice the message while it is delivered).
+  Neither the body deadline nor the `[server]` limits bound it; an
+  application lowers the limits with `WebSocketUpgrade::max_message_size` and
+  `max_frame_size` before `on_upgrade`. A Rullst default is not set in 13.x
+  because it would change what existing applications accept (14.0 material).
+  See [WebSocket message size](security-layers.md#websocket-message-size).
 * **Access log and default log filter:** `Server` prints one `[HTTP] METHOD
   path -> status (ms)` line per request on stdout, never with the query
   string. Since 13.0.0-alpha.6 a background thread writes the lines: a
@@ -3518,7 +3546,10 @@ PostgreSQL and SQLite or with `SELECT * ... WHERE id = ?` in the same
 transaction on MySQL/MariaDB: the handle's unwritten tracked columns,
 `#[orm(db_default)]` columns and soft-delete marker take the stored values,
 so observers, the audit diff, events and the Scout document see the stored
-row. An `UPDATE` that writes every tracked column of a model without such
+row. Only the `#[orm(encrypted)]` columns the handle takes from that row are
+decrypted, all before any value is taken (since 13.1; before, the encrypted
+columns the save wrote were decrypted too and the result discarded, so a
+stored value that no longer decrypted failed the save). An `UPDATE` that writes every tracked column of a model without such
 columns reads nothing back, because the handle already holds every value it
 wrote (since 13.1; before, every tracked update read the row back, so a
 stored value the model could not decode failed even such a save). The
@@ -4373,9 +4404,28 @@ while portability and semantic review remain the model author's responsibility.
   and `delete_all()` does not treat it as a rejected `order_by()`. The SQL
   fallback has no relevance order.
 * Index names, positive IDs, object payloads, queries, response bytes and hit
-  counts are bounded. Meilisearch/Algolia tasks use bounded polling;
-  Elasticsearch requests use `refresh=wait_for`. Provider response bodies and
-  credentials are not copied into transport errors.
+  counts are bounded. Provider response bodies and credentials are not copied
+  into transport errors.
+* By default an `update` or `delete` returns only once the write is
+  searchable, so a generated save waits for indexing (inside a transaction,
+  each searchable save is indexed in turn at commit). Meilisearch/Algolia
+  tasks use bounded polling: since 13.1 the delays between status polls are
+  10, 20 and 40 ms, then 50 ms, and 100 ms once 1 second of delay is spent,
+  until 10 seconds of delay are spent (13.0 polled every 100 ms for 100
+  polls), so at most 112 polls per task; a task
+  still pending then fails the call. Elasticsearch requests use `refresh=wait_for`.
+* `without_indexing_wait()` (13.1, opt-in, on each HTTP engine) returns once
+  the engine has accepted the write. Until the engine has indexed it, a search
+  may miss it: for Meilisearch/Algolia until the task finishes, for
+  Elasticsearch until the next refresh (the request omits `refresh`). Errors
+  of the request itself are still returned. Meilisearch/Algolia tasks are
+  then polled by a background task, at most 64 per engine at a time (beyond
+  that the call waits as by default); a failed, unknown or still-pending task
+  is logged at `warn` level through `tracing` with the provider, index and
+  task ID, and is not retried. Tasks still watched when the process or the
+  Tokio runtime stops are dropped without a log line; the engine has already
+  accepted the write, so only the warning about a failed task is lost, and
+  guaranteed handling needs the `Outbox`. `waits_for_indexing()` reports the mode.
 * The repository proves a real Meilisearch lifecycle in a digest-pinned
   container. Elasticsearch and Algolia protocol fixtures prove the documented
   HTTP shape and bounds, not hosted service operation, version-wide
@@ -5062,7 +5112,7 @@ provider](capital-custom-provider.md)); the
 * **Key Rotation:** Built-in keyring support (`decrypt_with_keyring`) can read
   prior keys while new writes use the active key. Deployment coordination,
   re-encryption, key custody and retirement remain operator responsibilities.
-* **ORM Configuration:** `RULLST_ENCRYPTION_KEY`, `RULLST_ENCRYPTION_KEY_ID`, and `RULLST_ENCRYPTION_KEYRING` select the current and still-readable prior keys. Each is read from the process environment first and then from `./.env` (v13), the precedence of `APP_KEY` and `rullst::config::project_setting`; the file never overrides or enters the process environment, and a malformed or unreadable `.env` fails the lookup with an error that names at most the entry number. Versioned envelopes name their key ID; pre-v12 `SecretString` ciphertext names none, so it is tried with the current key and then every keyring key (`default` first), and AES-GCM authentication accepts only the key that wrote it. Rullst does not provide key custody or automatic retirement.
+* **ORM Configuration:** `RULLST_ENCRYPTION_KEY`, `RULLST_ENCRYPTION_KEY_ID`, and `RULLST_ENCRYPTION_KEYRING` select the current and still-readable prior keys. Each is read from the process environment first and then from `./.env` (v13), the precedence of `APP_KEY` and `rullst::config::project_setting`; the file never overrides or enters the process environment, and a malformed or unreadable `.env` fails the lookup with an error that names at most the entry number. Every encryption and decryption looks the settings up again, so a changed variable and an edited, created or deleted `.env` take effect on the next call. Since 13.1 the work that depends only on the values is reused per thread: the parsed `.env` while one `metadata` call finds the file's size, modification time, change time (creation time outside Unix) and identity unchanged and the process variables its `$NAME`/`${NAME}` substitutions read keep their values, and the decoded key, AES key schedule and parsed keyring per exact setting value. A `.env` changed less than two seconds before it was read is read again on the next lookup, so a same-size edit within a file system's timestamp granularity is seen. A thread can keep the copy it read until the file changes again in these cases: outside Unix, a same-size replacement whose modification time matches (NTFS file tunneling gives a file that takes the name of one deleted or renamed in the last 15 seconds the old file's creation time, so only the modification time has to match; on Unix no write preserves the change time); and a same-size edit in one of the file system's timestamp ticks on a file system whose clock runs more than two seconds behind. On NFS and FUSE mounts with attribute caching, the `metadata` call of a cached lookup may be answered from the client's attribute cache, so an edit made on another host can be seen up to the attribute-cache timeout late (60 seconds by default on NFS); before 13.1 every lookup opened the file, which revalidates it. Versioned envelopes name their key ID; pre-v12 `SecretString` ciphertext names none, so it is tried with the current key and then every keyring key (`default` first), and AES-GCM authentication accepts only the key that wrote it. Rullst does not provide key custody or automatic retirement.
 
 ### 7.2. Runtime Application Self-Protection (RASP)
 * **Bounded Heuristic Inspector:** ASCII case-insensitive signature matching covers selected SQL injection, traversal, SSRF, shell/JNDI patterns across URI, non-secret headers, and supported bounded textual/JSON bodies. Header values are decoded lossily in RASP and Core's WAF, so an obs-text byte (0x80-0xFF) that hyper accepts cannot hide the rest of a value. Core's WAF and this inspector classify body media types case-insensitively, including `+json`/`+xml` suffixes and every `application/x-www-form-urlencoded`-prefixed type, so a body that axum's `Json` or `Form` extractor accepts is inspected. In `User-Agent` only, a complete PowerShell product token (`PowerShell/<version>` or `WindowsPowerShell/<version>`, delimited by whitespace) does not match the `powershell` keyword, so stock PowerShell HTTP clients are served; other occurrences and every other signature still match. The `| sh` signature matches only when `sh` ends at a word boundary and `; cat` only when a path-like argument follows, so "| shopping" and "dogs; cat food" pass. Percent decoding and body/JSON inspection allocate; this control does not replace typed parsing, SQL binds, validation, authorization, or SSRF allowlists.
