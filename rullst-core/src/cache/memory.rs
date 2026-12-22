@@ -94,6 +94,12 @@ struct Entry {
     bytes: usize,
 }
 
+impl Entry {
+    fn is_live(&self, now: Instant) -> bool {
+        now < self.expires_at
+    }
+}
+
 #[derive(Default)]
 struct State {
     entries: HashMap<Key<'static>, Entry>,
@@ -173,7 +179,7 @@ impl MemoStore {
         // Shortened, so that a borrowed key can be looked up.
         let entries: &HashMap<Key<'_>, Entry> = &state.entries;
         let entry = entries.get(key)?;
-        if Instant::now() < entry.expires_at {
+        if entry.is_live(Instant::now()) {
             return Some(entry.value.clone());
         }
         state.remove(&key.clone().into_owned());
@@ -194,7 +200,7 @@ impl MemoStore {
         }
         if !state.fits(&self.limits, bytes) {
             let now = Instant::now();
-            state.retain(|entry| now < entry.expires_at);
+            state.retain(|entry| entry.is_live(now));
         }
         if !state.fits(&self.limits, bytes) {
             state.evict_oldest(&self.limits, bytes);
@@ -309,6 +315,19 @@ mod tests {
         assert_eq!(store.usage(), (1, 2));
         assert_eq!(store.text("c"), None);
         assert_eq!(store.usage(), (0, 0));
+    }
+
+    #[test]
+    fn an_entry_ends_at_its_expiry() {
+        let now = Instant::now();
+        let entry = |expires_at| Entry {
+            value: Memo::Text("1".into()),
+            expires_at,
+            inserted: 0,
+            bytes: 1,
+        };
+        assert!(entry(now + Duration::from_nanos(1)).is_live(now));
+        assert!(!entry(now).is_live(now));
     }
 
     #[test]

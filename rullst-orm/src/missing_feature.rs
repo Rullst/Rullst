@@ -58,6 +58,8 @@ pub mod query {
     use super::{FeatureIsOff, RedisIsOn};
 
     pub trait EnableTheRedisFeatureOfRullstOrm: Sized {
+        // No call to it compiles, so no test can tell what the body returns.
+        #[cfg_attr(mutants, mutants::skip)]
         fn remember(self, _seconds: usize) -> Self
         where
             for<'a> FeatureIsOff: RedisIsOn<'a>,

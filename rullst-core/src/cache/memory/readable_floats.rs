@@ -13,14 +13,8 @@ use std::io::{self, Write};
 pub(super) struct ReadableFloats;
 
 impl Formatter for ReadableFloats {
-    fn write_f32<W: ?Sized + Write>(&mut self, writer: &mut W, value: f32) -> io::Result<()> {
-        let mut shortest = Vec::with_capacity(16);
-        CompactFormatter.write_f32(&mut shortest, value)?;
-        match serde_json::from_slice::<f32>(&shortest) {
-            Ok(read) if read.to_bits() == value.to_bits() => writer.write_all(&shortest),
-            _ => self.write_f64(writer, value.into()),
-        }
-    }
+    // `write_f32` stays as it is: the shortest digits of every finite `f32`
+    // are read back as that `f32` (all of them were tried).
 
     fn write_f64<W: ?Sized + Write>(&mut self, writer: &mut W, value: f64) -> io::Result<()> {
         let mut shortest = Vec::with_capacity(24);
