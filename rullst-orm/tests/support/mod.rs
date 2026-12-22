@@ -197,6 +197,12 @@ pub async fn exercise_concurrent_outbox_claims() {
     const EVENTS: usize = 1_500;
     const WORKERS: usize = 16;
     let stream = "matrix-concurrent";
+    // Rows of an earlier run against the same database would collide with
+    // the fixture's event keys.
+    sqlx::query("DELETE FROM rullst_outbox WHERE stream = 'matrix-concurrent'")
+        .execute(Orm::pool().expect("ORM pool"))
+        .await
+        .expect("clear the concurrent claim fixture");
     for batch in 0..EVENTS / 500 {
         let rows = (0..500)
             .map(|row| {

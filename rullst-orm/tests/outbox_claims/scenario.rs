@@ -43,6 +43,10 @@ pub async fn claim_contract(index_count_sql: &'static str) {
 /// The claim takes the lowest id among available pending rows and rows whose
 /// lease expired, skips rows that are not available yet and never returns a
 /// delivered row.
+///
+/// `enqueue` and `fail` stamp rows with the real clock, so each part reads
+/// the clock after it enqueues its rows: a row enqueued after `now` was read
+/// is not available at `now` once a second has passed.
 async fn lowest_eligible_id_across_statuses() {
     let stream = "order-stream";
     for key in ["e1", "e2", "e3", "e4", "e5"] {
@@ -69,8 +73,9 @@ async fn lowest_eligible_id_across_statuses() {
             .unwrap()
     );
 
-    // Before e2's lease expires: the pending e1, then e5.
-    let mid = now + 10;
+    // Before e2's lease expires (at `now + 30`): the pending e1, then e5. e1
+    // was failed with the real clock, which is at most 29 s past `now` here.
+    let mid = now + 29;
     let again = claim(stream, mid).await.expect("pending e1");
     assert_eq!((key_of(&again), again.attempts), ("e1".to_string(), 2));
     let e5 = claim(stream, mid).await.expect("e5");
@@ -96,6 +101,8 @@ async fn lowest_eligible_id_across_statuses() {
     for key in ["q1", "q2"] {
         enqueue(stream, key).await;
     }
+    let now = unix_now();
+    let later = now + 60;
     let q1 = claim(stream, now).await.expect("q1");
     let first = claim(stream, later).await.expect("expired q1");
     let second = claim(stream, later).await.expect("pending q2");
@@ -107,6 +114,8 @@ async fn lowest_eligible_id_across_statuses() {
     for key in ["p1", "p2"] {
         enqueue(stream, key).await;
     }
+    let now = unix_now();
+    let later = now + 60;
     let p1 = claim(stream, now).await.expect("p1");
     let p2 = claim(stream, now).await.expect("p2");
     assert!(
