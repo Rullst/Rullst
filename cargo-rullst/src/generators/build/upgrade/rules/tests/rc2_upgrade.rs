@@ -147,6 +147,44 @@ fn webhook_lines(source: &str) -> Vec<usize> {
         .collect()
 }
 
+/// The Apple callback `make:oauth` lists is no webhook. The exception needs
+/// the generated module and names that path only, so a webhook that takes its
+/// place, or joins its line, is reported.
+#[test]
+fn a_form_post_sign_in_callback_is_not_a_webhook() {
+    let lines = |paths: &str, module: Option<&str>| {
+        let project = Project::new();
+        project.write(
+            "Rullst.toml",
+            &format!("[security]\ncsrf_signed_webhook_paths = [{paths}]\n"),
+        );
+        if let Some(module) = module {
+            project.write(module, "pub fn callback() {}\n");
+        }
+        project
+            .findings("[package]\nname = \"app\"\n")
+            .into_iter()
+            .filter(|(_, code, _)| *code == "V13-SIGNED-WEBHOOK-WAF-BODY")
+            .map(|(_, _, line)| line)
+            .collect::<Vec<_>>()
+    };
+    let apple = Some("src/controllers/oauth/apple.rs");
+    let google = Some("src/controllers/oauth/google.rs");
+    assert_eq!(
+        lines("\"/auth/apple/callback\"", apple),
+        Vec::<usize>::new()
+    );
+    for (paths, module) in [
+        ("\"/auth/apple/callback\"", None),
+        ("\"/partner/webhook\"", apple),
+        ("\"/auth/apple/callback\", \"/partner/webhook\"", apple),
+        ("\"/auth/apple/callback/extra\"", apple),
+        ("\"/auth/google/callback\"", google),
+    ] {
+        assert_eq!(lines(paths, module), [2], "{paths} {module:?}");
+    }
+}
+
 /// #1019: only a real `signed_webhook(..)` call registers a path.
 #[test]
 fn only_a_signed_webhook_call_registers_a_path() {

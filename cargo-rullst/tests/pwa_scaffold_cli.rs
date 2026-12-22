@@ -187,7 +187,7 @@ fn a_generated_blank_application_serves_the_pwa_routes() {
     materialize(&project, workspace, false);
     let format = |check: bool| {
         let mut command = Command::new("cargo");
-        command.current_dir(&project).args(["fmt", "--all"]);
+        command.current_dir(&project).args(["fmt"]);
         if check {
             command.args(["--", "--check"]);
         }

@@ -73,10 +73,15 @@ pub(super) fn is_gap(character: char) -> bool {
 }
 
 /// White space, also the information separators U+001C to U+001F, which
-/// some renderers' patterns read as white space, and U+0002 and U+0003,
-/// which some renderers delete before parsing.
+/// some renderers' patterns read as white space, U+0002 and U+0003, which
+/// some renderers delete before parsing, and U+2424, which one reads as a
+/// line break.
 fn is_space(character: char) -> bool {
-    character.is_whitespace() || matches!(character, '\u{2}' | '\u{3}' | '\u{1c}'..='\u{1f}')
+    character.is_whitespace()
+        || matches!(
+            character,
+            '\u{2}' | '\u{3}' | '\u{1c}'..='\u{1f}' | '\u{2424}'
+        )
 }
 
 fn inside(spans: &[Range<usize>], index: usize) -> bool {

@@ -6,8 +6,9 @@ use super::{html_images, markdown_images, markdown_parser};
 /// takes time in proportion to the text, so a longer text that could hold
 /// an image in any reading is refused without reading its images, as a
 /// reader refuses an image it cannot classify. 64 KiB, the most a reply
-/// stored for replay holds, takes at most about 0.15 s for the slowest text
-/// found.
+/// stored for replay holds, takes about 0.11 s in a release build for the
+/// slowest text found among 1,812 generated shapes; the readings judged
+/// for one text are bounded too (`MAX_JUDGED_BYTES` in `markdown_images`).
 pub(crate) const MAX_READ_BYTES: usize = 64 * 1024;
 
 /// One of the three image readers.
@@ -45,7 +46,9 @@ impl Reader {
 ///
 /// The CommonMark parser reads the text as written, which is what a
 /// renderer receives, and, when it differs, with the ignorable format
-/// characters removed; the bracket reader and the HTML reader read the
+/// characters removed; the bracket reader reads the normalized text and,
+/// when it differs, the text as written (it lowercases them itself, after
+/// the renderers' case-sensitive definition steps), and the HTML reader the
 /// lowercased normalized text and, when it differs, the lowercased text as
 /// written. Some renderers delete control characters before parsing, which
 /// can join an image's `!`, brackets and destination, so when the text holds
@@ -87,12 +90,12 @@ impl Readings {
         [
             (Reader::Parser, Some(text)),
             (Reader::Parser, differs.then_some(normalized)),
-            (Reader::Brackets, Some(lowercase)),
-            (Reader::Brackets, written),
+            (Reader::Brackets, Some(normalized)),
+            (Reader::Brackets, differs.then_some(text)),
             (Reader::Html, Some(lowercase)),
             (Reader::Html, written),
             (Reader::Parser, without),
-            (Reader::Brackets, without_lowercase),
+            (Reader::Brackets, without),
             (Reader::Html, without_lowercase),
         ]
         .into_iter()

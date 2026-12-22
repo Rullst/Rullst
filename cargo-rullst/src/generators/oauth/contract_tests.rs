@@ -176,7 +176,7 @@ fn the_starter_flow_keeps_its_accounts_after_the_split() {
     syn::parse_file(&registered).unwrap();
     assert!(!registered.contains("__RULLST"));
     assert!(registered.contains(
-        "        .await?;\n    crate::middlewares::auth_middleware::Sessions::revoke_all_sessions_on(&mut **transaction, user_id)\n        .await\n        .map_err(|error| rullst::orm::Error::DatabaseError(error.to_string()))?;\n    Ok(())"
+        "        .await?;\n    crate::middlewares::auth_middleware::Sessions::revoke_all_sessions_on(&mut **transaction, user_id)\n        .await\n        // rullst-upgrade: reviewed V13-ORM-CONSTRAINT-ERRORS: wraps a session-registry error; no message is matched\n        .map_err(|error| rullst::orm::Error::DatabaseError(error.to_string()))?;\n    Ok(())"
     ));
     assert!(registered.contains("so they also leave \"Your devices\"."));
     let (identity, migration) = render_identity(Accounts::Starter, false, "m1");

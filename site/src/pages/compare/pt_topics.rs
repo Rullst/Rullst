@@ -124,7 +124,7 @@ pub fn topics() -> Markup {
                     Choice {
                         chose: html! { <code>"rullst-mail"</code>": e-mail com templates por Resend, AWS SES, SendPulse ou SMTP, entregue em segundo plano, com supressão de destinatários e um kit de conformidade para o seu próprio transporte." },
                         plus: html! { "Trocar entre Resend, SMTP, AWS SES e SendPulse é configuração, a supressão de destinatários impede envios para endereços bloqueados ou descadastrados, e staging e produção falham fechados quando falta a chave do provedor, em vez de fingir a entrega." },
-                        minus: html! { "Resend e SMTP são usados pelas aplicações em produção do mantenedor; AWS SES e SendPulse só foram testados offline." },
+                        minus: html! { "Resend e SMTP são usados pelas aplicações em produção do mantenedor; o SendPulse tem uma rodada manual no plano de demonstração (22 de dezembro de 2026), e o AWS SES só foi testado offline." },
                     },
                     Choice {
                         chose: html! { "Um enviador SMTP embutido que envia pela fila de jobs, com modo stub para testes. Um recurso opcional de notificações acrescenta Slack e webhooks." },

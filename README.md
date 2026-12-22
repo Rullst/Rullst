@@ -271,7 +271,7 @@ documents, in short:
 | Payments and webhooks | Stripe, InfinitePay | Not documented; a signed-webhook extractor | Not documented | Not documented |
 | Admin for your data | Nexus, for the models you register | Not documented | Not built in | Not documented |
 | Background jobs | In-process, SQLite or Redis queues, cron scheduler | In-process, Redis, PostgreSQL or SQLite, scheduler | On its roadmap | Database, Redis, Amazon SQS or Laravel Cloud, scheduler |
-| Mail services | Resend, AWS SES, SendPulse, SMTP (AWS SES and SendPulse tested offline only) | SMTP | SMTP | Resend, Amazon SES (no SMTP transport) |
+| Mail services | Resend, AWS SES, SendPulse, SMTP (AWS SES tested offline only) | SMTP | SMTP | Resend, Amazon SES (no SMTP transport) |
 | Databases | SQLite, PostgreSQL, MySQL/MariaDB | SQLite, PostgreSQL | SQLite, through Toasty (Toasty itself also supports PostgreSQL, MySQL and DynamoDB) | PostgreSQL, MySQL/MariaDB, SQLite |
 | Browser behaviour written in Rust | No: htmx and Alpine.js | No: Tera templates or a React SPA | Yes: `$(...)` expressions become JavaScript | No: Inertia (React, Vue or Svelte) or Jinja |
 | Stable release | 13.0.0; ten advisories of 17 December 2026 are fixed only in 13.1.0-rc.1 | 1.x since July 2026 | No: 0.x | No: 0.x, which its documentation calls beta |
@@ -301,9 +301,9 @@ provider that has never run against a real account.
 
 | Status | Integrations |
 | :--- | :--- |
-| **Used with real accounts** | Stripe (real purchases in the maintainer's production SaaS, with no recorded acceptance run and no automated test against a live account); InfinitePay (a real Pix payment in the 13.0.0-alpha.5 acceptance run and a real credit card payment in a test application); Bunny Stream, Resend, SMTP mail, Google Gemini, Google sign-in and GitHub sign-in (used by the maintainer's production applications, with no automated test against a live account); PostgreSQL and SQLite (in production in the maintainer's applications, besides CI); the OpenAI-compatible AI adapter (validated with Groq, an OpenAI-compatible provider, not with OpenAI) |
+| **Used with real accounts** | Stripe (real purchases in the maintainer's production SaaS, with no recorded acceptance run and no automated test against a live account); InfinitePay (a real Pix payment in the 13.0.0-alpha.5 acceptance run and a real credit card payment in a test application); Bunny Stream, Resend, SMTP mail, Google Gemini, Google sign-in and GitHub sign-in (used by the maintainer's production applications, with no automated test against a live account); SendPulse mail (a manual run on 22 December 2026 on its demo plan: a plain message and one with an attachment arrived); PostgreSQL and SQLite (in production in the maintainer's applications, besides CI); the OpenAI-compatible AI adapter (validated with Groq, an OpenAI-compatible provider, not with OpenAI) |
 | **Tested in CI against servers in local containers** | MySQL and MariaDB; Redis (cache, queues, rate limits, ORM data structures and Redis Streams messaging); SurrealDB; Turso/libSQL (the `libsql-server` image, which is `sqld`); Meilisearch search; pgvector; S3-compatible storage (a Garage server) |
-| **Offline only: mock mode, local fixtures or a [conformance kit](https://rullst.github.io/Rullst/book/provider-conformance.html)** | AWS SES and SendPulse mail; OpenAI and Anthropic Claude, and the DeepSeek and Ollama presets of the OpenAI-compatible adapter; Microsoft, Apple, Auth0, AWS Cognito, Facebook, X (Twitter), Discord, LinkedIn and generic OpenID Connect sign-in; the S3/R2 adapter of `rullst-media` |
+| **Offline only: mock mode, local fixtures or a [conformance kit](https://rullst.github.io/Rullst/book/provider-conformance.html)** | AWS SES mail; OpenAI and Anthropic Claude, and the DeepSeek and Ollama presets of the OpenAI-compatible adapter; Microsoft, Apple, Auth0, AWS Cognito, Facebook, X (Twitter), Discord, LinkedIn and generic OpenID Connect sign-in; the S3/R2 adapter of `rullst-media` |
 
 A successful run is recorded in the documentation and on the website with its
 date. Questions and company are welcome in the

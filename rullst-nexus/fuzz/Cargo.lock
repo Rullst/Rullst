@@ -1957,6 +1957,7 @@ dependencies = [
  "hmac",
  "libc",
  "pulldown-cmark",
+ "regex",
  "reqwest",
  "rullst-core",
  "serde",
