@@ -257,7 +257,7 @@ remains separate.
   that extract `Extension<SecurityConfig>` must extract the `Arc`), the
   WAF adds the
   [rules introduced in 13.1](../security-layers.md#waf-rules-added-in-131),
-  `Server::rate_limit` decides before the WAF and CSRF
+  `Server::shield` then `Server::rate_limit` decide before the WAF and CSRF
   ([recommended production composition](../security-layers.md#recommended-production-composition)),
   and the CSRF cookie is withheld from every response whose `Cache-Control`
   has neither `no-store` nor `private` (such as `max-age=300`), not only from

@@ -6,6 +6,7 @@ use super::state::{
     IdempotencyRecord, LeasePointer, LeaseState, StoredMessage, SubscriptionState, TerminalState,
     TopicState,
 };
+use crate::validation::within_receive_limit;
 use crate::{
     AckToken, Clock, DeadLetter, DeadLetterQuery, Delivery, FailureCode, MessageId, MessagingError,
     PublishReceipt, PublishRequest, PurgeReceipt, PurgeRequest, ReceiveRequest, Result,
@@ -44,6 +45,20 @@ impl<C: Clock> InMemoryBroker<C> {
             return Err(MessagingError::CapacityExceeded {
                 resource: "retained messages",
                 limit: self.config.max_retained_messages(),
+            });
+        }
+        let retained_bytes = state
+            .retained_bytes
+            .checked_add(request.payload().len())
+            .ok_or(MessagingError::InternalState {
+                context: "retained byte increment",
+            })?;
+        if let Some(limit) = self.config.max_retained_bytes()
+            && retained_bytes > limit
+        {
+            return Err(MessagingError::CapacityExceeded {
+                resource: "retained message bytes",
+                limit,
             });
         }
 
@@ -92,6 +107,7 @@ impl<C: Clock> InMemoryBroker<C> {
                 .ok_or(MessagingError::InternalState {
                     context: "retained message increment",
                 })?;
+        state.retained_bytes = retained_bytes;
 
         tracing::debug!(
             namespace = %self.config.namespace(),
@@ -194,6 +210,7 @@ impl<C: Clock> InMemoryBroker<C> {
                 .take(request.max_messages())
                 .collect();
             let mut deliveries = Vec::with_capacity(candidates.len());
+            let mut batch_bytes = 0usize;
             for sequence in candidates {
                 let prior_attempts = subscription.attempts.get(&sequence).copied().unwrap_or(0);
                 if prior_attempts >= self.config.max_attempts() {
@@ -219,6 +236,15 @@ impl<C: Clock> InMemoryBroker<C> {
                     .ok_or(MessagingError::InternalState {
                         context: "pending message lookup",
                     })?;
+                match within_receive_limit(
+                    batch_bytes,
+                    stored.envelope.payload().len(),
+                    !deliveries.is_empty(),
+                    self.config.max_receive_bytes(),
+                )? {
+                    Some(total) => batch_bytes = total,
+                    None => break,
+                }
                 let token = AckToken::random();
                 subscription.pending.remove(&sequence);
                 subscription.attempts.insert(sequence, attempt);
@@ -384,7 +410,7 @@ impl<C: Clock> InMemoryBroker<C> {
 
     pub(super) async fn purge_terminal_inner(&self, request: PurgeRequest) -> Result<PurgeReceipt> {
         let mut state = self.state.lock().await;
-        let removed = {
+        let (removed, freed) = {
             let Some(topic) = state.topics.get_mut(request.topic()) else {
                 return Ok(PurgeReceipt::new(0));
             };
@@ -403,6 +429,7 @@ impl<C: Clock> InMemoryBroker<C> {
                 .take(request.limit())
                 .copied()
                 .collect();
+            let mut freed = 0usize;
             for sequence in &removable {
                 let message =
                     topic
@@ -411,6 +438,11 @@ impl<C: Clock> InMemoryBroker<C> {
                         .ok_or(MessagingError::InternalState {
                             context: "terminal message purge",
                         })?;
+                freed = freed.checked_add(message.envelope.payload().len()).ok_or(
+                    MessagingError::InternalState {
+                        context: "purged byte accounting",
+                    },
+                )?;
                 topic.idempotency.remove(&message.idempotency_key);
                 for subscription in topic.subscriptions.values_mut() {
                     subscription.pending.remove(sequence);
@@ -419,8 +451,15 @@ impl<C: Clock> InMemoryBroker<C> {
                     subscription.terminal.remove(sequence);
                 }
             }
-            removable.len()
+            (removable.len(), freed)
         };
+        state.retained_bytes =
+            state
+                .retained_bytes
+                .checked_sub(freed)
+                .ok_or(MessagingError::InternalState {
+                    context: "retained byte decrement",
+                })?;
         state.retained_messages =
             state
                 .retained_messages

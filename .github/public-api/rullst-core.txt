@@ -1597,6 +1597,10 @@ pub rullst_core::db::backup::SqliteBackupError::TargetExists(alloc::string::Stri
 pub rullst_core::db::backup::SqliteBackupError::NoBackupsFound
 pub rullst_core::db::backup::SqliteBackupError::DatabaseInUse(alloc::string::String)
 pub rullst_core::db::backup::SqliteBackupError::InUseUnknown(alloc::string::String)
+pub rullst_core::db::backup::SqliteBackupError::InsufficientSpace { .. }
+pub rullst_core::db::backup::SqliteBackupError::InsufficientSpace::path: alloc::string::String
+pub rullst_core::db::backup::SqliteBackupError::InsufficientSpace::needed_bytes: u64
+pub rullst_core::db::backup::SqliteBackupError::InsufficientSpace::available_bytes: u64
 impl core::clone::Clone for rullst_core::db::backup::SqliteBackupError
 impl core::cmp::Eq for rullst_core::db::backup::SqliteBackupError
 impl core::cmp::PartialEq for rullst_core::db::backup::SqliteBackupError

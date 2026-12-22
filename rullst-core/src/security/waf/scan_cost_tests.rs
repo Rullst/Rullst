@@ -1,4 +1,4 @@
-//! What screening a one-mebibyte body costs (SEC-CS-05). Run in release:
+//! What screening a one-mebibyte body costs. Run in release:
 //! `cargo test -p rullst-core --release --lib scan_cost -- --ignored --nocapture`.
 
 use super::*;

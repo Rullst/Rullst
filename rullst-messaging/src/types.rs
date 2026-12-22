@@ -285,6 +285,8 @@ pub struct BrokerConfig {
     max_subscriptions: usize,
     max_attempts: u32,
     max_payload_bytes: usize,
+    max_retained_bytes: Option<usize>,
+    max_receive_bytes: Option<usize>,
 }
 
 impl BrokerConfig {
@@ -313,6 +315,8 @@ impl BrokerConfig {
             max_subscriptions: Self::DEFAULT_MAX_SUBSCRIPTIONS,
             max_attempts: Self::DEFAULT_MAX_ATTEMPTS,
             max_payload_bytes: Self::DEFAULT_MAX_PAYLOAD_BYTES,
+            max_retained_bytes: None,
+            max_receive_bytes: None,
         })
     }
 
@@ -348,10 +352,54 @@ impl BrokerConfig {
                 reason: "must be within the documented configuration ceiling",
             });
         }
+        if self
+            .max_retained_bytes
+            .is_some_and(|retained| retained < max_payload_bytes)
+        {
+            return Err(retained_bytes_below_payload_limit());
+        }
         self.max_retained_messages = max_retained_messages;
         self.max_subscriptions = max_subscriptions;
         self.max_attempts = max_attempts;
         self.max_payload_bytes = max_payload_bytes;
+        Ok(self)
+    }
+
+    /// Bounds the payload bytes the namespace retains (13.1, opt-in).
+    ///
+    /// Without this ceiling only the message count is bounded. A publication
+    /// that would take the retained bytes above it fails with
+    /// [`MessagingError::CapacityExceeded`] for `retained message bytes`
+    /// until terminal messages are purged. The in-memory broker counts
+    /// payload bytes; `SqliteBroker` counts its stored payload column, which
+    /// with encrypted storage also holds the sealed headers, nonce and tag.
+    /// The ceiling must be at least the payload limit and is not persisted:
+    /// each process enforces its own value. `RedisBrokerConfig` refuses it,
+    /// because the Redis adapter has fixed byte ceilings of its own.
+    pub fn with_retained_byte_limit(mut self, max_retained_bytes: usize) -> Result<Self> {
+        if max_retained_bytes < self.max_payload_bytes {
+            return Err(retained_bytes_below_payload_limit());
+        }
+        self.max_retained_bytes = Some(max_retained_bytes);
+        Ok(self)
+    }
+
+    /// Bounds the payload bytes one `receive` returns (13.1, opt-in).
+    ///
+    /// A batch stops before the message that would take its payload bytes
+    /// above the ceiling, and always holds at least one message, so a single
+    /// larger payload is still delivered. Messages left out stay pending for
+    /// the next call. Without this ceiling a batch is bounded only by its
+    /// message count. `RedisBrokerConfig` refuses it, because the Redis
+    /// adapter stops each response at 4 MiB of encoded envelopes.
+    pub fn with_receive_byte_limit(mut self, max_receive_bytes: usize) -> Result<Self> {
+        if max_receive_bytes == 0 {
+            return Err(MessagingError::Invalid {
+                field: "receive byte limit",
+                reason: "must be at least one byte",
+            });
+        }
+        self.max_receive_bytes = Some(max_receive_bytes);
         Ok(self)
     }
 
@@ -378,6 +426,23 @@ impl BrokerConfig {
     /// Returns the payload byte bound.
     pub fn max_payload_bytes(&self) -> usize {
         self.max_payload_bytes
+    }
+
+    /// Returns the opt-in retained byte ceiling, if one is set.
+    pub fn max_retained_bytes(&self) -> Option<usize> {
+        self.max_retained_bytes
+    }
+
+    /// Returns the opt-in per-receive byte ceiling, if one is set.
+    pub fn max_receive_bytes(&self) -> Option<usize> {
+        self.max_receive_bytes
+    }
+}
+
+fn retained_bytes_below_payload_limit() -> MessagingError {
+    MessagingError::Invalid {
+        field: "retained byte limit",
+        reason: "must be at least the payload byte limit",
     }
 }
 

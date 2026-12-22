@@ -1,5 +1,5 @@
 //! Reads commit nothing when neither the revision nor the clock's
-//! high-water second moved (REL-SI-01): `learning_access` gates every lesson
+//! high-water second moved: `learning_access` gates every lesson
 //! request, so it must not cost one durable write each.
 use super::*;
 

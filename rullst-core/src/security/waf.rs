@@ -23,6 +23,7 @@ mod detect;
 mod entities;
 mod fields;
 mod first_byte;
+mod head;
 mod in_flight;
 mod json;
 mod report;
@@ -31,11 +32,12 @@ mod ruleset;
 mod text;
 
 pub(crate) use fields::MultipartExemptFields;
+use head::screen_head;
 use json::json_contains_malicious_pattern;
 pub(super) use report::with_waf_report;
 use rule::Rule;
 pub(crate) use ruleset::Ruleset;
-use text::{contains_ignore_ascii_case, contains_malicious_pattern, path_contains_traversal};
+use text::{contains_ignore_ascii_case, contains_malicious_pattern};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
@@ -267,52 +269,6 @@ fn screen_body_bytes(
     malicious.then_some(Rule::Body)
 }
 
-/// The first rule that the request line or headers break: the `User-Agent`
-/// blocklist, traversal in the path, then signatures in the query, the
-/// `Referer` and each cookie pair.
-///
-/// Header values are decoded lossily: an obs-text byte (0x80-0xFF) that
-/// `to_str` rejects must not hide the rest of the value from inspection.
-fn screen_head(req: &Request, rules: Ruleset) -> Option<Rule> {
-    if let Some(ua) = req
-        .headers()
-        .get(header::USER_AGENT)
-        .map(|value| String::from_utf8_lossy(value.as_bytes()))
-        && user_agent_is_blocked(&ua, &security_config(req).user_agent_blocklist)
-    {
-        return Some(Rule::UserAgent);
-    }
-
-    if path_contains_traversal(req.uri().path(), rules) {
-        return Some(Rule::PathTraversal);
-    }
-    if req
-        .uri()
-        .query()
-        .is_some_and(|query| contains_malicious_pattern(query, rules))
-    {
-        return Some(Rule::Query);
-    }
-    if req.headers().get(header::REFERER).is_some_and(|value| {
-        contains_malicious_pattern(&String::from_utf8_lossy(value.as_bytes()), rules)
-    }) {
-        return Some(Rule::Referer);
-    }
-
-    // Each cookie pair is inspected on its own: the `; ` pair separator is
-    // header syntax, so a later cookie named like a command (`ls`, `id`)
-    // must not read as a chained shell command.
-    req.headers()
-        .get_all(header::COOKIE)
-        .iter()
-        .any(|cookies| {
-            String::from_utf8_lossy(cookies.as_bytes())
-                .split(';')
-                .any(|pair| contains_malicious_pattern(pair.trim(), rules))
-        })
-        .then_some(Rule::Cookie)
-}
-
 /// Inspects a bounded textual/JSON/form body, then rebuilds the exact
 /// request for downstream extractors. Unsupported encodings and over-limit
 /// text fail closed.
@@ -364,7 +320,9 @@ async fn inspect_and_restore_body(req: Request, rules: Ruleset) -> Result<Reques
 /// timer. A screening that does not finish refuses the request with `503`
 /// (`body-inspection-failed`). The body is read before the wait starts:
 /// the limit applies to the wait for a slot, not to a client that sends its
-/// body slowly.
+/// body slowly. A request head whose path, query, `User-Agent`, `Referer`
+/// and cookies add up to more than 64 KiB is screened in the same slots,
+/// with the same wait and the same `503`; the verdicts do not change.
 ///
 /// With `[security] waf_max_bodies_in_flight` set (unset by default), a
 /// request whose body would be inspected while that many bodies are being
@@ -399,7 +357,7 @@ where
     if signed_webhook.is_none() {
         mark_multipart_fields(&mut req, MultipartFieldInspection::Enforce(rules));
     }
-    if let Some(rule) = screen_head(&req, rules) {
+    if let Some(rule) = screen_head(&req, rules).await {
         return rule.refusal();
     }
     if let Some(policy) = signed_webhook {

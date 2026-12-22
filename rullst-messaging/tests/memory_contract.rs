@@ -6,7 +6,7 @@ use rullst_messaging::{
     SubscriptionRequest,
 };
 use std::time::Duration;
-use support::{ManualClock, run_core_contract};
+use support::{ManualClock, run_core_contract, run_retire_contract};
 
 fn broker_with_limits(
     clock: ManualClock,
@@ -24,6 +24,19 @@ fn broker_with_limits(
 async fn in_memory_broker_passes_the_shared_core_contract() {
     let broker = broker_with_limits(ManualClock::new(10_000), 16, 5);
     run_core_contract(&broker).await;
+}
+
+#[tokio::test]
+async fn in_memory_broker_retires_groups_under_the_shared_contract() {
+    let config = BrokerConfig::try_new("retire-suite")
+        .expect("valid config")
+        .with_limits(3, 2, 5, 1024)
+        .expect("valid limits");
+    run_retire_contract(&InMemoryBroker::with_clock(
+        config,
+        ManualClock::new(10_000),
+    ))
+    .await;
 }
 
 #[tokio::test]
