@@ -52,7 +52,32 @@ fn an_unused_definition_is_kept_when_it_holds_an_exclamation_mark() {
 }
 
 #[test]
+fn definitions_without_an_exclamation_mark_go_in_every_reading() {
+    // Removed, the one kept as unused, then (the same) without those
+    // holding a `!`.
+    assert_eq!(
+        returning_titles("[a]: /u\n[zq]: ![b]\nx"),
+        Ok(vec![
+            "\n\nx\n\n".to_string(),
+            "\n\n[zq]: ![b]\nx\n\n".to_string(),
+        ])
+    );
+    // A used definition holding a `!` stays in the last reading.
+    assert_eq!(
+        returning_titles("[a]: /u\n[l]: /l!\n[l]\nx"),
+        Ok(vec![
+            "\n\n[l]\nx\n\n".to_string(),
+            "\n\n[l]: /l!\n[l]\nx\n\n".to_string(),
+        ])
+    );
+}
+
+#[test]
 fn a_data_definition_ends_before_the_next_definition() {
+    assert_eq!(
+        returning_titles("[l]: data:a/b;base64,qq\n[x] y"),
+        Ok(vec!["\n\n\n[x] y\n\n".to_string()])
+    );
     assert_eq!(
         returning_titles("[l]: data:a/b;base64,qq\n[m]: /v\n[l] [m]"),
         Ok(vec!["\n\n\n[l] [m]\n\n".to_string()])
@@ -135,6 +160,10 @@ fn the_repeated_removal_finds_a_definition_an_earlier_removal_made() {
         removed(repeated("[l]: /u\n\n\n\n\nx")),
         Some("x\n\n".to_string())
     );
+    assert_eq!(
+        removed(repeated("x\n[l]: /u\n\n\n\n")),
+        Some("x\n".to_string())
+    );
     assert_eq!(removed(repeated("[l]: /u =10x10 \"t\"\n[l]")), None);
 }
 
@@ -185,4 +214,13 @@ fn the_list_removal_takes_abbreviations_and_empty_labels() {
         removed(in_lists("![a] x\n[l]:\n[m]: /u\nw\n\n[c](u)")),
         Some("![a] x\n[l]:\n\nw\n\n[c](u)".to_string())
     );
+}
+
+#[test]
+fn only_a_line_that_starts_a_label_followed_by_a_colon_is_read_again() {
+    assert!(definitions_loop::may_start("   [l]: x"));
+    assert!(definitions_loop::may_start("[l [m]: x"));
+    for line in ["    [l]: x", "x [l]: y", "[l] x", "[l]x:", ""] {
+        assert!(!definitions_loop::may_start(line), "{line:?}");
+    }
 }

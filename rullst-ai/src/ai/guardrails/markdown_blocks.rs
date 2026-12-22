@@ -50,16 +50,18 @@ pub(super) fn joined_readings(text: &str) -> Result<Vec<String>, Unclear> {
 }
 
 /// Whether a title given back on its own line could end with a `!` and so
-/// join it to a `[` at the start of the next line: a line that starts with
-/// a title delimiter and ends with a `!` and one.
+/// join it to a `[` at the start of the next line: the text holds a
+/// definition, and a line that starts with a title delimiter and ends with
+/// a `!` and one.
 pub(super) fn may_return_image(text: &str) -> bool {
-    text.split(['\n', '\r']).any(|line| {
-        let line = line.trim_end_matches([' ', '\t']);
-        line.starts_with(['"', '\'', '(', '|'])
-            && line
-                .strip_suffix(['"', '\'', ')', '|'])
-                .is_some_and(|line| line.ends_with('!'))
-    })
+    text.contains("]:")
+        && text.split(['\n', '\r']).any(|line| {
+            let line = line.trim_end_matches([' ', '\t']);
+            line.starts_with(['"', '\'', '(', '|'])
+                && line
+                    .strip_suffix(['"', '\'', ')', '|'])
+                    .is_some_and(|line| line.ends_with('!'))
+        })
 }
 
 /// The index of the first line at or after `index` that is not blank.
@@ -148,10 +150,11 @@ mod tests {
     #[test]
     fn a_returned_title_may_end_with_an_exclamation_mark() {
         for line in ["\"!\"", "'a!' \t", "(!)", "|!|", "x\r\"!\"\ry"] {
-            assert!(may_return_image(line), "{line:?}");
+            assert!(may_return_image(&format!("[l]: /u\n{line}")), "{line:?}");
+            assert!(!may_return_image(line), "{line:?}");
         }
         for line in ["\"\"", "\"!", "!\"", "\"a\"", "x \"!\"", "\"!\" x"] {
-            assert!(!may_return_image(line), "{line:?}");
+            assert!(!may_return_image(&format!("[l]: /u\n{line}")), "{line:?}");
         }
     }
 

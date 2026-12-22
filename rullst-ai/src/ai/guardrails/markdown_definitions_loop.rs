@@ -209,7 +209,7 @@ pub(in super::super) fn repeated(text: &str) -> Result<Option<String>, Unclear> 
 
 /// A line that can start a [`repeated`] definition: at most three spaces,
 /// `[`, and a later `]:`.
-fn may_start(line: &str) -> bool {
+pub(super) fn may_start(line: &str) -> bool {
     let rest = line.trim_start_matches(' ');
     line.len() - rest.len() <= 3
         && rest
