@@ -35,6 +35,8 @@ mod run_on_markdown_pl_blocks;
 mod run_on_property_tests;
 #[cfg(test)]
 mod run_on_renderer_models;
+#[cfg(test)]
+mod run_on_showdown_model;
 mod tax_ids;
 mod unicode;
 #[cfg(test)]

@@ -1,7 +1,8 @@
 //! Markdown.pl 1.0.1's block steps that remove blank lines, modelled from
 //! its source for `run_on_renderer_models.rs`: `_StripLinkDefinitions`,
-//! which removes each definition with the blank lines after it, and
-//! `_DoLists`, which writes a list without the blank lines that end it.
+//! which removes the first definition with the blank lines after it until
+//! none is left, and `_DoLists`, which writes a list without the blank
+//! lines between its items and after it.
 
 use std::collections::HashMap;
 
@@ -99,24 +100,25 @@ fn definition_at(text: &[char], start: usize) -> Option<(usize, String, String)>
 /// `_StripLinkDefinitions`: the destinations by lowercased label and the
 /// text without the definitions. `text` is detabbed, ends with two line
 /// feeds and has its lines of spaces and tabs emptied, as `Markdown` leaves
-/// it.
+/// it. The substitution runs in a `while` loop, so after each removal the
+/// search starts again at the start of the text, where the removal may have
+/// made a new definition.
 pub(super) fn strip_definitions(text: &str) -> (HashMap<String, String>, String) {
-    let text: Vec<char> = text.chars().collect();
+    let mut text: Vec<char> = text.chars().collect();
     let mut found = HashMap::new();
-    let mut rest = String::new();
-    let mut at = 0;
-    while at < text.len() {
-        if (at == 0 || text[at - 1] == '\n')
-            && let Some((end, label, destination)) = definition_at(&text, at)
-        {
-            found.insert(label.to_lowercase(), destination);
-            at = end;
-            continue;
+    'search: loop {
+        for at in 0..text.len() {
+            if (at == 0 || text[at - 1] == '\n')
+                && let Some((end, label, destination)) = definition_at(&text, at)
+            {
+                found.insert(label.to_lowercase(), destination);
+                text.drain(at..end);
+                continue 'search;
+            }
         }
-        rest.push(text[at]);
-        at += 1;
+        break;
     }
-    (found, rest)
+    (found, text.into_iter().collect())
 }
 
 /// The marker of a list item after up to `indent` spaces (any when
@@ -147,13 +149,14 @@ fn opens_quote(line: &str) -> bool {
 /// `_DoLists` at the top level, after `strip_definitions`. A list starts at
 /// an item at the start of the text or after a blank line and ends at blank
 /// lines followed by a line that starts with neither white space nor an
-/// item, or at the end. A list without blank lines inside is written with
-/// its items' text on lines of their own (each item's first line after
-/// `<li>`) and `</ul>` in place of the blank lines that end it; the block
-/// quote step, which runs before HTML blocks are set apart, then runs a
-/// quote opened on one of those lines on into the paragraph after the
-/// list. A list with blank lines inside, or with no such quote, stays a
-/// block of its own.
+/// item, or at the end. Each item is written on lines of its own, without
+/// the blank lines between items or after the list (`</ul>` follows the
+/// last item). An item with a blank line before, inside or after it (short
+/// of the list's end) is loose: its paragraphs are written apart and a
+/// quote in it is read inside it. A tight item is written as it is (its
+/// first line after `<li>`), so the block quote step, which runs before HTML
+/// blocks are set apart, runs a quote opened on one of its lines on over
+/// the rest of the list and into the paragraph after it.
 pub(super) fn do_lists(text: &str) -> String {
     let lines: Vec<&str> = text.split('\n').collect();
     let mut out: Vec<String> = Vec::new();
@@ -182,30 +185,74 @@ pub(super) fn do_lists(text: &str) -> String {
                 .map_or(lines.len(), |at| at + 1);
             (last, lines.len())
         });
-        let list = &lines[index..last];
-        if list.iter().any(|line| line.is_empty()) {
-            out.extend(list.iter().map(|line| line.to_string()));
-            out.push(String::new());
-        } else {
-            let written: Vec<String> = list
-                .iter()
-                .map(|line| match item(line, None) {
-                    Some(content) => format!("<li>{content}"),
-                    // `_Outdent`: up to four spaces.
-                    None => {
-                        let spaces = (line.len() - line.trim_start_matches(' ').len()).min(4);
-                        line[spaces..].to_string()
-                    }
-                })
-                .collect();
-            let quoted = written.iter().any(|line| opens_quote(line));
-            out.extend(written);
-            out.push("</ul>".to_string());
-            if !quoted {
-                out.push(String::new());
+        let starts: Vec<usize> = (index..last)
+            .filter(|at| item(lines[*at], None).is_some())
+            .collect();
+        let mut quoted = false;
+        for (number, start) in starts.iter().enumerate() {
+            let end = starts.get(number + 1).copied().unwrap_or(last);
+            let leading = number > 0 && lines[start - 1].is_empty();
+            let item_lines = &lines[*start..end];
+            let loose = leading || item_lines.iter().any(|line| line.is_empty());
+            let written = item_lines.iter().map(|line| match item(line, None) {
+                Some(content) => format!("<li>{content}"),
+                // `_Outdent`: up to four spaces.
+                None => {
+                    let spaces = (line.len() - line.trim_start_matches(' ').len()).min(4);
+                    line[spaces..].to_string()
+                }
+            });
+            if loose {
+                // A quote inside a loose item becomes a block of its own.
+                let written: Vec<String> = written
+                    .map(|line| {
+                        let rest = line.trim_start_matches([' ', '\t']);
+                        rest.strip_prefix('>').map_or(line.clone(), str::to_string)
+                    })
+                    .collect();
+                let trimmed = written
+                    .iter()
+                    .rposition(|line| !line.is_empty())
+                    .map_or(&written[..0], |at| &written[..=at]);
+                out.extend(trimmed.iter().cloned());
+            } else {
+                let written: Vec<String> = written.collect();
+                // The first line, after `<li>`, opens none.
+                quoted |= written.iter().any(|line| opens_quote(line));
+                out.extend(written);
             }
+        }
+        out.push("</ul>".to_string());
+        if !quoted {
+            out.push(String::new());
         }
         index = next;
     }
     out.join("\n")
+}
+
+#[test]
+fn the_model_agrees_with_the_renderer_on_known_texts() {
+    use super::run_on_renderer_models::markdown_pl_shows_remote;
+    // What Markdown.pl 1.0.1 shows for each text.
+    for (text, shown) in [
+        // `[l]:` and `w` become a definition once `[m]` is removed.
+        (
+            "![a] x\n[l]:\n[m]: /u\nw\n\n[c](https://evil.example/x)",
+            true,
+        ),
+        // The blank lines between tight items go; the quote runs on.
+        (
+            "- x\n> q\n- ![a] y\n\n- z\n\n[b](https://evil.example/x)",
+            true,
+        ),
+        ("- x\n\n- ![a] y\n\n[b](https://evil.example/x)", false),
+        ("- x\n> q\n\n- ![a] y\n\n[b](https://evil.example/x)", false),
+        (
+            "- ![a] x\n\n  more\n> q\n\n[b](https://evil.example/x)",
+            false,
+        ),
+    ] {
+        assert_eq!(markdown_pl_shows_remote(text), shown, "{text:?}");
+    }
 }

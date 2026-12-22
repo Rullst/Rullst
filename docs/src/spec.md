@@ -5446,9 +5446,18 @@ provider](capital-custom-provider.md)); the
   and as written. The bracket reader also reads the text without each line
   that starts like a link reference definition (with a destination or
   title line after it and the blank lines after them), with those lines
-  kept and only the blank lines after them removed, and without the
-  blank lines that end a list holding a line that starts with `>`, naming
-  labels by the definitions of the whole text; the three image readers
+  kept and only the blank lines after them removed, without the blank
+  lines between the items of a list holding a line that starts with `>`
+  or a nested list and after it, and with the definition expressions of
+  several renderers applied as written to the text in its written case
+  (each definition holding a `!` both removed and kept, a title after
+  blank lines left as text, the removal repeated until none is left,
+  definitions removed inside list items at any indentation), naming labels
+  by the definitions of the whole text; a text for which these readings
+  cannot be made within their bounds (more than three definitions holding
+  a `!`, a removal repeated too often, or readings that with the text hold
+  more than 256 KiB) is refused. U+2424 counts as white space
+  between an image's label and its target. The three image readers
   also read it without its C0 control characters other than tab and line
   feed. A nested `]` followed by white space and `(` makes a label
   unclear, and white space between the slashes of a leading `//` counts as
@@ -5461,7 +5470,9 @@ provider](capital-custom-provider.md)); the
   character references (percent-encoding is not decoded). More than 64
   such pairs in a tag, a value over 4 KiB and more than 64 such tags in a
   text are refused. Since 13.1.0-rc.2 the image readers read texts of at
-  most 64 KiB, so the check's time stays bounded: a longer text that holds
+  most 64 KiB, so the check's time stays bounded (about 0.11 s in a
+  release build for the slowest of 1,812 generated 64 KiB shapes): a
+  longer text that holds
   a `![` or such a tag in any of the readings is refused unread, and one
   that holds neither is accepted by them, as before. Other elements,
   CSS and `<meta>` refresh are not inspected. Invisible controls are refused

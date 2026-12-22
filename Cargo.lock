@@ -5636,6 +5636,7 @@ dependencies = [
  "libc",
  "proptest",
  "pulldown-cmark",
+ "regex",
  "reqwest",
  "rullst-core",
  "serde",
