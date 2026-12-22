@@ -4023,11 +4023,11 @@ while portability and semantic review remain the model author's responsibility.
   database stores nothing of the transaction, 13.0's `Ok` stays unless
   transactions are strict.
 * PostgreSQL refuses every statement after any error and answers `COMMIT` with
-  a rollback. Later generated queries, saves and nested transactions in the
-  closure fail before they are sent: when a `SAVEPOINT` fails, SQLx also rolls
+  a rollback. Later saves, deletes and nested transactions in the closure
+  fail before they are sent: when a `SAVEPOINT` fails, SQLx also rolls
   back the transaction around it, and later statements would commit on their
-  own. `Orm::raw`, `execute_query!` and `dispatch_executor!` send their
-  statement, which PostgreSQL refuses unless it repairs the transaction: a
+  own. `Orm::raw`, `execute_query!` and `dispatch_executor!` still send
+  their statement, which PostgreSQL refuses unless it repairs the transaction: a
   `ROLLBACK TO SAVEPOINT` or, without strict transactions, one that ends it.
   A transaction that SQLx rolled back for a savepoint opened on the shared
   handle fails for every application too. A closure that ignores the error and
@@ -4051,7 +4051,8 @@ while portability and semantic review remain the model author's responsibility.
 * A transaction is checked only after one of its statements failed, at two
   round trips on MySQL/MariaDB (for `HY000` errors and SQLSTATE class 40; a
   deadlock needs none) and one on SQLite and PostgreSQL, where an aborted
-  transaction is asked again before each later generated call. The
+  transaction is asked again before each later
+  call that the ORM refuses itself. The
   `#[rullst_orm::test]` sandbox has the same checks. Not detected: an error of
   a statement run with SQLx on the shared handle that is never converted to
   `rullst_orm::Error`; a lock wait timeout on MariaDB with

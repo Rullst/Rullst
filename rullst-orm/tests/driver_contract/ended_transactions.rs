@@ -179,7 +179,7 @@ async fn swallowed_error(driver: &'static str, strict: bool) {
                     assert_not_stored(later, "raw statement");
                     assert_ended(saved, "model save");
                     assert_not_stored(again, "second raw statement");
-                    assert_ended(read, "read");
+                    assert_not_stored(read, "read");
                     let nested = Orm::transaction(|_| Box::pin(async { Ok::<_, Error>(()) })).await;
                     assert_ended(nested, "nested transaction");
                 }
