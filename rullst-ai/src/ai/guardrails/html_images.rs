@@ -52,6 +52,10 @@ pub(super) const MAX_SWEPT_VALUE_BYTES: usize = 4_096;
 /// not certainly local.
 pub(super) fn has_remote_image(text: &str) -> bool {
     let mut inspected = 0;
+    // Where the swept text ends. A tag that ends within it needs no sweep of
+    // its own: the pairs after its name were read there, with values that
+    // run at least as far.
+    let mut swept = 0;
     for (start, _) in text.match_indices('<') {
         let rest = &text[start + 1..];
         let Some(name) = opened_element(rest) else {
@@ -61,22 +65,20 @@ pub(super) fn has_remote_image(text: &str) -> bool {
         if inspected > MAX_INSPECTED_TAGS {
             return true;
         }
-        match judge_tag(&rest[name.len()..]) {
-            Verdict::Remote => return true,
-            // The sweep of a tag that runs to the end of the text has read
-            // every source pair of the tags after it, whole.
-            Verdict::LocalToEnd => return false,
-            Verdict::Local => {}
+        let tag = &rest[name.len()..];
+        let region = tag_end(tag).max(lenient_end(tag));
+        let end = text.len() - tag.len() + region;
+        if !(swept..end).is_empty() {
+            if sweep(&tag[..region]) {
+                return true;
+            }
+            swept = end;
+        }
+        if swept == text.len() {
+            return false;
         }
     }
     false
-}
-
-enum Verdict {
-    Remote,
-    Local,
-    /// Local, and the tag's reading reached the end of the text.
-    LocalToEnd,
 }
 
 /// Whether the lowercased `text` could hold an image for this reader: a
@@ -99,18 +101,6 @@ fn opens_element(rest: &str, name: &str) -> bool {
     rest.strip_prefix(name).is_some_and(|after| {
         !after.starts_with(|character: char| character.is_ascii_alphanumeric())
     })
-}
-
-/// Judges the tag whose attributes start at `tag`.
-fn judge_tag(tag: &str) -> Verdict {
-    let region = tag_end(tag).max(lenient_end(tag));
-    if sweep(&tag[..region]) {
-        Verdict::Remote
-    } else if region == tag.len() {
-        Verdict::LocalToEnd
-    } else {
-        Verdict::Local
-    }
 }
 
 fn is_source(name: &str) -> bool {

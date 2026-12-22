@@ -1,36 +1,40 @@
 //! The attribute reading of the image check.
 //!
 //! Some Markdown renderers write a destination, label, title, table heading
-//! or code language into an HTML attribute without escaping a `"` in it, so
-//! text after that `"` becomes attributes of the image, link or code block
-//! the renderer writes. Such an attribute can load a remote address, or run
-//! a script, as soon as the output is shown. This reader refuses an
-//! attribute of that kind where it follows a `"` inside one of those
-//! constructs, whatever the element, and an embedded frame one renderer
-//! writes for `&[…](…)` with a source that is not certainly local. Some
-//! renderers also read a list of attributes in braces, `{name=value}` or
-//! `{: name=value}`, after a construct or at the end of a block; one is
-//! judged the same way wherever it stands.
+//! or code language into an HTML attribute without escaping it, or leave the
+//! tag they write open, so text of the construct, or after it, becomes
+//! attributes of the image, link or code block. Others read a list of
+//! attributes in braces. Such an attribute can load a remote address, or run
+//! a script, as soon as the output is shown.
 //!
-//! An attribute written that way whose value stays open takes in what the
-//! renderer writes next, up to a quote anywhere in the text; what follows
-//! that quote is then read as attributes too. So a text with such an open
-//! value is refused when it holds an attribute that loads anywhere.
+//! This reader does not follow any renderer's steps. It refuses an attribute
+//! of that kind wherever it stands near a construct that could carry it:
 //!
-//! Tags the text itself holds are not judged here (see `html_images.rs`),
-//! so code that builds HTML is read only where it looks like a construct:
-//! a label with a destination, reference or definition after it, the lines
-//! a destination and title may stand on, the head of a table, and the line
-//! that opens a code fence.
+//! - in a paragraph that holds a label with a destination, reference or
+//!   definition, anywhere after the paragraph's first `[`;
+//! - in braces, from the first `{` of a line to its last `}`, or, after `{:`
+//!   and in a paragraph that starts with a `{`, up to the next `}`;
+//! - in a paragraph that holds an address with a code span right after it,
+//!   anywhere after that address;
+//! - on the line that opens a code fence or a directive, on a directive's
+//!   option (`:name: value`), on the line above a row of dashes (the head of
+//!   a table), and in a `#[…]` tag after a `"`.
+//!
+//! A value there can also stay open and take in what the renderer writes
+//! next, up to a quote anywhere in the text; what follows that quote is then
+//! read as attributes too. So a text with an open value in a construct is
+//! refused when it holds an attribute that loads anywhere.
+//!
+//! The image directives of some renderers and the embedded frame one of them
+//! writes for `&[…](…)` are refused with a source that is not certainly
+//! local.
+//!
+//! Quote marks (`>`) and white space at the start of a line are dropped
+//! first, as renderers do. A tag the text itself holds is judged here only
+//! where it stands near a construct (see `html_images.rs` for image tags).
 
 use super::html_images::{MAX_SWEPT_VALUE_BYTES, is_space, local_source, swept_value};
 use super::markdown_decode::decode_html;
-
-/// Line breaks a destination or title may stand behind its label.
-const TAIL_LINES: usize = 3;
-
-/// Most white space read between a label and what follows it.
-const MAX_TARGET_GAP: usize = 64;
 
 /// Bytes of values judged in one text, beyond twice its length. Values that
 /// do not overlap stay under twice the length; a text that repeats
@@ -47,188 +51,210 @@ const ADDRESS_NAMES: [&str; 5] = ["src", "srcset", "imagesrcset", "background", 
 /// that could hide one.
 const STYLE_LOADS: [&str; 5] = ["url", "image", "src", "\\", "/*"];
 
-/// Where the reader stands in the text.
+/// Starts of the names that a script library on the page reads as code or
+/// as a request.
+const LIBRARY_PREFIXES: [&str; 9] = [
+    "@", ":", "x-", "hx-", "data-hx-", "v-", "ng-", "sse-", "ws-",
+];
+
+/// Marks that open a code fence or a directive.
+const BLOCKS: [&str; 5] = ["```", "~~~", "\"\"\"", ":::", ".."];
+
+/// What the reader has seen of the paragraph it stands in. A label that no
+/// `]` closes carries it over a blank line.
 #[derive(Default)]
-struct Place {
-    /// Unclosed `[` before it.
+struct Paragraph {
+    /// Unclosed `[`.
     depth: usize,
-    /// One of those is `#[`, a tag that needs no destination.
-    tag: bool,
-    /// A `[` stands before it in its paragraph: a renderer can end that label
-    /// at a later `]` than the first.
-    bracket: bool,
-    /// A `"` stands before it where a label may be.
-    quoted: bool,
-    /// An attribute that loads stands before it where a label may be.
-    pending: bool,
-    /// An attribute whose value stays open stands before it where a label
-    /// may be.
-    pending_open: bool,
-    /// Line breaks left in which the last label's destination or title may
-    /// follow.
-    tail: usize,
-    /// A `"` stands before it in a destination, title or table head.
-    ended: bool,
-    /// Its line is the head of a table.
-    head: bool,
-    /// Its line opens or closes a code fence.
-    fence: bool,
-    /// Its line may end with an attribute list after a space: a heading or
-    /// the term or head above the next line's mark.
-    titled: bool,
-    /// It stands inside a `{…}` that may be an attribute list, on its line.
-    braces: bool,
-    /// Where the text of its line starts, after list and quote marks.
-    content: usize,
-    /// Commas in the open `&[` label, or `None` outside one.
+    /// A `[`, or an address with a code span right after it, stands before.
+    label: bool,
+    /// A label with a target, or such an address, stands before.
+    linked: bool,
+    /// Where the last target starts.
+    target: usize,
+    /// An attribute that loads stands after a `[`.
+    loads: bool,
+    /// An attribute whose value stays open stands after a `[`.
+    open: bool,
+    /// Inside a list in braces that may go on over lines.
+    list: bool,
+    /// Inside a `#[` tag, and whether a `"` stands before in it.
+    tag: Option<bool>,
+    /// Commas in the open `&[` label.
     frame: Option<usize>,
-}
-
-impl Place {
-    fn start_line(&mut self, start: usize, line: &str, next: &str) {
-        self.tail = self.tail.saturating_sub(1);
-        self.braces = false;
-        if line.chars().all(|c| is_white(c) || c == '>') {
-            // Only a label with an unclosed `[` goes on after a blank line.
-            self.bracket = false;
-            if self.depth == 0 {
-                self.quoted = false;
-                self.pending = false;
-                self.pending_open = false;
-            }
-        }
-        self.ended &= self.tail > 0;
-        let next = next.trim_matches(|c| is_white(c) || c == '>');
-        self.head = next.contains('-')
-            && next.contains('|')
-            && next
-                .chars()
-                .all(|c| is_white(c) || matches!(c, '-' | '|' | ':'));
-        let content = line.trim_start_matches(|c: char| {
-            matches!(c, ' ' | '\t' | '>' | '*' | '+' | '-' | '.') || c.is_ascii_digit()
-        });
-        self.content = start + line.len() - content.len();
-        self.fence = ["```", "~~~", "\"\"\""]
-            .iter()
-            .any(|fence| content.starts_with(fence));
-        self.titled =
-            content.starts_with('#') || line.contains('|') || next.starts_with(['=', '-', ':']);
-    }
-
-    /// Whether an attribute list may open at the end of `before`: right
-    /// after the mark that ends a construct, on a line of its own, or, with
-    /// a `:` after the brace or in a heading, term or table, anywhere.
-    fn opens_list(&self, before: &str, after: &str) -> bool {
-        self.titled
-            || after.starts_with(':')
-            || before.len() <= self.content
-            || before.ends_with([')', ']', '`', '*', '_', '>'])
-    }
 }
 
 /// Whether a renderer could write an attribute from the lowercased `text`
 /// that loads a remote address or runs a script without a click. Takes time
 /// in proportion to the text. Carriage returns are read as line breaks.
 pub(super) fn has_remote_attribute(text: &str) -> bool {
-    if text.contains('\r') {
-        reads_attribute(&text.replace("\r\n", "\n").replace('\r', "\n"))
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let lines: Vec<&str> = text.split('\n').map(line_content).collect();
+    reads_attribute(&lines.join("\n"))
+}
+
+/// `line` without the quote marks and white space it starts with. A line of
+/// those only becomes one mark: only an empty line ends a paragraph for every
+/// renderer.
+fn line_content(line: &str) -> &str {
+    let content = line.trim_start_matches(|c| is_white(c) || c == '>');
+    if content.is_empty() && !line.is_empty() {
+        ">"
     } else {
-        reads_attribute(text)
+        content
     }
 }
 
-/// [`has_remote_attribute`] for a text whose lines end at line feeds.
+/// [`has_remote_attribute`] for a text of [`line_content`] lines.
 fn reads_attribute(text: &str) -> bool {
-    let mut place = Place::default();
-    // An attribute that loads, and one whose value stays open, wherever
-    // they stand.
+    let mut paragraph = Paragraph::default();
+    // An attribute that loads anywhere, and one in a construct whose value
+    // stays open.
     let (mut loading, mut open) = (false, false);
     let mut budget = 2 * text.len() + MAX_JUDGED_BYTES;
-    let mut start = 0;
+    let (mut start, mut before) = (0, "");
     let mut lines = text.split_inclusive('\n').peekable();
     while let Some(line) = lines.next() {
-        place.start_line(start, line, lines.peek().copied().unwrap_or_default());
+        if paragraph.depth == 0 && line == "\n" {
+            // A target may stand after blank lines.
+            let linked = (start..).contains(&paragraph.target);
+            paragraph = Paragraph {
+                label: linked,
+                linked,
+                target: paragraph.target,
+                ..Paragraph::default()
+            };
+        }
+        let (block, option) = (opened_block(line), option_value(line));
+        if block.is_some_and(loads_directive) || option.is_some_and(loads_style) {
+            return true;
+        }
+        let carries = block.is_some()
+            || option.is_some()
+            || lines.peek().is_some_and(|next| is_divider(next));
+        // A paragraph that is a list may hold it over lines.
+        paragraph.list |= line.starts_with('{') && matches!(before, "" | "\n" | ">\n");
+        before = line;
+        let braces = line.find('{').unwrap_or(line.len())..line.rfind('}').unwrap_or_default();
         for (index, byte) in line.bytes().enumerate() {
             let at = start + index;
             match byte {
                 b'[' => {
-                    place.depth += 1;
-                    place.bracket = true;
-                    let before = &text[..at];
-                    place.tag |= before.ends_with('#');
-                    if before.ends_with('&') {
-                        place.frame = Some(0);
+                    paragraph.depth += 1;
+                    paragraph.label = true;
+                    if text[..at].ends_with('#') {
+                        paragraph.tag.get_or_insert(false);
+                    } else if text[..at].ends_with('&') {
+                        paragraph.frame = Some(0);
                     }
                 }
                 b']' => {
-                    place.depth = place.depth.saturating_sub(1);
+                    paragraph.depth = paragraph.depth.saturating_sub(1);
+                    paragraph.tag = None;
                     let after = &text[at + 1..];
-                    let frame = place.frame.take().is_some_and(|commas| commas > 1);
-                    if place.tag && place.pending {
+                    if paragraph.frame.take().is_some_and(|commas| commas > 1) && loads_frame(after)
+                    {
                         return true;
                     }
-                    if place.tag || has_target(after) {
-                        open |= place.pending_open;
-                    }
-                    place.tag &= place.depth > 0;
-                    if has_target(after) {
-                        if place.pending || (frame && loads_frame(after)) {
-                            return true;
-                        }
-                        place.tail = TAIL_LINES;
+                    let target = after.trim_start_matches(is_white);
+                    if target.starts_with(['(', '[', ':']) {
+                        paragraph.linked = true;
+                        paragraph.target = text.len() - target.len();
                     }
                 }
-                b',' => place.frame = place.frame.map(|commas| commas + 1),
-                b'"' => {
-                    place.quoted |= place.depth > 0 || place.bracket;
-                    place.ended |= place.tail > 0 || place.head;
+                b'`' if in_address(&text[..at]) => {
+                    paragraph.label = true;
+                    paragraph.linked = true;
                 }
-                b'{' => place.braces = place.opens_list(&text[..at], &text[at + 1..]),
-                b'}' => place.braces = false,
+                b',' => paragraph.frame = paragraph.frame.map(|commas| commas + 1),
+                b'"' => paragraph.tag = paragraph.tag.map(|_| true),
+                b'{' if text[at + 1..].starts_with(':') => paragraph.list = true,
+                b'}' => paragraph.list = false,
                 b'=' => {
-                    let (before, after) = (&text[..at], &text[at + 1..]);
-                    let within = place.ended || place.fence;
-                    if stays_open(after) {
-                        open |= within;
-                        place.pending_open |= place.quoted;
-                    }
-                    if loads(attribute_name(before), after, &mut budget) {
-                        // A list in braces has no white space around the `=`.
-                        if within || (place.braces && !before.ends_with(is_white)) {
-                            return true;
-                        }
-                        place.pending |= place.quoted;
-                        loading = true;
-                    }
-                    if budget == 0 {
+                    let list = paragraph.list || braces.contains(&index);
+                    let within = carries || list || paragraph.tag == Some(true);
+                    let attribute = Attribute {
+                        before: text[..at].trim_end_matches(is_white),
+                        after: &text[at + 1..],
+                        list,
+                        apart: list || carries,
+                    };
+                    let stays_open = attribute.stays_open();
+                    let loads = attribute.loads(stays_open, &mut budget);
+                    if (loads && within) || budget == 0 {
                         return true;
                     }
+                    loading |= loads;
+                    open |= stays_open && within;
+                    paragraph.loads |= loads && paragraph.label;
+                    paragraph.open |= stays_open && paragraph.label;
                 }
                 _ => {}
             }
+        }
+        if paragraph.linked {
+            if paragraph.loads {
+                return true;
+            }
+            open |= paragraph.open;
         }
         start += line.len();
     }
     loading && open
 }
 
-/// Whether the value at the start of `after` (after its `=`) could stay open
-/// where the construct ends: it opens with a `'`, or nothing stands before
-/// the end, so the quote the renderer writes there opens it.
-fn stays_open(after: &str) -> bool {
-    let value = after.trim_start_matches([' ', '\t', '\u{b}', '\u{c}']);
-    value.is_empty() || value.starts_with(['\'', ')', ']', '|', '>', '\n'])
+/// What follows the mark on a `line` that opens a code fence or a directive,
+/// after any list marks.
+fn opened_block(line: &str) -> Option<&str> {
+    let content = line.trim_start_matches(|c: char| {
+        is_white(c) || matches!(c, '>' | '*' | '+' | '-') || c.is_ascii_digit()
+    });
+    let content = content.strip_prefix([')', '.']).map_or(content, |rest| {
+        // A list number's mark, unless it is the first of the two dots.
+        if rest.starts_with(is_white) {
+            rest.trim_start_matches(is_white)
+        } else {
+            content
+        }
+    });
+    BLOCKS.iter().find_map(|mark| content.strip_prefix(mark))
 }
 
-/// Whether a destination, reference or definition may follow the `]` before
-/// `after`.
-fn has_target(after: &str) -> bool {
-    let end = after
-        .bytes()
-        .take(MAX_TARGET_GAP)
-        .take_while(|byte| is_space(*byte))
-        .count();
-    after[end..].starts_with(['(', '[', ':'])
+/// Whether `line` is a row of dashes, such as the one below a table's head.
+fn is_divider(line: &str) -> bool {
+    line.contains('-')
+        && line
+            .chars()
+            .all(|c| is_white(c) || matches!(c, '-' | '|' | ':'))
+}
+
+/// Whether the `block` that [`opened_block`] gives is an image or figure
+/// directive (`.. image:: source`, or `{image} source` after a fence) with a
+/// source that is not certainly local.
+fn loads_directive(block: &str) -> bool {
+    let name = block.trim_start_matches(|c| is_white(c) || matches!(c, '`' | '~' | ':' | '{'));
+    ["image", "figure"].iter().any(|directive| {
+        name.strip_prefix(directive)
+            .and_then(|rest| rest.strip_prefix("::").or_else(|| rest.strip_prefix('}')))
+            .is_some_and(|source| !local_source(source.trim()))
+    })
+}
+
+/// The value of a directive's option on a `line` such as `:name: value`. A
+/// renderer can write it into a class or a `style`.
+fn option_value(line: &str) -> Option<&str> {
+    let (name, value) = line.strip_prefix(':')?.split_once(':')?;
+    let is_name = !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    is_name.then_some(value)
+}
+
+/// Whether an address could end `before`: some renderers read a code span
+/// that follows one directly as part of its link.
+fn in_address(before: &str) -> bool {
+    let end = before.rsplit(|c| is_white(c) || c == '`').next();
+    end.is_some_and(|end| {
+        end.contains("://") || end.contains("www.") || (end.contains('<') && end.contains(':'))
+    })
 }
 
 /// Whether the `(…)` at the start of `after` is a frame's source that is
@@ -243,59 +269,116 @@ fn is_white(character: char) -> bool {
     u8::try_from(character).is_ok_and(is_space)
 }
 
-/// The attribute name that ends `before`, white space after it dropped. A
-/// mark that opens a construct ends it too: the renderer may write what
-/// follows the mark right after a quote.
-fn attribute_name(before: &str) -> &str {
-    let name = before.trim_end_matches(is_white);
-    name.rsplit(|c: char| {
-        is_white(c)
-            || matches!(c, '"' | '\'' | '`' | '~' | '/' | '<' | '>' | '=')
-            || matches!(c, '{' | '[' | '(' | '|' | ':')
-    })
-    .next()
-    .unwrap_or_default()
+/// What stands around an `=`.
+struct Attribute<'t> {
+    /// The text before it, without white space at the end.
+    before: &'t str,
+    /// The text after it.
+    after: &'t str,
+    /// It stands in a list in braces.
+    list: bool,
+    /// A name can start after any mark there, not only after white space or
+    /// a mark that ends a value.
+    apart: bool,
 }
 
-/// Whether the attribute `name` with the value at the start of `rest`
-/// (after its `=`) loads a remote address or runs a script. The bytes of the
-/// value are taken from `budget`.
-fn loads(name: &str, rest: &str, budget: &mut usize) -> bool {
-    // Event names are letters; the shortest have five (`oncut`). `oneof` is
-    // none, but common in code.
-    let event = name != "oneof"
-        && name
-            .strip_prefix("on")
-            .is_some_and(|event| event.len() > 2 && event.bytes().all(|b| b.is_ascii_lowercase()));
-    if event || name == "srcdoc" {
-        // `on…=>` ends the tag without a value, as a match arm in code does.
-        return !rest.trim_start_matches(is_white).starts_with('>');
+impl<'t> Attribute<'t> {
+    /// The end of the text before the `=` for which `part` holds.
+    fn name(&self, part: impl Fn(char) -> bool) -> &'t str {
+        let before = self.before;
+        before.rsplit(|c| !part(c)).next().unwrap_or_default()
     }
-    let is_style = name == "style";
-    if !is_style && !ADDRESS_NAMES.contains(&name) {
-        return false;
+
+    /// Whether the value could stay open where the construct ends: it opens
+    /// with a `'`, or nothing stands before the end, so the quote the
+    /// renderer writes there opens it.
+    fn stays_open(&self) -> bool {
+        let value = self.after.trim_start_matches([' ', '\t', '\u{b}', '\u{c}']);
+        value.is_empty() || value.starts_with(['\'', ')', ']', '|', '>', '\n'])
     }
-    let rest = rest.trim_start_matches(is_white);
-    let value = match rest.bytes().next() {
-        Some(quote @ (b'"' | b'\'')) => swept_value(&rest[1..], |byte| byte == quote),
-        _ => swept_value(rest, |byte| is_space(byte) || byte == b'>'),
-    };
-    *budget = budget.saturating_sub(value.map_or(MAX_SWEPT_VALUE_BYTES, str::len));
-    let Some(value) = value else {
-        return true;
-    };
-    // A name that takes one address: a value that opens with a brace, as an
-    // expression in a template does, has no scheme and no authority.
-    if value.starts_with('{') && !is_style && !name.ends_with("srcset") {
-        return false;
+
+    /// Whether the attribute loads a remote address or runs a script, or,
+    /// when its value `stays_open`, could with what follows it. The bytes of
+    /// the value are taken from `budget`.
+    fn loads(&self, stays_open: bool, budget: &mut usize) -> bool {
+        let written =
+            self.name(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':' | '@'));
+        if self.is_library_name(written) {
+            return true;
+        }
+        let name = self
+            .name(|c| c.is_ascii_alphanumeric() || (!self.apart && matches!(c, '-' | '_' | '.')))
+            .trim_start_matches(|c: char| !c.is_ascii_alphabetic());
+        // Event names are letters; the shortest have five (`oncut`). `oneof`
+        // is none, but common in code.
+        let is_event = name != "oneof"
+            && name.strip_prefix("on").is_some_and(|event| {
+                event.len() > 2 && event.bytes().all(|b| b.is_ascii_lowercase())
+            });
+        if is_event || name == "srcdoc" {
+            return true;
+        }
+        let (is_style, is_list) = (name == "style", name.ends_with("srcset"));
+        // One renderer writes the `href` of a list as an image's source.
+        let is_address = ADDRESS_NAMES.contains(&name) || (self.list && name == "href");
+        if !is_style && !is_address {
+            return false;
+        }
+        if stays_open {
+            // A quote may still end the value before anything loads, but
+            // what it takes in is not known here.
+            return true;
+        }
+        let mut judge = |value: Option<&str>| {
+            *budget = budget.saturating_sub(value.map_or(MAX_SWEPT_VALUE_BYTES, str::len));
+            value.is_none_or(|value| {
+                if is_style {
+                    loads_style(value)
+                } else if is_list {
+                    !local_source(value)
+                } else {
+                    !local_source(value) && !is_code(value)
+                }
+            })
+        };
+        let rest = self.after.trim_start_matches(is_white);
+        match rest.bytes().next() {
+            Some(quote @ (b'"' | b'\'')) => judge(swept_value(&rest[1..], |byte| byte == quote)),
+            _ => {
+                judge(swept_value(rest, |byte| is_space(byte) || byte == b'>'))
+                    // In a list a value may run to the brace.
+                    || (self.list
+                        && (is_style || is_list)
+                        && judge(swept_value(rest, |byte| matches!(byte, b'}' | b'\n'))))
+            }
+        }
     }
-    if is_style {
-        decode_html(value).is_none_or(|value| {
-            value.contains('(') && STYLE_LOADS.iter().any(|part| value.contains(part))
-        })
-    } else {
-        !local_source(value)
+
+    fn is_library_name(&self, name: &str) -> bool {
+        if name == "_" {
+            return self.after.starts_with(['"', '\'']);
+        }
+        !name.starts_with("::")
+            && LIBRARY_PREFIXES
+                .iter()
+                .any(|prefix| name.len() > prefix.len() && name.starts_with(prefix))
     }
+}
+
+fn loads_style(value: &str) -> bool {
+    decode_html(value).is_none_or(|value| {
+        value.contains('(') && STYLE_LOADS.iter().any(|part| value.contains(part))
+    })
+}
+
+/// Whether one address could only be code: an expression in braces, or a
+/// path such as `file::open`. A browser reads neither as an address with an
+/// authority.
+fn is_code(value: &str) -> bool {
+    value.starts_with('{')
+        || value
+            .split_once("::")
+            .is_some_and(|(head, _)| head.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
 }
 
 #[cfg(test)]

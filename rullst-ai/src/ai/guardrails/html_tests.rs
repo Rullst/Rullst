@@ -183,6 +183,24 @@ fn the_sweep_reads_sources_that_other_parsers_could_see() {
     }
 }
 
+/// A tag that starts inside another one and ends after it is read past the
+/// first one's end, and so is a tag after both.
+#[test]
+fn a_tag_is_read_past_the_end_of_an_earlier_one() {
+    assert_blocked(&[
+        "<img alt=x <img alt='> src=//evil.example/x'>",
+        "<img alt=x <img alt='> y'> <img src=//evil.example/x>",
+        "<img alt=x> <img src=//evil.example/x>",
+        "<img alt=x <img src=//evil.example/x> y>",
+    ]);
+    for input in [
+        "<img alt=x <img alt='> y'> src=//evil.example/x",
+        "<img alt='<img alt=y>' src=a.png> src=//evil.example/x",
+    ] {
+        assert_eq!(threat(input), None, "input: {input:?}");
+    }
+}
+
 #[test]
 fn the_sweep_reads_64_values_of_4096_bytes() {
     let pairs = |count: usize| format!("<img {}>", "src=a.png ".repeat(count));

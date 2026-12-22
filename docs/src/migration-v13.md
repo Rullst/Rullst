@@ -2668,9 +2668,12 @@ Most applications have nothing to change.
   versions of a crate). A text for which these readings cannot be made
   within their bounds is refused too, such as one with more than three
   definitions holding a `!` near an image. An attribute that loads an
-  address or runs a script, and that a renderer could write from Markdown
-  text without escaping it, is refused as well; on the same sources this
-  refuses no text more. It also refuses raw HTML `img`, `image`, `source`,
+  address or runs a script is refused as well where it stands in braces, in
+  a paragraph with a link or image, or on a line that opens a code block,
+  table or directive, because some renderers write such text into HTML
+  attributes; that refuses 9 of 48,678 Markdown sections and 24 of 5,500
+  whole `.rs` files that were accepted before, such as a sentence that
+  names an event handler with its value beside a link. It also refuses raw HTML `img`, `image`, `source`,
   `input`, `video` and `audio` tags whose source attributes are not
   certainly local, `data:` URLs included, wherever they stand. Such a text
   that 13.0.0 accepted, such as a prompt or retrieved passage that quotes a

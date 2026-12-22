@@ -5407,24 +5407,31 @@ provider](capital-custom-provider.md)); the
   character references (percent-encoding is not decoded); the tags are also
   looked for with decimal references and backslash escapes decoded in the
   whole text, as one renderer writes them. Since 13.1.0-rc.2 an attribute
-  that a renderer could write from a label, destination, title, table
-  heading or code language with an unescaped quotation mark, or from an
-  attribute list in braces, is refused when it is `src`, `srcset`,
-  `imagesrcset`, `background` or `poster` with a value that is not
-  certainly local, a `style` value with a function that can take an
-  address, an event handler or `srcdoc`; so is a construct one renderer
-  writes as an embedded frame. When such an attribute's value could stay
-  open where the construct ends, one of these attributes anywhere in the
-  text is refused. More than 64
+  is refused near a construct whose text a renderer could write into an
+  HTML attribute: after the first `[` of a paragraph that holds a label
+  with a destination, reference or definition, after an address with a
+  code span directly behind it, in braces, and on a line that opens a
+  code fence, table or directive. It is refused when it is `src`,
+  `srcset`, `imagesrcset`, `background`, `poster` or, in braces, `href`
+  with a value that is not certainly local, a `style` value with a function that can
+  take an address, an event handler, `srcdoc`, or a name that starts with
+  `hx-`, `data-hx-`, `sse-`, `ws-`, `x-`, `v-`, `ng-`, `@` or `:` (or a
+  quoted `_`), which a script library on the page reads. When the value of
+  any attribute there could stay open where the construct ends, one of
+  these attributes anywhere in the text is refused. Image and
+  figure directives, and a construct one renderer writes as an embedded
+  frame, are refused with a source that is not certainly local. This also refuses text
+  about HTML beside a link and code that builds HTML (9 of 48,678 Markdown
+  sections and 24 of 5,500 `.rs` files from crates.io). More than 64
   such pairs in a tag, a value over 4 KiB and more than 64 such tags in a
   text are refused. Since 13.1.0-rc.2 the image readers read texts of at
-  most 64 KiB, so the check's time stays bounded (about 0.12 s in a
+  most 64 KiB, so the check's time stays bounded (about 0.13 s in a
   release build for the slowest of 1,812 generated 64 KiB shapes): a
   longer text that holds
   a `![` or such a tag in any of the readings is refused unread, and one
-  that holds neither is accepted by them, as before. Other elements, CSS
-  and event handlers in tags the text itself holds, and `<meta>` refresh
-  are not inspected. Invisible controls are refused
+  that holds neither is accepted by them, as before. Other elements
+  and `<meta>` refresh are not inspected, and CSS and event handlers in tags the text
+  itself holds only near a construct as above. Invisible controls are refused
   as `invisible_unicode`, except the characters ordinary text uses (removed
   before phrase matching), flag emoji whose tag characters spell an
   ISO 3166-2 subdivision code of the built-in table, and one ideographic

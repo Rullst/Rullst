@@ -6,9 +6,13 @@
   renderer has decoded decimal character references and backslash escapes
   in its output. Text that such a renderer shows as a remote image is now
   refused with `AiError::BlockedByFirewall("data_exfiltration")`.
-- `rullst-ai`: the guardrail also refuses, as `data_exfiltration`, text from
-  which a renderer that does not escape quotation marks in labels,
-  destinations, titles, table headings or code languages, or that accepts
-  attribute lists in braces, would write an attribute that loads a remote
-  address or runs a script when the output is shown, and a construct that
-  one renderer writes as an embedded frame.
+- `rullst-ai`: the guardrail also refuses, as `data_exfiltration`, an
+  attribute that loads a remote address or runs a script, including the
+  names HTMX, Alpine.js, Vue and Angular read, where a renderer could
+  write it from Markdown text: in a paragraph with a link or image, in
+  braces, and on a line that opens a code block, table or directive. Image
+  and figure directives, and a construct that one renderer writes as an
+  embedded frame, are refused with a source that is not certainly local.
+  Text about HTML beside a link and code that builds HTML can be refused
+  as well: 9 of 48,678 Markdown sections and 24 of 5,500 whole `.rs` files
+  from crates.io packages that the guardrail accepted before.

@@ -68,7 +68,7 @@ fn an_image_in_any_reading_refuses_a_long_text() {
 fn a_long_text_without_an_image_is_judged_as_before() {
     for head in [
         "[link](https://example.invalid/x) and [r]\n\n[r]: https://example.invalid/r",
-        "! [not an image](https://example.invalid/x) <imgx src=//example.invalid/x>",
+        "! [not an image](https://example.invalid/x)\n\n<imgx src=//example.invalid/x>",
         "<b>bold</b> <i mg src=//example.invalid/x> `code` and `vec ! [x]`",
     ] {
         let text = padded(head, 4 * MAX_READ_BYTES);
