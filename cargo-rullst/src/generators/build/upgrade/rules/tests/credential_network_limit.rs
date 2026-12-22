@@ -60,26 +60,70 @@ fn the_controller_this_cli_writes_is_not_reported() {
 
 #[test]
 fn the_limit_needs_two_budget_checks_in_code() {
-    let one = "fn admits(key: &str) -> bool { CLIENT.check_and_consume(key) && seen.insert(key) && log.push(key) }\n";
+    let limit = |body: &str| {
+        format!(
+            "pub async fn credential_rate_limit(request: Request, next: Next) -> Response {{ {body} }}\n"
+        )
+    };
+    let one = "fn admits(key: &str) -> bool { CLIENT.check_and_consume(key) && shared(key) }\n";
     let two = "fn shared(key: &str) -> bool { NETWORK.check_and_consume(key) }\n";
     assert_eq!(auth_controller_line(EARLIER_CONTROLLER), Some(7));
+    // Checks in the functions it calls, directly or not, count.
     assert_eq!(
-        auth_controller_line(&format!("{EARLIER_CONTROLLER}{one}")),
+        auth_controller_line(&format!("{}{one}{two}", limit("admits(&key)"))),
+        None
+    );
+    assert_eq!(
+        auth_controller_line(&format!("{two}{one}{}", limit("admits(&key)"))),
+        None
+    );
+    assert_eq!(
+        auth_controller_line(&format!("{}{one}", limit("admits(&key)"))),
+        Some(1)
+    );
+    assert_eq!(
+        auth_controller_line(&limit(
+            "A.check_and_consume(&k) && k.map(|k| B.check_and_consume(&k))"
+        )),
+        None
+    );
+    // A function calling itself is read once.
+    let again = "fn admits(key: &str) -> bool { CLIENT.check_and_consume(key) || admits(key) }\n";
+    assert_eq!(
+        auth_controller_line(&format!("{}{again}", limit("admits(&key)"))),
+        Some(1)
+    );
+    // Checks elsewhere in the file do not.
+    let elsewhere = "fn login_by_email(email: &str) -> bool { EMAIL.check_and_consume(email) }\n\
+                     fn login_by_account(id: &str) -> bool { ACCOUNT.check_and_consume(id) }\n";
+    assert_eq!(
+        auth_controller_line(&format!("{EARLIER_CONTROLLER}{elsewhere}")),
         Some(7)
     );
     assert_eq!(
-        auth_controller_line(&format!("{EARLIER_CONTROLLER}{one}{two}")),
-        None
-    );
-    assert_eq!(
         auth_controller_line(&format!("{EARLIER_CONTROLLER}{one}{two}{two}")),
-        None
+        Some(7)
+    );
+    // Nor do functions of another module of the same name, or a signature
+    // without a body.
+    assert_eq!(
+        auth_controller_line(&format!(
+            "{}trait T {{ fn admits(&self); }}\n",
+            limit("limits::admits(&key)")
+        )),
+        Some(1)
     );
     // Names in comments and strings are not code.
     let mentioned = "// CLIENT.check_and_consume(key); NETWORK.check_and_consume(key)\nconst NOTE: &str = \"a.check_and_consume(k) b.check_and_consume(k)\";\n";
     assert_eq!(
         auth_controller_line(&format!("{mentioned}{EARLIER_CONTROLLER}")),
         Some(9)
+    );
+    assert_eq!(
+        auth_controller_line(&limit(
+            "// A.check_and_consume(&k) B.check_and_consume(&k)\n\"x.check_and_consume(k)\""
+        )),
+        Some(1)
     );
 }
 
