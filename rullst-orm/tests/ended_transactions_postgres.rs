@@ -35,6 +35,7 @@ async fn ended_transactions_are_reported_on_postgres() {
     .expect("initialize PostgreSQL");
     ended_transactions::exercise().await;
     audit_outside_a_transaction_is_stored().await;
+    a_native_enum_is_dropped_outside_a_transaction().await;
 }
 
 /// The ORM's own statements reach the database also without a transaction.
@@ -51,4 +52,29 @@ async fn audit_outside_a_transaction_is_stored() {
         .await
         .expect("read the audit");
     assert_eq!(stored, [("checked".to_string(),)]);
+}
+
+async fn a_native_enum_is_dropped_outside_a_transaction() {
+    use rullst_orm::schema::{Blueprint, DatabaseEnum, Schema};
+
+    struct Mood;
+    impl DatabaseEnum for Mood {
+        const TYPE_NAME: &'static str = "ended_mood";
+        const VARIANTS: &'static [&'static str] = &["calm"];
+    }
+    let types = || async {
+        Orm::raw("SELECT COUNT(*) FROM pg_type WHERE typname = 'ended_mood'")
+            .map_to::<(i64,)>()
+            .await
+            .expect("read the enum types")
+    };
+    Schema::create("ended_moods", |table: &mut Blueprint| {
+        table.native_enum::<Mood>("mood");
+    })
+    .await
+    .expect("create the enum");
+    assert_eq!(types().await, [(1,)]);
+    Schema::drop_if_exists("ended_moods").await.expect("table");
+    Schema::drop_native_enum::<Mood>().await.expect("enum");
+    assert_eq!(types().await, [(0,)]);
 }
