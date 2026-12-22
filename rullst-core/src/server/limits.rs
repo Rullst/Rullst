@@ -4,7 +4,9 @@
 //! below, which replace it).
 
 use super::builder::{Server, ServerError};
-use crate::config::ServerConfig;
+use crate::config::{
+    MAX_CONNECTIONS, MAX_TIMEOUT, ServerConfig, file_max_connections, file_timeout,
+};
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -12,11 +14,6 @@ mod body_deadline;
 mod connections;
 
 pub(crate) use body_deadline::apply_body_deadline;
-
-/// The longest timeout accepted: 24 hours.
-const MAX_TIMEOUT: Duration = Duration::from_secs(86_400);
-/// The largest `max_connections` accepted.
-const MAX_CONNECTIONS: usize = 1 << 20;
 
 /// The limits a [`Server`] applies; `None` leaves a limit off.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -81,12 +78,9 @@ fn timeout(
             )))
         }
         (Some(value), _) => Ok(Some(value)),
-        (None, Some(seconds)) if seconds == 0 || seconds > MAX_TIMEOUT.as_secs() => {
-            Err(ServerError::Configuration(format!(
-                "[server] {key} must be from 1 to 86400 seconds, got {seconds}"
-            )))
-        }
-        (None, Some(seconds)) => Ok(Some(Duration::from_secs(seconds))),
+        (None, Some(seconds)) => file_timeout(key, seconds)
+            .map(Some)
+            .map_err(ServerError::Configuration),
         (None, None) => Ok(None),
     }
 }
@@ -103,12 +97,9 @@ fn connections_limit(
             )))
         }
         (Some(value), _) => Ok(Some(value)),
-        (None, Some(value)) => match usize::try_from(value) {
-            Ok(value) if value != 0 && value <= MAX_CONNECTIONS => Ok(Some(value)),
-            _ => Err(ServerError::Configuration(format!(
-                "[server] max_connections must be from 1 to {MAX_CONNECTIONS}, got {value}"
-            ))),
-        },
+        (None, Some(value)) => file_max_connections(value)
+            .map(Some)
+            .map_err(ServerError::Configuration),
         (None, None) => Ok(None),
     }
 }
@@ -167,10 +158,14 @@ impl Server {
     /// CSRF check, an extractor or a handler streaming the body) waits for
     /// the next part, that read fails and the response is `408 Request
     /// Timeout` with `Connection: close`, whatever the reader answered; the
-    /// connection then closes. A body read to its end before the deadline,
-    /// a request without a body and the time a handler takes after reading
-    /// the body are not affected, nor are server-sent events and WebSocket
-    /// messages, which are not request bodies.
+    /// connection then closes without reading the rest of the body. A client
+    /// still sending at that moment may see a connection reset instead of
+    /// the `408`: the system answers the bytes still arriving with a reset,
+    /// and some clients (Windows ones always) discard a response they had
+    /// received when the reset arrives. A body read to its end before the
+    /// deadline, a request without a body and the time a handler takes
+    /// after reading the body are not affected, nor are server-sent events
+    /// and WebSocket messages, which are not request bodies.
     ///
     /// Setting this or any other limit of this group changes how the server
     /// accepts connections; see [`Self::max_connections`]. A value of zero
@@ -275,6 +270,17 @@ impl Server {
     /// and a slower reader of a large response is cut. Plan for about
     /// 1.5 MiB per limit: a 30-second limit keeps readers of about
     /// 100 KiB/s or more.
+    ///
+    /// With any limit of this group set, each write hands the system at most
+    /// 256 KiB, because Windows takes the whole of a write of any size while
+    /// the send buffer is not full: a large response body would otherwise
+    /// be taken at once and its connection closed, its place under
+    /// [`Self::max_connections`] freed, with the system still holding the
+    /// response for a client that never reads it. Linux and macOS take only
+    /// what fits, so on them the cap costs at most a system call per
+    /// 256 KiB. On Windows the bytes a client can leave unread are about the
+    /// send buffer plus 256 KiB. The loopback tests of these limits run on
+    /// Linux, macOS and Windows.
     ///
     /// Setting it changes how the server accepts connections; see
     /// [`Self::max_connections`]. A value of zero or over 24 hours stops

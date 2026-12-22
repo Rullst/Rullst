@@ -1,3 +1,4 @@
+use crate::generators::rullst_toml::journal_mode_is_valid;
 use clap::ArgMatches;
 use rullst_core::config::RullstConfig;
 use std::{
@@ -239,15 +240,6 @@ fn has_unknown_config(value: &toml::Table) -> bool {
             .as_table()
             .is_none_or(|table| table.keys().any(|key| !keys.contains(&key.as_str())))
     })
-}
-
-/// Core (with its ORM) refuses to start on a `[database]
-/// sqlite_journal_mode` other than `"wal"` or `"delete"`.
-fn journal_mode_is_valid(document: &toml::Table) -> bool {
-    document
-        .get("database")
-        .and_then(|database| database.get("sqlite_journal_mode"))
-        .is_none_or(|mode| matches!(mode.as_str(), Some("wal" | "delete")))
 }
 
 pub(super) fn load(matches: &ArgMatches) -> Result<Snapshot, InputError> {

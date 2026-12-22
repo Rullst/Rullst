@@ -127,6 +127,8 @@ async fn an_authentication_proof_covers_only_its_own_route_and_policy() {
             method: Method::POST,
             path: "/hooks/a".to_owned(),
             policy: policy.clone(),
+            route: "/hooks/a".to_owned(),
+            authentication: MachineAuthentication::Bearer,
         });
         request
     };

@@ -1,6 +1,7 @@
 //! Real generated SaaS/auth/database with an explicit test-only provider adapter,
 //! plus the generated registered sessions (sign-out, "Your devices", the
-//! session epoch) and the password change and reset flows.
+//! session epoch), the password change and reset flows, and the credential
+//! limit per client and per IPv6 /48.
 use cargo_rullst::{blueprints, generators::project::cargo_toml::build_cargo_toml};
 use std::{
     fs,
@@ -82,6 +83,17 @@ fn generated_saas_authorizes_only_current_bound_subscriptions() {
         "\n#[cfg(test)]\n#[path = \"password_flows_contract.rs\"]\nmod password_flows_contract;\n",
     );
     fs::write(path, source).unwrap();
+    fs::write(
+        root.join("src/controllers/credential_limits_contract.rs"),
+        include_str!("fixtures/credential_limits_contract.rs"),
+    )
+    .unwrap();
+    let path = root.join("src/controllers/auth_controller.rs");
+    let mut source = fs::read_to_string(&path).unwrap();
+    source.push_str(
+        "\n#[cfg(test)]\n#[path = \"credential_limits_contract.rs\"]\nmod credential_limits_contract;\n",
+    );
+    fs::write(path, source).unwrap();
     // The hot-reload blueprint compiles controllers in both the library and
     // binary test targets. Both must use the actual generated library router.
     let path = root.join("src/main.rs");
@@ -145,6 +157,17 @@ fn generated_saas_authorizes_only_current_bound_subscriptions() {
         String::from_utf8_lossy(&passwords.stdout)
             .contains("test controllers::password_controller::password_flows_contract::generated_password_flows_contract ... ok"),
         "the password flows contract did not run"
+    );
+    // The credential limit: per client, and a share for each IPv6 /48.
+    let credentials = success(
+        contract("generated_credential_limits_contract")
+            .output()
+            .unwrap(),
+    );
+    assert!(
+        String::from_utf8_lossy(&credentials.stdout)
+            .contains("test controllers::auth_controller::credential_limits_contract::generated_credential_limits_contract ... ok"),
+        "the credential limits contract did not run"
     );
     success(
         Command::new("cargo")

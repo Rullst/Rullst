@@ -148,8 +148,12 @@ that layer. The SaaS starter's `router()` shows the same routes registered one
 by one.
 
 `credential_rate_limit` allows ten submissions per minute for each connecting
-peer. Behind a reverse proxy, configure `[security] trusted_proxies` so clients
-do not share the proxy's budget.
+client (an IPv4 address or an IPv6 /64), and 120 a minute for the clients of
+one IPv6 /48 together, so that the /64s of one allocation do not each get ten
+(the subscribers of one residential or mobile operator can share a /48, and
+then its share). Both budgets are kept in the application process. Behind a
+reverse proxy, configure `[security] trusted_proxies` so clients do not share
+the proxy's budget.
 
 Reset emails go through the `Mail` facade: set `MAIL_DRIVER` and `MAIL_FROM`
 for staging and production, and `RULLST_PUBLIC_ORIGIN` to the application's

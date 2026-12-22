@@ -137,7 +137,7 @@ impl Server {
         for key in unknown_server_keys {
             tracing::warn!(
                 "Rullst.toml: `[server] {key}` is not a setting Rullst knows and is ignored; \
-                 check its spelling (`cargo rullst deploy:doctor` reports such keys)"
+                 check its spelling (`cargo rullst doctor` names such keys)"
             );
         }
 
