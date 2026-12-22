@@ -294,11 +294,44 @@ fn after_async(tokens: &[TokenTree]) -> &[TokenTree] {
     match body {
         // A result type may hold a `,`; braces follow it.
         [first, second, ..] if is_punct(first, '-') && is_punct(second, '>') => after_item(body),
-        _ => body
-            .splitn(2, |token| is_punct(token, ',') || is_punct(token, ';'))
-            .nth(1)
-            .unwrap_or_default(),
+        _ => after_expression(body),
     }
+}
+
+/// What follows the first `,` or `;` that is not in the generics of a `::<..>`.
+fn after_expression(mut tokens: &[TokenTree]) -> &[TokenTree] {
+    while let Some((token, after)) = tokens.split_first() {
+        if is_punct(token, ',') || is_punct(token, ';') {
+            return after;
+        }
+        tokens = match tokens {
+            [first, second, third, generics @ ..]
+                if is_punct(first, ':') && is_punct(second, ':') && is_punct(third, '<') =>
+            {
+                after_generics(generics)
+            }
+            _ => after,
+        };
+    }
+    tokens
+}
+
+/// What follows the `>` that closes the generics that `tokens` start in, or
+/// `tokens` themselves when nothing closes them. The `>` of `->` does not.
+fn after_generics(tokens: &[TokenTree]) -> &[TokenTree] {
+    let (mut open, mut arrow) = (1, false);
+    for (index, token) in tokens.iter().enumerate() {
+        if is_punct(token, '<') {
+            open += 1;
+        } else if is_punct(token, '>') && !arrow {
+            open -= 1;
+        }
+        if open == 0 {
+            return &tokens[index + 1..];
+        }
+        arrow = is_punct(token, '-');
+    }
+    tokens
 }
 
 fn is_brace(token: &TokenTree) -> bool {
@@ -340,6 +373,16 @@ mod tests {
             ("run(async move |P { x }: P| { x.await }, 1)", false),
             ("run(async |x| -> u8 { x.await }, 1)", false),
             ("run(async |x| -> Pair<u8, u8> { x.await }, 1)", false),
+            // The generics of the body may hold a `,`.
+            ("run(async |x| own::<u8, u8>(x).await, 1)", false),
+            ("run(async |x| own::<u8, u8>(x).await, y.await)", true),
+            ("run(async |x| own::<A<u8, B<u8>>, u8>(x).await, 1)", false),
+            ("run(async |x| own::<A<u8>, u8>(x), y.await)", true),
+            ("run(async |x| own::<fn(u8) -> u8, u8>(x).await, 1)", false),
+            ("run(async |x| own::<u8>(x); y.await)", true),
+            ("run(async |x| x::<u8, y.await)", true),
+            ("run(async |x| x < 1, y.await > 2)", true),
+            ("run(async |x| x:<u8, y.await>(1))", true),
             ("fn inner() { own!(x.await) } 1", false),
             ("use a::{b, c}; x.await", true),
             // A word of `html!` text, and an SVG element.

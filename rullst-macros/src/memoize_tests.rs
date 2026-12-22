@@ -143,6 +143,14 @@ fn a_part_that_nothing_uses_is_left_out() {
             "fn f<T>(a: i32) -> i32 { fn g<T>(a: T) -> T { a } g(a) }",
             "fn f (a : i32) -> i32",
         ),
+        (
+            "fn f<const N: i32>(a: i32) -> i32 { const N: i32 = 3; N + a }",
+            "fn f (a : i32) -> i32",
+        ),
+        (
+            "fn f<const N: i32>(a: i32) -> i32 { { N + a } const r#N: i32 = 3; }",
+            "fn f (a : i32) -> i32",
+        ),
         ("fn f(_: i32, b: i32) -> i32 { b }", "fn f (b : i32) -> i32"),
         ("fn f((a, B): (i32, i32)) -> i32 { B }", "fn f () -> i32"),
     ] {
@@ -151,6 +159,26 @@ fn a_part_that_nothing_uses_is_left_out() {
         assert!(!expanded.contains("compile_error"), "{source}: {expanded}");
         assert!(!expanded.contains("deprecated"), "{source}: {expanded}");
     }
+}
+
+/// The parameter is in the key, so it must stay wherever it may be meant.
+#[test]
+fn a_const_parameter_stays_unless_a_const_of_the_whole_body_hides_it() {
+    for (parameter, body) in [
+        ("const N: i32", "{ const N: i32 = 3; } N + a"),
+        ("const N: i32", "#[cfg(any())] const N: i32 = 3; N + a"),
+        ("const N: i32", "const M: i32 = 3; N + a"),
+        ("const N: i32", "static N: i32 = 3; N + a"),
+        ("const N: i32, const M: i32", "const N: i32 = 3; N + M"),
+        // A type and a constant of one name are two things.
+        ("T", "const T: i32 = 3; size_of::<T>() as i32 + a"),
+    ] {
+        let expanded = expanded(&format!("fn f<{parameter}>(a: i32) -> i32 {{ {body} }}"));
+        let kept = signature(&expanded);
+        assert!(kept.starts_with("fn f < "), "{body}: {kept}");
+    }
+    let expanded = expanded("fn f<const N: usize>(a: [i32; N]) -> i32 { const N: i32 = 3; N }");
+    assert!(signature(&expanded).starts_with("fn f < const N"));
 }
 
 #[test]

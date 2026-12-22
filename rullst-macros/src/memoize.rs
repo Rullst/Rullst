@@ -35,7 +35,7 @@ pub(crate) fn expand_memoize(input_fn: &syn::ItemFn) -> TokenStream {
         syn::Safety::Unsafe(token) => Some(token),
         _ => None,
     };
-    let (generics, where_clause) = generics(sig, &body_tokens);
+    let (generics, where_clause) = generics(sig, body, &body_tokens);
 
     let mut parameters = Vec::new();
     let mut arg_names = Vec::new();
@@ -137,7 +137,11 @@ fn needs_a_dropped_part(attribute: &syn::Attribute, sig: &syn::Signature) -> boo
 
 /// The generic parameters and `where` clause to keep. Type and const
 /// parameters that nothing but their own bounds names are left out together.
-fn generics(sig: &syn::Signature, body: &TokenStream) -> (syn::Generics, Option<syn::WhereClause>) {
+fn generics(
+    sig: &syn::Signature,
+    block: &syn::Block,
+    body: &TokenStream,
+) -> (syn::Generics, Option<syn::WhereClause>) {
     let mut generics = sig.generics.clone();
     let where_clause = generics.where_clause.take();
     let names: Vec<String> = generics
@@ -152,9 +156,16 @@ fn generics(sig: &syn::Signature, body: &TokenStream) -> (syn::Generics, Option<
         .collect();
     let (inputs, output) = (&sig.inputs, &sig.output);
     let known = |name: &str| names.iter().any(|known| known == name);
+    // An item of the block hides a const parameter in all of it.
+    let hidden = |name: &str| {
+        generics.params.iter().any(|parameter| {
+            matches!(parameter, syn::GenericParam::Const(parameter)
+                if scan::name_of(&parameter.ident) == name && defines_const(block, name))
+        })
+    };
     if names.is_empty()
         || scan::mentions(quote!(#inputs #output), &known)
-        || scan::body_mentions(body.clone(), &known)
+        || scan::body_mentions(body.clone(), &|name: &str| known(name) && !hidden(name))
     {
         return (generics, where_clause);
     }
@@ -164,6 +175,15 @@ fn generics(sig: &syn::Signature, body: &TokenStream) -> (syn::Generics, Option<
         .filter(|parameter| matches!(parameter, syn::GenericParam::Lifetime(_)))
         .collect();
     (generics, None)
+}
+
+/// Whether `block` itself has a `const` item called `name`. One with an
+/// attribute does not count, because a `cfg` can remove it.
+fn defines_const(block: &syn::Block, name: &str) -> bool {
+    block.stmts.iter().any(|statement| {
+        matches!(statement, syn::Stmt::Item(syn::Item::Const(item))
+            if item.attrs.is_empty() && scan::name_of(&item.ident) == name)
+    })
 }
 
 /// Whether the body names something that `pattern` binds. A pattern's types
