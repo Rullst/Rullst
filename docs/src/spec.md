@@ -1538,7 +1538,9 @@ Mailjet and Mailtrap transports added in 12.1 were removed in 13.0.
 **13.1 Mail reliability:** `LocalAttachmentInspector` scans an attachment of
 64 KiB or more on the blocking pool, with one permit per CPU that is held until
 the scan ends; a scan that cannot finish is `Unavailable`, so the guard refuses
-the message.
+the message. `TrackingVerifier` drops expired tokens in expiry order instead of
+walking every remembered token on each call; it still refuses a new token while
+`max_entries` live ones are remembered.
 
 **v13 Mail provider scope:** `rullst-mail` keeps Resend, AWS SES (native SigV4
 behind `aws-ses`, or the offline fixture and explicit bearer proxy), SendPulse

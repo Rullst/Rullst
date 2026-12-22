@@ -430,6 +430,14 @@ Ok(())
 }
 ```
 
+`TrackingVerifier` remembers a consumed token until it expires, in the memory
+of one process. While `max_entries` live tokens are remembered it refuses a new
+one with `TrackingError::ReplayStoreUnavailable`, because forgetting one would
+let it count twice. Choose `max_entries` above the opens and clicks you expect
+within one TTL. A click endpoint should still redirect the reader on
+`ReplayStoreUnavailable` and `ReplayDetected`: take the destination from
+`TrackingEngine::verify_click_token_at` and only leave the click uncounted.
+
 ---
 
 ### 9. Transactional Test Fixtures with `MailFactory`
