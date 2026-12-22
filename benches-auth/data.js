@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797935221769,
+  "lastUpdate": 1797939489334,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -31309,6 +31309,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 2194,
             "range": "± 111",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8fcafb753ec66d1443c01fe5a6aa920aeb4a40bc",
+          "message": "perf(mail): read PostgreSQL suppression state without the namespace lock (#1100)\n\n* perf(mail): read PostgreSQL suppression state without the namespace lock\n\nlookup reads the recipient row, then the namespace binding and clock, in a\nREAD ONLY transaction: no FOR UPDATE, no clock write, no WAL flush.\nIngestion and retention keep the lock. SuppressionGuard repeats a lookup\nthat returned StorageUnavailable after 200 ms and 1 s, within 15 s.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(mail): say lookups no longer advance the suppression clock mark\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(mail): pin the retry pause at the exact budget boundary\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T07:58:44-03:00",
+          "tree_id": "de8d0af1f0a67cf546da3d48e6737e2f51e8a3f3",
+          "url": "https://github.com/Rullst/Rullst/commit/8fcafb753ec66d1443c01fe5a6aa920aeb4a40bc"
+        },
+        "date": 1797939488417,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 1050,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 746,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1773,
+            "range": "± 17",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 4203,
+            "range": "± 21",
             "unit": "ns/iter"
           }
         ]
