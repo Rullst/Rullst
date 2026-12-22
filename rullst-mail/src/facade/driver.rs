@@ -30,6 +30,7 @@ pub(super) enum DriverSpec {
         port: u16,
         username: Option<String>,
         password: Option<String>,
+        reuse: Option<SmtpReuse>,
     },
     #[cfg(not(feature = "mail-smtp"))]
     Smtp,
@@ -93,6 +94,7 @@ impl DriverSpec {
                     port: smtp_port(value("MAIL_PORT")?)?,
                     username: value("MAIL_USERNAME")?,
                     password: value("MAIL_PASSWORD")?,
+                    reuse: smtp_reuse(settings)?,
                 }
             }
             #[cfg(not(feature = "mail-smtp"))]
@@ -125,7 +127,14 @@ impl DriverSpec {
                 port,
                 username,
                 password,
-            } => Box::new(SmtpDriver::try_new(host, port, username, password)?),
+                reuse,
+            } => {
+                let driver = SmtpDriver::try_new(host, port, username, password)?;
+                Box::new(match reuse {
+                    Some(limits) => driver.with_connection_reuse(limits),
+                    None => driver,
+                })
+            }
             #[cfg(not(feature = "mail-smtp"))]
             Self::Smtp => Box::new(SmtpDriver),
             Self::Resend(api_key) => Box::new(ResendDriver::try_new(api_key)?),
@@ -230,6 +239,49 @@ fn smtp_port(setting: Option<String>) -> Result<u16, MailError> {
                 MailError::ConfigError("MAIL_PORT must be an integer from 1 to 65535".to_string())
             }),
         _ => Ok(25),
+    }
+}
+
+/// The `MAIL_SMTP_*` reuse settings. The limits are validated even while reuse
+/// is off, so a bad value does not wait for the switch to be noticed.
+#[cfg(feature = "mail-smtp")]
+fn smtp_reuse(settings: &MailSettings) -> Result<Option<SmtpReuse>, MailError> {
+    let value = |name: &str| -> Result<Option<String>, MailError> {
+        let value = settings.value(name)?;
+        Ok(value
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty()))
+    };
+    let number = |name: &str, maximum: u32| -> Result<Option<u32>, MailError> {
+        value(name)?
+            .map(|text| {
+                text.parse::<u32>()
+                    .ok()
+                    .filter(|number| (1..=maximum).contains(number))
+                    .ok_or_else(|| {
+                        MailError::ConfigError(format!(
+                            "{name} must be an integer from 1 to {maximum}"
+                        ))
+                    })
+            })
+            .transpose()
+    };
+    let mut limits = SmtpReuse::new();
+    if let Some(connections) = number("MAIL_SMTP_MAX_CONNECTIONS", 100)? {
+        limits = limits.max_connections(connections)?;
+    }
+    if let Some(seconds) = number("MAIL_SMTP_IDLE_SECONDS", 600)? {
+        limits = limits.idle_timeout(std::time::Duration::from_secs(seconds.into()))?;
+    }
+    if let Some(messages) = number("MAIL_SMTP_MESSAGES_PER_CONNECTION", 10_000)? {
+        limits = limits.messages_per_connection(messages)?;
+    }
+    match value("MAIL_SMTP_REUSE_CONNECTIONS")?.as_deref() {
+        None | Some("false") => Ok(None),
+        Some("true") => Ok(Some(limits)),
+        Some(_) => Err(MailError::ConfigError(
+            "MAIL_SMTP_REUSE_CONNECTIONS must be true or false".to_string(),
+        )),
     }
 }
 

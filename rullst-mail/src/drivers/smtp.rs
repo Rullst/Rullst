@@ -10,8 +10,25 @@ use crate::mock::{record_offline_delivery, validate_credential};
 #[cfg(feature = "mail-smtp")]
 use crate::pipeline::DeliveryPipeline;
 use async_trait::async_trait;
+#[cfg(feature = "mail-smtp")]
+use std::sync::atomic::{AtomicU64, Ordering};
 
-/// An SMTP mail driver
+#[cfg(feature = "mail-smtp")]
+#[path = "smtp/connection.rs"]
+mod connection;
+#[cfg(feature = "mail-smtp")]
+#[path = "smtp/pool.rs"]
+mod pool;
+#[cfg(feature = "mail-smtp")]
+#[path = "smtp/reuse.rs"]
+mod reuse;
+#[cfg(feature = "mail-smtp")]
+pub use reuse::SmtpReuse;
+
+/// An SMTP mail driver.
+///
+/// It opens and closes one connection per message unless
+/// [`Self::with_connection_reuse`] turns reuse on.
 #[cfg(feature = "mail-smtp")]
 #[non_exhaustive]
 pub struct SmtpDriver {
@@ -24,6 +41,12 @@ pub struct SmtpDriver {
     pub username: Option<String>,
     /// Optional password for authentication.
     pub password: Option<String>,
+    /// The connections kept open between messages, when reuse is on.
+    pool: Option<pool::SmtpPool>,
+    opened: AtomicU64,
+    /// A certificate authority trusted besides the public ones. Only the
+    /// tests, whose relay signs its own certificate, set it.
+    extra_root: Option<lettre::transport::smtp::client::Certificate>,
 }
 
 #[cfg(feature = "mail-smtp")]
@@ -40,9 +63,48 @@ impl SmtpDriver {
             port,
             username,
             password,
+            pool: None,
+            opened: AtomicU64::new(0),
+            extra_root: None,
         };
         driver.validate_config()?;
         Ok(driver)
+    }
+
+    /// Keeps connections open between messages, within `limits` (13.1.0).
+    ///
+    /// Keep the driver: its connections close when it is dropped. The
+    /// connections belong to this driver and to its host, port and
+    /// credentials; changing one of those fields closes the idle ones.
+    ///
+    /// - A send that finds [`SmtpReuse::max_connections`] busy waits.
+    /// - An idle connection is checked with `NOOP` before it carries a
+    ///   message. If the relay closed it, or ends the session before any
+    ///   message content was sent, the message goes over a new connection.
+    /// - Once content was being sent, a lost connection is an error and the
+    ///   driver never sends that message again: the relay may have accepted
+    ///   it. A caller that retries the error may deliver it twice, as without
+    ///   reuse.
+    /// - A failed or cancelled send closes its connection.
+    /// - A connection is reused only on the Tokio runtime that opened it.
+    pub fn with_connection_reuse(mut self, limits: SmtpReuse) -> Self {
+        self.pool = Some(pool::SmtpPool::new(limits));
+        self
+    }
+
+    /// How many SMTP connections this driver has started to open, including
+    /// failed attempts (13.1.0). Without reuse it is one per message sent.
+    pub fn connections_opened(&self) -> u64 {
+        self.opened.load(Ordering::Relaxed)
+    }
+
+    fn tls_parameters(&self) -> Result<lettre::transport::smtp::client::TlsParameters, MailError> {
+        let builder = lettre::transport::smtp::client::TlsParameters::builder(self.host.clone());
+        let builder = match &self.extra_root {
+            Some(root) => builder.add_root_certificate(root.clone()),
+            None => builder,
+        };
+        builder.build().map_err(|_| invalid_relay())
     }
 
     /// Returns whether SMTP or the deterministic offline fallback will be used.
@@ -118,13 +180,22 @@ impl MailDriver for SmtpDriver {
             return record_offline_delivery("smtp", message);
         }
 
+        if let Some(pool) = &self.pool {
+            return pool
+                .send(self, email.envelope(), &email.formatted(), &self.opened)
+                .await;
+        }
+
         let relay = match smtp_tls_for_port(self.port) {
             SmtpTls::Implicit => AsyncSmtpTransport::<Tokio1Executor>::relay(&self.host),
             SmtpTls::StartTls => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&self.host),
         };
-        let mut builder = relay
-            .map_err(|_| MailError::ConfigError("SMTP relay configuration is invalid".to_string()))?
-            .port(self.port);
+        let mut builder = relay.map_err(|_| invalid_relay())?.port(self.port);
+        if self.extra_root.is_some() {
+            builder = builder.tls(lettre::transport::smtp::client::Tls::Required(
+                self.tls_parameters()?,
+            ));
+        }
 
         if let (Some(user), Some(pass)) = (
             present_credential(self.username.as_deref()),
@@ -134,9 +205,15 @@ impl MailDriver for SmtpDriver {
         }
 
         let transport = builder.build();
+        self.opened.fetch_add(1, Ordering::Relaxed);
         transport.send(email).await.map_err(classify_smtp_error)?;
         Ok(())
     }
+}
+
+#[cfg(feature = "mail-smtp")]
+fn invalid_relay() -> MailError {
+    MailError::ConfigError("SMTP relay configuration is invalid".to_string())
 }
 
 /// How the SMTP client obtains TLS. Plaintext delivery is never used.
@@ -363,6 +440,13 @@ mod tests {
 #[cfg(all(test, feature = "mail-smtp"))]
 #[path = "smtp_tests.rs"]
 mod contract_tests;
+
+#[cfg(all(test, feature = "mail-smtp"))]
+#[path = "smtp/relay_fixture.rs"]
+mod relay_fixture;
+#[cfg(all(test, feature = "mail-smtp"))]
+#[path = "smtp/reuse_tests.rs"]
+mod reuse_tests;
 
 /// Placeholder SMTP driver if Cargo feature is not enabled
 #[cfg(not(feature = "mail-smtp"))]

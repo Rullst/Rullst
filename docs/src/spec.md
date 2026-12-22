@@ -1561,6 +1561,19 @@ without it decode unchanged. Applications implement other providers with `MailDr
 built-in drivers' contract with `conformance::check_mail_driver`
 ([Provider conformance kits](provider-conformance.md)).
 
+**13.1 SMTP connection reuse:** `SmtpDriver` opens and closes one connection
+per message unless `with_connection_reuse(SmtpReuse)` or
+`MAIL_SMTP_REUSE_CONNECTIONS=true` turns reuse on. Reuse is bounded by
+`MAIL_SMTP_MAX_CONNECTIONS` (1 to 100, default 3, busy and idle together),
+`MAIL_SMTP_IDLE_SECONDS` (1 to 600, default 30) and
+`MAIL_SMTP_MESSAGES_PER_CONNECTION` (1 to 10,000, default 100); an invalid
+value is `MailError::ConfigError` naming the setting. A reused connection that
+ends before message content was sent is replaced once. After content was being
+sent, the driver must report an error and must not send the message again. A
+failed or cancelled send never returns its connection, changed connection
+settings never use an earlier connection, and a connection is used only on the
+Tokio runtime that opened it.
+
 **12.1 one-time Stripe foundation:** a separate fixed-price `mode=payment`
 contract checks active provider catalog amount/currency before creation and
 binds session, owner, customer, attempt, price and mode. Receipt reads validate
