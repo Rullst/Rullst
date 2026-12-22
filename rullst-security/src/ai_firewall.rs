@@ -145,12 +145,12 @@ impl LlmFirewall {
     /// Inspects a prompt and attributes a block to `client_ip`, a canonical IP
     /// address or `unknown`.
     fn inspect_prompt_from(raw_prompt: &str, client_ip: &str) -> PromptSafetyReport {
-        SecurityStore::global().record_prompt_inspected();
+        telemetry().record_prompt_inspected();
 
         // 1. Detect invisible unicode poisoning
         if unicode::contains_refused_invisible(raw_prompt) {
             let matched = "Zero-width unicode detected".to_string();
-            SecurityStore::global().record_prompt_injection_blocked(client_ip, &matched);
+            telemetry().record_prompt_injection_blocked(client_ip, &matched);
             return PromptSafetyReport {
                 is_safe: false,
                 threat_category: Some(PromptThreatCategory::InvisibleUnicode),
@@ -164,7 +164,7 @@ impl LlmFirewall {
         // 2. Direct Jailbreaks
         for pattern in Self::JAILBREAK_PATTERNS {
             if normalized.contains(pattern) {
-                SecurityStore::global().record_prompt_injection_blocked(client_ip, pattern);
+                telemetry().record_prompt_injection_blocked(client_ip, pattern);
                 return PromptSafetyReport {
                     is_safe: false,
                     threat_category: Some(PromptThreatCategory::DirectJailbreak),
@@ -177,7 +177,7 @@ impl LlmFirewall {
         // 3. System Prompt Leakage
         for pattern in Self::LEAKAGE_PATTERNS {
             if normalized.contains(pattern) {
-                SecurityStore::global().record_prompt_injection_blocked(client_ip, pattern);
+                telemetry().record_prompt_injection_blocked(client_ip, pattern);
                 return PromptSafetyReport {
                     is_safe: false,
                     threat_category: Some(PromptThreatCategory::SystemPromptLeakage),
@@ -190,7 +190,7 @@ impl LlmFirewall {
         // 4. Tokenizer Delimiter Collision
         for pattern in Self::DELIMITER_PATTERNS {
             if normalized.contains(pattern) {
-                SecurityStore::global().record_prompt_injection_blocked(client_ip, pattern);
+                telemetry().record_prompt_injection_blocked(client_ip, pattern);
                 return PromptSafetyReport {
                     is_safe: false,
                     threat_category: Some(PromptThreatCategory::DelimiterHijacking),
@@ -205,7 +205,7 @@ impl LlmFirewall {
             && (normalized.contains("http://") || normalized.contains("https://"))
         {
             let matched = "Markdown image callback beacon".to_string();
-            SecurityStore::global().record_prompt_injection_blocked(client_ip, &matched);
+            telemetry().record_prompt_injection_blocked(client_ip, &matched);
             return PromptSafetyReport {
                 is_safe: false,
                 threat_category: Some(PromptThreatCategory::DataExfiltration),
@@ -361,6 +361,24 @@ pub async fn ai_firewall_middleware(req: Request, next: Next) -> Response {
 
     let reconstructed_req = Request::from_parts(parts, axum::body::Body::from(bytes));
     next.run(reconstructed_req).await
+}
+
+/// The store blocked and inspected prompts are recorded in: the process-wide
+/// [`SecurityStore::global`], or in tests the store [`TEST_STORE`] sets for the
+/// current thread, so a test does not read events that parallel tests push
+/// into the bounded global buffer.
+fn telemetry() -> &'static SecurityStore {
+    #[cfg(test)]
+    if let Some(store) = TEST_STORE.with(std::cell::Cell::get) {
+        return store;
+    }
+    SecurityStore::global()
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_STORE: std::cell::Cell<Option<&'static SecurityStore>> =
+        const { std::cell::Cell::new(None) };
 }
 
 #[cfg(test)]

@@ -1229,8 +1229,9 @@ Provide explicit deployment initialization and ordinary startup without DDL or
 missing-state repair. Runtime operates without schema mutation privileges, on
 one authoritative writable PostgreSQL database with verified remote TLS,
 permanent tables, durable commit settings, bounded pools/waits and whole-operation
-deadlines. Serialize event application, lookup and retention through the
-namespace control row. Atomically record replay evidence and recipient state;
+deadlines. Serialize event application and retention through the namespace
+control row; since 13.1 a lookup reads in a read-only transaction without that
+lock or a write, and sees every suppression committed before it starts. Atomically record replay evidence and recipient state;
 cancellation, conflicting events or quota failures must not leave partial state.
 Recheck persisted server time and storage durability before reporting outcomes.
 The persisted time is a monotonic high-water mark: a host clock at most 300
