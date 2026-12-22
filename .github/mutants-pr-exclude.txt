@@ -46,7 +46,7 @@ rullst-messaging/src/schedules/relay.rs
 rullst-messaging/src/schedules/storage.rs
 rullst-messaging/src/schedules/tick.rs
 
-# PostgreSQL and MySQL login challenges: .github/check-connect-sql.py.
+# PostgreSQL and MySQL/MariaDB login challenges: .github/check-connect-sql.py.
 rullst-connect/src/challenge/sql/postgres.rs
 rullst-connect/src/challenge/sql/mysql.rs
 

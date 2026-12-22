@@ -113,6 +113,53 @@ pub async fn exercise<DB: ChallengeDatabase>(pool: sqlx::Pool<DB>) {
     assert_eq!(purge.count().await.unwrap(), 0);
 
     concurrent_takes_have_one_winner(purge).await;
+    a_full_store_serves_every_concurrent_save(pool).await;
+}
+
+/// Saves that make room at the same time, while the oldest challenge is
+/// consumed: none fails, and nothing is consumed twice.
+async fn a_full_store_serves_every_concurrent_save<DB: ChallengeDatabase>(pool: sqlx::Pool<DB>) {
+    const LIMIT: u32 = 5;
+    let store = SqlChallengeStore::open(pool, LIMIT)
+        .await
+        .unwrap()
+        .replace_oldest_when_full();
+    for round in 0..20 {
+        let oldest = store.save(&challenge(NOW, NOW + 100)).await.unwrap();
+        for offset in 1..u64::from(LIMIT) {
+            let live = challenge(NOW, NOW + 100 + offset);
+            store.save(&live).await.unwrap();
+        }
+        let saves: Vec<_> = (0..24)
+            .map(|offset| {
+                let store = store.clone();
+                tokio::spawn(async move { store.save(&challenge(NOW, NOW + 300 + offset)).await })
+            })
+            .collect();
+        let takes: Vec<_> = (0..4)
+            .map(|_| {
+                let (store, oldest) = (store.clone(), oldest.clone());
+                tokio::spawn(async move { store.take(&oldest, NOW).await })
+            })
+            .collect();
+        for save in saves {
+            save.await.unwrap().unwrap();
+        }
+        let mut winners = 0;
+        for take in takes {
+            match take.await.unwrap() {
+                Ok(_) => winners += 1,
+                Err(error) => assert_eq!(error, ChallengeError::NotFound, "round {round}"),
+            }
+        }
+        assert!(winners <= 1, "round {round}: {winners}");
+        // Saves that found room after the take can pass the limit together, as
+        // documented; the next one brings the table back to it.
+        store.save(&challenge(NOW, NOW + 400)).await.unwrap();
+        let entries = store.count().await.unwrap();
+        assert!((1..=u64::from(LIMIT)).contains(&entries), "{entries}");
+        assert_eq!(store.purge_expired(NOW + 600, 100).await, Ok(entries));
+    }
 }
 
 /// Leaves the table as it found it: with four rows that expire at

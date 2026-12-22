@@ -231,11 +231,11 @@ fn count_from(value: i64) -> Result<u64, ChallengeError> {
     u64::try_from(value).map_err(|_| ChallengeError::CorruptStorage("entry count"))
 }
 
-async fn finish<DB: Database, T>(
+async fn finish<DB: Database, T, E: From<ChallengeError>>(
     transaction: Transaction<'static, DB>,
-    result: Result<T, ChallengeError>,
+    result: Result<T, E>,
     operation: &'static str,
-) -> Result<T, ChallengeError> {
+) -> Result<T, E> {
     match result {
         Ok(value) => {
             transaction
