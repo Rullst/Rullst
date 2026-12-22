@@ -1,18 +1,18 @@
 //! Which readings of a text the image readers judge.
 
 use super::markdown_decode::decoded_output;
-use super::{html_images, markdown_images, markdown_parser};
+use super::{html_images, markdown_attributes, markdown_images, markdown_parser};
 
 /// Longest text, in bytes, whose images are read one by one. Reading them
 /// takes time in proportion to the text, so a longer text that could hold
 /// an image in any reading is refused without reading its images, as a
 /// reader refuses an image it cannot classify. 64 KiB, the most a reply
-/// stored for replay holds, takes about 0.11 s in a release build for the
+/// stored for replay holds, takes about 0.12 s in a release build for the
 /// slowest text found among 1,812 generated shapes; the readings judged
 /// for one text are bounded too (`MAX_JUDGED_BYTES` in `markdown_images`).
 pub(crate) const MAX_READ_BYTES: usize = 64 * 1024;
 
-/// One of the three image readers.
+/// One of the image readers.
 #[derive(Clone, Copy, Debug)]
 enum Reader {
     /// The CommonMark parser (`markdown_parser.rs`).
@@ -21,6 +21,9 @@ enum Reader {
     Brackets,
     /// The raw HTML reader (`html_images.rs`).
     Html,
+    /// The reader of attributes a renderer writes from Markdown
+    /// (`markdown_attributes.rs`).
+    Attributes,
 }
 
 impl Reader {
@@ -29,6 +32,7 @@ impl Reader {
             Self::Parser => markdown_parser::has_remote_image(reading),
             Self::Brackets => markdown_images::has_remote_image(reading),
             Self::Html => html_images::has_remote_image(reading),
+            Self::Attributes => markdown_attributes::has_remote_attribute(reading),
         }
     }
 
@@ -39,6 +43,8 @@ impl Reader {
             Self::Parser => markdown_parser::could_hold_image(reading),
             Self::Brackets => markdown_images::could_hold_image(reading),
             Self::Html => html_images::could_hold_image(reading),
+            // Linear, so it needs no size bound.
+            Self::Attributes => markdown_attributes::has_remote_attribute(reading),
         }
     }
 }
@@ -53,7 +59,7 @@ impl Reader {
 /// lowercased normalized text and, when it differs, the lowercased text as
 /// written. Some renderers delete control characters before parsing, which
 /// can join an image's `!`, brackets and destination, so when the text holds
-/// one the three readers also read it without them. One renderer drops
+/// one the readers also read it without them. One renderer drops
 /// backslashes and decodes decimal references in the HTML it writes, which
 /// can make a tag, so the HTML reader also reads the text, with and without
 /// those control characters, that way.
@@ -112,6 +118,11 @@ impl Readings {
             (Reader::Html, without_lowercase),
             (Reader::Html, self.decoded_lowercase.as_deref()),
             (Reader::Html, self.decoded_without_controls.as_deref()),
+            (Reader::Attributes, Some(lowercase)),
+            (Reader::Attributes, written),
+            (Reader::Attributes, without_lowercase),
+            (Reader::Attributes, self.decoded_lowercase.as_deref()),
+            (Reader::Attributes, self.decoded_without_controls.as_deref()),
         ]
         .into_iter()
         .filter_map(|(reader, reading)| reading.map(|reading| (reader, reading)))

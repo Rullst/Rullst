@@ -5394,7 +5394,7 @@ provider](capital-custom-provider.md)); the
   of a block in a text with definitions, a removal repeated too often, or
   readings that with the text hold more than 256 KiB, which a definition
   plus a quoted list can reach from about 50 KiB) is refused. U+2424 counts as white space
-  between an image's label and its target. The three image readers
+  between an image's label and its target. The image readers
   also read it without its C0 control characters other than tab and line
   feed. A nested `]` followed by white space and `(` makes a label
   unclear, and white space between the slashes of a leading `//` counts as
@@ -5406,15 +5406,25 @@ provider](capital-custom-provider.md)); the
   a `:` or a `//` or backslash authority, as written or after HTML
   character references (percent-encoding is not decoded); the tags are also
   looked for with decimal references and backslash escapes decoded in the
-  whole text, as one renderer writes them. More than 64
+  whole text, as one renderer writes them. Since 13.1.0-rc.2 an attribute
+  that a renderer could write from a label, destination, title, table
+  heading or code language with an unescaped quotation mark, or from an
+  attribute list in braces, is refused when it is `src`, `srcset`,
+  `imagesrcset`, `background` or `poster` with a value that is not
+  certainly local, a `style` value with a function that can take an
+  address, an event handler or `srcdoc`; so is a construct one renderer
+  writes as an embedded frame. When such an attribute's value could stay
+  open where the construct ends, one of these attributes anywhere in the
+  text is refused. More than 64
   such pairs in a tag, a value over 4 KiB and more than 64 such tags in a
   text are refused. Since 13.1.0-rc.2 the image readers read texts of at
-  most 64 KiB, so the check's time stays bounded (about 0.11 s in a
+  most 64 KiB, so the check's time stays bounded (about 0.12 s in a
   release build for the slowest of 1,812 generated 64 KiB shapes): a
   longer text that holds
   a `![` or such a tag in any of the readings is refused unread, and one
-  that holds neither is accepted by them, as before. Other elements,
-  CSS and `<meta>` refresh are not inspected. Invisible controls are refused
+  that holds neither is accepted by them, as before. Other elements, CSS
+  and event handlers in tags the text itself holds, and `<meta>` refresh
+  are not inspected. Invisible controls are refused
   as `invisible_unicode`, except the characters ordinary text uses (removed
   before phrase matching), flag emoji whose tag characters spell an
   ISO 3166-2 subdivision code of the built-in table, and one ideographic

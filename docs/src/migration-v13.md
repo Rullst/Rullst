@@ -2667,7 +2667,10 @@ Most applications have nothing to change.
   refuses 3 Markdown sections more (one changelog section, in three
   versions of a crate). A text for which these readings cannot be made
   within their bounds is refused too, such as one with more than three
-  definitions holding a `!` near an image. It also refuses raw HTML `img`, `image`, `source`,
+  definitions holding a `!` near an image. An attribute that loads an
+  address or runs a script, and that a renderer could write from Markdown
+  text without escaping it, is refused as well; on the same sources this
+  refuses no text more. It also refuses raw HTML `img`, `image`, `source`,
   `input`, `video` and `audio` tags whose source attributes are not
   certainly local, `data:` URLs included, wherever they stand. Such a text
   that 13.0.0 accepted, such as a prompt or retrieved passage that quotes a

@@ -46,7 +46,7 @@ const MAX_SWEPT_VALUES: usize = 64;
 
 /// Longest value the sweep reads; one that does not end within it is
 /// remote.
-const MAX_SWEPT_VALUE_BYTES: usize = 4_096;
+pub(super) const MAX_SWEPT_VALUE_BYTES: usize = 4_096;
 
 /// Whether the lowercased `text` holds an image tag with a source that is
 /// not certainly local.
@@ -118,7 +118,7 @@ fn is_source(name: &str) -> bool {
 }
 
 /// HTML white space; the tokenizer reads a carriage return as a line feed.
-const fn is_space(byte: u8) -> bool {
+pub(super) const fn is_space(byte: u8) -> bool {
     matches!(byte, b'\t' | b'\n' | b'\x0C' | b'\r' | b' ')
 }
 
@@ -235,7 +235,7 @@ fn sweep(region: &str) -> bool {
 /// The value at the start of `rest`, up to the first byte that `ends` it or
 /// the end of `rest`; `None` when it is longer than
 /// [`MAX_SWEPT_VALUE_BYTES`].
-fn swept_value(rest: &str, ends: impl Fn(u8) -> bool) -> Option<&str> {
+pub(super) fn swept_value(rest: &str, ends: impl Fn(u8) -> bool) -> Option<&str> {
     match rest.bytes().take(MAX_SWEPT_VALUE_BYTES + 1).position(ends) {
         Some(end) => Some(&rest[..end]),
         None if rest.len() <= MAX_SWEPT_VALUE_BYTES => Some(rest),
@@ -244,7 +244,7 @@ fn swept_value(rest: &str, ends: impl Fn(u8) -> bool) -> Option<&str> {
 }
 
 /// Whether `value` is certainly local, as written and decoded.
-fn local_source(value: &str) -> bool {
+pub(super) fn local_source(value: &str) -> bool {
     local_parts(value) && decode_html(value).is_some_and(|decoded| local_parts(&decoded))
 }
 

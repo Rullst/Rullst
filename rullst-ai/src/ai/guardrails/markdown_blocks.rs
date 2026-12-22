@@ -172,9 +172,11 @@ fn without_list_ends(text: &str) -> String {
         if let Some(rest) = list_item(line) {
             quoted &= in_list;
             quoted |= rest.trim_start_matches([' ', '\t']).starts_with('>');
-            // An item that opens an item, or an indented item of the list.
+            // An item that opens an item, an indented item of the list, or
+            // an item after one without text, which reads it as its own.
             nested &= in_list;
-            nested |= is_list_item(rest) || (in_list && line.starts_with([' ', '\t']));
+            nested |=
+                is_list_item(rest) || (in_list && (!item_text || line.starts_with([' ', '\t'])));
             quoted |= nested;
             in_list = true;
             item_text = !is_blank(rest);
@@ -224,6 +226,9 @@ mod tests {
             // the item has no text yet.
             ("- x\n> q\n\n  more\n\nz", "- x\n> q\n\n  more\nz"),
             ("- > q\n- \n\n  more\n\nz", "- > q\n- \n  more\nz"),
+            // The item after one without text is a nested list.
+            ("- \n- a\n\n  b\n\nz", "- \n- a\n  b\nz"),
+            ("- \nx\n- a\n\nz", "- \nx\n- a\n\nz"),
             // The list ends at the first other line after blank lines.
             ("- > q\n\nz\n\nw", "- > q\nz\n\nw"),
             ("- > q\n\nz\n\n- y\n\nw", "- > q\nz\n\n- y\n\nw"),

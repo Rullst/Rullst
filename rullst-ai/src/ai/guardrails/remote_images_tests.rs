@@ -314,3 +314,23 @@ proptest! {
         }
     }
 }
+
+/// The attribute reader sees the written, normalized, control-free and
+/// decoded readings, short and too long to parse.
+#[test]
+fn an_attribute_written_from_a_label_is_refused_in_every_reading() {
+    for head in [
+        "[x\" SRCSET=\"//example.invalid/x](l)",
+        "[x\" src\u{ad}set=\"//example.invalid/x](l)",
+        "[x\" src\u{2}set=\"//example.invalid/x](l)",
+        "[x&#34; srcset=&#34;//example.invalid/x](l)",
+        "[x\" src\\set=\"//example.invalid/x](l)",
+        "[x&#34; src\u{2}set=&#34;//example.invalid/x](l)",
+    ] {
+        for bytes in [256, MAX_READ_BYTES + 1] {
+            assert_eq!(threat(&padded(head, bytes)), BLOCKED, "{head:?} {bytes}");
+        }
+    }
+    let local = "[x\" srcset=\"l.png](l)";
+    assert_eq!(threat(&padded(local, 256)), None);
+}

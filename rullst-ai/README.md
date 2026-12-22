@@ -253,7 +253,7 @@ element holding the edge of a block in a text with definitions, a removal that w
 again too many times, or readings that together with the text hold more than 256 KiB. A text of
 about 50 KiB or more that holds an image, a definition and a list with a quoted line can reach that
 last bound without any remote image: 1 of 2,740 real Markdown files of up to 64 KiB did.
-U+2424 counts as white space between an image's label and its target. All three image readers also read the text without its C0 control characters other than tab
+U+2424 counts as white space between an image's label and its target. All image readers also read the text without its C0 control characters other than tab
 and line feed, which some renderers delete before parsing. On the Markdown files and Rust sources
 of 1,364 crates.io package versions, judging text after images this way refuses 24 of 48,714
 Markdown sections (split at headings) and 4 of 64,708 rustdoc comment blocks that the guardrail
@@ -276,22 +276,29 @@ refused unless, as written and with HTML character references decoded, it has no
 are refused) and neither it nor any `srcset` candidate starts with a `//` or backslash authority;
 percent-encoding is not decoded, because browsers read `%2F%2Fhost` as a path. The tags are also
 looked for after decimal references and backslash escapes are decoded in the whole text, as one
-renderer writes them. More than 64 such
+renderer writes them. Some renderers copy a label, destination, title, table heading or code language
+into an HTML attribute without escaping a quotation mark, or accept a list of attributes in braces
+after a construct, so since 13.1.0-rc.2 an attribute that a renderer could write that way is refused
+when it loads an address on its own and the value is not certainly local (`src`, `srcset`,
+`imagesrcset`, `background`, `poster`, a `style` value with a function that can take an address),
+when it is an event handler such as `onload`, or when it is `srcdoc`; so is a construct one renderer
+writes as an embedded frame. When such an attribute's value could stay open where the construct ends,
+one of these attributes anywhere in the text is refused. More than 64 such
 pairs in one tag, a value longer than 4 KiB and more than 64 image tags in one text are refused.
 Since 13.1.0-rc.2 the image readers read texts of at most 64 KiB (65,536 bytes, the most a reply
 stored for replay holds), so the check's time stays bounded. A longer text that holds a `![` or one
 of these tags in any reading is refused with `data_exfiltration` without its images being read; one
 that holds neither is judged as before. Under the bound the slowest text found, among 1,812
-generated shapes of 64 KiB, takes about 0.11 s in a release build, and a longer text costs at most
+generated shapes of 64 KiB, takes about 0.12 s in a release build, and a longer text costs at most
 about 40 ms per MiB. On the same sources this refuses no Markdown
 section or rustdoc comment block, and 46 of the 5,500 whole `.rs` files: those over 64 KiB that
 hold `#![…]` or `vec![…]`. Send a longer context, such as retrieved passages, as several messages
 of at most 64 KiB each, or remove its images first. `RagPipeline` builds one prompt: when it is over
 64 KiB and a passage holds an image, the query ends with `ContextRejected` (see `RagConfig`).
 Other elements that load resources
-(`script`, `iframe`, `link`, `track`, `object`, `embed`), CSS (`style` attributes and
-elements, `url()`, `image-set()`), `<meta>` refresh and SVG `<use>` or `<feImage>` are not inspected:
-an application that renders model replies as HTML must still sanitize them. Renderers that depart
+(`script`, `iframe`, `link`, `track`, `object`, `embed`), CSS and event handlers in tags the text
+itself holds (`style` attributes and elements, `url()`, `image-set()`), `<meta>` refresh and SVG
+`<use>` or `<feImage>` are not inspected: an application that renders model replies as HTML must still sanitize them. Renderers that depart
 from CommonMark, GFM and the HTML tokenizer in ways these readings do not reproduce can still differ.
 The HTML inspection has no setting to turn it off: an application that must pass text with remote image tags through the guardrail, for example an HTML e-mail relayed to a model, must strip or rewrite those tags before calling it.
 Like all heuristic filters, this is one boundary in a defense-in-depth design; it is not a proof
