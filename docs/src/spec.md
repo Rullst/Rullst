@@ -5418,12 +5418,15 @@ provider](capital-custom-provider.md)); the
   `hx-`, `data-hx-`, `sse-`, `ws-`, `x-`, `v-`, `ng-`, `@` or `:` (or a
   quoted `_`), which a script library on the page reads. When the value of
   any attribute there could stay open where the construct ends, one of
-  these attributes anywhere in the text is refused. Image and
-  figure directives, and a construct one renderer writes as an embedded
-  frame, are refused with a source that is not certainly local. This also refuses text
-  about HTML beside a link and code that builds HTML (9 of 48,678 Markdown
-  sections and 24 of 5,500 `.rs` files from crates.io). More than 64
-  such pairs in a tag, a value over 4 KiB and more than 64 such tags in a
+  these attributes anywhere in the text is refused. An `image` tag that
+  holds a link or a web address is refused as well, because an SVG image
+  loads the `href` of a link written into it. Image and figure
+  directives, and a construct one renderer writes as an embedded frame,
+  are refused with a source that is not certainly local. This also
+  refuses text about HTML beside a link and code that builds HTML (9 of
+  48,678 Markdown sections and 26 of 5,500 `.rs` files from crates.io).
+  More than 64 such pairs in a tag, a value over 4 KiB and more than 64
+  such tags in a
   text are refused. Since 13.1.0-rc.2 the image readers read texts of at
   most 64 KiB, so the check's time stays bounded (about 0.13 s in a
   release build for the slowest of 1,812 generated 64 KiB shapes): a

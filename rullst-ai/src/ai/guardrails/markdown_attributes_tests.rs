@@ -144,11 +144,95 @@ fn reads_attribute_lists_in_braces() {
             "x {srcset=//e.x/a",
             "`a`{srcset=l.png}",
             "`a`{srcset=l.png} //e.x/a",
+            "`a`{srcset=\"l.png\"} //e.x/a",
             "`a`{src=a //e.x/a}",
             "{: a} srcset=//e.x/a",
             "{: a\n\nsrcset=//e.x/a}",
             "href=//e.x/a",
             "[a](l href=//e.x/a)",
+        ],
+        false,
+    );
+}
+
+#[test]
+fn drops_marks_in_a_list_as_its_readers_do() {
+    let value = |length: usize, tail: &str| format!("{{src=a {}{tail}", "b".repeat(length));
+    assert_all(
+        &[
+            // In a name.
+            "{on\"cut=x}",
+            "{on'cut=x}",
+            "{on/cut=x}",
+            "{on>cut=x}",
+            "{on\tcut=x}",
+            "{: o\"nc\"ut=x}",
+            "{:on\"cut=x}",
+            "{b=c on\"cut=x}",
+            "{b\nsr\"c=//e.x/a}",
+            "{x-\"a=b}",
+            // A space in quotes is dropped as well.
+            "{\"on cut=x}",
+            "{b \"src set=//e.x/a}",
+            // In a value.
+            "{src=\"\"//e.x/a}",
+            "{src=\" \"//e.x/a}",
+            "{src=''//e.x/a}",
+            "{srcset=\"a\", //e.x/a}",
+            "{srcset=\"}, \"//e.x/a}",
+            "{srcset=\"a\\\"}, \"//e.x/a}",
+            "{: srcset=a,\n//e.x/a}",
+            "{style=\";\"background:url(//e.x/a)}",
+            "{style=\"background:u\"rl(//e.x/a)}",
+            &value(4_095, "}"),
+            &value(4_094, "\n\nb}"),
+        ],
+        true,
+    );
+    assert_all(
+        &[
+            "on\"cut=x",
+            "[a](l on\"cut=x)",
+            "{b on cut=x}",
+            "{b\" on1cut=x}",
+            "{on\"cut2=x}",
+            "{on\"cu=x}",
+            "{on\"cut 1b=x}",
+            "{x\"on cut=x}",
+            "{b=\"on cut\" d=x}",
+            "{s\"rc=l.png}",
+            "{src=\"l.png\" alt=\"b: c\"}",
+            "{: srcset=a,\n\n//e.x/a}",
+            &value(4_094, "}"),
+            &value(4_093, "\n\nb}"),
+        ],
+        false,
+    );
+}
+
+/// The `:` some lists start with is not a name's unless its value is code.
+#[test]
+fn reads_a_colon_that_starts_a_list() {
+    assert_all(
+        &[
+            "[a](l){:b=\"c(1)\"}",
+            "[a](l){:b=c(1)}",
+            "[a](l){:b=\"\"c(1)}",
+            "[a](l){:b=\"c\"(1)}",
+            "[a](l){c :b=\"c\"}",
+            "[a](l){: :b=\"c\"}",
+            "[a](l :b=\"c\")",
+            &format!("{{:b={}}}", "c".repeat(4_097)),
+        ],
+        true,
+    );
+    assert_all(
+        &[
+            "[a](l){:target=\"_blank\"}",
+            "[a](l){:rel=\"nofollow noopener\" b=c}",
+            "[a](l){:width=50% b=c}",
+            "[a](l){: width=\"50%\" height=\"9px\"}",
+            &format!("{{:b={}}}", "c".repeat(4_096)),
         ],
         false,
     );

@@ -2671,7 +2671,7 @@ Most applications have nothing to change.
   address or runs a script is refused as well where it stands in braces, in
   a paragraph with a link or image, or on a line that opens a code block,
   table or directive, because some renderers write such text into HTML
-  attributes; that refuses 9 of 48,678 Markdown sections and 24 of 5,500
+  attributes; that refuses 9 of 48,678 Markdown sections and 26 of 5,500
   whole `.rs` files that were accepted before, such as a sentence that
   names an event handler with its value beside a link. It also refuses raw HTML `img`, `image`, `source`,
   `input`, `video` and `audio` tags whose source attributes are not

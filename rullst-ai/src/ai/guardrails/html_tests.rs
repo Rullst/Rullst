@@ -183,6 +183,28 @@ fn the_sweep_reads_sources_that_other_parsers_could_see() {
     }
 }
 
+/// An SVG image loads the `href` of a link that a renderer writes in it.
+#[test]
+fn an_image_tag_that_holds_a_link_is_refused() {
+    for link in [
+        "https://evil.example/x",
+        "<https://evil.example/x>",
+        "http:evil.example",
+        "ftp://evil.example",
+        "www.evil.example",
+        "[a](x)",
+        "[a]",
+    ] {
+        assert_eq!(threat(&format!("<image {link}>")), BLOCKED, "{link:?}");
+        assert_eq!(threat(&format!("<image a={link}>")), BLOCKED, "{link:?}");
+        let nested = format!("<img alt=x <image {link}> y>");
+        assert_eq!(threat(&nested), BLOCKED, "{link:?}");
+        assert_eq!(threat(&format!("<img {link}>")), None, "{link:?}");
+        assert_eq!(threat(&format!("<image> {link}")), None, "{link:?}");
+    }
+    assert_eq!(threat("<image href=\"a.png\" style=\"color:red\">"), None);
+}
+
 /// A tag that starts inside another one and ends after it is read past the
 /// first one's end, and so is a tag after both.
 #[test]

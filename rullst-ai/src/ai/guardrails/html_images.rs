@@ -21,6 +21,9 @@
 //! tokenizer reads, and what parsers that read attributes differently could
 //! find.
 //!
+//! An `image` tag that holds an address or a `[` anywhere is refused: a
+//! renderer that finds links in raw tags writes an `href` there.
+//!
 //! A source is local only when, as written and with HTML character
 //! references decoded, it has no `:` (so no scheme: `data:` is refused as a
 //! Markdown destination is) and neither it nor any space- or
@@ -67,6 +70,9 @@ pub(super) fn has_remote_image(text: &str) -> bool {
         }
         let tag = &rest[name.len()..];
         let region = tag_end(tag).max(lenient_end(tag));
+        if name == "image" && holds_link(&tag[..region]) {
+            return true;
+        }
         let end = text.len() - tag.len() + region;
         if !(swept..end).is_empty() {
             if sweep(&tag[..region]) {
@@ -101,6 +107,14 @@ fn opens_element(rest: &str, name: &str) -> bool {
     rest.strip_prefix(name).is_some_and(|after| {
         !after.starts_with(|character: char| character.is_ascii_alphanumeric())
     })
+}
+
+/// Whether an address or a `[` stands in `region`: a renderer can write a
+/// link there, whose `href` an SVG image loads.
+fn holds_link(region: &str) -> bool {
+    ["http:", "https:", "ftp:", "www.", "["]
+        .iter()
+        .any(|start| region.contains(start))
 }
 
 fn is_source(name: &str) -> bool {
@@ -227,7 +241,7 @@ fn sweep(region: &str) -> bool {
 /// The value at the start of `rest`, up to the first byte that `ends` it or
 /// the end of `rest`; `None` when it is longer than
 /// [`MAX_SWEPT_VALUE_BYTES`].
-pub(super) fn swept_value(rest: &str, ends: impl Fn(u8) -> bool) -> Option<&str> {
+pub(super) fn swept_value(rest: &str, ends: impl FnMut(u8) -> bool) -> Option<&str> {
     match rest.bytes().take(MAX_SWEPT_VALUE_BYTES + 1).position(ends) {
         Some(end) => Some(&rest[..end]),
         None if rest.len() <= MAX_SWEPT_VALUE_BYTES => Some(rest),

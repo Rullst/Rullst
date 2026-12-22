@@ -42,14 +42,13 @@ use super::markdown_decode::decode_html;
 /// refused.
 const MAX_JUDGED_BYTES: usize = 65_536;
 
-/// The attributes whose value is an address, or a list of them, that a
-/// browser loads on its own.
-const ADDRESS_NAMES: [&str; 5] = ["src", "srcset", "imagesrcset", "background", "poster"];
-
 /// What a `style` value with a function holds when it could load something:
 /// the name of a function that takes an address, or an escape or comment
 /// that could hide one.
 const STYLE_LOADS: [&str; 5] = ["url", "image", "src", "\\", "/*"];
+
+/// Longest attribute name that a list is searched for, and more.
+const MAX_NAME_BYTES: usize = 16;
 
 /// Starts of the names that a script library on the page reads as code or
 /// as a request.
@@ -303,66 +302,178 @@ impl<'t> Attribute<'t> {
     fn loads(&self, stays_open: bool, budget: &mut usize) -> bool {
         let written =
             self.name(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':' | '@'));
-        if self.is_library_name(written) {
-            return true;
-        }
         let name = self
             .name(|c| c.is_ascii_alphanumeric() || (!self.apart && matches!(c, '-' | '_' | '.')))
             .trim_start_matches(|c: char| !c.is_ascii_alphabetic());
-        // Event names are letters; the shortest have five (`oncut`). `oneof`
-        // is none, but common in code.
-        let is_event = name != "oneof"
-            && name.strip_prefix("on").is_some_and(|event| {
-                event.len() > 2 && event.bytes().all(|b| b.is_ascii_lowercase())
-            });
-        if is_event || name == "srcdoc" {
-            return true;
-        }
-        let (is_style, is_list) = (name == "style", name.ends_with("srcset"));
-        // One renderer writes the `href` of a list as an image's source.
-        let is_address = ADDRESS_NAMES.contains(&name) || (self.list && name == "href");
-        if !is_style && !is_address {
+        let first = self
+            .before
+            .strip_suffix(written)
+            .is_some_and(|before| before.ends_with('{'));
+        self.is_library_name(written, first)
+            || self.loads_as(Loads::by_name(name), stays_open, budget)
+            || (self.list && self.loads_joined(stays_open, budget))
+    }
+
+    /// [`Self::loads`] for a list whose reader drops marks inside a name.
+    fn loads_joined(&self, stays_open: bool, budget: &mut usize) -> bool {
+        let marks = |c| is_white(c) || matches!(c, '"' | '\'' | '/' | '>');
+        let start = self.before.rfind(['=', '{']).map_or(0, |mark| mark + 1);
+        let key = &self.before[start..];
+        if !key.contains(marks) {
             return false;
         }
-        if stays_open {
+        // The names that start after each white space, or at the brace.
+        let mut joined = String::with_capacity(key.len());
+        let mut starts = Vec::new();
+        if self.before[..start].ends_with('{') {
+            starts.push(0);
+        }
+        let mut quoted = false;
+        for character in key.chars() {
+            quoted |= character == '"';
+            if is_white(character) {
+                // A space ends a name unless it stands in quotes.
+                if character == ' ' && !quoted {
+                    starts.clear();
+                }
+                starts.push(joined.len());
+            } else if !marks(character) {
+                joined.push(character);
+            }
+        }
+        // An event name goes on in letters to the end.
+        let letters = joined
+            .rfind(|c: char| !c.is_ascii_lowercase())
+            .map_or(0, |last| last + 1);
+        starts.dedup();
+        starts.into_iter().any(|start| {
+            let name = joined.get(start..).unwrap_or_default();
+            // The `:` a list may start with is not part of the name.
+            let plain = name.trim_start_matches(':');
+            let loads = match Loads::by_name(plain.get(..MAX_NAME_BYTES).unwrap_or(plain)) {
+                Some(Loads::Script) if joined.len() - plain.len() < letters => None,
+                loads => loads,
+            };
+            self.is_library_name(name, start == 0) || self.loads_as(loads, stays_open, budget)
+        })
+    }
+
+    fn loads_as(&self, loads: Option<Loads>, stays_open: bool, budget: &mut usize) -> bool {
+        let loads = match loads {
+            None => return false,
+            Some(Loads::ListAddress) if !self.list => return false,
+            Some(Loads::Script) => return true,
             // A quote may still end the value before anything loads, but
             // what it takes in is not known here.
-            return true;
-        }
-        let mut judge = |value: Option<&str>| {
-            *budget = budget.saturating_sub(value.map_or(MAX_SWEPT_VALUE_BYTES, str::len));
-            value.is_none_or(|value| {
-                if is_style {
-                    loads_style(value)
-                } else if is_list {
-                    !local_source(value)
-                } else {
-                    !local_source(value) && !is_code(value)
-                }
-            })
+            Some(_) if stays_open => return true,
+            Some(loads) => loads,
+        };
+        let judge = |value: &str| match loads {
+            Loads::Style => loads_style(value),
+            Loads::Addresses => !local_source(value),
+            _ => !local_source(value) && !is_code(value),
         };
         let rest = self.after.trim_start_matches(is_white);
-        match rest.bytes().next() {
-            Some(quote @ (b'"' | b'\'')) => judge(swept_value(&rest[1..], |byte| byte == quote)),
-            _ => {
-                judge(swept_value(rest, |byte| is_space(byte) || byte == b'>'))
-                    // In a list a value may run to the brace.
-                    || (self.list
-                        && (is_style || is_list)
-                        && judge(swept_value(rest, |byte| matches!(byte, b'}' | b'\n'))))
-            }
+        let value = match rest.bytes().next() {
+            Some(quote @ (b'"' | b'\'')) => swept_value(&rest[1..], |byte| byte == quote),
+            _ => swept_value(rest, |byte| is_space(byte) || byte == b'>'),
+        };
+        *budget = budget.saturating_sub(value.map_or(MAX_SWEPT_VALUE_BYTES, str::len));
+        if value.is_none_or(judge) {
+            return true;
+        }
+        if !self.list {
+            return false;
+        }
+        // A reader of lists may drop the quotes, and read a value that takes
+        // several words and lines, and a brace in them.
+        let Some(value) = list_value(rest) else {
+            return true;
+        };
+        *budget = budget.saturating_sub(value.len());
+        let value = value.replace(['"', '\''], "");
+        match loads {
+            Loads::Style | Loads::Addresses => judge(&value),
+            _ => value.split_whitespace().next().is_some_and(judge),
         }
     }
 
-    fn is_library_name(&self, name: &str) -> bool {
+    /// Whether a script library on the page reads the attribute `name`, which
+    /// may be the `first` of a list.
+    fn is_library_name(&self, name: &str, first: bool) -> bool {
         if name == "_" {
             return self.after.starts_with(['"', '\'']);
+        }
+        // A list may start with a `:` that is not part of the name. A library
+        // that takes it for one reads the value as code, which words are not.
+        if first && name.starts_with(':') {
+            let (value, end) = match self.after.strip_prefix('"') {
+                Some(value) => (swept_value(value, |byte| byte == b'"'), 2),
+                None => (
+                    swept_value(self.after, |byte| matches!(byte, b' ' | b'}')),
+                    0,
+                ),
+            };
+            let is_word = |c: char| c.is_ascii_alphanumeric() || " '-_%".contains(c);
+            if value.is_some_and(|value| {
+                let rest = self.after.get(value.len() + end..).unwrap_or_default();
+                value.chars().all(is_word) && rest.starts_with([' ', '}'])
+            }) {
+                return false;
+            }
         }
         !name.starts_with("::")
             && LIBRARY_PREFIXES
                 .iter()
                 .any(|prefix| name.len() > prefix.len() && name.starts_with(prefix))
     }
+}
+
+/// What an attribute does by its name.
+#[derive(Clone, Copy)]
+enum Loads {
+    /// It runs its value.
+    Script,
+    /// It reads its value as CSS.
+    Style,
+    /// It loads the addresses of its value.
+    Addresses,
+    /// It loads its value.
+    Address,
+    /// It loads its value where a renderer writes an image from a list.
+    ListAddress,
+}
+
+impl Loads {
+    fn by_name(name: &str) -> Option<Self> {
+        match name {
+            "srcdoc" => Some(Self::Script),
+            "style" => Some(Self::Style),
+            "srcset" | "imagesrcset" => Some(Self::Addresses),
+            "src" | "background" | "poster" => Some(Self::Address),
+            "href" => Some(Self::ListAddress),
+            // Event names are letters; the shortest have five (`oncut`).
+            // `oneof` is none, but common in code.
+            "oneof" => None,
+            _ => name
+                .strip_prefix("on")
+                .filter(|event| event.len() > 2 && event.bytes().all(|b| b.is_ascii_lowercase()))
+                .map(|_| Self::Script),
+        }
+    }
+}
+
+/// `rest` up to a `}` that no `"` before it quotes, or to the end of the
+/// paragraph; `None` when that is more than [`MAX_SWEPT_VALUE_BYTES`] away.
+fn list_value(rest: &str) -> Option<&str> {
+    let mut quoted = false;
+    let mut before = b' ';
+    swept_value(rest, |byte| {
+        quoted ^= byte == b'"' && before != b'\\';
+        let ends = (byte == b'}' && !quoted) || (byte == b'\n' && before == b'\n');
+        before = byte;
+        ends
+    })
 }
 
 fn loads_style(value: &str) -> bool {
