@@ -127,6 +127,43 @@ fn database_pool_settings_out_of_range_fail_on_their_own() {
 }
 
 #[test]
+fn server_limits_out_of_range_fail_on_their_own() {
+    let limits = |timeout: &str, connections: &str| {
+        format!(
+            "[server]\nrequest_head_timeout_seconds = {timeout}\nrequest_body_timeout_seconds = {timeout}\nresponse_write_timeout_seconds = {timeout}\nshutdown_drain_timeout_seconds = {timeout}\nmax_connections = {connections}\n"
+        )
+    };
+    for accepted in [limits("1", "1"), limits("86400", "1048576")] {
+        assert_eq!(
+            statuses(&snapshot(&accepted, &PRODUCTION))[..2],
+            [
+                ("configuration_source", "PASS"),
+                ("security_configuration", "PASS")
+            ]
+        );
+    }
+    for server in [
+        "request_head_timeout_seconds = 0",
+        "request_body_timeout_seconds = 86401",
+        "response_write_timeout_seconds = 0",
+        "shutdown_drain_timeout_seconds = 86401",
+        "max_connections = 0",
+        "max_connections = 1048577",
+    ] {
+        let checks = statuses(&snapshot(&format!("[server]\n{server}\n"), &PRODUCTION));
+        assert_eq!(
+            checks[..3],
+            [
+                ("configuration_source", "PASS"),
+                ("server_configuration", "FAIL"),
+                ("security_configuration", "PASS"),
+            ],
+            "{server}"
+        );
+    }
+}
+
+#[test]
 fn each_browser_policy_exception_is_reviewed_on_its_own() {
     for security in [
         "coep = 'unsafe-none'",

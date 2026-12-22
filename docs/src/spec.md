@@ -675,7 +675,7 @@ documented defaults) and optionally one explicit literal environment file
 `APP_ENV`, `APP_KEY` (`--process-env`), against a `--target` of `production`
 (the default) or `staging`. Never silently combine environment
 sources or search parent dotenv files. Reuse Core environment resolution and
-security validation; report obvious application-key mistakes separately from
+the security, `[database]` and `[server]` validation; report obvious application-key mistakes separately from
 unobserved key generation/custody. Config validity cannot prove mounted middleware,
 webhook verification, proxy trust, shared state, TLS, backups or deployed behavior.
 
