@@ -1,5 +1,6 @@
 //! A server whose standard output is closed, as when the program it was piped
-//! to has exited, still starts. `println!` would panic there.
+//! to has exited, still starts, and the telemetry auditor reports on a standard
+//! error that fails. `println!` and `eprintln!` would panic there.
 #![cfg(unix)]
 
 use std::io::{BufRead, BufReader, Write};
@@ -61,4 +62,39 @@ fn a_server_starts_when_its_stdout_is_closed() {
     child.wait().unwrap();
     let result = std::fs::read_to_string(&marker).expect("the server panicked");
     assert_eq!(result, "Ok(())");
+}
+
+/// The process of the test below; does nothing in a normal run.
+#[test]
+fn auditor_process() {
+    use tracing_subscriber::layer::SubscriberExt;
+    if std::env::var_os(MARKER).is_none() {
+        return;
+    }
+    assert!(writeln!(std::io::stderr(), "probe").is_err());
+    let auditor = rullst_core::telemetry::RedactPersonalDataLayer;
+    let subscriber = tracing_subscriber::registry().with(auditor);
+    tracing::subscriber::with_default(subscriber, || tracing::info!(password = "x", "signed in"));
+}
+
+/// Every write to `/dev/full` fails.
+#[test]
+#[cfg(target_os = "linux")]
+#[cfg_attr(miri, ignore)]
+fn the_telemetry_auditor_survives_a_failing_stderr() {
+    let full = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .unwrap();
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args(["auditor_process", "--exact", "--nocapture"])
+        .env(MARKER, "1")
+        .stderr(full)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && text.contains("1 passed"),
+        "{text}"
+    );
 }
