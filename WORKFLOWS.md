@@ -466,7 +466,7 @@ pushes. `v13` was later retired into `main`; the release policy now requires
 | Release-engineering goal | Current status | Assessment |
 | :--- | :--- | :--- |
 | Trifecta with all features | **Implemented** | CI and tag release both run format, all-target/all-feature Clippy, and all-feature tests. |
-| Strict DB features in isolation | **Implemented in workflow** | `strict-postgres`, `strict-mysql`, and `strict-sqlite` compile independently and each runs a backend-specific CRUD test with only the selected strict feature enabled. |
+| Strict DB features in isolation | **Implemented in workflow** | `strict-postgres`, `strict-mysql`, and `strict-sqlite` compile independently and each runs a backend-specific CRUD test with only the selected strict feature enabled. `ORM strict-sqlite` also runs the tests that `--all-features` compiles out: the default-profile suites of ORM, Studio, Nexus and the facade, and the missing-feature tests of Core, Mail and Connect. |
 | Honest blocking/informational labels | **Implemented** | Unsafe and Wasm checks are blocking in continuous CI; the declared Kani, Miri and fuzzing scopes are strict release gates; mutation testing and udeps explicitly remain informational. |
 | Cover every fuzz target | **Implemented in workflow** | `.github/fuzz-targets.json` is the inventory for the manual campaign and the workflow-lint and Rust CI lock checks. A blocking validator compares it with all eleven fuzz manifests and their 42 source files. This records configuration, not a successful six-hour run. |
 | Package all crates before publishing | **Implemented in workflow** | The tag-only release validates versions, packages all publishable workspace crates, hashes and attests the archives, then publishes in dependency order. |
