@@ -222,6 +222,15 @@ async fn a_deployment_on_the_assumed_smtp_host_is_warned_about() {
         assert_eq!(text.is_some(), warned, "{name}: {text:?}");
         assert!(text.is_none_or(|text| text.contains("MAIL_HOST") && text.contains(name)));
     }
+    // Not an error: such a worker sent mail before the warning existed.
+    environment.set("RULLST_ENV", "prodution");
+    let text = warning().await.unwrap();
+    assert!(
+        text.contains("MAIL_HOST") && text.contains("RULLST_ENV"),
+        "{text}"
+    );
+    assert!(configured_driver(&MailSettings::load().await.unwrap()).is_ok());
+    Mail::reset_driver();
     environment.set("MAIL_HOST", "127.0.0.1");
     assert_eq!(warning().await, None);
     environment.clear("MAIL_HOST");
