@@ -201,7 +201,8 @@ under inspection, beyond what it needs otherwise. While that much is held,
 every other inspected body that needs more room gets `503`; requests
 without a body are not affected. The process holds more than the setting
 under load, because the HTTP server buffers what arrives on each connection,
-a body still arriving occupies up to about twice the bytes counted for it,
+a body still arriving occupies up to about twice the bytes counted for it
+(it is shrunk to its size once it has arrived),
 and screening works on copies, so leave headroom.
 `request_body_timeout_seconds` bounds how long one body that stops arriving
 holds its bytes; it is off by default, and without it a body that stops

@@ -71,7 +71,8 @@ fn reserve_from(held: &AtomicUsize, limit: usize) -> Reservation<'_> {
 /// first; a frame the bound has no room for refuses the request with
 /// [`Rule::BodyScreeningBusy`], and the bytes already read stay counted
 /// until the reservation is dropped. The buffer grows by doubling, so while
-/// a body arrives it can occupy up to about twice the bytes counted.
+/// a body arrives it can occupy up to about twice the bytes counted; it is
+/// shrunk to the body's size once the body has arrived.
 pub(super) async fn read_body(
     mut body: Body,
     mut reservation: Option<&mut Reservation<'_>>,
@@ -103,6 +104,8 @@ pub(super) async fn read_body(
             joined.extend_from_slice(&data);
         }
     }
+    // The handler gets an exact-size buffer, as `to_bytes` gave it.
+    joined.shrink_to_fit();
     Ok(first.unwrap_or_else(|| Bytes::from(joined)))
 }
 

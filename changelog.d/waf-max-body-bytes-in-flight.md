@@ -12,3 +12,8 @@
   request_body_timeout_seconds` (off by default; `cargo rullst doctor` warns
   when the bound is set without it); `SecurityConfig::validate` accepts 1 MiB
   to 1 TiB.
+- The WAF joins a request body's frames into one buffer as they arrive,
+  with or without `waf_max_body_bytes_in_flight`, instead of keeping every
+  frame until the body ends: a body sent in many small pieces now holds at
+  most about twice its own size while it is read, and its own size once
+  read.
