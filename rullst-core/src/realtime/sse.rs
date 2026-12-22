@@ -16,8 +16,9 @@
 
 use super::revalidation::{self, NoRevalidation, Revalidate, Revalidator};
 use super::{BroadcastManager, MAX_PAYLOAD_BYTES, RealtimeMessage};
-use axum::http::{HeaderName, HeaderValue};
-use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::body::Body;
+use axum::http::{HeaderName, HeaderValue, header};
+use axum::response::sse::{Event, Sse};
 use axum::response::{IntoResponse, Response};
 use futures_util::StreamExt;
 use std::convert::Infallible;
@@ -241,12 +242,17 @@ impl RealtimeSse {
     /// their own schedule (the htmx extension first within half a second).
     /// The random part keeps browsers refused together from returning
     /// together.
+    ///
+    /// All streams of one channel share each message's encoding, made once
+    /// per message, whereas [`Self::subscribe`] encodes every
+    /// message for its own stream. For a tenant's channel, pass
+    /// [`TenantRealtime::namespaced_channel`](super::TenantRealtime::namespaced_channel).
     /// The caller authorizes the channel for the request.
     pub fn channel(&self, manager: &BroadcastManager, channel: &str) -> Response {
         match self.admit() {
             Ok(permit) => self.respond(
                 permit,
-                manager.get_or_create(channel).subscribe(),
+                Feed::Frames(manager.get_or_create(channel).subscribe_frames()),
                 None::<Revalidator<NoRevalidation>>,
             ),
             Err(reason) => self.refuse(reason),
@@ -271,7 +277,7 @@ impl RealtimeSse {
         match self.admit() {
             Ok(permit) => self.respond(
                 permit,
-                manager.get_or_create(channel).subscribe(),
+                Feed::Frames(manager.get_or_create(channel).subscribe_frames()),
                 Some(Revalidator::new(check, self.config.revalidation_interval)),
             ),
             Err(reason) => self.refuse(reason),
@@ -280,10 +286,16 @@ impl RealtimeSse {
 
     /// Streams the messages an existing subscription receives, for example
     /// one from [`super::TenantRealtime::subscribe`]. Refused like
-    /// [`Self::channel`].
+    /// [`Self::channel`]. The receiver gets its own copy of each message,
+    /// which this stream encodes for itself; [`Self::channel`] shares one
+    /// encoding between all streams of a channel.
     pub fn subscribe(&self, receiver: broadcast::Receiver<RealtimeMessage>) -> Response {
         match self.admit() {
-            Ok(permit) => self.respond(permit, receiver, None::<Revalidator<NoRevalidation>>),
+            Ok(permit) => self.respond(
+                permit,
+                Feed::Messages(receiver),
+                None::<Revalidator<NoRevalidation>>,
+            ),
             Err(reason) => self.refuse(reason),
         }
     }
@@ -299,7 +311,7 @@ impl RealtimeSse {
         match self.admit() {
             Ok(permit) => self.respond(
                 permit,
-                receiver,
+                Feed::Messages(receiver),
                 Some(Revalidator::new(check, self.config.revalidation_interval)),
             ),
             Err(reason) => self.refuse(reason),
@@ -359,26 +371,35 @@ impl RealtimeSse {
     fn respond<R: Revalidate>(
         &self,
         permit: OwnedSemaphorePermit,
-        receiver: broadcast::Receiver<RealtimeMessage>,
+        feed: Feed,
         revalidator: Option<Revalidator<R>>,
     ) -> Response {
+        let now = Instant::now();
         let connection = Connection {
-            receiver,
+            feed,
             revalidator,
             shutdown: self.shutdown.subscribe(),
             _shutdown_sender: Arc::clone(&self.shutdown),
-            deadline: Instant::now() + self.config.max_lifetime,
+            deadline: now + self.config.max_lifetime,
+            keep_alive: self.config.keep_alive,
+            keep_alive_at: now + self.config.keep_alive,
             max_payload_bytes: self.config.max_payload_bytes,
             _permit: permit,
         };
         // The first event sets how long the browser waits before reconnecting.
-        let retry = Event::default().retry(self.config.reconnect_delay);
+        let retry = encode_retry(self.config.reconnect_delay);
         let stream = futures_util::stream::once(std::future::ready(Ok(retry)))
             .chain(futures_util::stream::unfold(connection, next_event));
-        let keep_alive = KeepAlive::new()
-            .interval(self.config.keep_alive)
-            .text("keep-alive");
-        with_unbuffered_proxy(Sse::new(stream).keep_alive(keep_alive).into_response())
+        // The events arrive as encoded bytes, so the body streams them
+        // with the headers Axum's `Sse` sets.
+        let mut response = Body::from_stream(stream).into_response();
+        let headers = response.headers_mut();
+        headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("text/event-stream"),
+        );
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+        with_unbuffered_proxy(response)
     }
 }
 
@@ -412,7 +433,8 @@ fn whole_millis(duration: Duration) -> u64 {
 
 #[path = "sse_connection.rs"]
 mod connection;
-use connection::{Connection, next_event};
+use super::sse_frame::encode_retry;
+use connection::{Connection, Feed, next_event};
 
 /// Asks buffering reverse proxies (nginx) to forward each event at once.
 fn with_unbuffered_proxy(mut response: Response) -> Response {
@@ -426,3 +448,7 @@ fn with_unbuffered_proxy(mut response: Response) -> Response {
 #[cfg(test)]
 #[path = "sse_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "sse_shared_tests.rs"]
+mod shared_tests;

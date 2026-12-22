@@ -11,8 +11,8 @@
 //! never decrypts.
 
 use super::{
-    ENVELOPE_PREFIX, PrivacyError, SecretString, configured_key, current_key, current_key_id,
-    decrypt_envelope, encrypt_with_context, parse_envelope,
+    ENVELOPE_PREFIX, PrivacyError, SecretString, configured_cipher, current_cipher, current_key_id,
+    decrypt_envelope_with, encrypt_with_cipher, parse_envelope,
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::cell::Cell;
@@ -87,14 +87,14 @@ fn fingerprinting() -> bool {
 
 fn encrypt_serialized(plaintext: &str) -> Result<String, PrivacyError> {
     let key_id = current_key_id()?;
-    let key = current_key()?;
-    encrypt_with_context(plaintext, &key, &key_id, SERDE_CONTEXT)
+    let cipher = current_cipher()?;
+    encrypt_with_cipher(plaintext, &cipher, &key_id, SERDE_CONTEXT)
 }
 
 fn decrypt_serialized(encrypted: &str) -> Result<String, PrivacyError> {
     let envelope = parse_envelope(encrypted)?;
-    let key = configured_key(envelope.key_id)?;
-    decrypt_envelope(&envelope, &key, SERDE_CONTEXT)
+    let cipher = configured_cipher(envelope.key_id)?;
+    decrypt_envelope_with(&envelope, &cipher, SERDE_CONTEXT)
 }
 
 fn is_envelope(value: &str) -> bool {
