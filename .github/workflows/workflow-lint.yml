@@ -121,6 +121,9 @@ jobs:
           python3 .github/test-check-fail-closed.py
           python3 .github/check-fail-closed.py
 
+      - name: Keep private review identifiers out of tracked files
+        run: python3 .github/check-internal-review-ids.py
+
       - name: Keep threat-model evidence rows pointing at their tests
         # The release-negative minimum itself runs after merge and before a
         # release; this checks only that every row's source names its marker.

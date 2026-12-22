@@ -2297,10 +2297,11 @@ the same server-authoritative controls.
   `Extension<SecurityConfig>` must extract `Extension<Arc<SecurityConfig>>`
   or its route answers `500`, the WAF adds the rules introduced in 13.1.0
   (see WAF Rules by Behavior Version below), and since 13.1.0-rc.2
-  `Server::rate_limit` decides inside the security baseline before the WAF
-  and CSRF (see WAF Body Screening and Rate-Limit Order below), and the
-  CSRF middleware withholds its cookie from every response that a shared
-  cache may store (see CSRF Cookie on Cacheable Responses below); `apply_security_baseline_shared`
+  `Server::shield` and then `Server::rate_limit` decide inside the security
+  baseline before the WAF and CSRF (see WAF Body Screening and Rate-Limit
+  Order below), and the CSRF middleware withholds its cookie from every
+  response that a shared cache may store (see CSRF Cookie on Cacheable
+  Responses below); `apply_security_baseline_shared`
   offers the same shared-`Arc` baseline for custom routers, and removes an
   owned `SecurityConfig` that a layer outside it installed, so the innermost
   baseline's configuration is the one its middlewares read;
@@ -2530,6 +2531,16 @@ the same server-authoritative controls.
 * **WAF Body Screening and Rate-Limit Order (13.1):** A textual body over
   64 KiB is screened on Tokio's blocking pool, at most one per available CPU
   (at least two) at a time; the others wait for a slot in arrival order.
+  Since 13.1.0-rc.2, under every `[app] behavior`, so is the request head
+  when the parts the WAF screens there (the path and query, the first
+  `User-Agent` and `Referer` values and every `Cookie` value) add up to more
+  than 64 KiB: they are screened in a slot (the URI and header values are
+  shared, reference-counted clones; only the `User-Agent` blocklist is
+  copied), with the same
+  verdicts, the same wait and the same `503 body-screening-busy` refusal
+  (its message still names request bodies); a smaller head is screened on
+  the worker thread, as before. Without a Tokio runtime both are screened
+  in place.
   Since 13.1.0-rc.2, under every `[app] behavior`, a body that has waited
   five seconds when a slot reaches it is refused with `503`,
   `Retry-After: 5`, `Cache-Control: no-store` and the WAF rule
@@ -2550,9 +2561,8 @@ the same server-authoritative controls.
   extractor, health-probe and development-poll exemptions: a request over
   its budget gets the limiter's `429` without its head or body being
   screened or read, and every request it does not exempt takes a token,
-  including those the WAF, CSRF, lifecycle admission or Traffic Shield then
-  refuse. The key extractor therefore runs before the WAF step and CSRF: it
-  no longer sees the request a `MachineRequestVerifier::verify` returned
+  including those the WAF, CSRF or lifecycle admission then refuse. The key
+  extractor therefore runs before the WAF step and CSRF: it no longer sees the request a `MachineRequestVerifier::verify` returned
   (an extension the verifier attached, such as a verified machine
   identity) nor `CsrfToken`, and an extractor that keyed on them falls back
   to its own default; key on what the client sends (the socket peer after
@@ -2560,8 +2570,25 @@ the same server-authoritative controls.
   in the handler. With a CORS policy, tower-http answers every `OPTIONS`
   request as a preflight before the limiter, in either order. A `429` sent
   before the body was read closes the connection, so a client still
-  sending its body may see a reset. Under `"13.0"` the limiter runs inside
-  Traffic Shield after the baseline and lifecycle, as in 13.0.0. Rate
+  sending its body may see a reset. Since 13.1.0-rc.2, under
+  `behavior = "13.1"`, `Server::shield` admits in the same place, before
+  the limiter, with the same health-probe and development-poll exemptions:
+  a request it sheds gets Traffic Shield's `503` (or its 25 ms pause under
+  moderate pressure comes first) before its head is screened, its body is
+  read or it takes a limiter token, and an admitted request stays counted
+  as active until the WAF, CSRF, lifecycle admission, the routes and its
+  response future are done with it (it is released when that future ends
+  or is dropped: a response, a panic, a client that goes away or a body
+  deadline). The request bodies of shed requests are therefore no longer
+  read or screened, and a shed response carries no CSRF cookie (CSRF never
+  ran). An admitted request counts as active while its client is still
+  sending its body, since it is admitted before the body is read: use the
+  shield with `Server::request_body_timeout`, and limit connections per
+  client address at the reverse proxy, so slow bodies cannot hold the
+  active count; lifecycle admission now runs after the shield, so a
+  draining server that is also overloaded answers with the shield's `503`
+  instead of lifecycle's. Under `"13.0"` lifecycle admission, then Traffic
+  Shield, then the limiter run after the baseline, as in 13.0.0. Rate
   limiters on the application's router or routes run after the WAF and
   CSRF under either setting.
 * **Double-Submit Form Contract:** `csrf_middleware` installs a
@@ -3275,6 +3302,84 @@ No application database, global sweeper, bucket provisioning or durable revocati
 of checkpoints is implied. The offline backend has explicit bounded in-memory
 state; native disposable S3, process/service restart, forged checkpoints, tenant
 isolation, response failures and extracted consumers are required evidence.
+
+#### SQLite backup snapshots (13.1)
+
+`rullst_core::db::backup::SqliteBackupManager` (feature `orm`; cloud
+destinations need `storage-s3`) takes snapshots with `VACUUM INTO`, which
+copies the database inside one read transaction: a snapshot holds every
+transaction committed before the copy started and none committed after,
+whatever the application writes meanwhile (in WAL mode writers keep
+committing; in rollback-journal mode they wait). The copy is staged in a
+private per-run directory, then streamed: hashed with SHA-256 and uploaded in
+fixed buffers (64 KiB), never held whole in memory. Local storage writes a
+temporary file in the destination directory, checks that its length and
+SHA-256 still match, syncs it and renames it into place. S3, R2 and Bunny
+Storage receive one `PUT` whose body is read from the file; S3 and R2 requests
+are signed with the SHA-256 computed beforehand (the provider rejects a
+different body), and the body fails before its last chunk if the file no
+longer matches that digest. Above 5 GiB, S3 and R2 receive the snapshot in
+equal parts of at least 64 MiB (at most 10,000), each signed with its own
+precomputed SHA-256, with the `storage-multipart` feature; without it the
+backup fails with `StorageError::Unsupported` before uploading. A failed
+upload in parts is aborted; one whose future is dropped is aborted by a task
+spawned on the current runtime. No abort is sent when the runtime is shutting
+down, or when the future is dropped during the abort that follows a failed
+part; the parts then stay in the bucket until a lifecycle rule for incomplete
+multipart uploads (`AbortIncompleteMultipartUpload`, see the VM deployment
+guide) removes them. A streamed request's deadline is the cloud
+client's deadline or one second per MiB, whichever is longer. The offline
+mock keeps objects in memory (64 MiB in all) and takes them whole.
+
+The `<key>.meta.json` record (key, SHA-256, size, creation time, source
+journal mode) is written, and `<prefix>/index.json` lists the snapshot, only
+after the storage answered that the object was stored. A restore with
+`require_checksum` (the default) refuses an object without a record. Local
+storage never puts a partial object in place (its temporary file is
+removed). S3 and R2 check the signed SHA-256 of a request's body before they
+answer, so a request whose body is cut short stores nothing, and an upload in
+parts that is not completed is not an object. A server that answers success
+before the whole body arrived (not S3 or R2 behaviour; Bunny Storage is tested
+against a loopback fixture only) can leave a record and an index entry for a
+truncated object: a default restore refuses it because its size or SHA-256
+differs from the record, and retention counts it as a backup.
+
+`max_backup_bytes` (64 MiB by default, `RULLST_BACKUP_MAX_MIB`) has no
+ceiling of its own since snapshots are streamed (13.1.0-rc.1 limited it to
+256 MiB and held the snapshot in memory). A backup compares the database's
+pages in use (`(page_count - freelist_count) * page_size`) with it before
+`VACUUM INTO`, and the copy's size before uploading. A restore reads the
+expected size from the record (or the storage metadata when the digest is
+pinned) and refuses an oversized snapshot before downloading. The cloud
+client's object limit (`CloudStorageConfig::with_limits`) applies only to
+buffered `put`/`get`, which the record and index use. Before writing, a
+backup checks that the staging directory's filesystem has the pages in use
+available, local storage that the destination has the snapshot's size, and a
+restore that the target's directory has the snapshot's size plus the replaced
+file's size when it keeps a copy; a shortfall is
+`SqliteBackupError::InsufficientSpace` (Unix `statvfs`, Windows
+`GetDiskFreeSpaceExW`; other platforms are not checked, and the check does not
+reserve the space).
+
+A restore downloads into a new owner-only `.rullst-restore-<id>.tmp` beside
+the target on the blocking thread pool, hashing as it writes (a cloud
+download queues at most four received chunks for that thread); it then compares length and SHA-256 with the
+record or `expected_sha256`, runs `PRAGMA integrity_check`, restores WAL mode
+when the source used it, and installs the file as described in
+[Back up the database volume](vm-deployment.md#8-back-up-the-database-volume).
+Every blocking step checks a cancellation flag between chunks; dropping a
+backup or restore stops it there and removes its temporary file, and leaves
+the target untouched unless the final rename had started, which completes.
+`PRAGMA integrity_check` and the WAL switch run in a task of their own that
+owns the temporary file's cleanup: a restore dropped during them lets them
+finish and close their SQLite connections before the file is removed, because
+Windows cannot delete a file SQLite holds open. If the runtime shuts down
+during those checks, the task is dropped with them and the temporary file can
+remain on Windows (a leftover `.rullst-restore-<id>.tmp` can be deleted).
+Records keep their 13.1.0-rc.1 fields, unknown fields are ignored on read, and
+the snapshot is a plain SQLite file: rc.1 snapshots restore with this code,
+and snapshots taken now restore with rc.1 within rc.1's own size limits (it
+does not restore WAL mode).
 
 ## 🗄️ 5. Active Record ORM & Schema Engine (`rullst-orm`)
 
@@ -4903,6 +5008,25 @@ provider](capital-custom-provider.md)); the
   and a new offender evicts the soonest-expiring jail; expired state is pruned
   in time order on every call, and jail telemetry is emitted only for a jail
   that was actually created.
+* **Honeypot bans:** `HoneypotLayer` refuses every request for an exact trap
+  path. A direct hit bans the socket peer in this process (15 minutes and at
+  most 100,000 bans by default); a load a page initiated, or a navigation the
+  person at the browser started, is refused but not banned. Since
+  13.1.0-rc.2 (security fix) a ban covers the peer's IPv4 address, also when
+  it arrives IPv4-mapped (`::ffff:192.0.2.10`), IPv4-translated
+  (`::ffff:0:192.0.2.10`) or under the well-known NAT64 prefix
+  (`64:ff9b::/96`), or else its whole IPv6 /64, the prefix the rate limiters
+  key IPv6 peers by; 13.0 banned the exact address, so rotating addresses
+  inside a /64 avoided the ban, and one /64's hits could evict other
+  clients' bans from a full ban list. Clients that share a /64, including proxies
+  or load balancer nodes numbered from one /64 whose addresses the
+  application sees, share its ban; the telemetry ban record's `reason` and
+  the `warn` line name the covered range (`2001:db8:1:2::/64` or the IPv4
+  address). Telemetry keeps the
+  exact address. A trap hit sweeps expired records out of the telemetry
+  store's ban table (at most 10,000) at most once per second instead of on
+  every hit; `active_bans`, `active_banned_count` and `snapshot` still sweep
+  on every read.
 
 ### 7.3. MFA and Security Evidence Boundaries
 * **TOTP enrollment:** Secrets contain 160 bits derived from the OS RNG,

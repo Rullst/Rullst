@@ -1,6 +1,6 @@
 //! The one-scan matcher decides as the matcher it replaced, which scanned
 //! the text once per substring signature and tried every command and
-//! statement verb at each `;`, `|` and `&&` (SEC-CS-05).
+//! statement verb at each `;`, `|` and `&&`.
 
 #![allow(clippy::expect_used)]
 
