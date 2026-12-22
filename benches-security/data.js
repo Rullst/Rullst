@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797935409649,
+  "lastUpdate": 1797939704526,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -32256,6 +32256,60 @@ window.BENCHMARK_DATA = {
           {
             "name": "vault_secret/vault_secret_new_and_drop",
             "value": 11,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8fcafb753ec66d1443c01fe5a6aa920aeb4a40bc",
+          "message": "perf(mail): read PostgreSQL suppression state without the namespace lock (#1100)\n\n* perf(mail): read PostgreSQL suppression state without the namespace lock\n\nlookup reads the recipient row, then the namespace binding and clock, in a\nREAD ONLY transaction: no FOR UPDATE, no clock write, no WAL flush.\nIngestion and retention keep the lock. SuppressionGuard repeats a lookup\nthat returned StorageUnavailable after 200 ms and 1 s, within 15 s.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(mail): say lookups no longer advance the suppression clock mark\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(mail): pin the retry pause at the exact budget boundary\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T07:58:44-03:00",
+          "tree_id": "de8d0af1f0a67cf546da3d48e6737e2f51e8a3f3",
+          "url": "https://github.com/Rullst/Rullst/commit/8fcafb753ec66d1443c01fe5a6aa920aeb4a40bc"
+        },
+        "date": 1797939703576,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 5734,
+            "range": "± 161",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 598,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 12,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 14,
             "range": "± 0",
             "unit": "ns/iter"
           }
