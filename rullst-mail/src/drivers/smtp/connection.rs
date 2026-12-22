@@ -4,7 +4,7 @@
 //! connection back after a cancelled send, and needs a Tokio runtime when it
 //! is dropped.
 
-use super::{SmtpDriver, SmtpTls, classify_smtp_error, present_credential, smtp_tls_for_port};
+use super::{SmtpDriver, SmtpTls, classify_smtp_error, present_credential};
 use crate::error::MailError;
 use lettre::address::Envelope;
 use lettre::transport::smtp::Error as SmtpError;
@@ -12,16 +12,16 @@ use lettre::transport::smtp::authentication::{Credentials, DEFAULT_MECHANISMS};
 use lettre::transport::smtp::client::{AsyncSmtpConnection, TlsParameters};
 use lettre::transport::smtp::commands::{Data, Mail, Rcpt};
 use lettre::transport::smtp::extension::{ClientId, Extension, MailBodyParameter, MailParameter};
-use lettre::transport::smtp::response::Severity;
+use lettre::transport::smtp::response::{Response, Severity};
+use std::task::{Context, Waker};
 use std::time::Duration;
 
 /// The limit for a connection to be ready to send: DNS, TCP, greeting, TLS
 /// and `AUTH`.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// The limit for the `NOOP` reply of a connection taken from the pool, and
-/// for the goodbye of one being closed.
-const SHORT_TIMEOUT: Duration = Duration::from_secs(5);
+/// The limit for the `NOOP` reply of a connection taken from the pool.
+const NOOP_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The limit for one message over an open connection. It keeps a relay that
 /// stopped answering from holding one of the few connections for ever.
@@ -34,6 +34,7 @@ pub(super) struct Endpoint {
     port: u16,
     username: Option<String>,
     password: Option<String>,
+    implicit_tls: bool,
     tls: TlsParameters,
 }
 
@@ -44,6 +45,7 @@ impl Endpoint {
             port: driver.port,
             username: driver.username.clone(),
             password: driver.password.clone(),
+            implicit_tls: driver.tls() == SmtpTls::Implicit,
             tls: driver.tls_parameters()?,
         })
     }
@@ -60,7 +62,7 @@ impl Endpoint {
     /// any error the socket is closed and nothing is kept.
     pub(super) async fn open(&self) -> Result<AsyncSmtpConnection, MailError> {
         match tokio::time::timeout(OPEN_TIMEOUT, self.connect()).await {
-            Ok(connection) => connection.map_err(classify_smtp_error),
+            Ok(connection) => connection,
             Err(_) => Err(MailError::transport(
                 "smtp",
                 "SMTP connection was not ready in time",
@@ -68,26 +70,35 @@ impl Endpoint {
         }
     }
 
-    async fn connect(&self) -> Result<AsyncSmtpConnection, SmtpError> {
+    async fn connect(&self) -> Result<AsyncSmtpConnection, MailError> {
         let hello = ClientId::default();
-        let implicit = smtp_tls_for_port(self.port) == SmtpTls::Implicit;
         let mut connection = AsyncSmtpConnection::connect_tokio1(
             (self.host.as_str(), self.port),
             Some(OPEN_TIMEOUT),
             &hello,
-            implicit.then(|| self.tls.clone()),
+            self.implicit_tls.then(|| self.tls.clone()),
             None,
         )
-        .await?;
-        if !implicit {
-            connection.starttls(self.tls.clone(), &hello).await?;
+        .await
+        .map_err(classify_smtp_error)?;
+        if !self.implicit_tls {
+            connection
+                .starttls(self.tls.clone(), &hello)
+                .await
+                .map_err(classify_smtp_error)?;
         }
         if let (Some(username), Some(password)) = (
             present_credential(self.username.as_deref()),
             present_credential(self.password.as_deref()),
         ) {
             let credentials = Credentials::new(username.to_owned(), password.to_owned());
-            connection.auth(DEFAULT_MECHANISMS, &credentials).await?;
+            let reply = connection
+                .auth(DEFAULT_MECHANISMS, &credentials)
+                .await
+                .map_err(classify_smtp_error)?;
+            if !completed(&reply) {
+                return Err(unexpected_reply());
+            }
         }
         Ok(connection)
     }
@@ -95,25 +106,42 @@ impl Endpoint {
 
 /// Whether the relay still answers on an idle connection.
 pub(super) async fn answers(connection: &mut AsyncSmtpConnection) -> bool {
-    tokio::time::timeout(SHORT_TIMEOUT, connection.test_connected())
+    tokio::time::timeout(NOOP_TIMEOUT, connection.test_connected())
         .await
         .unwrap_or(false)
 }
 
-/// Says `QUIT` and closes, without waiting long for the relay.
-pub(super) async fn close(mut connection: AsyncSmtpConnection) {
-    let _ = tokio::time::timeout(SHORT_TIMEOUT, connection.abort()).await;
+/// Says `QUIT` and closes without waiting for the reply.
+///
+/// The future is polled once, which hands `QUIT` to the socket, and dropped.
+/// Waiting would delay the result of a message the relay already answered
+/// about. A task of its own would hold the connection's permit, and for ever
+/// on a runtime that nothing drives again.
+pub(super) fn close(mut connection: AsyncSmtpConnection) {
+    let goodbye = std::pin::pin!(connection.abort());
+    let _ = goodbye.poll(&mut Context::from_waker(Waker::noop()));
+}
+
+/// lettre returns any 2xx or 3xx reply as a success. Every reply except the
+/// one to `DATA` must be 2xx, or the relay and this client are out of step.
+fn completed(reply: &Response) -> bool {
+    reply.code().severity == Severity::PositiveCompletion
+}
+
+fn unexpected_reply() -> MailError {
+    MailError::transport("smtp", "SMTP server sent an unexpected reply")
 }
 
 /// Why a message was not reported as delivered.
 #[derive(Debug)]
 pub(super) enum Failure {
-    /// The connection ended, or the relay ended the session, before any
-    /// message content was sent: the relay cannot have accepted the message.
+    /// The connection ended, the relay ended the session or its replies are
+    /// out of step, before any message content was sent: the relay cannot have accepted the message.
     SessionEnded(MailError),
     /// The relay answered about this message, or it cannot be sent at all.
     Refused(MailError),
-    /// The connection failed once content was being sent: the relay may have
+    /// The connection failed once content was being sent, or the reply to the
+    /// content was neither an acceptance nor a refusal: the relay may have
     /// accepted the message.
     Uncertain(MailError),
 }
@@ -163,7 +191,7 @@ async fn transaction(
         envelope.from().cloned(),
         mail_parameters(connection, envelope, email)?,
     );
-    connection.command(mail).await.map_err(|error| {
+    let reply = connection.command(mail).await.map_err(|error| {
         // A relay that limits messages per session refuses the next `MAIL`.
         if error.is_transient() {
             Failure::SessionEnded(classify_smtp_error(error))
@@ -171,22 +199,29 @@ async fn transaction(
             before_content(error)
         }
     })?;
+    if !completed(&reply) {
+        return Err(Failure::SessionEnded(unexpected_reply()));
+    }
     for recipient in envelope.to() {
-        connection
+        let reply = connection
             .command(Rcpt::new(recipient.clone(), vec![]))
             .await
             .map_err(before_content)?;
+        if !completed(&reply) {
+            return Err(Failure::SessionEnded(unexpected_reply()));
+        }
     }
     let ready = connection.command(Data).await.map_err(before_content)?;
     if ready.code().severity != Severity::PositiveIntermediate {
-        return Err(Failure::SessionEnded(MailError::transport(
-            "smtp",
-            "SMTP server sent an unexpected reply",
-        )));
+        return Err(Failure::SessionEnded(unexpected_reply()));
     }
     // From here on the relay may hold the message, whatever happens next.
     match connection.message(email).await {
-        Ok(_) => Ok(()),
+        Ok(reply) if completed(&reply) => Ok(()),
+        Ok(_) => Err(Failure::Uncertain(MailError::transport(
+            "smtp",
+            "SMTP server sent an unexpected reply to the message; it may have accepted it",
+        ))),
         Err(error) if error.status().is_some() => Err(Failure::Refused(classify_smtp_error(error))),
         Err(_) => Err(Failure::Uncertain(uncertain())),
     }

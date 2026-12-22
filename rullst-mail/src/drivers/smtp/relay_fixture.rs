@@ -1,7 +1,7 @@
 //! A loopback SMTP relay with STARTTLS and `AUTH PLAIN`. It runs on its own
 //! thread and runtime, so tests can drop the runtimes they send from.
 
-use super::SmtpDriver;
+use super::{Fixture, SmtpDriver, SmtpTls};
 use lettre::transport::smtp::client::Certificate;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
@@ -20,6 +20,14 @@ pub(super) struct Script {
     /// Answers `RCPT` with this line once a session carried a message; an
     /// empty one closes the connection instead.
     pub(super) second_rcpt: Option<&'static str>,
+    /// Speaks TLS from the first byte, as a relay on port 465 does.
+    pub(super) implicit_tls: bool,
+    /// Answers `AUTH` with this line.
+    pub(super) auth: Option<&'static str>,
+    /// Answers `DATA` with this line, or lines, and reads the content.
+    pub(super) data: Option<&'static str>,
+    /// Never answers `QUIT`, and keeps the connection until the client closes.
+    pub(super) silent_quit: bool,
     /// Answers the whole content of every message with this line.
     pub(super) refuse_content: Option<&'static str>,
     /// Offers `SMTPUTF8` and `8BITMIME`.
@@ -52,7 +60,7 @@ pub(super) struct Counters {
 pub(super) struct Relay {
     pub(super) port: u16,
     pub(super) counters: Arc<Counters>,
-    root: Certificate,
+    fixture: Fixture,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -93,7 +101,14 @@ impl Relay {
         Self {
             port: port.recv().unwrap(),
             counters,
-            root,
+            fixture: Fixture {
+                root,
+                tls: if script.implicit_tls {
+                    SmtpTls::Implicit
+                } else {
+                    SmtpTls::StartTls
+                },
+            },
             stop: Some(stop),
             thread: Some(thread),
         }
@@ -102,7 +117,7 @@ impl Relay {
     /// A driver for this relay that trusts its certificate.
     pub(super) fn driver(&self, username: &str) -> SmtpDriver {
         let mut driver = self.untrusting_driver(username);
-        driver.extra_root = Some(self.root.clone());
+        driver.fixture = Some(self.fixture.clone());
         driver
     }
 
@@ -197,12 +212,17 @@ async fn session(
     counters: &Counters,
 ) -> Option<()> {
     let mut plain = BufStream::new(stream);
-    reply(&mut plain, "220 fixture").await?;
-    line(&mut plain).await?;
-    reply(&mut plain, "250-fixture\r\n250 STARTTLS").await?;
-    line(&mut plain).await?;
-    reply(&mut plain, "220 go ahead").await?;
+    if !script.implicit_tls {
+        reply(&mut plain, "220 fixture").await?;
+        line(&mut plain).await?;
+        reply(&mut plain, "250-fixture\r\n250 STARTTLS").await?;
+        line(&mut plain).await?;
+        reply(&mut plain, "220 go ahead").await?;
+    }
     let mut stream = BufStream::new(acceptor.accept(plain.into_inner()).await.ok()?);
+    if script.implicit_tls {
+        reply(&mut stream, "220 fixture").await?;
+    }
     let mut login = String::new();
     let mut carried = 0;
     loop {
@@ -219,7 +239,9 @@ async fn session(
             "EHLO" => reply(&mut stream, "250-fixture\r\n250 AUTH PLAIN").await?,
             "AUTH" => {
                 login = login_name(&command);
-                if login == "refused" {
+                if let Some(text) = script.auth {
+                    reply(&mut stream, text).await?;
+                } else if login == "refused" {
                     reply(&mut stream, "535 no").await?;
                 } else {
                     counters.authenticated.fetch_add(1, SeqCst);
@@ -236,7 +258,7 @@ async fn session(
             }
             "RCPT" if command.contains("refused@") => reply(&mut stream, "550 unknown").await?,
             "DATA" => {
-                reply(&mut stream, "354 go").await?;
+                reply(&mut stream, script.data.unwrap_or("354 go")).await?;
                 let subject = content(&mut stream, script, counters).await?;
                 if let Some(text) = script.refuse_content {
                     reply(&mut stream, text).await?;
@@ -259,6 +281,10 @@ async fn session(
             }
             "QUIT" => {
                 counters.quits.fetch_add(1, SeqCst);
+                if script.silent_quit {
+                    while line(&mut stream).await.is_some() {}
+                    return None;
+                }
                 return reply(&mut stream, "221 bye").await;
             }
             _ => reply(&mut stream, "250 ok").await?,

@@ -44,9 +44,19 @@ pub struct SmtpDriver {
     /// The connections kept open between messages, when reuse is on.
     pool: Option<pool::SmtpPool>,
     opened: AtomicU64,
-    /// A certificate authority trusted besides the public ones. Only the
-    /// tests, whose relay signs its own certificate, set it.
-    extra_root: Option<lettre::transport::smtp::client::Certificate>,
+    /// Only the tests, whose relay has a certificate and a port of its own,
+    /// set it.
+    fixture: Option<Fixture>,
+}
+
+/// What a loopback test relay needs a driver to know.
+#[cfg(feature = "mail-smtp")]
+#[derive(Clone)]
+struct Fixture {
+    /// Trusted besides the public certificate authorities.
+    root: lettre::transport::smtp::client::Certificate,
+    /// Replaces what the port says.
+    tls: SmtpTls,
 }
 
 #[cfg(feature = "mail-smtp")]
@@ -65,7 +75,7 @@ impl SmtpDriver {
             password,
             pool: None,
             opened: AtomicU64::new(0),
-            extra_root: None,
+            fixture: None,
         };
         driver.validate_config()?;
         Ok(driver)
@@ -100,11 +110,17 @@ impl SmtpDriver {
 
     fn tls_parameters(&self) -> Result<lettre::transport::smtp::client::TlsParameters, MailError> {
         let builder = lettre::transport::smtp::client::TlsParameters::builder(self.host.clone());
-        let builder = match &self.extra_root {
-            Some(root) => builder.add_root_certificate(root.clone()),
+        let builder = match &self.fixture {
+            Some(fixture) => builder.add_root_certificate(fixture.root.clone()),
             None => builder,
         };
         builder.build().map_err(|_| invalid_relay())
+    }
+
+    fn tls(&self) -> SmtpTls {
+        self.fixture
+            .as_ref()
+            .map_or_else(|| smtp_tls_for_port(self.port), |fixture| fixture.tls)
     }
 
     /// Returns whether SMTP or the deterministic offline fallback will be used.
@@ -186,15 +202,18 @@ impl MailDriver for SmtpDriver {
                 .await;
         }
 
-        let relay = match smtp_tls_for_port(self.port) {
+        let relay = match self.tls() {
             SmtpTls::Implicit => AsyncSmtpTransport::<Tokio1Executor>::relay(&self.host),
             SmtpTls::StartTls => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&self.host),
         };
         let mut builder = relay.map_err(|_| invalid_relay())?.port(self.port);
-        if self.extra_root.is_some() {
-            builder = builder.tls(lettre::transport::smtp::client::Tls::Required(
-                self.tls_parameters()?,
-            ));
+        if self.fixture.is_some() {
+            use lettre::transport::smtp::client::Tls;
+            let parameters = self.tls_parameters()?;
+            builder = builder.tls(match self.tls() {
+                SmtpTls::Implicit => Tls::Wrapper(parameters),
+                SmtpTls::StartTls => Tls::Required(parameters),
+            });
         }
 
         if let (Some(user), Some(pass)) = (
@@ -444,6 +463,9 @@ mod contract_tests;
 #[cfg(all(test, feature = "mail-smtp"))]
 #[path = "smtp/relay_fixture.rs"]
 mod relay_fixture;
+#[cfg(all(test, feature = "mail-smtp"))]
+#[path = "smtp/reply_tests.rs"]
+mod reply_tests;
 #[cfg(all(test, feature = "mail-smtp"))]
 #[path = "smtp/reuse_tests.rs"]
 mod reuse_tests;

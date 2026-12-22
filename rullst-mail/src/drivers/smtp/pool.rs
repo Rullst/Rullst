@@ -23,7 +23,7 @@ impl std::panic::RefUnwindSafe for SmtpPool {}
 
 struct Shared {
     limits: SmtpReuse,
-    /// One permit per connection that is opening, sending or closing.
+    /// One permit per connection that is opening or sending.
     busy: Arc<Semaphore>,
     state: Mutex<State>,
 }
@@ -92,13 +92,13 @@ impl SmtpPool {
                     shared.forget_idle();
                 }
                 outcome => {
-                    return shared.finish(outcome, connection, messages, permit).await;
+                    return shared.finish(outcome, connection, messages, permit);
                 }
             }
         }
         let mut connection = open().await?;
         let outcome = deliver(&mut connection, envelope, email).await;
-        shared.finish(outcome, connection, 0, permit).await
+        shared.finish(outcome, connection, 0, permit)
     }
 }
 
@@ -164,7 +164,7 @@ impl Shared {
 
     /// Keeps the connection after an accepted message, and closes it
     /// otherwise. `messages` is what it carried before this one.
-    async fn finish(
+    fn finish(
         self: &Arc<Self>,
         outcome: Result<(), Failure>,
         connection: AsyncSmtpConnection,
@@ -177,7 +177,7 @@ impl Shared {
                 self.keep(connection, messages);
             }
             // The relay is answering, so it gets its goodbye.
-            Ok(()) | Err(Failure::Refused(_)) => close(connection).await,
+            Ok(()) | Err(Failure::Refused(_)) => close(connection),
             Err(_) => drop(connection),
         }
         drop(permit);
@@ -194,7 +194,7 @@ impl Shared {
         let idle_timeout = self.limits.idle_timeout;
         let timer = tokio::spawn(async move {
             tokio::time::sleep(idle_timeout).await;
-            expire(&shared, id).await;
+            expire(&shared, id);
         });
         state.idle.push(Idle {
             id,
@@ -209,7 +209,7 @@ impl Shared {
 
 /// Closes the idle connection `id`. It says `QUIT` only when a permit is free,
 /// so a connection being closed counts towards the maximum too.
-async fn expire(shared: &Weak<Shared>, id: u64) {
+fn expire(shared: &Weak<Shared>, id: u64) {
     let Some(shared) = shared.upgrade() else {
         return;
     };
@@ -221,7 +221,7 @@ async fn expire(shared: &Weak<Shared>, id: u64) {
     };
     drop(shared);
     if let (Some(idle), Ok(permit)) = (expired, permit) {
-        close(idle.connection).await;
+        close(idle.connection);
         drop(permit);
     }
 }

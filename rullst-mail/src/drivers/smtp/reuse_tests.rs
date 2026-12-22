@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering::SeqCst;
 use std::time::{Duration, Instant};
 
-fn message(subject: &str) -> Message {
+pub(super) fn message(subject: &str) -> Message {
     Message::new()
         .from("team@example.com")
         .to("ada@example.com")
@@ -16,11 +16,11 @@ fn message(subject: &str) -> Message {
         .text("body")
 }
 
-fn reusing(relay: &Relay) -> SmtpDriver {
+pub(super) fn reusing(relay: &Relay) -> SmtpDriver {
     relay.driver("ada").with_connection_reuse(SmtpReuse::new())
 }
 
-async fn send_all(driver: &SmtpDriver, subjects: &[&str]) {
+pub(super) async fn send_all(driver: &SmtpDriver, subjects: &[&str]) {
     for subject in subjects {
         driver.send(&message(subject)).await.unwrap();
     }
@@ -86,7 +86,24 @@ async fn a_connection_closed_or_refused_before_the_content_is_replaced_once() {
         second_rcpt: Some("421 shutting down"),
         ..Script::default()
     };
-    for script in [closing, ended, limited, dropped, ended_late] {
+    // Success replies of the wrong kind: the relay is out of step.
+    let misplaced_mail = Script {
+        second_mail: Some("354 go"),
+        ..Script::default()
+    };
+    let misplaced_rcpt = Script {
+        second_rcpt: Some("354 go"),
+        ..Script::default()
+    };
+    for script in [
+        closing,
+        ended,
+        limited,
+        dropped,
+        ended_late,
+        misplaced_mail,
+        misplaced_rcpt,
+    ] {
         let relay = Relay::start(script);
         let driver = reusing(&relay);
         send_all(&driver, &["1", "2", "3"]).await;
@@ -150,7 +167,8 @@ async fn a_refused_recipient_is_not_retried_and_does_not_disturb_the_next_messag
     let error = driver.send(&refused).await.unwrap_err();
     assert!(matches!(error, MailError::SendError(_)), "{error}");
     assert_eq!(relay.accepted(), 1);
-    // It said goodbye before `send` returned.
+    // It said goodbye while the driver is still alive.
+    relay.wait_open(0).await;
     assert_eq!(relay.counters.quits.load(SeqCst), 1);
     driver.send(&message("3")).await.unwrap();
     assert_eq!(relay.accepted(), 2);
@@ -397,7 +415,7 @@ async fn changed_settings_close_the_idle_connections() {
     }
 
     driver.port = other.port;
-    driver.extra_root = other.driver("grace").extra_root;
+    driver.fixture = other.driver("grace").fixture;
     driver.send(&message("4")).await.unwrap();
     assert_eq!(other.subjects(), ["4"]);
     relay.wait_open(0).await;
@@ -444,8 +462,8 @@ async fn a_connection_carries_no_more_than_its_number_of_messages() {
     let driver = relay.driver("ada").with_connection_reuse(limits);
     send_all(&driver, &["1", "2", "3", "4", "5"]).await;
     assert_eq!(relay.accepted(), 3);
-    assert_eq!(relay.counters.quits.load(SeqCst), 2);
     relay.wait_open(1).await;
+    assert_eq!(relay.counters.quits.load(SeqCst), 2);
 }
 
 #[test]

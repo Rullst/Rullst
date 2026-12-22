@@ -676,14 +676,17 @@ the idle time below the relay's own.
   again, because the relay may have accepted it. A caller that retries that
   error, such as a queue job or `FailoverDriver`, can deliver a second copy,
   as it can without reuse.
+- **Replies.** Only a `2xx` reply to the content is a delivery. Another reply
+  that is not a refusal is an error, and that connection is closed.
 - **Failures.** A failed connection, TLS handshake or `AUTH`, a refused
   message and a cancelled `send` never leave a connection in use.
 - **Settings.** A changed host, port, user name or password never uses an
   earlier connection.
 - **Runtimes.** A connection is reused only on the Tokio runtime that opened
   it. A send from another runtime opens its own.
-- **Shutdown.** An idle connection says `QUIT` when its idle time or message
-  count is reached. When the driver is dropped or the process ends, the idle
+- **Shutdown.** A connection says `QUIT` when its idle time or message count
+  is reached, or after a refused message, and closes without waiting for the
+  reply. When the driver is dropped or the process ends, the idle
   sockets are closed without `QUIT`; they carry no message.
 
 `SmtpDriver::connections_opened()` counts the connections a driver started to
