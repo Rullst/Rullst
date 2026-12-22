@@ -2187,8 +2187,9 @@ exactly six things, five in `rullst-core` and one in `rullst-orm`:
   that transaction does not commit; use `Orm::begin_transaction` for a
   transaction you end yourself. If one of these, or DDL on MySQL/MariaDB, was
   sent through `execute_query!` or `dispatch_executor!` and ended the
-  transaction, `Orm::transaction` returns `DatabaseError`; a migration on
-  MySQL/MariaDB is exempt. Without the setting all keep their 13.0.0 result;
+  transaction, `Orm::transaction` returns `DatabaseError`; a migration with
+  `within_transaction()` is exempt on MySQL/MariaDB, one that opens its own
+  `Orm::transaction` is not. Without the setting all keep their 13.0.0 result;
   the first two log a `rullst_orm` warning, so the places to change can be
   found first.
 

@@ -227,7 +227,14 @@ impl Health {
     ) {
         let code = error.code();
         let number = mysql_number(&error.to_string());
-        let state = state_after(driver, number, code.as_deref(), on_managed_connection);
+        let in_migration = crate::__transaction_access::in_migration();
+        let state = state_after(
+            driver,
+            number,
+            code.as_deref(),
+            on_managed_connection,
+            in_migration,
+        );
         // PostgreSQL answers 25P02 to every statement after the failed one.
         let consequence = code.as_deref() == Some("25P02");
         self.raise(
@@ -261,6 +268,12 @@ fn mysql_number(text: &str) -> Option<u16> {
 /// transaction open. Other errors of class 40, and those with the general
 /// `HY000`, may have rolled it back (MariaDB's snapshot conflict 1020, a lock
 /// wait timeout 1205 with `innodb_rollback_on_timeout`), so they are probed.
+///
+/// A MySQL/MariaDB migration's DDL has usually committed the runner's
+/// transaction, which the probe cannot tell from a rollback. There only a
+/// deadlock and a snapshot conflict count, so an `up()` may ignore any other
+/// error, as in 13.0.
+///
 /// Any PostgreSQL error aborts the transaction, and on SQLite any constraint
 /// may carry `ON CONFLICT ROLLBACK`.
 fn state_after(
@@ -268,12 +281,16 @@ fn state_after(
     number: Option<u16>,
     code: Option<&str>,
     on_managed_connection: bool,
+    in_migration: bool,
 ) -> u8 {
     if driver != "mysql" {
         return SUSPECT;
     }
     if number == Some(1213) && on_managed_connection {
         return ENDED;
+    }
+    if in_migration && !matches!(number, Some(1213 | 1020)) {
+        return OPEN;
     }
     match code {
         Some(code) if code.starts_with("40") || code == "HY000" => SUSPECT,

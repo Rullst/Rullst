@@ -50,23 +50,49 @@ impl sqlx::error::DatabaseError for Fake {
 fn only_errors_that_can_end_a_transaction_change_its_state() {
     for managed in [false, true] {
         for driver in ["postgres", "sqlite"] {
-            assert_eq!(state_after(driver, None, Some("23505"), managed), SUSPECT);
-            assert_eq!(state_after(driver, None, None, managed), SUSPECT);
+            assert_eq!(
+                state_after(driver, None, Some("23505"), managed, false),
+                SUSPECT
+            );
+            assert_eq!(state_after(driver, None, None, managed, false), SUSPECT);
         }
-        let mysql = |number, code| state_after("mysql", Some(number), Some(code), managed);
+        let mysql = |number, code| state_after("mysql", Some(number), Some(code), managed, false);
         assert_eq!(mysql(1205, "HY000"), SUSPECT);
         assert_eq!(mysql(1020, "HY000"), SUSPECT);
         assert_eq!(mysql(1062, "23000"), OPEN);
         // A trigger's `SIGNAL SQLSTATE '40001'`: the transaction goes on.
         assert_eq!(mysql(1644, "40001"), SUSPECT);
-        assert_eq!(state_after("mysql", None, None, managed), OPEN);
+        assert_eq!(state_after("mysql", None, None, managed, false), OPEN);
     }
-    assert_eq!(state_after("mysql", Some(1213), Some("40001"), true), ENDED);
+    assert_eq!(
+        state_after("mysql", Some(1213), Some("40001"), true, false),
+        ENDED
+    );
     // A deadlock of another connection only asks for a probe.
     assert_eq!(
-        state_after("mysql", Some(1213), Some("40001"), false),
+        state_after("mysql", Some(1213), Some("40001"), false, false),
         SUSPECT
     );
+}
+
+#[test]
+fn a_mysql_migration_may_ignore_all_but_a_lost_transaction() {
+    let mysql =
+        |number, code, managed| state_after("mysql", Some(number), Some(code), managed, true);
+    for managed in [false, true] {
+        assert_eq!(mysql(1364, "HY000", managed), OPEN);
+        assert_eq!(mysql(1205, "HY000", managed), OPEN);
+        assert_eq!(mysql(1644, "40001", managed), OPEN);
+        assert_eq!(mysql(1020, "HY000", managed), SUSPECT);
+        // The other databases roll their DDL back.
+        assert_eq!(
+            state_after("postgres", None, Some("42P07"), managed, true),
+            SUSPECT
+        );
+        assert_eq!(state_after("sqlite", None, None, managed, true), SUSPECT);
+    }
+    assert_eq!(mysql(1213, "40001", true), ENDED);
+    assert_eq!(mysql(1213, "40001", false), SUSPECT);
 }
 
 #[test]

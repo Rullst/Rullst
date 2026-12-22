@@ -4067,8 +4067,15 @@ while portability and semantic review remain the model author's responsibility.
   If a `COMMIT`, a `ROLLBACK` or, on MySQL/MariaDB, DDL has ended it, the call
   returns `DatabaseError` instead of `Ok`; later statements may already be
   stored on their own. The ORM's own calls and transactions that are not
-  strict have no such cost, and on MySQL/MariaDB a migration with
-  `within_transaction()` is exempt, because its DDL commits.
+  strict have no such cost.
+* On MySQL/MariaDB the DDL of a migration with `within_transaction()` commits
+  the runner's transaction, which looks the same as a lost one. Such a
+  migration is therefore exempt from that question, and an error its `up()`
+  or `down()` ignores counts only if it is a deadlock (1213) or a snapshot
+  conflict (1020). A `COMMIT` or `ROLLBACK` it sends through the two macros is
+  not reported there, even if work before it was lost. A migration without
+  `within_transaction()` that opens its own `Orm::transaction` is not exempt:
+  with strict transactions, DDL through a macro in it returns the error.
 * Not detected, with strict transactions either: transaction control sent with
   SQLx on the shared handle, and `COMMIT AND CHAIN` or `ROLLBACK AND CHAIN`
   through the two macros, which leave a new transaction open; an error of
@@ -4076,8 +4083,8 @@ while portability and semantic review remain the model author's responsibility.
   `rullst_orm::Error`; a lock wait timeout on MariaDB with
   `innodb_rollback_on_timeout` on (MariaDB still reports an open transaction);
   and, until a later statement fails, statements that commit implicitly or
-  from inside, such as DDL and `SET autocommit = 1` on MySQL/MariaDB, a
-  compound statement or a `CALL`.
+  from inside, such as DDL through `Schema` or `Orm::raw` and
+  `SET autocommit = 1` on MySQL/MariaDB, a compound statement or a `CALL`.
   After a deadlock, a statement run with SQLx on the shared handle still
   commits on its own, also when `Orm::transaction` then returns the error.
   Transactions from `Orm::begin_transaction`, which the caller ends, are not

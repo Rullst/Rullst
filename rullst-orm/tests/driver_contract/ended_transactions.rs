@@ -10,6 +10,8 @@ use std::time::Duration;
 mod macros;
 #[path = "ended_transactions/mysql.rs"]
 mod mysql;
+#[path = "ended_transactions/mysql_migrations.rs"]
+mod mysql_migrations;
 #[path = "ended_transactions/postgres.rs"]
 mod postgres;
 
@@ -129,6 +131,7 @@ pub(super) async fn exercise() {
         if driver == "mysql" {
             mysql::deadlock_victim().await;
             mysql::error_after_an_implicit_commit().await;
+            mysql_migrations::ignored_errors().await;
             mysql::lock_wait_timeout_keeps_the_transaction().await;
             mysql::signalled_deadlock_state_keeps_the_transaction().await;
             mysql::compound_statement_is_not_transaction_control().await;

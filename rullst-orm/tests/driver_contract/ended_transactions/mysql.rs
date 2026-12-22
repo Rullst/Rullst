@@ -6,37 +6,50 @@ use rullst_orm::{Error, Orm};
 
 use super::{assert_ended, insert, note, run, take_notes};
 
-/// Locks every row but the first in another transaction, which then waits for
-/// the first row while the managed transaction asks for the second. InnoDB
-/// rolls back the transaction that changed fewer rows.
-pub(super) async fn deadlock_victim() {
-    for closure_fails in [false, true] {
-        let mut other = Orm::begin_transaction().await.expect("other transaction");
-        sqlx::query("UPDATE contract_ended_rows SET n = n + 1 WHERE id >= 2")
+/// Another transaction that holds every row but the first.
+pub(super) async fn lock_other_rows() -> rullst_orm::db::Transaction<'static> {
+    let mut other = Orm::begin_transaction().await.expect("other transaction");
+    sqlx::query("UPDATE contract_ended_rows SET n = n + 1 WHERE id >= 2")
+        .execute(&mut *other)
+        .await
+        .expect("lock rows");
+    other
+}
+
+/// Takes the first row, for which `other` then waits, and asks for the
+/// second. InnoDB rolls back the transaction that changed fewer rows, which
+/// is the caller's.
+pub(super) async fn lose_a_deadlock(mut other: rullst_orm::db::Transaction<'static>) {
+    run("UPDATE contract_ended_rows SET n = n + 1 WHERE id = 1").await;
+    let blocked = tokio::spawn(async move {
+        sqlx::query("UPDATE contract_ended_rows SET n = n + 1 WHERE id = 1")
             .execute(&mut *other)
             .await
-            .expect("lock rows");
+            .expect("the survivor of the deadlock");
+        other.rollback().await.expect("rollback");
+    });
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let victim = Orm::raw("UPDATE contract_ended_rows SET n = n + 1 WHERE id = 2")
+        .execute()
+        .await;
+    assert!(
+        matches!(&victim, Err(Error::DatabaseError(message)) if message.contains("1213")),
+        "{victim:?}"
+    );
+    blocked.await.expect("survivor");
+}
+
+pub(super) async fn deadlock_victim() {
+    for closure_fails in [false, true] {
+        let other = lock_other_rows().await;
         let result = Orm::transaction(move |_| {
             Box::pin(async move {
                 run(&insert("before")).await;
-                run("UPDATE contract_ended_rows SET n = n + 1 WHERE id = 1").await;
-                let blocked = tokio::spawn(async move {
-                    sqlx::query("UPDATE contract_ended_rows SET n = n + 1 WHERE id = 1")
-                        .execute(&mut *other)
-                        .await
-                        .expect("the survivor of the deadlock");
-                    other.rollback().await.expect("rollback");
-                });
-                tokio::time::sleep(Duration::from_millis(500)).await;
-                let victim = Orm::raw("UPDATE contract_ended_rows SET n = n + 1 WHERE id = 2")
-                    .execute()
-                    .await;
-                assert!(
-                    matches!(&victim, Err(Error::DatabaseError(message)) if message.contains("1213")),
-                    "{victim:?}"
+                lose_a_deadlock(other).await;
+                assert_ended(
+                    Orm::raw(insert("after")).execute().await,
+                    "raw after deadlock",
                 );
-                blocked.await.expect("survivor");
-                assert_ended(Orm::raw(insert("after")).execute().await, "raw after deadlock");
                 assert_ended(note("saved").save().await, "save after deadlock");
                 if closure_fails {
                     return Err(Error::Internal("closure failed".to_string()));
