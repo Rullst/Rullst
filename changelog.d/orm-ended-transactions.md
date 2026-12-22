@@ -9,7 +9,8 @@
   `#[rullst_orm::test]` sandbox. The same holds on MySQL/MariaDB for a
   transaction that the server had already committed because the closure ran
   DDL: an ignored error after it (SQLSTATE `HY000` or class 40) now fails the
-  call, where the later statements used to commit on their own.
+  call, where the later statements used to commit on their own. A migration
+  with `within_transaction()` may still ignore such an error there.
 - `rullst-orm`: on PostgreSQL, a closure that ignored a failed statement and
   then called a generated save stored part of its work: the save's `SAVEPOINT`
   failed, SQLx rolled the whole transaction back, and later statements
