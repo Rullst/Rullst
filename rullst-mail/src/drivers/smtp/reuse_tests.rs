@@ -114,6 +114,24 @@ async fn a_connection_closed_or_refused_before_the_content_is_replaced_once() {
 }
 
 #[tokio::test]
+async fn a_session_the_relay_ended_closes_the_other_idle_connections_too() {
+    let relay = Relay::start(Script {
+        second_mail: Some("421 shutting down"),
+        hold: Some(Duration::from_millis(100)),
+        ..Script::default()
+    });
+    let driver = reusing(&relay);
+    let (first, second) = tokio::join!(driver.send(&message("1")), driver.send(&message("2")));
+    first.unwrap();
+    second.unwrap();
+    relay.wait_open(2).await;
+    driver.send(&message("3")).await.unwrap();
+    assert_eq!(relay.accepted(), 3);
+    // Only the connection opened for the third message is left.
+    relay.wait_open(1).await;
+}
+
+#[tokio::test]
 async fn an_idle_connection_that_no_longer_answers_is_replaced() {
     let relay = Relay::start(Script {
         silent_noop: true,
@@ -241,7 +259,7 @@ async fn a_message_the_relay_cannot_carry_is_refused_before_it_is_sent() {
 #[tokio::test]
 async fn a_relay_that_stops_answering_ends_the_delivery_as_uncertain() {
     let relay = Relay::start(Script {
-        hold: Duration::from_secs(60),
+        hold: Some(Duration::from_secs(60)),
         ..Script::default()
     });
     let driver = reusing(&relay);
@@ -288,7 +306,7 @@ async fn a_failed_login_or_certificate_leaves_no_connection_behind() {
 #[tokio::test]
 async fn a_cancelled_send_closes_its_connection() {
     let relay = Relay::start(Script {
-        hold: Duration::from_millis(300),
+        hold: Some(Duration::from_millis(300)),
         ..Script::default()
     });
     let one = SmtpReuse::new().max_connections(1).unwrap();
@@ -306,7 +324,7 @@ async fn a_cancelled_send_closes_its_connection() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_sends_never_open_more_than_the_maximum() {
     let relay = Relay::start(Script {
-        hold: Duration::from_millis(20),
+        hold: Some(Duration::from_millis(20)),
         ..Script::default()
     });
     let two = SmtpReuse::new().max_connections(2).unwrap();
@@ -364,7 +382,7 @@ fn a_connection_is_reused_only_on_the_runtime_that_opened_it() {
 #[test]
 fn another_runtime_takes_only_the_room_it_needs() {
     let relay = Relay::start(Script {
-        hold: Duration::from_millis(100),
+        hold: Some(Duration::from_millis(100)),
         ..Script::default()
     });
     let limits = SmtpReuse::new()

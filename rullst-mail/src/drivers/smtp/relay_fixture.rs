@@ -40,7 +40,7 @@ pub(super) struct Script {
     /// Never answers `NOOP`.
     pub(super) silent_noop: bool,
     /// Waits before accepting a message.
-    pub(super) hold: Duration,
+    pub(super) hold: Option<Duration>,
 }
 
 #[derive(Default)]
@@ -265,8 +265,8 @@ async fn session(
                     continue;
                 }
                 // Even an empty sleep takes a timer tick of about 1 ms.
-                if !script.hold.is_zero() {
-                    tokio::time::sleep(script.hold).await;
+                if let Some(hold) = script.hold {
+                    tokio::time::sleep(hold).await;
                 }
                 counters
                     .delivered
