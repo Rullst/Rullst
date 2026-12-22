@@ -1,5 +1,5 @@
 //! Expired grants of any tenant give their store-wide slot back to a new
-//! grant (REL-SI-02), as retired sessions and expired events do.
+//! grant, as retired sessions and expired events do.
 use super::*;
 
 fn tenant_key(tenant: &str, action: AuthorityAction) -> AuthorityKey {

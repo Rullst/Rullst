@@ -1,4 +1,4 @@
-//! Cloud object limits of a backup destination (RSR-CD-01).
+//! Cloud object limits of a backup destination.
 
 use super::*;
 use crate::config::{ConfigError, Environment};
