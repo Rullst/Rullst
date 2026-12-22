@@ -1,5 +1,7 @@
 //! What a memoized function's tokens use. Macro arguments are searched like
-//! any other tokens, because `syn` does not parse them.
+//! any other tokens, because `syn` does not parse them. They can be the text
+//! of `html!`, where `use`, `type`, `mod` or `async` is a word of a sentence and
+//! hides nothing.
 
 use proc_macro2::{Delimiter, Ident, Literal, TokenStream, TokenTree};
 
@@ -91,7 +93,7 @@ fn names_in_body(tokens: TokenStream, in_macro: bool, matches: &impl Fn(&str) ->
             _ if matches(&name_of(ident)) => Step::Found,
             Some((arguments, _)) if names_in_body(arguments.clone(), true, matches) => Step::Found,
             Some((_, after)) => Step::Resume(after),
-            None if starts_item(ident, after) => Step::Resume(after_item(after)),
+            None if !in_macro && starts_item(ident, after) => Step::Resume(after_item(after)),
             None => Step::Enter,
         },
         TokenTree::Literal(literal) if in_macro && names_inline(literal, matches) => Step::Found,
@@ -102,10 +104,19 @@ fn names_in_body(tokens: TokenStream, in_macro: bool, matches: &impl Fn(&str) ->
 /// Whether the function itself awaits: an `await`, or a macro that awaits its
 /// arguments, outside `async` blocks and closures and outside nested items.
 pub(super) fn awaits(tokens: TokenStream) -> bool {
+    awaits_in(tokens, false)
+}
+
+fn awaits_in(tokens: TokenStream, in_html: bool) -> bool {
     search(tokens, &|token, after| match token {
         TokenTree::Ident(ident) if ident == "await" || names_awaiting_macro(ident, after) => {
             Step::Found
         }
+        TokenTree::Ident(_) if in_html => Step::Enter,
+        TokenTree::Ident(ident) if ident == "html" => match macro_arguments(ident, after) {
+            Some((arguments, _)) if awaits_in(arguments.clone(), true) => Step::Found,
+            _ => Step::Enter,
+        },
         TokenTree::Ident(ident) if ident == "async" => Step::Resume(after_async(after)),
         TokenTree::Ident(ident) if starts_item(ident, after) => Step::Resume(after_item(after)),
         _ => Step::Enter,
@@ -124,7 +135,9 @@ fn receiver_in(tokens: TokenStream, in_macro: bool) -> bool {
             [first, second, ..] if is_punct(first, ':') && is_punct(second, ':') => Step::Enter,
             _ => Step::Found,
         },
-        TokenTree::Ident(ident) if starts_item(ident, after) => Step::Resume(after_item(after)),
+        TokenTree::Ident(ident) if !in_macro && starts_item(ident, after) => {
+            Step::Resume(after_item(after))
+        }
         TokenTree::Ident(ident) => match macro_arguments(ident, after) {
             Some((arguments, after)) => {
                 let evaluated = EVALUATING_MACROS.iter().any(|name| ident == name);
@@ -203,24 +216,8 @@ fn names_awaiting_macro(ident: &Ident, after: &[TokenTree]) -> bool {
 fn starts_item(ident: &Ident, after: &[TokenTree]) -> bool {
     match ident.to_string().as_str() {
         "fn" | "struct" | "enum" | "type" => matches!(after, [TokenTree::Ident(_), ..]),
-        "impl" | "trait" | "mod" => true,
-        "use" => is_import(after),
+        "impl" | "trait" | "mod" | "use" => true,
         _ => false,
-    }
-}
-
-/// Whether what follows a `use` is an import: a path up to its `;`, in which
-/// `::` comes before the braces. In the text of `html!` it is a word, or the
-/// name of an SVG element.
-fn is_import(after: &[TokenTree]) -> bool {
-    let Some(end) = after.iter().position(|token| is_punct(token, ';')) else {
-        return false;
-    };
-    let path = &after[..end];
-    match path.iter().position(is_brace).map(|brace| &path[..brace]) {
-        Some([.., first, second]) => is_punct(first, ':') && is_punct(second, ':'),
-        Some(_) => false,
-        None => true,
     }
 }
 
@@ -245,7 +242,7 @@ fn after_async(tokens: &[TokenTree]) -> &[TokenTree] {
     let body = parameters.splitn(2, bar).nth(1).unwrap_or_default();
     match body {
         // A result type may hold a `,`; braces follow it.
-        [first, ..] if is_punct(first, '-') => after_item(body),
+        [first, second, ..] if is_punct(first, '-') && is_punct(second, '>') => after_item(body),
         _ => body
             .splitn(2, |token| is_punct(token, ',') || is_punct(token, ';'))
             .nth(1)
@@ -298,6 +295,14 @@ mod tests {
             ("html! { <p>Please use {load(a).await} now</p> }", true),
             ("html! { <p>Please use {load(a).await}; bye</p> }", true),
             ("html! { <use href={load(a).await}/> }", true),
+            ("html! { <p>1</p> }", false),
+            ("html! { <p>1</p> } fn inner() { own!(x.await) }", false),
+            ("html; async { x.await }", false),
+            ("vec![async { x.await }]", false),
+            ("run(async |x| -x.await, 1)", false),
+            ("run(async |x| -x.await, y.await)", true),
+            ("run(async |x| -x.await, { y.await })", true),
+            ("run(async |x| x > { 1 }, y.await, {})", true),
             ("let f = async |x| x.await; 1", false),
             ("let f = async |x| x.await; f(1).await", true),
             ("run(async || { x.await })", false),
@@ -328,6 +333,7 @@ mod tests {
             ("format!(\"{{self}}\")", false),
             ("format!(\"{other}\")", false),
             ("html! { <use href={self.x}/> }", true),
+            ("impl X { fn f(&self) { self.y } } self.x", true),
             ("use a::{b::{self}, c}; 1", false),
             ("\"{self}\"", false),
             ("own!(self)", false),
@@ -403,6 +409,50 @@ mod tests {
         ] {
             let found = body_mentions(tokens(source), &|name| name == "a");
             assert_eq!(found, expected, "{source}");
+        }
+    }
+
+    #[test]
+    fn a_word_of_html_text_hides_nothing_after_it() {
+        let html = |text: &str| tokens(&format!("html! {{ <p>{text}</p> }}"));
+        for words in [
+            "Please use",
+            "The type of",
+            "The mod",
+            "The fn name",
+            "The enum value",
+            "The struct field",
+            "The impl",
+            "The trait",
+            "An async",
+        ] {
+            let awaited = html(&format!("{words} {{load(a).await}} now"));
+            assert!(awaits(awaited.clone()), "{words}");
+            assert!(body_mentions(awaited, &|name| name == "a"), "{words}");
+            let receiver = html(&format!("{words} {{self.x}} now"));
+            assert!(uses_receiver(receiver), "{words}");
+        }
+    }
+
+    #[test]
+    fn a_nested_item_of_every_kind_is_skipped() {
+        for item in [
+            "use x::{a, self};",
+            "use x::a;",
+            "type X<a> = Y<a>;",
+            "mod m { fn f(&self) { own!(self.a.await) } }",
+            "fn f<a>(self) { own!(self.a.await) }",
+            "enum E<a> { X(a) }",
+            "struct S<a> { a: a }",
+            "impl<a> S<a> { fn f(&self) { own!(self.a.await) } }",
+            "trait R<a> { fn f(&self) { own!(self.a.await) } }",
+        ] {
+            for source in [format!("{item} 1"), format!("run(|| {{ {item} 1 }})")] {
+                let body = tokens(&source);
+                assert!(!awaits(body.clone()), "{source}");
+                assert!(!uses_receiver(body.clone()), "{source}");
+                assert!(!body_mentions(body, &|name| name == "a"), "{source}");
+            }
         }
     }
 }
