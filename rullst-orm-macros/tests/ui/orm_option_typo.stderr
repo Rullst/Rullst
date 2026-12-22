@@ -1,0 +1,11 @@
+error: unsupported ORM model option `soft_delte`; did you mean `soft_delete`? Expected one of: `after_delete`, `after_fetch`, `after_save`, `auditable`, `backend`, `before_delete`, `before_save`, `custom_from_row`, `full_row_save`, `global_scope`, `policy`, `searchable`, `soft_delete`, `table`, `tenant`, `tenant_column`
+ --> tests/ui/orm_option_typo.rs:4:27
+  |
+4 | #[orm(table = "accounts", soft_delte, full_row_save)]
+  |                           ^^^^^^^^^^
+
+error: unsupported ORM field option `db_defualt`; did you mean `db_default`? Expected one of: `belongs_to`, `belongs_to_many`, `cascade_soft_delete`, `db_default`, `embedding_for`, `encrypted`, `foreign_key`, `has_many`, `has_one`, `hidden`, `json`, `local_key`, `masked`, `morph_many`, `morph_name`, `morph_one`, `morph_to`, `pivot_table`, `rag_context`, `related_key`, `skip`
+  --> tests/ui/orm_option_typo.rs:13:11
+   |
+13 |     #[orm(db_defualt)]
+   |           ^^^^^^^^^^

@@ -1,0 +1,17 @@
+error: unsupported Nexus model option `lable`; did you mean `label`? Expected one of: `icon`, `label`, `primary_key`, `table`, `tenant`
+ --> tests/ui/nexus_unknown_options.rs:4:9
+  |
+4 | #[nexus(lable = "Accounts")]
+  |         ^^^^^
+
+error: unsupported Nexus field option `searchable`; expected one of: `hidden`, `kind`, `label`, `options`, `primary_key`, `readonly`
+  --> tests/ui/nexus_unknown_options.rs:12:13
+   |
+12 |     #[nexus(searchable)]
+   |             ^^^^^^^^^^
+
+error: unsupported Nexus field kind `emial`; did you mean `email`? Expected one of: `boolean`, `date`, `datetime`, `datetime_utc`, `email`, `enum`, `json`, `number`, `password`, `text`, `textarea`, `time`, `url`
+  --> tests/ui/nexus_unknown_options.rs:19:20
+   |
+19 |     #[nexus(kind = "emial")]
+   |                    ^^^^^^^

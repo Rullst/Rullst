@@ -5,6 +5,9 @@ use syn::{Data, DeriveInput, Fields, LitStr, Type, parse_macro_input};
 
 mod integer;
 mod primary_key;
+use crate::option_hint::{
+    NEXUS_FIELD_KINDS, NEXUS_FIELD_OPTIONS, NEXUS_MODEL_OPTIONS, unsupported,
+};
 use integer::{integer_field_kind, is_integer_type};
 use primary_key::{parse_key_list, resolve_primary_key};
 
@@ -14,13 +17,17 @@ struct ModelOptions {
     label: Option<String>,
     icon: Option<String>,
     primary_key: Option<Vec<String>>,
-    tenant_column: Option<String>,
+    /// The literal of `primary_key`, where a wrong column is reported.
+    primary_key_literal: Option<LitStr>,
+    tenant_column: Option<LitStr>,
 }
 
 #[derive(Default)]
 struct FieldOptions {
     label: Option<String>,
     kind: Option<String>,
+    /// The literal of `kind`, where an unknown kind is reported.
+    kind_literal: Option<LitStr>,
     options: Vec<String>,
     hidden: bool,
     readonly: bool,
@@ -57,6 +64,12 @@ pub(crate) fn skip_orm_option(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Res
     Ok(())
 }
 
+/// The error for an option that is not in `known`, at the option.
+fn unknown_option(meta: &syn::meta::ParseNestedMeta<'_>, what: &str, known: &[&str]) -> syn::Error {
+    let given = meta.path.get_ident().map(ToString::to_string);
+    meta.error(unsupported(what, &given.unwrap_or_default(), known))
+}
+
 fn parse_model_options(input: &DeriveInput) -> syn::Result<ModelOptions> {
     let mut options = ModelOptions::default();
     for attribute in &input.attrs {
@@ -74,11 +87,17 @@ fn parse_model_options(input: &DeriveInput) -> syn::Result<ModelOptions> {
             } else if meta.path.is_ident("icon") && attribute.path().is_ident("nexus") {
                 options.icon = Some(meta.value()?.parse::<LitStr>()?.value());
             } else if meta.path.is_ident("primary_key") && attribute.path().is_ident("nexus") {
-                options.primary_key = Some(parse_key_list(&meta.value()?.parse::<LitStr>()?)?);
+                let literal = meta.value()?.parse::<LitStr>()?;
+                options.primary_key = Some(parse_key_list(&literal)?);
+                options.primary_key_literal = Some(literal);
             } else if meta.path.is_ident("tenant") {
-                options.tenant_column = Some(meta.value()?.parse::<LitStr>()?.value());
+                options.tenant_column = Some(meta.value()?.parse::<LitStr>()?);
             } else if attribute.path().is_ident("nexus") {
-                return Err(meta.error("unsupported Nexus model option"));
+                return Err(unknown_option(
+                    &meta,
+                    "Nexus model option",
+                    NEXUS_MODEL_OPTIONS,
+                ));
             } else {
                 skip_orm_option(&meta)?;
             }
@@ -108,7 +127,9 @@ fn parse_field_options(field: &syn::Field) -> syn::Result<FieldOptions> {
             } else if meta.path.is_ident("label") && nexus_attribute {
                 options.label = Some(meta.value()?.parse::<LitStr>()?.value());
             } else if meta.path.is_ident("kind") && nexus_attribute {
-                options.kind = Some(meta.value()?.parse::<LitStr>()?.value());
+                let literal = meta.value()?.parse::<LitStr>()?;
+                options.kind = Some(literal.value());
+                options.kind_literal = Some(literal);
             } else if meta.path.is_ident("options") && nexus_attribute {
                 let raw = meta.value()?.parse::<LitStr>()?.value();
                 options.options = raw
@@ -122,7 +143,11 @@ fn parse_field_options(field: &syn::Field) -> syn::Result<FieldOptions> {
             } else if meta.path.is_ident("readonly") && nexus_attribute {
                 options.readonly = true;
             } else if nexus_attribute {
-                return Err(meta.error("unsupported Nexus field option"));
+                return Err(unknown_option(
+                    &meta,
+                    "Nexus field option",
+                    NEXUS_FIELD_OPTIONS,
+                ));
             } else if meta.path.is_ident("skip") {
                 options.skipped = true;
             } else if meta.path.is_ident("hidden") {
@@ -264,11 +289,12 @@ fn configured_field_kind(field: &syn::Field, options: &FieldOptions) -> syn::Res
         "password" => quote!(::rullst::nexus::FieldKind::Password),
         "json" => quote!(::rullst::nexus::FieldKind::Json),
         "enum" => return enum_field_kind(field, &options.options),
-        unsupported => {
-            return Err(syn::Error::new_spanned(
-                field,
-                format!("unsupported Nexus field kind `{unsupported}`"),
-            ));
+        other => {
+            let message = unsupported("Nexus field kind", other, NEXUS_FIELD_KINDS);
+            return Err(match &options.kind_literal {
+                Some(literal) => syn::Error::new_spanned(literal, message),
+                None => syn::Error::new_spanned(field, message),
+            });
         }
     };
     if !options.options.is_empty() {
@@ -301,7 +327,7 @@ fn humanize_field_name(field_name: &str) -> String {
     }
 }
 
-fn expand_nexus(input: &DeriveInput) -> syn::Result<TokenStream2> {
+pub(crate) fn expand_nexus(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let name = &input.ident;
     let model_options = parse_model_options(input)?;
     let fields = match &input.data {
@@ -327,7 +353,9 @@ fn expand_nexus(input: &DeriveInput) -> syn::Result<TokenStream2> {
         .unwrap_or_else(|| format!("{}s", name.to_string().to_lowercase()));
     let label = model_options.label.unwrap_or_else(|| format!("{name}s"));
     let icon = model_options.icon.unwrap_or_else(|| "📄".to_string());
-    let tenant_column = model_options.tenant_column;
+    let tenant_literal = model_options.tenant_column;
+    let tenant_column = tenant_literal.as_ref().map(LitStr::value);
+    let primary_key_literal = model_options.primary_key_literal;
     let mut columns = Vec::with_capacity(fields.len());
     for field in fields {
         let field_ident = field.ident.as_ref().ok_or_else(|| {
@@ -405,10 +433,16 @@ fn expand_nexus(input: &DeriveInput) -> syn::Result<TokenStream2> {
             .filter_map(|field| field.ident.as_ref())
             .any(|field| field == column.as_str())
         {
-            return Err(syn::Error::new_spanned(
-                input,
-                format!("Nexus primary key `{column}` is not a field on `{name}`"),
-            ));
+            let message = format!("Nexus primary key `{column}` is not a field on `{name}`");
+            return Err(match &primary_key_literal {
+                Some(literal) => syn::Error::new_spanned(literal, message),
+                None => syn::Error::new_spanned(
+                    name,
+                    format!(
+                        "{message}; name the key column with `#[nexus(primary_key = \"...\")]` on the struct"
+                    ),
+                ),
+            });
         }
     }
     if let Some(tenant_column) = tenant_column.as_deref()
@@ -418,7 +452,7 @@ fn expand_nexus(input: &DeriveInput) -> syn::Result<TokenStream2> {
             .any(|field| field == tenant_column)
     {
         return Err(syn::Error::new_spanned(
-            input,
+            &tenant_literal,
             format!("Nexus tenant column `{tenant_column}` is not a field on `{name}`"),
         ));
     }
