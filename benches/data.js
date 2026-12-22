@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797960300604,
+  "lastUpdate": 1797968756292,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -45915,6 +45915,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1526,
             "range": "± 20",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dec883802387ac6f41757c634996af0a82f08728",
+          "message": "fix(security): scan RASP bodies in one pass and keep rare events in the live feed (#1115)\n\n* perf(security): scan RASP bodies in one pass, large ones off the worker\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): keep rare security events in the live feed during a flood\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(security): state that the TOTP functions do not limit attempts\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): evict live events by type, then by client address\n\nCount each key in one pass under the feed's lock. State that a large body\nwaits for a RASP inspection place without a time limit.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(security): pin which bodies wait for a RASP inspection place\n\nUpdate the fuzz lock for the direct aho-corasick dependency.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T15:59:59-03:00",
+          "tree_id": "c033db6cd0c14ab5d70d0f162c7c849cc43d4f23",
+          "url": "https://github.com/Rullst/Rullst/commit/dec883802387ac6f41757c634996af0a82f08728"
+        },
+        "date": 1797968748435,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 572,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 800,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 239,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1253,
+            "range": "± 9",
             "unit": "ns/iter"
           }
         ]
