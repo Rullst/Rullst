@@ -5160,7 +5160,8 @@ provider](capital-custom-provider.md)); the
   reject a replayed code. `verify_totp_step_after` implements RFC 6238
   section 5.2 by accepting only a step newer than the caller-supplied last
   accepted step; the application must persist the returned step per secret
-  atomically before admitting the login.
+  atomically before admitting the login. None of these functions limits
+  attempts; the application must, per account and before verifying.
 * **`cargo rullst make:mfa` (13.0.0-alpha.5):** generates server-side
   enrollment pages (the `build_mfa_qr_svg` QR code labelled with the account
   e-mail, the manual key, confirmation and removal with a current code) and a
@@ -5539,6 +5540,13 @@ provider](capital-custom-provider.md)); the
   development/test implementations. `DurableRagAuditTrail` and
   `DurableToolAuditTrail` add bounded, synchronously persisted, versioned local
   evidence with restart validation and fail-closed corruption/quota handling.
+  An append returns only after a `sync_data` that covers its record, and
+  appends that run at the same time share one flush (since 13.1).
+  `RagPipeline::answer` records through `RagAuditSink::record_async`, whose
+  default calls the synchronous `record` and which `DurableRagAuditTrail`
+  overrides to write and flush on Tokio's blocking pool, so concurrent answers
+  do not hold runtime workers during the flush. `ToolRegistry::execute` and the
+  trails' `entries` stay synchronous.
   They are single-process writers; their SHA-256 frames detect corruption but
   do not authenticate events. Production hosts own authoritative tenant and
   ownership predicates, durable/external vector adapters, ingestion/deletion,

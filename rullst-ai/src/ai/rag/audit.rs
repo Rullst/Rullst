@@ -1,12 +1,17 @@
 //! Secret-minimized audit contract for bounded RAG operations.
 
 use crate::ai::durable_audit::{
-    DurableAuditError, DurableAuditLog, DurableAuditRecord, DurableAuditSnapshot,
+    DurableAuditError, DurableAuditLog, DurableAuditRecord, DurableAuditSnapshot, Reservation,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
+use std::future::Future;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
+
+/// The future [`RagAuditSink::record_async`] returns.
+pub type RagAuditFuture<'a> = Pin<Box<dyn Future<Output = Result<(), RagAuditError>> + Send + 'a>>;
 
 const RAG_AUDIT_MAGIC: &[u8] = b"RULLST-AI-RAG-AUDIT-V1\n";
 
@@ -71,6 +76,17 @@ impl RagAuditError {
 pub trait RagAuditSink: Send + Sync {
     /// Records one terminal event without raw question, context, embedding, or answer data.
     fn record(&self, event: RagAuditEvent) -> Result<(), RagAuditError>;
+
+    /// Records one event from async code; [`RagPipeline::answer`] calls
+    /// this (since 13.1). The default runs [`record`](Self::record) on the
+    /// calling task. A sink that blocks (a file flush, a database write)
+    /// overrides it to do that work where it does not hold a runtime worker,
+    /// as [`DurableRagAuditTrail`] does.
+    ///
+    /// [`RagPipeline::answer`]: super::RagPipeline::answer
+    fn record_async(&self, event: RagAuditEvent) -> RagAuditFuture<'_> {
+        Box::pin(std::future::ready(self.record(event)))
+    }
 }
 
 impl<T> RagAuditSink for Arc<T>
@@ -79,6 +95,10 @@ where
 {
     fn record(&self, event: RagAuditEvent) -> Result<(), RagAuditError> {
         (**self).record(event)
+    }
+
+    fn record_async(&self, event: RagAuditEvent) -> RagAuditFuture<'_> {
+        (**self).record_async(event)
     }
 }
 
@@ -124,9 +144,16 @@ impl DurableAuditRecord for RagAuditEvent {
 
 /// Bounded single-process durable RAG audit trail.
 ///
-/// The file is synchronously appended and validated on restart. It is not a
+/// An append returns only after the file was flushed (`sync_data`) through
+/// its record; appends that run at the same time share one flush. Through
+/// [`RagAuditSink::record_async`], which [`RagPipeline::answer`] uses, the
+/// write and flush run on Tokio's blocking pool rather than on a runtime
+/// worker (since 13.1); [`RagAuditSink::record`] still runs them on the
+/// calling thread. The file is validated on restart. It is not a
 /// multi-process writer, external SIEM, retention service, or authenticity
 /// proof; the host owns directory permissions, rotation, backup, and delivery.
+///
+/// [`RagPipeline::answer`]: super::RagPipeline::answer
 pub struct DurableRagAuditTrail {
     log: DurableAuditLog<RagAuditEvent>,
 }
@@ -146,6 +173,11 @@ impl DurableRagAuditTrail {
     }
 
     /// Re-reads and validates all durable entries in sequence order.
+    ///
+    /// It reads and hashes the whole file (up to 16 MiB) on the calling
+    /// thread while appends wait, so it is a maintenance call: keep it off
+    /// the request path, and from async code run it with
+    /// `tokio::task::spawn_blocking`.
     pub fn entries(&self) -> Result<Vec<RecordedRagAuditEvent>, DurableAuditError> {
         self.log
             .entries()?
@@ -172,6 +204,15 @@ impl RagAuditSink for DurableRagAuditTrail {
         self.log
             .append(event)
             .map_err(|error| RagAuditError(error.to_string()))
+    }
+
+    fn record_async(&self, event: RagAuditEvent) -> RagAuditFuture<'_> {
+        Box::pin(async move {
+            self.log
+                .append_off_worker(event, Reservation::None)
+                .await
+                .map_err(|error| RagAuditError(error.to_string()))
+        })
     }
 }
 

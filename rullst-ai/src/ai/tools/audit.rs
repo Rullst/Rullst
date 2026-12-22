@@ -78,7 +78,9 @@ impl DurableAuditRecord for ToolAuditEvent {
 
 /// Bounded single-process durable tool audit trail.
 ///
-/// The file is synchronously appended and validated on restart. An
+/// An append returns only after the file was flushed (`sync_data`) through
+/// its record; appends that run at the same time share one flush. The file
+/// is validated on restart. An
 /// `Authorized` record keeps room for its outcome (one record, and as many
 /// bytes as the `Authorized` record), so a full quota refuses a call before
 /// its tool runs rather than after. It is not a
@@ -103,6 +105,11 @@ impl DurableToolAuditTrail {
     }
 
     /// Re-reads and validates all durable entries in sequence order.
+    ///
+    /// It reads and hashes the whole file (up to 16 MiB) on the calling
+    /// thread while appends wait, so it is a maintenance call: keep it off
+    /// the request path, and from async code run it with
+    /// `tokio::task::spawn_blocking`.
     pub fn entries(&self) -> Result<Vec<RecordedToolAuditEvent>, DurableAuditError> {
         self.log
             .entries()?

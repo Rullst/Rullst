@@ -7,9 +7,15 @@ use std::{
     io::{self, Read, Seek, SeekFrom, Write},
     marker::PhantomData,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
 };
 
+#[path = "durable_audit_error.rs"]
+mod error;
+pub use error::{DurableAuditError, DurableAuditSnapshot};
+#[path = "durable_audit_flush.rs"]
+mod flush;
+use flush::Flushed;
 #[path = "durable_audit_room.rs"]
 mod room;
 use room::KeptRoom;
@@ -26,98 +32,6 @@ const LENGTH_HEX_BYTES: usize = 8;
 const DIGEST_HEX_BYTES: usize = 64;
 const FRAME_PREFIX_BYTES: usize = LENGTH_HEX_BYTES + 1 + DIGEST_HEX_BYTES + 1;
 
-/// Typed local AI audit failures. Paths and event bodies are deliberately omitted.
-#[derive(Clone, Debug, thiserror::Error, Eq, PartialEq)]
-#[non_exhaustive]
-pub enum DurableAuditError {
-    /// The byte quota is zero, too small, or above the crate ceiling.
-    #[error("AI audit capacity must be between 512 bytes and 16 MiB")]
-    InvalidCapacity,
-    /// The target path is empty.
-    #[error("AI audit path cannot be empty")]
-    InvalidPath,
-    /// The target exists but is a symlink, directory, or another non-file type.
-    #[error("AI audit target must be a regular non-symlink file")]
-    UnsafeFileType,
-    /// The configured byte quota would be exceeded.
-    #[error("AI audit byte capacity is exhausted")]
-    CapacityExceeded,
-    /// The fixed record-count quota would be exceeded.
-    #[error("AI audit record capacity is exhausted")]
-    RecordCapacityExceeded,
-    /// One event cannot fit in the bounded frame format.
-    #[error("AI audit record exceeds the per-record encoding limit")]
-    RecordTooLarge,
-    /// A new event violates the semantic contract for its audit stream.
-    #[error("AI audit event is invalid: {reason}")]
-    InvalidEvent {
-        /// Bounded static diagnostic without event data.
-        reason: &'static str,
-    },
-    /// The existing file does not contain a valid event stream.
-    #[error("AI audit record {record} is corrupt: {reason}")]
-    CorruptRecord {
-        /// One-based record number; zero identifies the file header.
-        record: usize,
-        /// Bounded static diagnostic without event or path data.
-        reason: &'static str,
-    },
-    /// The file length changed outside this writer.
-    #[error("AI audit file changed outside the active writer")]
-    ExternalModification,
-    /// A prior durability or partial-write recovery operation was inconclusive.
-    #[error("AI audit writer is unhealthy and must be reopened")]
-    UnhealthyWriter,
-    /// A completed write could not be confirmed durable.
-    #[error("AI audit write completed but durability could not be confirmed")]
-    DurabilityUncertain,
-    /// A partial write could not be rolled back to the previous boundary.
-    #[error("AI audit partial-write recovery failed")]
-    RecoveryFailed,
-    /// The in-process serialization lock was poisoned.
-    #[error("AI audit lock is unavailable")]
-    LockUnavailable,
-    /// A filesystem operation failed. Only the operation and error kind are exposed.
-    #[error("AI audit {operation} failed: {kind:?}")]
-    Io {
-        /// Stable operation label.
-        operation: &'static str,
-        /// Portable I/O category without a path or event body.
-        kind: io::ErrorKind,
-    },
-    /// JSON encoding failed without exposing event data.
-    #[error("AI audit event encoding failed")]
-    Encoding,
-}
-
-/// Current bounded state of a durable local AI audit file.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct DurableAuditSnapshot {
-    records: usize,
-    bytes: u64,
-    max_bytes: u64,
-}
-
-impl DurableAuditSnapshot {
-    /// Number of validated records in the file.
-    #[must_use]
-    pub const fn records(self) -> usize {
-        self.records
-    }
-
-    /// Current file length, including the version header and frame metadata.
-    #[must_use]
-    pub const fn bytes(self) -> u64 {
-        self.bytes
-    }
-
-    /// Configured hard file-size ceiling.
-    #[must_use]
-    pub const fn max_bytes(self) -> u64 {
-        self.max_bytes
-    }
-}
-
 pub(crate) trait DurableAuditRecord: Serialize + DeserializeOwned {
     const MAGIC: &'static [u8];
 
@@ -132,10 +46,29 @@ struct AuditState {
     kept: KeptRoom,
 }
 
-pub(crate) struct DurableAuditLog<E> {
+/// One audit file, shared by the clones of its [`DurableAuditLog`].
+struct Shared {
+    /// The file, its validated length and counters: held while a frame is
+    /// checked and written, and while [`DurableAuditLog::entries`] re-reads.
     state: Mutex<AuditState>,
+    /// The flush that confirms written frames; see `durable_audit_flush.rs`.
+    /// Taken before `state` whenever both are held.
+    flushed: Mutex<Flushed>,
     max_bytes: u64,
-    event: PhantomData<E>,
+}
+
+pub(crate) struct DurableAuditLog<E> {
+    shared: Arc<Shared>,
+    event: PhantomData<fn() -> E>,
+}
+
+impl<E> Clone for DurableAuditLog<E> {
+    fn clone(&self) -> Self {
+        Self {
+            shared: Arc::clone(&self.shared),
+            event: PhantomData,
+        }
+    }
 }
 
 impl<E> DurableAuditLog<E>
@@ -177,15 +110,19 @@ where
             (bytes, events.len())
         };
 
+        let flushed = Flushed::new(&file, bytes)?;
         Ok(Self {
-            state: Mutex::new(AuditState {
-                file,
-                bytes,
-                records,
-                healthy: true,
-                kept: KeptRoom::default(),
+            shared: Arc::new(Shared {
+                state: Mutex::new(AuditState {
+                    file,
+                    bytes,
+                    records,
+                    healthy: true,
+                    kept: KeptRoom::default(),
+                }),
+                flushed: Mutex::new(flushed),
+                max_bytes,
             }),
-            max_bytes,
             event: PhantomData,
         })
     }
@@ -194,28 +131,41 @@ where
         self.append_reserving(event, Reservation::None)
     }
 
-    /// Appends `event` with `reservation`; see [`Reservation`].
+    /// Appends `event` with `reservation` (see [`Reservation`]) and returns
+    /// once a flush that began after its frame was written has succeeded.
     pub(crate) fn append_reserving(
         &self,
         event: E,
         reservation: Reservation,
     ) -> Result<(), DurableAuditError> {
+        let end = self.write_frame(&event, reservation)?;
+        self.flush_through(end)
+    }
+
+    /// Checks and writes the frame of `event`, and returns the file length
+    /// after it. The frame is written but not yet flushed.
+    fn write_frame(&self, event: &E, reservation: Reservation) -> Result<u64, DurableAuditError> {
         event
             .validate()
             .map_err(|reason| DurableAuditError::InvalidEvent { reason })?;
-        let payload = serde_json::to_vec(&event).map_err(|_| DurableAuditError::Encoding)?;
+        let payload = serde_json::to_vec(event).map_err(|_| DurableAuditError::Encoding)?;
         let frame = encode_frame(&payload)?;
         let mut state = self
+            .shared
             .state
             .lock()
             .map_err(|_| DurableAuditError::LockUnavailable)?;
-        ensure_writer_state(&state, self.max_bytes, frame.len(), reservation)?;
+        ensure_writer_state(&state, self.shared.max_bytes, frame.len(), reservation)?;
 
         let previous_bytes = state.bytes;
         #[cfg(windows)]
         position_at_end(&mut state.file, previous_bytes)?;
         if let Err(write_error) = state.file.write_all(&frame) {
-            return recover_partial_write(&mut state, previous_bytes, &write_error);
+            return Err(recover_partial_write(
+                &mut state,
+                previous_bytes,
+                &write_error,
+            ));
         }
         state.bytes = state
             .bytes
@@ -223,15 +173,14 @@ where
             .ok_or(DurableAuditError::CapacityExceeded)?;
         state.records = state.records.saturating_add(1);
         state.kept = state.kept.after(frame.len() as u64, reservation);
-        if state.file.sync_data().is_err() {
-            state.healthy = false;
-            return Err(DurableAuditError::DurabilityUncertain);
-        }
-        Ok(())
+        Ok(state.bytes)
     }
 
+    /// Re-reads and validates the whole file while holding the lock that
+    /// every append needs, so appends wait for it.
     pub(crate) fn entries(&self) -> Result<Vec<E>, DurableAuditError> {
         let mut state = self
+            .shared
             .state
             .lock()
             .map_err(|_| DurableAuditError::LockUnavailable)?;
@@ -239,7 +188,7 @@ where
             return Err(DurableAuditError::UnhealthyWriter);
         }
         verify_unchanged(&state)?;
-        let (bytes, events) = decode_file::<E>(&mut state.file, self.max_bytes)?;
+        let (bytes, events) = decode_file::<E>(&mut state.file, self.shared.max_bytes)?;
         state.bytes = bytes;
         state.records = events.len();
         Ok(events)
@@ -247,6 +196,7 @@ where
 
     pub(crate) fn snapshot(&self) -> Result<DurableAuditSnapshot, DurableAuditError> {
         let state = self
+            .shared
             .state
             .lock()
             .map_err(|_| DurableAuditError::LockUnavailable)?;
@@ -257,7 +207,7 @@ where
         Ok(DurableAuditSnapshot {
             records: state.records,
             bytes: state.bytes,
-            max_bytes: self.max_bytes,
+            max_bytes: self.shared.max_bytes,
         })
     }
 }
@@ -346,16 +296,17 @@ fn verify_unchanged(state: &AuditState) -> Result<(), DurableAuditError> {
     Ok(())
 }
 
+/// Truncates a partly written frame away and returns the append's error.
 fn recover_partial_write(
     state: &mut AuditState,
     previous_bytes: u64,
     write_error: &io::Error,
-) -> Result<(), DurableAuditError> {
+) -> DurableAuditError {
     if state.file.set_len(previous_bytes).is_err() || state.file.sync_data().is_err() {
         state.healthy = false;
-        return Err(DurableAuditError::RecoveryFailed);
+        return DurableAuditError::RecoveryFailed;
     }
-    Err(io_failure("append", write_error))
+    io_failure("append", write_error)
 }
 
 fn encode_frame(payload: &[u8]) -> Result<Vec<u8>, DurableAuditError> {
