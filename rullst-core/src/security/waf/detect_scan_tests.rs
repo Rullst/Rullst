@@ -305,13 +305,13 @@ fn fragments() -> Vec<&'static str> {
 /// What `matches_signature` is given for `text`: each percent decoding,
 /// lowercased, with comments kept, erased and unwrapped, and with entities
 /// decoded.
-fn variants(text: &str) -> Vec<Vec<u8>> {
+fn variants(text: &str, rules: Ruleset) -> Vec<Vec<u8>> {
     let once = url_decode(text);
     let mut variants = Vec::new();
     for decoded in [once.to_lowercase(), url_decode(&once).to_lowercase()] {
         let bytes = decoded.as_bytes();
         for comments in [Comments::Keep, Comments::Erase, Comments::Unwrap] {
-            variants.push(collapse(bytes, comments).0);
+            variants.push(collapse(bytes, comments, rules).0);
         }
         variants.push(decode_ascii_html_entities(bytes));
         variants.push(bytes.to_vec());
@@ -348,14 +348,11 @@ fn the_one_scan_matcher_decides_as_the_one_it_replaced() {
     let mut checked = 0_usize;
     let (mut probes, mut rust_sleeps, mut schemes) = (0_usize, 0_usize, 0_usize);
     for text in &texts {
-        for variant in variants(text) {
-            let shown = String::from_utf8_lossy(&variant);
-            let probe = sleeps(&shown);
-            for rules in [Ruleset::V13_0, Ruleset::V13_1] {
-                // The delay forms added since (`additions`) match under the
-                // 13.1 rules wherever they start.
-                let added = rules == Ruleset::V13_1 && delay_form_anywhere(&variant);
-                let expected = reference::matches_signature(&variant, rules) || probe || added;
+        for rules in [Ruleset::V13_0, Ruleset::V13_1] {
+            for variant in variants(text, rules) {
+                let shown = String::from_utf8_lossy(&variant);
+                let probe = sleeps(&shown);
+                let expected = reference::matches_signature(&variant, rules) || probe;
                 assert_eq!(
                     matches_signature(&variant, rules),
                     expected,
@@ -388,12 +385,6 @@ fn the_one_scan_matcher_decides_as_the_one_it_replaced() {
     assert!(probes > 1_000, "{probes}");
     assert!(rust_sleeps > 100, "{rust_sleeps}");
     assert!(schemes > 1_000, "{schemes}");
-}
-
-/// Whether a delay form of the `additions` module starts somewhere in `text`.
-fn delay_form_anywhere(text: &[u8]) -> bool {
-    use super::super::additions::{pg_sleep_call, spaced_sleep_call};
-    (0..text.len()).any(|at| spaced_sleep_call(text, at) || pg_sleep_call(&text[at..]))
 }
 
 #[test]

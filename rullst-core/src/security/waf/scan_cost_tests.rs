@@ -45,6 +45,8 @@ fn benign_json() -> String {
 
 fn shapes() -> Vec<(&'static str, &'static str, String)> {
     let audit = "%25 /*x*/ &#65; \u{e9}";
+    // Decodes to another text twice, and holds an executable comment.
+    let every_pass = "%2541 /*x*/ /*!x*/ &#65; \u{e9}";
     vec![
         ("audit: prefix + ';'", "text/plain", padded(audit, ";")),
         ("prefix + '|'", "text/plain", padded(audit, "|")),
@@ -143,6 +145,37 @@ fn shapes() -> Vec<(&'static str, &'static str, String)> {
             "'sleep<VT>' repeated",
             "text/plain",
             padded("", "sleep\u{b}"),
+        ),
+        (
+            "'sleep<VT>(<VT>' repeated",
+            "text/plain",
+            padded("", "sleep\u{b}(\u{b}5 x"),
+        ),
+        (
+            "'sleep<VT>(<VT>%25 /*x*/ &#65; ;' repeated",
+            "text/plain",
+            padded("", "sleep\u{b}(\u{b}%25 /*x*/ &#65; ;"),
+        ),
+        (
+            "every pass + 'sleep/**/(%'",
+            "text/plain",
+            padded(every_pass, "sleep/**/(%"),
+        ),
+        (
+            "every pass + '`sleep`(%'",
+            "text/plain",
+            padded(every_pass, "`sleep`(%"),
+        ),
+        ("every pass + ';s'", "text/plain", padded(every_pass, ";s")),
+        (
+            "every pass + 'union#'",
+            "text/plain",
+            padded(every_pass, "union#"),
+        ),
+        (
+            "every pass + ';/**/'",
+            "text/plain",
+            padded(every_pass, ";/**/"),
         ),
         ("benign json", "application/json", benign_json()),
         (

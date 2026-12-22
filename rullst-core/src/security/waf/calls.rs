@@ -8,15 +8,15 @@
 //! Here each name is found in the text as it arrived, and what separates it
 //! from its parenthesis is read from there, as the database reads it.
 //!
-//! Such text is also ordinary prose ("our benchmark (see below)"), so
-//! outside the forms no prose has, only an argument that a probe passes
-//! refuses it.
-//!
-//! What follows each offset is computed once for the whole text, from its end
-//! to its start ([`Separators`]), so the cost is linear however many names
-//! and comments a text holds.
+//! Such text is also ordinary prose ("our benchmark (see below)"), so the
+//! argument decides: the `prose` module recognises prose, and everything else
+//! refuses the text. PostgreSQL's delay functions are refused with any
+//! argument, except in the backticks in which Markdown cites them.
 
-use super::additions::{delay_argument, number, quoted_number};
+use super::detect::word_at;
+use super::pairs::{first_word, pair_at};
+use super::prose::is_prose;
+use super::separators::{DIALECTS, Run, Separators, is_space};
 
 /// A function that a probe calls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,223 +54,176 @@ fn function_at(text: &[u8], at: usize) -> Option<(Function, usize)> {
     Some((function, at + name.len() + suffix))
 }
 
-/// Whether one of the functions is named at `at`: the cheap test in the
-/// detector's one scan, so that [`split_call`] runs only on a text with one.
-pub(super) fn names_a_function(text: &[u8], at: usize) -> bool {
-    function_at(text, at).is_some()
+/// Whether [`refused`] may find something at `at`: one of the functions with
+/// what separates it from its parenthesis, or an escaped identifier. The
+/// cheap test in the detector's one scan, on the collapsed text.
+pub(super) fn needs_a_look(text: &[u8], at: usize) -> bool {
+    if escaped_identifier(text, at).is_some() {
+        return true;
+    }
+    let Some((_, end)) = function_at(text, at) else {
+        return false;
+    };
+    let mut rest = text.get(end..).unwrap_or_default();
+    if let [b'`' | b'"', tail @ ..] = rest {
+        rest = tail;
+    }
+    if let [b' ', tail @ ..] = rest {
+        rest = tail;
+    }
+    matches!(rest.first(), Some(b'(' | b'/' | b'-' | b'#'))
 }
 
-/// Whether `text`, read before whitespace is collapsed, calls one of the
-/// functions with separators or identifier quotes between its name and its
-/// parenthesis.
-pub(super) fn split_call(text: &[u8]) -> bool {
-    [Dialect::MySql, Dialect::PostgreSql]
-        .into_iter()
-        .any(|dialect| {
-            let separators = Separators::of(text, dialect);
-            (0..text.len()).any(|at| {
-                function_at(text, at)
-                    .is_some_and(|(function, end)| refuses(text, &separators, function, at, end))
-            })
+/// Whether `text`, read before whitespace is collapsed, holds one of the
+/// calls or, if `pairs`, one of the word pairs of the `pairs` module, as one
+/// of the dialects reads it.
+pub(super) fn refused(text: &[u8], pairs: bool) -> bool {
+    let candidate = |at: usize| {
+        function_at(text, at).is_some()
+            || escaped_identifier(text, at).is_some()
+            || (pairs && first_word(text, at))
+    };
+    let Some(first) = (0..text.len()).find(|at| candidate(*at)) else {
+        return false;
+    };
+    let mut separators = Separators::of(text, first);
+    (first..text.len()).any(|at| {
+        if !candidate(at) {
+            return false;
+        }
+        separators.forget_before(at);
+        separators.same_for_all();
+        DIALECTS.into_iter().any(|dialect| {
+            if dialect != DIALECTS[0] && separators.same_for_all() {
+                return false;
+            }
+            let run = |at: usize| separators.at(dialect, at);
+            function_at(text, at)
+                .is_some_and(|(function, end)| calls(text, &run, function, at, end))
+                || escaped_identifier(text, at).is_some_and(|end| calls_escaped(text, &run, end))
+                || (pairs && pair_at(text, &run, at))
         })
+    })
 }
 
-/// Whether the call of `function`, whose name is `text[start..end]`, is a
-/// probe.
-fn refuses(
+/// Whether `text[start..end]`, the name of `function`, is called as a probe
+/// calls it.
+fn calls(
     text: &[u8],
-    separators: &Separators,
+    run: &impl Fn(usize) -> Run,
     function: Function,
     start: usize,
     end: usize,
 ) -> bool {
-    let quoted = in_identifier_quotes(text, start, end);
-    let after_name = end + usize::from(quoted);
-    let open = separators.end(after_name);
-    if text.get(open) != Some(&b'(') || (open == end && !quoted) {
-        // Without a separator it is a signature of 13.0.0 or none.
-        return false;
-    }
-    let argument = argument(text, separators, open + 1);
-    let argument = argument.as_slice();
-    match function {
-        Function::Sleep => delay_argument(argument),
-        // A quoted name is also how prose cites it: "`pg_sleep` (a delay)".
-        Function::PgSleep => !quoted || delay_argument(argument) || interval(argument),
-        Function::Benchmark => benchmark_arguments(argument),
-        Function::LoadFile => file_argument(argument),
-    }
-}
-
-/// Whether the name stands in backticks, double quotes or brackets.
-fn in_identifier_quotes(text: &[u8], start: usize, end: usize) -> bool {
-    let before = start.checked_sub(1).and_then(|at| text.get(at));
-    matches!(
-        (before, text.get(end)),
-        (Some(b'`'), Some(b'`')) | (Some(b'"'), Some(b'"')) | (Some(b'['), Some(b']'))
-    )
-}
-
-/// How many bytes of an argument the shapes below read.
-const ARGUMENT_WINDOW: usize = 64;
-
-/// The start of the argument at `at`, each run of separators as one space
-/// and without the first one.
-fn argument(text: &[u8], separators: &Separators, at: usize) -> Vec<u8> {
-    let mut at = separators.end(at);
-    let mut out = Vec::with_capacity(ARGUMENT_WINDOW);
-    while out.len() < ARGUMENT_WINDOW
-        && let Some(&byte) = text.get(at)
-    {
-        let end = separators.end(at);
-        if end > at {
-            out.push(b' ');
-            at = end;
-        } else {
-            out.push(byte);
-            at += 1;
-        }
-    }
-    out
-}
-
-fn without_space(text: &[u8]) -> &[u8] {
-    text.strip_prefix(b" ").unwrap_or(text)
-}
-
-/// What `pg_sleep_for` and `pg_sleep_until` take besides a number: a quoted
-/// value, an `interval` or the current time.
-fn interval(argument: &[u8]) -> bool {
-    [b"'".as_slice(), b"interval '", b"now(", b"clock_timestamp("]
-        .iter()
-        .any(|start| argument.starts_with(start))
-}
-
-/// `benchmark (1000000,md5(1))`: a count that takes measurable time and then
-/// an expression. Prose passes: a small count ("benchmark (3, see below)"),
-/// a grouped number ("benchmark (100,000 rows)") and words after the comma
-/// ("benchmark (1000000, sorted)").
-fn benchmark_arguments(argument: &[u8]) -> bool {
-    // A nested count, as in `benchmark ((1000000),1)`.
-    if argument.starts_with(b"(") {
+    let quote = identifier_quote(text, start, end);
+    let separators = run(end + usize::from(quote.is_some()));
+    if separators.executable {
+        // What it holds may be the call itself, by the server's version.
         return true;
     }
-    let Some(rest) = number(argument).or_else(|| quoted_number(argument)) else {
+    if text.get(separators.end()) != Some(&b'(') {
         return false;
-    };
-    let count = &argument[..argument.len() - rest.len()];
-    let rest = without_space(rest);
-    // A computed count, as in `benchmark (1000*1000,1)`.
-    let (computed, rest) = match rest.split_first() {
-        Some((b'*' | b'+', operand)) => match number(without_space(operand)) {
-            Some(after) => (true, without_space(after)),
-            None => return without_space(operand).starts_with(b"("),
-        },
-        _ => (false, rest),
-    };
-    let Some(expression) = rest.strip_prefix(b",") else {
-        return false;
-    };
-    (computed || is_large(count)) && is_expression(without_space(expression))
-}
-
-/// Six or more digits, or an exponent or hexadecimal number.
-fn is_large(count: &[u8]) -> bool {
-    count.iter().filter(|byte| byte.is_ascii_digit()).count() >= 6
-        || count.iter().any(|byte| matches!(byte, b'e' | b'x'))
-}
-
-/// A quoted or nested expression, a variable, a function call, or a number
-/// that ends the call or is computed with.
-fn is_expression(text: &[u8]) -> bool {
-    match text.first() {
-        Some(b'(' | b'\'' | b'"' | b'@' | b'`') => true,
-        Some(byte) if byte.is_ascii_digit() => number(text).is_some_and(|after| {
-            without_space(after)
-                .first()
-                .is_some_and(|byte| matches!(byte, b')' | b'+' | b'-' | b'*' | b'/' | b'%'))
-        }),
-        _ => calls_a_function(text),
     }
+    match (function, quote) {
+        // PostgreSQL quotes names with `"` only; in backticks prose cites it.
+        (Function::PgSleep, None | Some(b'"')) => return true,
+        // Without a separator it is a signature of 13.0.0 or none.
+        (_, None) if separators.end() == end => return false,
+        _ => {}
+    }
+    let benchmark = function == Function::Benchmark;
+    let start = separators.end() + 1;
+    // Most arguments are decided by their first words.
+    let prose = argument::<16>(text, run, start, benchmark)
+        .or_else(|| argument::<ARGUMENT_WINDOW>(text, run, start, benchmark));
+    prose != Some(true)
 }
 
-/// `md5(`, `md5 (`.
-fn calls_a_function(text: &[u8]) -> bool {
-    let name = text
+/// The longest escaped identifier read: every letter of the longest name as
+/// `\+000070` is shorter.
+const ESCAPED_WINDOW: usize = 128;
+
+/// The offset after an identifier of PostgreSQL that may hold escapes
+/// (`u&"pg\005fsleep"`), when one starts at `at`.
+fn escaped_identifier(text: &[u8], at: usize) -> Option<usize> {
+    if text.get(at) != Some(&b'u') {
+        return None;
+    }
+    let name = text.get(at..)?.strip_prefix(b"u&\"")?;
+    let length = name
         .iter()
-        .take_while(|byte| byte.is_ascii_alphanumeric() || **byte == b'_')
-        .count();
-    name > 0 && without_space(&text[name..]).starts_with(b"(")
+        .take(ESCAPED_WINDOW)
+        .position(|byte| *byte == b'"')?;
+    Some(at + 3 + length + 1)
 }
 
-/// A path as a string, a hexadecimal number, a variable or an expression.
-fn file_argument(argument: &[u8]) -> bool {
-    matches!(argument.first(), Some(b'\'' | b'"' | b'(' | b'@'))
-        || argument.starts_with(b"0x")
-        || calls_a_function(argument)
+/// Whether the escaped identifier that ends at `end` is called, with or
+/// without the clause that names its escape character. Prose has neither, so
+/// the name is not decoded.
+fn calls_escaped(text: &[u8], run: &impl Fn(usize) -> Run, end: usize) -> bool {
+    let mut open = run(end).end();
+    if let Some(clause) = word_at(text, open, "uescape") {
+        let quote = run(clause).end();
+        let closing = text
+            .get(quote + 1..)
+            .and_then(|rest| rest.iter().take(8).position(|byte| *byte == b'\''));
+        if text.get(quote) == Some(&b'\'')
+            && let Some(length) = closing
+        {
+            // `''''` cannot name the character: a quote is not allowed.
+            open = run(quote + 1 + length + 1).end();
+        }
+    }
+    text.get(open) == Some(&b'(')
 }
 
-/// How a database reads comments.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Dialect {
-    /// `/* … */` ends at the first `*/`; `#` starts a line comment.
-    MySql,
-    /// `/* … */` nests, as in SQL Server too; a carriage return also ends a
-    /// line comment.
-    PostgreSql,
+/// The quote around the name, a backtick or a double quote.
+fn identifier_quote(text: &[u8], start: usize, end: usize) -> Option<u8> {
+    let before = *text.get(start.checked_sub(1)?)?;
+    (matches!(before, b'`' | b'"') && text.get(end) == Some(&before)).then_some(before)
 }
 
-/// For each offset of a text, where the whitespace and comments that start
-/// there end.
-struct Separators(Vec<u32>);
+/// How many bytes of an argument [`is_prose`] reads; what is undecided there
+/// is not prose.
+const ARGUMENT_WINDOW: usize = 64;
 
-impl Separators {
-    /// Fills the table from the end of `text` to its start, one step per byte:
-    /// what a comment or a run ends at lies further on and is known already.
-    fn of(text: &[u8], dialect: Dialect) -> Self {
-        // An offset beyond `u32` cannot occur (the inspected text is bounded
-        // far below it) and would read as "no separator".
-        let offset = |at: usize| u32::try_from(at).unwrap_or(u32::MAX);
-        let mut ends = vec![0; text.len() + 1];
-        ends[text.len()] = offset(text.len());
-        // Where a comment whose content starts at each offset ends; 0: never.
-        let mut comment_ends = vec![0_u32; text.len() + 2];
-        let mut line_end = None;
-        for at in (0..text.len()).rev() {
-            let pair = text.get(at..at + 2);
-            let end_after = |start: u32| ends.get(start as usize).copied();
-            comment_ends[at] = match pair {
-                Some(b"*/") => offset(at + 2),
-                Some(b"/*") if dialect == Dialect::PostgreSql => match comment_ends[at + 2] {
-                    0 => 0,
-                    inner => comment_ends[inner as usize],
-                },
-                _ => comment_ends[at + 1],
-            };
-            let byte = text[at];
-            let end = if byte.is_ascii_whitespace() || byte == b'\x0b' {
-                end_after(offset(at + 1))
-            } else if pair == Some(b"/*") {
-                Some(comment_ends[at + 2])
-                    .filter(|end| *end != 0)
-                    .and_then(end_after)
-            } else if pair == Some(b"--") || (byte == b'#' && dialect == Dialect::MySql) {
-                line_end.and_then(end_after)
-            } else {
-                None
-            };
-            ends[at] = end.unwrap_or_else(|| offset(at));
-            if byte == b'\n' || (byte == b'\r' && dialect == Dialect::PostgreSql) {
-                line_end = Some(offset(at));
+/// Whether the argument at `at` is prose, judged by its first `N` bytes with
+/// each run of separators as one space. `None` when those do not decide it.
+fn argument<const N: usize>(
+    text: &[u8],
+    run: &impl Fn(usize) -> Run,
+    mut at: usize,
+    benchmark: bool,
+) -> Option<bool> {
+    let mut read = [0; N];
+    let mut length = 0;
+    let mut cut = false;
+    while let Some(&byte) = text.get(at) {
+        let Some(place) = read.get_mut(length) else {
+            cut = true;
+            break;
+        };
+        length += 1;
+        let separators = if is_space(byte) || matches!(byte, b'/' | b'-' | b'#') {
+            run(at)
+        } else {
+            Run::none(at)
+        };
+        if separators.executable {
+            return Some(false);
+        }
+        if separators.end() > at {
+            *place = b' ';
+            at = separators.end();
+        } else {
+            *place = byte;
+            at += 1;
+            if byte == b')' {
+                break;
             }
         }
-        Self(ends)
     }
-
-    /// The offset after the separators at `at`, which is `at` without one.
-    fn end(&self, at: usize) -> usize {
-        self.0.get(at).map_or(at, |end| *end as usize)
-    }
+    is_prose(read.get(..length)?, cut, benchmark)
 }
 
 #[cfg(test)]

@@ -28,14 +28,17 @@ fn detects(text: &'static str) -> bool {
 
 /// [`collapse`] with comments erased: the text and whether one was executable.
 fn erase(text: &[u8]) -> (Vec<u8>, bool) {
-    collapse(text, Comments::Erase)
+    collapse(text, Comments::Erase, Ruleset::V13_0)
 }
 
 #[test]
 fn collapse_merges_whitespace_and_strips_only_closed_comments() {
-    assert_eq!(collapse(b"a \t\n b", Comments::Keep).0, b"a b");
     assert_eq!(
-        collapse(b"a/* x */b /*!y*/", Comments::Keep),
+        collapse(b"a \t\n b", Comments::Keep, Ruleset::V13_0).0,
+        b"a b"
+    );
+    assert_eq!(
+        collapse(b"a/* x */b /*!y*/", Comments::Keep, Ruleset::V13_0),
         (b"a/* x */b /*!y*/".to_vec(), false)
     );
     assert_eq!(erase(b"a/* x */b"), (b"a b".to_vec(), false));
@@ -48,26 +51,48 @@ fn collapse_merges_whitespace_and_strips_only_closed_comments() {
 }
 
 #[test]
+fn a_vertical_tab_is_whitespace_under_the_13_1_rules_only() {
+    for comments in [Comments::Keep, Comments::Erase, Comments::Unwrap] {
+        let text = b"a\x0b\x0bb \x0b/*!c\x0bd*/";
+        let read = |rules| collapse(text, comments, rules).0;
+        assert!(!read(Ruleset::V13_1).contains(&b'\x0b'));
+        assert!(read(Ruleset::V13_1).starts_with(b"a b "));
+        assert!(read(Ruleset::V13_0).starts_with(b"a\x0b\x0bb \x0b"));
+    }
+    assert!(needs_whitespace_collapse(b"a\x0bb", Ruleset::V13_1));
+    assert!(!needs_whitespace_collapse(b"a\x0bb", Ruleset::V13_0));
+}
+
+#[test]
 fn an_executable_comment_is_erased_and_reported_or_unwrapped() {
     // 13.0.0 erased it like any other comment.
     assert_eq!(erase(b"a/*!50000 b*/c"), (b"a c".to_vec(), true));
     assert_eq!(erase(b"a/*!*/c"), (b"a c".to_vec(), true));
     assert_eq!(erase(b"a/* ! */c"), (b"a c".to_vec(), false));
     assert_eq!(
-        collapse(b"1 /*!50000 union*/ /*!50000 select*/ 1", Comments::Unwrap),
+        collapse(
+            b"1 /*!50000 union*/ /*!50000 select*/ 1",
+            Comments::Unwrap,
+            Ruleset::V13_0
+        ),
         (b"1 union select 1".to_vec(), true)
     );
     assert_eq!(
-        collapse(b"1 /*!union\t\nselect*/ 1", Comments::Unwrap).0,
+        collapse(
+            b"1 /*!union\t\nselect*/ 1",
+            Comments::Unwrap,
+            Ruleset::V13_0
+        )
+        .0,
         b"1 union select 1"
     );
     // An ordinary comment is erased in both modes.
     assert_eq!(
-        collapse(b"a/* x */b/*!9c*/d", Comments::Unwrap),
+        collapse(b"a/* x */b/*!9c*/d", Comments::Unwrap, Ruleset::V13_0),
         (b"a b c d".to_vec(), true)
     );
     assert_eq!(
-        collapse(b"a/* x */b", Comments::Unwrap),
+        collapse(b"a/* x */b", Comments::Unwrap, Ruleset::V13_0),
         (b"a b".to_vec(), false)
     );
 }

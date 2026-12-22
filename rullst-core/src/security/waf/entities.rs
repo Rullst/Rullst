@@ -2,7 +2,9 @@
 //! entity-obfuscated signatures stay visible to the 13.1 rules.
 
 /// Decodes the numeric character references of printable ASCII characters
-/// into their lowercase bytes; everything else is copied unchanged.
+/// into their lowercase bytes, and those of tab, line feed, vertical tab, form
+/// feed and carriage return, `&tab;` and `&newline;` included; everything else
+/// is copied unchanged.
 pub(super) fn decode_ascii_html_entities(bytes: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(bytes.len());
     let mut rest = bytes;
@@ -18,7 +20,26 @@ pub(super) fn decode_ascii_html_entities(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
-/// The lowercased printable ASCII character that the reference at the start
+/// Whether `bytes` may hold a reference that
+/// [`decode_ascii_html_entities`] decodes.
+pub(super) fn has_reference(bytes: &[u8]) -> bool {
+    bytes
+        .iter()
+        .enumerate()
+        .filter(|(_, byte)| **byte == b'&')
+        .filter_map(|(at, _)| bytes.get(at..))
+        .any(|rest| rest.starts_with(b"&#") || named_space(rest).is_some())
+}
+
+/// `&tab;` and `&newline;`, which spell whitespace by name.
+fn named_space(rest: &[u8]) -> Option<(u8, usize)> {
+    [(b'\t', b"&tab;".as_slice()), (b'\n', b"&newline;")]
+        .into_iter()
+        .find(|(_, name)| rest.starts_with(name))
+        .map(|(byte, name)| (byte, name.len()))
+}
+
+/// The lowercased printable ASCII character or the whitespace that the reference at the start
 /// of `rest` names, and the reference's length.
 ///
 /// As a browser reads it: any number of leading zeros (`&#0000000106;`),
@@ -27,6 +48,9 @@ pub(super) fn decode_ascii_html_entities(bytes: &[u8]) -> Vec<u8> {
 /// needs at most three decimal or two hexadecimal digits after the zeros, so
 /// a longer run names another character and is left alone.
 fn parse_ascii_entity(rest: &[u8]) -> Option<(u8, usize)> {
+    if let Some(space) = named_space(rest) {
+        return Some(space);
+    }
     let after_prefix = rest.strip_prefix(b"&#")?;
     let (radix, digits, most_digits) = match after_prefix.strip_prefix(b"x") {
         Some(hexadecimal) => (16_u32, hexadecimal, 2_usize),
@@ -45,7 +69,7 @@ fn parse_ascii_entity(rest: &[u8]) -> Option<(u8, usize)> {
         code_point = code_point * radix + digit;
         length += 1;
     }
-    if length > most_digits || !(0x20..=0x7e).contains(&code_point) {
+    if length > most_digits || !matches!(code_point, 0x09..=0x0d | 0x20..=0x7e) {
         return None;
     }
     let digits_end = rest.len() - digits.len() + zeros + length;

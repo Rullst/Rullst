@@ -2486,22 +2486,24 @@ the same server-authoritative controls.
   ASCII decoded as a browser reads them (leading zeros, optional `;`); a
   second percent-decoding pass, also of the path; the content of MySQL
   executable comments (`/*!50000 … */`) checked in place of the comment;
-  and, since 13.1.0-rc.2, `sleep` called with whitespace or a closed comment
-  before its parenthesis when the argument is a number closed at once
-  (`5`, `.5`, `'5'`), a number followed by an operator and `(`, numbers
-  joined by `+` or `*` and closed at once, a nested expression (`(`, `if(`,
-  `if (`) or a `case when` expression, and not when `sleep` continues a word
-  after a letter (a range or fraction of plain numbers, such as
-  "sleep (7-9 hours)" or "sleep (1/2)", passes); `pg_sleep`,
-  `pg_sleep_for` and `pg_sleep_until` called with or without one space
-  before the parenthesis; those functions, `benchmark` and `load_file` with
-  any whitespace, line comments or comments (MySQL's and the nested ones of
-  PostgreSQL) between name and parenthesis, or named in backticks, double
-  quotes or brackets, when the argument is one a probe passes (`benchmark`
-  needs a count of six or more digits, or a computed, nested, hexadecimal or
-  exponent one, and then an expression); a vertical tab read as a space by
-  every signature; and `javascript:` with its colon as `&colon;` or with tabs, line feeds or
-  carriage returns between its characters, raw or as character references
+  and, since 13.1.0-rc.2, `sleep`, `benchmark` and `load_file` with any
+  whitespace or comments (MySQL's, line comments and the nested ones of
+  PostgreSQL) between name and parenthesis, or named in backticks or double
+  quotes, and not when the name continues a word after a letter, unless the
+  argument reads as prose: nothing, bare words, or two values side by side,
+  as in "sleep (7 to 9 hours)"; for `benchmark` also two small numbers.
+  Everything else is refused, "sleep (1/2)" and "sleep (5)" included;
+  `pg_sleep`, `pg_sleep_for` and `pg_sleep_until` before a parenthesis with
+  any separators and any argument, also in double quotes (in backticks by
+  the rule for `sleep`), and an identifier with Unicode escapes (`u&"…"`)
+  before a parenthesis; a line comment or a nested comment between the words
+  of `union select`, `waitfor delay`, `into outfile`, `into dumpfile` and of
+  a statement chained behind `;`; numeric references to whitespace, `&tab;`
+  and `&newline;` decoded like the printable ones; a vertical tab read as a
+  space by
+  every signature; and `javascript:` with its colon as `&colon;` or with
+  tabs, line feeds or carriage returns between its characters, raw or as
+  character references
   (decimal or hexadecimal with any leading zeros and an optional `;`,
   `&tab;`, `&newline;`), judged with them taken out in the context that
   applies to `javascript:`. The default JSON path still reads a duplicated

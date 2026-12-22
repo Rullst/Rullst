@@ -13,21 +13,22 @@
 //! which they are no signature (the `context` module). Under
 //! [`Ruleset::V13_1`] the text is also checked with the content of MySQL
 //! executable comments (`/*!50000 … */`) kept in place of the comment, and,
-//! when `&#` appears, after decoding numeric HTML character references of
-//! printable ASCII; `<svg`, four event-handler attributes followed by
-//! optional spaces and `=`, and forms of the delay and script-scheme
-//! signatures that 13.0.0 never matched (the `additions` module) are
-//! signatures as well. These additions refuse
-//! text 13.0.0 accepted, which is why `[app] behavior` selects them.
+//! when one appears, after decoding HTML character references of printable
+//! ASCII and whitespace; `<svg`, four event-handler attributes followed by
+//! optional spaces and `=`, and forms of the script scheme that 13.0.0 never
+//! matched (the `additions` module) are signatures as well, and so are
+//! function calls and word pairs whose parts whitespace, comments or quotes
+//! keep apart (the `calls` and `pairs` modules). These additions refuse text
+//! 13.0.0 accepted, which is why `[app] behavior` selects them.
 
 use super::Ruleset;
-use super::additions::{
-    event_handler_attr, pg_sleep_call, script_scheme, spaced_sleep_call, split_scheme_at, svg_tag,
-};
-use super::calls::{names_a_function, split_call};
+use super::additions::{event_handler_attr, script_scheme, split_scheme_at, svg_tag};
+use super::calls::{needs_a_look, refused};
+use super::collapse::{Comments, collapse, contains, needs_whitespace_collapse};
 use super::context::{script_scheme_at, sleep_probe};
-use super::entities::decode_ascii_html_entities;
+use super::entities::{decode_ascii_html_entities, has_reference};
 use super::first_byte::FirstByteIndex;
+use super::pairs::may_be_split;
 
 /// Cross-site scripting signatures, matched as substrings. `javascript:` is
 /// one too, where [`has_script_scheme`](super::context::has_script_scheme)
@@ -79,7 +80,7 @@ const SHELL_COMMANDS: &[&str] = &[
 const COMMAND_END: &[u8] = b" ;|&`)<>$'\"";
 
 /// Objects a chained `drop`, `create` or `alter` statement names.
-const SCHEMA_OBJECTS: &[&str] = &[
+pub(super) const SCHEMA_OBJECTS: &[&str] = &[
     "table",
     "database",
     "schema",
@@ -94,26 +95,6 @@ const SCHEMA_OBJECTS: &[&str] = &[
 /// How many bytes after a quote-breaking `or`/`and` may hold a comparison.
 const OPERATOR_WINDOW: usize = 32;
 
-/// Whether collapsing whitespace in `bytes` would change anything (either a
-/// non-space ASCII whitespace byte or two consecutive spaces).
-#[cfg_attr(mutants, mutants::skip)]
-fn needs_whitespace_collapse(bytes: &[u8]) -> bool {
-    let mut prev_space = false;
-    for &byte in bytes {
-        if byte == b' ' {
-            if prev_space {
-                return true;
-            }
-            prev_space = true;
-        } else if byte.is_ascii_whitespace() {
-            return true;
-        } else {
-            prev_space = false;
-        }
-    }
-    false
-}
-
 /// Whether `bytes` contains `/*` so comment stripping could expose a split
 /// signature.
 #[cfg_attr(mutants, mutants::skip)]
@@ -125,8 +106,8 @@ fn may_contain_sql_comment(bytes: &[u8]) -> bool {
 /// of `rules`.
 pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
     let bytes = text.as_bytes();
-    let collapsed: std::borrow::Cow<'_, [u8]> = if needs_whitespace_collapse(bytes) {
-        std::borrow::Cow::Owned(collapse(bytes, Comments::Keep).0)
+    let collapsed: std::borrow::Cow<'_, [u8]> = if needs_whitespace_collapse(bytes, rules) {
+        std::borrow::Cow::Owned(collapse(bytes, Comments::Keep, rules).0)
     } else {
         std::borrow::Cow::Borrowed(bytes)
     };
@@ -140,37 +121,33 @@ pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
     if may_contain_sql_comment(bytes) {
         // As 13.0.0: every closed comment separates what surrounds it, an
         // executable one included (`union/*!99999 x*/select`).
-        let (erased, executable_comment) = collapse(bytes, Comments::Erase);
+        let (erased, executable_comment) = collapse(bytes, Comments::Erase, rules);
         if erased.as_slice() != collapsed.as_ref() && matches_signature(&erased, rules) {
             return true;
         }
         // MySQL runs what an executable comment holds.
-        if executable_comment
-            && rules.adds_13_1()
-            && matches_signature(&collapse(bytes, Comments::Unwrap).0, rules)
-        {
-            return true;
+        if executable_comment && rules.adds_13_1() {
+            let unwrapped = collapse(bytes, Comments::Unwrap, rules).0;
+            let mut seen = Seen::default();
+            if scan(&unwrapped, rules, &mut seen) || seen.calls_in(&unwrapped) {
+                return true;
+            }
         }
     }
-    if rules.adds_13_1() && contains(bytes, b"&#") {
+    if rules.adds_13_1() && has_reference(bytes) {
         let decoded = decode_ascii_html_entities(bytes);
         let mut seen = Seen::default();
         if decoded.as_slice() != bytes
-            && (scan(&collapse(&decoded, Comments::Keep).0, rules, &mut seen)
-                || seen.confirmed_in(&decoded, rules))
+            && (scan(
+                &collapse(&decoded, Comments::Keep, rules).0,
+                rules,
+                &mut seen,
+            ) || seen.confirmed_in(&decoded, rules))
         {
             return true;
         }
     }
-    // Databases separate words with a vertical tab too, which ASCII
-    // whitespace in Rust does not include. The copy has none.
-    rules.adds_13_1() && text.contains(VERTICAL_TAB) && is_injection(&spaced(text), rules)
-}
-
-const VERTICAL_TAB: char = '\u{b}';
-
-fn spaced(text: &str) -> String {
-    text.replace(VERTICAL_TAB, " ")
+    false
 }
 
 /// What a [`scan`] met that only the text before collapsing can confirm.
@@ -178,13 +155,34 @@ fn spaced(text: &str) -> String {
 struct Seen {
     /// `javascript:`, or one that spaces or references may split.
     scheme: bool,
-    /// The name of a function that a probe calls.
+    /// The name of a function that a probe calls, and what may be its call.
     function: bool,
+    /// The first word of a pair of the `pairs` module and a comment.
+    pair: bool,
 }
 
 impl Seen {
     fn confirmed_in(&self, text: &[u8], rules: Ruleset) -> bool {
-        (self.scheme && script_scheme(text, rules)) || (self.function && split_call(text))
+        (self.scheme && script_scheme(text, rules)) || self.calls_in(text)
+    }
+
+    fn calls_in(&self, text: &[u8]) -> bool {
+        (self.function || self.pair) && refused(text, self.pair)
+    }
+
+    /// Records what the 13.1 rules judge in the text before collapsing.
+    fn note(&mut self, text: &[u8], at: usize) {
+        // The first two bytes rule out nearly every offset.
+        match (text[at], text.get(at + 1)) {
+            (b's', Some(b'l')) | (b'p', Some(b'g')) | (b'b', Some(b'e')) | (b'l', Some(b'o')) => {
+                self.function |= needs_a_look(text, at);
+            }
+            (b'u', Some(b'&')) => self.function |= needs_a_look(text, at),
+            (b';', _) | (b'u' | b'i', Some(b'n')) | (b'w', Some(b'a')) => {
+                self.pair |= may_be_split(text, at);
+            }
+            _ => {}
+        }
     }
 }
 
@@ -219,15 +217,15 @@ static SHELL_COMMAND_INDEX: FirstByteIndex = FirstByteIndex::of(SHELL_COMMANDS);
 const QUOTE_BREAKOUT_STARTS: &[u8] = b"-/#aox|&";
 
 /// The first bytes of the statements [`chains_statement`] recognises.
-const STATEMENT_VERB_STARTS: &[u8] = b"acdeistu";
+pub(super) const STATEMENT_VERB_STARTS: &[u8] = b"acdeistu";
 
 /// Checks the structures that start at `at`. What only the text before
 /// collapsing can confirm is recorded in `seen`: `javascript:` and, under the
 /// 13.1 rules, one that spaces or character references may split
-/// ([`split_scheme_at`]) and the function names of the `calls` module.
+/// ([`split_scheme_at`]) and what the `calls` and `pairs` modules judge.
 fn structural_match(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen) -> bool {
-    if rules.adds_13_1() && matches!(text[at], b's' | b'p' | b'b' | b'l') {
-        seen.function |= names_a_function(text, at);
+    if rules.adds_13_1() {
+        seen.note(text, at);
     }
     match text[at] {
         b'j' => {
@@ -235,8 +233,7 @@ fn structural_match(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen) -> 
                 script_scheme_at(text, at) || (rules.adds_13_1() && split_scheme_at(text, at));
             false
         }
-        b's' => sleep_probe(&text[at..]) || (rules.adds_13_1() && spaced_sleep_call(text, at)),
-        b'p' if rules.adds_13_1() => pg_sleep_call(&text[at..]),
+        b's' => sleep_probe(&text[at..]),
         b'\'' | b'"' => quote_breaks_out(text, at),
         b';' => chains_statement(text, at + 1) || runs_command(text, at + 1),
         b'|' | b'`' => runs_command(text, at + 1),
@@ -257,95 +254,13 @@ fn structural_match(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen) -> 
     }
 }
 
-/// What [`collapse`] does with a closed SQL comment (`/* … */`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Comments {
-    /// Comments stay as written.
-    Keep,
-    /// Each comment becomes one space, as in 13.0.0.
-    Erase,
-    /// As [`Comments::Erase`], except that a MySQL executable comment
-    /// (`/*!50000 … */`) becomes its content without the version digits,
-    /// between spaces, so a payload inside it stays visible.
-    Unwrap,
-}
-
-/// Collapses ASCII whitespace runs to one space and treats each closed
-/// `/* … */` comment as `comments` says. Also returns whether a closed
-/// comment was an executable one (`/*!`), when comments are not kept. Each
-/// step consumes input, so the output never exceeds the input.
-fn collapse(text: &[u8], comments: Comments) -> (Vec<u8>, bool) {
-    let mut out = Vec::with_capacity(text.len());
-    let mut unclosed_comment = false;
-    let mut executable_comment = false;
-    let mut rest = text;
-    while let [byte, tail @ ..] = rest {
-        if comments != Comments::Keep
-            && !unclosed_comment
-            && let Some(comment) = rest.strip_prefix(b"/*")
-        {
-            match find(comment, b"*/") {
-                Some(end) => {
-                    push_space(&mut out);
-                    if let Some(after_bang) = comment[..end].strip_prefix(b"!") {
-                        executable_comment = true;
-                        if comments == Comments::Unwrap {
-                            let version_digits = after_bang
-                                .iter()
-                                .take_while(|byte| byte.is_ascii_digit())
-                                .count();
-                            for &inner in &after_bang[version_digits..] {
-                                if inner.is_ascii_whitespace() {
-                                    push_space(&mut out);
-                                } else {
-                                    out.push(inner);
-                                }
-                            }
-                            push_space(&mut out);
-                        }
-                    }
-                    rest = comment.get(end + 2..).unwrap_or_default();
-                    continue;
-                }
-                // No later comment can close either: stop searching.
-                None => unclosed_comment = true,
-            }
-        }
-        if byte.is_ascii_whitespace() {
-            push_space(&mut out);
-        } else {
-            out.push(*byte);
-        }
-        rest = tail;
-    }
-    (out, executable_comment)
-}
-
-fn push_space(out: &mut Vec<u8>) {
-    if out.last() != Some(&b' ') {
-        out.push(b' ');
-    }
-}
-
-/// The offset of the first `needle` in `haystack`. The needle's length is a
-/// constant, so each window is compared in place rather than by a call.
-fn find<const N: usize>(haystack: &[u8], needle: &[u8; N]) -> Option<usize> {
-    haystack
-        .windows(N)
-        .position(|window| window == needle.as_slice())
-}
-
-fn contains<const N: usize>(haystack: &[u8], needle: &[u8; N]) -> bool {
-    find(haystack, needle).is_some()
-}
-
 /// Identifier bytes; non-ASCII bytes count so accented words stay whole.
-fn is_word_byte(byte: u8) -> bool {
+pub(super) fn is_word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || !byte.is_ascii()
 }
 
 /// The offset after the run of bytes from `at` that `include` accepts.
-fn run_end(text: &[u8], at: usize, include: impl Fn(u8) -> bool) -> usize {
+pub(super) fn run_end(text: &[u8], at: usize, include: impl Fn(u8) -> bool) -> usize {
     at + text.get(at..).map_or(0, |rest| {
         rest.iter().take_while(|byte| include(**byte)).count()
     })

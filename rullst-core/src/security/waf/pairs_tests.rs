@@ -1,0 +1,132 @@
+//! Word pairs with a comment between the words.
+
+#![allow(clippy::unwrap_used)]
+
+use super::super::Ruleset;
+use super::super::separators::{Dialect, Separators};
+use super::super::text::contains_malicious_pattern;
+use super::*;
+
+/// Refused under `behavior = "13.1"`, accepted by 13.0.0.
+const ADDED: &[&str] = &[
+    "1 union#x\nselect 1",
+    "1 union-- x\nselect 1",
+    "1 union--\nselect 1",
+    "1 union/*/**/*/select 1",
+    "1 union all#\nselect 1",
+    "1 union#\nall select 1",
+    "1 union distinct--\nselect 1",
+    "1 union#\n(select 1)",
+    "1 union(/*/**/*/(select 1))",
+    "1'union#\nselect 1,2--",
+    "waitfor--\ndelay '0:0:5'",
+    "waitfor/*/**/*/delay '0:0:5'",
+    "waitfor#\ntime '10:00'",
+    "into#\noutfile '/tmp/x'",
+    "into/*/**/*/dumpfile '/tmp/x'",
+    "1;drop--\ntable users",
+    "1;drop/*/**/*/table users",
+    "1;--\ndrop table users",
+    "1; #\n drop #\n database x",
+    "1;create--\nuser x",
+    "1;alter#\ntable x",
+    "1;truncate--\ntable x",
+    "1;delete--\nfrom x",
+    "1;insert#\ninto x",
+    "1;declare--\n@a int",
+    "1;select--\n* from x",
+    "1;select#\n1",
+    "1;update--\nx set a=1",
+    "1;update x--\nset a=1",
+    "1;--\nupdate x set a=1",
+    "1 union#&#10;select x",
+    "1 union%23%0aselect 1",
+];
+
+/// Ordinary text beside them, which both rule sets pass.
+const PASSES: &[&str] = &[
+    "the union # of sets\nis selected",
+    "reunion#\nselect one",
+    "union # members select a chair",
+    "waitfor # a\ndelayed",
+    "into # the\noutfiles",
+    "drop # it\ntable of contents",
+    "color: #fff;\n# drop\ntables",
+    "a; # note\ndropping table",
+    "a; -- see\nselect one option",
+    "a; update -- the\ndocs, set it",
+    "a; update #\n",
+];
+
+#[test]
+fn split_pairs_refuse_only_under_the_13_1_rules() {
+    for text in ADDED {
+        assert!(
+            contains_malicious_pattern(text, Ruleset::V13_1),
+            "13.1 should refuse: {text:?}"
+        );
+        assert!(
+            !contains_malicious_pattern(text, Ruleset::V13_0),
+            "13.0.0 accepted: {text:?}"
+        );
+    }
+    for text in PASSES {
+        for rules in [Ruleset::V13_0, Ruleset::V13_1] {
+            assert!(
+                !contains_malicious_pattern(text, rules),
+                "{rules:?} should pass: {text:?}"
+            );
+        }
+    }
+}
+
+fn pair(text: &str) -> bool {
+    let separators = Separators::of(text.as_bytes(), 0);
+    pair_at(text.as_bytes(), &|at| separators.at(Dialect::MySql, at), 0)
+}
+
+#[test]
+fn a_pair_needs_a_comment_and_is_bounded() {
+    assert!(!pair("union select"));
+    assert!(!pair("; drop table"));
+    assert!(!pair("into outfile"));
+    assert!(pair("union#\nselect"));
+    assert!(!pair("union all#\nall select"));
+    let nested = |depth: usize| format!("union#\n{}select", "(".repeat(depth));
+    assert!(pair(&nested(5)));
+    assert!(pair(&nested(UNION_STEPS * 2)));
+    assert!(!pair(&format!("union {}x", "(".repeat(UNION_STEPS * 2))));
+    let update = |length: usize| format!("; update#\n{} set", "a".repeat(length));
+    assert!(pair(&update(NAME_WINDOW)));
+    assert!(!pair(&update(NAME_WINDOW + 1)));
+}
+
+/// The cheap test in the scan misses no pair.
+#[test]
+fn whatever_is_a_pair_may_be_split() {
+    for text in ADDED {
+        let text = text
+            .to_lowercase()
+            .replace("&#10;", "\n")
+            .replace("%23%0a", "#\n");
+        let bytes = text.as_bytes();
+        let separators = Separators::of(bytes, 0);
+        let pairs = |at: usize| {
+            [Dialect::MySql, Dialect::PostgreSql]
+                .into_iter()
+                .any(|dialect| pair_at(bytes, &|at| separators.at(dialect, at), at))
+        };
+        let at = (0..bytes.len()).find(|at| pairs(*at)).unwrap();
+        assert!(may_be_split(bytes, at), "{text:?}");
+    }
+    for text in [
+        "union select",
+        "; x",
+        "into the",
+        "a#",
+        "; drop table",
+        "union (x",
+    ] {
+        assert!(!may_be_split(text.as_bytes(), 0), "{text:?}");
+    }
+}

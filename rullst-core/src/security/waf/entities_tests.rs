@@ -29,6 +29,27 @@ fn printable_ascii_references_decode_to_lowercase() {
 }
 
 #[test]
+fn references_to_whitespace_decode_to_it() {
+    for (text, expected) in [
+        ("[&#9;]", "[\t]"),
+        ("[&#10;]", "[\n]"),
+        ("[&#11;]", "[\u{b}]"),
+        ("[&#x0b;]", "[\u{b}]"),
+        ("[&#x0C]", "[\u{c}]"),
+        ("[&#0013;]", "[\r]"),
+        ("[&tab;]", "[\t]"),
+        ("[&newline;]", "[\n]"),
+    ] {
+        assert_eq!(decoded(&text.to_lowercase()), expected, "{text}");
+        assert!(has_reference(text.to_lowercase().as_bytes()), "{text}");
+    }
+    for text in ["", "a & b", "&tab", "&amp;", "tab;", "&"] {
+        assert!(!has_reference(text.as_bytes()), "{text}");
+    }
+    assert!(has_reference(b"& &amp; &#65;"));
+}
+
+#[test]
 fn leading_zeros_and_a_missing_semicolon_decode_as_in_a_browser() {
     for (text, expected) in [
         ("&#0106;a", "ja"),
@@ -63,7 +84,12 @@ fn other_references_and_text_are_copied_unchanged() {
         "&#x00;",
         "&#31;",
         "&#x1f;",
-        "&#10;",
+        "&#8;",
+        "&#14;",
+        "&#x0e;",
+        "&tab",
+        "&tabs;",
+        "&newlines;",
         "&#127;",
         "&#x7f;",
         "&#128;",

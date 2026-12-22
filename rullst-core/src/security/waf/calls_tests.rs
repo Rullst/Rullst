@@ -1,5 +1,5 @@
-//! Calls whose name and parenthesis a separator or quotes keep apart, the
-//! prose beside them, and the table of separators against a plain reader.
+//! Calls whose name and parenthesis a separator or quotes keep apart, and the
+//! prose beside them.
 
 #![allow(clippy::unwrap_used)]
 
@@ -51,13 +51,65 @@ const ADDED: &[&str] = &[
     "\"pg_sleep_until\"(now())",
     "\"pg_sleep_for\"(interval '5 seconds')",
     "\"pg_sleep_until\"(clock_timestamp())",
-    "[sleep](5)",
     "`benchmark`(1000000,md5(1))",
     "`load_file`('/etc/hosts')",
     "load_file ('/etc/hosts')",
     "load_file/**/(0x2f6574632f686f737473)",
     "load_file (char(47))",
     "load_file#%0a((select 1))",
+    // Arguments that are no prose.
+    "sleep%0b(5-0)",
+    "sleep (true)",
+    "sleep (@a)",
+    "sleep (pi())",
+    "sleep (char(53))",
+    "sleep ('5'%2b0)",
+    "sleep (~0)",
+    "sleep (!0)",
+    "`sleep`(pi())",
+    "`sleep`(true)",
+    "sleep (5--5)",
+    "sleep (5--5)%0a x y",
+    "sleep (interval 5 day%2bnow())",
+    "sleep (5 div 1)",
+    "sleep (5 sounds like 5)",
+    "benchmark (50000,sha2(repeat(0x41,100000),512))",
+    "benchmark (1000000-0,md5(1))",
+    "benchmark (1000000,1=1)",
+    "benchmark (1000000,true)",
+    "benchmark (1000000000,a)",
+    "benchmark (1000000000, a)",
+    "benchmark (pow(10,6),md5(1))",
+    "benchmark (~0,md5(1))",
+    "load_file (x'2f65')",
+    "load_file (_utf8 x'2f65')",
+    "load_file (_utf8 0x2f65)",
+    "load_file (`path`)",
+    "load_file ($path)",
+    // Double quotes are PostgreSQL's own: no argument excuses them.
+    "\"pg_sleep\"(5::int)",
+    "\"pg_sleep\"($1)",
+    "\"pg_sleep_for\"($$5 s$$)",
+    "\"pg_sleep_until\" (current_timestamp)",
+    "\"pg_sleep\" (a delay)",
+    // Escaped identifiers.
+    "u&\"pg\\005fsleep\"(5)",
+    "u&\"\\0070g_sleep\" (5)",
+    "u&\"\\%2b000070g_sleep\"%0b(5)",
+    "U&\"pg!005fsleep\" UESCAPE '!' (5)",
+    "u&\"pg!005fsleep\"%0buescape%0b'!'%0b(5)",
+    // Whitespace written as character references.
+    "sleep&#9;(5)",
+    "sleep&#10;(5)",
+    "sleep&#x0b;(5)",
+    "sleep&Tab;(5)",
+    "sleep&NewLine;(5)",
+    "sleep-- x&#10;(5)",
+    // A comment that a server may execute.
+    "sleep (/*!50000 5*/)",
+    "sleep/*!50000 (5)*/",
+    "sleep (/*!5*/ /*!99999 minutes*/)",
+    "/*!50000 benchmark*/ (1000000,md5(1))",
 ];
 
 /// Ordinary text that both rule sets pass, beside the forms above.
@@ -66,11 +118,9 @@ const PASSES: &[&str] = &[
     "The benchmark (10,000 requests) took 3 s",
     "benchmark (100,000)",
     "benchmark (1000000 rows)",
-    "benchmark (1000000, sorted)",
     "benchmark (1000000, 4 threads)",
     "benchmark (3, 4)",
     "benchmark (2023, 2024)",
-    "benchmark (2024, rust (stable))",
     "benchmark (1000000)",
     "benchmark ()",
     "microbenchmark (1000000, md5(1))",
@@ -95,6 +145,19 @@ const PASSES: &[&str] = &[
     "sleepy (5)",
     "'sleep'(5)",
     "`sleep\"(5)",
+    "[sleep](5)",
+    "sleep (well or badly)",
+    "sleep (8 or more hours)",
+    "sleep (self-reported)",
+    "sleep (we don't know)",
+    "sleep (interval training sessions)",
+    "sleep (5 minutes",
+    "Use `sleep` (5 seconds) between retries",
+    "The \"benchmark\" (1000000 rows, md5(1) per row) ran",
+    "u&\"text\" and (more)",
+    "R&\"D\" (2024)",
+    "u&\"unclosed (5)",
+    "sleep&#9;well",
     "sleep",
     "pg_sleep",
     "benchmark",
@@ -130,116 +193,53 @@ fn prose_beside_them_passes_under_both() {
 }
 
 #[test]
-fn the_shapes_of_arguments() {
-    let benchmark = |text: &str| benchmark_arguments(text.as_bytes());
-    assert!(benchmark("100000,x("));
-    assert!(!benchmark("99999,x("));
-    assert!(benchmark("1e5,x("));
-    assert!(benchmark("5+5,x("));
-    assert!(benchmark("5 + 5 , x ("));
-    assert!(benchmark("5+("));
-    assert!(!benchmark("5-5,x("));
-    assert!(!benchmark("5+x,x("));
-    assert!(!benchmark("100000;x("));
-    assert!(!benchmark("100000,x"));
-    assert!(!benchmark("100000,("[..7].trim_end()));
-    assert!(benchmark("100000,("));
-    for end in [")", " )", "+", "-", "*", "/", "%"] {
-        assert!(benchmark(&format!("100000,1{end}")), "{end}");
-    }
-    assert!(!benchmark("100000,1"));
-    assert!(!benchmark("100000,1 x"));
-    for start in ["'", "\"", "@", "`"] {
-        assert!(benchmark(&format!("100000,{start}")), "{start}");
-    }
-
-    let file = |text: &str| file_argument(text.as_bytes());
-    assert!(file("'a") && file("\"a") && file("(a") && file("@a") && file("0x2f") && file("c_1 ("));
-    assert!(!file("a") && !file("0") && !file("") && !file(".(") && !file("a.b("));
-}
-
-#[test]
 fn an_argument_is_read_through_its_separators_and_bounded() {
-    let read = |text: &str| {
-        let separators = Separators::of(text.as_bytes(), Dialect::MySql);
-        String::from_utf8(argument(text.as_bytes(), &separators, 0)).unwrap()
-    };
-    assert_eq!(read("  5 /*x*/ \t)"), "5 )");
-    assert_eq!(read("5#x\n#y\n)"), "5 )");
-    assert_eq!(read(""), "");
-    assert_eq!(read(&"5".repeat(200)).len(), ARGUMENT_WINDOW);
-    let far = format!("{}5)", "/*x*/".repeat(1_000));
-    assert_eq!(read(&far), "5)");
-}
-
-/// Where the separators at `at` end, read forward as the documentation of
-/// each dialect describes them.
-fn plain_end(text: &[u8], mut at: usize, dialect: Dialect) -> usize {
-    'separator: loop {
-        let rest = &text[at..];
-        match rest {
-            [b' ' | b'\t' | b'\n' | b'\r' | b'\x0b' | b'\x0c', ..] => at += 1,
-            [b'/', b'*', ..] => {
-                let (mut depth, mut inner) = (1_usize, at + 2);
-                while depth > 0 {
-                    match &text[inner.min(text.len())..] {
-                        [] => return at,
-                        [b'*', b'/', ..] => (depth, inner) = (depth - 1, inner + 2),
-                        [b'/', b'*', ..] if dialect == Dialect::PostgreSql => {
-                            (depth, inner) = (depth + 1, inner + 2);
-                        }
-                        _ => inner += 1,
-                    }
-                }
-                at = inner;
-            }
-            [b'-', b'-', ..] | [b'#', ..] => {
-                if rest[0] == b'#' && dialect == Dialect::PostgreSql {
-                    return at;
-                }
-                for (offset, byte) in rest.iter().enumerate() {
-                    if *byte == b'\n' || (*byte == b'\r' && dialect == Dialect::PostgreSql) {
-                        at += offset;
-                        continue 'separator;
-                    }
-                }
-                return at;
-            }
-            _ => return at,
-        }
+    let refused = |text: &str| refused(text.as_bytes(), false);
+    assert!(refused("sleep (5 /*x*/ \t)"));
+    assert!(refused("sleep (5#x\n#y\n)"));
+    assert!(!refused("sleep (5-- x\n-- y\nhours)"));
+    assert!(refused(&format!("sleep ({}5)", "/*x*/".repeat(1_000))));
+    assert!(!refused(&format!("sleep ({}5 h)", "/*x*/".repeat(1_000))));
+    // Decided in the first bytes, in the window, and not even there.
+    for (spaces, prose) in [(1, true), (20, true), (52, true), (70, false)] {
+        let text = format!("sleep ({} hours)", "a".repeat(spaces));
+        assert_eq!(!refused(&text), prose, "{spaces}");
     }
 }
 
 #[test]
-fn the_table_agrees_with_a_plain_reader_on_every_short_text() {
-    let alphabet = b"/*-#\n\r x";
-    let mut texts = vec![Vec::new()];
-    for length in 1..=6 {
-        let longer: Vec<Vec<u8>> = texts
-            .iter()
-            .filter(|text| text.len() == length - 1)
-            .flat_map(|text| {
-                alphabet
-                    .iter()
-                    .map(|byte| [text.as_slice(), &[*byte]].concat())
-            })
-            .collect();
-        texts.extend(longer);
+fn a_look_is_asked_for_only_beside_a_parenthesis_or_a_comment() {
+    for text in [
+        "sleep (",
+        "sleep(",
+        "sleep/*",
+        "sleep #",
+        "sleep--",
+        "`sleep`(",
+        "\"pg_sleep\" (",
+        "pg_sleep_for(",
+        "u&\"x\"",
+    ] {
+        let at = usize::from(text.starts_with(['`', '"']));
+        assert!(needs_a_look(text.as_bytes(), at), "{text}");
     }
-    for text in &texts {
-        for dialect in [Dialect::MySql, Dialect::PostgreSql] {
-            let separators = Separators::of(text, dialect);
-            for at in 0..=text.len() {
-                assert_eq!(
-                    separators.end(at),
-                    plain_end(text, at, dialect),
-                    "{dialect:?} {:?} at {at}",
-                    String::from_utf8_lossy(text)
-                );
-            }
-        }
+    for text in [
+        "sleep well",
+        "sleep",
+        "sleep  (",
+        "asleep (",
+        "u&x",
+        "u&\"x",
+        "slee (",
+    ] {
+        let at = usize::from(text.starts_with('a'));
+        assert!(!needs_a_look(text.as_bytes(), at), "{text}");
     }
-    assert!(texts.len() > 200_000);
+    let long = format!("u&\"{}\"(", "x".repeat(ESCAPED_WINDOW));
+    assert_eq!(escaped_identifier(long.as_bytes(), 0), None);
+    assert_eq!(escaped_identifier(&long.as_bytes()[..3], 0), None);
+    let fits = format!("u&\"{}\"(", "x".repeat(ESCAPED_WINDOW - 1));
+    assert_eq!(escaped_identifier(fits.as_bytes(), 0), Some(fits.len() - 1));
 }
 
 #[test]
@@ -250,17 +250,31 @@ fn many_names_and_comments_cost_one_pass() {
     for unit in [
         "sleep/*",
         "sleep/**/",
+        "sleep/**/(5 x",
+        "sleep (%",
         "sleep#",
         "sleep--",
         "sleep/*/**/",
         "/**/",
         "sleep ",
         "`sleep`/*",
-        "benchmark (",
+        "benchmark (5 x",
+        ";#",
+        "; selects#",
+        "union/*",
+        "union#",
+        "(",
     ] {
-        let text = format!("sleep{}", unit.repeat(512 * 1024 / unit.len()));
-        let start = std::time::Instant::now();
-        assert!(!split_call(text.as_bytes()), "{unit:?}");
-        assert!(start.elapsed() < bound, "{unit:?}: {:?}", start.elapsed());
+        for end in [
+            "",
+            "\n(5 x",
+            "*/x",
+            "\n                                        ",
+        ] {
+            let text = format!("sleep{}{end}", unit.repeat(512 * 1024 / unit.len()));
+            let start = std::time::Instant::now();
+            assert!(!refused(text.as_bytes(), true), "{unit:?} {end:?}");
+            assert!(start.elapsed() < bound, "{unit:?}: {:?}", start.elapsed());
+        }
     }
 }

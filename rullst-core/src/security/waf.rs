@@ -19,6 +19,7 @@ use axum::{
 mod additions;
 mod blocking;
 mod calls;
+mod collapse;
 mod context;
 mod detect;
 mod entities;
@@ -26,9 +27,12 @@ mod fields;
 mod first_byte;
 mod head;
 mod json;
+mod pairs;
+mod prose;
 mod report;
 mod rule;
 mod ruleset;
+mod separators;
 mod text;
 
 pub(crate) use fields::MultipartExemptFields;

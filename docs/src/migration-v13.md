@@ -2302,8 +2302,10 @@ with spaces before `=`, the decoding of numeric HTML character references, a
 second percent-decoding pass, the content of MySQL executable comments and,
 since 13.1.0-rc.2, `sleep`, `pg_sleep`, `benchmark` and `load_file` called with
 whitespace, a comment or identifier quotes before the parenthesis, PostgreSQL's
-`pg_sleep_for` and `pg_sleep_until`, `javascript:` split by a tab or line break
-or with its colon as `&colon;`, and a vertical tab read as a space)
+`pg_sleep_for` and `pg_sleep_until`, comments between the words of a SQL
+signature, `javascript:` split by a tab or line break or with its colon as
+`&colon;`, and a vertical tab or a character reference to whitespace read as a
+space)
 apply only with that setting, because they refuse ordinary content that 13.0.0
 accepted: an inline SVG icon in a form field, `window.onload = init` in a code
 sample.
