@@ -9,6 +9,9 @@
 #[path = "outbox_claims/scenario.rs"]
 mod scenario;
 
+#[path = "driver_contract/save_recorder.rs"]
+mod save_recorder;
+
 use rullst_orm::{Error, Orm, Outbox};
 use serde_json::json;
 use std::time::Duration;
@@ -69,4 +72,102 @@ async fn claims_keep_their_order_and_skip_locked_rows_on_postgres() {
     assert_ne!(claimed.id, locked);
     assert_eq!(claimed.event_key, "locked-2");
     holder.rollback().await.unwrap();
+
+    a_new_event_takes_one_statement().await;
+    triggers_on_the_table_keep_their_say().await;
+}
+
+async fn enqueue(stream: &'static str) -> Result<rullst_orm::EnqueuedOutboxEvent, Error> {
+    let mut transaction = Orm::begin_transaction().await?;
+    let result = Outbox::enqueue_with_tx(
+        &mut transaction,
+        stream,
+        "event",
+        "test.created",
+        &json!({"n": 1}),
+    )
+    .await;
+    transaction.commit().await?;
+    result
+}
+
+async fn a_new_event_takes_one_statement() {
+    let (recorder, _guard) = save_recorder::Recorder::install_local(&["rullst_outbox"]);
+    for (inserted, statements) in [(true, 1), (false, 2)] {
+        recorder.take();
+        let event = enqueue("counted").await.unwrap();
+        assert_eq!(event.inserted, inserted);
+        let seen = recorder.take().statements;
+        assert_eq!(seen.len(), statements, "{seen:?}");
+    }
+}
+
+/// The row is read back when the table has a trigger, before or after the
+/// insert, so enqueue never accepts an event that is not stored as sent.
+async fn triggers_on_the_table_keep_their_say() {
+    let pool = Orm::pool().unwrap();
+    for (when, body, expected) in [
+        (
+            "BEFORE",
+            "NEW.stream := 'elsewhere'; RETURN NEW;",
+            "missing",
+        ),
+        (
+            "BEFORE",
+            "NEW.event_key := 'elsewhere'; RETURN NEW;",
+            "missing",
+        ),
+        (
+            "BEFORE",
+            "NEW.payload_json := '{}'; RETURN NEW;",
+            "different",
+        ),
+        (
+            "BEFORE",
+            "NEW.insert_token := 'x'; RETURN NEW;",
+            "not inserted",
+        ),
+        ("BEFORE", "RETURN NULL;", "missing"),
+        ("BEFORE", "RETURN NEW;", "inserted"),
+        (
+            "AFTER",
+            "UPDATE rullst_outbox SET payload_json = '{}' WHERE id = NEW.id; RETURN NULL;",
+            "different",
+        ),
+        (
+            "AFTER",
+            "DELETE FROM rullst_outbox WHERE id = NEW.id; RETURN NULL;",
+            "missing",
+        ),
+    ] {
+        for statement in [
+            format!(
+                "CREATE FUNCTION change_outbox() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN {body} END $$"
+            ),
+            format!(
+                "CREATE TRIGGER change_outbox {when} INSERT ON rullst_outbox FOR EACH ROW EXECUTE PROCEDURE change_outbox()"
+            ),
+        ] {
+            sqlx::query(sqlx::AssertSqlSafe(statement))
+                .execute(pool)
+                .await
+                .unwrap();
+        }
+        let result = enqueue("triggered").await;
+        let seen = match &result {
+            Ok(event) if event.inserted => "inserted",
+            Ok(_) => "not inserted",
+            Err(Error::Validation(_)) => "different",
+            Err(Error::DatabaseError(_)) => "missing",
+            Err(error) => panic!("{when} {body}: {error}"),
+        };
+        assert_eq!(seen, expected, "{when} {body}: {result:?}");
+        for statement in [
+            "DROP TRIGGER change_outbox ON rullst_outbox",
+            "DROP FUNCTION change_outbox()",
+            "DELETE FROM rullst_outbox",
+        ] {
+            sqlx::query(statement).execute(pool).await.unwrap();
+        }
+    }
 }
