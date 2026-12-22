@@ -4031,10 +4031,11 @@ while portability and semantic review remain the model author's responsibility.
   database stores nothing of the transaction, 13.0's `Ok` stays unless
   transactions are strict.
 * PostgreSQL refuses every statement after any error and answers `COMMIT` with
-  a rollback. Later saves, deletes and nested transactions in the closure
-  fail before they are sent: when a `SAVEPOINT` fails, SQLx also rolls
-  back the transaction around it, and later statements would commit on their
-  own. `Orm::raw`, `execute_query!` and `dispatch_executor!` still send
+  a rollback. Later saves, deletes, restores and nested transactions in the
+  closure fail before they are sent. Each would open a savepoint in the
+  closure's transaction, and when a `SAVEPOINT` fails, SQLx also rolls back
+  the transaction around it, so later statements would commit on their own.
+  `Orm::raw`, `execute_query!` and `dispatch_executor!` still send
   their statement, which PostgreSQL refuses unless it is a
   `ROLLBACK TO SAVEPOINT`, which repairs the transaction, or ends it. With
   strict transactions `Orm::raw` refuses the latter.

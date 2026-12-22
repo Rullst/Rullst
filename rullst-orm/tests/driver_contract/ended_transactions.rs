@@ -6,6 +6,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+#[path = "ended_transactions/generated_writes.rs"]
+mod generated_writes;
 #[path = "ended_transactions/macros.rs"]
 mod macros;
 #[path = "ended_transactions/mysql.rs"]
@@ -118,6 +120,7 @@ pub(super) async fn exercise() {
         Orm::set_strict_transactions(strict);
         swallowed_error(driver, strict).await;
         failed_save_after_a_recovered_one(driver, strict).await;
+        generated_writes::are_refused_after_an_ignored_error(driver, strict).await;
         if driver == "postgres" {
             postgres::failed_savepoint_on_the_handle().await;
             postgres::savepoint_repairs_a_failed_transaction().await;
