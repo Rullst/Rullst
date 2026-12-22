@@ -123,6 +123,7 @@ ignored = ["async-trait", "rullst-core", "subtle", "serde", "axum", "serde_json"
 hmac = { workspace = true }
 criterion = { workspace = true, features = ["async_tokio"] }
 futures-util = { workspace = true, features = ["sink"] }
+proptest = "1.11.0"
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite"] }
 tempfile = "3.27.0"
 tokio = { workspace = true, features = ["process", "test-util"] }
