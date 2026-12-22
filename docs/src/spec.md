@@ -776,8 +776,12 @@ with optional `exam`, `parental`, `sqlite` and `analysis` features, no Core/defa
 and a concrete SQLite adapter generic over a trusted clock. Tests use real local
 SQLite and an injected deterministic clock; no memory mock is needed for this
 initial backend. One private initialized database owns scoped authority,
-sessions, parental enrollment/policy and allowlisted events. Serialize operations
-with `BEGIN IMMEDIATE`, persist configuration, a clock high-water mark and a
+sessions, parental enrollment/policy and allowlisted events. Serialize changes
+with `BEGIN IMMEDIATE` (reads use a consistent snapshot of committed state and
+take the write lock only to move the clock high-water mark to a later second,
+in the same transaction, reading again when a change committed after the
+snapshot; `purge_expired` truncates the write-ahead log, best effort),
+persist configuration, a clock high-water mark and a
 global revision counter, and enforce bounded quotas and retention. One learner
 has bounded retained-session and unexpired-event quotas inside the store-wide
 limits, and rows already past retention never block admission. An opener
