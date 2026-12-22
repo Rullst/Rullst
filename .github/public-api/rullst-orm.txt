@@ -5,7 +5,9 @@ impl rullst_orm::AlgoliaEngine
 pub fn rullst_orm::AlgoliaEngine::is_offline(&self) -> bool
 pub fn rullst_orm::AlgoliaEngine::new(application_id: impl core::convert::Into<alloc::string::String>, api_key: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_orm::Error>
 pub fn rullst_orm::AlgoliaEngine::offline() -> Self
+pub fn rullst_orm::AlgoliaEngine::waits_for_indexing(&self) -> bool
 pub fn rullst_orm::AlgoliaEngine::with_endpoint(endpoint_value: impl core::convert::Into<alloc::string::String>, application_id: impl core::convert::Into<alloc::string::String>, api_key: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_orm::Error>
+pub fn rullst_orm::AlgoliaEngine::without_indexing_wait(self) -> Self
 impl rullst_orm::SearchEngine for rullst_orm::AlgoliaEngine
 impl !core::panic::unwind_safe::RefUnwindSafe for rullst_orm::AlgoliaEngine
 impl !core::panic::unwind_safe::UnwindSafe for rullst_orm::AlgoliaEngine
@@ -338,6 +340,8 @@ pub fn rullst_orm::ElasticsearchEngine::is_offline(&self) -> bool
 pub fn rullst_orm::ElasticsearchEngine::local(endpoint_value: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_orm::Error>
 pub fn rullst_orm::ElasticsearchEngine::new(endpoint_value: impl core::convert::Into<alloc::string::String>, api_key: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_orm::Error>
 pub fn rullst_orm::ElasticsearchEngine::offline() -> Self
+pub fn rullst_orm::ElasticsearchEngine::waits_for_indexing(&self) -> bool
+pub fn rullst_orm::ElasticsearchEngine::without_indexing_wait(self) -> Self
 impl rullst_orm::SearchEngine for rullst_orm::ElasticsearchEngine
 impl !core::panic::unwind_safe::RefUnwindSafe for rullst_orm::ElasticsearchEngine
 impl !core::panic::unwind_safe::UnwindSafe for rullst_orm::ElasticsearchEngine
@@ -465,6 +469,8 @@ pub fn rullst_orm::MeilisearchEngine::is_offline(&self) -> bool
 pub fn rullst_orm::MeilisearchEngine::local(endpoint_value: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_orm::Error>
 pub fn rullst_orm::MeilisearchEngine::new(endpoint_value: impl core::convert::Into<alloc::string::String>, api_key: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_orm::Error>
 pub fn rullst_orm::MeilisearchEngine::offline() -> Self
+pub fn rullst_orm::MeilisearchEngine::waits_for_indexing(&self) -> bool
+pub fn rullst_orm::MeilisearchEngine::without_indexing_wait(self) -> Self
 impl rullst_orm::SearchEngine for rullst_orm::MeilisearchEngine
 impl !core::panic::unwind_safe::RefUnwindSafe for rullst_orm::MeilisearchEngine
 impl !core::panic::unwind_safe::UnwindSafe for rullst_orm::MeilisearchEngine
