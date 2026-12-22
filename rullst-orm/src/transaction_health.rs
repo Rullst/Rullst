@@ -66,8 +66,8 @@ pub(crate) struct Health(Arc<Shared>);
 #[derive(Default)]
 struct Shared {
     state: AtomicU8,
-    /// The application sent a statement whose text the ORM cannot read, so a
-    /// strict transaction is probed before its commit.
+    /// The application sent a statement whose text the ORM cannot read while
+    /// transactions were strict: this one is probed before its commit.
     unread: AtomicBool,
     cause: Mutex<Cause>,
 }
@@ -142,7 +142,6 @@ impl Health {
                 .store(if open { OPEN } else { ENDED }, Ordering::Release);
         }
         if before_commit
-            && is_strict()
             && self.state() == OPEN
             && self.0.unread.load(Ordering::Acquire)
             && !probe_boundary(transaction, driver).await
@@ -311,11 +310,18 @@ pub async fn ensure_open_for_statement(transaction: &mut Transaction) -> Result<
 pub async fn ensure_open_for_application(transaction: &mut Transaction) -> Result<(), Error> {
     ensure(transaction, true).await?;
     if is_strict()
-        && !(crate::__transaction_access::in_migration() && crate::Orm::driver()? == "mysql")
+        && may_end_unnoticed(
+            crate::Orm::driver()?,
+            crate::__transaction_access::in_migration(),
+        )
     {
         let _ = HEALTH.try_with(|health| health.0.unread.store(true, Ordering::Release));
     }
     Ok(())
+}
+
+fn may_end_unnoticed(driver: &str, in_migration: bool) -> bool {
+    !(in_migration && driver == "mysql")
 }
 
 async fn ensure(transaction: &mut Transaction, plain_statement: bool) -> Result<(), Error> {

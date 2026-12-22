@@ -159,6 +159,13 @@ mod tests {
             crate::Orm::try_pool(),
             Err(crate::Error::NotInitialized)
         ));
+        assert!(!super::in_migration());
+        assert!(
+            run_migration("m20261022_000001_create_widgets", async {
+                super::in_migration()
+            })
+            .await
+        );
         let spawned = run_migration("m20261022_000001_create_widgets", async {
             tokio::spawn(async { ensure_pool_allowed() }).await
         })

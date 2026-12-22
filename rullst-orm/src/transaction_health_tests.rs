@@ -79,6 +79,16 @@ fn the_mysql_error_number_starts_its_text() {
 }
 
 #[test]
+fn only_a_mysql_migration_may_end_its_transaction() {
+    assert!(!super::may_end_unnoticed("mysql", true));
+    assert!(super::may_end_unnoticed("mysql", false));
+    for driver in ["postgres", "sqlite"] {
+        assert!(super::may_end_unnoticed(driver, true));
+        assert!(super::may_end_unnoticed(driver, false));
+    }
+}
+
+#[test]
 fn each_database_has_its_own_probe() {
     assert_eq!(Probe::for_driver("mysql"), Probe::Savepoint);
     assert_eq!(Probe::for_driver("postgres"), Probe::Select);
