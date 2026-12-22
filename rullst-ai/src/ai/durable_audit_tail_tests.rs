@@ -62,8 +62,8 @@ fn a_trail_opens_again_after_a_crash_cut_its_last_append_short() {
             Err(DurableAuditError::CorruptRecord { record: 2, .. })
         ));
         let discarded = (bytes.len() - one.len()) as u64;
-        assert_eq!(discard_torn_tail::<Note>(&path), Ok(discarded));
-        assert_eq!(discard_torn_tail::<Note>(&path), Ok(0));
+        assert_eq!(discard_torn_tail::<Note>(&path), removed(discarded));
+        assert_eq!(discard_torn_tail::<Note>(&path), removed(0));
         let log = DurableAuditLog::<Note>::try_open(&path).expect("reopen");
         log.append(note("third")).expect("append");
         assert_eq!(
@@ -83,7 +83,7 @@ fn a_file_whose_creation_was_interrupted_starts_empty() {
         assert!(DurableAuditLog::<Note>::try_open(&path).is_err());
         assert_eq!(
             discard_torn_tail::<Note>(&path),
-            Ok(bytes.len() as u64),
+            removed(bytes.len() as u64),
             "{bytes:?}"
         );
         assert!(DurableAuditLog::<Note>::try_open(&path).is_ok());
@@ -91,10 +91,10 @@ fn a_file_whose_creation_was_interrupted_starts_empty() {
     }
     // Neither a missing nor an empty file has a tail.
     let path = scratch();
-    assert_eq!(discard_torn_tail::<Note>(&path), Ok(0));
+    assert_eq!(discard_torn_tail::<Note>(&path), removed(0));
     assert!(!path.exists());
     std::fs::write(&path, b"").expect("write");
-    assert_eq!(discard_torn_tail::<Note>(&path), Ok(0));
+    assert_eq!(discard_torn_tail::<Note>(&path), removed(0));
     std::fs::remove_file(&path).expect("remove");
 }
 
@@ -179,8 +179,16 @@ fn a_file_over_the_ceiling_is_refused() {
     std::fs::remove_file(&path).expect("remove");
 }
 
+/// The outcome of a repair that removed `bytes`.
+fn removed(bytes: u64) -> Result<DurableAuditRepair, DurableAuditError> {
+    Ok(match bytes {
+        0 => DurableAuditRepair::NotNeeded,
+        bytes => DurableAuditRepair::UnfinishedRemoved { bytes },
+    })
+}
+
 /// Runs the repair on a file of `bytes` and returns its result and the file.
-fn repaired(bytes: &[u8]) -> (Result<u64, DurableAuditError>, Vec<u8>) {
+fn repaired(bytes: &[u8]) -> (Result<DurableAuditRepair, DurableAuditError>, Vec<u8>) {
     let path = scratch();
     std::fs::write(&path, bytes).expect("write");
     let result = discard_torn_tail::<Note>(&path);
@@ -193,10 +201,15 @@ fn repaired(bytes: &[u8]) -> (Result<u64, DurableAuditError>, Vec<u8>) {
 fn an_intact_last_record_gets_its_newline_back() {
     let whole = file_with(&["first", "second"]);
     let without = &whole[..whole.len() - 1];
-    assert_eq!(repaired(without), (Ok(0), whole.clone()));
-    for (rest, removed) in [(&b" "[..], 0), (b"\0", 0), (b"\0\0\0\0", 3)] {
+    let restored = Ok(DurableAuditRepair::NewlineRestored);
+    assert_eq!(repaired(without), (restored.clone(), whole.clone()));
+    for rest in [&b" "[..], b"\0", b"\0\0\0\0"] {
         let bytes = [without, rest].concat();
-        assert_eq!(repaired(&bytes), (Ok(removed), whole.clone()), "{rest:?}");
+        assert_eq!(
+            repaired(&bytes),
+            (restored.clone(), whole.clone()),
+            "{rest:?}"
+        );
     }
     // More than its newline differs: that is not one cut append.
     for rest in [&b"  "[..], b"x\0"] {
@@ -250,7 +263,7 @@ fn an_end_that_no_cut_append_leaves_is_refused() {
     let inside = FRAME_PREFIX_BYTES + 3;
     for tail in [&frame[..inside], b"00004000"] {
         let bytes = [&one[..], tail].concat();
-        assert_eq!(repaired(&bytes), (Ok(tail.len() as u64), one.clone()));
+        assert_eq!(repaired(&bytes), (removed(tail.len() as u64), one.clone()));
     }
 }
 
@@ -266,7 +279,7 @@ fn zeros_are_accepted_only_as_long_as_one_record() {
         assert_eq!(left == one, accepted);
     }
     // Before the first record there is only the header to interrupt.
-    assert_eq!(repaired(&vec![0; Note::MAGIC.len()]).0, Ok(13));
+    assert_eq!(repaired(&vec![0; Note::MAGIC.len()]).0, removed(13));
     let zeroed = vec![0; Note::MAGIC.len() + 1];
     assert_eq!(
         repaired(&zeroed),
@@ -286,7 +299,7 @@ fn an_open_trail_keeps_the_repair_out() {
         );
         drop(trail);
     }
-    assert_eq!(discard_torn_tail::<Note>(&path), Ok(0));
+    assert_eq!(discard_torn_tail::<Note>(&path), removed(0));
 
     let repair = open_alone(&path).expect("open");
     lock_alone(&repair).expect("lock");

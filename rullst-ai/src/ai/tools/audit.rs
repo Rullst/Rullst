@@ -1,7 +1,7 @@
 use super::{ToolExecutionError, ToolRisk};
 use crate::ai::durable_audit::{
-    DurableAuditError, DurableAuditLog, DurableAuditRecord, DurableAuditSnapshot, Reservation,
-    discard_torn_tail,
+    DurableAuditError, DurableAuditLog, DurableAuditRecord, DurableAuditRepair,
+    DurableAuditSnapshot, Reservation, discard_torn_tail,
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::VecDeque, path::PathBuf, sync::Mutex};
@@ -106,8 +106,7 @@ impl DurableToolAuditTrail {
     }
 
     /// Removes an append that a crash or power loss cut short, so that the
-    /// file opens again, and returns how many bytes were removed (0 when the
-    /// file is complete or missing). Since 13.1.
+    /// file opens again, and returns what it changed. Since 13.1.
     ///
     /// Call it before opening the file. While a trail has the file open it
     /// fails with [`DurableAuditError::InUse`] and changes nothing. A trail
@@ -120,7 +119,9 @@ impl DurableToolAuditTrail {
     /// that lost only its newline is kept and gets the newline back. Any
     /// other defect is [`DurableAuditError::CorruptRecord`], and the file is
     /// left as it was.
-    pub fn discard_torn_tail(path: impl Into<PathBuf>) -> Result<u64, DurableAuditError> {
+    pub fn discard_torn_tail(
+        path: impl Into<PathBuf>,
+    ) -> Result<DurableAuditRepair, DurableAuditError> {
         discard_torn_tail::<ToolAuditEvent>(&path.into())
     }
 

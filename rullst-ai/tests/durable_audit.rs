@@ -1,7 +1,7 @@
 use rullst_ai::{
-    AiClient, DurableAuditError, DurableToolAuditTrail, ToolAuditEvent, ToolAuditOutcome,
-    ToolAuditSink, ToolExecutionContext, ToolExecutionError, ToolExecutionPolicy, ToolRegistry,
-    ToolRisk,
+    AiClient, DurableAuditError, DurableAuditRepair, DurableToolAuditTrail, ToolAuditEvent,
+    ToolAuditOutcome, ToolAuditSink, ToolExecutionContext, ToolExecutionError, ToolExecutionPolicy,
+    ToolRegistry, ToolRisk,
     ai::{
         providers::openai::OpenAiProvider,
         rag::{
@@ -330,6 +330,7 @@ fn invalid_model_tool_names_are_denied_and_durably_audited() {
 #[test]
 fn a_torn_final_append_is_removed_on_request() {
     let path = temporary_audit("torn-tail");
+    let removed = DurableAuditRepair::UnfinishedRemoved { bytes: 9 };
     let tear = |path: &PathBuf| {
         let mut file = OpenOptions::new().append(true).open(path).expect("open");
         file.write_all(b"0000001f:").expect("tear");
@@ -340,7 +341,7 @@ fn a_torn_final_append_is_removed_on_request() {
     drop(rag);
     tear(&path);
     assert!(DurableRagAuditTrail::try_open(&path).is_err());
-    assert_eq!(DurableRagAuditTrail::discard_torn_tail(&path), Ok(9));
+    assert_eq!(DurableRagAuditTrail::discard_torn_tail(&path), Ok(removed));
     let rag = DurableRagAuditTrail::try_open(&path).expect("reopen");
     assert_eq!(rag.entries().expect("entries").len(), 1);
     drop(rag);
@@ -353,7 +354,7 @@ fn a_torn_final_append_is_removed_on_request() {
     tools.record(tool_event(1)).expect("record");
     drop(tools);
     tear(&path);
-    assert_eq!(DurableToolAuditTrail::discard_torn_tail(&path), Ok(9));
+    assert_eq!(DurableToolAuditTrail::discard_torn_tail(&path), Ok(removed));
     let tools = DurableToolAuditTrail::try_open(&path).expect("reopen");
     assert_eq!(tools.entries().expect("entries").len(), 1);
     std::fs::remove_file(&path).expect("remove");

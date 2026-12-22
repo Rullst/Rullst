@@ -12,7 +12,7 @@ use std::{
 
 #[path = "durable_audit_error.rs"]
 mod error;
-pub use error::{DurableAuditError, DurableAuditSnapshot};
+pub use error::{DurableAuditError, DurableAuditRepair, DurableAuditSnapshot};
 #[path = "durable_audit_flush.rs"]
 mod flush;
 use flush::Flushed;

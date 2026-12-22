@@ -1,9 +1,9 @@
 //! Repair of an audit file whose last append a crash cut short.
 
 use super::{
-    DIGEST_HEX_BYTES, DurableAuditError, DurableAuditRecord, FRAME_PREFIX_BYTES, LENGTH_HEX_BYTES,
-    MAX_AI_AUDIT_BYTES, MAX_AI_AUDIT_RECORD_BYTES, corrupt, decode_bytes, decode_frame, io_failure,
-    validate_target,
+    DIGEST_HEX_BYTES, DurableAuditError, DurableAuditRecord, DurableAuditRepair,
+    FRAME_PREFIX_BYTES, LENGTH_HEX_BYTES, MAX_AI_AUDIT_BYTES, MAX_AI_AUDIT_RECORD_BYTES, corrupt,
+    decode_bytes, decode_frame, io_failure, validate_target,
 };
 use std::{
     fs::{File, OpenOptions},
@@ -23,14 +23,16 @@ enum Repair {
     EndRecord(usize),
 }
 
-/// Repairs the end of the file at `path` (see [`plan`]) and returns how many
-/// bytes that removed. A missing file has nothing to repair.
+/// Repairs the end of the file at `path` (see [`plan`]) and returns what it
+/// changed. A missing file has nothing to repair.
 pub(crate) fn discard_torn_tail<E: DurableAuditRecord>(
     path: &Path,
-) -> Result<u64, DurableAuditError> {
+) -> Result<DurableAuditRepair, DurableAuditError> {
     validate_target(path)?;
     let mut file = match open_alone(path) {
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(0),
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            return Ok(DurableAuditRepair::NotNeeded);
+        }
         opened => opened.map_err(|error| open_failure(&error))?,
     };
     lock_alone(&file)?;
@@ -45,16 +47,19 @@ pub(crate) fn discard_torn_tail<E: DurableAuditRecord>(
     if bytes.len() as u64 > MAX_AI_AUDIT_BYTES {
         return Err(DurableAuditError::CapacityExceeded);
     }
-    let (end, add_newline) = match plan::<E>(&bytes)? {
-        Repair::Cut(end) if end == bytes.len() => return Ok(0),
-        Repair::Cut(end) => (end, false),
-        Repair::EndRecord(newline) => (newline + 1, true),
+    let (end, repaired) = match plan::<E>(&bytes)? {
+        Repair::Cut(end) if end == bytes.len() => return Ok(DurableAuditRepair::NotNeeded),
+        Repair::Cut(end) => {
+            let bytes = (bytes.len() - end) as u64;
+            (end, DurableAuditRepair::UnfinishedRemoved { bytes })
+        }
+        Repair::EndRecord(newline) => (newline + 1, DurableAuditRepair::NewlineRestored),
     };
     // A trail of an earlier version takes no lock; notice what it added.
     if metadata(&file)?.len() != bytes.len() as u64 {
         return Err(DurableAuditError::ExternalModification);
     }
-    if add_newline {
+    if repaired == DurableAuditRepair::NewlineRestored {
         file.seek(SeekFrom::Start(end as u64 - 1))
             .and_then(|_| file.write_all(b"\n"))
             .map_err(|error| io_failure("write", &error))?;
@@ -62,7 +67,7 @@ pub(crate) fn discard_torn_tail<E: DurableAuditRecord>(
     file.set_len(end as u64)
         .and_then(|()| file.sync_all())
         .map_err(|error| io_failure("truncate", &error))?;
-    Ok(bytes.len().saturating_sub(end) as u64)
+    Ok(repaired)
 }
 
 /// Finds the repair for the end of `bytes`, or refuses what a cut append

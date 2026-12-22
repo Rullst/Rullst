@@ -1859,6 +1859,9 @@ different provider install it before broker startup; trust and hostname checks
 remain mandatory.
 Lua mutations are isolated but do not roll back on runtime errors: a persistent
 in-progress marker must quarantine partial changes rather than silently continue.
+An operation reads and checks first and sets the marker at its first write
+(since 13.1), so a command that Redis refuses before anything was written leaves
+the namespace usable; damage that a check finds quarantines it in every case.
 Bounded batches, retained bytes, subscriptions, operation deadlines and admission
 limits are required. AOF/no-eviction, clock discipline, credentials/ACLs, backups,
 restore reconciliation, topic authorization and destination idempotency remain
@@ -5554,7 +5557,8 @@ provider](capital-custom-provider.md)); the
   trails' `entries` stay synchronous. A trail whose last append was cut short
   by a crash fails to open until the host calls the trail's `discard_torn_tail`
   (since 13.1), which removes at most one unfinished record, puts back a
-  missing newline after an intact last record, and refuses any other defect.
+  missing newline after an intact last record, refuses any other defect, and
+  returns which of these it did (`DurableAuditRepair`).
   An open trail holds a shared file lock (on Windows, the file's sharing mode)
   that makes the repair fail with `DurableAuditError::InUse`; trails of 13.0
   and 13.1.0-rc.1 take no lock.

@@ -514,6 +514,21 @@ impl core::marker::Sync for rullst_ai::DurableAuditError
 impl core::marker::Unpin for rullst_ai::DurableAuditError
 impl core::panic::unwind_safe::RefUnwindSafe for rullst_ai::DurableAuditError
 impl core::panic::unwind_safe::UnwindSafe for rullst_ai::DurableAuditError
+#[non_exhaustive] pub enum rullst_ai::DurableAuditRepair
+pub rullst_ai::DurableAuditRepair::NotNeeded
+pub rullst_ai::DurableAuditRepair::UnfinishedRemoved { .. }
+pub rullst_ai::DurableAuditRepair::UnfinishedRemoved::bytes: u64
+pub rullst_ai::DurableAuditRepair::NewlineRestored
+impl core::clone::Clone for rullst_ai::DurableAuditRepair
+impl core::cmp::Eq for rullst_ai::DurableAuditRepair
+impl core::cmp::PartialEq for rullst_ai::DurableAuditRepair
+impl core::fmt::Debug for rullst_ai::DurableAuditRepair
+impl core::marker::Copy for rullst_ai::DurableAuditRepair
+impl core::marker::Send for rullst_ai::DurableAuditRepair
+impl core::marker::Sync for rullst_ai::DurableAuditRepair
+impl core::marker::Unpin for rullst_ai::DurableAuditRepair
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_ai::DurableAuditRepair
+impl core::panic::unwind_safe::UnwindSafe for rullst_ai::DurableAuditRepair
 pub struct rullst_ai::DurableAuditSnapshot
 impl rullst_ai::DurableAuditSnapshot
 pub const fn rullst_ai::DurableAuditSnapshot::bytes(self) -> u64
@@ -531,7 +546,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for rullst_ai::DurableAuditSnapshot
 impl core::panic::unwind_safe::UnwindSafe for rullst_ai::DurableAuditSnapshot
 pub struct rullst_ai::DurableToolAuditTrail
 impl rullst_ai::DurableToolAuditTrail
-pub fn rullst_ai::DurableToolAuditTrail::discard_torn_tail(path: impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<u64, rullst_ai::DurableAuditError>
+pub fn rullst_ai::DurableToolAuditTrail::discard_torn_tail(path: impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<rullst_ai::DurableAuditRepair, rullst_ai::DurableAuditError>
 pub fn rullst_ai::DurableToolAuditTrail::entries(&self) -> core::result::Result<alloc::vec::Vec<rullst_ai::RecordedToolAuditEvent>, rullst_ai::DurableAuditError>
 pub fn rullst_ai::DurableToolAuditTrail::snapshot(&self) -> core::result::Result<rullst_ai::DurableAuditSnapshot, rullst_ai::DurableAuditError>
 pub fn rullst_ai::DurableToolAuditTrail::try_open(path: impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<Self, rullst_ai::DurableAuditError>
@@ -1192,6 +1207,7 @@ pub use rullst_ai::ai::ChatMemoryError = enum rullst_ai::ChatMemoryError
 pub use rullst_ai::ai::ChatTurn = struct rullst_ai::ChatTurn
 pub use rullst_ai::ai::ConversationId = struct rullst_ai::ConversationId
 pub use rullst_ai::ai::DurableAuditError = enum rullst_ai::DurableAuditError
+pub use rullst_ai::ai::DurableAuditRepair = enum rullst_ai::DurableAuditRepair
 pub use rullst_ai::ai::DurableAuditSnapshot = struct rullst_ai::DurableAuditSnapshot
 pub use rullst_ai::ai::DurableToolAuditTrail = struct rullst_ai::DurableToolAuditTrail
 pub use rullst_ai::ai::EgressFetchError = enum rullst_ai::EgressFetchError
@@ -1427,7 +1443,7 @@ impl core::marker::Unpin for rullst_ai::providers::openai_compatible::OpenAiComp
 pub mod rullst_ai::rag
 pub struct rullst_ai::rag::DurableRagAuditTrail
 impl rullst_ai::rag::DurableRagAuditTrail
-pub fn rullst_ai::rag::DurableRagAuditTrail::discard_torn_tail(path: impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<u64, rullst_ai::DurableAuditError>
+pub fn rullst_ai::rag::DurableRagAuditTrail::discard_torn_tail(path: impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<rullst_ai::DurableAuditRepair, rullst_ai::DurableAuditError>
 pub fn rullst_ai::rag::DurableRagAuditTrail::entries(&self) -> core::result::Result<alloc::vec::Vec<rullst_ai::rag::RecordedRagAuditEvent>, rullst_ai::DurableAuditError>
 pub fn rullst_ai::rag::DurableRagAuditTrail::snapshot(&self) -> core::result::Result<rullst_ai::DurableAuditSnapshot, rullst_ai::DurableAuditError>
 pub fn rullst_ai::rag::DurableRagAuditTrail::try_open(path: impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<Self, rullst_ai::DurableAuditError>
