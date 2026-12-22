@@ -129,7 +129,10 @@ fn build_batch_sql(
 /// one when every record is audited with its key. A key selected twice is then
 /// changed and recorded once, and the keys are taken in one order, whatever
 /// order they were submitted in, so that two batches that share records wait
-/// for each other instead of deadlocking.
+/// for each other instead of deadlocking. Case does not decide the order,
+/// because a MySQL or MariaDB collation may read `Ana` and `ana` as one key.
+/// Batches that spell a key with and without an accent may still deadlock
+/// there; the database then rolls one back whole.
 fn audit_groups<'k, 'a>(
     keys: &'k [RecordKey<'a>],
     policy: NexusAuditPolicy,
@@ -138,9 +141,9 @@ fn audit_groups<'k, 'a>(
         return vec![keys];
     }
     let mut groups = keys.chunks(1).collect::<Vec<_>>();
-    groups.sort_by(|left, right| {
-        let texts = right.iter().map(RecordKey::text);
-        left.iter().map(RecordKey::text).cmp(texts)
+    groups.sort_by_cached_key(|group| {
+        let text = group.iter().map(RecordKey::text).collect::<String>();
+        (text.to_lowercase(), text)
     });
     groups.dedup_by(|next, kept| {
         let texts = kept.iter().map(RecordKey::text);

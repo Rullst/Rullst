@@ -220,3 +220,21 @@ fn a_per_record_batch_is_refused_when_the_audit_cannot_hold_a_key() {
         }
     }
 }
+
+#[test]
+fn a_per_record_batch_takes_spellings_of_a_key_that_differ_in_case_at_one_place() {
+    let entry = entry(vec![FieldMeta::new("id", "ID", FieldKind::Text)]);
+    let order = |keys: [&str; 4]| {
+        let keys = keys.map(|key| RecordKey::parse(&entry, key).expect("key"));
+        audit_groups(&keys, NexusAuditPolicy::RequiredPerRecord)
+            .into_iter()
+            .flatten()
+            .map(|key| key.text().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(order(["carl", "BOB", "ana", "BOB"]), ["ana", "BOB", "carl"]);
+    assert_eq!(
+        order(["bob", "Carl", "ana", "BOB"]),
+        ["ana", "BOB", "bob", "Carl"]
+    );
+}
