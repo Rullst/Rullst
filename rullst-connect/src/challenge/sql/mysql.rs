@@ -98,9 +98,15 @@ const BEGIN_AGAIN: &str =
 /// Transactions that delete the same rows of a full store meet them.
 const CONFLICTS: [u16; 2] = [1213, 1020];
 
+/// `ER_BINLOG_STMT_MODE_AND_ROW_ENGINE`: with `binlog_format=STATEMENT` the
+/// server refuses to change rows at `READ COMMITTED`.
+const NEEDS_DEFAULT_ISOLATION: u16 = 1665;
+
 /// Why one attempt failed.
 enum Failure {
     Conflict(ChallengeError),
+    /// The server does not log changes made at the attempt's isolation level.
+    Isolation(ChallengeError),
     Other(ChallengeError),
 }
 
@@ -108,15 +114,19 @@ impl Failure {
     /// Maps the failure of a statement inside the transaction.
     fn during(operation: &'static str) -> impl FnOnce(sqlx::Error) -> Self {
         move |error| {
-            let conflict = error
+            let number = error
                 .as_database_error()
                 .and_then(|error| error.try_downcast_ref::<MySqlDatabaseError>())
-                .is_some_and(|error| CONFLICTS.contains(&error.number()));
-            if conflict {
-                Self::Conflict(unavailable(operation))
-            } else {
-                Self::Other(unavailable(operation))
-            }
+                .map(MySqlDatabaseError::number);
+            Self::classify(number, unavailable(operation))
+        }
+    }
+
+    fn classify(number: Option<u16>, error: ChallengeError) -> Self {
+        match number {
+            Some(number) if CONFLICTS.contains(&number) => Self::Conflict(error),
+            Some(NEEDS_DEFAULT_ISOLATION) => Self::Isolation(error),
+            _ => Self::Other(error),
         }
     }
 }
@@ -130,7 +140,8 @@ impl From<ChallengeError> for Failure {
 /// Runs a transaction until it commits or fails for another reason than a
 /// conflict, at most [`ATTEMPTS`] times. An attempt that met a conflict was
 /// rolled back before the next one begins, so no work is done twice; one
-/// whose commit or rollback failed is never repeated.
+/// whose commit or rollback failed is never repeated. A server that refuses
+/// [`BEGIN_AGAIN`]'s isolation level gets the remaining attempts at its own.
 async fn repeat_conflicts<T, F>(
     mut attempt: impl FnMut(Option<&'static str>) -> F,
 ) -> Result<T, ChallengeError>
@@ -139,15 +150,22 @@ where
 {
     let mut attempts = 1;
     let mut begin_statement = None;
+    let mut begin_again = Some(BEGIN_AGAIN);
     loop {
         match attempt(begin_statement).await {
             Ok(value) => return Ok(value),
             Err(Failure::Conflict(_)) if attempts < ATTEMPTS => {
-                attempts += 1;
-                begin_statement = Some(BEGIN_AGAIN);
+                begin_statement = begin_again;
             }
-            Err(Failure::Conflict(error) | Failure::Other(error)) => return Err(error),
+            Err(Failure::Isolation(_)) if attempts < ATTEMPTS && begin_statement.is_some() => {
+                begin_again = None;
+                begin_statement = None;
+            }
+            Err(Failure::Conflict(error) | Failure::Isolation(error) | Failure::Other(error)) => {
+                return Err(error);
+            }
         }
+        attempts += 1;
     }
 }
 

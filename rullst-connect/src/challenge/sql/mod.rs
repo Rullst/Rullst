@@ -106,6 +106,15 @@ pub trait ChallengeDatabase: Database + sealed::Sealed {}
 /// on PostgreSQL and MySQL concurrent saves can pass it by at most their
 /// number. If no row has expired, the save is refused, or with
 /// [`Self::replace_oldest_when_full`] replaces the oldest challenge.
+///
+/// MySQL and MariaDB can refuse one of several concurrent transactions; a
+/// save or a consumption is then repeated at most nine times, and after that
+/// fails with [`ChallengeError::StorageUnavailable`]. This is rare except with
+/// `binlog_format=STATEMENT`, where the server does not allow the isolation
+/// level that avoids most of these conflicts: in a test with 400 saves at once
+/// into a full store of 20 over 16 connections, between 23 and 112 of 4,000
+/// failed on MySQL 8.4 and 2,022 on MariaDB 11.8, against none with the
+/// default settings.
 pub struct SqlChallengeStore<DB: ChallengeDatabase> {
     pool: Pool<DB>,
     limit: EntryLimit,
