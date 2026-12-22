@@ -131,21 +131,21 @@ async fn attempt(request: reqwest::RequestBuilder, identified: bool) -> Result<(
     if response.status().is_success() {
         return Ok(());
     }
-    // Resend answers 409 for a key in use and for a key that was used with
-    // other contents; only the second needs another key or message.
+    // Several errors share this status; their documented names tell them apart.
     if identified && response.status() == reqwest::StatusCode::CONFLICT {
         let body = crate::error::bounded_error_body("resend", &mut response).await?;
-        let changed = b"invalid_idempotent_request";
-        return Err(if body.windows(changed.len()).any(|name| name == changed) {
-            MailError::from_provider_response(
-                "resend",
-                409,
-                "the delivery ID was used with other contents in the last 24 hours",
-                None,
-            )
+        let named = |name: &[u8]| body.windows(name.len()).any(|part| part == name);
+        if named(b"concurrent_idempotent_requests") {
+            return Err(MailError::DeliveryInProgress { provider: "resend" });
+        }
+        let detail = if named(b"invalid_idempotent_request") {
+            "the delivery ID was used with other contents in the last 24 hours"
         } else {
-            MailError::DeliveryInProgress { provider: "resend" }
-        });
+            "provider response body omitted [REDACTED]"
+        };
+        return Err(MailError::from_provider_response(
+            "resend", 409, detail, None,
+        ));
     }
     Err(crate::error::provider_http_error("resend", response).await)
 }

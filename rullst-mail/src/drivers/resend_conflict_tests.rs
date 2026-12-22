@@ -1,4 +1,4 @@
-//! Resend's two 409 answers, from a loopback server.
+//! Resend's 409 answers, from a loopback server.
 #![allow(clippy::unwrap_used)]
 use super::*;
 use crate::error::MailFailureClass;
@@ -7,6 +7,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const RUNNING: &str = r#"{"statusCode":409,"name":"concurrent_idempotent_requests"}"#;
 const CHANGED: &str = r#"{"statusCode":409,"name":"invalid_idempotent_request"}"#;
+
+const OTHER: &str = r#"{"statusCode":409,"name":"resource_locked"}"#;
 
 /// Answers one request with each `(status, body)` and returns the outcome of
 /// one post and the requests received.
@@ -65,7 +67,12 @@ async fn a_delivery_that_keeps_running_may_be_retried_but_not_elsewhere() {
 
 #[tokio::test]
 async fn other_refusals_are_not_repeated() {
-    for (status, body, id) in [(409, CHANGED, ID), (409, RUNNING, None), (422, RUNNING, ID)] {
+    for (status, body, id) in [
+        (409, CHANGED, ID),
+        (409, OTHER, ID),
+        (409, RUNNING, None),
+        (422, RUNNING, ID),
+    ] {
         let (result, requests) = exchange(&[(status, body)], id, 2).await;
         let error = result.unwrap_err();
         assert!(
@@ -73,6 +80,8 @@ async fn other_refusals_are_not_repeated() {
             "{error:?}"
         );
         assert_eq!(error.failure_class(), MailFailureClass::Permanent);
+        let changed = error.to_string().contains("used with other contents");
+        assert_eq!(changed, body == CHANGED);
         assert_eq!(requests.len(), 1);
         let keyed = requests[0].contains("idempotency-key");
         assert_eq!(keyed, id.is_some());
