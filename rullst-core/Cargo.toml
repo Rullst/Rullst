@@ -130,6 +130,8 @@ futures-util = { workspace = true, features = ["sink"] }
 proptest = "1.11.0"
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite"] }
 tempfile = "3.27.0"
+# tests/trybuild.rs: the messages of compile errors in application code.
+trybuild = "1.0.121"
 tokio = { workspace = true, features = ["process", "test-util"] }
 testcontainers = { version = "0.27.3", default-features = false, features = ["aws-lc-rs"] }
 # tests/tls_provider.rs: an HTTPS client and a TLS PostgreSQL connection

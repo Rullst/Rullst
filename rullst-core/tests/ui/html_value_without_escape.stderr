@@ -1,0 +1,28 @@
+error[E0277]: `User` cannot be written into `html!`
+  --> tests/ui/html_value_without_escape.rs:13:13
+   |
+13 |     let _ = html! { <p>{user}</p> };
+   |             ^^^^^^^^^^^^^^^^^^^^^^^ `User` does not implement `HtmlEscape`
+   |
+help: the trait `HtmlEscape` is not implemented for `User`
+  --> tests/ui/html_value_without_escape.rs:5:1
+   |
+ 5 | struct User {
+   | ^^^^^^^^^^^
+   = note: interpolate one of its fields or `value.to_string()`, build a fragment with a function that returns `rullst::html::Markup` (use `@for` for a list and `@match` for an `Option` or a `Result`), or implement `rullst::html::HtmlEscape` for your type
+   = help: the following other types implement trait `HtmlEscape`:
+             &T
+             &str
+             Cow<'a, str>
+             Markup
+             Option<T>
+             RawHtml
+             bool
+             f32
+           and $N others
+note: required by a bound in `rullst::html::push_escaped`
+  --> src/html.rs
+   |
+   | pub fn push_escaped<T: HtmlEscape + ?Sized>(out: &mut String, val: &T) {
+   |                        ^^^^^^^^^^ required by this bound in `push_escaped`
+   = note: this error originates in the macro `html` (in Nightly builds, run with -Z macro-backtrace for more info)

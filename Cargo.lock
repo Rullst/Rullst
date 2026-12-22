@@ -5833,6 +5833,7 @@ dependencies = [
  "tracing-core",
  "tracing-opentelemetry",
  "tracing-subscriber",
+ "trybuild",
  "uuid",
  "validator",
  "wasm-bindgen-futures",
