@@ -136,3 +136,39 @@ async fn translated_ipv4_clients_are_banned_one_by_one() {
         StatusCode::OK
     );
 }
+
+#[test]
+fn ban_ranges_name_the_ipv4_address_or_the_64() {
+    let range = |ip: &str| ban_range(ip.parse().expect("address"));
+    assert_eq!(range("192.0.2.1"), "192.0.2.1");
+    assert_eq!(range("64:ff9b::192.0.2.1"), "192.0.2.1");
+    assert_eq!(range("2001:db8:a:b:c:d:e:f"), "2001:db8:a:b::/64");
+}
+
+/// The telemetry record of a ban names the range the layer refuses; Core
+/// computes it on its own, so this keeps the two in step.
+#[tokio::test]
+async fn the_telemetry_record_names_the_range_the_ban_covers() {
+    let state = HoneypotState::new(vec!["/.env".to_string()]);
+    let app = app(&state);
+    for (socket, peer) in [
+        ("[2001:db8:77:1::9]:5000", "2001:db8:77:1::9"),
+        ("[64:ff9b::c633:6477]:5000", "64:ff9b::c633:6477"),
+        ("198.51.100.78:5000", "198.51.100.78"),
+    ] {
+        assert_eq!(status(&app, "/.env", socket).await, StatusCode::FORBIDDEN);
+        let record = crate::telemetry::SecurityStore::global()
+            .active_bans()
+            .into_iter()
+            .find(|record| record.ip == peer)
+            .expect("a telemetry ban record");
+        let expected = ban_range(peer.parse().expect("address"));
+        assert!(
+            record
+                .reason
+                .ends_with(&format!("; the ban covers {expected}")),
+            "{peer}: {}",
+            record.reason
+        );
+    }
+}

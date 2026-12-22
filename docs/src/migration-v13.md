@@ -2590,7 +2590,12 @@ Most applications have nothing to change.
   time, as before; a translator on a network-specific prefix puts its IPv4
   clients in one /64, which then shares one ban.
   `HoneypotState::is_banned` answers for the /64 too; telemetry still
-  records the exact address.
+  records the exact address, and its ban record and the `warn` line name
+  the range the ban covers. What to do: behind a reverse proxy or load
+  balancer, set `[security] trusted_proxies` to its address range so bans
+  apply to the visitors' addresses; behind a stateless translator on a
+  network-specific prefix (anything other than `64:ff9b::/96`), do not mount
+  `HoneypotLayer`, because every IPv4 visitor would share one ban.
 - **`FieldEncryptor` errors.** An envelope whose version field is not 1 to 8
   ASCII letters or digits is `VaultError::InvalidEnvelope`; 13.0.0 returned
   `UnsupportedEnvelopeVersion` with the field copied into it.

@@ -217,6 +217,15 @@ fn ban_key(ip: IpAddr) -> IpAddr {
     }
 }
 
+/// The addresses a ban of `ip` refuses, as text: the IPv4 address, or the
+/// IPv6 /64 (`2001:db8:1:2::/64`).
+fn ban_range(ip: IpAddr) -> String {
+    match ban_key(ip) {
+        IpAddr::V4(v4) => v4.to_string(),
+        IpAddr::V6(prefix) => format!("{prefix}/64"),
+    }
+}
+
 fn canonical_trap_paths(paths: Vec<String>) -> Vec<String> {
     let mut seen = HashSet::new();
     paths
@@ -354,7 +363,9 @@ where
                 }
                 None => telemetry.record_honeypot_observation(&client_ip, &trap),
             }
-            tracing::warn!(target: "rullst_security::honey", ip = %client_ip, path = %path, trap = %trap, page_initiated, user_navigation, "Honeypot trap triggered");
+            // The addresses the stored ban refuses, when one was stored.
+            let ban_covers = stored_ban.and(peer_ip).map(ban_range).unwrap_or_default();
+            tracing::warn!(target: "rullst_security::honey", ip = %client_ip, path = %path, trap = %trap, page_initiated, user_navigation, ban_covers = %ban_covers, "Honeypot trap triggered");
             let response = (
                 StatusCode::FORBIDDEN,
                 "Access Denied: Honeypot Trap Triggered",

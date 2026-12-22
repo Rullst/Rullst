@@ -4855,9 +4855,12 @@ provider](capital-custom-provider.md)); the
   (`::ffff:0:192.0.2.10`) or under the well-known NAT64 prefix
   (`64:ff9b::/96`), or else its whole IPv6 /64, the prefix the rate limiters
   key IPv6 peers by; 13.0 banned the exact address, so rotating addresses
-  inside a /64 avoided the ban. Clients that share a /64, including proxies
+  inside a /64 avoided the ban, and one /64's hits could evict other
+  clients' bans from a full ban list. Clients that share a /64, including proxies
   or load balancer nodes numbered from one /64 whose addresses the
-  application sees, share its ban. Telemetry keeps the
+  application sees, share its ban; the telemetry ban record's `reason` and
+  the `warn` line name the covered range (`2001:db8:1:2::/64` or the IPv4
+  address). Telemetry keeps the
   exact address. A trap hit sweeps expired records out of the telemetry
   store's ban table (at most 10,000) at most once per second instead of on
   every hit; `active_bans`, `active_banned_count` and `snapshot` still sweep

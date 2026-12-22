@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+mod ban_scope;
 mod event;
 mod snapshot;
 pub use event::{LiveSecurityEvent, SECURITY_EVENT_SCHEMA_VERSION};
@@ -182,7 +183,7 @@ impl SecurityStore {
         self.prune_expired_bans_once_per_second(now);
 
         if let Some(ban_ttl) = ban_ttl
-            && normalized_ip != "unknown"
+            && let Some(scope) = ban_scope::ban_scope(&normalized_ip)
             && (self.banned_ips.len() < MAX_TELEMETRY_BANS
                 || self.banned_ips.contains_key(&normalized_ip))
         {
@@ -190,7 +191,7 @@ impl SecurityStore {
                 normalized_ip.clone(),
                 BannedIpRecord {
                     ip: normalized_ip.clone(),
-                    reason: format!("Triggered honeypot route {path}"),
+                    reason: format!("Triggered honeypot route {path}; the ban covers {scope}"),
                     timestamp_str: now_str.clone(),
                     expires_at_unix_secs: now.saturating_add(ban_ttl.as_secs()),
                 },
