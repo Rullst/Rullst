@@ -1,6 +1,6 @@
 //! HTML comments and the `<!DOCTYPE html>` declaration inside `html!`.
 
-use proc_macro2::{Span, TokenTree};
+use proc_macro2::TokenTree;
 use syn::ext::IdentExt;
 use syn::parse::ParseStream;
 use syn::{Ident, LitStr, Result, Token};
@@ -47,10 +47,10 @@ pub(super) fn misplaced_doctype(input: ParseStream) -> syn::Error {
 }
 
 pub(super) fn parse_comment(input: ParseStream) -> Result<()> {
-    input.parse::<Token![<]>()?;
-    input.parse::<Token![!]>()?;
-    input.parse::<Token![-]>()?;
-    input.parse::<Token![-]>()?;
+    let less = input.parse::<Token![<]>()?;
+    let bang = input.parse::<Token![!]>()?;
+    let first = input.parse::<Token![-]>()?;
+    let second = input.parse::<Token![-]>()?;
 
     while !input.is_empty() {
         if input.peek(Token![-]) && input.peek2(Token![-]) && input.peek3(Token![>]) {
@@ -62,8 +62,8 @@ pub(super) fn parse_comment(input: ParseStream) -> Result<()> {
         input.parse::<TokenTree>()?;
     }
 
-    Err(syn::Error::new(
-        Span::call_site(),
+    Err(syn::Error::new_spanned(
+        quote::quote!(#less #bang #first #second),
         "unterminated HTML comment; expected -->",
     ))
 }

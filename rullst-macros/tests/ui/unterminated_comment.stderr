@@ -1,0 +1,5 @@
+error: unterminated HTML comment; expected -->
+ --> tests/ui/unterminated_comment.rs:7:13
+  |
+7 |             <!-- the end is missing
+  |             ^^^^
