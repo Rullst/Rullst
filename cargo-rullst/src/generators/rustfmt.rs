@@ -89,9 +89,6 @@ pub(crate) fn formatted_with(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    // Windows finds the tree through the parent, without a group of its own.
-    #[cfg(unix)]
-    configure_group(&mut command);
     let mut run = Run::start(&mut command).map_err(FormatError::Missing)?;
     // Write and read on their own threads, which report through channels:
     // a child that stops reading, never exits or leaves a descendant holding
@@ -151,16 +148,18 @@ pub(crate) fn formatted_with(
     String::from_utf8(text).map_err(|error| FormatError::Failed(error.to_string()))
 }
 
-/// A started rustfmt in its own process group. Unless it was reaped after
-/// finishing, dropping it stops the group: rustfmt itself and every process
-/// it started, such as the real rustfmt behind a wrapper script or, on
-/// Windows, behind rustup's proxy.
+/// A started rustfmt in a process group apart from the generator's. Unless it
+/// was reaped after finishing, dropping it stops the group: rustfmt itself and
+/// every process it started, such as the real rustfmt behind a wrapper script
+/// or, on Windows, behind rustup's proxy.
 ///
 /// On Windows the descendants are found through their parent, so one whose
 /// parent already exited is not stopped. A process that leaves the group on
 /// purpose is not stopped anywhere.
 struct Run {
     child: Child,
+    /// What [`Self::stop`] kills. On Unix the group is the watchdog's, or
+    /// rustfmt's own without one.
     group: ProcessGroup,
     #[cfg(unix)]
     watchdog: Option<Watchdog>,
@@ -168,11 +167,13 @@ struct Run {
     status: Option<ExitStatus>,
 }
 
-/// Kills the group of a rustfmt whose generator ended first. In its own group
-/// rustfmt gets no Ctrl-C from the terminal, and the generator, which that
-/// signal ends, runs no destructor. So a shell in a third group waits on a
-/// pipe that only the generator holds: however the generator ends, the pipe
-/// closes and the shell kills the group.
+/// Kills rustfmt when its generator ends first. Outside the terminal's group
+/// rustfmt gets no Ctrl-C, and the generator, which that signal ends, runs no
+/// destructor. So a shell leads the group that rustfmt starts in, and waits on
+/// a pipe that only the generator holds: however the generator ends, the pipe
+/// closes and the shell kills the group. It runs before rustfmt does, and a
+/// rustfmt being started holds the pipe until it is in the group, so there is
+/// no moment at which rustfmt runs unwatched.
 #[cfg(unix)]
 struct Watchdog(Child);
 
@@ -180,12 +181,10 @@ struct Watchdog(Child);
 impl Watchdog {
     /// `None` on a system without `sh`: rustfmt is then stopped at the time
     /// limit only.
-    fn start(group: u32) -> Option<Self> {
+    fn start() -> Option<Self> {
         let mut command = Command::new("sh");
         command
-            // No `--` before the group: BusyBox refuses it.
-            .args(["-c", "read -r _; kill -KILL \"-$1\"", "rustfmt-watchdog"])
-            .arg(group.to_string())
+            .args(["-c", "read -r _; kill -KILL 0", "rustfmt-watchdog"])
             .current_dir("/")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -197,7 +196,7 @@ impl Watchdog {
 
 #[cfg(unix)]
 impl Drop for Watchdog {
-    /// Must run before rustfmt is reaped, while its group ID is reserved.
+    /// Gives the group ID up, so nothing may signal the group afterwards.
     fn drop(&mut self) {
         // `wait` closes the pipe, so the shell must be dead by then.
         let pipe = self.0.stdin.take();
@@ -208,12 +207,28 @@ impl Drop for Watchdog {
 }
 
 impl Run {
+    #[cfg(unix)]
+    fn start(command: &mut Command) -> io::Result<Self> {
+        use std::os::unix::process::CommandExt;
+        let watchdog = Watchdog::start();
+        let leader = watchdog.as_ref().map(|watchdog| watchdog.0.id());
+        // Group 0 is a new one, led by rustfmt.
+        command.process_group(leader.map_or(0, u32::cast_signed));
+        let child = command.spawn()?;
+        Ok(Self {
+            group: ProcessGroup::new(leader.unwrap_or_else(|| child.id())),
+            watchdog,
+            child,
+            status: None,
+        })
+    }
+
+    // Windows finds the tree through the parent, without a group of its own.
+    #[cfg(not(unix))]
     fn start(command: &mut Command) -> io::Result<Self> {
         let child = command.spawn()?;
         Ok(Self {
             group: ProcessGroup::new(child.id()),
-            #[cfg(unix)]
-            watchdog: Watchdog::start(child.id()),
             child,
             status: None,
         })
@@ -224,7 +239,7 @@ impl Run {
     /// still use it.
     fn exited(&mut self) -> io::Result<bool> {
         #[cfg(unix)]
-        if let Ok(exited) = self.group.exit_observed() {
+        if let Ok(exited) = ProcessGroup::new(self.child.id()).exit_observed() {
             return Ok(exited);
         }
         self.reap_if_exited()

@@ -215,8 +215,7 @@ mod stubs {
                 }
                 thread::sleep(POLL);
             };
-            // The watchdog starts right after rustfmt does.
-            thread::sleep(Duration::from_millis(500));
+            // At once: rustfmt never runs without its watchdog.
             assert!(running(&id));
             let sent = Command::new("kill")
                 .args([signal, "--", &format!("-{}", generator.id())])
