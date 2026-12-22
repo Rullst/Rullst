@@ -18,7 +18,8 @@ pub trait ChallengeStore: Send + Sync {
     /// Stores `challenge` under a fresh [`ChallengeId`] and returns that id.
     ///
     /// Refuses with [`ChallengeError::CapacityExceeded`] when the store holds
-    /// its maximum of live challenges after dropping expired ones.
+    /// its maximum of live challenges after dropping expired ones, unless the
+    /// store was told to replace the oldest one.
     fn save(
         &self,
         challenge: &LoginChallenge,
@@ -65,6 +66,7 @@ pub trait ChallengeStore: Send + Sync {
 pub struct MemoryChallengeStore {
     entries: Mutex<HashMap<String, LoginChallenge>>,
     max_entries: usize,
+    replaces_oldest: bool,
 }
 
 impl MemoryChallengeStore {
@@ -76,7 +78,17 @@ impl MemoryChallengeStore {
         Ok(Self {
             entries: Mutex::new(HashMap::new()),
             max_entries,
+            replaces_oldest: false,
         })
+    }
+
+    /// Makes a full store replace its oldest challenge instead of refusing a
+    /// new one (13.1.0). See
+    /// [`SqlChallengeStore::replace_oldest_when_full`](super::SqlChallengeStore::replace_oldest_when_full)
+    /// for the trade-off.
+    pub fn replace_oldest_when_full(mut self) -> Self {
+        self.replaces_oldest = true;
+        self
     }
 
     /// The number of stored challenges, expired ones included.
@@ -106,7 +118,16 @@ impl ChallengeStore for MemoryChallengeStore {
             entries.retain(|_, stored| !stored.is_expired_at(now));
         }
         if entries.len() >= self.max_entries {
-            return Err(ChallengeError::CapacityExceeded);
+            if !self.replaces_oldest {
+                return Err(ChallengeError::CapacityExceeded);
+            }
+            let oldest = entries
+                .iter()
+                .min_by_key(|(_, stored)| stored.expires_at())
+                .map(|(key, _)| key.clone());
+            if let Some(key) = oldest {
+                entries.remove(&key);
+            }
         }
         let id = ChallengeId::generate();
         entries.insert(id.storage_key(), challenge.clone());

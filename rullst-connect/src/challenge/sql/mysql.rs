@@ -5,7 +5,8 @@
 //! Exercised against an owned server by `.github/check-connect-sql.py`.
 
 use super::{
-    ChallengeDatabase, ChallengeRow, count_from, decode, finish, sealed, seconds, unavailable,
+    ChallengeDatabase, ChallengeRow, EntryLimit, count_from, decode, finish, sealed, seconds,
+    unavailable,
 };
 use crate::challenge::{ChallengeError, LoginChallenge};
 use sqlx::{MySql, MySqlConnection, MySqlPool, Transaction};
@@ -14,6 +15,9 @@ use tracing::Instrument;
 const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS rullst_connect_login_challenges (id_key CHAR(64) NOT NULL PRIMARY KEY, provider VARCHAR(32) NOT NULL, state VARCHAR(128) NOT NULL, nonce VARCHAR(128) NULL, code_verifier VARCHAR(128) NOT NULL, return_to VARCHAR(1024) NULL, created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, INDEX rullst_connect_login_challenges_expiry (expires_at)) ENGINE=InnoDB";
 const COUNT: &str = "SELECT COUNT(*) FROM rullst_connect_login_challenges";
 const DELETE_EXPIRED: &str = "DELETE FROM rullst_connect_login_challenges WHERE expires_at <= ?";
+/// Whether they have expired or not: the ones that have are deleted before.
+const DELETE_OLDEST: &str =
+    "DELETE FROM rullst_connect_login_challenges ORDER BY expires_at LIMIT ?";
 const INSERT: &str = "INSERT INTO rullst_connect_login_challenges (id_key, provider, state, nonce, code_verifier, return_to, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
 const LOCK: &str = "SELECT provider, state, nonce, code_verifier, return_to, created_at, expires_at FROM rullst_connect_login_challenges WHERE id_key = ? FOR UPDATE";
 const DELETE: &str = "DELETE FROM rullst_connect_login_challenges WHERE id_key = ?";
@@ -36,21 +40,25 @@ impl sealed::Sealed for MySql {
         pool: &MySqlPool,
         key: &str,
         challenge: &LoginChallenge,
-        max_entries: u32,
+        limit: EntryLimit,
     ) -> Result<(), ChallengeError> {
         let mut transaction = begin(pool)
             .await
             .map_err(|_| unavailable("begin challenge insert"))?;
         let result = async {
             let connection = &mut *transaction;
-            if count(connection).await? >= u64::from(max_entries) {
+            if limit.is_reached(count(connection).await?) {
                 sqlx::query(DELETE_EXPIRED)
                     .bind(seconds(challenge.created_at()))
                     .execute(&mut *connection)
                     .await
                     .map_err(|_| unavailable("purge expired challenges"))?;
-                if count(connection).await? >= u64::from(max_entries) {
-                    return Err(ChallengeError::CapacityExceeded);
+                if let Some(surplus) = limit.surplus(count(connection).await?)? {
+                    sqlx::query(DELETE_OLDEST)
+                        .bind(surplus)
+                        .execute(&mut *connection)
+                        .await
+                        .map_err(|_| unavailable("replace the oldest challenge"))?;
                 }
             }
             sqlx::query(INSERT)

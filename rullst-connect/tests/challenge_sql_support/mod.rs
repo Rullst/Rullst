@@ -44,7 +44,7 @@ pub async fn exercise<DB: ChallengeDatabase>(pool: sqlx::Pool<DB>) {
     assert_eq!(store.count().await.unwrap(), 0);
     assert_eq!(
         format!("{store:?}"),
-        "SqlChallengeStore { database: \"[REDACTED]\", max_entries: 3 }"
+        "SqlChallengeStore { database: \"[REDACTED]\", max_entries: 3, replaces_oldest: false }"
     );
 
     // Round trip of every field, then a replay finds nothing.
@@ -89,6 +89,8 @@ pub async fn exercise<DB: ChallengeDatabase>(pool: sqlx::Pool<DB>) {
     wider.save(&challenge(NOW, NOW + 600)).await.unwrap();
     assert_eq!(wider.count().await.unwrap(), 4);
 
+    replacing_ends_the_first_to_expire(pool.clone()).await;
+
     // Purging is bounded and keeps live rows.
     let purge = SqlChallengeStore::open(pool.clone(), 1_000_000)
         .await
@@ -111,6 +113,46 @@ pub async fn exercise<DB: ChallengeDatabase>(pool: sqlx::Pool<DB>) {
     assert_eq!(purge.count().await.unwrap(), 0);
 
     concurrent_takes_have_one_winner(purge).await;
+}
+
+/// Leaves the table as it found it: with four rows that expire at
+/// `NOW + 600`.
+async fn replacing_ends_the_first_to_expire<DB: ChallengeDatabase>(pool: sqlx::Pool<DB>) {
+    let refusing = SqlChallengeStore::open(pool.clone(), 6).await.unwrap();
+    let replacing = refusing.clone().replace_oldest_when_full();
+    let first = replacing.save(&challenge(NOW, NOW + 100)).await.unwrap();
+    let second = replacing.save(&challenge(NOW, NOW + 200)).await.unwrap();
+    // The handle without the option still refuses.
+    assert_eq!(
+        refusing.save(&challenge(NOW, NOW + 600)).await,
+        Err(ChallengeError::CapacityExceeded)
+    );
+    let third = replacing.save(&challenge(NOW, NOW + 300)).await.unwrap();
+    assert_eq!(replacing.count().await.unwrap(), 6);
+    assert_eq!(
+        replacing.take(&first, NOW).await,
+        Err(ChallengeError::NotFound)
+    );
+    let first = replacing.save(&challenge(NOW, NOW + 90)).await.unwrap();
+    // An expired row goes before a live one.
+    let fourth = replacing
+        .save(&challenge(NOW + 90, NOW + 400))
+        .await
+        .unwrap();
+    assert_eq!(replacing.count().await.unwrap(), 6);
+    assert_eq!(replacing.remove(&first).await.unwrap(), None);
+    // A smaller limit catches up with the rows beyond it.
+    let smaller = SqlChallengeStore::open(pool, 5)
+        .await
+        .unwrap()
+        .replace_oldest_when_full();
+    let fifth = smaller.save(&challenge(NOW, NOW + 350)).await.unwrap();
+    assert_eq!(smaller.count().await.unwrap(), 5);
+    for gone in [&second, &third, &fourth] {
+        assert_eq!(smaller.remove(gone).await.unwrap(), None);
+    }
+    assert!(smaller.take(&fifth, NOW).await.is_ok());
+    assert_eq!(smaller.count().await.unwrap(), 4);
 }
 
 /// A save or a take dropped at any point returns its connection outside a
