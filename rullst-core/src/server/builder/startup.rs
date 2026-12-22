@@ -54,6 +54,14 @@ impl Server {
         let _ = crate::telemetry::init_telemetry();
         let app_config = Self::load_config().await?;
         let environment = resolve_environment(&app_config, &dotenv)?;
+        println!(
+            "{}",
+            crate::server::project_settings::environment_notice(
+                environment,
+                &dotenv,
+                app_config.app.env.as_deref(),
+            )
+        );
         // `RullstConfig::environment` reports the same environment.
         crate::config::record_project_environment_selector(
             dotenv

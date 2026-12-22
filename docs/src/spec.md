@@ -2370,6 +2370,9 @@ the same server-authoritative controls.
   generated compose deployment, and since 13.0.0-alpha.5 it says that a
   container sharing the host network (`--network host`, Quadlet
   `Network=host`) behind a proxy on the host still needs `HOST=127.0.0.1`.
+  Since 13.1.0-rc.2 an earlier start-up line names the resolved environment and
+  the setting it came from, never the setting's raw value: `Rullst environment:
+  staging (from RULLST_ENV in the process environment)`.
   The default bind address is unchanged.
 * **Default Dynamic Cache Boundary:** `headers_middleware` supplies
   `Cache-Control: no-store` only when the handler has not already selected an
