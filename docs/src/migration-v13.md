@@ -2155,15 +2155,16 @@ exactly five things, all in `rullst-core`:
   [the recommended production composition](security-layers.md#recommended-production-composition).
 - **The CSRF cookie leaves every response a shared cache may store** (since
   13.1.0-rc.2). The `rullst_csrf` cookie that a first `GET` or `HEAD` mints
-  is not set on a response whose `Cache-Control` has neither `no-store` nor
-  `private`, such as `max-age=300` or `no-cache` alone, where 13.0.0 withheld
-  it only from a `public` or `s-maxage` response. A shared cache may store
-  such a response with its `Set-Cookie` and hand one visitor's token to the
-  next (RFC 9111). A response without `Cache-Control` still gets the cookie,
-  since the secure headers label it `no-store`. A page that renders a form
-  for a first-time visitor and sets such a policy now gets no cookie, so its
-  form is refused with `403`: keep the default `no-store` there, or use
-  `private` (`rullst::cache_control::private`).
+  is set only on a response whose `Cache-Control` has `no-store` or
+  `private` (RFC 9111 section 3), such as the default `no-store`, and no
+  longer on one with `max-age=300` or `no-cache` alone. A response without
+  `Cache-Control` still gets the cookie, since the secure headers label it
+  `no-store`. A page that renders a form and sets such a policy now gives a
+  first-time visitor no cookie, so its form is refused with `403`: keep the
+  default `no-store` there, or use `private`
+  (`rullst::cache_control::private`). Under `behavior = "13.0"` too, send
+  `private` or `no-store` on every page with a form or a `CsrfToken`; see
+  [Static files and the CSRF token](security-layers.md#static-files-and-the-csrf-token).
 
 `cargo rullst upgrade` lists the five items, and `deploy:doctor` accepts the
 key. It reads `Rullst.toml` at the workspace root and in every package of
