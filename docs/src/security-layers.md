@@ -46,8 +46,14 @@ contracts, and both crates are in the Core [maturity tier](maturity.md).
 | API (Blank JSON API) | No header layer of its own since 13.0.0-alpha.6 (`Server` applies the headers). The example write route `POST /api/messages` is an exact machine endpoint (`Server::with_machine_endpoints`): clients send `Authorization: Bearer <API_TOKEN>` (a random value in the generated `.env`), requests with cookies are refused, and startup fails without `API_TOKEN`. | No CSRF layer on the router. The `Server` baseline requires CSRF on every other write route, in development too since 13.0.0-alpha.6, so add each new JSON write route to `machine_endpoints()` in `src/main.rs` (a `{id}` segment covers routes such as `PUT /api/posts/{id}`), or send the double-submit token from a browser. The CSRF check is not authentication: a client that is not a browser passes it by sending a `rullst_csrf` cookie and the same value in `X-CSRF-Token`, so a write route left out of `machine_endpoints()` is open to any client unless its handler authenticates the request. Since 13.1.0-rc.2 the example handler and the write handlers that `make:controller --api` writes take a `MachineCaller` argument, which answers `401` unless a machine endpoint authenticated the request, so a route missing from `machine_endpoints()` refuses every request. `make:controller --api` prints these lines. |
 | SaaS (and the LMS example) | A Core token-bucket limit on the credential routes; the SaaS `[security]` section exempts the exact signed billing webhook path from CSRF. The LMS example uses `rullst_security::{UserContext, RbacGuard}`. | Login jail, MFA (add it with `make:mfa`), audit chain. |
 
-Every generated `Cargo.toml` already lists `rullst-security`, so adding a layer
-needs no new dependency.
+A generated `Cargo.toml` does not list `rullst-security` or `axum`: it
+depends on the `rullst` facade without its `security` feature. To add the
+layers of the next sections, enable the facade's `security` feature (in
+`Cargo.toml`, `rullst = { version = "…", features = ["security"] }` next to
+the features the project already lists) and import them from
+`rullst::security::runtime`. Everything the example below needs from Axum
+comes from `rullst::web::axum`, `rullst::extract` and `rullst::middleware`, so
+the project needs no dependency on `axum` itself.
 
 Since 13.0 every generated project also has `src/security_tests.rs`, which
 `cargo test` runs offline against the project's own `router()` wrapped in the
@@ -73,7 +79,7 @@ From the outermost layer to your handler:
 | 6 | Readiness and drain, Traffic Shield, per-peer rate limit (with `behavior = "13.1"` Traffic Shield and the rate limit run between layers 3 and 4) | Core `Server` | `with_lifecycle`, `shield`, `rate_limit` |
 | 7 | Honeypot trap paths and peer bans | `rullst-security` | `HoneypotLayer` |
 | 8 | Response secret masking | `rullst-security` | `DlpResponseLayer` |
-| 9 | Per-route guards | `rullst-security` | `cswsh_guard_middleware` on WebSocket routes, `json_schema_guard_middleware` on JSON write routes |
+| 9 | Per-route guards | `rullst-security` | `cswsh_guard_middleware` on WebSocket routes (and lower the [message size](#websocket-message-size) on the upgrade), `json_schema_guard_middleware` on JSON write routes |
 | 10 | Session, authentication, tenant and authorization | Your application | Your auth middleware, `TenantContext`, `RbacGuard` |
 | 11 | Inside handlers | Both | `LoginGuard`, a `RedisRateLimiter` for credential routes, TOTP and recovery codes, `AuditChain`, `FieldEncryptor` |
 
@@ -206,6 +212,22 @@ health probes included. Limit connections per client address in the reverse
 proxy (nginx `limit_conn`, HAProxy `maxconn` per source with a stick table),
 which sees the real clients.
 
+Two interactions to plan for:
+
+- **Traffic Shield and the body deadline.** Set `request_body_timeout`
+  whenever you use `Server::shield`. With `behavior = "13.1"` the shield
+  admits a request before its body is read, so a client that stalls mid-body
+  holds a place in the active count. Without that setting the shield decides
+  after the security baseline, so the WAF and CSRF read up to 1 MiB of a body
+  before the shield can shed the request. The body deadline sits outside the
+  baseline and covers both: the stalled client gets `408`. Without it nothing
+  in `Server` limits how long that read waits.
+- **`cargo rullst doctor`.** It runs the checks `Server` runs on the `[server]`
+  table (a value out of range is a failure, an unknown key a warning) without
+  starting the application; see
+  [Doctor: config and .env](cli_reference.md#doctor-config-and-env) for the
+  full list of `Rullst.toml` checks.
+
 Recommended starting values for production (a recommendation, not a default;
 measure your own traffic):
 
@@ -244,12 +266,14 @@ They may become defaults in 14.0; in 13.x an application that sets nothing
 behaves as before.
 
 ```rust,ignore
-use axum::{Extension, Router, middleware::from_fn};
+use rullst::extract::Extension;
+use rullst::middleware::from_fn;
 use rullst::security::TrustedProxyConfig;
-use rullst::{RateLimitConfig, RateLimiter, Server};
-use rullst_security::{
+use rullst::security::runtime::{
     CswsPolicy, DlpResponseLayer, HoneypotLayer, HoneypotState, cswsh_guard_middleware,
 };
+use rullst::web::axum::Router;
+use rullst::{RateLimitConfig, RateLimiter, Server};
 
 /// `pages` holds the application routes, with session, authentication and
 /// RBAC checks inside them; `live` holds the WebSocket upgrade routes.
@@ -280,7 +304,7 @@ async fn serve(pages: Router, live: Router) -> Result<(), Box<dyn std::error::Er
 The snippet is marked `ignore`: it shows the shape and the real API names, but
 the book does not compile it. Replace the example origin and proxy network with
 your own. `rullst::RateLimiter` (Core token bucket) and
-`rullst_security::RateLimiter` (fixed window) are different types. The WAF,
+`rullst::security::runtime::RateLimiter` (fixed window) are different types. The WAF,
 RASP and schema guards buffer at most 1–2 MiB of a body themselves; set an
 explicit limit on upload routes too (for example axum's `DefaultBodyLimit`).
 
@@ -296,6 +320,47 @@ Leave these out unless you have a specific reason:
 - **`SecureHeadersLayer` inside `Server`** only when you need values that
   `[security]` cannot express: the Core baseline then keeps every header the
   layer chose or omitted (see below).
+
+### WebSocket message size
+
+None of the `[server]` limits bounds the size of a WebSocket message. Rullst
+sets no limit of its own: a `WebSocketUpgrade` uses the defaults of the
+underlying WebSocket library (`tungstenite` 0.29, through Axum 0.8): a message
+of up to **64 MiB**, sent as one frame or as fragments of up to **16 MiB**
+each. The server buffers a message until it is complete, so one connection
+that sends a large message in pieces holds up to 64 MiB, and
+`rullst::ws::WebSocket::recv` then copies it into a `String`, so the peak is
+about twice the message while it is delivered. The request body limit and
+`request_body_timeout` do not apply once the upgrade is accepted (the body
+deadline does not cover WebSocket messages), and a client that stops after a
+partial message keeps what it sent for as long as the connection stays open.
+`max_connections` counts upgraded connections, so the worst case is
+connections times message size: a few hundred connections at the default can
+exhaust a small host. The size a chat or live-update socket actually needs is
+usually a few KiB.
+
+Lower both limits on the upgrade, before `on_upgrade` (`rullst::extract::WebSocketUpgrade`,
+the sizes are in bytes). A larger message or frame closes the connection with
+an error from `recv`:
+
+```rust,ignore
+async fn live(upgrade: WebSocketUpgrade) -> Response {
+    upgrade
+        .max_message_size(64 * 1024)
+        .max_frame_size(64 * 1024)
+        .on_upgrade(|socket| async move {
+            let mut socket = rullst::ws::WebSocket::new(socket);
+            while let Some(Ok(message)) = socket.recv().await {
+                // …
+            }
+        })
+}
+```
+
+Do this on every WebSocket route, together with the origin check of layer 9
+(`cswsh_guard_middleware`) and authentication before the upgrade. A default
+limit in Rullst itself would change what existing applications accept, so it
+is a candidate for 14.0, not 13.x.
 
 ## Overlapping layers compared
 
