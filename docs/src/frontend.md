@@ -861,6 +861,6 @@ fn chart(nonce: &str, points: &str) -> Markup {
         <script nonce={nonce} src="/static/chart.js"></script>
     }
 }
-# let page = chart("n0nce", "[1,2,3]").into_string();
+# let page = chart("abc123", "[1,2,3]").into_string();
 # assert!(page.contains("data-points=\"[1,2,3]\""));
 ```
