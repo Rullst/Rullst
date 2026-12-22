@@ -299,7 +299,11 @@ fn make_oauth_needs_the_account_model_and_composes_with_make_auth() {
     assert!(stdout.contains("POST /auth/apple/callback to controllers::oauth::apple::callback"));
     assert!(!stdout.contains("db:migrate"));
     let config = fs::read_to_string(root.join("Rullst.toml")).unwrap();
-    assert!(config.contains("csrf_signed_webhook_paths = [\"/auth/apple/callback\"]"));
+    // The callback sits on its own line under the marker that tells
+    // `cargo rullst upgrade` it is not a signed webhook.
+    assert!(config.contains(
+        "csrf_signed_webhook_paths = [\n    # rullst-upgrade: reviewed V13-SIGNED-WEBHOOK-WAF-BODY: a sign-in callback, not a webhook; the WAF still inspects its body\n    \"/auth/apple/callback\",\n]\n"
+    ), "{config}");
     let page = fs::read_to_string(root.join("src/pages/auth.rs")).unwrap();
     assert!(page.contains("{crate::controllers::oauth::apple::login_link()}"));
     for generated in [

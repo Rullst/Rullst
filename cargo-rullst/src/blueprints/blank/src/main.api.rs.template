@@ -83,6 +83,7 @@ __ARTISAN_CALL__
         .ok_or("set API_TOKEN: JSON clients send it as a bearer token")?;
 
     Server::new(router())
+        // rullst-upgrade: reviewed V13-HOT-RELOAD-MACHINE-ENDPOINTS: clients send the API token
         .with_machine_endpoints(machine_endpoints(&api_token)?)
 __SERVER_MIGRATIONS__        // Production monitoring is off. To serve the read-only
         // `GET /_rullst/monitor/v1` document, uncomment the next lines and set

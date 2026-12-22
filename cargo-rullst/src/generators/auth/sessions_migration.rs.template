@@ -32,6 +32,7 @@ impl Migration for MigrationImpl {
             Orm::pool()?,
         )
         .await
+        // rullst-upgrade: reviewed V13-ORM-CONSTRAINT-ERRORS: wraps a session-registry error; no message is matched
         .map_err(|error| rullst::orm::Error::DatabaseError(error.to_string()))?;
         if !sqlite {
             // PostgreSQL and MySQL/MariaDB add the key to the table.

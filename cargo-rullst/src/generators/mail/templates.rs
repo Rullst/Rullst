@@ -92,6 +92,7 @@ impl __NAME__ {
 
     /// Sends the email using the configured Mail driver or queue.
     pub async fn send(&self) -> Result<(), MailError> {
+        // rullst-upgrade: reviewed V13-MAIL-FACADE-CONFIG: `.env` lists MAIL_FROM and MAIL_DRIVER
         Mail::send(self.build()).await
     }
 }
@@ -168,6 +169,7 @@ impl __NAME__ {
     }
 
     pub async fn send(&self) -> Result<(), MailError> {
+        // rullst-upgrade: reviewed V13-MAIL-FACADE-CONFIG: `.env` lists MAIL_FROM and MAIL_DRIVER
         Mail::send(self.build()).await
     }
 }
@@ -230,6 +232,7 @@ impl __NAME__ {
     }
 
     pub async fn send(&self) -> Result<(), MailError> {
+        // rullst-upgrade: reviewed V13-MAIL-FACADE-CONFIG: `.env` lists MAIL_FROM and MAIL_DRIVER
         Mail::send(self.build()).await
     }
 }
@@ -306,6 +309,7 @@ impl __NAME__ {
     }
 
     pub async fn send(&self) -> Result<(), MailError> {
+        // rullst-upgrade: reviewed V13-MAIL-FACADE-CONFIG: `.env` lists MAIL_FROM and MAIL_DRIVER
         Mail::send(self.build()).await
     }
 }
@@ -374,6 +378,7 @@ impl __NAME__ {
     }
 
     pub async fn send(&self) -> Result<(), MailError> {
+        // rullst-upgrade: reviewed V13-MAIL-FACADE-CONFIG: `.env` lists MAIL_FROM and MAIL_DRIVER
         Mail::send(self.build()).await
     }
 }

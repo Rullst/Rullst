@@ -137,7 +137,10 @@ fn apply_with(
     for edit in edits {
         unchanged(edit)?;
     }
+    // Directories this run creates, removed again (when empty) on rollback.
+    let mut created = Vec::new();
     for (index, edit) in edits.iter().enumerate() {
+        created.extend(missing_directories(&edit.path));
         if let Err(error) =
             unchanged(edit).and_then(|()| write(&edit.path, &edit.new, edit.old.is_none()))
         {
@@ -153,6 +156,7 @@ fn apply_with(
                 };
                 restored &= undo.is_ok();
             }
+            remove_empty_directories(created);
             return Err(if restored {
                 error
             } else {
@@ -163,6 +167,34 @@ fn apply_with(
         }
     }
     Ok(())
+}
+
+/// The directories above `path` that do not exist yet, nearest first.
+fn missing_directories(path: &Path) -> Vec<PathBuf> {
+    let mut missing = Vec::new();
+    let mut current = path.parent();
+    while let Some(directory) = current {
+        if directory.as_os_str().is_empty() || fs::symlink_metadata(directory).is_ok() {
+            break;
+        }
+        missing.push(directory.to_path_buf());
+        current = directory.parent();
+    }
+    missing
+}
+
+/// Removes the directories a failed run created, deepest first. A directory
+/// that is not empty (another process wrote into it, or a file could not be
+/// restored) stays, and so does one that is no longer a directory.
+fn remove_empty_directories(mut created: Vec<PathBuf>) {
+    created.sort_by(|left, right| {
+        let depth = |directory: &PathBuf| directory.components().count();
+        depth(right).cmp(&depth(left)).then_with(|| left.cmp(right))
+    });
+    created.dedup();
+    for directory in created {
+        let _ = fs::remove_dir(&directory);
+    }
 }
 
 /// A project directory reached through a symlinked parent, like macOS's
@@ -222,6 +254,54 @@ mod tests {
         apply(&[Edit::replace(private.clone(), "old".into(), "new".into())]).unwrap();
         let mode = fs::metadata(&private).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600, "an edited file keeps the mode it had");
+    }
+
+    #[test]
+    fn a_failed_run_removes_the_directories_it_created() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        fs::create_dir(root.join("src")).unwrap();
+        fs::write(root.join("src/kept.rs"), "kept").unwrap();
+        let edits = [
+            Edit::create(root.join("src/models/chat/model.rs"), "model".into()).unwrap(),
+            Edit::create(root.join("src/models/chat/extra/one.rs"), "one".into()).unwrap(),
+            Edit::create(root.join("templates/chat/room.html"), "room".into()).unwrap(),
+        ];
+        // The third write creates its directories, then fails.
+        let mut calls = 0;
+        let result = apply_with(&edits, |path, content, create| {
+            calls += 1;
+            if calls == 3 {
+                fs::create_dir_all(path.parent().unwrap())?;
+                return Err(io::Error::other("injected"));
+            }
+            replace(path, content, create)
+        });
+        assert_eq!(result.unwrap_err().to_string(), "injected");
+        for created in ["src/models", "templates"] {
+            assert!(!root.join(created).exists(), "{created}");
+        }
+        assert_eq!(read(&root.join("src/kept.rs")).unwrap(), "kept");
+
+        // A directory another process wrote into is kept, with its file.
+        let edits = [
+            Edit::create(root.join("src/models/chat/model.rs"), "model".into()).unwrap(),
+            Edit::create(root.join("src/other.rs"), "other".into()).unwrap(),
+        ];
+        let result = apply_with(&edits, |path, content, create| {
+            if path.ends_with("other.rs") {
+                fs::write(root.join("src/models/foreign.rs"), "foreign")?;
+                return Err(io::Error::other("injected"));
+            }
+            replace(path, content, create)
+        });
+        assert!(result.is_err());
+        assert!(!root.join("src/models/chat").exists());
+        assert_eq!(
+            read(&root.join("src/models/foreign.rs")).unwrap(),
+            "foreign"
+        );
+        assert!(!root.join("src/other.rs").exists());
     }
 
     #[test]

@@ -10,9 +10,11 @@ use crate::models::realtime_chat::{
 use rullst::html;
 use rullst::html::Markup;
 use rullst::htmx::{HtmxRequest, render_page_with_head};
+// rullst-upgrade: reviewed V13-PRESENCE-COUNTING: `PresenceGuard` leaves once per join
+use rullst::realtime::PresenceTracker;
 use rullst::realtime::{
-    BroadcastManager, PresenceTracker, RealtimeSse, RealtimeSseConfig, TenantPresence,
-    TenantRealtime, revalidate_with,
+    BroadcastManager, RealtimeSse, RealtimeSseConfig, TenantPresence, TenantRealtime,
+    revalidate_with,
 };
 use rullst::security::runtime::{RateLimiter, RbacGuard, UserContext};
 use rullst::security::{CspNonce, CsrfToken, TenantContext};
@@ -44,6 +46,7 @@ const MAX_STREAMS_PER_MEMBER: usize = 4;
 #[derive(Clone)]
 pub struct ChatHub {
     pub channels: Arc<BroadcastManager>,
+    // rullst-upgrade: reviewed V13-PRESENCE-COUNTING: `PresenceGuard` leaves once per join
     pub presence: Arc<PresenceTracker>,
     pub sse: RealtimeSse,
     pub send_limiter: RateLimiter,
@@ -64,6 +67,7 @@ impl ChatHub {
     pub fn new() -> Self {
         Self {
             channels: Arc::new(BroadcastManager::new()),
+            // rullst-upgrade: reviewed V13-PRESENCE-COUNTING: `PresenceGuard` leaves once per join
             presence: Arc::new(PresenceTracker::new()),
             sse: RealtimeSse::new(RealtimeSseConfig::new()),
             send_limiter: RateLimiter::new(20, Duration::from_secs(10)),

@@ -26,7 +26,8 @@ use rullst::config::Environment;
 use rullst::connect::challenge::LoginOptions;
 use rullst::connect::extractors::AuthCallback;
 use rullst::connect::prelude::SecretString;
-use rullst::connect::providers::GithubProvider;
+// rullst-upgrade: reviewed V13-CONNECT-GITHUB-EMAIL: only a verified primary email signs in
+use rullst::connect::providers::GithubProvider as Provider;
 use rullst::html;
 use rullst::html::Markup;
 use rullst::server::{Extension, HeaderMap, Query, Response, StatusCode};
@@ -37,7 +38,7 @@ use std::sync::OnceLock;
 pub(crate) const PROVIDER: &str = "github";
 const OFF: &str = "Sign-in with GitHub is not configured.";
 
-static GITHUB: OnceLock<Option<GithubProvider>> = OnceLock::new();
+static GITHUB: OnceLock<Option<Provider>> = OnceLock::new();
 
 /// Reads the GitHub settings once, at startup (`router()` calls it), so a
 /// wrong configuration stops the application instead of the first sign-in.
@@ -56,7 +57,7 @@ pub fn initialize() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// The configured provider; `None` when GitHub sign-in is off.
-pub(crate) fn provider() -> Option<&'static GithubProvider> {
+pub(crate) fn provider() -> Option<&'static Provider> {
     GITHUB.get().and_then(Option::as_ref)
 }
 
@@ -67,14 +68,14 @@ pub(crate) fn configured(
     redirect_url: Option<String>,
     public_origin: Option<String>,
     environment: Environment,
-) -> Result<Option<GithubProvider>, Box<dyn std::error::Error>> {
+) -> Result<Option<Provider>, Box<dyn std::error::Error>> {
     let (client_id, client_secret) = match (client_id, client_secret) {
         (None, None) => return Ok(None),
         (Some(client_id), Some(client_secret)) => (client_id, client_secret),
         _ => return Err("set both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET, or neither".into()),
     };
     let redirect_url = super::redirect_url(PROVIDER, redirect_url, public_origin, environment)?;
-    let provider = GithubProvider::try_new(client_id, SecretString::from(client_secret), redirect_url)
+    let provider = Provider::try_new(client_id, SecretString::from(client_secret), redirect_url)
         .map_err(|error| format!("GitHub sign-in: {error}"))?;
     if provider.credential_mode().is_mock() && environment.requires_secure_defaults() {
         return Err("GitHub sign-in: mock credentials sign in a fixed test user; use them only in development and tests".into());

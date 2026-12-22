@@ -75,6 +75,20 @@ fn the_saas_starter_gets_routes_link_store_identities_and_features() {
             .iter()
             .any(|note| note.contains("--features oauth-mock"))
     );
+    // The output names the proxy setting and the start budgets it points at.
+    let budgets = notes
+        .iter()
+        .find(|note| note.contains("`[security] trusted_proxies`"))
+        .unwrap();
+    let controller = read(&root, "src/controllers/oauth/mod.rs");
+    for name in ["STARTS_PER_MINUTE", "NETWORK_STARTS_PER_MINUTE"] {
+        assert!(budgets.contains(name), "{budgets}");
+        assert!(controller.contains(&format!("const {name}: f64")), "{name}");
+    }
+    assert!(
+        budgets.contains("src/controllers/oauth/mod.rs"),
+        "{budgets}"
+    );
 
     let router = read(&root, "src/main.rs");
     let login = router
@@ -372,3 +386,44 @@ fn an_unrecognized_router_and_page_become_instructions() {
 mod providers_tests;
 #[path = "start_limits_tests.rs"]
 mod start_limits_tests;
+
+/// The Apple callback joins an existing list on its own line, under the
+/// marker that covers it and no other entry, and the file stays valid.
+#[test]
+fn a_callback_joins_the_signed_paths_under_its_own_review_marker() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().canonicalize().unwrap();
+    let original = "[security]\n# Stripe.\ncsrf_signed_webhook_paths = [\"/billing/webhook\"]\ncsp = \"default-src 'self'\"\n";
+    fs::write(root.join("Rullst.toml"), original).unwrap();
+    let edit = edits::csrf_exemption(&root, "/auth/apple/callback")
+        .unwrap()
+        .unwrap();
+    writes::apply(&[edit]).unwrap();
+    let config = read(&root, "Rullst.toml");
+    let lines: Vec<&str> = config.lines().collect();
+    let callback = lines
+        .iter()
+        .position(|line| line.contains("\"/auth/apple/callback\""))
+        .unwrap();
+    assert!(!lines[callback].contains("/billing/webhook"), "{config}");
+    assert!(
+        lines[callback - 1]
+            .trim()
+            .starts_with("# rullst-upgrade: reviewed V13-SIGNED-WEBHOOK-WAF-BODY:"),
+        "{config}"
+    );
+    let parsed: toml::Table = config.parse().unwrap();
+    let paths = parsed["security"]["csrf_signed_webhook_paths"]
+        .as_array()
+        .unwrap();
+    assert_eq!(paths.len(), 2);
+    assert_eq!(
+        parsed["security"]["csp"].as_str(),
+        Some("default-src 'self'")
+    );
+    assert!(
+        edits::csrf_exemption(&root, "/auth/apple/callback")
+            .unwrap()
+            .is_none()
+    );
+}

@@ -367,6 +367,27 @@ fn a_dangling_symlink_output_is_refused_and_not_followed() {
     assert_eq!(snapshot(root), before);
 }
 
+/// A write refused after the model was written removes the `src/models`
+/// folder the model created, not only the file.
+#[cfg(unix)]
+#[test]
+fn a_late_refusal_leaves_no_empty_folder() {
+    let dir = tempdir().expect("tempdir");
+    let root = dir.path();
+    write_project(root, "rullst = \"13\"\n");
+    fs::create_dir_all(root.join("src/controllers")).unwrap();
+    let target = root.join("elsewhere.rs");
+    std::os::unix::fs::symlink(&target, root.join(CONTROLLER_PATH)).unwrap();
+    let before = snapshot(root);
+    let error = scaffold_realtime_chat_in(root).unwrap_err();
+    assert!(
+        error.to_string().contains("refusing to overwrite"),
+        "{error}"
+    );
+    assert!(!root.join("src/models").exists());
+    assert_eq!(snapshot(root), before);
+}
+
 #[cfg(unix)]
 #[test]
 fn a_symlinked_module_directory_is_refused_before_writing() {

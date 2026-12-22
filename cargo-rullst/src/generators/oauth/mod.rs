@@ -114,7 +114,7 @@ pub(crate) fn render_controller(provider: &str, database: &str, second_step: boo
 /// In a starter that registers its sessions, the password removal also
 /// deletes the account's sessions, in the same transaction.
 const REGISTERED_DOC: &str = " The same transaction deletes\n/// its registered sessions, so they also leave \"Your devices\".";
-const REVOKE_REGISTERED_SESSIONS: &str = "    crate::middlewares::auth_middleware::Sessions::revoke_all_sessions_on(&mut **transaction, user_id)\n        .await\n        .map_err(|error| rullst::orm::Error::DatabaseError(error.to_string()))?;\n";
+const REVOKE_REGISTERED_SESSIONS: &str = "    crate::middlewares::auth_middleware::Sessions::revoke_all_sessions_on(&mut **transaction, user_id)\n        .await\n        // rullst-upgrade: reviewed V13-ORM-CONSTRAINT-ERRORS: wraps a session-registry error; no message is matched\n        .map_err(|error| rullst::orm::Error::DatabaseError(error.to_string()))?;\n";
 
 /// The identity model and migration for `accounts` (`registered` when the
 /// starter registers its sessions).
@@ -308,8 +308,12 @@ fn plan(root: &Path, name: &str, timestamp: &str) -> Result<Plan, Box<dyn std::e
             Accounts::Contract => "Run `cargo rullst db:migrate` to create the oauth_identities table. New provider accounts come from auth_contract::create_account; a verified provider email that already belongs to an account is refused (src/controllers/oauth/mod.rs).",
         }.to_owned());
     }
+    notes.push(PROXY_AND_BUDGETS.to_owned());
     Ok(Plan { edits, notes })
 }
+
+/// Printed after every provider: the start budgets count clients by address.
+const PROXY_AND_BUDGETS: &str = "Behind a reverse proxy, set `[security] trusted_proxies` in Rullst.toml, or every visitor shares the proxy's address and its sign-in budget. All clients together may start STARTS_PER_MINUTE sign-ins per minute, and one IPv6 /48 NETWORK_STARTS_PER_MINUTE; both are in src/controllers/oauth/mod.rs.";
 
 /// The provider module for the shared flow of this CLI, or (`current_flow`
 /// false) for one of an earlier CLI, whose `start` takes no client address.
