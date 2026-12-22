@@ -2293,7 +2293,10 @@ records one you have checked.
 WAF applies the signatures and the single percent-decoding pass of 13.0.0. The
 rules that 13.1.0 adds (inline `<svg`, `onload`/`onerror`/`onfocus`/`onmouseover`
 with spaces before `=`, the decoding of numeric HTML character references, a
-second percent-decoding pass and the content of MySQL executable comments)
+second percent-decoding pass, the content of MySQL executable comments and,
+since 13.1.0-rc.2, `sleep` and `pg_sleep` called with whitespace or a comment
+before the parenthesis, PostgreSQL's `pg_sleep_for` and `pg_sleep_until`, and
+`javascript:` split by a tab or line break)
 apply only with that setting, because they refuse ordinary content that 13.0.0
 accepted: an inline SVG icon in a form field, `window.onload = init` in a code
 sample.
