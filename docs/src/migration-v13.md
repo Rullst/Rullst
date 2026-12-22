@@ -2793,7 +2793,9 @@ Most applications have nothing to change.
   create whose first metadata write failed transiently is sent again after its
   lease by `reconcile`, `retry_failed` or the next management call, instead of
   stopping the asset as `CreationUnconfirmed`. Bunny Stream creates are never
-  sent again.
+  sent again, except one whose connection never opened: `BunnyStream` reports
+  it with the new provided method `create_reporting_unsent`, and the next
+  `create` or `reconcile` sends it.
 - **Failed `initialize` (Media and Labs).** `SqliteMedia::initialize` and
   `SqliteLabs::initialize` remove the database file they created when they
   fail before their schema commits, so the next call can succeed without

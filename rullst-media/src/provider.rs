@@ -14,6 +14,18 @@ use std::future::Future;
 pub trait VideoProvider: Send + Sync {
     fn binding(&self) -> ProviderBinding;
     fn create(&self, marker: &str) -> impl Future<Output = Result<RemoteVideo, MediaError>> + Send;
+    /// 13.1: [`create`](Self::create), also saying when a failure proves that
+    /// the request never left this process, such as a refused connection.
+    /// `MediaService` calls this method, and sends such a create again
+    /// instead of searching for a video that cannot exist. The default calls
+    /// `create` and reports every failure as possibly sent, the 13.0 rule. A
+    /// wrapper around another provider should forward it.
+    fn create_reporting_unsent(
+        &self,
+        marker: &str,
+    ) -> impl Future<Output = Result<RemoteVideo, CreateFailure>> + Send {
+        async move { Ok(self.create(marker).await?) }
+    }
     /// 13.1: whether sending [`create`](Self::create) again with the same
     /// marker can never make a second video, because the marker alone fixes
     /// the identity and content of what it writes (the S3 adapter's derived
@@ -95,6 +107,44 @@ pub trait VideoProvider: Send + Sync {
     ) -> impl Future<Output = Result<VideoPage, MediaError>> + Send {
         let _ = query;
         std::future::ready(Err(MediaError::Unsupported))
+    }
+}
+
+/// 13.1: why [`VideoProvider::create_reporting_unsent`] failed. Converted from
+/// a [`MediaError`] it says that the request may have reached the provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CreateFailure {
+    error: MediaError,
+    unsent: bool,
+}
+impl CreateFailure {
+    /// A failure before any byte of the request was sent. Only for an error
+    /// that proves it: a create reported unsent is sent again.
+    pub fn unsent(error: MediaError) -> Self {
+        Self {
+            error,
+            unsent: true,
+        }
+    }
+    pub fn error(&self) -> MediaError {
+        self.error
+    }
+    /// Whether the provider cannot have received the request.
+    pub fn is_unsent(&self) -> bool {
+        self.unsent
+    }
+}
+impl From<MediaError> for CreateFailure {
+    fn from(error: MediaError) -> Self {
+        Self {
+            error,
+            unsent: false,
+        }
+    }
+}
+impl From<CreateFailure> for MediaError {
+    fn from(failure: CreateFailure) -> Self {
+        failure.error
     }
 }
 

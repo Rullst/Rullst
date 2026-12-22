@@ -19,12 +19,15 @@ pub(super) struct Lease {
 pub(super) struct Failed {
     error: Error,
     stopped: Option<OperationFailure>,
+    /// A create that provably never reached the provider.
+    unsent: bool,
 }
 impl From<Error> for Failed {
     fn from(error: Error) -> Self {
         Self {
             error,
             stopped: None,
+            unsent: false,
         }
     }
 }
@@ -37,6 +40,7 @@ fn stop(error: Error, reason: OperationFailure) -> Failed {
     Failed {
         error,
         stopped: Some(reason),
+        unsent: false,
     }
 }
 impl<P: VideoProvider, C: Clock> MediaService<P, C> {
@@ -83,15 +87,21 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         }))
     }
 
-    /// Sends the create request. Only a definitive refusal proves that
-    /// nothing was created.
+    /// Sends the create request. Only a definitive refusal, or a connection
+    /// that never opened, proves that nothing was created.
     async fn send_create(&self, marker: &str) -> Result<RemoteVideo, Failed> {
         self.provider
-            .create(marker)
+            .create_reporting_unsent(marker)
             .await
-            .map_err(|error| match error {
-                Error::Rejected | Error::NotFound => stop(error, OperationFailure::Rejected),
-                error => error.into(),
+            .map_err(|failure| match failure.error() {
+                error @ (Error::Rejected | Error::NotFound) => {
+                    stop(error, OperationFailure::Rejected)
+                }
+                error => Failed {
+                    error,
+                    stopped: None,
+                    unsent: failure.is_unsent(),
+                },
             })
     }
 
@@ -271,13 +281,21 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
                 Err(Failed {
                     error,
                     stopped: Some(reason),
+                    ..
                 }) => {
                     let permit = self.permit(auth, actor, scope, Action::Manage).await?;
                     self.stop_intent(lease, reason, Some(permit.expires_at()))
                         .await?;
                     return Err(error);
                 }
-                Err(failed) => return Err(failed.into()),
+                Err(failed) => {
+                    if failed.unsent && lease.first_dispatch {
+                        // When this write fails, the create stays ambiguous
+                        // until its lease ends, which never sends it twice.
+                        let _ = self.release_unsent(lease).await;
+                    }
+                    return Err(failed.into());
+                }
             };
             let permit = self.permit(auth, actor, scope, Action::Manage).await?;
             let asset = self

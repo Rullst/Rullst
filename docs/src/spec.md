@@ -260,7 +260,10 @@ keep no digest of the deleted title or description. Provider backups/cache erasu
 Creation is journaled before remote dispatch. Bunny's documented creation API
 does not supply an idempotency key: ambiguous creation must reconcile a persisted
 random opaque creation marker, never blindly retry or claim exactly-once remote
-creation. Updates/deletion are reconciled against authoritative reads; a
+creation. A first create whose connection never opened reached no provider, so
+since 13.1 its lease ends at once and the next management call sends it
+(`VideoProvider::create_reporting_unsent`; a provider that does not implement
+it keeps the search-only rule). Updates/deletion are reconciled against authoritative reads; a
 metadata update writes and verifies the same documented `description` meta tag,
 never Bunny's separate top-level Description that Smart Generate may rewrite.
 A create or update that fails for a non-transient reason (definitive refusal,
