@@ -247,6 +247,54 @@ async fn slow_to_screen() {
     .await;
 }
 
+/// 400 connections that each send 1,999 of a 2,000-byte body and wait:
+/// in one write, or (`FRAMES=bytes`) one byte per write. Prints how much
+/// resident memory the held bodies add.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "measurement; run with --release --ignored --nocapture"]
+async fn tiny_frames() {
+    const CLIENTS: usize = 400;
+    const LENGTH: usize = 2_000;
+    let one_byte_writes = std::env::var("FRAMES").is_ok_and(|frames| frames == "bytes");
+    let address = serve().await;
+    let body = benign(LENGTH);
+    let baseline = rss_mib();
+    let done = Arc::new(AtomicBool::new(false));
+    let mut clients = Vec::with_capacity(CLIENTS);
+    for _ in 0..CLIENTS {
+        let (body, done) = (body.clone(), Arc::clone(&done));
+        clients.push(tokio::spawn(async move {
+            let mut stream = TcpStream::connect(address).await.unwrap();
+            stream.set_nodelay(true).unwrap();
+            stream.write_all(head(LENGTH).as_bytes()).await.unwrap();
+            if one_byte_writes {
+                for byte in &body[..LENGTH - 1] {
+                    stream.write_all(std::slice::from_ref(byte)).await.unwrap();
+                    tokio::task::yield_now().await;
+                }
+            } else {
+                stream.write_all(&body[..LENGTH - 1]).await.unwrap();
+            }
+            while !done.load(Ordering::Acquire) {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        }));
+    }
+    // Every byte sent, then time for the server to read them.
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    let held = rss_mib();
+    done.store(true, Ordering::Release);
+    for client in clients {
+        client.abort();
+    }
+    println!(
+        "tiny frames: bound={:?} one_byte_writes={one_byte_writes} clients={CLIENTS} body bytes held={} rss baseline={baseline:.1} MiB held={held:.1} MiB (+{:.1} MiB)",
+        bound(),
+        CLIENTS * (LENGTH - 1),
+        held - baseline,
+    );
+}
+
 /// A JSON body of `length` bytes the WAF accepts.
 fn benign(length: usize) -> Vec<u8> {
     let mut body = b"{\"note\":\"".to_vec();

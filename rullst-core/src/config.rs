@@ -389,11 +389,13 @@ pub struct SecurityConfig {
     /// counted frame by frame as its bytes arrive, so a body costs what it
     /// has sent, not what it declares; a body whose next bytes would take
     /// the total over this many is refused with `503`, `Retry-After: 5`
-    /// (rule `body-screening-busy`) without the rest being read, and a body
+    /// (rule `body-screening-busy`) and the rest is not kept, and a body
     /// gives its bytes back when its screening ends, it is refused or the
     /// request is dropped. Set it to the memory the process can spend on
     /// bodies under inspection: while that much is held, other inspected
-    /// bodies are refused. It covers the bodies the WAF reads (textual,
+    /// bodies are refused. Set `[server] request_body_timeout_seconds` with
+    /// it (off by default): without it a body that stops arriving keeps its
+    /// bytes until its connection closes. It covers the bodies the WAF reads (textual,
     /// JSON, XML and URL-encoded bodies outside `waf_body_exempt_paths`),
     /// not multipart uploads. The count is process-wide: applications in
     /// one process share it, each comparing it with its own setting. In

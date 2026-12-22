@@ -61,36 +61,49 @@ fn reserve_from(held: &AtomicUsize, limit: usize) -> Reservation<'_> {
     }
 }
 
-/// Reads a whole inspected body of at most 1 MiB. Without a reservation it
-/// reads as 13.0 did. With one, each frame is added to it as it arrives,
-/// and a frame the bound has no room for refuses the request with
-/// [`Rule::BodyScreeningBusy`]; the bytes already read stay counted until
-/// the reservation is dropped.
+/// Reads a whole inspected body of at most 1 MiB. A body that arrives in
+/// one frame is kept as that frame, as 13.0's `to_bytes` kept it; from the
+/// second frame on, the frames are copied into one buffer as they arrive
+/// and not kept, because each kept frame can keep alive the server's read
+/// buffer it was cut from. A body over 1 MiB
+/// or one that fails is [`Rule::BodyUnreadable`], as with 13.0's
+/// `to_bytes`. With a reservation, each frame's bytes are added to it
+/// first; a frame the bound has no room for refuses the request with
+/// [`Rule::BodyScreeningBusy`], and the bytes already read stay counted
+/// until the reservation is dropped. The buffer grows by doubling, so while
+/// a body arrives it can occupy up to about twice the bytes counted.
 pub(super) async fn read_body(
     mut body: Body,
-    reservation: Option<&mut Reservation<'_>>,
+    mut reservation: Option<&mut Reservation<'_>>,
 ) -> Result<Bytes, Rule> {
-    let Some(reservation) = reservation else {
-        return axum::body::to_bytes(body, MAX_INSPECTED_REQUEST_BYTES)
-            .await
-            .map_err(|_| Rule::BodyUnreadable);
-    };
-    let mut chunks: Vec<Bytes> = Vec::new();
-    let mut length = 0_usize;
+    // The first frame is kept as it is, which is all a body sent at once
+    // needs; a second frame moves both into `joined`.
+    let mut first: Option<Bytes> = None;
+    let mut joined: Vec<u8> = Vec::new();
     while let Some(frame) = std::future::poll_fn(|cx| Pin::new(&mut body).poll_frame(cx)).await {
         let Ok(data) = frame.map_err(|_| Rule::BodyUnreadable)?.into_data() else {
             continue;
         };
-        length = length.saturating_add(data.len());
-        if length > MAX_INSPECTED_REQUEST_BYTES {
+        let read = first.as_ref().map_or(joined.len(), Bytes::len);
+        if read.saturating_add(data.len()) > MAX_INSPECTED_REQUEST_BYTES {
             return Err(Rule::BodyUnreadable);
         }
-        if !reservation.grow(data.len()) {
+        if !reservation
+            .as_deref_mut()
+            .is_none_or(|reserved| reserved.grow(data.len()))
+        {
             return Err(Rule::BodyScreeningBusy);
         }
-        chunks.push(data);
+        if let Some(kept) = first.take() {
+            joined.extend_from_slice(&kept);
+            joined.extend_from_slice(&data);
+        } else if joined.is_empty() {
+            first = Some(data);
+        } else {
+            joined.extend_from_slice(&data);
+        }
     }
-    Ok(Bytes::from(chunks.concat()))
+    Ok(first.unwrap_or_else(|| Bytes::from(joined)))
 }
 
 /// Requests in this crate's tests that set the bound run one at a time,
@@ -172,6 +185,19 @@ mod tests {
         );
         drop(tight);
         assert_eq!(held.load(Ordering::Acquire), 0);
+
+        // Empty frames are neither counted nor kept.
+        let with_empty = Body::from_stream(futures_util::stream::iter(
+            ["", "ab", "", "c", ""]
+                .map(|chunk| Ok::<_, std::io::Error>(Bytes::from_static(chunk.as_bytes()))),
+        ));
+        let mut exact = reserve_from(&held, 3);
+        assert_eq!(
+            &read_body(with_empty, Some(&mut exact)).await.unwrap()[..],
+            b"abc"
+        );
+        assert_eq!(held.load(Ordering::Acquire), 3);
+        drop(exact);
 
         let single = Body::from("one frame");
         let mut reserved = reserve_from(&held, 64);

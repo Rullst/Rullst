@@ -189,8 +189,8 @@ What it bounds: the bytes of the bodies the WAF is reading, that wait for a
 screening slot and that it is screening. A body is counted frame by frame as
 its bytes arrive, so it costs what it has sent, not the length it declares.
 A body whose next bytes would take the total over the setting is refused
-with `503`, `Retry-After: 5` and rule `body-screening-busy`, without the rest
-being read; development logs the rule and passes the request on with its
+with `503`, `Retry-After: 5` and rule `body-screening-busy`, and the rest is
+not kept; development logs the rule and passes the request on with its
 body not inspected. A body gives its bytes back when its screening ends,
 when it is refused and when the request is dropped. Multipart uploads
 (inspected field by field by `Multipart`), bodies of
@@ -200,10 +200,17 @@ How to size it: take the memory the process can spend on request bodies
 under inspection, beyond what it needs otherwise. While that much is held,
 every other inspected body that needs more room gets `503`; requests
 without a body are not affected. The process holds more than the setting
-under load, because the HTTP server buffers what arrives on each connection
-and screening works on copies, so leave headroom. `request_body_timeout_seconds`
-bounds how long one body that stops arriving holds its bytes; the
-connection limit (`max_connections`) bounds the connections themselves.
+under load, because the HTTP server buffers what arrives on each connection,
+a body still arriving occupies up to about twice the bytes counted for it,
+and screening works on copies, so leave headroom.
+`request_body_timeout_seconds` bounds how long one body that stops arriving
+holds its bytes; it is off by default, and without it a body that stops
+arriving keeps its bytes until its connection closes, so a filled bound
+stays full (`cargo rullst doctor` warns when the bound is set without it).
+Under `behavior = "13.0"` `Server::rate_limit` runs after the WAF, so one
+address with enough connections can fill the bound; `behavior = "13.1"`
+runs the limiter first. The connection limit (`max_connections`) bounds the
+connections themselves.
 `SecurityConfig::validate` accepts 1 MiB (one body of the WAF's limit) to
 1 TiB. Applications in one process share the count, each comparing it with
 its own setting.

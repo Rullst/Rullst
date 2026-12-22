@@ -303,3 +303,28 @@ fn every_rullst_toml_of_a_workspace_is_checked() {
         (alone.path().to_path_buf(), vec![alone.path().to_path_buf()])
     );
 }
+
+#[test]
+fn a_waf_body_bound_without_a_body_deadline_warns() {
+    let bound = "[security]\nwaf_max_body_bytes_in_flight = 268435456\n";
+    let found = file_checks(FILE, ConfigText::Text(bound.to_string()));
+    assert_eq!(
+        summary(&found),
+        [
+            (ID, Status::Pass, "Rullst.toml: valid".to_string()),
+            (
+                "config.waf_body_bytes",
+                Status::Warn,
+                "Rullst.toml: waf_max_body_bytes_in_flight is set without [server] request_body_timeout_seconds: a body that stops arriving keeps its bytes counted until its connection closes"
+                    .to_string()
+            ),
+        ]
+    );
+    let with_deadline = format!("{bound}[server]\nrequest_body_timeout_seconds = 30\n");
+    assert_eq!(file_checks(FILE, ConfigText::Text(with_deadline)).len(), 1);
+    let deadline_only = "[server]\nrequest_body_timeout_seconds = 30\n";
+    assert_eq!(
+        file_checks(FILE, ConfigText::Text(deadline_only.to_string())).len(),
+        1
+    );
+}

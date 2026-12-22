@@ -6,7 +6,9 @@
   waits to screen and screens them. Bodies are counted frame by frame as
   their bytes arrive; a body whose next bytes would take the total over the
   setting is refused with `503`, `Retry-After: 5` and rule
-  `body-screening-busy` without the rest being read, and the development
+  `body-screening-busy` and the rest is not kept, and the development
   report logs it and passes the body on uninspected. Set it to the memory
-  the process can spend on bodies under inspection; `SecurityConfig::validate`
-  accepts 1 MiB to 1 TiB.
+  the process can spend on bodies under inspection, with `[server]
+  request_body_timeout_seconds` (off by default; `cargo rullst doctor` warns
+  when the bound is set without it); `SecurityConfig::validate` accepts 1 MiB
+  to 1 TiB.

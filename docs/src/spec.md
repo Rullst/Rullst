@@ -2559,11 +2559,14 @@ the same server-authoritative controls.
   by default, 1 MiB to 1 TiB) bounds the bytes of the bodies the WAF holds
   at once while reading, waiting for a slot or screening them, counted
   frame by frame as they arrive; a body whose next bytes would exceed it
-  gets the same `503` without the rest being read (the development report
+  gets the same `503` and the rest is not kept (the development report
   logs it and passes the body on uninspected). The count is process-wide
   and excludes multipart, exempt-path and signed-webhook bodies; a body's
   bytes are given back when its screening ends, it is refused or the
-  request is dropped. Under `behavior = "13.1"` `Server::rate_limit` (static and
+  request is dropped. `[server] request_body_timeout_seconds` is off by
+  default; without it a body that stops arriving keeps its bytes until its
+  connection closes (`cargo rullst doctor` warns), and under
+  `behavior = "13.0"` the rate limit runs after the WAF. Under `behavior = "13.1"` `Server::rate_limit` (static and
   hot-reload servers) runs inside the security baseline after the secure
   headers and CORS and before the WAF and CSRF, with the same key
   extractor, health-probe and development-poll exemptions: a request over
