@@ -870,9 +870,10 @@ cookies only.
 The same scaffolds generate a password change and a password reset by email
 (`src/controllers/password_controller.rs`, `src/models/password_reset.rs` and
 a `password_reset_tokens` migration) and enable the `mail` feature. Every
-submission is behind CSRF and the per-client `credential_rate_limit`, and every
-new password follows the registration policy (12 characters to 72 bytes) and
-must match its confirmation.
+submission is behind CSRF and `credential_rate_limit` (a budget per client and
+a share per IPv6 /48, kept in the application process), and every new password
+follows the registration policy (12 characters to 72 bytes) and must match its
+confirmation.
 
 - `GET`/`POST /password/change`, behind `auth_middleware`, verifies the current
   password with Argon2id on the bounded blocking pool (an account without a
@@ -2436,8 +2437,24 @@ the same server-authoritative controls.
   `onload`/`onerror`/`onfocus`/`onmouseover` at a word start followed by
   optional spaces and `=`; numeric HTML character references of printable
   ASCII decoded as a browser reads them (leading zeros, optional `;`); a
-  second percent-decoding pass, also of the path; and the content of MySQL
-  executable comments (`/*!50000 … */`) checked in place of the comment.
+  second percent-decoding pass, also of the path; the content of MySQL
+  executable comments (`/*!50000 … */`) checked in place of the comment;
+  and, since 13.1.0-rc.2, `sleep` called with whitespace or a closed comment
+  before its parenthesis when the argument is a number closed at once
+  (`5`, `.5`, `'5'`), a number followed by an operator and `(`, numbers
+  joined by `+` or `*` and closed at once, a nested expression (`(`, `if(`,
+  `if (`) or a `case when` expression, and not when `sleep` continues a word
+  after a letter (a range or fraction of plain numbers, such as
+  "sleep (7-9 hours)" or "sleep (1/2)", passes); `pg_sleep`,
+  `pg_sleep_for` and `pg_sleep_until` called with or without one space
+  before the parenthesis; and `javascript:` with tabs, line feeds or
+  carriage returns between its characters, raw or as character references
+  (decimal or hexadecimal with any leading zeros and an optional `;`,
+  `&tab;`, `&newline;`), judged with them taken out in the context that
+  applies to `javascript:`. The default JSON path still reads a duplicated
+  key as `serde_json::Value` does (the last value), which is what Rullst's
+  extractors read: `Json<T>` with a derived struct refuses duplicate
+  fields, and a map or `Value` keeps the last one.
   These refuse ordinary content (inline SVG, `window.onload = init`), which
   is why they are opt-in. `Server` passes the project's setting; outside it
   `waf_middleware` and `apply_security_baseline` read a `BehaviorVersion`

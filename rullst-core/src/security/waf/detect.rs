@@ -14,27 +14,29 @@
 //! [`Ruleset::V13_1`] the text is also checked with the content of MySQL
 //! executable comments (`/*!50000 … */`) kept in place of the comment, and,
 //! when `&#` appears, after decoding numeric HTML character references of
-//! printable ASCII; `<svg` and four event-handler attributes followed by
-//! optional spaces and `=` are signatures as well. These additions refuse
+//! printable ASCII; `<svg`, four event-handler attributes followed by
+//! optional spaces and `=`, and forms of the delay and script-scheme
+//! signatures that 13.0.0 never matched (the `additions` module) are
+//! signatures as well. These additions refuse
 //! text 13.0.0 accepted, which is why `[app] behavior` selects them.
 
 use super::Ruleset;
-use super::context::{has_script_scheme, script_scheme_at, sleep_probe};
+use super::additions::{
+    event_handler_attr, pg_sleep_call, script_scheme, spaced_sleep_call, split_scheme_at, svg_tag,
+};
+use super::context::{script_scheme_at, sleep_probe};
 use super::entities::decode_ascii_html_entities;
 use super::first_byte::FirstByteIndex;
 
 /// Cross-site scripting signatures, matched as substrings. `javascript:` is
-/// one too, where [`has_script_scheme`] finds it.
+/// one too, where [`has_script_scheme`](super::context::has_script_scheme)
+/// finds it.
 const XSS_SIGNATURES: &[&str] = &["<script", "document.cookie"];
 
 /// The event-handler signatures of 13.0.0, matched anywhere in the text,
 /// inside a word too, and only without a space before `=`. The structural
 /// scan finds them at their `o`, which saves two substring scans.
 const EVENT_HANDLER_SUBSTRINGS: &[&[u8]] = &[b"onload=", b"onerror="];
-
-/// Inline HTML event handler attributes that [`Ruleset::V13_1`] matches at a
-/// word start with optional spaces before `=`.
-const EVENT_HANDLERS: &[&str] = &["onload", "onerror", "onfocus", "onmouseover"];
 
 /// Functions, objects and clauses that only SQL injection probes use.
 /// `sleep(` is one too, except before a Rust `Duration` ([`sleep_probe`]).
@@ -130,7 +132,7 @@ pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
     // This scan meets every `javascript:` of `text` and of the texts below;
     // its context is read in `text`, where a line break is not yet a space.
     let mut scheme = false;
-    if scan(&collapsed, rules, &mut scheme) || (scheme && has_script_scheme(bytes)) {
+    if scan(&collapsed, rules, &mut scheme) || (scheme && script_scheme(bytes, rules)) {
         return true;
     }
     if may_contain_sql_comment(bytes) {
@@ -153,7 +155,7 @@ pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
         let mut scheme = false;
         if decoded.as_slice() != bytes
             && (scan(&collapse(&decoded, Comments::Keep).0, rules, &mut scheme)
-                || (scheme && has_script_scheme(&decoded)))
+                || (scheme && script_scheme(&decoded, rules)))
         {
             return true;
         }
@@ -194,14 +196,18 @@ const QUOTE_BREAKOUT_STARTS: &[u8] = b"-/#aox|&";
 /// The first bytes of the statements [`chains_statement`] recognises.
 const STATEMENT_VERB_STARTS: &[u8] = b"acdeistu";
 
-/// Checks the structures that start at `at`; `javascript:` only sets `scheme`.
+/// Checks the structures that start at `at`; `javascript:` only sets
+/// `scheme`, and so does, under the 13.1 rules, a `javascript:` that spaces
+/// or character references may split ([`split_scheme_at`]).
 fn structural_match(text: &[u8], at: usize, rules: Ruleset, scheme: &mut bool) -> bool {
     match text[at] {
         b'j' => {
-            *scheme |= script_scheme_at(text, at);
+            *scheme |=
+                script_scheme_at(text, at) || (rules.adds_13_1() && split_scheme_at(text, at));
             false
         }
-        b's' => sleep_probe(&text[at..]),
+        b's' => sleep_probe(&text[at..]) || (rules.adds_13_1() && spaced_sleep_call(text, at)),
+        b'p' if rules.adds_13_1() => pg_sleep_call(&text[at..]),
         b'\'' | b'"' => quote_breaks_out(text, at),
         b';' => chains_statement(text, at + 1) || runs_command(text, at + 1),
         b'|' | b'`' => runs_command(text, at + 1),
@@ -220,19 +226,6 @@ fn structural_match(text: &[u8], at: usize, rules: Ruleset, scheme: &mut bool) -
         b'<' if rules.adds_13_1() => svg_tag(&text[at..]),
         _ => false,
     }
-}
-
-/// `<svg>`, `<svg ...>`, `<svg/...>`, but not another name such as `<svgicon>`.
-fn svg_tag(text: &[u8]) -> bool {
-    text.strip_prefix(b"<svg")
-        .is_some_and(|rest| rest.first().is_none_or(|b| matches!(b, b' ' | b'/' | b'>')))
-}
-
-/// `onload =`, `onerror =`, `onfocus=`, `onmouseover =` at a word start.
-fn event_handler_attr(text: &[u8]) -> bool {
-    EVENT_HANDLERS.iter().any(|handler| {
-        word_at(text, 0, handler).is_some_and(|end| text.get(skip_spaces(text, end)) == Some(&b'='))
-    })
 }
 
 /// What [`collapse`] does with a closed SQL comment (`/* … */`).
@@ -329,12 +322,12 @@ fn run_end(text: &[u8], at: usize, include: impl Fn(u8) -> bool) -> usize {
     })
 }
 
-fn skip_spaces(text: &[u8], at: usize) -> usize {
+pub(super) fn skip_spaces(text: &[u8], at: usize) -> usize {
     run_end(text, at, |byte| byte == b' ')
 }
 
 /// The offset after `word` when `text[at..]` starts with it as a whole word.
-fn word_at(text: &[u8], at: usize, word: &str) -> Option<usize> {
+pub(super) fn word_at(text: &[u8], at: usize, word: &str) -> Option<usize> {
     let end = at + word.len();
     let rest = text.get(at..)?;
     // The first byte rules out most words without comparing the rest.
