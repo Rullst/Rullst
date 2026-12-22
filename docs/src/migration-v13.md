@@ -2245,7 +2245,9 @@ records one you have checked.
   and then one from the share of its IPv6 /48
   (`NETWORK_CREDENTIAL_ATTEMPTS_PER_MINUTE`, 120 a minute: twelve clients'
   budgets), and answers `429` beyond either; a client over its own budget
-  spends nothing of the share. Copy `NETWORK_CREDENTIAL_ATTEMPTS_PER_MINUTE`,
+  spends nothing of the share, while a client refused by a used-up share
+  still spends its own attempt, so it can stay refused for up to a minute
+  after the share refills. Copy `NETWORK_CREDENTIAL_ATTEMPTS_PER_MINUTE`,
   the `NETWORK_CREDENTIAL_LIMITER` and `REFUSED` limiters,
   `credential_rate_limit`, `admits_credentials` and `network_key` from
   `src/controllers/auth_controller.rs` of a project made with the 13.1 CLI;
