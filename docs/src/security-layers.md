@@ -721,8 +721,24 @@ its response may be stored by shared caches (`Cache-Control: public`), which
 never carries the cookie. With `[app] behavior = "13.1"` that is any
 response whose `Cache-Control` has neither `no-store` nor `private`, such as
 `max-age=300` or `no-cache` alone; a response without `Cache-Control` gets
-`no-store` from the secure headers and keeps the cookie. The settings change only token issuance:
+`no-store` from the secure headers and keeps the cookie. Since 13.1.0 a
+`304 Not Modified` never gets the cookie, under either behavior. A withheld
+cookie is logged at `debug` level with the path, so `RUST_LOG=rullst_core=debug`
+shows which page a visitor without the cookie came from. The settings change only token issuance:
 `POST`, `PUT`, `PATCH` and `DELETE` need the token on every path.
+
+Under either behavior, give every page that renders a form or the
+`CsrfToken` the default `no-store` or `private`
+(`rullst::cache_control::private`), never a policy a shared cache may store.
+That holds for every visitor, not only a first one: a shared cache that
+stores the page hands the masked token in its body, which unmasks to the
+visitor's cookie value, to everyone after them. Applications that keep
+`behavior = "13.0"` should check their form pages for this in particular.
+`Server` runs the CSRF middleware outside every application layer, so it
+sees the final `Cache-Control`. A standalone `csrf_middleware` sees only
+what is set inside it: apply a `cache_control::public` or `private` layer
+inside it (before it in `.layer` order), or the response is labelled after
+the decision and gets the cookie whatever its policy.
 
 ### Compressed pages and BREACH
 
