@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797978524540,
+  "lastUpdate": 1797979326662,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -46131,6 +46131,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1253,
             "range": "± 10",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "acad7dfecbd11d76431f092954d84193dfa770a8",
+          "message": "fix(ci): run the tests that --all-features compiles out (#1123)\n\n* test(studio): stop expecting SQLite to round floating-point text\n\nSQLite 3.54 prints more digits. Studio refuses such keys by their type, so its behaviour is unchanged.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* ci: run the tests that --all-features compiles out\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* ci: leave the database matrices to the workspace job\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* ci: keep the commands of the release coverage list unchanged\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T19:30:42-03:00",
+          "tree_id": "197ce2a6200443fe362e699b15e628704ae533bf",
+          "url": "https://github.com/Rullst/Rullst/commit/acad7dfecbd11d76431f092954d84193dfa770a8"
+        },
+        "date": 1797979318495,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 556,
+            "range": "± 24",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 780,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 247,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1239,
+            "range": "± 20",
             "unit": "ns/iter"
           }
         ]
