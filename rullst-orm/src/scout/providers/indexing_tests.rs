@@ -1,4 +1,84 @@
-use super::*;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use super::{
+    BUDGET, IndexingWait, LONGEST_DELAY, Plan, TaskPoll, TaskSource, TaskState, follow, task_id,
+};
+use crate::Error;
+
+/// Answers `pending` for the first `pending` polls of a task, then `done`.
+#[derive(Clone)]
+struct Scripted {
+    pending: usize,
+    polls: Arc<AtomicUsize>,
+}
+
+impl Scripted {
+    fn new(pending: usize) -> Self {
+        Self {
+            pending,
+            polls: Arc::new(AtomicUsize::new(0)),
+        }
+    }
+}
+
+impl TaskSource for Scripted {
+    const PROVIDER: &'static str = "Scripted";
+    const TASK_FIELD: &'static str = "uid";
+
+    async fn status(&self, _index: &str, _task: u64) -> Result<Value, Error> {
+        let polls = self.polls.fetch_add(1, Ordering::SeqCst);
+        let status = if polls < self.pending {
+            "pending"
+        } else {
+            "done"
+        };
+        Ok(json!({ "status": status }))
+    }
+
+    fn state(status: &str) -> TaskState {
+        match status {
+            "pending" => TaskState::Pending,
+            "done" => TaskState::Done,
+            _ => TaskState::Unknown,
+        }
+    }
+}
+
+// Tokio's paused clock advances only by the requested sleeps, so these
+// durations are exact on any machine.
+#[tokio::test(start_paused = true)]
+async fn a_task_is_followed_on_the_polling_schedule() {
+    let started = tokio::time::Instant::now();
+    let source = Scripted::new(3);
+    follow(&source, "articles", 1).await.unwrap();
+    assert_eq!(source.polls.load(Ordering::SeqCst), 4);
+    assert_eq!(started.elapsed(), Duration::from_millis(10 + 20 + 40));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_task_that_stays_pending_fails_after_112_polls() {
+    let started = tokio::time::Instant::now();
+    let source = Scripted::new(usize::MAX);
+    let error = follow(&source, "articles", 1).await.unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Scripted indexing task exceeded")
+    );
+    assert_eq!(source.polls.load(Ordering::SeqCst), 112);
+    assert_eq!(started.elapsed(), Duration::from_millis(9_920));
+}
+
+#[test]
+fn an_accepted_write_names_its_task() {
+    assert_eq!(task_id::<Scripted>(&json!({"uid": 7})).unwrap(), 7);
+    let error = task_id::<Scripted>(&json!({})).unwrap_err();
+    assert!(error.to_string().contains("Scripted response omitted uid"));
+}
 
 #[test]
 fn polls_start_at_ten_milliseconds_and_double_up_to_fifty() {

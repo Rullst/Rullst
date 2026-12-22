@@ -4,10 +4,10 @@ use serde_json::{Value, json};
 use url::Url;
 
 use super::common::{
-    MAX_SEARCH_HITS, client, endpoint, join, json_response, mock_requested, parse_positive_id,
-    request_error, validate_credential,
+    MAX_SEARCH_HITS, client, endpoint, fetch, join, json_response, mock_requested,
+    parse_positive_id, request_error, validate_credential,
 };
-use super::indexing::{BACKGROUND_WATCHERS, IndexingWait, Plan, TaskPoll, report};
+use super::indexing::{BACKGROUND_WATCHERS, IndexingWait, TaskSource, TaskState};
 use crate::Error;
 use crate::scout::{
     MockSearchEngine, SearchEngine, document_with_id, validate_index, validate_query,
@@ -80,6 +80,41 @@ impl MeilisearchEngine {
         }
     }
 
+    pub fn is_offline(&self) -> bool {
+        matches!(self.mode, Mode::Offline(_))
+    }
+}
+
+impl Live {
+    fn authorize(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        if let Some(api_key) = &self.api_key {
+            request.bearer_auth(api_key)
+        } else {
+            request
+        }
+    }
+}
+
+impl TaskSource for Live {
+    const PROVIDER: &'static str = "Meilisearch";
+    const TASK_FIELD: &'static str = "taskUid";
+
+    async fn status(&self, _index: &str, task: u64) -> Result<Value, Error> {
+        let url = join(&self.endpoint, &format!("tasks/{task}"))?;
+        fetch(Self::PROVIDER, self.authorize(self.client.get(url))).await
+    }
+
+    fn state(status: &str) -> TaskState {
+        match status {
+            "succeeded" => TaskState::Done,
+            "failed" | "canceled" => TaskState::Failed,
+            "enqueued" | "processing" => TaskState::Pending,
+            _ => TaskState::Unknown,
+        }
+    }
+}
+
+impl MeilisearchEngine {
     /// Returns from `update` and `delete` once Meilisearch has accepted the
     /// task, without waiting until it is searchable (13.1, opt-in).
     ///
@@ -100,79 +135,6 @@ impl MeilisearchEngine {
     /// Whether `update` and `delete` wait for indexing (the default).
     pub fn waits_for_indexing(&self) -> bool {
         self.indexing.waits()
-    }
-
-    pub fn is_offline(&self) -> bool {
-        matches!(self.mode, Mode::Offline(_))
-    }
-}
-
-impl Live {
-    fn authorize(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
-        if let Some(api_key) = &self.api_key {
-            request.bearer_auth(api_key)
-        } else {
-            request
-        }
-    }
-
-    async fn wait_for_task(&self, task_uid: u64) -> Result<(), Error> {
-        let url = join(&self.endpoint, &format!("tasks/{task_uid}"))?;
-        let mut poll = TaskPoll::default();
-        loop {
-            let response = self
-                .authorize(self.client.get(url.clone()))
-                .send()
-                .await
-                .map_err(|_| request_error("Meilisearch"))?;
-            let payload = json_response("Meilisearch", response, &[StatusCode::OK]).await?;
-            match payload.get("status").and_then(Value::as_str) {
-                Some("succeeded") => return Ok(()),
-                Some("failed" | "canceled") => {
-                    return Err(Error::Internal(
-                        "Meilisearch indexing task did not succeed".to_string(),
-                    ));
-                }
-                Some("enqueued" | "processing") => {
-                    if !poll.pause().await {
-                        break;
-                    }
-                }
-                _ => {
-                    return Err(Error::Validation(
-                        "Meilisearch returned an unknown task state".to_string(),
-                    ));
-                }
-            }
-        }
-        Err(Error::Internal(
-            "Meilisearch indexing task exceeded the bounded wait".to_string(),
-        ))
-    }
-
-    async fn finish_task(
-        &self,
-        index: &str,
-        payload: &Value,
-        indexing: &IndexingWait,
-    ) -> Result<(), Error> {
-        let task_uid = payload
-            .get("taskUid")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| Error::Validation("Meilisearch response omitted taskUid".to_string()))?;
-        match indexing.plan() {
-            Plan::Inline => self.wait_for_task(task_uid).await,
-            Plan::Background(permit) => {
-                let live = self.clone();
-                let index = index.to_string();
-                tokio::spawn(async move {
-                    let result = live.wait_for_task(task_uid).await;
-                    report("Meilisearch", &index, task_uid, result);
-                    drop(permit);
-                });
-                Ok(())
-            }
-        }
     }
 }
 
@@ -195,13 +157,13 @@ impl SearchEngine for MeilisearchEngine {
             .send()
             .await
             .map_err(|_| request_error("Meilisearch"))?;
-        let task = json_response(
+        let accepted = json_response(
             "Meilisearch",
             response,
             &[StatusCode::OK, StatusCode::ACCEPTED],
         )
         .await?;
-        live.finish_task(table, &task, &self.indexing).await
+        self.indexing.finish(live, table, &accepted).await
     }
 
     async fn delete(&self, table: &str, id: i32) -> Result<(), Error> {
@@ -223,13 +185,13 @@ impl SearchEngine for MeilisearchEngine {
             .send()
             .await
             .map_err(|_| request_error("Meilisearch"))?;
-        let task = json_response(
+        let accepted = json_response(
             "Meilisearch",
             response,
             &[StatusCode::OK, StatusCode::ACCEPTED],
         )
         .await?;
-        live.finish_task(table, &task, &self.indexing).await
+        self.indexing.finish(live, table, &accepted).await
     }
 
     async fn search(&self, table: &str, query: &str) -> Result<Vec<i32>, Error> {

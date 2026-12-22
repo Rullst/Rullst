@@ -4,10 +4,10 @@ use serde_json::{Value, json};
 use url::Url;
 
 use super::common::{
-    MAX_SEARCH_HITS, client, endpoint, join, json_response, mock_requested, parse_positive_id,
-    request_error, validate_credential,
+    MAX_SEARCH_HITS, client, endpoint, fetch, join, json_response, mock_requested,
+    parse_positive_id, request_error, validate_credential,
 };
-use super::indexing::{BACKGROUND_WATCHERS, IndexingWait, Plan, TaskPoll, report};
+use super::indexing::{BACKGROUND_WATCHERS, IndexingWait, TaskSource, TaskState};
 use crate::Error;
 use crate::scout::{
     MockSearchEngine, SearchEngine, document_with_id, validate_index, validate_query,
@@ -104,6 +104,38 @@ impl AlgoliaEngine {
         }
     }
 
+    pub fn is_offline(&self) -> bool {
+        matches!(self.mode, Mode::Offline(_))
+    }
+}
+
+impl Live {
+    fn authorize(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        request
+            .header("x-algolia-application-id", &self.application_id)
+            .header("x-algolia-api-key", &self.api_key)
+    }
+}
+
+impl TaskSource for Live {
+    const PROVIDER: &'static str = "Algolia";
+    const TASK_FIELD: &'static str = "taskID";
+
+    async fn status(&self, index: &str, task: u64) -> Result<Value, Error> {
+        let url = join(&self.endpoint, &format!("1/indexes/{index}/task/{task}"))?;
+        fetch(Self::PROVIDER, self.authorize(self.client.get(url))).await
+    }
+
+    fn state(status: &str) -> TaskState {
+        match status {
+            "published" => TaskState::Done,
+            "notPublished" => TaskState::Pending,
+            _ => TaskState::Unknown,
+        }
+    }
+}
+
+impl AlgoliaEngine {
     /// Returns from `update` and `delete` once Algolia has accepted the task,
     /// without waiting until it is published (13.1, opt-in).
     ///
@@ -124,72 +156,6 @@ impl AlgoliaEngine {
     /// Whether `update` and `delete` wait for indexing (the default).
     pub fn waits_for_indexing(&self) -> bool {
         self.indexing.waits()
-    }
-
-    pub fn is_offline(&self) -> bool {
-        matches!(self.mode, Mode::Offline(_))
-    }
-}
-
-impl Live {
-    fn authorize(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
-        request
-            .header("x-algolia-application-id", &self.application_id)
-            .header("x-algolia-api-key", &self.api_key)
-    }
-
-    async fn wait_for_task(&self, table: &str, task_id: u64) -> Result<(), Error> {
-        let url = join(&self.endpoint, &format!("1/indexes/{table}/task/{task_id}"))?;
-        let mut poll = TaskPoll::default();
-        loop {
-            let response = self
-                .authorize(self.client.get(url.clone()))
-                .send()
-                .await
-                .map_err(|_| request_error("Algolia"))?;
-            let payload = json_response("Algolia", response, &[StatusCode::OK]).await?;
-            match payload.get("status").and_then(Value::as_str) {
-                Some("published") => return Ok(()),
-                Some("notPublished") => {
-                    if !poll.pause().await {
-                        break;
-                    }
-                }
-                _ => {
-                    return Err(Error::Validation(
-                        "Algolia returned an unknown task state".to_string(),
-                    ));
-                }
-            }
-        }
-        Err(Error::Internal(
-            "Algolia indexing task exceeded the bounded wait".to_string(),
-        ))
-    }
-
-    async fn finish_task(
-        &self,
-        table: &str,
-        payload: &Value,
-        indexing: &IndexingWait,
-    ) -> Result<(), Error> {
-        let task_id = payload
-            .get("taskID")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| Error::Validation("Algolia response omitted taskID".to_string()))?;
-        match indexing.plan() {
-            Plan::Inline => self.wait_for_task(table, task_id).await,
-            Plan::Background(permit) => {
-                let live = self.clone();
-                let table = table.to_string();
-                tokio::spawn(async move {
-                    let result = live.wait_for_task(&table, task_id).await;
-                    report("Algolia", &table, task_id, result);
-                    drop(permit);
-                });
-                Ok(())
-            }
-        }
     }
 }
 
@@ -215,9 +181,9 @@ impl SearchEngine for AlgoliaEngine {
             .send()
             .await
             .map_err(|_| request_error("Algolia"))?;
-        let task =
+        let accepted =
             json_response("Algolia", response, &[StatusCode::OK, StatusCode::CREATED]).await?;
-        live.finish_task(table, &task, &self.indexing).await
+        self.indexing.finish(live, table, &accepted).await
     }
 
     async fn delete(&self, table: &str, id: i32) -> Result<(), Error> {
@@ -239,9 +205,9 @@ impl SearchEngine for AlgoliaEngine {
             .send()
             .await
             .map_err(|_| request_error("Algolia"))?;
-        let task =
+        let accepted =
             json_response("Algolia", response, &[StatusCode::OK, StatusCode::ACCEPTED]).await?;
-        live.finish_task(table, &task, &self.indexing).await
+        self.indexing.finish(live, table, &accepted).await
     }
 
     async fn search(&self, table: &str, query: &str) -> Result<Vec<i32>, Error> {

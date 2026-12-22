@@ -6,10 +6,14 @@
 //! within the same 10-second budget. `without_indexing_wait` returns once the engine has accepted the task
 //! and watches it in the background instead.
 
+use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
+use serde_json::Value;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+
+use crate::Error;
 
 /// First delay between two status polls of one task.
 const FIRST_DELAY: Duration = Duration::from_millis(10);
@@ -26,7 +30,7 @@ pub const BACKGROUND_WATCHERS: usize = 64;
 
 /// The polling schedule of one task.
 #[derive(Debug)]
-pub struct TaskPoll {
+struct TaskPoll {
     budget: Duration,
     waited: Duration,
     next: Option<Duration>,
@@ -48,7 +52,7 @@ impl TaskPoll {
     }
 
     /// The delay before the next poll, or `None` once the budget is spent.
-    pub fn next_delay(&mut self) -> Option<Duration> {
+    fn next_delay(&mut self) -> Option<Duration> {
         let delay = self.next.unwrap_or(FIRST_DELAY);
         let waited = self.waited.checked_add(delay)?;
         if waited > self.budget {
@@ -64,13 +68,79 @@ impl TaskPoll {
     }
 
     /// Sleeps before the next poll; `false` once the budget is spent.
-    pub async fn pause(&mut self) -> bool {
+    async fn pause(&mut self) -> bool {
         match self.next_delay() {
             Some(delay) => {
                 tokio::time::sleep(delay).await;
                 true
             }
             None => false,
+        }
+    }
+}
+
+/// What a provider's task status means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TaskState {
+    Done,
+    Pending,
+    Failed,
+    Unknown,
+}
+
+/// A provider that indexes in tasks and reports their status.
+pub trait TaskSource: Clone + Send + Sync + 'static {
+    const PROVIDER: &'static str;
+    /// The field of an accepted write that holds its task ID.
+    const TASK_FIELD: &'static str;
+
+    /// One status request for `task`.
+    fn status(&self, index: &str, task: u64) -> impl Future<Output = Result<Value, Error>> + Send;
+
+    /// The meaning of the answer's `status` text.
+    fn state(status: &str) -> TaskState;
+}
+
+/// The task a write was accepted as.
+fn task_id<S: TaskSource>(accepted: &Value) -> Result<u64, Error> {
+    accepted
+        .get(S::TASK_FIELD)
+        .and_then(Value::as_u64)
+        .ok_or_else(|| {
+            Error::Validation(format!(
+                "{} response omitted {}",
+                S::PROVIDER,
+                S::TASK_FIELD
+            ))
+        })
+}
+
+/// Polls `task` until it is done, fails or the budget is spent.
+async fn follow<S: TaskSource>(source: &S, index: &str, task: u64) -> Result<(), Error> {
+    let provider = S::PROVIDER;
+    let mut poll = TaskPoll::default();
+    loop {
+        let payload = source.status(index, task).await?;
+        let status = payload.get("status").and_then(Value::as_str);
+        match status.map_or(TaskState::Unknown, S::state) {
+            TaskState::Done => return Ok(()),
+            TaskState::Failed => {
+                return Err(Error::Internal(format!(
+                    "{provider} indexing task did not succeed"
+                )));
+            }
+            TaskState::Unknown => {
+                return Err(Error::Validation(format!(
+                    "{provider} returned an unknown task state"
+                )));
+            }
+            TaskState::Pending => {
+                if !poll.pause().await {
+                    return Err(Error::Internal(format!(
+                        "{provider} indexing task exceeded the bounded wait"
+                    )));
+                }
+            }
         }
     }
 }
@@ -86,7 +156,7 @@ pub enum IndexingWait {
 
 /// What one write does about its task.
 #[derive(Debug)]
-pub enum Plan {
+enum Plan {
     /// Wait for the task before returning.
     Inline,
     /// Return now; the permit is held by the background watcher.
@@ -100,7 +170,7 @@ impl IndexingWait {
 
     /// A background permit, or `Inline` when waiting is configured or every
     /// watcher is busy (then the write waits, as without the setting).
-    pub fn plan(&self) -> Plan {
+    fn plan(&self) -> Plan {
         match self {
             Self::Wait => Plan::Inline,
             Self::Background(watchers) => match Arc::clone(watchers).try_acquire_owned() {
@@ -110,13 +180,36 @@ impl IndexingWait {
         }
     }
 
+    /// Waits for the task of an `accepted` write, or leaves it to a background watcher.
+    pub async fn finish<S: TaskSource>(
+        &self,
+        source: &S,
+        index: &str,
+        accepted: &Value,
+    ) -> Result<(), Error> {
+        let task = task_id::<S>(accepted)?;
+        match self.plan() {
+            Plan::Inline => follow(source, index, task).await,
+            Plan::Background(permit) => {
+                let source = source.clone();
+                let index = index.to_string();
+                tokio::spawn(async move {
+                    let result = follow(&source, &index, task).await;
+                    report(S::PROVIDER, &index, task, result);
+                    drop(permit);
+                });
+                Ok(())
+            }
+        }
+    }
+
     pub fn waits(&self) -> bool {
         matches!(self, Self::Wait)
     }
 }
 
 /// Logs the outcome of a task watched in the background.
-pub fn report(provider: &'static str, index: &str, task: u64, result: Result<(), crate::Error>) {
+fn report(provider: &'static str, index: &str, task: u64, result: Result<(), Error>) {
     match result {
         Ok(()) => tracing::debug!(provider, index, task, "Scout indexing task finished"),
         Err(error) => tracing::warn!(

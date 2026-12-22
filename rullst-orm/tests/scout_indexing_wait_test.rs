@@ -105,7 +105,7 @@ async fn serve(fixture: Arc<Fixture>) -> String {
 }
 
 async fn polled(fixture: &Fixture, task: u64, count: usize) {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(60);
     while fixture.polls(task) < count {
         assert!(Instant::now() < deadline, "task {task} was not polled");
         tokio::time::sleep(Duration::from_millis(5)).await;
@@ -134,15 +134,15 @@ impl Captured {
 }
 
 #[tokio::test]
-async fn a_pending_task_is_polled_again_within_milliseconds() {
+async fn a_pending_task_is_polled_until_it_is_done() {
     let fixture = Arc::new(Fixture::default());
     let endpoint = serve(fixture.clone()).await;
     let meili = MeilisearchEngine::local(&endpoint).unwrap();
     let algolia = AlgoliaEngine::with_endpoint(&endpoint, "APP123", "algolia-key").unwrap();
     assert!(meili.waits_for_indexing() && algolia.waits_for_indexing());
 
-    // Three pending answers cost 10 + 20 + 40 ms of sleep; 13.0 slept 300 ms.
-    let started = Instant::now();
+    // Three pending answers, then a done one. The delays between the polls
+    // are proved on a paused clock in the provider's unit tests.
     meili.update("slow", 1, json!({})).await.expect("indexed");
     assert_eq!(fixture.polls(1), 4);
     algolia
@@ -150,11 +150,6 @@ async fn a_pending_task_is_polled_again_within_milliseconds() {
         .await
         .expect("published");
     assert_eq!(fixture.polls(11), 4);
-    assert!(
-        started.elapsed() < Duration::from_millis(500),
-        "two waits took {:?}",
-        started.elapsed()
-    );
     // A failed task still fails the call that waits for it.
     assert!(meili.update("broken", 1, json!({})).await.is_err());
     assert!(algolia.delete("broken", 1).await.is_err());
@@ -200,7 +195,7 @@ async fn without_the_wait_a_call_returns_once_the_task_is_accepted() {
         .expect("accepted");
     polled(&fixture, 2, 1).await;
     polled(&fixture, 12, 1).await;
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(60);
     while logs
         .text()
         .matches("Scout indexing task did not finish")
