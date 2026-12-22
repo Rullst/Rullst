@@ -34,4 +34,21 @@ async fn ended_transactions_are_reported_on_postgres() {
     .await
     .expect("initialize PostgreSQL");
     ended_transactions::exercise().await;
+    audit_outside_a_transaction_is_stored().await;
+}
+
+/// The ORM's own statements reach the database also without a transaction.
+async fn audit_outside_a_transaction_is_stored() {
+    use rullst_orm::audit::{AuditContext, create_audit_table, log_audit, with_audit_context};
+
+    create_audit_table().await.expect("audit table");
+    let context = AuditContext::system("contract").expect("audit context");
+    with_audit_context(context, log_audit("Note", 7, "checked", None, None))
+        .await
+        .expect("log an audit");
+    let stored = Orm::raw("SELECT event FROM rullst_audits WHERE model_id = 7")
+        .map_to::<(String,)>()
+        .await
+        .expect("read the audit");
+    assert_eq!(stored, [("checked".to_string(),)]);
 }

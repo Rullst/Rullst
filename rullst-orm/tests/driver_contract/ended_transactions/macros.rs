@@ -3,7 +3,7 @@
 
 use rullst_orm::{Error, Orm};
 
-use super::{insert, note, run, take_notes};
+use super::{Warnings, insert, note, run, take_notes};
 
 async fn send(sql: &'static str, dispatch: bool) -> Result<(), Error> {
     if dispatch {
@@ -15,8 +15,10 @@ async fn send(sql: &'static str, dispatch: bool) -> Result<(), Error> {
 }
 
 /// A strict transaction asks the database before its commit; without the
-/// switch 13.0's result stays, where only SQLite's own commit fails.
+/// switch nothing is asked or logged and 13.0's result stays, where only
+/// SQLite's own commit fails.
 pub(super) async fn control_is_reported_at_the_commit(driver: &'static str, strict: bool) {
+    let (warnings, _guard) = Warnings::watch();
     for (sql, stored) in [
         ("ROLLBACK", &["after"][..]),
         ("COMMIT", &["after", "before"]),
@@ -42,6 +44,7 @@ pub(super) async fn control_is_reported_at_the_commit(driver: &'static str, stri
             } else {
                 assert!(result.is_ok(), "{case}");
             }
+            assert_eq!(warnings.take(), 0, "{case}");
             assert_eq!(take_notes().await, stored, "{case}");
         }
     }
