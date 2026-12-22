@@ -4853,7 +4853,14 @@ amounts and status. `confirm_one_off_payment` sends `POST /payment_check`
 (`handle`, `order_nsu`, `transaction_nsu`, `slug`) and is paid only for
 `success` and `paid` with `amount` equal to the request's total; a paid answer
 maps `capture_method` (`pix`, `credit_card`) to `payment_method()` and
-`installments` to `installments()`, leaving out a value it cannot read. Plan checkout,
+`installments` to `installments()`, leaving out a value it cannot read. Since
+13.1.0 a transaction confirmed paid for one order fails with `InvalidCharge`
+when it is confirmed for another order, whatever `payment_check` answers. The
+handle and the transaction are compared without letter case; the record is
+process-wide, holds at most 65,536 paid transactions (when full, the handle
+holding the most forgets its oldest) and is lost on restart, so the
+application stores `transaction_id()` under a case-insensitive unique
+constraint. Plan checkout,
 portal, subscriptions, usage, coupons and trials return `UnsupportedOperation`.
 An empty or `mock_*` handle runs offline fixtures. `InfinitePayProvider::new`
 remains for its offline fixtures and has no handle for live operations.
