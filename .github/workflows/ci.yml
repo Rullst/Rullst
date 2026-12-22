@@ -129,7 +129,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install pinned documentation builder
-        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: mdbook@0.5.4
       - name: Set up browser-test runtime
@@ -251,7 +251,7 @@ jobs:
 
       - name: Install cargo-nextest for parallel test execution
         if: matrix.shard == 'workspace' || matrix.shard == 'cli-standard'
-        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-nextest@0.9.137
 

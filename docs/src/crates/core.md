@@ -455,6 +455,15 @@ makes the server speak HTTP/1.1 only. See
 [connection and request limits](../security-layers.md#connection-and-request-limits)
 for what each covers and values for production.
 
+### WebSocket message size
+
+A `WebSocketUpgrade` accepts messages of up to 64 MiB (frames of up to
+16 MiB) unless the handler lowers the limits with `max_message_size` and
+`max_frame_size` before `on_upgrade`; the server holds a message in memory
+until it is complete. See
+[WebSocket message size](../security-layers.md#websocket-message-size) for the
+memory consequence and an example.
+
 ### Deferrable jobs and time windows
 
 Opt-in v13 API. Work that need not run immediately (reports,

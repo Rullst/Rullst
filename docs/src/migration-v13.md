@@ -2648,8 +2648,8 @@ Most applications have nothing to change.
 - **`sri_script_tag_from_file` and `sri_link_tag_from_file`** return
   `SriError::NotRegularFile` for a path that opens but is not a regular
   file (on Unix a directory, a device or a pipe).
-- **`JsonSchemaPolicy`** validates with `jsonschema` 0.65.0 instead of
-  0.61.2. That crate's fixes between the two (regular expressions, formats,
+- **`JsonSchemaPolicy`** validates with `jsonschema` 0.66.1 (0.65.0 in
+  13.1.0-rc.1) instead of 0.61.2. That crate's fixes between the two (regular expressions, formats,
   `$ref` resolution) can change which request bodies a schema accepts; run
   the application's schema tests.
 
