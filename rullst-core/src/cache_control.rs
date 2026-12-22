@@ -204,7 +204,8 @@ pub(crate) fn shared_caches_may_store(headers: &HeaderMap) -> bool {
 
 /// Whether one `Cache-Control` directive keeps a shared cache from storing
 /// a response's `Set-Cookie`: `no-store`, `private`, or `private="…"`
-/// listing `Set-Cookie` (RFC 9111 sections 5.2.2.5 and 5.2.2.7).
+/// listing `Set-Cookie` (RFC 9111 sections 5.2.2.5 and 5.2.2.7). A
+/// malformed `private` argument covers no field.
 fn keeps_set_cookie_from_shared_caches(directive: &[u8]) -> bool {
     let (name, argument) = match directive.iter().position(|byte| *byte == b'=') {
         Some(at) => (&directive[..at], Some(&directive[at + 1..])),
@@ -220,10 +221,29 @@ fn keeps_set_cookie_from_shared_caches(directive: &[u8]) -> bool {
     let Some(argument) = argument else {
         return true;
     };
-    argument
-        .trim_ascii()
-        .split(|byte| matches!(byte, b'"' | b','))
-        .any(|field| field.trim_ascii().eq_ignore_ascii_case(b"set-cookie"))
+    private_fields(argument.trim_ascii()).is_some_and(|mut fields| {
+        fields.any(|field| field.trim_ascii().eq_ignore_ascii_case(b"set-cookie"))
+    })
+}
+
+/// The field names of a `private` argument: one token, or one quoted string
+/// holding a comma-separated list without quotes or backslashes (field names
+/// need neither). `None` for anything else, such as `x"set-cookie"` or an
+/// unterminated quote.
+fn private_fields(argument: &[u8]) -> Option<impl Iterator<Item = &[u8]>> {
+    let list = match argument.strip_prefix(b"\"") {
+        Some(quoted) => quoted
+            .strip_suffix(b"\"")
+            .filter(|list| !list.iter().any(|byte| matches!(byte, b'"' | b'\\')))?,
+        None if argument.iter().copied().all(is_token_byte) => argument,
+        None => return None,
+    };
+    Some(list.split(|byte| *byte == b','))
+}
+
+/// A `tchar` of RFC 9110 section 5.6.2.
+fn is_token_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte)
 }
 
 /// The comma-separated directives of one `Cache-Control` value, keeping a

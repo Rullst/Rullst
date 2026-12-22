@@ -110,11 +110,21 @@ pub(crate) fn extract_token_from_body(bytes: &[u8]) -> Option<String> {
 /// [`crate::cache_control::public`]; under `[app] behavior = "13.1"`, any
 /// `Cache-Control` without `no-store` or a `private` that covers
 /// `Set-Cookie` (unqualified, or listing it), so `max-age=300` or
-/// `no-cache` alone also go without the cookie (RFC 9111 section 3). A
+/// `no-cache` alone also go without the cookie (RFC 9111 section 3). Since
+/// 13.1.0, under either behavior, no `304 Not Modified` gets it either: it
+/// has no body to carry a form, and a cache revalidating a stored response
+/// copies the `304`'s header fields into it. A withheld cookie is logged at
+/// `debug` level with the path. A
 /// response without `Cache-Control` gets the cookie: the secure headers
 /// ([`super::headers_middleware`], part of the security baseline) label it
-/// `no-store`. A page that renders a form for a first-time visitor therefore
-/// keeps the default `no-store` or sets `private`. The middleware reads the
+/// `no-store`. The middleware decides from the response as it leaves the
+/// handler, so a layer that sets `Cache-Control` outside it (applied after
+/// it) is not seen, and the cookie is then set under either behavior;
+/// [`crate::Server`] runs it outside every application layer. A page that
+/// renders a form or the [`CsrfToken`] keeps the default `no-store` or sets
+/// `private` under either behavior, and for every visitor: a shared cache
+/// that stores it hands the masked token in its body, which unmasks to that
+/// visitor's cookie value, to everyone. The middleware reads the
 /// version from a [`BehaviorVersion`](crate::config::BehaviorVersion)
 /// request extension, else from
 /// [`RullstConfig::global`](crate::config::RullstConfig::global);
@@ -229,12 +239,28 @@ async fn handle_csrf_get(
     } else {
         crate::cache_control::allows_shared_caching
     };
+    // Only for the log line below; cloning a `Uri` shares its bytes.
+    let uri = req.uri().clone();
     req.extensions_mut().insert(csrf);
 
     let mut response = next.run(req).await;
     // A response that shared caches may store would hand this visitor's
-    // token to others, so it never sets the cookie.
-    if storable(response.headers()) {
+    // token to others, so it never sets the cookie. Nor does a `304`: it
+    // has no body to carry a form, and a cache revalidating a stored
+    // response copies the `304`'s header fields into it.
+    let withheld = if response.status() == StatusCode::NOT_MODIFIED {
+        Some("a 304 response")
+    } else if storable(response.headers()) {
+        Some("a response whose Cache-Control lets a shared cache store it")
+    } else {
+        None
+    };
+    if let Some(withheld) = withheld {
+        tracing::debug!(
+            path = uri.path(),
+            status = response.status().as_u16(),
+            "CSRF cookie withheld from {withheld}; a page that renders a form sends Cache-Control no-store or private"
+        );
         return response;
     }
     if let Ok(cookie) = header::HeaderValue::from_maybe_shared(axum::body::Bytes::from(cookie)) {

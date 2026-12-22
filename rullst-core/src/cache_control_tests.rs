@@ -142,6 +142,18 @@ fn shared_caches_may_store_any_label_without_no_store_or_a_private_set_cookie() 
         (&["ext=\"a\\\\\", private"], false),
         // A backslash escapes only inside quotes.
         (&["max-age=60\\, private"], false),
+        (&["private = \"Set-Cookie\""], false),
+        (&["private=\" set-cookie , X-Id \""], false),
+        // A malformed `private` argument covers no field.
+        (&["private=x\"set-cookie\""], true),
+        (&["private=\"Set-Cookie"], true),
+        (&["private=Set-Cookie\""], true),
+        (&["private=\"Set-\\Cookie\""], true),
+        (&["private=\"Set-Cookie\"\"\""], true),
+        (&["private=\""], true),
+        (&["private=set-cookie x"], true),
+        (&["private=set-cookie;"], true),
+        (&["private="], true),
     ] {
         let mut headers = HeaderMap::new();
         for value in values {
