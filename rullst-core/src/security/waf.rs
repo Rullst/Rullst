@@ -16,6 +16,7 @@ use axum::{
     response::Response,
 };
 
+mod additions;
 mod blocking;
 mod context;
 mod detect;

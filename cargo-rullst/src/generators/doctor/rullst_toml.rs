@@ -28,6 +28,11 @@ pub(crate) enum ConfigText {
     TooLarge,
     /// `Server` cannot read it either.
     Unreadable(&'static str),
+    /// Its metadata could not be read (for example a directory on the way
+    /// that may not be searched). `Server` then sees no file and starts
+    /// without it. Where the path is not a directory, Windows reports the
+    /// file as not found, Unix as this.
+    Inaccessible,
 }
 
 /// Reads `directory/Rullst.toml` as `Server` does, following a symbolic link.
@@ -36,7 +41,7 @@ pub(crate) fn read(directory: &Path) -> ConfigText {
     let metadata = match std::fs::metadata(&path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return ConfigText::Missing,
-        Err(_) => return ConfigText::Unreadable("could not be read"),
+        Err(_) => return ConfigText::Inaccessible,
     };
     if !metadata.is_file() {
         return ConfigText::Unreadable("is not a file");
@@ -164,6 +169,14 @@ fn file_checks(shown: &str, text: ConfigText) -> Vec<Check> {
                 TITLE,
                 named("larger than 1 MiB; not checked"),
                 "Start the application to check it, or keep Rullst.toml under 1 MiB",
+            )];
+        }
+        ConfigText::Inaccessible => {
+            return vec![Check::warn(
+                ID,
+                TITLE,
+                named("could not be looked up; Server starts as if there were none"),
+                "Let the user that runs the application read the directories on the way to it",
             )];
         }
         ConfigText::Unreadable(reason) => {

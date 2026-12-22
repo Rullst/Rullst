@@ -14,9 +14,10 @@ use super::*;
 /// those got a context (the `context` module); `context_tests` states what
 /// the scan does with them.
 mod reference {
+    use super::super::super::additions::EVENT_HANDLERS;
     use super::super::{
-        COMMAND_END, EVENT_HANDLER_SUBSTRINGS, EVENT_HANDLERS, OPERATOR_WINDOW, Ruleset,
-        SCHEMA_OBJECTS, SHELL_COMMANDS, SQL_PROBES, XSS_SIGNATURES,
+        COMMAND_END, EVENT_HANDLER_SUBSTRINGS, OPERATOR_WINDOW, Ruleset, SCHEMA_OBJECTS,
+        SHELL_COMMANDS, SQL_PROBES, XSS_SIGNATURES,
     };
 
     pub(super) fn matches_signature(text: &[u8], rules: Ruleset) -> bool {
@@ -351,7 +352,10 @@ fn the_one_scan_matcher_decides_as_the_one_it_replaced() {
             let shown = String::from_utf8_lossy(&variant);
             let probe = sleeps(&shown);
             for rules in [Ruleset::V13_0, Ruleset::V13_1] {
-                let expected = reference::matches_signature(&variant, rules) || probe;
+                // The delay forms added since (`additions`) match under the
+                // 13.1 rules wherever they start.
+                let added = rules == Ruleset::V13_1 && delay_form_anywhere(&variant);
+                let expected = reference::matches_signature(&variant, rules) || probe || added;
                 assert_eq!(
                     matches_signature(&variant, rules),
                     expected,
@@ -362,7 +366,12 @@ fn the_one_scan_matcher_decides_as_the_one_it_replaced() {
                 // The scan stops at a signature, so it has met every
                 // `javascript:` only of a text without one.
                 if !expected {
-                    assert_eq!(scheme, shown.contains("javascript:"), "{shown:?}");
+                    // The 13.1 rules also flag a `javascript:` that spaces
+                    // or character references may split.
+                    let split = rules == Ruleset::V13_1
+                        && (0..variant.len())
+                            .any(|at| super::super::additions::split_scheme_at(&variant, at));
+                    assert_eq!(scheme, shown.contains("javascript:") || split, "{shown:?}");
                     schemes += usize::from(scheme);
                     rust_sleeps += usize::from(shown.contains("sleep("));
                 }
@@ -378,6 +387,12 @@ fn the_one_scan_matcher_decides_as_the_one_it_replaced() {
     assert!(probes > 1_000, "{probes}");
     assert!(rust_sleeps > 100, "{rust_sleeps}");
     assert!(schemes > 1_000, "{schemes}");
+}
+
+/// Whether a delay form of the `additions` module starts somewhere in `text`.
+fn delay_form_anywhere(text: &[u8]) -> bool {
+    use super::super::additions::{pg_sleep_call, spaced_sleep_call};
+    (0..text.len()).any(|at| spaced_sleep_call(text, at) || pg_sleep_call(&text[at..]))
 }
 
 #[test]
