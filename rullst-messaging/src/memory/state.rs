@@ -8,6 +8,8 @@ pub(super) struct State {
     pub(super) topics: HashMap<crate::TopicName, TopicState>,
     pub(super) leases: HashMap<String, LeasePointer>,
     pub(super) retained_messages: usize,
+    /// Payload bytes of the retained messages, for the opt-in ceiling.
+    pub(super) retained_bytes: usize,
     pub(super) subscriptions: usize,
 }
 

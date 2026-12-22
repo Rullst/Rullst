@@ -30,6 +30,9 @@ pub(super) const SCHEMA: &[(&str, &str)] = &[
 /// Jobs one learner may retain in one course by default.
 const LEARNER_JOBS: u32 = 100;
 
+/// Lifetime beyond the wall limit that a job needs to be claimed by default.
+const DEFAULT_CLAIM_MARGIN_SECONDS: i64 = 5;
+
 /// `max_jobs` is store-wide across tenants and counts terminal jobs until
 /// `purge_terminal` (at least 24 hours later), so it bounds submissions per
 /// rolling day. One learner may retain at most 100 jobs per course, or
@@ -45,6 +48,7 @@ pub struct StoreConfig {
     pub(super) profile: ExecutionProfile,
     pub(super) learner_jobs: u32,
     pub(super) tenant_exercises: Option<u32>,
+    pub(super) strict_lease_margin: bool,
 }
 impl StoreConfig {
     pub fn new(
@@ -63,6 +67,7 @@ impl StoreConfig {
             profile,
             learner_jobs: LEARNER_JOBS.min(max_jobs),
             tenant_exercises: None,
+            strict_lease_margin: false,
         })
     }
     /// Jobs one learner may retain in one course, from 1 to `max_jobs`
@@ -85,6 +90,33 @@ impl StoreConfig {
         }
         self.tenant_exercises = Some(maximum);
         Ok(self)
+    }
+    /// Claims a job only while it can hold the whole lease (13.1, opt-in).
+    ///
+    /// A lease ends 15 seconds after the wall limit, counted from the claim,
+    /// but by default a job is claimed while more than its wall limit plus 5
+    /// seconds of lifetime remain, and its lease is capped at the job's
+    /// expiry: as little as 6 seconds after the wall limit
+    /// ([`LeasedJob::report_margin`](super::LeasedJob::report_margin)). With
+    /// this setting `claim_next`, and a retry after `reconcile_cleanup`,
+    /// expire a job with no more than wall limit plus 15 seconds left, so every
+    /// lease has the full 15 seconds, and `submit` refuses a lifetime that
+    /// short (`InvalidInput` for `ttl_seconds`, `Expired` for the Submit
+    /// permission). A job with 6 to 15 seconds of slack then ends `Expired`
+    /// without running instead of running with a shorter margin. It is not
+    /// persisted: give it to every process that submits or claims.
+    #[must_use]
+    pub fn strict_lease_margin(mut self) -> Self {
+        self.strict_lease_margin = true;
+        self
+    }
+    /// Lifetime beyond the wall limit that a job needs to be queued or claimed.
+    pub(super) fn claim_margin(&self) -> i64 {
+        if self.strict_lease_margin {
+            super::leasing::LEASE_MARGIN_SECONDS
+        } else {
+            DEFAULT_CLAIM_MARGIN_SECONDS
+        }
     }
     pub(super) fn binding(&self, key: &ContentKey) -> Result<String, Error> {
         let key = key.binding();

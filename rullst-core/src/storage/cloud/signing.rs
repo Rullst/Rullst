@@ -96,6 +96,33 @@ pub(super) fn headers_with_extra(
     sign_headers(config, region, method, url, body, now, headers)
 }
 
+/// Signs a `PUT` whose body is streamed from a file: `payload_sha256` is the
+/// lowercase hexadecimal SHA-256 of the bytes that will be sent, which S3
+/// checks against the body it receives.
+#[cfg(all(not(target_arch = "wasm32"), feature = "orm"))]
+pub(super) fn headers_for_streamed_put(
+    config: &CloudStorageConfig,
+    region: &str,
+    url: &Url,
+    payload_sha256: String,
+    now: SystemTime,
+) -> Result<HeaderMap, CloudError> {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        reqwest::header::CONTENT_TYPE,
+        HeaderValue::from_static("application/octet-stream"),
+    );
+    sign_with_payload(
+        config,
+        region,
+        &Method::PUT,
+        url,
+        payload_sha256,
+        now,
+        headers,
+    )
+}
+
 /// Signs `headers` (plus `host`, `x-amz-date` and `x-amz-content-sha256`)
 /// exactly as given; the URL path must already be the canonical URI.
 #[allow(clippy::too_many_arguments)]
@@ -105,6 +132,26 @@ fn sign_headers(
     method: &Method,
     url: &Url,
     body: &[u8],
+    now: SystemTime,
+    headers: HeaderMap,
+) -> Result<HeaderMap, CloudError> {
+    // Never give upload bytes to the signer's optional raw-body trace formatter.
+    let digest = <sha2::Sha256 as sha2::Digest>::digest(body);
+    let mut checksum = String::with_capacity(64);
+    for byte in digest.iter() {
+        write!(checksum, "{byte:02x}").map_err(|_| CloudError::Signing)?;
+    }
+    sign_with_payload(config, region, method, url, checksum, now, headers)
+}
+
+/// [`sign_headers`] for a body whose SHA-256 (lowercase hexadecimal) is known.
+#[allow(clippy::too_many_arguments)]
+fn sign_with_payload(
+    config: &CloudStorageConfig,
+    region: &str,
+    method: &Method,
+    url: &Url,
+    payload_sha256: String,
     now: SystemTime,
     mut headers: HeaderMap,
 ) -> Result<HeaderMap, CloudError> {
@@ -130,17 +177,11 @@ fn sign_headers(
             ))
         })
         .collect::<Result<_, CloudError>>()?;
-    // Never give upload bytes to the signer's optional raw-body trace formatter.
-    let digest = <sha2::Sha256 as sha2::Digest>::digest(body);
-    let mut checksum = String::with_capacity(64);
-    for byte in digest.iter() {
-        write!(checksum, "{byte:02x}").map_err(|_| CloudError::Signing)?;
-    }
     let request = SignableRequest::new(
         method.as_str(),
         url.as_str(),
         signable_headers.iter().copied(),
-        SignableBody::Precomputed(checksum),
+        SignableBody::Precomputed(payload_sha256),
     )
     .map_err(|_| CloudError::Signing)?;
     // Upstream trace instrumentation includes the request URI; object keys are private.

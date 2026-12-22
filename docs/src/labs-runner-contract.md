@@ -82,7 +82,12 @@ of attempts (marked `Expired`). A job is claimed only while more than its wall
 limit plus 5 seconds of lifetime remain, and at most twice. Each claim creates a
 fresh random nonce and a lease that ends at the claim time plus the wall limit
 plus 15 seconds, capped at the job's expiry. `LeasedJob` exposes `scope()`,
-`id()`, `revision()`, `expires_at()` (the lease end) and `input()`.
+`id()`, `revision()`, `expires_at()` (the lease end), `report_margin()` (13.1:
+the seconds between the wall limit, counted from the claim, and the lease end)
+and `input()`. A store opened with `StoreConfig::strict_lease_margin()` (13.1,
+opt-in) claims a job only while more than its wall limit plus 15 seconds
+remain, so every lease has the full 15 seconds; `submit` then refuses shorter
+lifetimes, and a job with less slack ends `Expired` without running.
 
 ### 3. Hand the worker its input
 
@@ -120,7 +125,9 @@ the job has that much lifetime left, but a job claimed close to its expiry gets
 a lease capped at that expiry, which can be as little as 6 seconds after the
 wall limit; `claim_next` takes the job closest to expiry first, so under a
 backlog this is common. Budget the stop, teardown, signing and `complete` call
-from `job.expires_at()`, not from a fixed 15 seconds. Reported in time, the job
+from `job.expires_at()` or `job.report_margin()`, not from a fixed 15 seconds:
+your own wall deadline starts after the claim, so when the margin is short, stop
+the worker early enough that the report still reaches `complete`. Reported in time, the job
 becomes `Failed` with `JobResult::Rejected { failure: TimeLimit, .. }`, so the learner
 and the application can tell a time limit from the learner's own
 cancellation, which ends `Cancelled` without a result. When teardown cannot be

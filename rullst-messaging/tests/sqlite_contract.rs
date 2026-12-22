@@ -8,9 +8,9 @@ use rullst_messaging::{
     PublishRequest, PurgeRequest, ReceiveRequest, RetryDisposition, SqliteBroker, StartPosition,
     SubscriptionRequest,
 };
-use sqlite_support::{cleanup, config, fixture};
+use sqlite_support::{cleanup, config, config_with_limits, fixture};
 use std::time::Duration;
-use support::{ManualClock, run_core_contract};
+use support::{ManualClock, run_core_contract, run_retire_contract};
 
 #[tokio::test]
 async fn sqlite_broker_passes_the_shared_contract() {
@@ -21,6 +21,18 @@ async fn sqlite_broker_passes_the_shared_contract() {
             .expect("open SQLite broker");
     run_core_contract(&broker).await;
     drop(broker);
+    cleanup(&path);
+}
+
+#[tokio::test]
+async fn sqlite_broker_retires_groups_under_the_shared_contract() {
+    let (path, url) = fixture("retire-contract");
+    let config = config_with_limits("sqlite-retire", 3, 2, 3, 4 * 1024);
+    let broker = SqliteBroker::connect_with_clock(url, config, ManualClock::new(10_000))
+        .await
+        .expect("open SQLite broker");
+    run_retire_contract(&broker).await;
+    broker.close().await;
     cleanup(&path);
 }
 

@@ -70,7 +70,7 @@ From the outermost layer to your handler:
 | 3 | CORS allowlist | Core baseline | `[security] cors_allow_origins` |
 | 4 | WAF | Core baseline | Automatic: refuses in staging/production, only logs in development, off in test |
 | 5 | CSRF (and exact machine endpoints) | Core baseline | Automatic; `Server::with_machine_endpoints` for API, webhook and mTLS routes |
-| 6 | Readiness and drain, Traffic Shield, per-peer rate limit (with `behavior = "13.1"` the rate limit runs between layers 3 and 4) | Core `Server` | `with_lifecycle`, `shield`, `rate_limit` |
+| 6 | Readiness and drain, Traffic Shield, per-peer rate limit (with `behavior = "13.1"` Traffic Shield and the rate limit run between layers 3 and 4) | Core `Server` | `with_lifecycle`, `shield`, `rate_limit` |
 | 7 | Honeypot trap paths and peer bans | `rullst-security` | `HoneypotLayer` |
 | 8 | Response secret masking | `rullst-security` | `DlpResponseLayer` |
 | 9 | Per-route guards | `rullst-security` | `cswsh_guard_middleware` on WebSocket routes, `json_schema_guard_middleware` on JSON write routes |
@@ -91,13 +91,25 @@ limiter does not exempt takes a token and then passes the WAF and CSRF as
 before, and counts against the budget even when they refuse it. The limiter
 comes before the WAF's checks of the path, query and headers too: they cost
 CPU time in proportion to the head's size, and a client sending refused
-requests is then limited like any other. Readiness, drain and Traffic Shield
-stay after the baseline.
+requests is then limited like any other. Since 13.1.0-rc.2 Traffic Shield
+admits in the same place, just before the limiter: a request it sheds gets
+its `503` before the WAF screens anything of it, before CSRF reads its body
+and without taking a token, and an admitted request counts as active until
+the layers and the handler inside are done with it (or it is dropped: a
+panic, a client that goes away, a body deadline). A shed response carries
+no CSRF cookie, because CSRF never ran. Because a request is admitted before
+its body is read, one whose client is still sending its body counts as
+active: use the shield with `Server::request_body_timeout`, and limit
+connections per client address at the reverse proxy, so slow bodies cannot
+hold the active count. Readiness and drain stay
+after the baseline, so an overloaded server that is also draining answers
+with Traffic Shield's `503`.
 
 Without that setting (or with `behavior = "13.0"`) layers 2 to 5 run before
 layer 6, as in 13.0.0: a request that the WAF or CSRF refuses never takes a
 rate-limit token, and the WAF reads and screens a textual body of up to
-1 MiB before Traffic Shield or the rate limiter sees the request.
+1 MiB before Traffic Shield or the rate limiter sees the request, so a
+request that Traffic Shield then sheds has cost that work.
 
 Under either setting, the limiter and Traffic Shield exempt only a bare
 health probe: an exact `GET` or `HEAD` of `/health` or `/ready` whose body
@@ -133,7 +145,16 @@ request in line. The deadline is checked when a slot frees, not by a timer,
 so a request is refused at the latest when the first screening running at
 its deadline ends. The wait starts once the body has arrived, so a client
 sending its body slowly holds a connection and up to 1 MiB of memory, but no
-slot; the WAF sets no time limit on reading a body. Since 13.1.0-rc.2
+slot; the WAF sets no time limit on reading a body.
+
+The request head costs the same CPU time per byte. Since 13.1.0-rc.2, under
+either `behavior`, a head whose screened parts (path and query,
+`User-Agent`, `Referer` and cookies) add up to more than 64 KiB is screened
+in one of the same slots (the URI and header values are shared, not
+copied; only the `User-Agent` blocklist is), with the same five-second wait and the same
+`503 body-screening-busy`; a smaller head is screened on the worker that
+read it. The verdicts do not change. Limit header sizes in the reverse
+proxy too. Since 13.1.0-rc.2
 `Server` can set one for every reader, together with a connection limit
 ([connection and request limits](#connection-and-request-limits)).
 

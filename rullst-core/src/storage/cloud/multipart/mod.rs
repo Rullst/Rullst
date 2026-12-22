@@ -3,6 +3,8 @@ mod codec;
 mod operations;
 pub(crate) mod protocol;
 pub(crate) mod transport;
+#[cfg(all(not(target_arch = "wasm32"), feature = "orm"))]
+pub(crate) mod upload_file;
 
 use super::{CloudClient, CloudError};
 use crate::storage::{Storage, StorageError, TenantStorage};

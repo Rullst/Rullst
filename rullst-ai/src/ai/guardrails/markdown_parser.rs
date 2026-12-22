@@ -33,14 +33,20 @@ fn readings() -> [Options; 3] {
 /// Whether a CommonMark or extended reading of `text` holds an image whose
 /// destination is not certainly local.
 pub(super) fn has_remote_image(text: &str) -> bool {
-    // An image starts with `!` directly followed by `[` in every reading.
-    if !text.contains("![") {
+    if !could_hold_image(text) {
         return false;
     }
     let text = unify_line_endings(text);
     readings()
         .into_iter()
         .any(|options| Parser::new_ext(&text, options).any(|event| remote_image(&event)))
+}
+
+/// Whether `text` could hold an image for this reader: an image starts with
+/// `!` directly followed by `[` in every reading. [`has_remote_image`] is
+/// false for a text where this is false.
+pub(super) fn could_hold_image(text: &str) -> bool {
+    text.contains("![")
 }
 
 /// `text` with every `\r\n` and lone `\r` turned into `\n`. CommonMark reads

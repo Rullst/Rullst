@@ -25,7 +25,7 @@ mod traffic;
 
 pub(crate) use access_log::{Refusal, refused};
 pub(crate) use static_cache::is_fingerprinted;
-pub(crate) use traffic::ServerRateLimit;
+pub(crate) use traffic::BaselineAdmission;
 
 #[cfg(test)]
 pub(crate) static TEST_ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

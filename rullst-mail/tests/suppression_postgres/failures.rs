@@ -117,7 +117,17 @@ pub async fn run(url: &str) {
             .unwrap()
             .is_none()
     );
-    // A real lock deadline must fail closed instead of ignoring current state.
+    // A lookup takes no namespace lock and writes nothing: it answers while
+    // a writer holds the lock, and sees what was committed before it.
+    store
+        .record(event(
+            "before-lock",
+            "before@example.com",
+            SuppressionReason::Manual,
+            time,
+        ))
+        .await
+        .unwrap();
     let mut lock = raw.begin().await.unwrap();
     sqlx::query(
         "SELECT namespace FROM rullst_mail_pg_suppression_control WHERE namespace = $1 FOR UPDATE",
@@ -127,12 +137,40 @@ pub async fn run(url: &str) {
     .await
     .unwrap();
     let started = std::time::Instant::now();
+    assert!(store.lookup("unknown@example.com").await.unwrap().is_none());
+    assert!(store.lookup("before@example.com").await.unwrap().is_some());
+    assert!(started.elapsed() < Duration::from_secs(2));
+    // A write's real lock deadline must fail closed instead of ignoring
+    // current state.
     assert!(matches!(
-        store.lookup("unknown@example.com").await,
+        store
+            .record(event(
+                "locked",
+                "locked@example.com",
+                SuppressionReason::Manual,
+                time,
+            ))
+            .await,
         Err(SuppressionError::StorageUnavailable(_))
     ));
-    assert!(started.elapsed() < Duration::from_secs(11));
+    assert!(started.elapsed() < Duration::from_secs(13));
     lock.rollback().await.unwrap();
+    let behind = (now() - 100) as i64;
+    sqlx::query("UPDATE rullst_mail_pg_suppression_control SET last_now = $1 WHERE namespace = $2")
+        .bind(behind)
+        .bind(&namespace)
+        .execute(&raw)
+        .await
+        .unwrap();
+    assert!(store.lookup("unknown@example.com").await.unwrap().is_none());
+    let unchanged: i64 = sqlx::query_scalar(
+        "SELECT last_now FROM rullst_mail_pg_suppression_control WHERE namespace = $1",
+    )
+    .bind(&namespace)
+    .fetch_one(&raw)
+    .await
+    .unwrap();
+    assert_eq!(unchanged, behind);
     store
         .record(event(
             "after-lock",

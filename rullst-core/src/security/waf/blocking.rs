@@ -7,8 +7,9 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
 
-/// The largest body screened on the worker thread that read it; a larger
-/// one is screened on Tokio's blocking pool.
+/// The largest body, or screened part of a request head ([`super::head`]),
+/// screened on the worker thread that read it; a larger one is screened on
+/// Tokio's blocking pool.
 const INLINE_SCREEN_BYTES: usize = 64 * 1024;
 
 /// How long a large body may wait for a screening permit: one that has
@@ -22,7 +23,7 @@ const INLINE_SCREEN_BYTES: usize = 64 * 1024;
 /// request holds its body (at most 1 MiB) in memory; the bound keeps that
 /// memory from growing while a client keeps sending bodies faster than they
 /// can be screened.
-const SCREENING_WAIT: Duration = Duration::from_secs(5);
+pub(super) const SCREENING_WAIT: Duration = Duration::from_secs(5);
 
 /// How many large bodies the process screens at once.
 static SCREENING_PERMITS: OnceLock<Arc<Semaphore>> = OnceLock::new();
@@ -48,8 +49,9 @@ pub(super) async fn screen_body(
     }
 }
 
-/// Whether a body of `length` bytes is screened on the blocking pool.
-fn screens_off_worker(length: usize) -> bool {
+/// Whether a body, or the screened part of a head, of `length` bytes is
+/// screened on the blocking pool.
+pub(super) fn screens_off_worker(length: usize) -> bool {
     length > INLINE_SCREEN_BYTES
 }
 
@@ -57,12 +59,12 @@ fn screens_off_worker(length: usize) -> bool {
 /// blocking pool holds one until it finishes, so large bodies wait for a
 /// permit instead of filling the pool that Argon2 hashing and file access
 /// share, and at most that many body copies exist at once.
-fn screening_permits() -> &'static Arc<Semaphore> {
+pub(super) fn screening_permits() -> &'static Arc<Semaphore> {
     SCREENING_PERMITS.get_or_init(|| Arc::new(Semaphore::new(permit_count())))
 }
 
 /// The number of screening permits: one per available CPU, at least two.
-fn permit_count() -> usize {
+pub(super) fn permit_count() -> usize {
     std::thread::available_parallelism()
         .map_or(2, std::num::NonZeroUsize::get)
         .clamp(2, 1024)
@@ -77,7 +79,7 @@ fn permit_count() -> usize {
 /// nothing taken. Once the permit is taken it moves into the blocking task
 /// and is released when `screen` returns, even if the request was dropped
 /// meanwhile, so the permits count the screenings that run.
-async fn off_worker(
+pub(super) async fn off_worker(
     permits: &Arc<Semaphore>,
     wait: Duration,
     screen: impl FnOnce() -> Option<Rule> + Send + 'static,

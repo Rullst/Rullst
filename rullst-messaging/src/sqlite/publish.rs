@@ -116,6 +116,10 @@ impl<C: Clock> SqliteBroker<C> {
         let (headers_json, stored_payload) =
             self.storage
                 .encode_message(binding, request.headers(), request.payload())?;
+        if let Some(limit) = self.config.max_retained_bytes() {
+            self.check_retained_bytes(connection, stored_payload.len(), limit)
+                .await?;
+        }
         sqlx::query("INSERT INTO rullst_messaging_messages (namespace, topic, sequence, message_id, event_kind, content_type, headers_json, payload, published_at_ms, idempotency_key, fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .bind(self.config.namespace().as_str())
             .bind(request.topic().as_str())
@@ -147,6 +151,37 @@ impl<C: Clock> SqliteBroker<C> {
             "durable messaging publication accepted"
         );
         Ok(PublishReceipt::new(message_id, false, now))
+    }
+
+    /// Refuses a publication whose stored payload would take the namespace's
+    /// stored payload bytes above the opt-in ceiling. Like the message count
+    /// above, the sum visits every retained row of the namespace.
+    async fn check_retained_bytes(
+        &self,
+        connection: &mut SqliteConnection,
+        stored_bytes: usize,
+        limit: usize,
+    ) -> Result<()> {
+        let retained: (i64,) = sqlx::query_as(
+            "SELECT COALESCE(SUM(length(payload)), 0) FROM rullst_messaging_messages WHERE namespace = ?",
+        )
+        .bind(self.config.namespace().as_str())
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(|_| storage_error("sum retained bytes"))?;
+        let retained = usize::try_from(retained.0).map_err(|_| MessagingError::CorruptStorage {
+            context: "retained byte count",
+        })?;
+        if retained
+            .checked_add(stored_bytes)
+            .is_none_or(|total| total > limit)
+        {
+            return Err(MessagingError::CapacityExceeded {
+                resource: "retained message bytes",
+                limit,
+            });
+        }
+        Ok(())
     }
 
     pub(super) async fn subscribe_inner(

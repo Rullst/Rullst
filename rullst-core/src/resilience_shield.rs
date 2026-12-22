@@ -201,7 +201,10 @@ pub(super) fn classify_traffic_pressure(
     }
 }
 
-struct ActiveRequestGuard<'a>(&'a AtomicUsize);
+/// One request counted as active by a [`TrafficShield`]: dropping it, when
+/// the request ends in any way (its response, a panic, or its future
+/// dropped), takes the request off the count.
+pub(crate) struct ActiveRequestGuard<'a>(&'a AtomicUsize);
 
 impl<'a> Drop for ActiveRequestGuard<'a> {
     fn drop(&mut self) {
@@ -214,8 +217,60 @@ impl<'a> Drop for ActiveRequestGuard<'a> {
 /// Rejections are reported on stderr at most once per second per shield,
 /// with the number of rejections suppressed since the previous line, so
 /// overload never turns into one blocking log write per request.
-#[cfg_attr(mutants, mutants::skip)]
 pub async fn backpressure_middleware(shield: TrafficShield, req: Request, next: Next) -> Response {
+    match admit(&shield).await {
+        Ok(_active) => next.run(req).await,
+        Err(refusal) => refusal.response(),
+    }
+}
+
+/// Why Traffic Shield refused a request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShieldRefusal {
+    /// The shield's monitors could not start.
+    Unavailable,
+    /// The server is under critical pressure: the request is shed.
+    Saturated,
+}
+
+impl ShieldRefusal {
+    /// The `503` for this refusal, marked as Traffic Shield's for the
+    /// access log.
+    pub(crate) fn response(self) -> Response {
+        let response = match self {
+            Self::Unavailable => {
+                let mut response = Response::new(axum::body::Body::from(
+                    "Traffic Shield monitoring is unavailable.",
+                ));
+                *response.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
+                response
+            }
+            Self::Saturated => Response::builder()
+                .status(StatusCode::SERVICE_UNAVAILABLE)
+                .header(axum::http::header::RETRY_AFTER, "5")
+                .header(
+                    axum::http::header::CONTENT_TYPE,
+                    "text/plain; charset=utf-8",
+                )
+                .body(axum::body::Body::from(
+                    "Service Temporarily Saturated. Please try again soon.",
+                ))
+                .unwrap_or_else(|_| {
+                    let mut response = Response::new(axum::body::Body::empty());
+                    *response.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
+                    response
+                }),
+        };
+        crate::server::refused(response, crate::server::Refusal::TRAFFIC_SHIELD)
+    }
+}
+
+/// Admits one request through `shield`: the guard that counts it as active
+/// until dropped, after a 25 ms pause under moderate pressure, or why it is
+/// refused: under critical pressure, or when the shield's monitors cannot
+/// start.
+#[cfg_attr(mutants, mutants::skip)]
+pub(crate) async fn admit(shield: &TrafficShield) -> Result<ActiveRequestGuard<'_>, ShieldRefusal> {
     if let Err(error) = shield.start() {
         if let Some(suppressed) = shield
             .monitors
@@ -226,15 +281,11 @@ pub async fn backpressure_middleware(shield: TrafficShield, req: Request, next: 
                 "Traffic Shield is unavailable: {error} ({suppressed} similar rejections suppressed)"
             ));
         }
-        let mut response = Response::new(axum::body::Body::from(
-            "Traffic Shield monitoring is unavailable.",
-        ));
-        *response.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
-        return crate::server::refused(response, crate::server::Refusal::TRAFFIC_SHIELD);
+        return Err(ShieldRefusal::Unavailable);
     }
 
     let active = shield.active_requests.fetch_add(1, Ordering::SeqCst);
-    let _guard = ActiveRequestGuard(&shield.active_requests);
+    let guard = ActiveRequestGuard(&shield.active_requests);
 
     let lag = shield.event_loop_lag();
     let db_lat = shield.db_latency();
@@ -253,29 +304,12 @@ pub async fn backpressure_middleware(shield: TrafficShield, req: Request, next: 
             ));
         }
 
-        let shed = match Response::builder()
-            .status(StatusCode::SERVICE_UNAVAILABLE)
-            .header(axum::http::header::RETRY_AFTER, "5")
-            .header(
-                axum::http::header::CONTENT_TYPE,
-                "text/plain; charset=utf-8",
-            )
-            .body(axum::body::Body::from(
-                "Service Temporarily Saturated. Please try again soon.",
-            )) {
-            Ok(res) => res,
-            Err(_) => {
-                let mut res = Response::new(axum::body::Body::empty());
-                *res.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
-                res
-            }
-        };
-        return crate::server::refused(shed, crate::server::Refusal::TRAFFIC_SHIELD);
+        return Err(ShieldRefusal::Saturated);
     }
 
     if pressure == TrafficPressure::Moderate {
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
 
-    next.run(req).await
+    Ok(guard)
 }

@@ -26,8 +26,8 @@
   the WAF and CSRF, in the static and the hot-reload server. A request over
   its budget gets `429` before the WAF screens its path, query, headers or
   body, before a signed webhook is verified and before CSRF reads a form
-  body; requests that the WAF, CSRF, lifecycle admission or Traffic Shield
-  refuse now take a token too. The default client key, the exemptions and
+  body; requests that the WAF, CSRF or lifecycle admission refuse now take a
+  token too. The default client key, the exemptions and
   the `429` response with its security headers are unchanged; a custom key
   extractor runs before the WAF step and CSRF, so it no longer sees an
   extension that a `MachineRequestVerifier` attached or `CsrfToken`. Such a
