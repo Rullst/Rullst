@@ -2,8 +2,11 @@
 //! logs the requests that staging and production would refuse.
 
 use super::{
-    MAX_INSPECTED_REQUEST_BYTES, MultipartFieldInspection, Rule, Ruleset, blocking::screen_body,
-    body_is_inspected, exempt_fields, mark_multipart_fields, screen_body_headers, screen_head,
+    MAX_INSPECTED_REQUEST_BYTES, MultipartFieldInspection, Rule, Ruleset,
+    blocking::screen_body,
+    body_is_inspected, exempt_fields,
+    in_flight::{Reservation, reservation},
+    mark_multipart_fields, screen_body_headers, screen_head, security_config,
     signed_webhook_policy,
 };
 use axum::{
@@ -26,6 +29,9 @@ use std::pin::Pin;
 /// in full. A body that fails to arrive gets `400`, as the handler could not
 /// read it either. [`crate::uploads::Multipart`] logs multipart text fields
 /// the same way.
+///
+/// Over `[security] waf_max_body_bytes_in_flight`, the request is logged as
+/// `body-screening-busy` and passed on with its body not inspected.
 ///
 /// The body of a signed-webhook machine endpoint is not inspected, as in
 /// [`super::with_waf`]; here the CSRF layer inside the baseline authenticates
@@ -50,10 +56,12 @@ pub(crate) async fn with_waf_report(
         would_refuse(rule, req.uri().path());
         return next.run(req).await;
     }
+    let mut reservation = reservation(security_config(&req).waf_max_body_bytes_in_flight);
 
     let exempt = exempt_fields(&req).to_vec();
     let (parts, body) = req.into_parts();
-    let body = match read_up_to(body, MAX_INSPECTED_REQUEST_BYTES).await {
+    let read = read_up_to(body, MAX_INSPECTED_REQUEST_BYTES, reservation.as_mut()).await;
+    let body = match read {
         Read::Complete(bytes) => {
             if let Some(rule) = screen_body(&parts.headers, &bytes, rules, exempt).await {
                 would_refuse(rule, parts.uri.path());
@@ -64,6 +72,10 @@ pub(crate) async fn with_waf_report(
             would_refuse(Rule::BodyUnreadable, parts.uri.path());
             body
         }
+        Read::OverBound(body) => {
+            would_refuse(Rule::BodyScreeningBusy, parts.uri.path());
+            body
+        }
         Read::Failed => {
             return crate::server::refused(
                 (StatusCode::BAD_REQUEST, "Failed to read request body").into_response(),
@@ -71,6 +83,8 @@ pub(crate) async fn with_waf_report(
             );
         }
     };
+    // The handler holds the body from here; it no longer counts.
+    drop(reservation);
     next.run(Request::from_parts(parts, body)).await
 }
 
@@ -89,12 +103,20 @@ enum Read {
     Complete(Bytes),
     /// A body over the limit: the frames read so far, then the rest.
     TooLarge(Body),
+    /// A body whose next frame `waf_max_body_bytes_in_flight` had no room
+    /// for: the frames read so far, then the rest.
+    OverBound(Body),
     /// The body failed before its end.
     Failed,
 }
 
-/// Reads `body` until it ends or exceeds `limit` bytes.
-async fn read_up_to(mut body: Body, limit: usize) -> Read {
+/// Reads `body` until it ends or exceeds `limit` bytes, adding each frame
+/// to `reservation` when there is one.
+async fn read_up_to(
+    mut body: Body,
+    limit: usize,
+    mut reservation: Option<&mut Reservation<'_>>,
+) -> Read {
     let mut frames = VecDeque::new();
     let mut length = 0_usize;
     loop {
@@ -102,8 +124,15 @@ async fn read_up_to(mut body: Body, limit: usize) -> Read {
             None => break,
             Some(Err(_)) => return Read::Failed,
             Some(Ok(frame)) => {
-                length = length.saturating_add(frame.data_ref().map_or(0, Bytes::len));
+                let size = frame.data_ref().map_or(0, Bytes::len);
+                length = length.saturating_add(size);
+                let fits = reservation
+                    .as_deref_mut()
+                    .is_none_or(|reserved| reserved.grow(size));
                 frames.push_back(frame);
+                if !fits {
+                    return Read::OverBound(crate::security::csrf_multipart::replay(frames, body));
+                }
                 if length > limit {
                     return Read::TooLarge(crate::security::csrf_multipart::replay(frames, body));
                 }
