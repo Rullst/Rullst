@@ -1540,7 +1540,15 @@ Mailjet and Mailtrap transports added in 12.1 were removed in 13.0.
 the scan ends; a scan that cannot finish is `Unavailable`, so the guard refuses
 the message. `TrackingVerifier` drops expired tokens in expiry order instead of
 walking every remembered token on each call; it still refuses a new token while
-`max_entries` live ones are remembered.
+`max_entries` live ones are remembered. A queued mail job carries an optional
+`delivery_id`, generated when it is enqueued, in the unchanged schema version 1:
+13.0 workers ignore it and 13.1 workers deliver 13.0 jobs without one. The
+worker passes it to `send_with_delivery_id` or, for a tenant,
+`MailDriver::send_for_tenant_with_delivery_id`, whose default keeps the tenant
+and drops the ID; every built-in wrapper and the tenant resolver forward both.
+Only Resend uses it (`Idempotency-Key`, 24 hours), so delivery stays
+at-least-once elsewhere. `PaidInvoiceDelivery::deduplicated` opts in to sending
+its `delivery_key` as that ID.
 
 **v13 Mail provider scope:** `rullst-mail` keeps Resend, AWS SES (native SigV4
 behind `aws-ses`, or the offline fixture and explicit bearer proxy), SendPulse

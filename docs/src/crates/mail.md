@@ -169,6 +169,21 @@ sent again only after `Queue::retry_failed_job`. Automate that for transient
 failures, or deliver through an outbox with its own retry policy (as account
 mail does), when provider blips must be retried without an operator.
 
+Each job carries a random delivery ID from the moment it is enqueued, and every
+attempt passes it to the driver (since 13.1). Resend receives it as
+`Idempotency-Key` and keeps keys for 24 hours, so within that time a job
+repeated after a lost response or a stopped worker does not send a second copy.
+SMTP, SES and SendPulse have no such key and stay at-least-once. A tenant's job
+uses `MailDriver::send_for_tenant_with_delivery_id`; a custom driver that does
+not implement it receives `send_for_tenant` as before. Jobs enqueued by 13.0
+carry no ID, and 13.0 workers ignore it.
+
+`PaidInvoiceDelivery` also gets a new ID for each `send`. Call
+`.deduplicated()` to pass its `delivery_key` instead, so that Resend delivers
+that invoice once in 24 hours however often the application sends it. Leave it
+out for a "send my receipt again" action, which Resend would then answer with
+success without delivering anything.
+
 `Mail::enqueue`, and `Mail::send` after `Mail::init_queue`, run the pre-flight
 pipeline and apply the default sender before writing a `rullst_mail_send` job
 whose JSON payload is a versioned envelope (schema version 1) holding the

@@ -252,6 +252,20 @@ where
             .send_for_tenant(tenant_id, prepared.message())
             .await
     }
+
+    async fn send_for_tenant_with_delivery_id(
+        &self,
+        tenant_id: &str,
+        message: &Message,
+        delivery_id: &str,
+    ) -> Result<(), MailError> {
+        crate::drivers::traits::validate_delivery_id(delivery_id)?;
+        let prepared = DeliveryPipeline::prepare_for_tenant(tenant_id, message)?;
+        self.inspect_all(prepared.message()).await?;
+        self.driver
+            .send_for_tenant_with_delivery_id(tenant_id, prepared.message(), delivery_id)
+            .await
+    }
 }
 
 fn inspect_text(content: &[u8]) -> Result<(), AttachmentInspectionError> {

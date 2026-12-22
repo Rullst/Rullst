@@ -48,6 +48,18 @@ impl MailDriver for ResendDriver {
         super::traits::validate_delivery_id(delivery_id)?;
         self.send_request(message, Some(delivery_id)).await
     }
+
+    async fn send_for_tenant_with_delivery_id(
+        &self,
+        tenant_id: &str,
+        message: &Message,
+        delivery_id: &str,
+    ) -> Result<(), MailError> {
+        super::traits::validate_delivery_id(delivery_id)?;
+        let prepared = DeliveryPipeline::prepare_for_tenant(tenant_id, message)?;
+        self.send_request(prepared.message(), Some(delivery_id))
+            .await
+    }
 }
 
 impl ResendDriver {
