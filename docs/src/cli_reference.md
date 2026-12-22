@@ -1057,7 +1057,7 @@ SQLx query builders, and there is no Turso version of them. It generates and
 registers:
 
 - `src/models/realtime_chat.rs` (`ChatRoom`, `ChatRoomMember`, `ChatRoomMessage`, `ChatMessageReport`),
-- `src/controllers/realtime_chat.rs` (`ChatHub`, SSR `html!` room view, live `RealtimeSse::subscribe_revalidated` stream, `TenantRealtime`, `TenantPresence`, per-member `RateLimiter`, message reporting, and moderator/admin actions), and
+- `src/controllers/realtime_chat.rs` (`ChatHub`, SSR `html!` room view, live `RealtimeSse::channel_revalidated` stream, `TenantRealtime`, `TenantPresence`, per-member `RateLimiter`, message reporting, and moderator/admin actions), and
 - a reversible migration for `realtime_chat_rooms`, `realtime_chat_members`, `realtime_chat_messages`, and `realtime_chat_reports`.
 
 ```bash
