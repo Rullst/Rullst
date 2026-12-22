@@ -1,7 +1,7 @@
 use rullst_orm_macros::Orm;
 
 #[derive(Orm)]
-#[orm(table = "accounts", soft_delte, full_row_save)]
+#[orm(table = "accounts", soft_delee, full_row_save)]
 struct Account {
     id: i32,
 }
@@ -10,7 +10,7 @@ struct Account {
 #[orm(table = "profiles", full_row_save)]
 struct Profile {
     id: i32,
-    #[orm(db_defualt)]
+    #[orm(db_dfeault)]
     created_by: String,
 }
 

@@ -1,7 +1,7 @@
 use rullst_orm_macros::Nexus;
 
 #[derive(Nexus)]
-#[nexus(lable = "Accounts")]
+#[nexus(lbael = "Accounts")]
 struct Account {
     id: i32,
 }
@@ -16,7 +16,7 @@ struct Profile {
 #[derive(Nexus)]
 struct Contact {
     id: i32,
-    #[nexus(kind = "emial")]
+    #[nexus(kind = "emali")]
     address: String,
 }
 

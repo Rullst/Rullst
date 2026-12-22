@@ -223,7 +223,7 @@ async fn a_deployment_on_the_assumed_smtp_host_is_warned_about() {
         assert!(text.is_none_or(|text| text.contains("MAIL_HOST") && text.contains(name)));
     }
     // Not an error: such a worker sent mail before the warning existed.
-    environment.set("RULLST_ENV", "prodution");
+    environment.set("RULLST_ENV", "production2");
     let text = warning().await.unwrap();
     assert!(
         text.contains("MAIL_HOST") && text.contains("RULLST_ENV"),

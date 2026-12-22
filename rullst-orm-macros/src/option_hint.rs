@@ -80,7 +80,7 @@ pub(crate) const NEXUS_FIELD_KINDS: &[&str] = &[
     "url",
 ];
 
-/// ``unsupported ORM field option `db_defualt`; did you mean `db_default`?
+/// ``unsupported ORM field option `db_dfeault`; did you mean `db_default`?
 /// Expected one of: …``. `what` names the attribute (`"ORM field option"`).
 pub(crate) fn unsupported(what: &str, given: &str, known: &[&str]) -> String {
     let list = known
@@ -100,7 +100,7 @@ pub(crate) fn unsupported(what: &str, given: &str, known: &[&str]) -> String {
 
 /// The known option nearest to `given`, when it is close enough to be a typo:
 /// at most two edits, and fewer than half of its letters. Of two equally near
-/// options, the one with the same letters wins (`lable`: `label`, not `table`).
+/// options, the one with the same letters wins (`skpi`: `skip`, not `skpa`).
 fn closest<'a>(given: &str, known: &[&'a str]) -> Option<&'a str> {
     let letters = |text: &str| {
         let mut letters: Vec<char> = text.chars().collect();
@@ -145,17 +145,17 @@ mod tests {
     #[test]
     fn a_near_miss_is_named_and_another_word_only_gets_the_list() {
         assert_eq!(
-            unsupported("SQLx field option", "defualt", SQLX_FIELD_OPTIONS),
-            "unsupported SQLx field option `defualt`; did you mean `default`? Expected one of: `default`, `json`, `skip`"
+            unsupported("SQLx field option", "dfeault", SQLX_FIELD_OPTIONS),
+            "unsupported SQLx field option `dfeault`; did you mean `default`? Expected one of: `default`, `json`, `skip`"
         );
         assert_eq!(
             unsupported("SQLx field option", "mystery", SQLX_FIELD_OPTIONS),
             "unsupported SQLx field option `mystery`; expected one of: `default`, `json`, `skip`"
         );
         for (given, expected) in [
-            ("db_defualt", Some("db_default")),
-            ("soft_delte", None),
-            ("hiden", Some("hidden")),
+            ("db_dfeault", Some("db_default")),
+            ("soft_delee", None),
+            ("hidde", Some("hidden")),
             ("skp", Some("skip")),
             // Two edits of a four-letter word are another word.
             ("skxx", None),
@@ -165,10 +165,10 @@ mod tests {
         }
         // One edit of a three-letter word is still fewer than half of it.
         assert_eq!(closest("ulr", NEXUS_FIELD_KINDS), Some("url"));
-        // `table` is one edit away too, but `lable` has the letters of `label`.
-        assert_eq!(closest("lable", &["table", "label"]), Some("label"));
+        // `skpa` is one edit away too, but `skpi` has the letters of `skip`.
+        assert_eq!(closest("skpi", &["skpa", "skip"]), Some("skip"));
         assert_eq!(
-            closest("soft_delte", ORM_MODEL_OPTIONS),
+            closest("soft_delee", ORM_MODEL_OPTIONS),
             Some("soft_delete")
         );
     }
