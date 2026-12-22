@@ -259,3 +259,7 @@ async fn count(connection: &mut MySqlConnection) -> Result<u64, ChallengeError> 
         .map_err(|_| unavailable("count challenges"))?;
     count_from(entries)
 }
+
+#[cfg(test)]
+#[path = "mysql_tests.rs"]
+mod tests;
