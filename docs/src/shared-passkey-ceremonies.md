@@ -62,7 +62,22 @@ Configuration supplies a separately retained opaque deployment epoch, a maximum
 of 1–100,000 pending challenges and a 1–600 second lifetime. The maximum is one
 limit for every user: when it is reached, issuing fails with `Capacity` until
 challenges expire, and starting a ceremony needs no authentication in an
-account-first sign-in, so rate-limit the routes that start one per client. PostgreSQL owns one
+account-first sign-in, so rate-limit the routes that start one per client.
+
+By default each start adds a pending ceremony, so one binding can hold several
+until they expire or are consumed. Since 13.1.0,
+`SharedPasskeyAuth::with_one_pending_per_binding()` keeps at most one per
+binding and kind: starting a registration removes that binding's pending
+registration, and starting an authentication its pending authentication, in
+the same transaction as the insertion, and the removed challenge then fails
+with `Rejected`. A repeated start for the same binding then succeeds at full
+capacity instead of failing with `Capacity`. It does not bound starts for
+different bindings, and the binding includes the session reference: give each
+browser its own, or one client starting a ceremony for an account cancels
+another client's ceremony for it. Enable it on every instance. A custom
+`PasskeyCeremonyStore` supports it by implementing `issue_replacing` and
+`replaces_pending_per_binding`; otherwise the method fails with
+`Configuration`. PostgreSQL owns one
 fixed private schema with metadata and pending rows. All operations validate
 configuration and a persistent clock high-water mark under a transaction-level
 metadata lock. Clocks are trusted server clocks; hosts must synchronize them.
