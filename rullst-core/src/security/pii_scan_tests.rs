@@ -1,6 +1,7 @@
 //! The byte scan never misses a body the maskers would change, and the fast
 //! paths return exactly what the character maskers return.
 
+use super::super::may_need_masking as may_need_masking_for;
 use super::super::{mask_json_strings, mask_pii, mask_pii_chars, mask_text};
 use super::*;
 use proptest::prelude::*;
@@ -100,6 +101,17 @@ fn json_unicode_escapes_count_only_for_json() {
         mask_json_strings(escaped),
         r#"{"to":"a*\u0040example.com"}"#
     );
+}
+
+#[test]
+fn the_media_type_selects_the_json_rules() {
+    assert!(!may_need_masking_for(TEXT, "<p>Hello</p>"));
+    assert!(!may_need_masking_for(TEXT, "ab\\u0040example.com"));
+    assert!(may_need_masking_for(
+        JSON,
+        r#"{"to":"ab\u0040example.com"}"#
+    ));
+    assert!(may_need_masking_for(TEXT, "ab@example.com"));
 }
 
 #[test]

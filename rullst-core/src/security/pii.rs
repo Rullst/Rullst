@@ -27,6 +27,7 @@ pub(super) const fn card_mask_count(digit_count: usize) -> Option<usize> {
 mod byteranges;
 #[path = "pii_scan.rs"]
 mod scan;
+use scan::has_email_domain;
 
 fn content_type(headers: &HeaderMap) -> Option<&str> {
     headers
@@ -462,7 +463,7 @@ fn mask_chars(chars: &mut [char]) {
             if username_len > 1
                 && domain_len > 3
                 && dot_seen
-                && scan::has_email_domain(&chars[idx + 1..end])
+                && has_email_domain(&chars[idx + 1..end])
             {
                 for item in chars.iter_mut().take(idx).skip(start + 1) {
                     *item = '*';
