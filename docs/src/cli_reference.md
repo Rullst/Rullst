@@ -375,7 +375,7 @@ The choices that materially change the generated application:
 Since 13.1.0-rc.2, `new` passes each Rust source of the starter through the
 installed `rustfmt` (edition 2024) before writing it, so a new project passes
 the `cargo fmt --all -- --check` step of its workflow. A `rustfmt` run that
-takes longer than 10 seconds is stopped. When `rustfmt` cannot be started or
+takes longer than 10 seconds is stopped, with the processes it started. When `rustfmt` cannot be started or
 is stopped, `new` writes the remaining sources unformatted without starting
 it again and prints one warning saying to run `cargo fmt --all` before the
 first push. `make:oauth`, `make:age-gate` and `make:privacy` also format the
