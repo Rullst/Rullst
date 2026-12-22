@@ -3956,6 +3956,13 @@ while portability and semantic review remain the model author's responsibility.
   savepoint rolls back instead of releasing, a managed transaction rolls back
   and returns an error instead of committing, and the ORM pool closes a
   connection returned while SQLx still reports an open transaction.
+* A managed transaction belongs to the task that runs its closure. Work
+  started with `tokio::spawn` or on another thread does not inherit it: its
+  statements commit on their own, also when the transaction rolls back.
+  Concurrent work of one transaction uses `tokio::join!`. Since 13.1.0-rc.2
+  `Orm::ensure_in_transaction` returns `Validation` when no managed
+  transaction is active on the current task and sends no statement, so code
+  that must be atomic with its caller can require one.
 * The database can end the whole transaction because one statement failed:
   MySQL/MariaDB roll back a deadlock victim (error 1213; a lock wait timeout,
   1205, undoes only its statement unless `innodb_rollback_on_timeout` is on),

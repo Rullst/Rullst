@@ -632,6 +632,12 @@ closure returns `Ok` (since 13.1.0-rc.2). To retry a deadlock, call
 the statement in a nested `Orm::transaction`, whose savepoint undoes only that
 statement.
 
+The transaction belongs to the task that runs the closure. A task started with
+`tokio::spawn` commits on its own, even when the transaction rolls back: use
+`tokio::join!` inside the closure, and call `Orm::ensure_in_transaction()?`
+(since 13.1.0-rc.2) at the start of code that must be part of its caller's
+transaction.
+
 ### Query values
 
 Filters such as `where_eq` and `where_in`, `Orm::raw(..).bind(..)` and

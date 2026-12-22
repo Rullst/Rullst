@@ -542,6 +542,7 @@ pub async fn rullst_orm::Orm::transaction<F, R, E>(f: F) -> core::result::Result
 pub fn rullst_orm::Orm::disable_query_log()
 pub fn rullst_orm::Orm::driver() -> core::result::Result<&'static str, rullst_orm::Error>
 pub fn rullst_orm::Orm::enable_query_log()
+pub fn rullst_orm::Orm::ensure_in_transaction() -> core::result::Result<(), rullst_orm::Error>
 pub fn rullst_orm::Orm::pool() -> core::result::Result<&'static sqlx_core::any::AnyPool, rullst_orm::Error>
 pub fn rullst_orm::Orm::raw(sql: impl core::convert::Into<alloc::string::String>) -> rullst_orm::raw::RawQueryBuilder
 pub fn rullst_orm::Orm::read_pool() -> core::result::Result<&'static sqlx_core::any::AnyPool, rullst_orm::Error>

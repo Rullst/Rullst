@@ -82,6 +82,7 @@ pub(super) async fn exercise() {
         lock_wait_timeout_keeps_the_transaction().await;
     }
     own_transaction_control(driver).await;
+    spawned_work_is_outside_the_transaction(driver).await;
 
     for table in ["contract_ended_notes", "contract_ended_rows"] {
         Schema::drop_if_exists(table).await.expect("drop table");
@@ -300,4 +301,38 @@ async fn own_transaction_control(driver: &str) {
     .await
     .expect("application savepoint");
     assert_eq!(take_notes().await, ["kept"]);
+}
+
+/// `tokio::spawn` starts a task without the caller's transaction: its writes
+/// commit on their own. `Orm::ensure_in_transaction` makes that an error.
+async fn spawned_work_is_outside_the_transaction(driver: &'static str) {
+    assert!(matches!(
+        Orm::ensure_in_transaction(),
+        Err(Error::Validation(_))
+    ));
+    let result = Orm::transaction(move |_| {
+        Box::pin(async move {
+            Orm::ensure_in_transaction()?;
+            let guarded = tokio::spawn(async {
+                Orm::ensure_in_transaction()?;
+                Orm::raw(insert("guarded")).execute().await
+            })
+            .await
+            .expect("guarded task");
+            assert!(matches!(guarded, Err(Error::Validation(_))), "{guarded:?}");
+            // SQLite allows one writer: spawn before this transaction writes.
+            tokio::spawn(async { run(&insert("spawned")).await })
+                .await
+                .expect("spawned task");
+            run(&insert("inside")).await;
+            Err::<(), _>(Error::Internal("roll back".to_string()))
+        })
+    })
+    .await;
+    assert!(
+        matches!(result, Err(Error::Internal(_))),
+        "{driver}: {result:?}"
+    );
+    assert_eq!(take_notes().await, ["spawned"], "{driver}");
+    assert!(Orm::ensure_in_transaction().is_err());
 }

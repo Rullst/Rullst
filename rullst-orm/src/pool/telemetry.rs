@@ -45,6 +45,13 @@ impl Orm {
     /// connection, makes the enclosing level fail closed: the managed
     /// transaction then rolls back and returns an error instead of committing.
     ///
+    /// The transaction belongs to the task that runs the closure. Work started
+    /// with `tokio::spawn` (or on another thread) does not inherit it: its
+    /// statements commit on their own, even when this call rolls back. Run
+    /// concurrent work of one transaction with `tokio::join!`, and start code
+    /// that must be part of a transaction with
+    /// [`Orm::ensure_in_transaction`], which fails there.
+    ///
     /// The database can end the whole transaction because one statement
     /// failed: MySQL/MariaDB for a deadlock, SQLite for `ON CONFLICT
     /// ROLLBACK`, PostgreSQL (which then refuses every statement) for any
@@ -171,6 +178,23 @@ impl Orm {
         // otherwise the closure's own value or error reaches the caller.
         finished?;
         result
+    }
+
+    /// Fails with [`Error::Validation`](crate::Error::Validation) unless this
+    /// task runs inside [`Orm::transaction`] (or a `#[rullst_orm::test]`
+    /// sandbox), whose rollback also undoes the ORM calls that follow.
+    ///
+    /// Call it first in code that must be atomic with its caller: it turns a
+    /// missing transaction, or one lost through `tokio::spawn`, into an error
+    /// instead of writes that commit on their own. It sends no statement.
+    pub fn ensure_in_transaction() -> Result<(), crate::Error> {
+        if crate::__transaction_access::in_managed_transaction() {
+            return Ok(());
+        }
+        Err(crate::Error::Validation(
+            "this code must run inside Orm::transaction, but no managed transaction is active on this task; a task started with tokio::spawn does not inherit its caller's transaction"
+                .to_string(),
+        ))
     }
 
     fn record_driver() {
