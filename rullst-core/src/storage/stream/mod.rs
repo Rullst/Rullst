@@ -54,6 +54,11 @@ impl Default for StreamPolicy {
 }
 
 impl StreamPolicy {
+    /// Whether an object of `len` bytes goes to S3 or R2 in one `PUT`.
+    pub(crate) fn one_request(&self, len: u64) -> bool {
+        len <= self.single_put_max
+    }
+
     /// Size of every part but the last when `len` bytes go in parts: the
     /// minimum part size, or more (whole MiB) so there are at most 10,000.
     pub(crate) fn part_bytes(&self, len: u64) -> u64 {
@@ -194,10 +199,10 @@ fn hash_file_blocking(
         .metadata()
         .map_err(io_error("read the file's size"))?
         .len();
-    let part_bytes = if len > policy.single_put_max {
-        policy.part_bytes(len)
-    } else {
+    let part_bytes = if policy.one_request(len) {
         0
+    } else {
+        policy.part_bytes(len)
     };
     let mut whole = Sha256::new();
     let mut part = Sha256::new();
