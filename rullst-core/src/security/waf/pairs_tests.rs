@@ -7,6 +7,17 @@ use super::super::separators::{Dialect, Separators};
 use super::super::text::contains_malicious_pattern;
 use super::*;
 
+/// `union` glued to a value: refused as [`ADDED`], by the detector's own scan,
+/// because no comment stands in the pair.
+const GLUED: &[&str] = &[
+    "1.0union select 1",
+    "1e1union select 1",
+    ".1union select 1",
+    "1 -1e1union select 1",
+    "1e%2b1union all select 1",
+    "\\Nunion select 1",
+];
+
 /// Refused under `behavior = "13.1"`, accepted by 13.0.0.
 const ADDED: &[&str] = &[
     "1 union#x\nselect 1",
@@ -58,15 +69,9 @@ const ADDED: &[&str] = &[
     "1;/*!50000drop*/#\ntable users",
     "1;/*!50000update*/ x/**/set a=1",
     // A server ends a number before the word behind it.
-    "1.0union select 1",
-    "1e1union select 1",
-    ".1union select 1",
-    "1 -1e1union select 1",
-    "1e%2b1union all select 1",
     "1.0union#\nselect 1",
     "1.0union/*!99999x*//*!50000select*/ 1",
     "1.0into#\noutfile '/tmp/x'",
-    "\\Nunion select 1",
     "1;truncate/**/users",
     "1;/*/**/*/truncate users",
     "1;truncate--\nusers",
@@ -117,7 +122,7 @@ const PASSES: &[&str] = &[
 
 #[test]
 fn split_pairs_refuse_only_under_the_13_1_rules() {
-    for text in ADDED {
+    for text in ADDED.iter().chain(GLUED) {
         assert!(
             contains_malicious_pattern(text, Ruleset::V13_1),
             "13.1 should refuse: {text:?}"

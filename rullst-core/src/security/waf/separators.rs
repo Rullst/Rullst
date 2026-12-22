@@ -135,8 +135,8 @@ impl<'a> Separators<'a> {
         let (mut runs, mut others) = (Vec::new(), Vec::new());
         for at in (from..text.len()).rev() {
             if !is_space(text[at]) && !matches!(text[at], b'/' | b'*' | b'-' | b'#') {
-                mysql.pass();
-                postgresql.pass();
+                mysql.pass(at);
+                postgresql.pass(at);
                 continue;
             }
             let run = mysql.step(text, at);
@@ -219,30 +219,30 @@ fn find<T: Copy>(runs: &[(u32, T)], at: usize) -> Option<T> {
         .map(|(_, run)| *run)
 }
 
-/// A `*/` that no `/*` behind it has taken: the run after it and, where
-/// comments nest, the index of the next such `*/`.
+/// A `*/`: the run after it and, where comments nest, the index of the next
+/// one that no `/*` behind it has taken.
 #[derive(Clone, Copy)]
 struct Close {
     run: Run,
-    outer: Option<u32>,
+    outer: Option<NonZeroU32>,
 }
 
 /// What a reader knows about an offset: the run that starts there (`None`
-/// where a word or another byte does), and the `*/` that ends a comment whose
-/// content starts there.
+/// where a word or another byte does), and which `*/` ends a comment whose
+/// content starts there, as its place in [`Reader::closes`] counted from one.
 #[derive(Clone, Copy)]
 struct Known {
     run: Option<Run>,
-    close: Option<Close>,
+    close: Option<NonZeroU32>,
 }
 
 struct Reader {
     dialect: Dialect,
-    /// Each `*/` that has another one behind it, where comments nest.
-    outer: Vec<Close>,
-    /// What is known about the next offset, and about the one after it.
-    next: Known,
-    second: Known,
+    /// The `*/` that something known may still refer to.
+    closes: Vec<Close>,
+    /// What is known about the next two offsets. An offset has the place of
+    /// its last bit, so what is known is written once and not moved.
+    known: [Known; 2],
     /// The run that starts at the next line end.
     line_end: Option<Run>,
 }
@@ -255,28 +255,26 @@ impl Reader {
         };
         Self {
             dialect,
-            outer: Vec::new(),
-            next: known,
-            second: known,
+            closes: Vec::new(),
+            known: [known; 2],
             line_end: None,
         }
     }
 
-    /// Reads a byte that neither starts a run nor ends a comment.
-    fn pass(&mut self) {
-        self.second = self.next;
-        self.next.run = None;
+    /// Reads a byte, at `at`, that neither starts a run nor ends a comment.
+    fn pass(&mut self, at: usize) {
+        let close = self.known[(at + 1) % 2].close;
+        self.known[at % 2] = Known { run: None, close };
+    }
+
+    fn close(&self, index: Option<NonZeroU32>) -> Option<Close> {
+        self.closes.get(index?.get() as usize - 1).copied()
     }
 
     /// Reads any other byte, at `at`: the run to store for it.
     fn step(&mut self, text: &[u8], at: usize) -> Option<Run> {
-        let mut known = Known {
-            run: None,
-            close: self.next.close,
-        };
-        self.separator(text, at, &mut known);
-        self.second = self.next;
-        self.next = known;
+        let known = self.separator(text, at);
+        self.known[at % 2] = known;
         // Nothing asks for a run that starts inside one: see
         // `Separators::at`.
         known.run.filter(|run| {
@@ -288,43 +286,56 @@ impl Reader {
     }
 
     /// What is known about `at`, where a run may start or a comment end.
-    fn separator(&mut self, text: &[u8], at: usize, known: &mut Known) {
+    fn separator(&mut self, text: &[u8], at: usize) -> Known {
         let nests = self.dialect == Dialect::PostgreSql;
+        let (next, second) = (&self.known[(at + 1) % 2], &self.known[at % 2]);
+        let mut known = Known {
+            run: None,
+            close: next.close,
+        };
         match (text[at], text.get(at + 1)) {
             (b'*', Some(b'/')) => {
-                let outer = self.second.close.filter(|_| nests).and_then(|close| {
-                    self.outer.push(close);
-                    u32::try_from(self.outer.len() - 1).ok()
-                });
-                known.close = Some(Close {
-                    run: self.second.run.unwrap_or(Run::none(at + 2)),
-                    outer,
-                });
+                let close = Close {
+                    run: second.run.unwrap_or(Run::none(at + 2)),
+                    outer: second.close.filter(|_| nests),
+                };
+                // The place behind all that are still referred to, so that
+                // the list grows with the nesting only: an outer `*/` has a
+                // lower place than its inner ones.
+                let place = |close: Option<NonZeroU32>| close.map_or(0, |at| at.get() as usize);
+                let used = if nests {
+                    place(next.close).max(place(second.close))
+                } else {
+                    usize::from(place(next.close) == 1)
+                };
+                match self.closes.get_mut(used) {
+                    Some(free) => *free = close,
+                    None => self.closes.push(close),
+                }
+                known.close = NonZeroU32::new(offset(used + 1));
             }
             (b'/', Some(b'*')) => {
-                let end = self.second.close;
+                let end = self.close(second.close);
                 known.run = end.map(|end| {
                     let executable = executable_content(text, at).map(|_| at);
                     end.run.behind_comment(executable)
                 });
                 if nests {
-                    known.close = end
-                        .and_then(|end| end.outer)
-                        .and_then(|index| self.outer.get(index as usize))
-                        .copied();
+                    known.close = end.and_then(|end| end.outer);
                 }
             }
             (b'-', Some(b'-')) | (b'#', _) if self.opens_line_comment(text, at) => {
                 known.run = self.line_end.map(|end| end.behind_comment(None));
             }
             (byte, _) if is_space(byte) => {
-                known.run = self.next.run.or(Some(Run::none(at + 1)));
+                known.run = next.run.or(Some(Run::none(at + 1)));
                 if byte == b'\n' || (byte == b'\r' && nests) {
                     self.line_end = known.run;
                 }
             }
             _ => {}
         }
+        known
     }
 
     fn opens_line_comment(&self, text: &[u8], at: usize) -> bool {
