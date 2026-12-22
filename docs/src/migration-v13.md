@@ -2525,6 +2525,25 @@ These WAF changes apply to every application, whatever `behavior` says:
 - **Tracked updates of every column** no longer read the row back
   (`RETURNING *`, or a `SELECT` on MySQL and MariaDB), whatever the timeout, so
   a stored row that fails to decode or decrypt no longer fails such a save.
+- **Outbox claim indexes (review).** Since 13.1.0-rc.2 `Outbox::install`
+  adds `rullst_outbox_claim_idx (stream, status, id)` and
+  `rullst_outbox_attempts_idx (stream, status, attempts)` to `rullst_outbox`,
+  and `Outbox::claim_next` uses them, so a claim no longer reads every row
+  the stream ever held (on SQLite under the write lock). An
+  `OutboxMigration` that already ran is not run again: run
+  `Outbox::install()` once, for example from a new migration, or create the
+  two indexes in your own migration if it owns the outbox DDL. On a large
+  PostgreSQL table, create them first with `CREATE INDEX CONCURRENTLY` under
+  the same names; `Outbox::install` then leaves them. A failed concurrent
+  build leaves an invalid index under that name, which `Outbox::install`
+  also leaves: check `SELECT indexrelid::regclass FROM pg_index WHERE NOT
+  indisvalid`, drop such an index and build it again. Claims are the same
+  without the indexes, only slower; MySQL before 8.0.20 ignores the index
+  hint of the claims, which stay correct but may read the delivered history.
+  On MySQL/MariaDB, a claim, acknowledgement or failure chosen as an InnoDB
+  deadlock victim (1213) is now retried up to three times inside
+  `claim_next`, `acknowledge` and `fail` instead of returning the error at
+  once. No rule reports this.
 - **Added:** `TursoConfig::with_secure_defaults(bool)` and
   `TursoOrm::init_from_env_with_secure_defaults(bool)`, which refuse an empty
   `TURSO_DATABASE_URL` in staging and production. The 13.0 methods are
