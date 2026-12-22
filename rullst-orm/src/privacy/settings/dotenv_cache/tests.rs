@@ -203,6 +203,37 @@ fn a_changed_substituted_variable_is_parsed_again() {
 }
 
 #[test]
+fn unchanged_substituted_variables_keep_the_cached_copy() {
+    let (first, second) = (unique_name(), unique_name());
+    let project = Project::new();
+    project.write(&format!("A=${{{first}}}\nB=${{{second}}}\n"));
+    // SAFETY: no other test reads or writes these randomly named variables.
+    unsafe { std::env::set_var(&first, "one") };
+    let now = later();
+    let read_a = || {
+        value_at(&project.dotenv(), "A", now)
+            .unwrap()
+            .unwrap_or_default()
+    };
+    let before = reads();
+    // One variable is set and the other is not: neither changes.
+    assert_eq!((read_a(), read_a()), ("one".into(), "one".into()));
+    assert_eq!(reads(), before + 1);
+    // Both change at once: the set one goes, the other appears.
+    // SAFETY: as above.
+    unsafe {
+        std::env::remove_var(&first);
+        std::env::set_var(&second, "two");
+    }
+    let (a, b) = (read_a(), value_at(&project.dotenv(), "B", now));
+    // SAFETY: as above.
+    unsafe { std::env::remove_var(&second) };
+    assert_eq!(a, "");
+    assert_eq!(b.unwrap().as_deref(), Some("two"));
+    assert_eq!(reads(), before + 2);
+}
+
+#[test]
 fn every_dollar_names_a_variable_to_watch() {
     let names: Vec<String> = substitutions("A=${X_Y}\nB=$AB_C\nC='$Q'\nD=\\$R\nE=$AB$\nF=${OPEN")
         .into_iter()

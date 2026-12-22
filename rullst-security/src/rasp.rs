@@ -18,7 +18,12 @@
 //! comments between keywords, alternative syntax and payloads split across
 //! fields are not normalized, so they bypass the signatures. Ordinary text
 //! containing a signature (`../`, `sleep(`, `/bin/sh`) is refused, so expect
-//! false positives on free-text fields. Body inspection buffers the body.
+//! false positives on free-text fields. Body inspection buffers the body and
+//! reads it once for all signatures, twice when it contains `%` or `+`, and
+//! JSON with an escape also string by string; a body over 64 KiB is inspected
+//! on Tokio's blocking pool, at most one per available CPU at once (at least
+//! two); further ones wait for a place without a time limit, holding their
+//! body, so put a request timeout outside this layer.
 //!
 //! **Operator duties:** keep parameterized SQL, typed validation, URL
 //! allowlists for outgoing requests and shell-free process APIs. Put a request
@@ -27,148 +32,39 @@
 //! production.
 
 use axum::{
-    body::Body,
+    body::{Body, Bytes},
     http::{HeaderMap, HeaderValue, Request, Response, StatusCode, header},
     response::IntoResponse,
 };
 use std::{
     future::Future,
     pin::Pin,
+    sync::{Arc, LazyLock},
     task::{Context, Poll},
 };
+use tokio::sync::Semaphore;
 use tower::{Layer, Service};
 
 use crate::media_type;
 
+mod signatures;
 mod user_agent;
+
+use signatures::has_attack_pattern;
 
 const MAX_INSPECTED_REQUEST_BYTES: usize = 1024 * 1024;
 
-/// Heuristic RASP (Runtime Application Self-Protection) inspector.
-///
-/// It is a defense-in-depth signal for bounded HTTP metadata and textual bodies. It does not
-/// replace typed input validation, parameterized SQL, URL allowlists, or shell-free APIs.
-static ATTACK_PATTERNS: &[&str] = &[
-    // SQL Injection
-    "union select",
-    "union%20select",
-    "union+select",
-    "' or '1'='1",
-    "%27%20or%20%271%27=%271",
-    "; drop table",
-    ";%20drop%20table",
-    "sleep(",
-    "benchmark(",
-    "extractvalue(",
-    "information_schema",
-    // Path Traversal
-    "../",
-    "..\\",
-    "%2e%2e/",
-    "%2e%2e%2f",
-    "/etc/passwd",
-    "c:\\windows\\system32",
-    // SSRF
-    "169.254.169.254",
-    "metadata.google.internal",
-    "127.0.0.1:2375",
-    // RCE & Shell Injection (`| sh` and `; cat` are in `has_shell_command`)
-    "; rm -rf",
-    user_agent::POWERSHELL,
-    "cmd.exe",
-    "/bin/bash",
-    "/bin/sh",
-    // Log4j / JNDI
-    "${jndi:",
-    "${ldap:",
-    "${rmi:",
-    "${dns:",
-];
+/// The largest body inspected on the async worker, as in the Core WAF.
+const MAX_INLINE_BYTES: usize = 64 * 1024;
 
-#[inline]
-fn contains_ignore_ascii_case(haystack: &str, needle: &str) -> bool {
-    if needle.is_empty() {
-        return true;
-    }
-    let h_bytes = haystack.as_bytes();
-    let n_bytes = needle.as_bytes();
-    if h_bytes.len() < n_bytes.len() {
-        return false;
-    }
+/// How many large bodies the process inspects at once: one per available CPU,
+/// so that they do not fill the blocking pool other work shares.
+static INSPECTIONS: LazyLock<Arc<Semaphore>> =
+    LazyLock::new(|| Arc::new(Semaphore::new(inspection_places())));
 
-    h_bytes.windows(n_bytes.len()).any(|window| {
-        window
-            .iter()
-            .zip(n_bytes.iter())
-            .all(|(&h, &n)| fold_ascii_byte(h) == fold_ascii_byte(n))
-    })
-}
-
-const fn fold_ascii_byte(byte: u8) -> u8 {
-    if byte >= b'A' && byte <= b'Z' {
-        byte + (b'a' - b'A')
-    } else {
-        byte
-    }
-}
-
-/// Start offsets of every ASCII-case-insensitive occurrence of `needle`.
-fn match_offsets<'a>(haystack: &'a [u8], needle: &'a [u8]) -> impl Iterator<Item = usize> + 'a {
-    haystack
-        .windows(needle.len().max(1))
-        .enumerate()
-        .filter(move |(_, window)| {
-            window
-                .iter()
-                .zip(needle)
-                .all(|(&h, &n)| fold_ascii_byte(h) == fold_ascii_byte(n))
-        })
-        .map(|(offset, _)| offset)
-}
-
-/// Piping into `sh` or chaining `cat` onto a file. The command name must end
-/// at a word boundary (`| shopping` passes), and `cat` must name a path-like
-/// argument (`dogs; cat food` passes, `; cat /etc/passwd` does not).
-fn has_shell_command(payload: &str) -> bool {
-    let bytes = payload.as_bytes();
-    let pipes_to_sh = match_offsets(bytes, b"| sh").any(|offset| {
-        bytes
-            .get(offset + 4)
-            .is_none_or(|byte| !byte.is_ascii_alphanumeric() && *byte != b'_')
-    });
-    pipes_to_sh || match_offsets(bytes, b"; cat ").any(|offset| reads_a_path(&bytes[offset + 6..]))
-}
-
-/// Whether the first word of `rest` names a file the way an injected command
-/// does: a path, a dotfile, a home or variable expansion, an option or a glob.
-fn reads_a_path(rest: &[u8]) -> bool {
-    let start = rest
-        .iter()
-        .position(|byte| *byte != b' ')
-        .unwrap_or(rest.len());
-    let argument = &rest[start..];
-    let end = argument
-        .iter()
-        .position(u8::is_ascii_whitespace)
-        .unwrap_or(argument.len());
-    let argument = &argument[..end];
-    argument
-        .first()
-        .is_some_and(|first| b"/.~-$*'\"`<\\".contains(first))
-        || argument.contains(&b'/')
-}
-
-/// Whether `payload` contains a signature. In a `User-Agent` value, a
-/// PowerShell product token does not count as the `powershell` keyword.
-fn has_attack_pattern(payload: &str, is_user_agent: bool) -> bool {
-    has_shell_command(payload)
-        || ATTACK_PATTERNS.iter().any(|pattern| {
-            if is_user_agent && *pattern == user_agent::POWERSHELL {
-                user_agent::has_powershell_outside_product_tokens(payload)
-            } else {
-                contains_ignore_ascii_case(payload, pattern)
-            }
-        })
+fn inspection_places() -> usize {
+    let cpus = std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get);
+    cpus.clamp(2, 1024)
 }
 
 /// Applies the signatures to the raw text and to one percent-decoded layer.
@@ -177,6 +73,10 @@ fn inspect_value(payload: &str, is_user_agent: bool) -> bool {
         return true;
     }
 
+    // Without either character there is nothing to decode.
+    if !payload.bytes().any(|byte| matches!(byte, b'%' | b'+')) {
+        return false;
+    }
     let decoded = decode_percent_once(payload);
     decoded != payload && has_attack_pattern(&decoded, is_user_agent)
 }
@@ -224,6 +124,28 @@ fn inspect_json_value(value: &serde_json::Value) -> bool {
             .any(|(key, value)| RaspInspector::inspect_text(key) || inspect_json_value(value)),
         _ => false,
     }
+}
+
+/// [`RaspInspector::inspect_body`], for a large body on the blocking pool so
+/// that it does not hold up the other requests of a worker.
+async fn refuses_body(payload: &str, bytes: &Bytes, media_type: String) -> bool {
+    if bytes.len() > MAX_INLINE_BYTES
+        && let Ok(runtime) = tokio::runtime::Handle::try_current()
+    {
+        // The semaphore is never closed; if it were, the body is still read.
+        let permit = Arc::clone(&INSPECTIONS).acquire_owned().await.ok();
+        let bytes = bytes.clone();
+        let inspection = runtime.spawn_blocking(move || {
+            // Released when the inspection ends, even if the request is gone.
+            let _permit = permit;
+            std::str::from_utf8(&bytes).map_or(true, |payload| {
+                RaspInspector::inspect_body(payload, &media_type)
+            })
+        });
+        // An inspection that did not finish refuses the body.
+        return inspection.await.unwrap_or(true);
+    }
+    RaspInspector::inspect_body(payload, &media_type)
 }
 
 fn request_body_media_type(headers: &HeaderMap) -> Option<&str> {
@@ -324,8 +246,11 @@ impl RaspInspector {
             return true;
         }
 
+        // JSON strings without an escape are part of the text just read, and
+        // a signature in one is a signature there.
         let is_json = media_type::is_json(media_type::essence(media_type));
         is_json
+            && payload.contains('\\')
             && serde_json::from_str::<serde_json::Value>(payload)
                 .ok()
                 .is_some_and(|value| inspect_json_value(&value))
@@ -421,7 +346,7 @@ where
                 }
             };
 
-            if RaspInspector::inspect_body(payload, &media_type) {
+            if refuses_body(payload, &bytes, media_type).await {
                 return Ok(forbidden_response(false, false, true));
             }
 
@@ -435,10 +360,13 @@ where
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+mod scan_tests;
+
 #[cfg(kani)]
 #[cfg_attr(mutants, mutants::skip)]
 mod kani_proofs {
-    use super::*;
+    use super::signatures::fold_ascii_byte;
 
     #[kani::proof]
     fn proof_ascii_fold_policy() {

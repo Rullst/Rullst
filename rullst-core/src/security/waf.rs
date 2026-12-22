@@ -27,6 +27,7 @@ mod entities;
 mod fields;
 mod first_byte;
 mod head;
+mod in_flight;
 mod json;
 mod pairs;
 mod prose;
@@ -56,6 +57,9 @@ mod false_positive_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod field_exemption_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod in_flight_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod limits_tests;
@@ -281,12 +285,13 @@ async fn inspect_and_restore_body(req: Request, rules: Ruleset) -> Result<Reques
     if let Some(rule) = screen_body_headers(req.headers()) {
         return Err(rule);
     }
+    // Held until the body is screened, or the request is dropped.
+    let mut reservation =
+        in_flight::reservation(security_config(&req).waf_max_body_bytes_in_flight);
 
     let exempt = exempt_fields(&req).to_vec();
     let (parts, body) = req.into_parts();
-    let bytes = axum::body::to_bytes(body, MAX_INSPECTED_REQUEST_BYTES)
-        .await
-        .map_err(|_| Rule::BodyUnreadable)?;
+    let bytes = in_flight::read_body(body, reservation.as_mut()).await?;
     match blocking::screen_body(&parts.headers, &bytes, rules, exempt).await {
         Some(rule) => Err(rule),
         None => Ok(Request::from_parts(parts, Body::from(bytes))),
@@ -323,6 +328,11 @@ async fn inspect_and_restore_body(req: Request, rules: Ruleset) -> Result<Reques
 /// body slowly. A request head whose path, query, `User-Agent`, `Referer`
 /// and cookies add up to more than 64 KiB is screened in the same slots,
 /// with the same wait and the same `503`; the verdicts do not change.
+///
+/// With `[security] waf_max_body_bytes_in_flight` set (unset by default),
+/// the bytes of the bodies being read, waiting or screened stay under that
+/// many: a body whose next bytes would go over it is refused with the same
+/// `503`, without reading the rest.
 ///
 /// The signatures are those of 13.0.0. The ones added in 13.1.0 (see
 /// [`BehaviorVersion`](crate::config::BehaviorVersion)) also apply when the
