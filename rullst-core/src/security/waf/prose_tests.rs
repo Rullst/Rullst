@@ -289,3 +289,28 @@ fn each_listed_word_joins_values_or_is_one() {
         }
     }
 }
+
+#[test]
+fn a_piece_ends_where_a_server_or_a_reader_ends_it() {
+    for (text, kind, length) in [
+        ("0h", Piece::Proof, 2),
+        ("5b", Piece::Proof, 2),
+        ("0b1", Piece::Unknown, 3),
+        ("don't x", Piece::Word, 5),
+        ("word'xyz", Piece::Unknown, 4),
+        ("or's", Piece::Unknown, 2),
+        ("i'm", Piece::Proof, 3),
+        ("d'agua", Piece::Proof, 6),
+        ("x's", Piece::Unknown, 1),
+        ("ab\"c", Piece::Unknown, 2),
+        ("r$ 5", Piece::Word, 2),
+        ("abcd$", Piece::Word, 4),
+        ("or$", Piece::Infix, 2),
+        ("config.toml", Piece::Word, 11),
+        ("e.g. x", Piece::Open, 4),
+        ("p. 12", Piece::Proof, 2),
+        ("a... b", Piece::Proof, 4),
+    ] {
+        assert_eq!(piece(text.as_bytes(), None), (kind, length), "{text:?}");
+    }
+}
