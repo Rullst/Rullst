@@ -7,5 +7,6 @@
   failed statement, because PostgreSQL stored nothing, and `Orm::raw` refuses
   `COMMIT`, `ROLLBACK`, `END`, `ABORT`, `PREPARE TRANSACTION` and, on
   MySQL/MariaDB, `BEGIN` and `START TRANSACTION` inside the closure with
-  `Validation`. Without it both keep their 13.0 result and log a warning.
+  `Validation`; sent through `execute_query!`, `dispatch_executor!` or SQLx on
+  the shared handle they are not detected. Without it both keep their 13.0 result and log a warning.
   `cargo rullst upgrade` lists the change.

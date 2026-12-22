@@ -198,7 +198,8 @@ impl Orm {
     /// - [`Orm::raw`] refuses `COMMIT`, `ROLLBACK`, `END`, `ABORT`, `PREPARE
     ///   TRANSACTION` and, on MySQL/MariaDB, `BEGIN` and `START TRANSACTION`
     ///   inside the closure with `Validation`, and that transaction does not
-    ///   commit.
+    ///   commit. Sent through `execute_query!`, `dispatch_executor!` or SQLx
+    ///   on the shared handle, such a statement is not detected.
     ///
     /// Off, both keep their 13.0 result and log a warning. `Server` and
     /// Artisan turn it on for `[app] behavior = "13.1"`

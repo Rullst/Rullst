@@ -650,7 +650,10 @@ Strict transactions are on for `[app] behavior = "13.1"` in the pool that
 or set `OrmConfig::with_strict_transactions(true)`. They also make `Orm::raw`
 refuse `COMMIT`, `ROLLBACK` and, on MySQL/MariaDB, `BEGIN` inside the closure,
 which end the transaction behind the ORM; without them such a statement runs
-as in 13.0 and logs a warning.
+as in 13.0 and logs a warning. The refusal covers `Orm::raw` only: do not send
+such a statement through `execute_query!`, `dispatch_executor!` or SQLx on the
+shared handle, where the ORM does not see it and later statements commit on
+their own.
 
 After a deadlock, do not go on with SQLx on the shared handle: the ORM does
 not see those statements, and each commits on its own although
