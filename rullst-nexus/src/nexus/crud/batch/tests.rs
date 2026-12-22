@@ -186,3 +186,55 @@ fn a_batch_may_select_exactly_1000_records() {
     assert!(sql.ends_with(",$1000)"), "{sql}");
     assert!(build_batch_sql(&entry, "delete", 1_001, "postgres", false).is_none());
 }
+
+#[test]
+fn only_the_per_record_audit_splits_a_batch_and_drops_repeated_keys() {
+    let entry = entry(vec![]);
+    let keys = ["8", "7", "8"].map(|key| RecordKey::parse(&entry, key).expect("key"));
+    let groups = |policy| {
+        audit_groups(&keys, policy)
+            .into_iter()
+            .map(|group| group.iter().map(RecordKey::text).collect::<Vec<_>>())
+            .collect::<Vec<_>>()
+    };
+    for policy in [NexusAuditPolicy::Disabled, NexusAuditPolicy::Required] {
+        assert_eq!(groups(policy), [["8", "7", "8"]]);
+    }
+    assert_eq!(groups(NexusAuditPolicy::RequiredPerRecord), [["7"], ["8"]]);
+}
+
+#[test]
+fn a_per_record_batch_is_refused_when_the_audit_cannot_hold_a_key() {
+    let fields = vec![FieldMeta::new("id", "ID", FieldKind::Text)];
+    let entry = entry(fields);
+    let keys = |last| ["a", last].map(|key| RecordKey::parse(&entry, key).expect("key"));
+    for (key, held) in [("b", true), (" b", false), ("b ", false), ("b\tc", false)] {
+        let keys = keys(key);
+        assert_eq!(
+            audit_can_name(&keys, NexusAuditPolicy::RequiredPerRecord),
+            held,
+            "{key:?}"
+        );
+        for policy in [NexusAuditPolicy::Disabled, NexusAuditPolicy::Required] {
+            assert!(audit_can_name(&keys, policy), "{key:?}");
+        }
+    }
+}
+
+#[test]
+fn a_per_record_batch_takes_spellings_of_a_key_that_differ_in_case_at_one_place() {
+    let entry = entry(vec![FieldMeta::new("id", "ID", FieldKind::Text)]);
+    let order = |keys: [&str; 4]| {
+        let keys = keys.map(|key| RecordKey::parse(&entry, key).expect("key"));
+        audit_groups(&keys, NexusAuditPolicy::RequiredPerRecord)
+            .into_iter()
+            .flatten()
+            .map(|key| key.text().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(order(["carl", "BOB", "ana", "BOB"]), ["ana", "BOB", "carl"]);
+    assert_eq!(
+        order(["bob", "Carl", "ana", "BOB"]),
+        ["ana", "BOB", "bob", "Carl"]
+    );
+}
