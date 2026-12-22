@@ -143,4 +143,12 @@ mod tests {
         assert_eq!(line_readings("- a\n> b\n\nc"), ["- a\n> b\nc"]);
         assert!(line_readings("- a\n\nc").is_empty());
     }
+
+    #[test]
+    fn a_destination_on_the_next_line_goes_with_its_definition() {
+        assert_eq!(
+            line_readings("[a]:\nhttps://x.test\n\nb"),
+            ["b", "[a]:\nhttps://x.test\nb"]
+        );
+    }
 }
