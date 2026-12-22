@@ -28,6 +28,11 @@ pub mod cache {
             !format!("{value:?}").contains("NaN")
         }
 
+        /// Stand-in for the instance identity; the real one is tested by Core.
+        pub fn instance_id<F: Fn()>(_marker: &F) -> &'static str {
+            std::any::type_name::<F>()
+        }
+
         pub trait MemoValue: Sized {
             fn to_memo(&self) -> Option<String>;
             fn from_memo(cached: &str) -> Option<Self>;

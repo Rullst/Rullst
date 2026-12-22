@@ -27,7 +27,9 @@ attribute were removed in 13.0.0-alpha.5; see the
 - `#[memoize]` uses Rullst's process-local memory cache. Keys combine the
   function's `module_path!()`, name and attribute location (`file!()`,
   `line!()`, `column!()`) with the JSON-serialized arguments, so same-named
-  functions in different modules, crates or `impl` blocks never share entries.
+  functions in different modules, crates or `impl` blocks never share entries;
+  since 13.1.0-rc.2 neither do the instances of a generic function or `impl`.
+  Functions may be generic or `async`; a method that uses `self` is refused.
   The store is bounded to 4,096 entries and 32 MiB of key plus value bytes;
   an entry larger than 256 KiB is not cached, and the oldest entries are
   evicted first. Entries expire after one hour. Arguments that cannot be

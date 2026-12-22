@@ -8,10 +8,14 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 mod exact_json;
+mod instance;
 mod memo_value;
 // Used by `#[memoize]`.
 #[doc(hidden)]
 pub use exact_json::is_exact_json;
+// Used by `#[memoize]`.
+#[doc(hidden)]
+pub use instance::instance_id;
 // Used by `#[memoize]`.
 #[doc(hidden)]
 pub use memo_value::MemoValue;

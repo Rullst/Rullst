@@ -261,10 +261,22 @@ pub fn __i18n_translate(input: TokenStream) -> TokenStream {
 /// `Some(None)` as `null` too. A call with such an argument runs uncached
 /// rather than sharing another argument's entry, and such a result is not
 /// cached, so a cached call never returns a changed value.
+///
+/// Since 13.1.0-rc.2 the function keeps its attributes and doc comments, its
+/// `where` clause and generic parameters (each instance has its own entries)
+/// and destructured parameters, and may be `async`: calls that miss at the same
+/// time each run the body, and no lock is held while it awaits. A `return` or
+/// `?` in the body leaves the function without storing the result.
+///
+/// A method is refused at its `self`, because the result can depend on a value
+/// outside the key. A part that the function does not use and that earlier
+/// versions dropped silently (`async` without an `await`, `const`, an ABI, an
+/// unused `self`, generic or unnamed parameter) is still left out, with a
+/// `deprecated` warning that names it.
 #[proc_macro_attribute]
-pub fn memoize(_attr: TokenStream, item: TokenStream) -> TokenStream {
+pub fn memoize(attr: TokenStream, item: TokenStream) -> TokenStream {
     let input_fn = parse_macro_input!(item as syn::ItemFn);
-    expand_memoize(&input_fn).into()
+    expand_memoize(&attr.into(), &input_fn).into()
 }
 
 #[proc_macro_attribute]

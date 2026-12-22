@@ -2936,7 +2936,16 @@ the same server-authoritative controls.
 * **Memoize keys:** `#[memoize]` keys its process-local cache entries by the
   function's `module_path!()`, name and attribute location plus the serialized
   arguments, so same-named functions in different modules, crates or `impl`
-  blocks never share results. It remains tenant- and invalidation-unaware.
+  blocks never share results. Since 13.1.0-rc.2 the key also identifies the
+  instance of a generic function, or of a function in a generic `impl` or a
+  trait (its type and const parameters), and the function keeps its attributes,
+  `where` clause, generic and destructured parameters and `async`; no lock is
+  held while the body runs or awaits, and calls that miss at the same time each
+  run it. A method that uses `self` is a compile error, because the result can
+  depend on a value outside the key. Parts nothing uses that earlier versions
+  dropped silently (`async` without an `await`, `const`, an ABI, an unused
+  `self`, generic or unnamed parameter, attribute arguments) are still left
+  out, with a `deprecated` warning at each. `#[memoize]` remains tenant- and invalidation-unaware.
   The process-wide store is bounded: at most 4,096 entries and 32 MiB of key
   plus value bytes, each entry at most 256 KiB and one hour old. Oversized
   entries run uncached; otherwise expired and then the oldest entries are
