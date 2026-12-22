@@ -74,6 +74,49 @@ pub fn generate_auth_controllers() -> Result<(), Box<dyn std::error::Error>> {
 mod tests {
     use super::*;
 
+    /// The text of `fn name` in `source`, up to the next item.
+    fn function<'a>(source: &'a str, name: &str) -> &'a str {
+        let start = source.find(&format!("fn {name}(")).expect(name);
+        let end = source[start..].find("\n}\n").expect(name);
+        &source[start..start + end]
+    }
+
+    #[test]
+    fn generated_credential_limit_takes_the_client_budget_before_the_network_share() {
+        let source = render_auth_controller(None);
+        assert!(source.contains("const CREDENTIAL_ATTEMPTS_PER_MINUTE: f64 = 10.0;"));
+        assert!(source.contains("const NETWORK_CREDENTIAL_ATTEMPTS_PER_MINUTE: f64 = 120.0;"));
+        assert!(source.contains(
+            "rullst::RateLimiter::new(rullst::RateLimitConfig::new(0.0, 0.0))\n        .with_key_extractor(|_| String::new())"
+        ));
+        // Admitted submissions reach the handler; refused ones get the
+        // framework's 429 from the limiter without tokens.
+        let middleware = function(&source, "credential_rate_limit");
+        assert!(middleware.contains(
+            "if admits_credentials(&request) {\n        next.run(request).await\n    } else {\n        rullst::rate_limit_middleware(rullst::RateLimiter::clone(&REFUSED), request, next).await"
+        ));
+        // The client's own budget (an IPv4 address or an IPv6 /64) first: a
+        // client it refuses spends nothing of its network's share.
+        let admits = function(&source, "admits_credentials");
+        let client = admits
+            .find(
+                "if !CREDENTIAL_LIMITER.check_and_consume(&client) {\n        return false;\n    }",
+            )
+            .unwrap();
+        let network = admits
+            .find("network.is_none_or(|network| NETWORK_CREDENTIAL_LIMITER.check_and_consume(&network))")
+            .unwrap();
+        assert!(client < network);
+        assert!(admits.contains("rullst::resilience::default_key_extractor(request)"));
+        assert!(
+            admits
+                .contains(".and_then(|rullst::extract::ConnectInfo(peer)| network_key(peer.ip()))")
+        );
+        let key = function(&source, "network_key");
+        assert!(key.contains("match client.to_canonical() {\n        IpAddr::V4(_) => None,"));
+        assert!(key.contains("let [a, b, c, ..] = address.segments();\n            Some(format!(\"{a:x}:{b:x}:{c:x}::/48\"))"));
+    }
+
     #[test]
     // TM-DEPLOY-06: generated auth keeps blocking password work off the executor
     // and bounds how much of it runs at once.

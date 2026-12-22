@@ -870,9 +870,10 @@ cookies only.
 The same scaffolds generate a password change and a password reset by email
 (`src/controllers/password_controller.rs`, `src/models/password_reset.rs` and
 a `password_reset_tokens` migration) and enable the `mail` feature. Every
-submission is behind CSRF and the per-client `credential_rate_limit`, and every
-new password follows the registration policy (12 characters to 72 bytes) and
-must match its confirmation.
+submission is behind CSRF and `credential_rate_limit` (a budget per client and
+a share per IPv6 /48, kept in the application process), and every new password
+follows the registration policy (12 characters to 72 bytes) and must match its
+confirmation.
 
 - `GET`/`POST /password/change`, behind `auth_middleware`, verifies the current
   password with Argon2id on the bounded blocking pool (an account without a
@@ -1519,6 +1520,25 @@ its notifications: the verifier checks a high-entropy per-resource token in the
 request address, which authenticates only knowledge of that address (no body
 signature, freshness or replay protection), so the handler must confirm the
 notified state with the source before acting.
+Since 13.1.0-rc.2 a handler argument, `security::MachineCaller`
+(`FromRequestParts`), requires that proof: it reads the private
+authentication marker the policy attaches after verification, checks that it
+names the request's method and path (`OriginalUri`, the path the request
+arrived with, so a `nest` prefix inside the application's router does not
+matter) and otherwise rejects with `MachineCallerRejection`: `401`,
+`WWW-Authenticate: Bearer`, `Cache-Control: no-store`, the fixed body
+`Machine request rejected`, access-log layer `machine-caller`. It compares no
+credential and sees none. A route outside the policy, or an application
+without one, therefore fails closed in every environment. The baseline must
+wrap the outermost router, as `Server` does: applied to an inner router that
+is then `nest`ed, the policy matches and marks the inner path (`/c`) while
+the extractor compares the outer one (`/v1/c`), so every request is refused.
+The proof names the path the request arrived with; a handler reached by an
+in-application re-dispatch that rewrites the URI still accepts it, and
+`MachineCaller::route` reports the registered pattern of the original path.
+The machine layer's own `401` carries the same `WWW-Authenticate: Bearer`
+challenge (since 13.1.0-rc.2). The API starter's
+`create_message` and the `make:controller --api` write handlers take it.
 Cookie/Origin/Sec-Fetch-Site inputs are rejected on these routes; body
 size is bounded and WAF/secure headers remain composed. The development
 hot-reload server (`Server::new_hot`) authenticates the same routes in front of
@@ -2221,7 +2241,9 @@ the same server-authoritative controls.
   or its route answers `500`, the WAF adds the rules introduced in 13.1.0
   (see WAF Rules by Behavior Version below), and since 13.1.0-rc.2
   `Server::rate_limit` decides inside the security baseline before the WAF
-  and CSRF (see WAF Body Screening and Rate-Limit Order below); `apply_security_baseline_shared`
+  and CSRF (see WAF Body Screening and Rate-Limit Order below), and the
+  CSRF middleware withholds its cookie from every response that a shared
+  cache may store (see CSRF Cookie on Cacheable Responses below); `apply_security_baseline_shared`
   offers the same shared-`Arc` baseline for custom routers, and removes an
   owned `SecurityConfig` that a layer outside it installed, so the innermost
   baseline's configuration is the one its middlewares read;
@@ -2246,7 +2268,9 @@ the same server-authoritative controls.
   (the CSRF check, machine-endpoint authentication, the enforcing WAF, the
   rate limiter, Traffic Shield, lifecycle admission) is written too, by a
   layer outside them, with ` refused by <layer>` (`csrf`,
-  `machine-endpoint`, `waf`, `rate-limit`, `traffic-shield`, `lifecycle`)
+  `machine-endpoint`, `waf`, `rate-limit`, `traffic-shield`, `lifecycle`,
+  `body-timeout`; and `machine-caller` for a handler's `MachineCaller`
+  argument, written by the inner access log)
   after the elapsed time; the layer marks its response, and a refusal inside
   the application's router is written once, by the inner access log. The
   hot-reload server of `cargo rullst dev` does the same.
@@ -2321,6 +2345,29 @@ the same server-authoritative controls.
   CSRF middleware never sets its cookie on a response that shared caches may
   store (a `Cache-Control` with `public` or `s-maxage` and without `private`
   or `no-store`).
+* **CSRF Cookie on Cacheable Responses (13.1):** A first `GET` or `HEAD`
+  without a valid `rullst_csrf` cookie mints a token, and the cookie that
+  carries it must never reach a shared cache, which would serve one
+  visitor's token to others. Under RFC 9111 section 3 a shared cache may
+  store any response with explicit freshness or a heuristically cacheable
+  status unless it has `no-store` or `private`; `no-cache` and
+  `must-revalidate` only require revalidation, after which a `304` without
+  `Set-Cookie` lets the cache serve the stored one. Without
+  `[app] behavior = "13.1"` the cookie is withheld only from a response whose
+  `Cache-Control` has `public` or `s-maxage` and neither `private` nor
+  `no-store`. With `behavior = "13.1"` it is withheld from every response
+  that has a `Cache-Control` naming neither `no-store` nor a `private` that
+  covers `Set-Cookie` (unqualified, or `private="…"` listing `Set-Cookie`;
+  a qualified `private` naming other fields still lets a shared cache store
+  the cookie). A response without `Cache-Control` keeps the cookie, because
+  the secure headers outside CSRF label it `no-store`. The handler still
+  receives `CsrfToken`, so a page that renders a form for a first-time
+  visitor keeps `no-store` or sets `private`; withholding was chosen over
+  adding `private` to such a response because it leaves the application's
+  cache policy as written. `Server` passes the project's `[app] behavior`;
+  `csrf_middleware` and `apply_security_baseline` outside `Server` read a
+  `BehaviorVersion` request extension, else the process-global
+  configuration.
 * **Strict Transport Security (v13):** `headers_middleware` adds
   `Strict-Transport-Security` when the response has none, built from
   `[security]` `hsts_max_age_seconds` (default 31,536,000),
@@ -5081,7 +5128,14 @@ provider](capital-custom-provider.md)); the
   (U+2028 and U+2029 end a line) and no `[`, `<` or `\` stands outside the
   spans before it. White space includes U+0002, U+0003 and U+001C to U+001F, and the image
   readers read the text both with the removed format characters removed
-  and as written. A nested `]` followed by white space and `(` makes a label
+  and as written. The bracket reader also reads the text without each line
+  that starts like a link reference definition (with a destination or
+  title line after it and the blank lines after them), with those lines
+  kept and only the blank lines after them removed, and without the
+  blank lines that end a list holding a line that starts with `>`, naming
+  labels by the definitions of the whole text; the three image readers
+  also read it without its C0 control characters other than tab and line
+  feed. A nested `]` followed by white space and `(` makes a label
   unclear, and white space between the slashes of a leading `//` counts as
   an address. Since 13.1.0-rc.2 raw HTML `img`, `image`,
   `source`, `input`, `video` and `audio` start tags, which run to where the

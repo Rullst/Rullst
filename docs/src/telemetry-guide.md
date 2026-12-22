@@ -205,7 +205,8 @@ request, in every environment:
 ```
 
 The layer is one of `csrf`, `machine-endpoint`, `waf`, `rate-limit`,
-`traffic-shield` and `lifecycle`. The line follows the same rules as the
+`traffic-shield`, `lifecycle` and `body-timeout`; a handler's
+`MachineCaller` argument writes `machine-caller`. The line follows the same rules as the
 others (the path or route, `RULLST_ACCESS_LOG`, the health-probe rule) and
 writes neither the request's body, its headers nor the token it lacked.
 Until 13.0.0-rc.1 such requests reached no access-log line, because the

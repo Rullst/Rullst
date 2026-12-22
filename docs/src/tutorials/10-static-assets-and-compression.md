@@ -149,8 +149,10 @@ A handler can also return the policy with one response:
 when the response is the same for every visitor, because a shared cache
 serves one visitor's copy to the next. The CSRF middleware never sets its
 `rullst_csrf` cookie on a response that shared caches may store (`public` or
-`s-maxage` without `private` or `no-store`), so a feed fetched without cookies
-stays cacheable and never hands out a visitor's token.
+`s-maxage` without `private` or `no-store`; with `[app] behavior = "13.1"`,
+any `Cache-Control` without `private` or `no-store`, such as `max-age=300`),
+so a feed fetched without cookies stays cacheable and never hands out a
+visitor's token.
 
 ---
 

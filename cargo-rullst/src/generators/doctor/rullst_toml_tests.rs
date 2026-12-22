@@ -176,11 +176,8 @@ fn a_file_the_doctor_cannot_read_is_named() {
         read(root.path()),
         ConfigText::Unreadable("is not UTF-8 text")
     );
-    // A path through a file, and a file without read permission.
-    assert_eq!(
-        read(&root.path().join("Cargo.toml")),
-        ConfigText::Unreadable("could not be read")
-    );
+    // A file without read permission, and one in a directory that may not
+    // be searched, which `Server` takes for no file.
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -195,7 +192,32 @@ fn a_file_the_doctor_cannot_read_is_named() {
             );
         }
         fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        let closed = root.path().join("closed");
+        fs::create_dir(&closed).unwrap();
+        fs::write(closed.join(FILE), "[app]\n").unwrap();
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::metadata(closed.join(FILE)).is_err() {
+            assert!(!closed.join(FILE).exists());
+            assert_eq!(read(&closed), ConfigText::Inaccessible);
+            assert_eq!(
+                summary(&file_checks("closed/Rullst.toml", read(&closed))),
+                [(
+                    ID,
+                    Status::Warn,
+                    "closed/Rullst.toml: could not be looked up; Server starts as if there were none"
+                        .to_string()
+                )]
+            );
+        }
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
     }
+    // Through a file: no such file on Windows, an error on Unix; `Server`
+    // sees no file either way.
+    let through = read(&root.path().join("Cargo.toml"));
+    assert!(
+        matches!(through, ConfigText::Missing | ConfigText::Inaccessible),
+        "{through:?}"
+    );
     let mut large = "[app]\n#".to_string();
     large.push_str(&"x".repeat(usize::try_from(MAX_BYTES).unwrap() - large.len()));
     fs::write(root.path().join(FILE), &large).unwrap();

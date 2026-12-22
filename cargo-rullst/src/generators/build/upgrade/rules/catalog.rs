@@ -45,7 +45,8 @@ rules! {
         AI_GUARDRAIL_IMAGES,
         AI_TRUNCATED_REPLIES,
         MAIL_MOCK_CHECKS,
-        LOCAL_ACCESS_ERRORS
+        LOCAL_ACCESS_ERRORS,
+        CREDENTIAL_NETWORK_LIMIT
     ];
     AUTH_RECOVERY_MIGRATE: "V13-AUTH-RECOVERY-MIGRATE", Review, "13.0.0-alpha.1", "Account/session registry",
         "run `SqlRecoveryStore::migrate()` before serving requests; the upgrade does not apply this SQL migration",
