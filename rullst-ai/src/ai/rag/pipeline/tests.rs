@@ -1,6 +1,6 @@
 use super::*;
 use crate::ai::guardrails::MAX_READ_BYTES;
-use crate::ai::rag::InMemoryRagAuditTrail;
+use crate::ai::rag::{InMemoryRagAuditTrail, RagAuditError, RagAuditFuture, RagAuditSink};
 use crate::ai::{AiProvider, Message};
 use std::sync::{Arc, Mutex};
 
@@ -189,6 +189,53 @@ async fn a_whole_document_is_not_truncated_and_a_64_kib_answer_is_kept() {
     let entries = audit.entries().expect("audit");
     assert_eq!(entries[0].event.context_chars, 8);
     assert_eq!(entries[0].event.outcome, RagAuditOutcome::Succeeded);
+}
+
+/// Refuses synchronous records and counts the ones made through
+/// `record_async`.
+struct AsyncOnlySink {
+    recorded: Mutex<usize>,
+}
+
+impl RagAuditSink for AsyncOnlySink {
+    fn record(&self, _event: RagAuditEvent) -> Result<(), RagAuditError> {
+        Err(RagAuditError::new("synchronous record"))
+    }
+
+    fn record_async(&self, _event: RagAuditEvent) -> RagAuditFuture<'_> {
+        Box::pin(async move {
+            *self.recorded.lock().expect("record count") += 1;
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test]
+async fn answers_record_through_record_async_also_behind_an_arc() {
+    let tenant = TenantContext::try_new("tenant:docs").expect("tenant");
+    let document =
+        RagDocument::try_new(&tenant, "doc-0", "The logo sits in the header.", 1.0).expect("doc");
+    let sink = Arc::new(AsyncOnlySink {
+        recorded: Mutex::new(0),
+    });
+    let pipeline = RagPipeline::new(
+        AiClient::new(CountingProvider {
+            prompts: Arc::new(Mutex::new(0)),
+        }),
+        FixtureRetriever {
+            documents: vec![document],
+        },
+        Arc::clone(&sink),
+    );
+    pipeline
+        .answer(&tenant, "How do I add a logo?")
+        .await
+        .expect("answer");
+    assert!(matches!(
+        pipeline.answer(&tenant, " ").await,
+        Err(RagError::InvalidQuestion(_))
+    ));
+    assert_eq!(*sink.recorded.lock().expect("record count"), 2);
 }
 
 /// Records every prompt that reached the provider.
