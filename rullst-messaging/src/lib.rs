@@ -57,7 +57,9 @@ mod validation;
 pub mod webhooks;
 mod wire;
 
-pub use admin::{DeadLetter, DeadLetterQuery, PurgeReceipt, PurgeRequest};
+pub use admin::{
+    DeadLetter, DeadLetterQuery, PurgeReceipt, PurgeRequest, RetireGroupReceipt, RetireGroupRequest,
+};
 pub use clock::{Clock, SystemClock};
 pub use error::{MessagingError, Result};
 pub use memory::InMemoryBroker;

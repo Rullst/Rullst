@@ -8,7 +8,7 @@
 //! `rullst_connect_login_challenges` table of the application database
 //! (created on first use), and the callback consumes them exactly once.
 //!
-//! Starting a sign-in is bounded per client by the route's
+//! Starting a sign-in is bounded per client and per IPv6 /48 by the route's
 //! `credential_rate_limit`, and here per IPv6 /48 and for all clients
 //! together (`NETWORK_STARTS_PER_MINUTE`, `STARTS_PER_MINUTE`); a browser
 //! that starts again replaces its earlier attempt. The subscribers of one
@@ -17,8 +17,9 @@
 //! of all clients, and provider sign-in then answers `429` until they stop.
 //! The password login and signed-in sessions do not use these budgets, but
 //! a refused start has spent one attempt of the `credential_rate_limit`
-//! that the client shares with `POST /login`. Behind a reverse proxy, set
-//! `[security] trusted_proxies`, or every visitor counts as the proxy.
+//! budgets that the client and its /48 share with `POST /login`. Behind a
+//! reverse proxy, set `[security] trusted_proxies`, or every visitor counts
+//! as the proxy.
 //!
 //! Accounts: a provider identity already linked in `oauth_identities`
 //! (provider + the provider's stable subject) signs in. Otherwise the

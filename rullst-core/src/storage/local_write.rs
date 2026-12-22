@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 /// Prefix of in-flight temporary files. A random suffix makes each name
 /// unique, and the fixed length keeps long object names within `NAME_MAX`.
-const TEMPORARY_PREFIX: &str = ".rullst-put-";
+pub(super) const TEMPORARY_PREFIX: &str = ".rullst-put-";
 
 /// Replaces `target` with `bytes`, or leaves any previous version untouched.
 pub(super) async fn replace_file(target: PathBuf, bytes: Vec<u8>) -> Result<(), StorageError> {

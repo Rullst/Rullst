@@ -44,20 +44,65 @@ The limits and their hard ceilings count messages, not bytes. The in-memory
 broker can hold up to retained messages × payload limit: about 10 GiB with the
 defaults (10,000 × 1 MiB) and far more at the ceilings (100,000 × 16 MiB), and
 a `receive` returns up to 100 messages with no byte cap. Choose the two numbers
-together for the memory the process may use. The Redis adapter has byte caps
-of its own; a `RedisBroker` built with `mock_*` credentials is an
-`InMemoryBroker` and has the same count-only limits.
+together for the memory the process may use, or, since 13.1, add byte ceilings:
+
+```rust
+use rullst::messaging::BrokerConfig;
+
+# fn byte_limits() -> Result<(), rullst::messaging::MessagingError> {
+let config = BrokerConfig::try_new("billing")?
+    .with_retained_byte_limit(256 * 1024 * 1024)? // payload bytes retained
+    .with_receive_byte_limit(4 * 1024 * 1024)?; // payload bytes per batch
+# let _ = config;
+# Ok(())
+# }
+```
+
+A publication that would take the retained bytes above the first ceiling fails
+with `CapacityExceeded`, and a batch stops before the message that would take
+it above the second (it always carries at least one message, so a larger
+payload is still delivered on its own). `SqliteBroker` counts its stored
+payload column, which with encryption also holds the sealed headers, nonce and
+tag, so with encryption the retained ceiling must also hold one record of the
+payload limit with its headers and encryption overhead. Neither ceiling is
+persisted: each process enforces its own. The live Redis adapter has fixed byte
+ceilings of its own (64 MiB retained, 4 MiB per batch) and refuses these
+settings; a `RedisBroker` built with `mock_*` credentials applies no byte
+budget.
 
 Capacity exhaustion fails closed until terminal messages are explicitly
 purged. The retained-message limit counts every topic of the namespace, and a
 message is terminal only when every consumer group registered on its topic has
-finished it. Consumer groups cannot be removed: a group that no consumer
-reads any more (a retired service, a mistyped name) keeps every later message
-of its topic from becoming terminal, and once the limit is reached `publish`
-fails with `CapacityExceeded` for every topic of the namespace. Keep a consumer
-draining each group you registered, acknowledging or dead-lettering what it
-does not need, or move to a new namespace with an application-owned republish.
-Subscription slots are permanent too.
+finished it. A group that no consumer reads any more (a retired service, a
+mistyped name) keeps every later message of its topic from becoming terminal,
+and once the limit is reached `publish` fails with `CapacityExceeded` for every
+topic of the namespace. Keep a consumer draining each group you need, and
+remove one you no longer need:
+
+```rust
+use rullst::messaging::{InMemoryBroker, MessageAdmin, PurgeRequest, RetireGroupRequest};
+
+# async fn retire(broker: &InMemoryBroker) -> Result<(), rullst::messaging::MessagingError> {
+let receipt = broker
+    .retire_group(RetireGroupRequest::try_new("invoices", "legacy-mailer")?)
+    .await?;
+println!("{} unfinished messages abandoned", receipt.unfinished());
+broker
+    .purge_terminal(PurgeRequest::try_new("invoices", 1_000)?)
+    .await?;
+# Ok(())
+# }
+```
+
+`retire_group` (13.1) removes the group with its pending, in-flight and
+dead-letter state, so list its dead letters first if you need them. Its
+outstanding acknowledgement tokens answer `LeaseNotFound`, its subscription
+slot is free again, and the messages it held back become terminal once the
+topic's other groups have finished them. Retiring an unknown group returns a
+receipt whose `was_retired()` is `false`. A topic with no group is never
+purged, so after retiring a topic's last group, register a group with
+`StartPosition::Latest` to make the earlier messages terminal. Subscribing a
+retired name again creates a new group from its own start position.
 
 ### Persist the same contract locally
 

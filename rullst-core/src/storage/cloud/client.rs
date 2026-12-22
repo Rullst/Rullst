@@ -151,8 +151,8 @@ impl CloudClient {
         self.auth == AuthMode::BunnyAccessKey
     }
 
-    /// Largest object one request moves, and the deadline of one request.
-    #[cfg(all(not(target_arch = "wasm32"), feature = "orm"))]
+    /// Largest buffered object, and the deadline of one request.
+    #[cfg(all(test, feature = "orm"))]
     pub(crate) fn limits(&self) -> (usize, Duration) {
         (self.config.max_object_bytes, self.config.timeout)
     }
@@ -341,11 +341,11 @@ fn validate_bucket(bucket: &str) -> Result<(), CloudError> {
     Ok(())
 }
 
-fn status(response: &Response, expected: u16) -> Result<(), CloudError> {
+pub(super) fn status(response: &Response, expected: u16) -> Result<(), CloudError> {
     status_any(response, &[expected])
 }
 
-fn status_any(response: &Response, expected: &[u16]) -> Result<(), CloudError> {
+pub(super) fn status_any(response: &Response, expected: &[u16]) -> Result<(), CloudError> {
     match response.status().as_u16() {
         actual if expected.contains(&actual) => Ok(()),
         404 => Err(CloudError::NotFound),
@@ -353,7 +353,7 @@ fn status_any(response: &Response, expected: &[u16]) -> Result<(), CloudError> {
     }
 }
 
-fn content_length(response: &Response) -> Result<Option<u64>, CloudError> {
+pub(super) fn content_length(response: &Response) -> Result<Option<u64>, CloudError> {
     response
         .headers()
         .get(header::CONTENT_LENGTH)
@@ -367,7 +367,7 @@ fn content_length(response: &Response) -> Result<Option<u64>, CloudError> {
         .transpose()
 }
 
-fn transport(error: reqwest::Error) -> CloudError {
+pub(super) fn transport(error: reqwest::Error) -> CloudError {
     if error.is_timeout() {
         CloudError::Timeout
     } else {

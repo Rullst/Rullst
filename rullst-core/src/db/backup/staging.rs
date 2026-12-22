@@ -26,6 +26,11 @@ pub(super) struct StagingDir {
 }
 
 impl StagingDir {
+    /// This run's directory.
+    pub(super) fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     /// Where `VACUUM INTO` writes the snapshot.
     pub(super) fn snapshot_path(&self) -> &Path {
         &self.snapshot

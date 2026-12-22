@@ -1,6 +1,8 @@
 use rullst::{routes, Router, Server, response::IntoResponse};
 use rullst::http::{Method, StatusCode};
-use rullst::security::{MachineEndpoint, MachineEndpointError, MachineEndpointPolicy};
+use rullst::security::{
+    MachineCaller, MachineEndpoint, MachineEndpointError, MachineEndpointPolicy,
+};
 use rullst::extract::Json;
 use serde::{Deserialize, Serialize};
 
@@ -29,9 +31,14 @@ struct Message {
 }
 
 /// Example JSON write route. Clients authenticate with the API token because
-/// `machine_endpoints()` below registers this route; the handler checks
-/// nothing itself.
-async fn create_message(Json(message): Json<Message>) -> impl IntoResponse {
+/// `machine_endpoints()` below registers this route. The `MachineCaller`
+/// argument refuses (401) any request that a registered machine endpoint did
+/// not authenticate, so the route stays closed if it is ever missing from
+/// `machine_endpoints()` or its path changes in one place only.
+async fn create_message(
+    _caller: MachineCaller,
+    Json(message): Json<Message>,
+) -> impl IntoResponse {
     (StatusCode::CREATED, Json(message))
 }
 
@@ -49,7 +56,8 @@ fn router() -> Router {
 /// Every other write route requires only the browser CSRF token, which is not
 /// authentication: any client that sends a `rullst_csrf` cookie and the same
 /// value in `X-CSRF-Token` passes it. Register each new JSON write route here,
-/// or authenticate it in its handler. Requests that
+/// and give its handler a `MachineCaller` argument so that a route missing
+/// from this list refuses every request. Requests that
 /// carry cookies are refused, so a browser session cannot use these routes.
 fn machine_endpoints(api_token: &str) -> Result<MachineEndpointPolicy, MachineEndpointError> {
     MachineEndpointPolicy::new(vec![

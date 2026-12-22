@@ -1,9 +1,10 @@
 //! Backup records, configuration, restore options and restore reports.
 
 use super::{
-    DEFAULT_MAX_BACKUP_BYTES, DEFAULT_RETENTION_COUNT, MAX_ALLOWED_BACKUP_BYTES,
-    MAX_RETENTION_COUNT, SqliteBackupError, snapshot,
+    DEFAULT_MAX_BACKUP_BYTES, DEFAULT_RETENTION_COUNT, MAX_RETENTION_COUNT, SqliteBackupError,
+    snapshot,
 };
+use crate::storage::stream::StreamPolicy;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -58,6 +59,8 @@ pub struct SqliteBackupConfig {
     pub(super) max_backup_bytes: usize,
     pub(super) retention_count: Option<usize>,
     pub(super) staging_dir: Option<PathBuf>,
+    /// Buffer and request sizes of snapshot transfers (lowered by tests).
+    pub(super) stream: StreamPolicy,
 }
 
 impl Default for SqliteBackupConfig {
@@ -74,6 +77,7 @@ impl SqliteBackupConfig {
             max_backup_bytes: DEFAULT_MAX_BACKUP_BYTES,
             retention_count: Some(DEFAULT_RETENTION_COUNT),
             staging_dir: None,
+            stream: StreamPolicy::default(),
         }
     }
 
@@ -90,7 +94,17 @@ impl SqliteBackupConfig {
         self
     }
 
-    /// Sets the maximum accepted snapshot byte size (`1..=256 MiB`).
+    /// Sets the largest snapshot a backup uploads or a restore downloads, in
+    /// bytes (at least 1; 64 MiB by default).
+    ///
+    /// Snapshots are streamed, so memory use does not grow with this limit,
+    /// and there is no ceiling of its own: raise it to the size of the
+    /// database. A backup checks the database's pages in use against it
+    /// before writing the copy, and the copy itself before uploading it; a
+    /// restore checks the snapshot's recorded size before downloading it.
+    /// The destination's own limits still apply (S3 and R2 take objects
+    /// above 5 GiB only in parts, which needs the `storage-multipart`
+    /// feature).
     pub fn with_max_backup_bytes(mut self, max_bytes: usize) -> Self {
         self.max_backup_bytes = max_bytes;
         self
@@ -110,7 +124,8 @@ impl SqliteBackupConfig {
     /// (default: the system temporary directory).
     ///
     /// It is created if missing and needs room for one complete copy of the
-    /// database. Each run stages in its own `rullst-sqlite-backup-<id>`
+    /// database, which a backup checks before writing it
+    /// ([`SqliteBackupError::InsufficientSpace`]). Each run stages in its own `rullst-sqlite-backup-<id>`
     /// directory inside it, removed when the run ends; on Unix that
     /// directory is created with mode `0700`, and on Windows it inherits this
     /// directory's access control list, so on Windows choose a directory
@@ -145,10 +160,10 @@ impl SqliteBackupConfig {
     /// Validates all configuration bounds and key-prefix rules.
     pub fn validate(&self) -> Result<(), SqliteBackupError> {
         snapshot::validate_prefix(&self.prefix)?;
-        if self.max_backup_bytes == 0 || self.max_backup_bytes > MAX_ALLOWED_BACKUP_BYTES {
-            return Err(SqliteBackupError::InvalidConfiguration(format!(
-                "max_backup_bytes must be between 1 and {MAX_ALLOWED_BACKUP_BYTES}"
-            )));
+        if self.max_backup_bytes == 0 {
+            return Err(SqliteBackupError::InvalidConfiguration(
+                "max_backup_bytes must be at least 1".to_string(),
+            ));
         }
         if let Some(count) = self.retention_count
             && (count == 0 || count > MAX_RETENTION_COUNT)

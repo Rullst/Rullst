@@ -161,14 +161,14 @@ fn an_unclear_label_is_judged_by_every_destination_in_the_text() {
         "![a [b](c.md) d](local.png)",
         "![a $]$ b](local.png)\n\n[k]: guide.md",
         // Another escape leaves the label clear, and so does a clear label
-        // beside a link.
-        "![a\\n](local.png) [k](//intranet/y)",
-        "![logo](assets/logo.png) [k](//intranet/y)",
+        // beside a link in another paragraph.
+        "![a\\n](local.png)\n\n[k](//intranet/y)",
+        "![logo](assets/logo.png)\n\n[k](//intranet/y)",
         "let v = vec![vec![0; 3]; 3];\n\nsee [docs](https://docs.rs)",
     ] {
         assert_eq!(threat(input), None, "input: {input:?}");
     }
-    // In one paragraph, the first `](` after an image is judged as its
+    // In one paragraph, every `](` after an image is judged as its
     // destination, however the brackets between pair.
     assert_eq!(
         threat("let v = vec![vec![0; 3]; 3]; see [docs](https://docs.rs)"),

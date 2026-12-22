@@ -1,4 +1,4 @@
-//! `sqlite_path_from_url` names the file SQLx and SQLite open (RSR-CD-13).
+//! `sqlite_path_from_url` names the file SQLx and SQLite open.
 
 use super::*;
 use sqlx::sqlite::SqliteConnectOptions;

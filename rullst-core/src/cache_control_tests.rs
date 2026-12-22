@@ -115,6 +115,42 @@ fn shared_caching_needs_public_or_s_maxage_without_private_or_no_store() {
     }
 }
 
+#[test]
+fn shared_caches_may_store_any_label_without_no_store_or_a_private_set_cookie() {
+    for (values, storable) in [
+        (&["max-age=60"][..], true),
+        (&["no-cache"], true),
+        (&["must-revalidate"], true),
+        (&["public"], true),
+        (&[""], true),
+        (&["privately"], true),
+        (&["max-age=60", "public"], true),
+        (&["private=\"X-Id\""], true),
+        (&["private=x-set-cookie"], true),
+        // A comma or `private` inside a quoted argument is not a directive.
+        (&["no-cache=\"X-Id, private\""], true),
+        (&["ext=\"a\\\", private\", max-age=60"], true),
+        (&[], false),
+        (&["private"], false),
+        (&[" PRIVATE , max-age=60"], false),
+        (&["public, no-store"], false),
+        (&["no-store=1"], false),
+        (&["max-age=60", "private"], false),
+        (&["private=\"Set-Cookie\""], false),
+        (&["private=set-cookie"], false),
+        (&["private=\"X-Id, SET-COOKIE\", max-age=60"], false),
+        (&["ext=\"a\\\\\", private"], false),
+        // A backslash escapes only inside quotes.
+        (&["max-age=60\\, private"], false),
+    ] {
+        let mut headers = HeaderMap::new();
+        for value in values {
+            headers.append(header::CACHE_CONTROL, HeaderValue::from_static(value));
+        }
+        assert_eq!(shared_caches_may_store(&headers), storable, "{values:?}");
+    }
+}
+
 fn app(environment: Environment) -> axum::Router {
     crate::security::apply_security_baseline(routes(), SecurityConfig::default(), environment)
         .unwrap()

@@ -218,7 +218,21 @@ async fn a_body_still_arriving_is_cut_at_the_deadline_too() {
         }
     }
     let (response, _) = read_until_closed(&mut client).await;
-    assert!(response.starts_with("HTTP/1.1 408 "), "{response}");
+    // The client stopped sending at most 300 ms after the deadline, so
+    // without the deadline the server would still be waiting for the body.
+    assert_near(started.elapsed(), deadline);
+    if cfg!(windows) {
+        // The server closes without reading the rest of the body, so the
+        // system answers the bytes still arriving with a reset, and a
+        // Windows client discards what it had received, the `408`
+        // included, when the reset arrives.
+        assert!(
+            response.is_empty() || response.starts_with("HTTP/1.1 408 "),
+            "{response}"
+        );
+    } else {
+        assert!(response.starts_with("HTTP/1.1 408 "), "{response}");
+    }
     running.stop().await;
 }
 

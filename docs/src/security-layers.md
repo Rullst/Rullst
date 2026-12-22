@@ -43,7 +43,7 @@ contracts, and both crates are in the Core [maturity tier](maturity.md).
 | :--- | :--- | :--- |
 | Every starter | `Server` applies the Core baseline: secure headers, CORS (only when `cors_allow_origins` is set), WAF and CSRF, as one middleware (two when CORS is set). PII masking stays off unless `enable_pii_masking = true`. Since 13.0.0-alpha.6 CSRF and the secure headers apply in **every environment**, development, test and the hot-reload server of `cargo rullst dev` included; outside staging and production `Strict-Transport-Security` is sent only over HTTPS, and the WAF only logs, in development, what it would refuse (in test it does not run). | No `rullst-security` middleware layer (RASP, DLP, `SecureHeadersLayer`, honeypot, CSWSH, schema guard) is mounted by any starter. No global rate limit or Traffic Shield is configured. Trusted proxies are configured only when `cargo rullst deploy` adds its Caddy proxy address to `[security] trusted_proxies`. |
 | Blank (full stack), SaaS | Since 13.0.0-alpha.6 no CSRF or header layer of their own: `Server` applies both in every environment. Projects created earlier add `csrf_middleware` and `headers_middleware` to the router, which `cargo rullst upgrade` reports (`V13-ROUTER-BASELINE-LAYERS`). The LMS and Blog examples keep theirs. | — |
-| API (Blank JSON API) | No header layer of its own since 13.0.0-alpha.6 (`Server` applies the headers). The example write route `POST /api/messages` is an exact machine endpoint (`Server::with_machine_endpoints`): clients send `Authorization: Bearer <API_TOKEN>` (a random value in the generated `.env`), requests with cookies are refused, and startup fails without `API_TOKEN`. | No CSRF layer on the router. The `Server` baseline requires CSRF on every other write route, in development too since 13.0.0-alpha.6, so add each new JSON write route to `machine_endpoints()` in `src/main.rs` (a `{id}` segment covers routes such as `PUT /api/posts/{id}`), or send the double-submit token from a browser. The CSRF check is not authentication: a client that is not a browser passes it by sending a `rullst_csrf` cookie and the same value in `X-CSRF-Token`, so a write route left out of `machine_endpoints()` is open to any client unless its handler authenticates the request. `make:controller --api` prints these lines. |
+| API (Blank JSON API) | No header layer of its own since 13.0.0-alpha.6 (`Server` applies the headers). The example write route `POST /api/messages` is an exact machine endpoint (`Server::with_machine_endpoints`): clients send `Authorization: Bearer <API_TOKEN>` (a random value in the generated `.env`), requests with cookies are refused, and startup fails without `API_TOKEN`. | No CSRF layer on the router. The `Server` baseline requires CSRF on every other write route, in development too since 13.0.0-alpha.6, so add each new JSON write route to `machine_endpoints()` in `src/main.rs` (a `{id}` segment covers routes such as `PUT /api/posts/{id}`), or send the double-submit token from a browser. The CSRF check is not authentication: a client that is not a browser passes it by sending a `rullst_csrf` cookie and the same value in `X-CSRF-Token`, so a write route left out of `machine_endpoints()` is open to any client unless its handler authenticates the request. Since 13.1.0-rc.2 the example handler and the write handlers that `make:controller --api` writes take a `MachineCaller` argument, which answers `401` unless a machine endpoint authenticated the request, so a route missing from `machine_endpoints()` refuses every request. `make:controller --api` prints these lines. |
 | SaaS (and the LMS example) | A Core token-bucket limit on the credential routes; the SaaS `[security]` section exempts the exact signed billing webhook path from CSRF. The LMS example uses `rullst_security::{UserContext, RbacGuard}`. | Login jail, MFA (add it with `make:mfa`), audit chain. |
 
 Every generated `Cargo.toml` already lists `rullst-security`, so adding a layer
@@ -160,8 +160,8 @@ it takes.
 | `[server]` key | Builder method | What it does |
 | :--- | :--- | :--- |
 | `request_head_timeout_seconds` | `request_head_timeout` | Closes, without a response, a connection that has not sent a complete request head within this time of being accepted or of its previous response (so it is also the keep-alive idle limit) |
-| `request_body_timeout_seconds` | `request_body_timeout` | Answers `408` with `Connection: close` when a body is not complete this long after its head; it covers the whole body, so a large upload on a slow line is cut too |
-| `response_write_timeout_seconds` | `response_write_timeout` | Closes a connection whose client has taken none of the bytes being written for this long. It times a stall, not a response: a download is not cut while the client takes about a third of the socket's send buffer within each limit (about 1.5 MiB on Linux at worst), but a slower reader of a large response is cut; a server-sent event stream or WebSocket with nothing to send is never timed. A WebSocket whose client stops reading what the server sends is closed |
+| `request_body_timeout_seconds` | `request_body_timeout` | Answers `408` with `Connection: close` when a body is not complete this long after its head; it covers the whole body, so a large upload on a slow line is cut too. A client still sending may see a connection reset instead of the `408` (Windows clients discard the response when the reset arrives) |
+| `response_write_timeout_seconds` | `response_write_timeout` | Closes a connection whose client has taken none of the bytes being written for this long. It times a stall, not a response: a download is not cut while the client takes about a third of the socket's send buffer within each limit (about 1.5 MiB on Linux at worst), but a slower reader of a large response is cut; a server-sent event stream or WebSocket with nothing to send is never timed. A WebSocket whose client stops reading what the server sends is closed. On every system, including Windows (which otherwise takes a large write whole), each write hands the system at most 256 KiB, so a client that never reads cannot leave a whole large response buffered by the system after its connection has ended |
 | `max_connections` | `max_connections` | Stops accepting at this many open connections; the others wait in the system's listen queue. Keep-alive, server-sent event and upgraded WebSocket connections count |
 | `shutdown_drain_timeout_seconds` | `shutdown_drain_timeout` | After the shutdown signal, gives the requests in progress this long, then closes their connections and returns |
 
@@ -171,7 +171,8 @@ loop: a client that opens with the HTTP/2 preface over cleartext, which
 so browsers reach it over HTTP/1.1 through a proxy anyway. Values of zero or
 over a day (or 1,048,576 connections) stop start-up with an error naming the
 setting; a `[server]` key Rullst does not know is ignored, with a warning
-naming it at start-up.
+naming it at start-up. `cargo rullst doctor` reports both without starting
+the application.
 
 What the limits do not bound: they close connections that make no progress.
 The `max_connections` limit needs the deadlines and the write-stall limit
@@ -385,6 +386,8 @@ so an application that upgrades from 13.0 keeps accepting what it accepted
 | Numeric character references decoded before matching | `&#106;avascript:…`, `&#60;script>` | Text whose references decode to a signature: `&#39; or &#39;1&#39;=&#39;1` |
 | A second percent-decoding pass (query, `Referer`, cookies, bodies, and the path for traversal) | `%253cscript`, `/files/..%252f..%252fetc%252fpasswd` | A pasted URL whose own encoding holds a signature, such as `?q=%22cats%22%20or%20dogs%20%3D%20love` in a form field |
 | The content of a MySQL executable comment, checked in place of the comment | `1 /*!50000 union*/ /*!50000 select*/ 1` | Text with a `/*! … */` comment that holds a signature |
+| `sleep` and `pg_sleep` called with whitespace or a comment before the parenthesis, and PostgreSQL's `pg_sleep_for` and `pg_sleep_until` (since 13.1.0-rc.2) | `sleep` followed by a space and a parenthesis that holds a number closed at once (`5`, `.5`, `'5'`), a number followed by an operator and `(`, numbers joined by `+` or `*` and closed at once, a nested expression or a `case when` expression; `pg_sleep`, `pg_sleep_for` or `pg_sleep_until` followed by a parenthesis, with or without one space | SQL samples that call these functions. Prose such as "enough sleep (7 to 9 hours)", "sleep (7-9 hours)" or "sleep (8+ hours)" passes, and so does `sleep` inside a word |
+| `javascript:` with a tab, line feed or carriage return between its letters, written as the character or as a character reference (`&#9;`, `&Tab;`, `&NewLine;`), which a browser removes from a URL (since 13.1.0-rc.2) | Such a scheme wherever `javascript:` itself is refused | A word split across lines at that place; the scheme is judged in its context as `javascript:` is, so a sentence that breaks "Java" and "Script: closures" across two lines passes |
 
 The two decoding rules do not refuse a value because it is encoded. They
 decode it and apply the signatures to the result, so only a value whose
@@ -483,6 +486,43 @@ Every other body stays inspected:
 - `MachineEndpoint::address_token`, `bearer`, `verified_bearer` and
   `mutual_tls` endpoints: their credential authenticates the caller or the
   address, not the body.
+
+#### Requiring the machine credential in a handler
+
+The machine-endpoint policy authenticates only the routes it lists. A write
+route left out of it, by omission or because its path changed in one place
+only, falls back to the browser CSRF check, which is not authentication: a
+client that sends a `rullst_csrf` cookie and the same value in
+`X-CSRF-Token` passes it. Since 13.1.0-rc.2 a handler can require the
+credential itself by taking a `rullst::security::MachineCaller` argument:
+
+```rust,ignore
+use rullst::security::MachineCaller;
+
+async fn delete_post(_caller: MachineCaller, Path(id): Path<i64>) -> impl IntoResponse {
+    // Reached only when a registered machine endpoint authenticated this
+    // request (bearer token, webhook signature, address token or mTLS).
+}
+```
+
+The extractor reads the proof that the machine layer attaches after it has
+verified the credential (bearer tokens are compared in constant time); it
+compares nothing itself and never sees the credential. The proof must name
+the request's method and the path it arrived with (before a `nest` prefix is
+removed). Apply the security baseline to the outermost router, as `Server`
+does: an application that applies
+`apply_security_baseline_with_machine_endpoints` to an inner router and then
+nests it gets `401` for every request, because the proof names the inner
+path. A handler reached by an in-application re-dispatch that rewrites the
+URI still accepts the original request's proof, and `caller.route()` names
+the pattern that matched the original path.
+Without it the handler is not run and the answer is `401` with
+`WWW-Authenticate: Bearer`, `Cache-Control: no-store` and the fixed body
+`Machine request rejected`; the access log writes `refused by
+machine-caller`. An application without a machine-endpoint policy refuses
+every request to such a handler, in every environment. `caller.route()` is
+the registered pattern that matched and `caller.authentication()` its
+`MachineAuthentication` category.
 
 #### Seeing and accepting WAF false positives
 
@@ -657,7 +697,10 @@ path ending in `.txt`, `.xml`, `.ico`, `.json`, `.css`, `.js`, `.png`,
 such pages without a token on a first visit. A file you serve outside these
 paths now gets the `rullst_csrf` cookie when the visitor has none, unless
 its response may be stored by shared caches (`Cache-Control: public`), which
-never carries the cookie. The settings change only token issuance:
+never carries the cookie. With `[app] behavior = "13.1"` that is any
+response whose `Cache-Control` has neither `no-store` nor `private`, such as
+`max-age=300` or `no-cache` alone; a response without `Cache-Control` gets
+`no-store` from the secure headers and keeps the cookie. The settings change only token issuance:
 `POST`, `PUT`, `PATCH` and `DELETE` need the token on every path.
 
 ### Compressed pages and BREACH

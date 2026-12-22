@@ -23,11 +23,15 @@ pub const rullst_messaging::BrokerConfig::MAX_RETAINED_MESSAGES: usize
 pub const rullst_messaging::BrokerConfig::MAX_SUBSCRIPTIONS: usize
 pub fn rullst_messaging::BrokerConfig::max_attempts(&self) -> u32
 pub fn rullst_messaging::BrokerConfig::max_payload_bytes(&self) -> usize
+pub fn rullst_messaging::BrokerConfig::max_receive_bytes(&self) -> core::option::Option<usize>
+pub fn rullst_messaging::BrokerConfig::max_retained_bytes(&self) -> core::option::Option<usize>
 pub fn rullst_messaging::BrokerConfig::max_retained_messages(&self) -> usize
 pub fn rullst_messaging::BrokerConfig::max_subscriptions(&self) -> usize
 pub fn rullst_messaging::BrokerConfig::namespace(&self) -> &rullst_messaging::Namespace
 pub fn rullst_messaging::BrokerConfig::try_new(namespace: impl core::convert::Into<alloc::string::String>) -> rullst_messaging::Result<Self>
 pub fn rullst_messaging::BrokerConfig::with_limits(self, max_retained_messages: usize, max_subscriptions: usize, max_attempts: u32, max_payload_bytes: usize) -> rullst_messaging::Result<Self>
+pub fn rullst_messaging::BrokerConfig::with_receive_byte_limit(self, max_receive_bytes: usize) -> rullst_messaging::Result<Self>
+pub fn rullst_messaging::BrokerConfig::with_retained_byte_limit(self, max_retained_bytes: usize) -> rullst_messaging::Result<Self>
 impl core::clone::Clone for rullst_messaging::BrokerConfig
 impl core::cmp::Eq for rullst_messaging::BrokerConfig
 impl core::cmp::PartialEq for rullst_messaging::BrokerConfig
@@ -203,6 +207,7 @@ impl<C> core::marker::Unpin for rullst_messaging::InMemoryBroker<C> where C: cor
 pub trait rullst_messaging::MessageAdmin: rullst_messaging::MessageBroker
 pub fn rullst_messaging::MessageAdmin::dead_letters(&self, query: rullst_messaging::DeadLetterQuery) -> impl core::future::future::Future<Output = rullst_messaging::Result<alloc::vec::Vec<rullst_messaging::DeadLetter>>> + core::marker::Send
 pub fn rullst_messaging::MessageAdmin::purge_terminal(&self, request: rullst_messaging::PurgeRequest) -> impl core::future::future::Future<Output = rullst_messaging::Result<rullst_messaging::PurgeReceipt>> + core::marker::Send
+pub fn rullst_messaging::MessageAdmin::retire_group(&self, request: rullst_messaging::RetireGroupRequest) -> impl core::future::future::Future<Output = rullst_messaging::Result<rullst_messaging::RetireGroupReceipt>> + core::marker::Send
 pub trait rullst_messaging::MessageBroker: core::marker::Send + core::marker::Sync
 pub fn rullst_messaging::MessageBroker::ack(&self, token: &rullst_messaging::AckToken) -> impl core::future::future::Future<Output = rullst_messaging::Result<()>> + core::marker::Send
 pub fn rullst_messaging::MessageBroker::dead_letter(&self, token: &rullst_messaging::AckToken, failure_code: rullst_messaging::FailureCode) -> impl core::future::future::Future<Output = rullst_messaging::Result<()>> + core::marker::Send
@@ -293,6 +298,8 @@ pub rullst_messaging::MessagingError::StorageEncryptionFailed
 pub rullst_messaging::MessagingError::StorageAuthenticationFailed
 pub rullst_messaging::MessagingError::UnsupportedWireVersion
 pub rullst_messaging::MessagingError::InvalidWireEnvelope
+pub rullst_messaging::MessagingError::Unsupported { .. }
+pub rullst_messaging::MessagingError::Unsupported::operation: &'static str
 pub rullst_messaging::MessagingError::InternalState { .. }
 pub rullst_messaging::MessagingError::InternalState::context: &'static str
 impl core::clone::Clone for rullst_messaging::MessagingError
@@ -497,6 +504,31 @@ impl core::marker::Unpin for rullst_messaging::RedisBrokerConfig
 impl core::panic::unwind_safe::RefUnwindSafe for rullst_messaging::RedisBrokerConfig
 impl core::panic::unwind_safe::UnwindSafe for rullst_messaging::RedisBrokerConfig
 pub type rullst_messaging::Result<T> = core::result::Result<T, rullst_messaging::MessagingError>
+pub struct rullst_messaging::RetireGroupReceipt
+impl rullst_messaging::RetireGroupReceipt
+pub fn rullst_messaging::RetireGroupReceipt::unfinished(&self) -> usize
+pub fn rullst_messaging::RetireGroupReceipt::was_retired(&self) -> bool
+impl core::clone::Clone for rullst_messaging::RetireGroupReceipt
+impl core::cmp::Eq for rullst_messaging::RetireGroupReceipt
+impl core::cmp::PartialEq for rullst_messaging::RetireGroupReceipt
+impl core::fmt::Debug for rullst_messaging::RetireGroupReceipt
+impl core::marker::Send for rullst_messaging::RetireGroupReceipt
+impl core::marker::Sync for rullst_messaging::RetireGroupReceipt
+impl core::marker::Unpin for rullst_messaging::RetireGroupReceipt
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_messaging::RetireGroupReceipt
+impl core::panic::unwind_safe::UnwindSafe for rullst_messaging::RetireGroupReceipt
+pub struct rullst_messaging::RetireGroupRequest
+impl rullst_messaging::RetireGroupRequest
+pub fn rullst_messaging::RetireGroupRequest::try_new(topic: impl core::convert::Into<alloc::string::String>, group: impl core::convert::Into<alloc::string::String>) -> rullst_messaging::Result<Self>
+impl core::clone::Clone for rullst_messaging::RetireGroupRequest
+impl core::cmp::Eq for rullst_messaging::RetireGroupRequest
+impl core::cmp::PartialEq for rullst_messaging::RetireGroupRequest
+impl core::fmt::Debug for rullst_messaging::RetireGroupRequest
+impl core::marker::Send for rullst_messaging::RetireGroupRequest
+impl core::marker::Sync for rullst_messaging::RetireGroupRequest
+impl core::marker::Unpin for rullst_messaging::RetireGroupRequest
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_messaging::RetireGroupRequest
+impl core::panic::unwind_safe::UnwindSafe for rullst_messaging::RetireGroupRequest
 #[non_exhaustive] pub enum rullst_messaging::RetryDisposition
 pub rullst_messaging::RetryDisposition::Scheduled { .. }
 pub rullst_messaging::RetryDisposition::Scheduled::available_at_ms: i64

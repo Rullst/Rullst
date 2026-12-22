@@ -14,6 +14,7 @@ pub(crate) mod probe;
 mod project;
 mod render;
 mod report;
+mod rullst_toml;
 mod toolchain;
 
 use crate::ui::error_report::AlreadyReported;
@@ -143,6 +144,17 @@ fn collect(
                 "project",
                 project::outside_checks(),
             ));
+            // A virtual workspace root is no package, but its members'
+            // `Rullst.toml` files are still checked.
+            let config = rullst_toml::checks(cwd);
+            if !config.is_empty() {
+                groups.push(Group::new(
+                    "config",
+                    "Config & .env",
+                    "config-and-env",
+                    config,
+                ));
+            }
             groups.push(Group::new(
                 "security",
                 "Security baseline",

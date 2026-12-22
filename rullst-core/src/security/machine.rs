@@ -292,11 +292,31 @@ impl std::fmt::Debug for MachineEndpointPolicy {
     }
 }
 
+/// The proof, in a request's extensions, that a registered machine endpoint
+/// authenticated it; [`super::MachineCaller`] reads it. Only
+/// [`MachineEndpointPolicy::authenticate`] creates one.
 #[derive(Clone)]
-struct MachineAuthenticated {
-    method: Method,
-    path: String,
+pub(crate) struct MachineAuthenticated {
+    pub(crate) method: Method,
+    pub(crate) path: String,
     policy: MachineEndpointPolicy,
+    /// The registered route and its authentication.
+    pub(crate) route: String,
+    pub(crate) authentication: MachineAuthentication,
+}
+
+#[cfg(test)]
+impl MachineAuthenticated {
+    /// A proof for `method` and `path`, as if `route` had authenticated it.
+    pub(crate) fn for_tests(method: Method, path: &str, route: &str) -> Self {
+        Self {
+            method,
+            path: path.to_owned(),
+            policy: MachineEndpointPolicy(Vec::new().into()),
+            route: route.to_owned(),
+            authentication: MachineAuthentication::Bearer,
+        }
+    }
 }
 
 impl MachineEndpointPolicy {
@@ -389,6 +409,8 @@ impl MachineEndpointPolicy {
             method,
             path: uri.path().to_owned(),
             policy: self.clone(),
+            route: endpoint.path.clone(),
+            authentication: endpoint.kind,
         });
         Ok(request)
     }
@@ -396,11 +418,18 @@ impl MachineEndpointPolicy {
 
 /// The response to a request that a machine endpoint does not authenticate,
 /// which the access log names ([`crate::server::Refusal::MACHINE_ENDPOINT`]).
+/// A `401` carries the same `WWW-Authenticate: Bearer` challenge as
+/// [`super::MachineCallerRejection`].
 pub(crate) fn rejection(status: StatusCode) -> axum::response::Response {
-    crate::server::refused(
-        axum::response::IntoResponse::into_response((status, "Machine request rejected")),
-        crate::server::Refusal::MACHINE_ENDPOINT,
-    )
+    let mut response =
+        axum::response::IntoResponse::into_response((status, "Machine request rejected"));
+    if status == StatusCode::UNAUTHORIZED {
+        response.headers_mut().insert(
+            header::WWW_AUTHENTICATE,
+            axum::http::HeaderValue::from_static("Bearer"),
+        );
+    }
+    crate::server::refused(response, crate::server::Refusal::MACHINE_ENDPOINT)
 }
 
 #[cfg(test)]
