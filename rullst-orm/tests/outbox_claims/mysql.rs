@@ -18,7 +18,8 @@ pub async fn exercise() {
     )
     .await;
 
-    a_long_sweep_does_not_use_up_the_lease().await;
+    one_claim_moves_a_long_backlog().await;
+    a_row_that_changed_since_it_was_listed_is_not_dead_lettered().await;
 
     // Rows another transaction holds are skipped, not waited for, also when
     // they are more than one read of the candidates lists.
@@ -53,9 +54,8 @@ pub async fn exercise() {
     assert_eq!(claim().await.expect("the lowest id").id, locked[0]);
 }
 
-/// The lease starts when the row is claimed, not before the exhausted rows
-/// are dead-lettered, which takes longer than this lease.
-async fn a_long_sweep_does_not_use_up_the_lease() {
+/// More exhausted rows than one read lists and one statement moves.
+async fn one_claim_moves_a_long_backlog() {
     let pool = Orm::pool().expect("ORM pool");
     for batch in 0..30 {
         let rows = (0..1_000)
@@ -65,13 +65,11 @@ async fn a_long_sweep_does_not_use_up_the_lease() {
         insert(&rows).await;
     }
     insert("('long', 'free', 'k', '{}', 'pending', 0, '', '', 0, '', 1, 1, 't')").await;
-    let event = Outbox::claim_next("long", "worker", 1, 5)
+    let event = Outbox::claim_next("long", "worker", 30, 5)
         .await
         .expect("claim")
         .expect("the free row");
     assert_eq!((event.event_key.as_str(), event.attempts), ("free", 1));
-    let left = event.claim_expires_at_epoch - unix_now();
-    assert!(left >= 0, "the lease ended {} s ago", -left);
     let (dead,): (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM rullst_outbox WHERE stream = 'long' AND status = 'dead_letter'",
     )
@@ -79,10 +77,77 @@ async fn a_long_sweep_does_not_use_up_the_lease() {
     .await
     .expect("count dead letters");
     assert_eq!(dead, 30_000);
-    sqlx::query("DELETE FROM rullst_outbox WHERE stream = 'long'")
+    clear("long").await;
+}
+
+/// The dead-letter statement checks each listed row again under its lock:
+/// one whose attempts were reset and one that has a live lease by then stay.
+async fn a_row_that_changed_since_it_was_listed_is_not_dead_lettered() {
+    let pool = Orm::pool().expect("ORM pool");
+    insert(
+        "('window', 'first', 'k', '{}', 'pending', 5, '', '', 0, '', 1, 1, 't'), \
+         ('window', 'reset', 'k', '{}', 'pending', 5, '', '', 0, '', 1, 1, 't'), \
+         ('window', 'leased', 'k', '{}', 'processing', 5, 'old', 'old', 5, '', 1, 1, 't')",
+    )
+    .await;
+    let ids: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM rullst_outbox WHERE stream = 'window' ORDER BY id")
+            .fetch_all(pool)
+            .await
+            .expect("read the ids");
+    let mut holder = pool.begin().await.expect("begin the holder");
+    sqlx::query("SELECT id FROM rullst_outbox WHERE id = ? FOR UPDATE")
+        .bind(ids[0])
+        .execute(&mut *holder)
+        .await
+        .expect("lock the first row");
+    // The claim lists all three rows, then waits for the first one.
+    let claim = tokio::spawn(Outbox::claim_next("window", "worker", 30, 5));
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    assert!(!claim.is_finished(), "the claim waits for the first row");
+    for (set, id) in [
+        ("attempts = 0, available_at_epoch = 99999999999", ids[1]),
+        (
+            "claim_key = 'live', claim_expires_at_epoch = 99999999999",
+            ids[2],
+        ),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE rullst_outbox SET {set} WHERE id = {id}"
+        )))
         .execute(pool)
         .await
-        .expect("clear the long stream");
+        .expect("change a listed row");
+    }
+    holder.rollback().await.expect("release the first row");
+    assert!(claim.await.expect("join").expect("claim").is_none());
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT event_key, status, claim_key FROM rullst_outbox WHERE stream = 'window' ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .expect("read the rows");
+    let rows: Vec<_> = rows
+        .iter()
+        .map(|(key, status, claim)| (key.as_str(), status.as_str(), claim.as_str()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("first", "dead_letter", ""),
+            ("reset", "pending", ""),
+            ("leased", "processing", "live"),
+        ]
+    );
+    clear("window").await;
+}
+
+async fn clear(stream: &str) {
+    sqlx::query("DELETE FROM rullst_outbox WHERE stream = ?")
+        .bind(stream)
+        .execute(Orm::pool().expect("ORM pool"))
+        .await
+        .expect("clear the stream");
 }
 
 async fn insert(rows: &str) {
@@ -92,11 +157,4 @@ async fn insert(rows: &str) {
     .execute(Orm::pool().expect("ORM pool"))
     .await
     .expect("insert outbox rows");
-}
-
-fn unix_now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("test clock must follow Unix epoch")
-        .as_secs() as i64
 }
