@@ -44,6 +44,15 @@ impl BanList {
         self.order.insert((expires_at, ip));
     }
 
+    /// Ends the ban of `ip` and returns whether it was still active.
+    pub(super) fn remove(&mut self, ip: IpAddr, now: Instant) -> bool {
+        let Some(expires_at) = self.expires.remove(&ip) else {
+            return false;
+        };
+        self.order.remove(&(expires_at, ip));
+        expires_at > now
+    }
+
     /// Removes every expired ban, starting with the soonest expiry.
     pub(super) fn prune_expired(&mut self, now: Instant) {
         while let Some(&(expires_at, ip)) = self.order.first() {
@@ -80,6 +89,24 @@ mod tests {
         bans.prune_expired(expires_at - Duration::from_secs(1));
         assert_eq!(bans.len(), 1);
         bans.prune_expired(expires_at);
+        assert_eq!(bans.len(), 0);
+    }
+
+    #[test]
+    fn a_removed_ban_leaves_no_entry_behind() {
+        let peer: IpAddr = "192.0.2.1".parse().expect("peer address");
+        let expires_at = Instant::now() + Duration::from_secs(60);
+        let before = expires_at - Duration::from_secs(1);
+
+        let mut bans = BanList::default();
+        bans.insert(peer, expires_at, 4);
+        assert!(bans.remove(peer, before));
+        assert!(!bans.is_banned(peer, before));
+        assert!(bans.order.is_empty());
+        assert!(!bans.remove(peer, before));
+
+        bans.insert(peer, expires_at, 4);
+        assert!(!bans.remove(peer, expires_at));
         assert_eq!(bans.len(), 0);
     }
 }

@@ -172,3 +172,30 @@ async fn the_telemetry_record_names_the_range_the_ban_covers() {
         );
     }
 }
+
+#[tokio::test]
+async fn lifting_a_ban_admits_the_whole_64_and_clears_its_records() {
+    let telemetry = crate::telemetry::SecurityStore::global();
+    let state = HoneypotState::new(vec!["/.env".to_string()]);
+    let app = app(&state);
+    for peer in ["[2001:db8:77:1::1]:5000", "[2001:db8:77:2::1]:5000"] {
+        assert_eq!(status(&app, "/.env", peer).await, StatusCode::FORBIDDEN);
+        assert_eq!(status(&app, "/", peer).await, StatusCode::FORBIDDEN);
+    }
+
+    // Any address of the /64 names the ban.
+    assert!(state.unban_ip("2001:db8:77:1::ffff"));
+    let first = "[2001:db8:77:1::1]:5000";
+    assert_eq!(status(&app, "/", first).await, StatusCode::OK);
+    assert!(!telemetry.is_banned("2001:db8:77:1::1"));
+    // The other /64 stays banned in both places.
+    let second = "[2001:db8:77:2::1]:5000";
+    assert_eq!(status(&app, "/", second).await, StatusCode::FORBIDDEN);
+    assert!(telemetry.is_banned("2001:db8:77:2::1"));
+
+    assert!(!state.unban_ip("2001:db8:77:1::1"));
+    assert!(!state.unban_ip("not an address"));
+    // A later trap hit bans the peer again.
+    status(&app, "/.env", first).await;
+    assert_eq!(status(&app, "/", first).await, StatusCode::FORBIDDEN);
+}

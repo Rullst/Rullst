@@ -319,3 +319,23 @@ fn a_full_table_of_expired_bans_makes_room_for_the_next_trap_hit() {
     assert!(store.is_banned("192.0.2.200"));
     assert_eq!(store.banned_ips.len(), 1);
 }
+
+#[test]
+fn forgetting_a_ban_removes_every_record_it_covers_and_no_other() {
+    let store = SecurityStore::new();
+    let ttl = Duration::from_secs(60);
+    for ip in [
+        "2001:db8:1:2::1",
+        "2001:db8:1:2::2",
+        "2001:db8:1:3::1",
+        "192.0.2.1",
+    ] {
+        store.record_honeypot_trap_with_ttl(ip, "/.env", ttl);
+    }
+    assert_eq!(store.forget_ban("2001:db8:1:2::ffff"), 2);
+    assert_eq!(store.forget_ban("2001:db8:1:2::ffff"), 0);
+    assert_eq!(store.forget_ban("unknown"), 0);
+    assert_eq!(store.forget_ban("::ffff:192.0.2.1"), 1);
+    let left: Vec<String> = store.active_bans().into_iter().map(|ban| ban.ip).collect();
+    assert_eq!(left, ["2001:db8:1:3::1"]);
+}

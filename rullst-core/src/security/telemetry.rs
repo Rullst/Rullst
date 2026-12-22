@@ -285,6 +285,24 @@ impl SecurityStore {
         bans
     }
 
+    /// Removes the records of the ban that covers `ip`: its IPv4 address, or
+    /// every address of its IPv6 /64. Returns how many were removed.
+    ///
+    /// This store only reports bans. To admit the peer again, call
+    /// `HoneypotState::unban_ip` of `rullst-security`, which calls this.
+    pub fn forget_ban(&self, ip: &str) -> usize {
+        let Some(scope) = ban_scope::ban_scope(&normalize_ip(ip)) else {
+            return 0;
+        };
+        let mut removed = 0;
+        self.banned_ips.retain(|banned, _| {
+            let covered = ban_scope::ban_scope(banned).as_deref() == Some(scope.as_str());
+            removed += usize::from(covered);
+            !covered
+        });
+        removed
+    }
+
     /// Whether `ip` has an active honeypot ban in this store.
     pub fn is_banned(&self, ip: &str) -> bool {
         let now = unix_timestamp_secs();

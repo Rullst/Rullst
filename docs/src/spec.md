@@ -5045,8 +5045,10 @@ provider](capital-custom-provider.md)); the
   or load balancer nodes numbered from one /64 whose addresses the
   application sees, share its ban; the telemetry ban record's `reason` and
   the `warn` line name the covered range (`2001:db8:1:2::/64` or the IPv4
-  address). Telemetry keeps the
-  exact address. A trap hit sweeps expired records out of the telemetry
+  address). `HoneypotState::unban_ip` (13.1.0-rc.2) lifts the ban that covers
+  an address, in this process and in every clone of the state, and removes its
+  records from the telemetry store (`SecurityStore::forget_ban`). Telemetry
+  keeps the exact address. A trap hit sweeps expired records out of the telemetry
   store's ban table (at most 10,000) at most once per second instead of on
   every hit; `active_bans`, `active_banned_count` and `snapshot` still sweep
   on every read.

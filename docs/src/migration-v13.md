@@ -2595,6 +2595,7 @@ Most applications have nothing to change.
   (`::ffff:0:a.b.c.d`) are banned by their IPv4 address, one client at a
   time, as before; a translator on a network-specific prefix puts its IPv4
   clients in one /64, which then shares one ban.
+  `HoneypotState::unban_ip` lifts such a ban without a restart, and
   `HoneypotState::is_banned` answers for the /64 too; telemetry still
   records the exact address, and its ban record and the `warn` line name
   the range the ban covers. What to do: behind a reverse proxy or load
