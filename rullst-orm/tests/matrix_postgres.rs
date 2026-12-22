@@ -194,6 +194,7 @@ async fn test_matrix_postgres_crud() {
     assert!(not_found.is_none());
 
     support::exercise_outbox().await;
+    exercise_changed_outbox_insert().await;
     support::exercise_large_audit_payload().await;
     support::migrations::exercise_foreign_migrations_table().await;
     support::migrations::exercise_concurrent_migration_runners().await;
@@ -546,4 +547,43 @@ async fn exercise_dynamic_pool_enum_refusal() {
         ),
         "SQLx Any must fail before creating an unreadable PostgreSQL custom type"
     );
+}
+
+/// The insert returns the id only of a row stored as sent; one that a trigger
+/// changed is still refused.
+async fn exercise_changed_outbox_insert() {
+    let pool = Orm::pool().expect("ORM pool");
+    for statement in [
+        "CREATE FUNCTION change_outbox() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.payload_json := '{\"changed\":true}'; RETURN NEW; END $$",
+        "CREATE TRIGGER change_outbox BEFORE INSERT ON rullst_outbox FOR EACH ROW WHEN (NEW.stream = 'matrix-changed') EXECUTE PROCEDURE change_outbox()",
+    ] {
+        sqlx::query(statement).execute(pool).await.expect("trigger");
+    }
+    let mut transaction = Orm::begin_transaction().await.expect("transaction");
+    for (stream, accepted) in [("matrix-changed", false), ("matrix-kept", true)] {
+        let payload = serde_json::json!({"n": 1});
+        let result = rullst_orm::Outbox::enqueue_with_tx(
+            &mut transaction,
+            stream,
+            "event",
+            "matrix.created",
+            &payload,
+        )
+        .await;
+        match result {
+            Ok(event) => assert!(accepted && event.inserted, "{stream}"),
+            Err(rullst_orm::Error::Validation(_)) => assert!(!accepted, "{stream}"),
+            Err(error) => panic!("{stream}: {error}"),
+        }
+    }
+    transaction.rollback().await.expect("rollback");
+    for statement in [
+        "DROP TRIGGER change_outbox ON rullst_outbox",
+        "DROP FUNCTION change_outbox()",
+    ] {
+        sqlx::query(statement)
+            .execute(pool)
+            .await
+            .expect("clean up");
+    }
 }

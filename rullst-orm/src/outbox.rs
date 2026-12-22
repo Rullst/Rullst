@@ -219,7 +219,7 @@ impl Outbox {
             "mysql" => MYSQL_INSERT,
             _ => SQLITE_INSERT,
         };
-        sqlx::query(insert_sql)
+        let insert = sqlx::query(insert_sql)
             .bind(stream)
             .bind(event_key)
             .bind(event_kind)
@@ -231,9 +231,16 @@ impl Outbox {
             .bind("")
             .bind(now)
             .bind(now)
-            .bind(&insert_token)
-            .execute(&mut **transaction)
-            .await?;
+            .bind(&insert_token);
+        if driver == "postgres" {
+            if let Some(row) = insert.fetch_optional(&mut **transaction).await?
+                && let Some(id) = sqlx::Row::try_get(&row, 0)?
+            {
+                return Ok(EnqueuedOutboxEvent { id, inserted: true });
+            }
+        } else {
+            insert.execute(&mut **transaction).await?;
+        }
         let select_sql = match driver {
             "postgres" => POSTGRES_ENQUEUED_SELECT,
             "mysql" => MYSQL_ENQUEUED_SELECT,
