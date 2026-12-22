@@ -2641,9 +2641,13 @@ Most applications have nothing to change.
   comment, tag, `$…$` or backticks do not count as the image's target.
   The image check also reads the text without link reference definition
   lines (also as renderers' own definition steps remove them), the blank
-  lines between the items of a list holding a quote line and after it, and C0
-  control characters other than tab and line feed, which some renderers
-  remove before reading it; on the same sources this refuses nothing more. It also refuses raw HTML `img`, `image`, `source`,
+  lines between the items of a list holding a quote line or a nested list
+  and after it, and C0 control characters other than tab and line feed,
+  which some renderers remove before reading it; on the same sources this
+  refuses 3 Markdown sections more (one changelog section, in three
+  versions of a crate). A text for which these readings cannot be made
+  within their bounds is refused too, such as one with more than three
+  definitions holding a `!` near an image. It also refuses raw HTML `img`, `image`, `source`,
   `input`, `video` and `audio` tags whose source attributes are not
   certainly local, `data:` URLs included, wherever they stand. Such a text
   that 13.0.0 accepted, such as a prompt or retrieved passage that quotes a

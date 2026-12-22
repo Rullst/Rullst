@@ -34,13 +34,14 @@ fn a_title_after_blank_lines_is_given_back_joined_to_the_next_line() {
 }
 
 #[test]
-fn an_unused_definition_is_kept_when_it_holds_an_exclamation_mark() {
-    // `zq` occurs once and holds a `!`; `l` is used.
+fn definitions_holding_an_exclamation_mark_are_read_kept_and_removed() {
+    // Both removed, `zq` kept, `l` kept; keeping both removes nothing.
     assert_eq!(
         returning_titles("[zq]: ![a]\n[l]: /l!\n[r]\n[l]"),
         Ok(vec![
             "\n\n[r]\n[l]\n\n".to_string(),
             "\n\n[zq]: ![a]\n[r]\n[l]\n\n".to_string(),
+            "\n\n[l]: /l!\n[r]\n[l]\n\n".to_string(),
         ])
     );
     // Nothing removed: no reading.
@@ -53,8 +54,7 @@ fn an_unused_definition_is_kept_when_it_holds_an_exclamation_mark() {
 
 #[test]
 fn definitions_without_an_exclamation_mark_go_in_every_reading() {
-    // Removed, the one kept as unused, then (the same) without those
-    // holding a `!`.
+    // Removed, and with the one holding a `!` kept.
     assert_eq!(
         returning_titles("[a]: /u\n[zq]: ![b]\nx"),
         Ok(vec![
@@ -62,7 +62,8 @@ fn definitions_without_an_exclamation_mark_go_in_every_reading() {
             "\n\n[zq]: ![b]\nx\n\n".to_string(),
         ])
     );
-    // A used definition holding a `!` stays in the last reading.
+    // A used one holding a `!` too: a label may be counted where the
+    // source has set it aside.
     assert_eq!(
         returning_titles("[a]: /u\n[l]: /l!\n[l]\nx"),
         Ok(vec![
@@ -95,20 +96,49 @@ fn a_line_starts_after_a_line_or_paragraph_separator_in_one_reading() {
 }
 
 #[test]
-fn labels_are_counted_without_overlap_and_within_a_bound() {
-    assert!(occurs_twice("ab ab", "ab"));
-    assert!(occurs_twice("aaaa", "aa"));
-    assert!(!occurs_twice("aaa", "aa"));
-    assert!(!occurs_twice("ab", "ab"));
+fn every_choice_is_read_within_a_bound() {
     let marked = |count: usize| {
         (0..count)
             .map(|index| format!("[z{index}]: /u!\n"))
             .collect::<String>()
     };
-    assert!(returning_titles(&marked(MAX_COUNTED_LABELS)).is_ok());
+    // Every choice but keeping all of them removes one.
+    let readings = returning_titles(&marked(MAX_MARKED)).expect("readable");
+    assert_eq!(readings.len(), (1 << MAX_MARKED) - 1);
+    assert_eq!(returning_titles(&marked(MAX_MARKED + 1)), Err(Unclear));
+    // Counted over both passes: a `data:` definition the first keeps, the
+    // second finds again.
+    let data = "[d]: data:a/b;base64,qq \"t!\"\n";
+    assert!(returning_titles(&format!("{data}[z]: /u!\n")).is_ok());
     assert_eq!(
-        returning_titles(&marked(MAX_COUNTED_LABELS + 1)),
+        returning_titles(&format!("{data}[z]: /u!\n[y]: /v!\n")),
         Err(Unclear)
+    );
+}
+
+#[test]
+fn the_step_reads_the_text_in_its_written_case() {
+    // The `data:` expression is case-sensitive: an upper-case scheme is
+    // read by the main expression, which takes the line break after a
+    // returned title.
+    assert_eq!(
+        returning_titles("[l]: DATA:a/b;base64,AA\n\n\"!\"\n[a](x)"),
+        Ok(vec!["\n\n\n![a](x)\n\n".to_string()])
+    );
+    // In lower case it is the `data:` expression's, which leaves the line
+    // break; kept by it, the main expression finds it again.
+    assert_eq!(
+        returning_titles("[l]: data:a/b;base64,AA\n\n\"!\"\n[a](x)"),
+        Ok(vec![
+            "\n\n\n!\n[a](x)\n\n".to_string(),
+            "\n\n\n![a](x)\n\n".to_string(),
+        ])
+    );
+    // Tabs expand by the text's own UTF-16 units: `İ` is one, its
+    // lowercase two.
+    assert_eq!(
+        returning_titles("[l]:\t/\u{130}a\t=1x1\n\n\"!\"\n[a](x)"),
+        Ok(vec!["\n\n\n![a](x)\n\n".to_string()])
     );
 }
 

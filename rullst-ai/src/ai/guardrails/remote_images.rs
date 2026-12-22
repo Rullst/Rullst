@@ -6,8 +6,9 @@ use super::{html_images, markdown_images, markdown_parser};
 /// takes time in proportion to the text, so a longer text that could hold
 /// an image in any reading is refused without reading its images, as a
 /// reader refuses an image it cannot classify. 64 KiB, the most a reply
-/// stored for replay holds, takes at most about 0.15 s for the slowest text
-/// found.
+/// stored for replay holds, takes about 0.11 s in a release build for the
+/// slowest text found among 1,812 generated shapes; the readings judged
+/// for one text are bounded too (`MAX_JUDGED_BYTES` in `markdown_images`).
 pub(crate) const MAX_READ_BYTES: usize = 64 * 1024;
 
 /// One of the three image readers.

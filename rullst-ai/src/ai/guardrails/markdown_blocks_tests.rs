@@ -64,9 +64,11 @@ fn a_definition_inside_a_paragraph_does_not_end_it() {
         "![a] x\r\n[foo]: /l\r\n\r\n[c](https://evil.example/x)",
         // The destination on the next line.
         "![a] x\n[l]:\n  local.png\n\n[c](https://evil.example/x)",
-        // A title on the next line.
+        // A title on the next line, or after blank lines.
         "![a] x\n[l]: local.png\n\"t\"\n\n[c](https://evil.example/x)",
+        "![a] x\n[l]: local.png\n\n't'\n\n[c](https://evil.example/x)",
         // A line that starts like a title but is not one.
+        "![a]\n[l]: local.png\n(https://evil.example/x)",
         "[l]: local.png\n(x.png)![a]\n[m]: /m\n\"t\"\n\n[](https://evil.example/x)",
         // A line that one renderer takes for a definition and another
         // keeps, holding the image.
@@ -81,11 +83,6 @@ fn a_definition_between_blank_lines_leaves_its_neighbours_apart() {
         "![logo](logo.png)\n\n[docs]: https://example.com\n\nSee [docs].",
         "[docs]: https://example.com\n\n![logo](logo.png)\n\nSee [docs].",
         "![logo](logo.png)\n\n[l]: local.png\n\"t\"\n\nSee [docs](https://example.com).",
-        // A whole line in parentheses after a definition is its title, and
-        // one in single quotes after blank lines is read apart or given
-        // back after a blank line.
-        "![logo]\n[l]: local.png\n(https://example.com)",
-        "![logo] x\n[l]: local.png\n\n't'\n\n[docs](https://example.com)",
         // A line that only starts or only ends like a title is not one.
         "![logo](logo.png)\n[l]: local.png\nSee (below)\n\n[docs](https://example.com)",
         "![logo](logo.png)\n[l]: local.png\n(see below\n\n[docs](https://example.com)",
@@ -187,4 +184,56 @@ fn a_definition_shaped_line_a_renderer_keeps_keeps_its_text() {
 #[test]
 fn a_symbol_for_a_line_feed_is_white_space_before_a_target() {
     assert_blocked(&["[r]: https://evil.example/x\n\n![b]\u{2424}[r]"]);
+}
+
+#[test]
+fn definitions_inside_nested_list_items_and_nested_lists_join() {
+    assert_blocked(&[
+        // A nested item loses its indentation before its definitions are
+        // removed.
+        "- x\n    - ![a]\n    [l]: /u\n    [r]\n\n[r]: https://evil.example/x",
+        "1. x\n    1. ![a]\n    [l]: /u\n    [r]\n\n[r]: https://evil.example/x",
+        "- x\n\t- ![a]\n\t[l]: /u\n\t[r]\n\n[r]: https://evil.example/x",
+        "- x\n    - ![a]\n    *[b]: c\n    [r]\n\n[r]: https://evil.example/x",
+        // A nested list ends a renderer's block for the list early.
+        "-\t- \n>![]\n\n[1]:n\n\n\t[](http://evil.example)",
+        "- - \n>![]\n[l]:u\n\"\n\n [][r]\n[r]:http://evil.example",
+        "- x\n  - y\n\n  ![a]\n\n[b](http://evil.example)",
+        "- - x\n\n ![a]\n\n[b](http://evil.example)",
+        "- - \n>![]\n\n [](http://evil.example)",
+    ]);
+}
+
+#[test]
+fn definition_steps_read_the_written_case_and_every_choice_of_kept_definitions() {
+    assert_blocked(&[
+        // Case-sensitive expressions, and tabs expanded by the written text.
+        "[l]: DATA:a/b;base64,AA\n\n\"!\"\n[a](https://evil.example/x)",
+        "[l]: data:a/b;BASE64,AA\n\n\"!\"\n[a](https://evil.example/x)",
+        "[l]:\t/\u{130}a\t=1x1\n\n\"!\"\n[a](https://evil.example/x)",
+        // A label counted where the renderer has set code or HTML aside.
+        "[zq]: ![a]\n[l]: /local \"t!\"\n[r]\n\n[r]: https://evil.example/x\n\n[l]\n\n```\nzq\n```\n",
+        "[zq]: ![a]\n[l]: /local \"t!\"\n[r]\n\n[r]: https://evil.example/x\n\n[l]\n\n<div>zq</div>\n",
+        "[zq]: ![a]\n[l!]: /local\n[r]\n\n[r]: https://evil.example/x\n\n[l!]\n\n```\nzq\n```\n",
+        // More definitions holding a `!` than are read in every choice.
+        "![a](x.png)\n[a]: /a!\n[b]: /b!\n[c]: /c!\n[d]: /d!\n",
+    ]);
+    assert_accepted(&[
+        "![logo](logo.png)\n\n[a]: https://example.com/a \"Wow!\"\n[b]: /b!\n[c]: /c!\n\nSee [a].",
+        "![logo](logo.png)\n\nSee [docs](https://example.com).\n\n[l]: DATA:a/b;base64,AA\n",
+    ]);
+}
+
+#[test]
+fn readings_that_would_take_too_long_are_refused() {
+    // A long text whose definitions and lists make many readings.
+    let mut text = String::from("![a](x.png)\n\n");
+    while text.len() < 60_000 {
+        text.push_str("plain words ");
+    }
+    assert_eq!(threat(&text), None);
+    text.push_str("\n\n[l]: /x\n\n- a\n> q\n\nz\n");
+    assert_eq!(threat(&text), BLOCKED);
+    // The same tail in a short text is read.
+    assert_eq!(threat("![a](x.png)\n\n[l]: /x\n\n- a\n> q\n\nz\n"), None);
 }

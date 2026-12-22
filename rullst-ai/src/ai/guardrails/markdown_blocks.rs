@@ -53,8 +53,8 @@ pub(super) fn joined_readings(text: &str) -> Result<Vec<String>, Unclear> {
         }
     }
     for reading in lines::line_readings(text) {
-        let reading = reading.to_lowercase();
-        if !readings.contains(&reading) {
+        let reading = reading.trim_matches('\n').to_lowercase();
+        if reading != lowercase && !readings.contains(&reading) {
             readings.push(reading);
         }
     }
@@ -67,13 +67,30 @@ pub(super) fn joined_readings(text: &str) -> Result<Vec<String>, Unclear> {
 /// a `!` and one.
 pub(super) fn may_return_image(text: &str) -> bool {
     text.contains("]:")
-        && text.split(['\n', '\r']).any(|line| {
-            let line = line.trim_end_matches([' ', '\t']);
-            line.starts_with(['"', '\'', '(', '|'])
-                && line
-                    .strip_suffix(['"', '\'', ')', '|'])
-                    .is_some_and(|line| line.ends_with('!'))
-        })
+        && text
+            .match_indices('!')
+            .any(|(at, _)| ends_a_title_line(text, at))
+}
+
+/// Whether the `!` at `at` is followed by a closing `"`, `'`, `)` or `|`
+/// and then only spaces and tabs to the end of its line, and the line
+/// starts with an opening one.
+fn ends_a_title_line(text: &str, at: usize) -> bool {
+    let Some(rest) = text[at + 1..].strip_prefix(['"', '\'', ')', '|']) else {
+        return false;
+    };
+    // At most one `!` a line gets past this, so finding the line's start
+    // keeps the scan linear.
+    if !rest
+        .trim_start_matches([' ', '\t'])
+        .chars()
+        .next()
+        .is_none_or(|next| matches!(next, '\n' | '\r'))
+    {
+        return false;
+    }
+    let line_start = text[..at].rfind(['\n', '\r']).map_or(0, |index| index + 1);
+    text[line_start..].starts_with(['"', '\'', '(', '|'])
 }
 
 /// The index of the first line at or after `index` that is not blank.
@@ -228,6 +245,17 @@ mod tests {
         );
         assert_eq!(
             joined_readings("a\n[l]: /u\n\nb\n[l]"),
+            Ok(vec![
+                "a\nb\n[l]".to_string(),
+                "a\n\nb\n[l]".to_string(),
+                // The earlier reading: the line kept, the blank lines after
+                // it removed.
+                "a\n[l]: /u\nb\n[l]".to_string(),
+            ])
+        );
+        // Readings are lowercased; the text's own case is not a reading.
+        assert_eq!(
+            joined_readings("A\n[L]: /U\nB\n[L]"),
             Ok(vec!["a\nb\n[l]".to_string(), "a\n\nb\n[l]".to_string()])
         );
     }

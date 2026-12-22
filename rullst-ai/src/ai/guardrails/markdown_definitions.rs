@@ -46,7 +46,9 @@ pub(super) use definitions_loop::{in_lists, lenient, repeated};
 pub(in super::super) struct Unclear;
 
 /// Most definitions holding a `!` that [`returning_titles`] reads both kept
-/// and removed, in every combination; a text with more is unclear.
+/// and removed, in every combination, counted over both passes (one the
+/// first pass keeps is found again by the second); a text with more is
+/// unclear.
 const MAX_MARKED: usize = 3;
 
 /// `\s` of a JavaScript pattern, inside a class.
