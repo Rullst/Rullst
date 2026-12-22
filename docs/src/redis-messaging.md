@@ -124,7 +124,9 @@ namespace state.
 Redis scripts provide isolation, not rollback after an execution error. Every
 mutation writes a persistent in-progress marker first and clears it only after
 all commands succeed. A partial failure leaves the namespace quarantined;
-subsequent operations and startup reject it. There is deliberately no public
+the call that caused it and all subsequent operations and startup report
+`CorruptStorage`. Until 13.1 the first call reported `StorageUnavailable`, which
+means an unknown outcome or a server that cannot serve the call now. There is deliberately no public
 “clear dirty” repair helper. Recover to a reviewed consistent snapshot or rebuild
 in a separately provisioned namespace from authoritative source events, checking
 already-completed effects. Keep the original evidence for diagnosis. The marker

@@ -36,7 +36,7 @@ async fn missing_state_and_partial_mutations_fail_closed() {
         .unwrap();
     assert!(matches!(
         broker.publish(publication("orders", "partial")).await,
-        Err(MessagingError::StorageUnavailable { .. })
+        Err(MessagingError::CorruptStorage { .. })
     ));
     let dirty: String = redis::cmd("HGET")
         .arg(format!("{base}meta"))
