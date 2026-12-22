@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797969851670,
+  "lastUpdate": 1797974422063,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -24534,6 +24534,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/status_as_str",
             "value": 6,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c224198aee4760cf3a7904b0dc3b2d0471b78e5e",
+          "message": "perf(orm): enqueue a new outbox event in one PostgreSQL statement (#1122)\n\n* perf(orm): enqueue an outbox event on PostgreSQL in one statement\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): read an enqueued event back when its table has a trigger\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): read an enqueued event back on a partitioned table or a view\n\nA trigger on the partitioned parent is not visible on the partition.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T17:13:14-03:00",
+          "tree_id": "cfb287446391f7f252a33a96d5c003f86e4a415d",
+          "url": "https://github.com/Rullst/Rullst/commit/c224198aee4760cf3a7904b0dc3b2d0471b78e5e"
+        },
+        "date": 1797974421253,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 9,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 10,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 3,
             "range": "± 0",
             "unit": "ns/iter"
           }
