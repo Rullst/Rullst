@@ -614,7 +614,9 @@ settings. Transports never invent a sender.
 SMTP selects the offline fallback only explicitly: an empty or `mock_*`
 `MAIL_HOST`, or a `mock_*` username or password. A real host without
 credentials is an unauthenticated relay and receives real delivery, so
-`MAIL_DRIVER=smtp` without `MAIL_HOST` sends to `127.0.0.1:25`. A username
+`MAIL_DRIVER=smtp` without `MAIL_HOST` sends to `127.0.0.1:25`; since
+13.1.0-rc.2 the `Mail` facade logs a warning when it builds that driver in
+staging or production. A username
 without a password, or the reverse (blank values count as missing), returns
 `MailError::ConfigError` instead of falling back to the mock.
 
