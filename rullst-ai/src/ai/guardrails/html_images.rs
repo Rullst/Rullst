@@ -126,7 +126,7 @@ fn is_space_char(character: char) -> bool {
     u8::try_from(character).is_ok_and(is_space)
 }
 
-/// The byte index after the `>` that ends a start tag whose attributes
+/// The byte index of the `>` that ends a start tag whose attributes
 /// start at `tag`, as the HTML tokenizer reads them, or the length of `tag`
 /// when it never closes. A quote opens a value only right after an
 /// attribute name's `=`; a `/` between attributes and a first `=` in a name
@@ -148,15 +148,13 @@ fn tag_end(tag: &str) -> usize {
         }
         match byte(index) {
             None => return bytes.len(),
-            Some(b'>') => return index + 1,
+            Some(b'>') => return index,
             Some(_) => {}
         }
-        // The name: its first character is part of it even when it is `=`.
-        index += 1;
-        while byte(index).is_some_and(|b| !is_space(b) && !matches!(b, b'/' | b'>' | b'=')) {
-            index += 1;
-        }
-        index = skip_spaces(index);
+        // One character of the name, part of it even when it is `=`. The
+        // next one, if any, is read the same way: only the character before
+        // an `=` matters here.
+        index = skip_spaces(index + 1);
         if byte(index) != Some(b'=') {
             continue;
         }
@@ -177,7 +175,7 @@ fn tag_end(tag: &str) -> usize {
 }
 
 /// Where the tag ends for a reader that takes `"`, `'` or a backtick
-/// anywhere as the start of a quoted run: after the first `>` outside such a
+/// anywhere as the start of a quoted run: at the first `>` outside such a
 /// run, or at the end of `tag`.
 fn lenient_end(tag: &str) -> usize {
     let mut quote = None;
@@ -186,7 +184,7 @@ fn lenient_end(tag: &str) -> usize {
             Some(open) if byte == open => quote = None,
             Some(_) => {}
             None if matches!(byte, b'"' | b'\'' | b'`') => quote = Some(byte),
-            None if byte == b'>' => return index + 1,
+            None if byte == b'>' => return index,
             None => {}
         }
     }

@@ -67,6 +67,24 @@ fn a_tag_ends_where_the_tokenizer_ends_it() {
     assert_blocked(&["<img src=\"a.png\"> then <img src=//evil.example/x>"]);
 }
 
+/// The tokenizer's end counts on its own where a quote-taking reader ends
+/// the tag earlier.
+#[test]
+fn a_stray_quote_does_not_shorten_or_lengthen_a_tag() {
+    // The value of `b` holds the `>`.
+    assert_blocked(&["<img a' b=' > ' src=//evil.example/x>"]);
+    // The unquoted value of `a` holds a quote, which opens nothing.
+    assert_eq!(threat("<img c' a=b=' > ' src=//example.invalid/x"), None);
+}
+
+/// Some readers quote a value with backticks, which the tokenizer reads as
+/// part of it.
+#[test]
+fn a_value_in_backticks_is_read_whole() {
+    assert_blocked(&["<img src=`a //evil.example/x`>"]);
+    assert_eq!(threat("<img src=`a.png 2x`>"), None);
+}
+
 #[test]
 fn unclosed_and_self_closing_tags_are_read_to_their_end() {
     assert_blocked(&[
