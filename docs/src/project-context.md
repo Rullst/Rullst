@@ -14,7 +14,8 @@ cargo rullst generate:ai-context --check
 
 The first command writes `.llms.txt` and `.rullst/context-map.json`. The second
 recomputes their expected content without writing and returns a nonzero exit
-status if either output is missing, modified or stale. New projects receive the
+status if either output is missing, modified or stale; since 13.1.0-rc.2 it
+prints which output and which of its parts differ. New projects receive the
 same inventory and instructions. `make:controller`, `make:model`,
 `make:middleware`, `make:worker`, `auth`, `make:billing`,
 `make:cors`, `make:jwt`, `make:privacy`, `make:age-gate` and `make:oauth`

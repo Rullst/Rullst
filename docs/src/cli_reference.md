@@ -2112,7 +2112,9 @@ gets `#[orm(full_row_save)]` with a comment instead.
 Writes a bounded `.llms.txt` and `.rullst/context-map.json`
 with dependency metadata, configuration key names and source paths. It creates
 `AGENTS.md` only when absent and preserves existing project instructions.
-`--check` detects missing, altered or stale inventory without writing files.
+`--check` detects missing, altered or stale inventory without writing files;
+since 13.1.0-rc.2 it also prints what differs: the CLI version that generated
+the map, the entries that changed and up to ten source files.
 See [project context](project-context.md) for limits, exclusions and legacy migration.
 
 ### `cargo rullst ai` (removed)
