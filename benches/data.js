@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797892807667,
+  "lastUpdate": 1797898765427,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -45537,6 +45537,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1564,
             "range": "± 14",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "070fe38dacb70fbfddb30422f6bb4e515f3ea985",
+          "message": "feat(cli): give the generated credential limit a share per IPv6 /48 (#1084)\n\nThe credential_rate_limit of cargo rullst auth, the SaaS starter and the\nLMS example takes the client's budget, then a share for each IPv6 /48\n(120 a minute), and answers the framework's 429 beyond either. Adds the\nV13-CREDENTIAL-NETWORK-LIMIT review rule, a generated-project contract\nand docs.\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T20:40:02-03:00",
+          "tree_id": "4363617cba182bf8fd3cfec24dc6b72329474a6e",
+          "url": "https://github.com/Rullst/Rullst/commit/070fe38dacb70fbfddb30422f6bb4e515f3ea985"
+        },
+        "date": 1797898758978,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 689,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 933,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 262,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1538,
+            "range": "± 17",
             "unit": "ns/iter"
           }
         ]
