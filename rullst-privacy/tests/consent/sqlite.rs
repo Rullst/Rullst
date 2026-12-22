@@ -399,3 +399,12 @@ async fn declined_choices_round_trip_through_storage() {
     assert_eq!(current.revision(), 1);
     store.close().await;
 }
+
+#[tokio::test]
+async fn a_clock_in_milliseconds_does_not_stop_the_store() {
+    let temp = tempfile::tempdir().unwrap();
+    let store = SqliteConsentStore::initialize(temp.path().join("choices.db"), 8)
+        .await
+        .unwrap();
+    refuses_times_that_are_not_unix_seconds(store).await;
+}

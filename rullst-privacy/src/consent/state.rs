@@ -211,6 +211,20 @@ impl ConsentRecord {
     }
 }
 
+/// The last second of the year 9999, as in `rullst-supervision`. A clock that
+/// reports milliseconds is past it: accepted once, such a time would become
+/// the store's high-water mark and refuse every correct one after it.
+const MAX_TIME: i64 = 253_402_300_799;
+
+/// Refuses a time no Unix clock in seconds reports, before a store keeps it.
+pub(super) fn validate_time(now: i64) -> Result<(), ConsentError> {
+    if (0..=MAX_TIME).contains(&now) {
+        Ok(())
+    } else {
+        Err(ConsentError::ClockRollback)
+    }
+}
+
 /// Validated server operation. Adapters must apply it inside their exclusive
 /// state transaction; a stale positive form never overrides a withdrawal.
 #[derive(Clone)]

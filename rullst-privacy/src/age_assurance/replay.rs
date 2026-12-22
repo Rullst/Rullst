@@ -14,7 +14,8 @@ pub enum ReplayDurability {
 /// restart and be shared across every production verifier/replica. Never evict
 /// unexpired entries to make space. Uncertain commits must fail closed.
 /// Timestamps are trusted server Unix seconds; positive remaining lifetime is
-/// bounded to 900 seconds. Reject clock rollback before pruning expired claims.
+/// bounded to 900 seconds. Reject clock rollback before pruning expired claims,
+/// and a time past the year 9999 (a clock in milliseconds) before storing it.
 /// Cancellation may leave a consumed nonce, but must never return permission.
 ///
 /// Age evidence consumption and an application domain mutation are not one
@@ -30,8 +31,13 @@ pub trait ReplayStore: Send + Sync {
     ) -> impl Future<Output = Result<bool, AgeError>> + Send;
 }
 
+/// The last second of the year 9999, as in `rullst-supervision`. A clock that
+/// reports milliseconds is past it: accepted once, such a time would become
+/// the store's high-water mark and refuse every correct one after it.
+pub(super) const MAX_TIME: i64 = 253_402_300_799;
+
 pub(super) fn validate_claim(expires_at: i64, now: i64) -> Result<(), AgeError> {
-    if now < 0 || expires_at <= now || expires_at - now > 900 {
+    if !(0..=MAX_TIME).contains(&now) || expires_at <= now || expires_at - now > 900 {
         return Err(AgeError::InvalidChallenge);
     }
     Ok(())

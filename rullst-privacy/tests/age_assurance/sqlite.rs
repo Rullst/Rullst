@@ -355,3 +355,13 @@ async fn existing_symlinks_are_rejected_without_modifying_the_target() {
     ));
     assert_eq!(std::fs::read(&target).unwrap(), b"preserve this file");
 }
+
+#[tokio::test]
+async fn a_clock_in_milliseconds_does_not_stop_the_store() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = SqliteReplayStore::open(directory.path().join("replay.sqlite"), 4)
+        .await
+        .unwrap();
+    replay::refuses_times_that_are_not_unix_seconds(&store).await;
+    store.close().await;
+}

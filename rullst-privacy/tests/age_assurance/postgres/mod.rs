@@ -63,6 +63,10 @@ async fn shared_replay_contract() {
     failures::durability_settings(&url, &mut database).await;
     reset(&mut database).await;
     let store = PostgresReplayStore::initialize(&url, 10).await.unwrap();
+    replay::refuses_times_that_are_not_unix_seconds(&store).await;
+    store.close().await;
+    reset(&mut database).await;
+    let store = PostgresReplayStore::initialize(&url, 10).await.unwrap();
     assert!(store.claim(restart_nonce(), 3100, 3000).await.unwrap());
     store.close().await;
     fresh_process_replay().await;

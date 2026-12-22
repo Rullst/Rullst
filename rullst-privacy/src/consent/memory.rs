@@ -1,4 +1,4 @@
-use super::*;
+use super::{state::validate_time, *};
 use std::{collections::BTreeMap, sync::Mutex};
 
 #[derive(Default)]
@@ -36,6 +36,7 @@ impl ConsentStore for MemoryConsentStore {
         purpose_id: &str,
         now: i64,
     ) -> Result<ConsentRecord, ConsentError> {
+        validate_time(now)?;
         let absent = ConsentRecord::absent(subject.clone(), purpose_id)?;
         let mut state = self
             .state
@@ -53,6 +54,7 @@ impl ConsentStore for MemoryConsentStore {
     }
 
     async fn update(&self, update: &ConsentUpdate) -> Result<ConsentRecord, ConsentError> {
+        validate_time(update.now())?;
         let mut state = self
             .state
             .lock()

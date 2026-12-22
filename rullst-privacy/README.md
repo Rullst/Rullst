@@ -382,6 +382,10 @@ A claim rejected because a concurrent request committed a later second consumed
 nothing; the verifier repeats it, at most twice, once its trusted clock has
 advanced past the rejected sample. Skewed processes can still see this error.
 Do not lower the persisted clock or clear state to work around it.
+A time past the year 9999, which a clock in milliseconds reports, is refused
+before it is stored (`AgeError::InvalidChallenge` here, `ConsentError::ClockRollback`
+in the consent stores; since 13.1.0), so one such call does not stop the store.
+A wrong time below that bound is stored, and later correct ones are refused.
 Network filesystems, cross-host replication and PostgreSQL are outside this
 SQLite adapter's scope. Storage hardware must honor SQLite's durability guarantees.
 

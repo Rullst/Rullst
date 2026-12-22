@@ -130,3 +130,25 @@ async fn claim_windows_are_inclusive_at_the_epoch_and_900_seconds() {
         Err(AgeError::InvalidChallenge)
     );
 }
+
+/// A clock in milliseconds must not become the high-water mark that refuses
+/// every correct time after it.
+pub(super) async fn refuses_times_that_are_not_unix_seconds(store: &impl ReplayStore) {
+    const LAST: i64 = 253_402_300_799;
+    for now in [1_700_000_000_000, LAST + 1, i64::MAX - 1000, -1] {
+        assert_eq!(
+            store.claim([1; 32], now + 100, now).await,
+            Err(AgeError::InvalidChallenge),
+            "{now}"
+        );
+    }
+    let now = 1_700_000_000;
+    assert_eq!(store.claim([1; 32], now + 100, now).await, Ok(true));
+    // The bound itself is a time a store accepts.
+    assert_eq!(store.claim([2; 32], LAST + 1, LAST).await, Ok(true));
+}
+
+#[tokio::test]
+async fn a_clock_in_milliseconds_does_not_stop_the_local_store() {
+    refuses_times_that_are_not_unix_seconds(&MemoryReplayStore::new(4).unwrap()).await;
+}

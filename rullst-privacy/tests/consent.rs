@@ -380,3 +380,36 @@ fn restored_records_are_bounded_and_debug_omits_subjects() {
     assert_eq!(record.subject().tenant_ref(), "school-1");
     assert_eq!(record.subject().subject_ref(), "user-1");
 }
+
+/// A clock in milliseconds must not become the high-water mark that refuses
+/// every correct time after it, neither by a read nor by a stored choice.
+/// `store` is empty.
+async fn refuses_times_that_are_not_unix_seconds<S: ConsentStore + Clone>(store: S) {
+    const LAST: i64 = 253_402_300_799;
+    let gate = ConsentGate::for_development(store.clone());
+    for now in [1_700_000_000_000, LAST + 1, i64::MAX, -1] {
+        assert_eq!(
+            store.read(&subject(), purpose().id(), now).await.err(),
+            Some(ConsentError::ClockRollback),
+            "{now}"
+        );
+    }
+    let clock = Clock::at(1_700_000_000_000);
+    let declined = submission(0, ConsentChoice::Declined);
+    assert_eq!(
+        gate.choose_with_clock(&subject(), &purpose(), &declined, 0, &clock)
+            .await
+            .err(),
+        Some(ConsentError::ClockRollback)
+    );
+    clock.set(1_700_000_000);
+    gate.choose_with_clock(&subject(), &purpose(), &declined, 0, &clock)
+        .await
+        .unwrap();
+    assert!(store.read(&subject(), purpose().id(), LAST).await.is_ok());
+}
+
+#[tokio::test]
+async fn a_clock_in_milliseconds_does_not_stop_the_local_store() {
+    refuses_times_that_are_not_unix_seconds(store()).await;
+}
