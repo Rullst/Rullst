@@ -8,7 +8,7 @@ use tokio::sync::Semaphore;
 /// Content of at least this size is scanned on Tokio's blocking pool. A
 /// message holds at most 32 attachments, so at most 2 MiB of it is scanned
 /// on the calling task.
-const BLOCKING_SCAN_BYTES: usize = 64 * 1024;
+const BLOCKING_SCAN_BYTES: usize = 65_536;
 
 /// Scans at once, one for each CPU: each holds its own copy of the content,
 /// so more would add memory and no throughput.
