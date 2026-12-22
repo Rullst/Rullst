@@ -55,8 +55,11 @@ const MAX_SWEPT_DESTINATIONS: usize = 1_024;
 /// within it is treated as remote.
 const MAX_SWEPT_DESTINATION_BYTES: usize = 4_096;
 
-/// Whether the lowercased `text` contains a Markdown image that may load a
-/// remote resource, or one this check cannot classify. Code is not exempt.
+/// Whether `text`, in its written case or lowercased, contains a Markdown
+/// image that may load a remote resource, or one this check cannot
+/// classify. Code is not exempt. The images are read in the lowercased
+/// text; the renderers' definition steps run on the written text, as their
+/// expressions are case-sensitive.
 ///
 /// An image is refused when its label, or a label right after it, could
 /// name a link reference definition, or text shaped like one, whose
@@ -65,24 +68,32 @@ const MAX_SWEPT_DESTINATION_BYTES: usize = 4_096;
 /// A label that never closes, and an unclear label, are remote when the text
 /// holds such a definition or names a remote destination; an unclear label
 /// is also remote when any `](` destination in the text is not certainly
-/// local.
+/// local. A text whose readings cannot be made within their bounds is
+/// refused.
 pub(super) fn has_remote_image(text: &str) -> bool {
-    let images = text.contains("![");
-    // A title given back on its own line can join a `!` to a `[`.
-    if !images && !blocks::may_return_image(text) {
+    if !could_hold_image(text) {
         return false;
     }
+    let images = text.contains("![");
     let Ok(readings) = blocks::joined_readings(text) else {
         return true;
     };
     if !images && !readings.iter().any(|reading| reading.contains("![")) {
         return false;
     }
-    let definitions = remote_definitions(text);
-    (images && has_remote_image_in(text, text, &definitions))
+    let text = text.to_lowercase();
+    let definitions = remote_definitions(&text);
+    (images && has_remote_image_in(&text, &text, &definitions))
         || readings
             .iter()
-            .any(|reading| has_remote_image_in(reading, text, &definitions))
+            .any(|reading| has_remote_image_in(reading, &text, &definitions))
+}
+
+/// Whether `text` could hold an image for this reader: an image starts at
+/// a `![`, or at a `!` that a title given back on its own line joins to a
+/// `[`. [`has_remote_image`] is false for a text where this is false.
+pub(super) fn could_hold_image(text: &str) -> bool {
+    text.contains("![") || blocks::may_return_image(text)
 }
 
 /// The images of `reading` judged with the `definitions` of `text`, which

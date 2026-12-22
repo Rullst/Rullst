@@ -51,19 +51,20 @@ static LENIENT: LazyLock<Option<Regex>> = LazyLock::new(|| {
 
 /// The reference definition expression of [`in_lists`], its title's
 /// quotes spelled out for the back reference, on text whose tabs are
-/// spaces.
+/// spaces. A nested list item loses its indentation before the expression
+/// runs, so the line may start with any.
 static LIST_REFERENCE: LazyLock<Option<Regex>> = LazyLock::new(|| {
     let pattern = format!(
-        r#"(?m)^ {{0,3}}\[[^\[\]]*\]:[ \t]*\n?[ \t]*[^\n{WIDE_SPACE}]+[ \t]*(?:\n[ \t]*)?(?:"[^\n]*"[ \t]*|'[^\n]*'[ \t]*|\([^\n]*\)[ \t]*)?$"#
+        r#"(?m)^[ \t]*\[[^\[\]]*\]:[ \t]*\n?[ \t]*[^\n{WIDE_SPACE}]+[ \t]*(?:\n[ \t]*)?(?:"[^\n]*"[ \t]*|'[^\n]*'[ \t]*|\([^\n]*\)[ \t]*)?$"#
     );
     Regex::new(&pattern).ok()
 });
 
 /// The abbreviation definition expression of [`in_lists`]: the
 /// abbreviation (group 1) and its title (group 2), which must not be
-/// blank.
+/// blank. The line may start with any indentation, as above.
 static LIST_ABBREVIATION: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"(?m)^\*\[([^\\]*?)\] ?:[ \t]*\n?[ \t]*(.*)$").ok());
+    LazyLock::new(|| Regex::new(r"(?m)^[ \t]*\*\[([^\\]*?)\] ?:[ \t]*\n?[ \t]*(.*)$").ok());
 
 /// The [`in_lists`] reading of `text`, if it removes a definition.
 pub(in super::super) fn in_lists(text: &str) -> Result<Option<String>, Unclear> {

@@ -11,20 +11,23 @@
 //! ahead, the translation is explained at the expression.
 //!
 //! - [`returning_titles`] (this file): one pass, after a pass for `data:`
-//!   destinations. A title found after blank lines is given back without its
-//!   delimiters and without the line break after it, so it joins the next
-//!   line. A definition whose label does not occur twice in the text is
-//!   kept. Keeping one matters only when it holds a `!`, part of an image
-//!   (its other text can neither complete an image nor name a target, as a
-//!   kept label is not defined), so labels are counted for those alone, and
-//!   the others are read as removed.
+//!   destinations, on the text in its written case (both expressions are
+//!   case-sensitive, and tabs expand by the text's own UTF-16 units). A
+//!   title found after blank lines is given back without its delimiters and
+//!   without the line break after it, so it joins the next line. The source
+//!   keeps a definition whose label does not occur twice in the text, which
+//!   it counts after setting code and HTML blocks aside; that count is not
+//!   followed. Keeping a definition matters only when it holds a `!`, part
+//!   of an image (its other text can neither complete an image nor name a
+//!   target, as a kept label is not defined), so the others are read as
+//!   removed, and every choice of keeping or removing those holding a `!`
+//!   is read; a text with more than [`MAX_MARKED`] of them is unclear.
 //! - [`repeated`], [`lenient`] and [`in_lists`]
 //!   (`markdown_definitions_loop.rs`).
 //!
 //! The renderers' earlier steps that set code and HTML aside are not
-//! followed: a definition inside them is removed here too, which only joins
-//! more, and a label is counted where they would hide it, so the readings
-//! also remove every definition, and keep every one holding a `!`.
+//! otherwise followed: a definition inside them is removed here too, which
+//! only joins more.
 
 #[path = "markdown_definitions_loop.rs"]
 mod definitions_loop;
@@ -42,9 +45,9 @@ pub(super) use definitions_loop::{in_lists, lenient, repeated};
 #[derive(Debug, PartialEq, Eq)]
 pub(in super::super) struct Unclear;
 
-/// Most definitions holding a `!` whose labels one pass counts; a text
-/// with more is unclear.
-const MAX_COUNTED_LABELS: usize = 32;
+/// Most definitions holding a `!` that [`returning_titles`] reads both kept
+/// and removed, in every combination; a text with more is unclear.
+const MAX_MARKED: usize = 3;
 
 /// `\s` of a JavaScript pattern, inside a class.
 const SCRIPT_SPACE: &str = r"\t\n\x0B\x0C\r \u{A0}\u{1680}\u{2000}-\u{200A}\u{2028}\u{2029}\u{202F}\u{205F}\u{3000}\u{FEFF}";
@@ -82,20 +85,9 @@ static DATA: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(&pattern).ok()
 });
 
-/// Which definitions a reading removes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Removal {
-    /// Every definition.
-    All,
-    /// All but those holding a `!` whose label the source counts as unused.
-    Counted,
-    /// All but those holding a `!`.
-    Unmarked,
-}
-
-/// The readings of `text`, which is lowercase (the source lowercases the
-/// text and the label before counting), that remove a definition, as
-/// [`Removal`] lists them. Equal readings are given once.
+/// The readings of `text`, in its written case, that remove a definition:
+/// one for each choice of keeping or removing the definitions holding a
+/// `!`. Equal readings are given once.
 pub(super) fn returning_titles(text: &str) -> Result<Vec<String>, Unclear> {
     let (Some(data), Some(main)) = (DATA.as_ref(), MAIN.as_ref()) else {
         return Err(Unclear);
@@ -103,54 +95,59 @@ pub(super) fn returning_titles(text: &str) -> Result<Vec<String>, Unclear> {
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
     let text = format!("\n\n{}\n\n", text.replace('\u{A0}', "&nbsp;"));
     let text = emptied(&detab(&text), &['\n', '\u{2028}', '\u{2029}']);
-    let first = Pass::new(data, &text)?;
+    let first = Pass::new(data, &text, 0)?;
     // Without `data:` definitions the second pass reads the same text in
     // every reading.
     let shared = first
         .found
         .is_empty()
-        .then(|| Pass::new(main, &text))
+        .then(|| Pass::new(main, &text, 0))
         .transpose()?;
     let mut readings: Vec<String> = Vec::new();
-    for removal in [Removal::All, Removal::Counted, Removal::Unmarked] {
-        let (after_data, removed_data) = first.apply(&text, removal);
-        let (reading, removed) = match &shared {
-            Some(second) => second.apply(&after_data, removal),
-            None => Pass::new(main, &after_data)?.apply(&after_data, removal),
+    for kept in 0..first.choices() {
+        let (after_data, removed_data) = first.apply(&text, kept);
+        let own;
+        let second = match &shared {
+            Some(shared) => shared,
+            None => {
+                own = Pass::new(main, &after_data, first.marked)?;
+                &own
+            }
         };
-        if (removed_data || removed) && !readings.contains(&reading) {
-            readings.push(reading);
+        for also_kept in 0..second.choices() {
+            let (reading, removed) = second.apply(&after_data, also_kept);
+            if (removed_data || removed) && !readings.contains(&reading) {
+                readings.push(reading);
+            }
         }
     }
     Ok(readings)
 }
 
 /// A definition one pass found: the span it replaces, what it gives back,
-/// and whether it holds a `!`.
+/// and, when it holds a `!`, its place among those that do.
 struct Found {
     span: std::ops::Range<usize>,
     returned: String,
-    marked: bool,
+    marked: Option<usize>,
 }
 
-/// The definitions one expression finds in one text, with whether the
-/// source counts each label as used (counted for those holding a `!`).
+/// The definitions one expression finds in one text.
 struct Pass {
     found: Vec<Found>,
-    used: Vec<bool>,
+    /// How many of them hold a `!`.
+    marked: usize,
 }
 
 impl Pass {
-    /// The definitions `pattern` finds in `text`, in one pass.
-    fn new(pattern: &Regex, text: &str) -> Result<Self, Unclear> {
+    /// The definitions `pattern` finds in `text`, in one pass, after an
+    /// earlier pass found `before` holding a `!`.
+    fn new(pattern: &Regex, text: &str, before: usize) -> Result<Self, Unclear> {
         let mut found = Vec::new();
-        let mut used = Vec::new();
-        let mut counted = 0;
+        let mut marked = 0;
         let mut at = 0;
         while let Some(captures) = pattern.captures_at(text, at) {
-            let (Some(whole), Some(start), Some(label)) =
-                (captures.get(0), captures.get(1), captures.get(2))
-            else {
+            let (Some(whole), Some(start)) = (captures.get(0), captures.get(1)) else {
                 break;
             };
             // A look-ahead end leaves its line break and `[` in place.
@@ -163,35 +160,36 @@ impl Pass {
                 }
                 _ => String::new(),
             };
-            let marked = text[start.end()..end].contains('!');
-            if marked {
-                counted += 1;
-                if counted > MAX_COUNTED_LABELS {
+            let place = text[start.end()..end].contains('!').then_some(marked);
+            if place.is_some() {
+                marked += 1;
+                if before + marked > MAX_MARKED {
                     return Err(Unclear);
                 }
             }
-            used.push(!marked || occurs_twice(text, label.as_str()));
             found.push(Found {
                 span: start.end()..end,
                 returned,
-                marked,
+                marked: place,
             });
             at = end;
         }
-        Ok(Self { found, used })
+        Ok(Self { found, marked })
     }
 
-    /// `text` with the definitions `removal` removes replaced. Whether one
-    /// was removed.
-    fn apply(&self, text: &str, removal: Removal) -> (String, bool) {
+    /// The number of choices of keeping or removing the definitions that
+    /// hold a `!`.
+    fn choices(&self) -> usize {
+        1 << self.marked
+    }
+
+    /// `text` with the definitions replaced, but for those holding a `!`
+    /// whose bit is set in `kept`. Whether one was removed.
+    fn apply(&self, text: &str, kept: usize) -> (String, bool) {
         let mut out = String::with_capacity(text.len());
         let mut copied = 0;
-        for (found, used) in self.found.iter().zip(&self.used) {
-            let removed = match removal {
-                Removal::All => true,
-                Removal::Counted => *used,
-                Removal::Unmarked => !found.marked,
-            };
+        for found in &self.found {
+            let removed = found.marked.is_none_or(|place| kept & (1 << place) == 0);
             if removed {
                 out.push_str(&text[copied..found.span.start]);
                 out.push_str(&found.returned);
@@ -201,13 +199,6 @@ impl Pass {
         out.push_str(&text[copied..]);
         (out, copied > 0)
     }
-}
-
-/// Whether `text` holds `label` twice without overlap, as splitting the
-/// text at it finds.
-fn occurs_twice(text: &str, label: &str) -> bool {
-    text.find(label)
-        .is_some_and(|first| text[first + label.len()..].contains(label))
 }
 
 /// `text` with carriage returns read as line breaks and the lines of spaces

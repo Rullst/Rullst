@@ -17,20 +17,24 @@
 
 #[path = "markdown_definitions.rs"]
 mod definitions;
+#[path = "markdown_line_readings.rs"]
+mod lines;
 
 use definitions::{Unclear, in_lists, is_blank, lenient, prepared, repeated, returning_titles};
 
-/// The readings of the lowercased `text` with definitions removed as each
-/// renderer family removes them, and with the blank lines that end a list
-/// holding a block quote line, or separate its items, removed from each and
-/// from the text. Empty when nothing would be removed; an error when the
-/// text could not be read within the readings' bounds.
+/// The lowercased readings of `text`, in its written case, with
+/// definitions removed as each renderer family removes them, and with the
+/// blank lines that end a list holding a block quote line or a nested list,
+/// or separate its items, removed from each and from the text; and the
+/// readings of earlier releases (`markdown_line_readings.rs`). Empty when
+/// nothing would be removed; an error when the text could not be read
+/// within the readings' bounds.
 pub(super) fn joined_readings(text: &str) -> Result<Vec<String>, Unclear> {
     let defines = text.contains("]:") || text.contains("] :");
-    if !defines && !text.contains('>') {
+    // A list holding a quote line or a nested list.
+    if !defines && !text.contains(['>', '-', '*', '+', '.']) {
         return Ok(Vec::new());
     }
-    let base = prepared(text);
     let mut removed = Vec::new();
     if defines {
         removed.extend(returning_titles(text)?);
@@ -38,11 +42,19 @@ pub(super) fn joined_readings(text: &str) -> Result<Vec<String>, Unclear> {
         removed.extend(lenient(text)?);
         removed.extend(in_lists(text)?);
     }
+    let base = prepared(text);
     let base = base.trim_matches('\n');
+    let lowercase = base.to_lowercase();
     let mut readings: Vec<String> = Vec::new();
     for reading in std::iter::once(base).chain(removed.iter().map(String::as_str)) {
-        let reading = without_list_ends(reading.trim_matches('\n'));
-        if reading != base && !readings.contains(&reading) {
+        let reading = without_list_ends(reading.trim_matches('\n')).to_lowercase();
+        if reading != lowercase && !readings.contains(&reading) {
+            readings.push(reading);
+        }
+    }
+    for reading in lines::line_readings(text) {
+        let reading = reading.to_lowercase();
+        if !readings.contains(&reading) {
             readings.push(reading);
         }
     }
@@ -97,13 +109,14 @@ fn list_item(line: &str) -> Option<&str> {
 /// `text` without the blank lines of a list after a line of it that starts
 /// with `>` (or whose item text does), apart from those between two
 /// paragraphs of one item, as one renderer writes a list whose item holds
-/// such a line. A list runs from a
-/// list item over blank lines that an indented line or another item
-/// follows; the first other line after blank lines ends it. The renderer
-/// reads the line as a block quote inside an item that a blank line
-/// separates from the next item, and starts a list only after a blank
-/// line; reading every list as written this way joins more than it does,
-/// which only adds what the bracket reader judges.
+/// such a line; and without every blank line of a list after an item that
+/// holds a nested list, which ends that renderer's block for the list
+/// early. A list runs from a list item over blank lines that an indented
+/// line or another item follows; the first other line after blank lines
+/// ends it. The renderer reads the line as a block quote inside an item
+/// that a blank line separates from the next item, and starts a list only
+/// after a blank line; reading every list as written this way joins more
+/// than it does, which only adds what the bracket reader judges.
 fn without_list_ends(text: &str) -> String {
     let lines: Vec<&str> = text.split('\n').collect();
     let mut kept = Vec::with_capacity(lines.len());
@@ -112,6 +125,8 @@ fn without_list_ends(text: &str) -> String {
     // Whether the current item has text, so that blank lines before an
     // indented line separate two of its paragraphs.
     let mut item_text = false;
+    // Whether an item of the list holds a nested list.
+    let mut nested = false;
     let mut index = 0;
     while let Some(line) = lines.get(index) {
         if is_blank(line) {
@@ -120,7 +135,7 @@ fn without_list_ends(text: &str) -> String {
                 let item = is_list_item(next);
                 (next.starts_with([' ', '\t']) && !item, item)
             });
-            let removed = in_list && quoted && !(indented && item_text);
+            let removed = in_list && quoted && !(indented && item_text && !nested);
             in_list &= indented || item;
             if !removed {
                 kept.extend_from_slice(&lines[index..next]);
@@ -131,6 +146,10 @@ fn without_list_ends(text: &str) -> String {
         if let Some(rest) = list_item(line) {
             quoted &= in_list;
             quoted |= rest.trim_start_matches([' ', '\t']).starts_with('>');
+            // An item that opens an item, or an indented item of the list.
+            nested &= in_list;
+            nested |= is_list_item(rest) || (in_list && line.starts_with([' ', '\t']));
+            quoted |= nested;
             in_list = true;
             item_text = !is_blank(rest);
         } else if in_list {
