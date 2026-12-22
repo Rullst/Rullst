@@ -1,4 +1,4 @@
-use super::{SqliteSupervision, storage, transaction::Operation};
+use super::{READ_ATTEMPTS, SqliteSupervision, storage, transaction::Operation};
 use crate::{
     AuthorityAction, Clock, Context, OpaqueId, Revision, Scope, SupervisionError as Error,
     clock::MAX_TIME,
@@ -109,19 +109,23 @@ impl<C: Clock> SqliteSupervision<C> {
         scope: &Scope,
     ) -> Result<Option<Session>, Error> {
         context.require_subject(scope)?;
-        let mut op = self.read().await?;
-        let mut session = op.latest_session(scope).await?;
-        if let Some(session) = &mut session {
-            if op.now >= session.expires_at && session.state != SessionState::Ended {
-                session.state = SessionState::Expired;
+        for _ in 0..READ_ATTEMPTS {
+            let mut op = self.read().await?;
+            let mut session = op.latest_session(scope).await?;
+            if let Some(session) = &mut session {
+                if op.now >= session.expires_at && session.state != SessionState::Ended {
+                    session.state = SessionState::Expired;
+                }
+                op.until(session.retain_until)?;
+                if matches!(session.state, SessionState::Active | SessionState::Paused) {
+                    op.until(session.expires_at)?;
+                }
             }
-            op.until(session.retain_until)?;
-            if matches!(session.state, SessionState::Active | SessionState::Paused) {
-                op.until(session.expires_at)?;
+            if op.finish_read().await? {
+                return Ok(session);
             }
         }
-        op.finish().await?;
-        Ok(session)
+        Err(Error::Conflict)
     }
 
     /// Learner state or a separately authorized reviewer's minimized state.
@@ -131,18 +135,22 @@ impl<C: Clock> SqliteSupervision<C> {
         scope: &Scope,
         id: &OpaqueId,
     ) -> Result<Session, Error> {
-        let mut op = self.read().await?;
-        op.require_exam_read(context, scope).await?;
-        let mut session = op.load_session(scope, id).await?;
-        if op.now >= session.expires_at && session.state != SessionState::Ended {
-            session.state = SessionState::Expired;
+        for _ in 0..READ_ATTEMPTS {
+            let mut op = self.read().await?;
+            op.require_exam_read(context, scope).await?;
+            let mut session = op.load_session(scope, id).await?;
+            if op.now >= session.expires_at && session.state != SessionState::Ended {
+                session.state = SessionState::Expired;
+            }
+            if matches!(session.state, SessionState::Active | SessionState::Paused) {
+                op.until(session.expires_at)?;
+            }
+            op.until(session.retain_until)?;
+            if op.finish_read().await? {
+                return Ok(session);
+            }
         }
-        if matches!(session.state, SessionState::Active | SessionState::Paused) {
-            op.until(session.expires_at)?;
-        }
-        op.until(session.retain_until)?;
-        op.finish().await?;
-        Ok(session)
+        Err(Error::Conflict)
     }
 
     pub async fn pause_exam(

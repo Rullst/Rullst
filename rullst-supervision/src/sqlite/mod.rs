@@ -131,6 +131,7 @@ impl<C: Clock> SqliteSupervision<C> {
             .journal_mode(SqliteJournalMode::Wal)
             .synchronous(SqliteSynchronous::Full)
             .foreign_keys(true)
+            .pragma("journal_size_limit", JOURNAL_SIZE_LIMIT)
             .busy_timeout(waits.lock);
         let pool = establish::retry(|| {
             SqlitePoolOptions::new()
@@ -217,11 +218,26 @@ impl<C: Clock> SqliteSupervision<C> {
     }
 
     /// [`Operation::read`]: an operation that writes nothing but the clock's
-    /// high-water mark.
+    /// high-water mark. Its caller reads again, at most [`READ_ATTEMPTS`]
+    /// times, while [`Operation::finish_read`] reports the snapshot stale,
+    /// then returns [`Error::Conflict`], as a write that keeps racing a
+    /// change would.
     async fn read(&self) -> Result<Operation<'_, C>, Error> {
         Operation::read(self).await
     }
 }
+
+/// The bytes SQLite leaves in the write-ahead log after a checkpoint resets
+/// it (`PRAGMA journal_size_limit`). Without a limit the file keeps the
+/// largest size it ever reached: with readers overlapping without pause, a
+/// checkpoint seldom resets the log, and the file grows while they last.
+const JOURNAL_SIZE_LIMIT: &str = "4194304";
+
+/// How many snapshots one read may take. A read needs another only when a
+/// write committed while it moved the clock's high-water mark to a new
+/// second; the next snapshot then holds that second and normally ends
+/// without the lock.
+const READ_ATTEMPTS: usize = 3;
 
 fn storage(_: sqlx::Error) -> Error {
     Error::Storage

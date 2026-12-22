@@ -153,10 +153,13 @@ Since 13.1.0, operations that only read (`authority`, `parental`,
 `learning_access`, `latest_exam`, `session`, `events` and `observations`) read
 one consistent snapshot of committed state in a deferred transaction instead,
 with the same configuration, clock and capacity checks, so they neither queue
-for the store's one write lock nor wait for each other. A read takes the lock
-only to record a later second as the clock's high-water mark, in a short
-transaction of its own after its snapshot ends, so at most once per second;
-within the stored second it takes no lock and commits nothing. Check time
+for the store's one write lock nor wait for each other. Within the stored
+second a read takes no lock and commits nothing. The first read in a later
+second records that second as the clock's high-water mark in the same
+transaction, which SQLite allows only when no change was committed after its
+snapshot; otherwise the read waits for the writer, records the second and
+reads again (at most three snapshots, then `SupervisionError::Conflict`), so a
+result never predates a change recorded at an earlier second. Check time
 after waits and before returning an authorized result.
 Clock rollback, malformed records, capacity exhaustion and uncertain commits
 fail closed. A failed or cancelled mutation can have an uncertain outcome;
@@ -184,6 +187,12 @@ tenant's `purge_expired` removed them). An expired grant authorizes nothing,
 and `authority` then returns `None` for it instead of the expired record.
 Schedule `purge_expired` for each tenant all the same, so that removal does
 not depend on the store filling up. Hosts should still rate-limit starts.
+Readers that overlap without a pause can keep SQLite's automatic checkpoints
+from resetting the write-ahead log, which then grows with the writes until
+one does. The store caps what a reset log keeps at 4 MiB (`PRAGMA
+journal_size_limit`), and `purge_expired` ends with a best-effort `PRAGMA
+wal_checkpoint(TRUNCATE)`, which empties the log once no read still uses an
+older snapshot; between purges the log can still grow with the write rate.
 SQL deletion does not erase copies in WAL, free pages or backups. Operators own
 file permissions, encryption, keys, backups and retention beyond these records.
 Restoring a stale database with its old epoch can restore revoked authority:

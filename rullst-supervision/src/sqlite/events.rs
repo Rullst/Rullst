@@ -1,4 +1,4 @@
-use super::{SqliteSupervision, storage};
+use super::{READ_ATTEMPTS, SqliteSupervision, storage};
 use crate::{
     Clock, Context, OpaqueId, Revision, Scope, SupervisionError as Error,
     clock::MAX_TIME,
@@ -51,41 +51,45 @@ impl<C: Clock> SqliteSupervision<C> {
         if after_sequence < 0 || !(1..=100).contains(&limit) {
             return Err(Error::InvalidInput);
         }
-        let mut op = self.read().await?;
-        op.require_exam_read(context, scope).await?;
-        let session = op.load_session(scope, session_id).await?;
-        op.until(session.retain_until)?;
-        let rows: Vec<(i64,i64,i64,i64)> = sqlx::query_as("SELECT sequence,kind,received_at,expires_at FROM rullst_supervision_events WHERE session_id=? AND sequence>? AND expires_at>? AND kind IN (1,2) AND source=1 AND adapter_id IS NULL AND adapter_version IS NULL ORDER BY sequence LIMIT ?")
-            .bind(session_id.as_str()).bind(after_sequence).bind(op.now).bind(limit).fetch_all(&mut *op.tx).await.map_err(storage)?;
-        let mut events = Vec::with_capacity(rows.len());
-        for (sequence, kind, received_at, expires_at) in rows {
-            if !session
-                .initial_collection
-                .contains(crate::exam::Capability::Visibility)
-                || sequence <= after_sequence
-                || sequence > session.sequence
-                || received_at < session.started_at
-                || received_at >= session.expires_at
-                || received_at > op.now
-                || expires_at > MAX_TIME
-                || expires_at - received_at != op.config.event_retention
-            {
-                return Err(Error::Configuration);
+        for _ in 0..READ_ATTEMPTS {
+            let mut op = self.read().await?;
+            op.require_exam_read(context, scope).await?;
+            let session = op.load_session(scope, session_id).await?;
+            op.until(session.retain_until)?;
+            let rows: Vec<(i64,i64,i64,i64)> = sqlx::query_as("SELECT sequence,kind,received_at,expires_at FROM rullst_supervision_events WHERE session_id=? AND sequence>? AND expires_at>? AND kind IN (1,2) AND source=1 AND adapter_id IS NULL AND adapter_version IS NULL ORDER BY sequence LIMIT ?")
+                .bind(session_id.as_str()).bind(after_sequence).bind(op.now).bind(limit).fetch_all(&mut *op.tx).await.map_err(storage)?;
+            let mut events = Vec::with_capacity(rows.len());
+            for (sequence, kind, received_at, expires_at) in rows {
+                if !session
+                    .initial_collection
+                    .contains(crate::exam::Capability::Visibility)
+                    || sequence <= after_sequence
+                    || sequence > session.sequence
+                    || received_at < session.started_at
+                    || received_at >= session.expires_at
+                    || received_at > op.now
+                    || expires_at > MAX_TIME
+                    || expires_at - received_at != op.config.event_retention
+                {
+                    return Err(Error::Configuration);
+                }
+                let event = match kind {
+                    1 => VisibilityEvent::PageVisible,
+                    2 => VisibilityEvent::PageHidden,
+                    _ => return Err(Error::Configuration),
+                };
+                op.until(expires_at)?;
+                events.push(EventReceipt {
+                    sequence,
+                    event,
+                    received_at,
+                    expires_at,
+                });
             }
-            let event = match kind {
-                1 => VisibilityEvent::PageVisible,
-                2 => VisibilityEvent::PageHidden,
-                _ => return Err(Error::Configuration),
-            };
-            op.until(expires_at)?;
-            events.push(EventReceipt {
-                sequence,
-                event,
-                received_at,
-                expires_at,
-            });
+            if op.finish_read().await? {
+                return Ok(events);
+            }
         }
-        op.finish().await?;
-        Ok(events)
+        Err(Error::Conflict)
     }
 }

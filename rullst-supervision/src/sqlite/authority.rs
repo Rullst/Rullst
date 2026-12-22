@@ -1,4 +1,4 @@
-use super::{SqliteSupervision, storage, transaction::Operation};
+use super::{READ_ATTEMPTS, SqliteSupervision, storage, transaction::Operation};
 use crate::{
     AuthorityAction, AuthorityGrant, AuthorityKey, Clock, Context, OpaqueId, Operator, Revision,
     Scope, SupervisionError as Error, clock::MAX_TIME,
@@ -63,10 +63,14 @@ impl<C: Clock> SqliteSupervision<C> {
         key: &AuthorityKey,
     ) -> Result<Option<AuthorityGrant>, Error> {
         operator.require_scope(key.scope())?;
-        let mut op = self.read().await?;
-        let grant = op.load_grant(key).await?;
-        op.finish().await?;
-        Ok(grant)
+        for _ in 0..READ_ATTEMPTS {
+            let mut op = self.read().await?;
+            let grant = op.load_grant(key).await?;
+            if op.finish_read().await? {
+                return Ok(grant);
+            }
+        }
+        Err(Error::Conflict)
     }
 
     pub async fn revoke_authority(
