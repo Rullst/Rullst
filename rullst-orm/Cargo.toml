@@ -89,6 +89,8 @@ strict-sqlite = ["sqlx/sqlite"]
 # Enables the `test-util` helpers for this crate's own integration tests.
 rullst-orm = { path = ".", features = ["test-util"] }
 mutants = "0.0.4"
+# tests/missing_feature_test.rs: the messages of compile errors.
+trybuild = "1.0.121"
 rand = { workspace = true }
 axum = { workspace = true }
 criterion = { workspace = true, features = ["async_tokio"] }

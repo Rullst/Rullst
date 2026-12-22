@@ -125,6 +125,10 @@ pub mod intent;
     feature = "surrealdb"
 ))]
 mod loopback;
+// Found by the compiler when a derived method is missing.
+#[cfg(not(all(feature = "redis", feature = "ai")))]
+#[doc(hidden)]
+pub mod missing_feature;
 pub mod outbox;
 pub mod policy;
 pub mod polyglot;
