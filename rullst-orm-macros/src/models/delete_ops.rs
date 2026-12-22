@@ -168,8 +168,10 @@ pub fn generate_delete_methods(parsed: &ParsedModel) -> TokenStream {
 
             let mut transaction = rullst_orm::Orm::begin_transaction().await?;
             let post_commit = rullst_orm::post_commit::PostCommitScope::new();
+            // The transaction is this call's own, so a failure rolls all of
+            // it back and the body needs no savepoint.
             let delete_result = post_commit
-                .run(self.delete_with_tx(&mut transaction))
+                .run(self.__rullst_delete_in_tx(&mut transaction))
                 .await;
             if let Err(delete_error) = delete_result {
                 return match transaction.rollback().await {
@@ -195,13 +197,7 @@ pub fn generate_delete_methods(parsed: &ParsedModel) -> TokenStream {
             let mut savepoint = (&mut **tx).begin().await?;
             let operation_callbacks = rullst_orm::post_commit::PostCommitScope::new();
             let delete_result = operation_callbacks
-                .run(async {
-                    let tx = &mut savepoint;
-                    let #deleted_row_binding = self.delete_with_tx_internal(&mut *tx).await?;
-                    #cascade_deletes_with_tx
-                    #audit_after_delete_with_tx
-                    Ok::<(), rullst_orm::Error>(())
-                })
+                .run(self.__rullst_delete_in_tx(&mut savepoint))
                 .await;
             if let Err(delete_error) = delete_result {
                 return match savepoint.rollback().await {
@@ -231,6 +227,19 @@ pub fn generate_delete_methods(parsed: &ParsedModel) -> TokenStream {
         /// commit decision to the ORM.
         pub async fn delete_with_tx(&self, tx: &mut rullst_orm::db::Transaction<'_>) -> Result<(), rullst_orm::Error> {
             #delete_with_tx_traced
+        }
+
+        /// Deletes in `tx` with the cascade and the audit entry, without a
+        /// savepoint: `delete()` runs it in its own transaction and
+        /// `delete_with_tx()` in a savepoint of the caller's.
+        async fn __rullst_delete_in_tx(
+            &self,
+            tx: &mut rullst_orm::db::Transaction<'_>,
+        ) -> Result<(), rullst_orm::Error> {
+            let #deleted_row_binding = self.delete_with_tx_internal(&mut *tx).await?;
+            #cascade_deletes_with_tx
+            #audit_after_delete_with_tx
+            Ok(())
         }
 
         /// Runs the delete statement and its callbacks; returns the locked

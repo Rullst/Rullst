@@ -1,8 +1,9 @@
 //! Generated `force_delete()` and `restore()`.
 //!
 //! Both check the tenant and policy first, then run in a savepoint of the
-//! task-scoped `Orm::transaction` (or of their own transaction) with the same
-//! hook, observer, audit and post-commit pipeline as `delete()`/`save()`.
+//! task-scoped `Orm::transaction` (or in their own transaction, without a
+//! savepoint) with the same hook, observer, audit and post-commit pipeline as
+//! `delete()`/`save()`.
 
 use super::mutation_parts::{
     deleted_effects, execute_mutation, instance_hook, tenant_guard, tenant_predicate,
@@ -36,8 +37,13 @@ fn policy_check(parsed: &ParsedModel, method: &str, message: &str) -> TokenStrea
     }
 }
 
-/// Reuses the task-scoped transaction or owns one, like `delete()`.
-fn transactional_entrypoint(with_tx: &syn::Ident, operation: &str) -> TokenStream {
+/// Reuses the task-scoped transaction through `with_tx` (a savepoint), or
+/// owns one and runs `in_tx` in it, like `delete()`.
+fn transactional_entrypoint(
+    with_tx: &syn::Ident,
+    in_tx: &syn::Ident,
+    operation: &str,
+) -> TokenStream {
     quote! {
         let scoped_transaction = rullst_orm::CURRENT_TX
             .try_with(|transaction| transaction.clone())
@@ -52,7 +58,7 @@ fn transactional_entrypoint(with_tx: &syn::Ident, operation: &str) -> TokenStrea
 
         let mut transaction = rullst_orm::Orm::begin_transaction().await?;
         let post_commit = rullst_orm::post_commit::PostCommitScope::new();
-        let result = post_commit.run(self.#with_tx(&mut transaction)).await;
+        let result = post_commit.run(self.#in_tx(&mut transaction)).await;
         if let Err(error) = result {
             return match transaction.rollback().await {
                 Ok(()) => Err(error),
@@ -69,19 +75,15 @@ fn transactional_entrypoint(with_tx: &syn::Ident, operation: &str) -> TokenStrea
     }
 }
 
-/// Runs `body` in a savepoint of `tx`; its post-commit callbacks reach the
+/// Runs `in_tx` in a savepoint of `tx`; its post-commit callbacks reach the
 /// enclosing commit boundary only when the savepoint is released.
-fn savepoint_body(body: TokenStream, operation: &str) -> TokenStream {
+fn savepoint_body(in_tx: &syn::Ident, operation: &str) -> TokenStream {
     quote! {
         use rullst_orm::_sqlx::Acquire;
         let mut savepoint = (&mut **tx).begin().await?;
         let operation_callbacks = rullst_orm::post_commit::PostCommitScope::new();
         let result = operation_callbacks
-            .run(async {
-                let tx = &mut savepoint;
-                #body
-                Ok::<(), rullst_orm::Error>(())
-            })
+            .run(self.#in_tx(&mut savepoint))
             .await;
         if let Err(error) = result {
             return match savepoint.rollback().await {
@@ -148,30 +150,29 @@ fn generate_force_delete(parsed: &ParsedModel) -> TokenStream {
     };
     let force_delete_sql = format!("DELETE FROM {} WHERE id = ?{}", table_name, tenant.clause);
     let with_tx = quote::format_ident!("__rullst_force_delete_with_tx");
-    let entrypoint = transactional_entrypoint(&with_tx, "force delete");
-    let body = savepoint_body(
-        quote! {
-            #hook_before_delete
-            #load_observers
-            let futures = observers.iter().map(|obs| obs.deleting(&*self));
-            rullst_orm::__transaction_access::run(rullst_orm::_futures::future::try_join_all(futures)).await?;
-            #pre_image
-            let query = Self::__rullst_force_delete_sql(rullst_orm::Orm::driver()?);
-            if rullst_orm::schema::is_query_log_enabled() {
-                println!("[SQL Debug] {:?} | ID: {}", query, self.id);
-            }
-            let exec = rullst_orm::_sqlx::query(rullst_orm::_sqlx::AssertSqlSafe(query.as_str()))
-                .bind(self.id) #tenant_binding;
-            #execute
-            #tenant_rows_check
-            let futures = observers.iter().map(|obs| obs.deleted(&*self));
-            rullst_orm::__transaction_access::run(rullst_orm::_futures::future::try_join_all(futures)).await?;
-            #hook_after_delete
-            #audit
-            #effects
-        },
-        "force delete",
-    );
+    let in_tx = quote::format_ident!("__rullst_force_delete_in_tx");
+    let entrypoint = transactional_entrypoint(&with_tx, &in_tx, "force delete");
+    let savepoint = savepoint_body(&in_tx, "force delete");
+    let body = quote! {
+        #hook_before_delete
+        #load_observers
+        let futures = observers.iter().map(|obs| obs.deleting(&*self));
+        rullst_orm::__transaction_access::run(rullst_orm::_futures::future::try_join_all(futures)).await?;
+        #pre_image
+        let query = Self::__rullst_force_delete_sql(rullst_orm::Orm::driver()?);
+        if rullst_orm::schema::is_query_log_enabled() {
+            println!("[SQL Debug] {:?} | ID: {}", query, self.id);
+        }
+        let exec = rullst_orm::_sqlx::query(rullst_orm::_sqlx::AssertSqlSafe(query.as_str()))
+            .bind(self.id) #tenant_binding;
+        #execute
+        #tenant_rows_check
+        let futures = observers.iter().map(|obs| obs.deleted(&*self));
+        rullst_orm::__transaction_access::run(rullst_orm::_futures::future::try_join_all(futures)).await?;
+        #hook_after_delete
+        #audit
+        #effects
+    };
 
     let force_delete_traced = instrument_query(
         name,
@@ -193,7 +194,8 @@ fn generate_force_delete(parsed: &ParsedModel) -> TokenStream {
         /// `before_delete`/`after_delete` hooks, `deleting`/`deleted`
         /// observers, an auditable `force_deleted` entry and the post-commit
         /// cache, Redis event, `committed` and Scout removal effects inside a
-        /// savepoint. `cascade_soft_delete` relations are not touched.
+        /// savepoint of the task-scoped transaction, or in a transaction of
+        /// its own. `cascade_soft_delete` relations are not touched.
         pub async fn force_delete(&self) -> Result<(), rullst_orm::Error> {
             #force_delete_traced
         }
@@ -202,7 +204,15 @@ fn generate_force_delete(parsed: &ParsedModel) -> TokenStream {
             &self,
             tx: &mut rullst_orm::db::Transaction<'_>,
         ) -> Result<(), rullst_orm::Error> {
+            #savepoint
+        }
+
+        async fn __rullst_force_delete_in_tx(
+            &self,
+            tx: &mut rullst_orm::db::Transaction<'_>,
+        ) -> Result<(), rullst_orm::Error> {
             #body
+            Ok(())
         }
 
         /// Renders the permanent-delete statement for `driver`.
@@ -296,36 +306,35 @@ fn generate_restore(parsed: &ParsedModel) -> TokenStream {
     };
     let effects = restored_effects(parsed);
     let with_tx = quote::format_ident!("__rullst_restore_with_tx");
-    let entrypoint = transactional_entrypoint(&with_tx, "restore");
-    let body = savepoint_body(
-        quote! {
-            #pre_image
-            let query = Self::__rullst_restore_sql(rullst_orm::Orm::driver()?);
-            if rullst_orm::schema::is_query_log_enabled() {
-                println!("[SQL Debug] {:?} | ID: {}", query, self.id);
-            }
-            let exec = rullst_orm::_sqlx::query(rullst_orm::_sqlx::AssertSqlSafe(query.as_str()))
-                .bind(self.id) #tenant_binding;
-            #execute
-            if mutation_result.rows_affected() == 0 {
-                // No such trashed row: nothing was restored, so no effect is
-                // emitted. A tenant model reaches this only after its guard.
-                return Ok(());
-            }
-            #tenant_rows_check
-            // Observers, audit, events and Scout receive the persisted row.
-            #restored_row
-            let restored = restored_row.ok_or(rullst_orm::Error::RecordNotFound)?;
-            #load_observers
-            let futures = observers.iter().map(|obs| obs.updated(&restored));
-            rullst_orm::__transaction_access::run(rullst_orm::_futures::future::try_join_all(futures)).await?;
-            let futures = observers.iter().map(|obs| obs.saved(&restored));
-            rullst_orm::__transaction_access::run(rullst_orm::_futures::future::try_join_all(futures)).await?;
-            #audit
-            #effects
-        },
-        "restore",
-    );
+    let in_tx = quote::format_ident!("__rullst_restore_in_tx");
+    let entrypoint = transactional_entrypoint(&with_tx, &in_tx, "restore");
+    let savepoint = savepoint_body(&in_tx, "restore");
+    let body = quote! {
+        #pre_image
+        let query = Self::__rullst_restore_sql(rullst_orm::Orm::driver()?);
+        if rullst_orm::schema::is_query_log_enabled() {
+            println!("[SQL Debug] {:?} | ID: {}", query, self.id);
+        }
+        let exec = rullst_orm::_sqlx::query(rullst_orm::_sqlx::AssertSqlSafe(query.as_str()))
+            .bind(self.id) #tenant_binding;
+        #execute
+        if mutation_result.rows_affected() == 0 {
+            // No such trashed row: nothing was restored, so no effect is
+            // emitted. A tenant model reaches this only after its guard.
+            return Ok(());
+        }
+        #tenant_rows_check
+        // Observers, audit, events and Scout receive the persisted row.
+        #restored_row
+        let restored = restored_row.ok_or(rullst_orm::Error::RecordNotFound)?;
+        #load_observers
+        let futures = observers.iter().map(|obs| obs.updated(&restored));
+        rullst_orm::__transaction_access::run(rullst_orm::_futures::future::try_join_all(futures)).await?;
+        let futures = observers.iter().map(|obs| obs.saved(&restored));
+        rullst_orm::__transaction_access::run(rullst_orm::_futures::future::try_join_all(futures)).await?;
+        #audit
+        #effects
+    };
 
     let restore_traced = instrument_query(
         name,
@@ -344,7 +353,8 @@ fn generate_restore(parsed: &ParsedModel) -> TokenStream {
         /// Clears the soft-delete marker of this row.
         ///
         /// Runs the tenant guard and `Policy::can_restore`, then, inside a
-        /// savepoint, the UPDATE, the `updated`/`saved` observers with the
+        /// savepoint of the task-scoped transaction or in a transaction of
+        /// its own, the UPDATE, the `updated`/`saved` observers with the
         /// re-read row, an auditable `restored` entry and the post-commit
         /// cache, Redis `updated`/`saved` events, `committed(Updated)` and
         /// Scout re-index effects. Save hooks and the `saving`/`updating`
@@ -358,7 +368,15 @@ fn generate_restore(parsed: &ParsedModel) -> TokenStream {
             &self,
             tx: &mut rullst_orm::db::Transaction<'_>,
         ) -> Result<(), rullst_orm::Error> {
+            #savepoint
+        }
+
+        async fn __rullst_restore_in_tx(
+            &self,
+            tx: &mut rullst_orm::db::Transaction<'_>,
+        ) -> Result<(), rullst_orm::Error> {
             #body
+            Ok(())
         }
 
         /// Renders the soft-delete restore statement for `driver`.

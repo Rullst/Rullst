@@ -74,8 +74,9 @@ without reading the database, running hooks or creating an audit entry.
 
 ## Database and lifecycle behavior
 
-A nonempty patch opens a savepoint, validates the model handle's active tenant,
-and reads the current row by bound primary key and tenant. Missing rows fail
+A nonempty patch runs in its own transaction when called directly, or in one
+savepoint of the caller's transaction (`save_with_tx`, or `.save()` inside
+`Orm::transaction`). It validates the model handle's active tenant and reads the current row by bound primary key and tenant. Missing rows fail
 with `RecordNotFound`. PostgreSQL and MySQL use `SELECT ... FOR UPDATE` so a
 competing update cannot change that row between the read and write. SQLite
 retains its transaction semantics; a contended read-to-write upgrade can fail
@@ -90,7 +91,7 @@ backend-specific types instead of assuming every Any schema can be read.
 Selected values are merged into the fresh model. The normal generated save then
 runs its policy, before/after hooks, observers, encryption, audit and post-commit
 registrations. A policy, hook, SQL or audit failure rolls the operation's
-savepoint back and discards its queued effects. Reentrant implicit ORM reads
+transaction or savepoint back and discards its queued effects. Reentrant implicit ORM reads
 inside borrowed mutation callbacks fail validation; load required policy data
 explicitly before the mutation, as for full saves.
 
@@ -104,7 +105,7 @@ that need durable recovery.
 This implementation saves the merged row through `save()`: a full-row SQL
 update, or, for a model with a `RowSnapshot` field (dirty tracking), an update
 of only the patched columns whose value differs from the locked row. The extra
-read and savepoint have a cost; row-read privileges, update triggers and
+read (and, in a caller's transaction, the savepoint) has a cost; row-read privileges, update triggers and
 privileges and encrypted-field re-encryption follow `save()` behavior. Model hooks may transform the candidate
 under their usual contract. The loaded row first runs the model's `after_fetch`
 hook, exactly as `find()` returns it, so a `before_save` mutator paired with an
@@ -138,7 +139,8 @@ For existing `update_partial()` call sites, review:
 
 - Required audit identity, tenant context and the model's newly applied hooks.
 - Database update triggers/privileges (full-row, or only the changed columns
-  for a model with a `RowSnapshot` field) and the extra read/savepoint.
+  for a model with a `RowSnapshot` field) and the extra read (and savepoint
+  in a caller's transaction).
 - Unsaved fields and loaded relations in the old object: successful updates
   refresh them from the database representation, rather than retaining stale
   local values. Only explicit setters submit field values.

@@ -20,6 +20,8 @@ pub(super) fn generate(parsed: &ParsedModel) -> TokenStream {
         restore_snapshot,
     };
 
+    let save_without_savepoint = save_without_savepoint(name, table_name, &guards.clean_return);
+
     if !parsed.auditable {
         let (keep_snapshot, restore_snapshot) = super::dirty_tracking::snapshot_guard(parsed);
         let autocommit = super::autocommit_save::generate(
@@ -81,6 +83,8 @@ pub(super) fn generate(parsed: &ParsedModel) -> TokenStream {
                 }
                 self.save_with_tx_internal(&mut **tx).await.map(|_| ())
             }
+
+            #save_without_savepoint
         };
     }
 
@@ -101,8 +105,10 @@ pub(super) fn generate(parsed: &ParsedModel) -> TokenStream {
     let after_tx = audit_after_tx(table_name);
     let restored_after_fetch =
         super::update_builder::after_fetch_hook(parsed, &quote::format_ident!("restored"));
-    let revision_restore = revision_restore(table_name, &revision_lookup, &restored_after_fetch);
+    let revision_restore =
+        super::revision_restore::generate(table_name, &revision_lookup, &restored_after_fetch);
 
+    // The whole transaction rolls back on error, so no savepoint.
     let save_body = instrument_query(
         name,
         table_name,
@@ -110,7 +116,7 @@ pub(super) fn generate(parsed: &ParsedModel) -> TokenStream {
         &[],
         guards.managed_save(
             &TokenStream::new(),
-            quote! { self.save_with_tx(&mut transaction) },
+            quote! { self.__rullst_save_in_tx(&mut transaction) },
             "auditable save failed",
         ),
     );
@@ -120,24 +126,7 @@ pub(super) fn generate(parsed: &ParsedModel) -> TokenStream {
         "save_with_tx",
         &[],
         guards.savepoint_save(
-            quote! {
-                async {
-                    let tx = &mut savepoint;
-                    let is_new = self.id == 0;
-                    #tenant_prepare
-                    if is_new {
-                        #policy_create
-                    } else {
-                        #policy_update
-                    }
-                    #before_tx
-                    // An unchanged tracked record wrote nothing to audit.
-                    if self.save_with_tx_internal(&mut **tx).await? {
-                        #after_tx
-                    }
-                    Ok::<(), rullst_orm::Error>(())
-                }
-            },
+            quote! { self.__rullst_save_in_tx(&mut savepoint) },
             "auditable save failed",
         ),
     );
@@ -156,6 +145,24 @@ pub(super) fn generate(parsed: &ParsedModel) -> TokenStream {
         pub async fn save_with_tx(&mut self, tx: &mut rullst_orm::db::Transaction<'_>) -> Result<(), rullst_orm::Error> {
             #save_with_tx_body
         }
+
+        async fn __rullst_save_in_tx(&mut self, tx: &mut rullst_orm::db::Transaction<'_>) -> Result<(), rullst_orm::Error> {
+            let is_new = self.id == 0;
+            #tenant_prepare
+            if is_new {
+                #policy_create
+            } else {
+                #policy_update
+            }
+            #before_tx
+            // An unchanged tracked record wrote nothing to audit.
+            if self.save_with_tx_internal(&mut **tx).await? {
+                #after_tx
+            }
+            Ok(())
+        }
+
+        #save_without_savepoint
 
         #revision_restore
     }
@@ -277,126 +284,33 @@ impl SaveGuards {
     }
 }
 
-fn revision_restore(
+/// `__rullst_save_without_savepoint()`: `save_with_tx()` without its
+/// savepoint, nor its restored `id` and snapshot, for a model that a failure
+/// discards (the reloaded row of `update_partial()`, the row of
+/// `restore_revision()`), inside a write whose transaction or savepoint rolls
+/// back as a whole.
+///
+/// It records the `save_with_tx` query span that the call it replaces
+/// recorded: these two operations have no span of their own, so it is their
+/// only one, and the development dashboard and the monitor count them by it.
+fn save_without_savepoint(
+    name: &proc_macro2::Ident,
     table_name: &str,
-    lookup: &TokenStream,
-    restored_after_fetch: &TokenStream,
+    clean_return: &TokenStream,
 ) -> TokenStream {
+    let body = instrument_query(
+        name,
+        table_name,
+        "save_with_tx",
+        &[],
+        quote! {
+            #clean_return
+            self.__rullst_save_in_tx(tx).await
+        },
+    );
     quote! {
-        /// Restores one bounded update revision and records the compensating
-        /// mutation under the active audit principal.
-        pub async fn restore_revision(
-            &self,
-            audit_id: i32,
-            reason: impl Into<String>,
-        ) -> Result<Self, rullst_orm::Error> {
-            rullst_orm::__transaction_access::ensure_allowed()?;
-            let reason = reason.into();
-            let scoped_transaction = rullst_orm::CURRENT_TX
-                .try_with(|transaction| transaction.clone())
-                .ok();
-            if let Some(transaction) = scoped_transaction {
-                let mut transaction = transaction.lock().await;
-                if let Some(tx) = transaction.as_mut() {
-                    rullst_orm::__transaction_access::ensure_open(tx).await?;
-                    return self
-                        .restore_revision_with_tx(tx, audit_id, reason)
-                        .await;
-                }
-            }
-
-            let mut transaction = rullst_orm::Orm::begin_transaction().await?;
-            let post_commit = rullst_orm::post_commit::PostCommitScope::new();
-            let restore_result = post_commit
-                .run(self.restore_revision_with_tx(&mut transaction, audit_id, reason))
-                .await;
-            let restored = match restore_result {
-                Ok(restored) => restored,
-                Err(restore_error) => {
-                    return match transaction.rollback().await {
-                        Ok(()) => Err(restore_error),
-                        Err(rollback_error) => Err(rullst_orm::Error::DatabaseError(format!(
-                            "revision restore failed: {}; rollback also failed: {}",
-                            restore_error,
-                            rollback_error,
-                        ))),
-                    };
-                }
-            };
-            transaction.commit().await?;
-            post_commit.commit().await?;
-            Ok(restored)
-        }
-
-        /// Restores one revision through a caller-owned transaction.
-        pub async fn restore_revision_with_tx(
-            &self,
-            tx: &mut rullst_orm::db::Transaction<'_>,
-            audit_id: i32,
-            reason: impl Into<String>,
-        ) -> Result<Self, rullst_orm::Error> {
-            use rullst_orm::_sqlx::Acquire;
-            let reason = reason.into();
-            let mut savepoint = (&mut **tx).begin().await?;
-            let restore_callbacks = rullst_orm::post_commit::PostCommitScope::new();
-            let restore_result = restore_callbacks
-                .run(async {
-                    let tx = &mut savepoint;
-                    let revision = rullst_orm::audit::load_restorable_revision_with_tx(
-                        tx,
-                        audit_id,
-                        #table_name,
-                        self.id,
-                    )
-                    .await?;
-
-                    #lookup
-                    let current_model = current_row.ok_or(rullst_orm::Error::RecordNotFound)?;
-                    let current_json = current_model.__rullst_cache_json_value()
-                        .map_err(|error| rullst_orm::Error::SerializationError(error.to_string()))?;
-                    let restored_json = rullst_orm::audit::apply_reverse_patch(
-                        current_json,
-                        revision.restore_patch(),
-                    )?;
-                    let mut restored = Self::from_json_value(restored_json)
-                        .map_err(|error| rullst_orm::Error::SerializationError(error.to_string()))?;
-                    if restored.id != self.id {
-                        return Err(rullst_orm::Error::Validation(
-                            "audit revision attempted to change the model identity".to_string(),
-                        ));
-                    }
-                    // The patch matches stored values; the save lifecycle then
-                    // expects the representation every read returns.
-                    #restored_after_fetch
-                    let restore_context = rullst_orm::audit::current_audit_context()
-                        .ok_or_else(|| rullst_orm::Error::Validation(
-                            "revision restore requires an active audit context".to_string(),
-                        ))?
-                        .for_revision_restore(audit_id, reason)?;
-                    rullst_orm::audit::with_audit_context(
-                        restore_context,
-                        restored.save_with_tx(tx),
-                    )
-                    .await?;
-                    Ok::<Self, rullst_orm::Error>(restored)
-                })
-                .await;
-            let restored = match restore_result {
-                Ok(restored) => restored,
-                Err(restore_error) => {
-                    return match savepoint.rollback().await {
-                        Ok(()) => Err(restore_error),
-                        Err(rollback_error) => Err(rullst_orm::Error::DatabaseError(format!(
-                            "revision restore failed: {}; savepoint rollback also failed: {}",
-                            restore_error,
-                            rollback_error,
-                        ))),
-                    };
-                }
-            };
-            savepoint.commit().await?;
-            restore_callbacks.promote_to_parent().await?;
-            Ok(restored)
+        async fn __rullst_save_without_savepoint(&mut self, tx: &mut rullst_orm::db::Transaction<'_>) -> Result<(), rullst_orm::Error> {
+            #body
         }
     }
 }

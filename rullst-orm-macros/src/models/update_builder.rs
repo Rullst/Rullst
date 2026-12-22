@@ -95,8 +95,17 @@ pub fn generate_update_builder(parsed: &ParsedModel) -> (TokenStream, TokenStrea
                     return self.save_with_tx(tx).await;
                 }
                 let mut tx = rullst_orm::Orm::begin_transaction().await?;
-                let (candidate, callbacks) = match self.__rullst_apply_partial(&mut tx).await {
-                    Ok(result) => result,
+                // The transaction is this call's own, so a failure rolls all
+                // of it back and the patch needs no savepoint.
+                let callbacks = rullst_orm::post_commit::PostCommitScope::new();
+                let result = callbacks
+                    .run(async {
+                        self.__rullst_check_partial()?;
+                        self.__rullst_apply_partial(&mut tx).await
+                    })
+                    .await;
+                let candidate = match result {
+                    Ok(candidate) => candidate,
                     // A failed rollback must not hide why the update failed.
                     Err(error) => {
                         return match tx.rollback().await {
@@ -121,48 +130,14 @@ pub fn generate_update_builder(parsed: &ParsedModel) -> (TokenStream, TokenStrea
                 self,
                 tx: &mut rullst_orm::db::Transaction<'_>,
             ) -> Result<(), rullst_orm::Error> {
-                if !self.__rullst_has_partial_changes() { return Ok(()); }
-                let (candidate, callbacks) = self.__rullst_apply_partial(tx).await?;
-                *self.__rullst_model = candidate;
-                callbacks.promote_to_parent().await
-            }
-
-            async fn __rullst_apply_partial(
-                &self,
-                tx: &mut rullst_orm::db::Transaction<'_>,
-            ) -> Result<(#name, rullst_orm::post_commit::PostCommitScope), rullst_orm::Error> {
                 use rullst_orm::_sqlx::Acquire;
-                #soft_delete_guard
-                #tenant_guard
-                if self.__rullst_model.id == 0 { return Err(rullst_orm::Error::RecordNotFound); }
+                if !self.__rullst_has_partial_changes() { return Ok(()); }
+                self.__rullst_check_partial()?;
                 let mut savepoint = (&mut **tx).begin().await?;
                 let callbacks = rullst_orm::post_commit::PostCommitScope::new();
-                let result = callbacks.run(async {
-                    let driver = rullst_orm::Orm::driver()?;
-                    let mut sql = format!("SELECT * FROM {} WHERE id = ?{}", #table_name, #tenant_clause);
-                    if driver == "postgres" || driver == "mysql" { sql.push_str(" FOR UPDATE"); }
-                    if driver == "postgres" { sql = rullst_orm::replace_placeholders(&sql); }
-                    let query = rullst_orm::_sqlx::query_as::<_, #name>(
-                        rullst_orm::_sqlx::AssertSqlSafe(sql.as_str())
-                    ).bind(self.__rullst_model.id) #tenant_bind;
-                    let row = if let Some(timeout) = rullst_orm::schema::get_query_timeout() {
-                        rullst_orm::_tokio::time::timeout(timeout, query.fetch_optional(&mut *savepoint))
-                            .await.map_err(|_| rullst_orm::Error::DatabaseError(
-                                "Partial update lookup timed out".to_string()
-                            ))??
-                    } else {
-                        query.fetch_optional(&mut *savepoint).await?
-                    };
-                    let mut candidate = row.ok_or(rullst_orm::Error::RecordNotFound)?;
-                    candidate.__rullst_decrypt_encrypted_fields()?;
-                    // Only the patched columns that differ from the row are written.
-                    #capture_candidate
-                    // The save lifecycle expects the representation every read returns.
-                    #after_fetch
-                    #(#apply)*
-                    candidate.save_with_tx(&mut savepoint).await?;
-                    Ok::<_, rullst_orm::Error>(candidate)
-                }).await;
+                let result = callbacks
+                    .run(self.__rullst_apply_partial(&mut savepoint))
+                    .await;
                 let candidate = match result {
                     Ok(candidate) => candidate,
                     Err(error) => {
@@ -177,7 +152,50 @@ pub fn generate_update_builder(parsed: &ParsedModel) -> (TokenStream, TokenStrea
                     }
                 };
                 savepoint.commit().await?;
-                Ok((candidate, callbacks))
+                *self.__rullst_model = candidate;
+                callbacks.promote_to_parent().await
+            }
+
+            /// Refuses a patch of the soft-delete column, a handle outside the
+            /// active tenant and an unsaved handle.
+            fn __rullst_check_partial(&self) -> Result<(), rullst_orm::Error> {
+                #soft_delete_guard
+                #tenant_guard
+                if self.__rullst_model.id == 0 { return Err(rullst_orm::Error::RecordNotFound); }
+                Ok(())
+            }
+
+            /// Reloads the row locked, merges the patch and saves it in `tx`,
+            /// without a savepoint: the caller's transaction or savepoint rolls
+            /// back as a whole, and a failure discards the merged row.
+            async fn __rullst_apply_partial(
+                &self,
+                tx: &mut rullst_orm::db::Transaction<'_>,
+            ) -> Result<#name, rullst_orm::Error> {
+                let driver = rullst_orm::Orm::driver()?;
+                let mut sql = format!("SELECT * FROM {} WHERE id = ?{}", #table_name, #tenant_clause);
+                if driver == "postgres" || driver == "mysql" { sql.push_str(" FOR UPDATE"); }
+                if driver == "postgres" { sql = rullst_orm::replace_placeholders(&sql); }
+                let query = rullst_orm::_sqlx::query_as::<_, #name>(
+                    rullst_orm::_sqlx::AssertSqlSafe(sql.as_str())
+                ).bind(self.__rullst_model.id) #tenant_bind;
+                let row = if let Some(timeout) = rullst_orm::schema::get_query_timeout() {
+                    rullst_orm::_tokio::time::timeout(timeout, query.fetch_optional(&mut **tx))
+                        .await.map_err(|_| rullst_orm::Error::DatabaseError(
+                            "Partial update lookup timed out".to_string()
+                        ))??
+                } else {
+                    query.fetch_optional(&mut **tx).await?
+                };
+                let mut candidate = row.ok_or(rullst_orm::Error::RecordNotFound)?;
+                candidate.__rullst_decrypt_encrypted_fields()?;
+                // Only the patched columns that differ from the row are written.
+                #capture_candidate
+                // The save lifecycle expects the representation every read returns.
+                #after_fetch
+                #(#apply)*
+                candidate.__rullst_save_without_savepoint(tx).await?;
+                Ok(candidate)
             }
         }
     };
