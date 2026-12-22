@@ -114,6 +114,6 @@ async fn studio_does_not_start_in_a_deployed_or_unknown_environment() {
         );
         assert!(error.to_string().contains("RULLST_ENV"));
     }
-    let error = start("RULLST_ENV=prodution\n").await;
+    let error = start("RULLST_ENV=production2\n").await;
     assert!(matches!(error, ArtisanError::Configuration(_)), "{error:?}");
 }
