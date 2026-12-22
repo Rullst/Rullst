@@ -238,7 +238,7 @@ mod stubs {
     /// As on a system where an exit cannot be observed without reaping.
     #[test]
     fn a_reaped_rustfmt_keeps_its_status_and_gives_its_group_up() {
-        let mut run = Run::start(&mut Command::new("sleep").arg("60")).unwrap();
+        let mut run = Run::start(Command::new("sleep").arg("60")).unwrap();
         assert!(!run.reap_if_exited().unwrap());
         assert!(run.group.is_armed());
         run.child.kill().unwrap();
