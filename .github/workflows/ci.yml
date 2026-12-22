@@ -364,7 +364,8 @@ jobs:
           cargo test -p rullst-orm --no-default-features --features scout-http --test matrix_meilisearch
           cargo test -p rullst-orm --no-default-features --features pgvector,strict-postgres --test matrix_pgvector
           cargo test -p rullst-orm --no-default-features --features redis --test matrix_redis_data
-          cargo test -p rullst-studio --no-default-features --features local --test data_browser_mutation_sqlite --test studio_integration_tests -- --test-threads=1
+          cargo test -p rullst-studio --no-default-features --features local --test data_browser_mutation_sqlite -- --test-threads=1
+          cargo test -p rullst-studio --no-default-features --features local --test studio_integration_tests -- --test-threads=1
           cargo test -p rullst-studio --no-default-features --features strict-postgres --test data_browser_mutation_postgres -- --test-threads=1
           cargo test -p rullst-studio --test data_browser_mutation_postgres -- --test-threads=1
           cargo test -p rullst-studio --no-default-features --features strict-mysql --test data_browser_mutation_mysql -- --test-threads=1
@@ -680,12 +681,12 @@ jobs:
         run: >-
           cargo test -p rullst-orm --features redis,drivers-all
           --test query_cache_live
+          --test post_commit_transaction_test
+          --test scout_post_commit_test
           --test query_cache_invalidation_live
           --test query_cache_transaction_test
           --test redis_hash_scope_live
           --test redis_outage_bound_test
-          --test post_commit_transaction_test
-          --test scout_post_commit_test
 
   feature-boundaries:
     needs: scope
