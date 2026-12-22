@@ -203,8 +203,24 @@ fn names_awaiting_macro(ident: &Ident, after: &[TokenTree]) -> bool {
 fn starts_item(ident: &Ident, after: &[TokenTree]) -> bool {
     match ident.to_string().as_str() {
         "fn" | "struct" | "enum" | "type" => matches!(after, [TokenTree::Ident(_), ..]),
-        "impl" | "trait" | "mod" | "use" => true,
+        "impl" | "trait" | "mod" => true,
+        "use" => is_import(after),
         _ => false,
+    }
+}
+
+/// Whether what follows a `use` is an import: a path up to its `;`, in which
+/// `::` comes before the braces. In the text of `html!` it is a word, or the
+/// name of an SVG element.
+fn is_import(after: &[TokenTree]) -> bool {
+    let Some(end) = after.iter().position(|token| is_punct(token, ';')) else {
+        return false;
+    };
+    let path = &after[..end];
+    match path.iter().position(is_brace).map(|brace| &path[..brace]) {
+        Some([.., first, second]) => is_punct(first, ':') && is_punct(second, ':'),
+        Some(_) => false,
+        None => true,
     }
 }
 
@@ -217,8 +233,9 @@ fn after_item(tokens: &[TokenTree]) -> &[TokenTree] {
 /// What follows an `async` block, function or closure, given what is after
 /// its `async`. A closure without braces goes on up to the `,` or `;`.
 fn after_async(tokens: &[TokenTree]) -> &[TokenTree] {
+    // The `move` of a closure.
     let parameters = match tokens {
-        [TokenTree::Ident(keyword), after @ ..] if keyword == "move" => after,
+        [TokenTree::Ident(_), after @ ..] => after,
         _ => tokens,
     };
     let bar = |token: &TokenTree| is_punct(token, '|');
@@ -227,7 +244,8 @@ fn after_async(tokens: &[TokenTree]) -> &[TokenTree] {
     };
     let body = parameters.splitn(2, bar).nth(1).unwrap_or_default();
     match body {
-        [first, ..] if is_brace(first) || is_punct(first, '-') => after_item(body),
+        // A result type may hold a `,`; braces follow it.
+        [first, ..] if is_punct(first, '-') => after_item(body),
         _ => body
             .splitn(2, |token| is_punct(token, ',') || is_punct(token, ';'))
             .nth(1)
@@ -271,7 +289,15 @@ mod tests {
             ("run(async |id| load(id).await, x.await)", true),
             ("run(async |P { x }: P| x.await)", false),
             ("run(async move |P { x }: P| { x.await }, y.await)", true),
+            ("run(async move |P { x }: P| { x.await }, 1)", false),
             ("run(async |x| -> u8 { x.await }, 1)", false),
+            ("run(async |x| -> Pair<u8, u8> { x.await }, 1)", false),
+            ("fn inner() { own!(x.await) } 1", false),
+            ("use a::{b, c}; x.await", true),
+            // A word of `html!` text, and an SVG element.
+            ("html! { <p>Please use {load(a).await} now</p> }", true),
+            ("html! { <p>Please use {load(a).await}; bye</p> }", true),
+            ("html! { <use href={load(a).await}/> }", true),
             ("let f = async |x| x.await; 1", false),
             ("let f = async |x| x.await; f(1).await", true),
             ("run(async || { x.await })", false),
@@ -300,6 +326,9 @@ mod tests {
             ("format!(\"{self}\")", true),
             ("std::write!(f, \"{self:?}\")", true),
             ("format!(\"{{self}}\")", false),
+            ("format!(\"{other}\")", false),
+            ("html! { <use href={self.x}/> }", true),
+            ("use a::{b::{self}, c}; 1", false),
             ("\"{self}\"", false),
             ("own!(self)", false),
             ("own!(1); self.x", true),
@@ -348,6 +377,17 @@ mod tests {
             ("format!(b\"{a}\")", false),
             // Not in a macro, so not a format string.
             ("\"{a}\"", false),
+            // `use` is a word of `html!` text, and an SVG element.
+            ("html! { <svg><use href={a}/></svg> }", true),
+            ("html! { <p>Please use {a} now</p> }", true),
+            ("html! { <p>use {a}; bye</p> }", true),
+            ("html! { <p>We use: {a}; bye</p> }", true),
+            ("html! { <p>use :x {a}; bye</p> }", true),
+            ("html! { <p>use x: {a}; bye</p> }", true),
+            ("html! { <p>To use a</p> }", true),
+            ("use x::{a, b}; 1", false),
+            ("use x::a; 1", false),
+            ("use x::b; a", true),
             // Items cannot name what is outside them.
             ("fn g<a>(x: a) -> a { x } 1", false),
             ("fn g() {} a", true),
