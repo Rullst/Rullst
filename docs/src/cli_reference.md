@@ -1710,7 +1710,9 @@ compile or apply the users migration. Generated code names the ORM through the
 `rullst::orm` facade, so no direct `rullst-orm` dependency is needed. Mounting
 routes (including `POST /logout/everywhere`, `/password/change` and the three
 `/sessions` routes behind `auth_middleware`, and `credential_rate_limit` on the
-password submissions),
+password submissions, which budgets each client and, since 13.1.0-rc.2, the
+clients of each IPv6 /48 together; behind a reverse proxy it needs
+`[security] trusted_proxies`),
 the security baseline and the mail settings (`MAIL_DRIVER`, `MAIL_FROM`,
 `RULLST_PUBLIC_ORIGIN`) remain application work, as does calling
 `User::revoke_sessions` when you deactivate an account. The SaaS starter and
@@ -2733,8 +2735,10 @@ The doctor checks the project's `Rullst.toml` and, in a Cargo workspace, the
 workspace root's and each member's (literal `members` paths and `dir/*`
 patterns, without `exclude`d ones), each named from the workspace root
 (`app/Rullst.toml: valid`). A `Rullst.toml` it cannot read is named: ✗ for a
-directory or a file that is not UTF-8 text, which `Server` cannot read either,
-and ! for one larger than 1 MiB, which it does not check.
+directory or a file that is not UTF-8 text or may not be read, which `Server`
+cannot read either; ! for one larger than 1 MiB, which it does not check; and
+! for one it cannot look up (a directory on the way that may not be searched),
+which `Server` takes for no file and starts without.
 
 #### Doctor: database
 The primary database from `DATABASE_URL` (environment, then `.env`, then

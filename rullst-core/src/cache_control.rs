@@ -183,6 +183,69 @@ pub(crate) fn allows_shared_caching(headers: &HeaderMap) -> bool {
     shared
 }
 
+/// Whether a shared cache may store a response with these headers, and with
+/// it a `Set-Cookie` header, under RFC 9111 section 3: a `Cache-Control` is
+/// present and has neither `no-store` nor a `private` that covers
+/// `Set-Cookie` (unqualified, or listing `Set-Cookie` among its field
+/// names). `max-age`, `no-cache`, `must-revalidate` and `public` all leave a
+/// response storable. A response without `Cache-Control` counts as not
+/// storable, because [`crate::security::headers_middleware`] (and so the
+/// security baseline) labels it `no-store` on its way out.
+pub(crate) fn shared_caches_may_store(headers: &HeaderMap) -> bool {
+    let mut labelled = false;
+    for value in headers.get_all(header::CACHE_CONTROL) {
+        labelled = true;
+        if directives(value.as_bytes()).any(keeps_set_cookie_from_shared_caches) {
+            return false;
+        }
+    }
+    labelled
+}
+
+/// Whether one `Cache-Control` directive keeps a shared cache from storing
+/// a response's `Set-Cookie`: `no-store`, `private`, or `private="…"`
+/// listing `Set-Cookie` (RFC 9111 sections 5.2.2.5 and 5.2.2.7).
+fn keeps_set_cookie_from_shared_caches(directive: &[u8]) -> bool {
+    let (name, argument) = match directive.iter().position(|byte| *byte == b'=') {
+        Some(at) => (&directive[..at], Some(&directive[at + 1..])),
+        None => (directive, None),
+    };
+    let name = name.trim_ascii();
+    if name.eq_ignore_ascii_case(b"no-store") {
+        return true;
+    }
+    if !name.eq_ignore_ascii_case(b"private") {
+        return false;
+    }
+    let Some(argument) = argument else {
+        return true;
+    };
+    argument
+        .trim_ascii()
+        .split(|byte| matches!(byte, b'"' | b','))
+        .any(|field| field.trim_ascii().eq_ignore_ascii_case(b"set-cookie"))
+}
+
+/// The comma-separated directives of one `Cache-Control` value, keeping a
+/// comma inside a quoted argument (`private="Set-Cookie, X-Id"`) in its
+/// directive.
+fn directives(value: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let mut quoted = false;
+    let mut escaped = false;
+    value.split(move |byte| {
+        if escaped {
+            escaped = false;
+        } else if quoted && *byte == b'\\' {
+            escaped = true;
+        } else if *byte == b'"' {
+            quoted = !quoted;
+        } else if *byte == b',' && !quoted {
+            return true;
+        }
+        false
+    })
+}
+
 #[cfg(test)]
 #[path = "cache_control_tests.rs"]
 mod tests;
