@@ -92,7 +92,7 @@ const PASSES: &[&str] = &[
     "sleep (",
     "fell asleep (5)",
     "Asleep (5) at the wheel",
-    "sleep(Duration::from_secs(1)) and sleep (well)",
+    "sleep(Duration::from_secs(1)); sleep (well)",
     "std::thread::sleep(Duration::from_millis(10));",
     "tokio::time::sleep (Duration::from_secs(1)).await;",
     "the pg_sleep_for docs",

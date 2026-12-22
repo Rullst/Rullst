@@ -3,13 +3,18 @@
 //! or a comment inside a comment. For
 //! [`Ruleset::V13_1`](super::Ruleset::V13_1) only.
 //!
+//! A comment that a server may execute counts both as one it skips and as one
+//! whose content it reads.
+//!
+//! So does a number that MySQL drops (`union 1.e(select 1)`).
+//!
 //! Without a comment the detector's own scan judges the pair, so a comment is
 //! required here.
 
 use super::detect::{
     SCHEMA_OBJECTS, STATEMENT_VERB_STARTS, is_word_byte, run_end, skip_spaces, word_at,
 };
-use super::separators::Run;
+use super::separators::{Run, dropped_number, executable_content, is_space};
 
 /// Whether a comment follows the first word of a pair, or a `;` or the verb
 /// behind it, at `at` in the collapsed text: the cheap test in the detector's
@@ -18,7 +23,7 @@ pub(super) fn may_be_split(text: &[u8], at: usize) -> bool {
     let comment = |at: usize| {
         matches!(
             text.get(skip_spaces(text, at)..),
-            Some([b'/', b'*', ..] | [b'-', b'-', ..] | [b'#', ..])
+            Some([b'/', b'*', ..] | [b'*', b'/', ..] | [b'-', b'-', ..] | [b'#', ..])
         )
     };
     if !first_word(text, at) {
@@ -28,14 +33,20 @@ pub(super) fn may_be_split(text: &[u8], at: usize) -> bool {
     match text[at] {
         b';' => {
             let verb = skip_spaces(text, at + 1);
-            let end = letters(verb);
+            if comment(verb) {
+                return true;
+            }
             // The name after `update` stands between two gaps.
-            comment(at + 1) || comment(end) || word_at(text, verb, "update").is_some()
+            comment(letters(verb)) || word_at(text, verb, "update").is_some()
         }
         b'u' => {
             let open = |at: usize| run_end(text, at, |byte| matches!(byte, b' ' | b'('));
             let next = open(at + "union".len());
-            comment(next) || comment(open(letters(next)))
+            let quantified = open(letters(next));
+            comment(next)
+                || comment(quantified)
+                || dropped_number(text, next).is_some()
+                || dropped_number(text, quantified).is_some()
         }
         _ => comment(letters(at)),
     }
@@ -45,11 +56,123 @@ pub(super) fn may_be_split(text: &[u8], at: usize) -> bool {
 /// `at`.
 pub(super) fn first_word(text: &[u8], at: usize) -> bool {
     match text.get(at) {
-        Some(b';') => true,
+        Some(b';') => may_start_statement(text.get(at + 1..).unwrap_or_default()),
         Some(b'u') => starts_word(text, at) && word_at(text, at, "union").is_some(),
         Some(b'i') => starts_word(text, at) && word_at(text, at, "into").is_some(),
         Some(b'w') => word_at(text, at, "waitfor").is_some(),
         _ => false,
+    }
+}
+
+/// Whether a separator or the first letters of a verb follow a `;`: a crafted
+/// body may hold one at every other byte.
+fn may_start_statement(text: &[u8]) -> bool {
+    match text {
+        [first, second, ..] if first.is_ascii_lowercase() => {
+            STATEMENT_VERB_STARTS.contains(first) && second.is_ascii_lowercase()
+        }
+        [first, ..] => is_space(*first) || b"/-#*".contains(first),
+        [] => false,
+    }
+}
+
+/// How many places behind a gap are read.
+const PLACES: usize = 8;
+
+/// The longest executable comment read as skipped.
+const COMMENT: usize = 256;
+
+/// The places at which the text may go on behind a gap: a server reads an
+/// executable comment or skips it, by its version, so there may be several.
+struct Gap {
+    places: [usize; PLACES],
+    length: usize,
+    /// Whether the gap holds a comment.
+    comment: bool,
+    /// Whether it holds more than is read, which no prose does.
+    beyond: bool,
+}
+
+impl Gap {
+    fn at(text: &[u8], run: &impl Fn(usize) -> Run, start: usize) -> Self {
+        let mut gap = Self {
+            places: [0; PLACES],
+            length: 0,
+            comment: false,
+            beyond: false,
+        };
+        // Nearly every gap leads to one place.
+        let mut first = run(start);
+        for _ in 0..PLACES {
+            gap.comment |= first.comment;
+            if first.executable().is_some() {
+                break;
+            }
+            if !text
+                .get(first.end()..)
+                .is_some_and(|rest| rest.starts_with(b"*/"))
+            {
+                gap.places[0] = first.end();
+                gap.length = 1;
+                return gap;
+            }
+            // The end of an executable comment that was read.
+            gap.comment = true;
+            first = run(first.end() + 2);
+        }
+        // Offsets still to read: at most the content of each comment and
+        // what follows it.
+        let mut open = [start; PLACES];
+        let mut left = 1;
+        let mut steps = 0;
+        while left > 0 && !gap.beyond {
+            steps += 1;
+            gap.beyond |= steps > 2 * PLACES;
+            left -= 1;
+            let at = open[left];
+            let read = run(at);
+            gap.comment |= read.comment;
+            let mut push = |at: usize| match open.get_mut(left) {
+                Some(place) => {
+                    *place = at;
+                    left += 1;
+                }
+                None => gap.beyond = true,
+            };
+            if let Some(opener) = read.executable()
+                && let Some(content) = executable_content(text, opener)
+            {
+                push(content);
+                let end = text
+                    .get(content..text.len().min(content + COMMENT))
+                    .and_then(|content| content.windows(2).position(|pair| pair == b"*/"));
+                match end {
+                    Some(end) => push(content + end + 2),
+                    None => gap.beyond = true,
+                }
+            } else if text
+                .get(read.end()..)
+                .is_some_and(|rest| rest.starts_with(b"*/"))
+            {
+                // The end of an executable comment that was read.
+                gap.comment = true;
+                push(read.end() + 2);
+            } else {
+                match gap.places.get_mut(gap.length) {
+                    Some(place) => {
+                        *place = read.end();
+                        gap.length += 1;
+                    }
+                    None => gap.beyond = true,
+                }
+            }
+        }
+        gap
+    }
+
+    /// Whether `test` holds at one of the places.
+    fn leads_to(&self, test: impl Fn(usize) -> bool) -> bool {
+        self.beyond || self.places.iter().take(self.length).any(|at| test(*at))
     }
 }
 
@@ -60,8 +183,8 @@ pub(super) fn pair_at(text: &[u8], run: &impl Fn(usize) -> Run, at: usize) -> bo
         return false;
     }
     let then = |first: &str, seconds: &[&str]| {
-        let gap = run(at + first.len());
-        gap.comment && any_word(text, gap.end(), seconds).is_some()
+        let gap = Gap::at(text, run, at + first.len());
+        gap.comment && gap.leads_to(|at| any_word(text, at, seconds).is_some())
     };
     match text[at] {
         b';' => statement(text, run, at + 1),
@@ -71,7 +194,17 @@ pub(super) fn pair_at(text: &[u8], run: &impl Fn(usize) -> Run, at: usize) -> bo
     }
 }
 
+/// Whether `at` starts a word: `/*!50000union` does, behind the version.
 fn starts_word(text: &[u8], at: usize) -> bool {
+    let before = &text[..at];
+    let version = before
+        .iter()
+        .rev()
+        .take(8)
+        .take_while(|byte| byte.is_ascii_digit());
+    if before[..at - version.count()].ends_with(b"!") {
+        return true;
+    }
     !at.checked_sub(1)
         .and_then(|before| text.get(before))
         .is_some_and(|byte| is_word_byte(*byte))
@@ -81,30 +214,49 @@ fn any_word(text: &[u8], at: usize, words: &[&str]) -> Option<usize> {
     words.iter().find_map(|word| word_at(text, at, word))
 }
 
-/// How many separators and parentheses may stand between `union` and
-/// `select`; more is no prose either.
+/// How many steps are read between `union` and `select`; more is no prose.
 const UNION_STEPS: usize = 64;
 
 /// `union`, then `all` or `distinct` or neither, then `select`, with
 /// separators and opening parentheses between them.
-fn union_select(text: &[u8], run: &impl Fn(usize) -> Run, mut at: usize) -> bool {
-    let mut comment = false;
-    let mut quantified = false;
+fn union_select(text: &[u8], run: &impl Fn(usize) -> Run, at: usize) -> bool {
+    // Offsets to read, each with whether a comment and a quantifier stood
+    // before it.
+    let mut open = [(at, false, false); PLACES];
+    let mut left = 1;
     for _ in 0..UNION_STEPS {
-        let gap = run(at);
-        comment |= gap.comment;
-        at = gap.end();
-        if text.get(at) == Some(&b'(') {
-            at += 1;
-        } else if let Some(end) = any_word(text, at, &["all", "distinct"])
-            && !quantified
-        {
-            (at, quantified) = (end, true);
-        } else {
-            return comment && word_at(text, at, "select").is_some();
+        if left == 0 {
+            return false;
+        }
+        left -= 1;
+        let (at, comment, quantified) = open[left];
+        let gap = Gap::at(text, run, at);
+        let comment = comment || gap.comment;
+        if comment && gap.leads_to(|at| word_at(text, at, "select").is_some()) {
+            return true;
+        }
+        for at in gap.places.into_iter().take(gap.length) {
+            let next = if text.get(at) == Some(&b'(') {
+                (at + 1, comment, quantified)
+            } else if let Some(end) = dropped_number(text, at) {
+                // Hides the pair as a comment does.
+                (end, true, quantified)
+            } else if let Some(end) = any_word(text, at, &["all", "distinct"])
+                && !quantified
+            {
+                (end, comment, true)
+            } else {
+                continue;
+            };
+            let Some(place) = open.get_mut(left) else {
+                return true;
+            };
+            *place = next;
+            left += 1;
         }
     }
-    comment
+    // A chain of parentheses alone is judged by the detector's scan.
+    open.iter().take(left).any(|(_, comment, _)| *comment)
 }
 
 /// The longest table name read after `update`.
@@ -113,44 +265,82 @@ const NAME_WINDOW: usize = 128;
 /// A second statement behind the `;` before `at`: its verb and what must
 /// follow it, with a comment before or after the verb.
 fn statement(text: &[u8], run: &impl Fn(usize) -> Run, at: usize) -> bool {
-    let before = run(at);
-    let at = before.end();
-    if !text
-        .get(at)
-        .is_some_and(|byte| STATEMENT_VERB_STARTS.contains(byte))
-    {
-        return false;
-    }
-    let after = |verb: &str| {
-        word_at(text, at, verb)
-            .map(run)
-            .map(|gap| (gap.end(), before.comment || gap.comment))
-    };
-    let split = |verb: &str| after(verb).filter(|(_, comment)| *comment);
-    let then = |verb: &str, seconds: &[&str]| {
-        split(verb).is_some_and(|(at, _)| any_word(text, at, seconds).is_some())
-    };
-    ["drop", "create", "alter"]
+    let before = Gap::at(text, run, at);
+    (before.beyond && before.comment)
+        || before.places.iter().take(before.length).any(|next| {
+            text.get(*next)
+                .is_some_and(|byte| STATEMENT_VERB_STARTS.contains(byte))
+                && statement_at(text, run, at, *next, before.comment)
+        })
+}
+
+/// The longest verb, and one byte to see that it ends there.
+const VERB_WINDOW: usize = 9;
+
+/// Whether a `#` is the first byte but whitespace from `at`.
+fn starts_with_hash(text: &[u8], at: usize) -> bool {
+    text.iter().skip(at).find(|byte| !is_space(**byte)) == Some(&b'#')
+}
+
+/// The statement whose verb starts at `at`, behind a `;` before `from`;
+/// `split` says that a comment stands between them.
+fn statement_at(
+    text: &[u8],
+    run: &impl Fn(usize) -> Run,
+    from: usize,
+    at: usize,
+    split: bool,
+) -> bool {
+    let verb = text.get(at..).unwrap_or_default();
+    let length = verb
         .iter()
-        .any(|verb| then(verb, SCHEMA_OBJECTS))
-        || then("truncate", &["table"])
-        || then("delete", &["from"])
-        || then("insert", &["into"])
-        || split("declare").is_some_and(|(at, _)| text.get(at) == Some(&b'@'))
-        || split("select").is_some_and(|(at, _)| {
-            text.get(at)
-                .is_some_and(|byte| b"*@('\"0123456789".contains(byte))
-        })
-        || after("update").is_some_and(|(at, comment)| {
-            let name = text
-                .iter()
-                .skip(at)
-                .take(NAME_WINDOW)
-                .take_while(|byte| is_word_byte(**byte) || **byte == b'.')
-                .count();
-            let gap = run(at + name);
-            name > 0 && (comment || gap.comment) && word_at(text, gap.end(), "set").is_some()
-        })
+        .take(VERB_WINDOW)
+        .take_while(|byte| is_word_byte(**byte))
+        .count();
+    let end = at + length;
+    let then = |test: &dyn Fn(usize) -> bool| {
+        let gap = Gap::at(text, run, end);
+        (split || gap.comment) && gap.leads_to(test)
+    };
+    let words = |seconds: &[&str]| then(&|at| any_word(text, at, seconds).is_some());
+    let byte_of = |at: usize, bytes: &[u8]| text.get(at).is_some_and(|byte| bytes.contains(byte));
+    match &verb[..length] {
+        b"drop" | b"create" | b"alter" => words(SCHEMA_OBJECTS),
+        b"truncate" => words(&["table"]),
+        b"delete" => words(&["from"]),
+        b"insert" => words(&["into"]),
+        b"declare" => then(&|at| byte_of(at, b"@")),
+        b"select" => then(&|at| byte_of(at, b"*@('\"0123456789")),
+        // Neither of these is prose, but a shell script holds `; # …` and
+        // then `exec`, and C and Perl `shutdown` with an argument. Only SQL
+        // Server knows `exec`, and it has no `#` comment.
+        b"exec" => split && !starts_with_hash(text, from),
+        b"shutdown" => {
+            let next = run(end);
+            split
+                && (next.comment
+                    || text
+                        .get(next.end())
+                        .is_none_or(|byte| b";'\"*-#/".contains(byte))
+                    || word_at(text, next.end(), "with").is_some())
+        }
+        b"update" => {
+            let table = Gap::at(text, run, end);
+            table.leads_to(|at| {
+                let name = text
+                    .iter()
+                    .skip(at)
+                    .take(NAME_WINDOW)
+                    .take_while(|byte| is_word_byte(**byte) || **byte == b'.')
+                    .count();
+                let gap = Gap::at(text, run, at + name);
+                name > 0
+                    && (split || table.comment || gap.comment)
+                    && gap.leads_to(|at| word_at(text, at, "set").is_some())
+            })
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]

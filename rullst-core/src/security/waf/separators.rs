@@ -6,6 +6,7 @@
 //! linear however many comments a text opens, nests or leaves open.
 
 use std::cell::Cell;
+use std::num::NonZeroU32;
 
 /// How a database reads comments.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,8 +34,9 @@ pub(super) struct Run {
     end: u32,
     /// Whether the run holds a comment.
     pub(super) comment: bool,
-    /// Whether it holds one that MySQL or MariaDB may execute (`/*! … */`).
-    pub(super) executable: bool,
+    /// Where the first one starts that MySQL or MariaDB may execute, by its
+    /// version (`/*! … */`, `/*m! … */`).
+    executable: Option<NonZeroU32>,
 }
 
 fn offset(at: usize) -> u32 {
@@ -46,7 +48,7 @@ impl Run {
         Self {
             end: offset(at),
             comment: false,
-            executable: false,
+            executable: None,
         }
     }
 
@@ -55,13 +57,58 @@ impl Run {
         self.end as usize
     }
 
-    fn behind_comment(self, executable: bool) -> Self {
+    /// Where the first comment starts that a server may execute.
+    pub(super) fn executable(self) -> Option<usize> {
+        self.executable.map(|after| after.get() as usize - 1)
+    }
+
+    /// This run with a comment before it, an executable one if `opener` is
+    /// where it starts.
+    fn behind_comment(self, opener: Option<usize>) -> Self {
         Self {
             comment: true,
-            executable: self.executable || executable,
+            executable: opener
+                .and_then(|at| NonZeroU32::new(offset(at + 1)))
+                .or(self.executable),
             ..self
         }
     }
+}
+
+/// Where the content starts of the comment at `at` that MySQL (`/*!`) or
+/// MariaDB (`/*m!`) may execute: behind the version, if it names one.
+pub(super) fn executable_content(text: &[u8], at: usize) -> Option<usize> {
+    let content = text.get(at..)?.strip_prefix(b"/*")?;
+    let content = content.strip_prefix(b"m").unwrap_or(content);
+    let content = content.strip_prefix(b"!")?;
+    let version = content
+        .iter()
+        .take_while(|byte| byte.is_ascii_digit())
+        .count();
+    Some(text.len() - content.len() + version)
+}
+
+/// The offset after a number at `at` with a point and an exponent without
+/// digits (`1.e`, `.5e+`), when a byte of no name follows. MySQL drops such a
+/// number: `sleep 1.e(5)` is `sleep(5)`.
+pub(super) fn dropped_number(text: &[u8], at: usize) -> Option<usize> {
+    let rest = text.get(at..)?;
+    if !matches!(rest.first(), Some(b'0'..=b'9' | b'.')) {
+        return None;
+    }
+    let number = rest
+        .iter()
+        .take_while(|byte| byte.is_ascii_digit() || **byte == b'.')
+        .count();
+    let (number, exponent) = rest.split_at(number);
+    let tail = exponent.strip_prefix(b"e")?;
+    let tail = tail
+        .strip_prefix(b"+")
+        .or(tail.strip_prefix(b"-"))
+        .unwrap_or(tail);
+    let named = |byte: &u8| byte.is_ascii_alphanumeric() || *byte == b'_' || !byte.is_ascii();
+    (number.contains(&b'.') && number != b"." && !tail.first().is_some_and(named))
+        .then_some(text.len() - tail.len())
 }
 
 /// Whitespace runs up to this length are read where they stand instead of
@@ -72,40 +119,58 @@ const SHORT: usize = 16;
 /// first: those with a comment and the long ones.
 pub(super) struct Separators<'a> {
     text: &'a [u8],
-    runs: [Vec<(u32, Run)>; 2],
-    /// Whether a comment has been met since [`Separators::same_for_all`].
-    met_comment: Cell<bool>,
+    /// As [`Dialect::MySql`] reads them.
+    runs: Vec<(u32, Run)>,
+    /// What [`Dialect::PostgreSql`] reads otherwise; `None` for no such run.
+    others: Vec<(u32, Option<Run>)>,
+    /// Whether a run that differs was asked for since
+    /// [`Separators::same_for_all`].
+    met_other: Cell<bool>,
 }
 
 impl<'a> Separators<'a> {
     /// Reads `text` from its end down to `from`.
     pub(super) fn of(text: &'a [u8], from: usize) -> Self {
-        let mut readers = DIALECTS.map(Reader::new);
+        let [mut mysql, mut postgresql] = DIALECTS.map(Reader::new);
+        let (mut runs, mut others) = (Vec::new(), Vec::new());
         for at in (from..text.len()).rev() {
-            for reader in &mut readers {
-                reader.step(text, at);
+            if !is_space(text[at]) && !matches!(text[at], b'/' | b'*' | b'-' | b'#') {
+                mysql.pass();
+                postgresql.pass();
+                continue;
+            }
+            let run = mysql.step(text, at);
+            let other = postgresql.step(text, at);
+            if let Some(run) = run {
+                runs.push((offset(at), run));
+            }
+            if other != run {
+                others.push((offset(at), other));
             }
         }
         Self {
             text,
-            runs: readers.map(|reader| reader.runs),
-            met_comment: Cell::new(false),
+            runs,
+            others,
+            met_other: Cell::new(false),
         }
     }
 
     /// Whether every run asked for since the last call is the same in each
-    /// dialect: none started a comment.
+    /// dialect.
     pub(super) fn same_for_all(&self) -> bool {
-        !self.met_comment.replace(false)
+        !self.met_other.replace(false)
     }
 
     /// Drops the runs before `at`, which keeps those that the callers ask
     /// for next at the end of the list.
     pub(super) fn forget_before(&mut self, at: usize) {
-        for runs in &mut self.runs {
-            while runs.last().is_some_and(|(start, _)| (*start as usize) < at) {
-                runs.pop();
-            }
+        let behind = |start: u32| (start as usize) < at;
+        while self.runs.last().is_some_and(|(start, _)| behind(*start)) {
+            self.runs.pop();
+        }
+        while self.others.last().is_some_and(|(start, _)| behind(*start)) {
+            self.others.pop();
         }
     }
 
@@ -126,18 +191,19 @@ impl<'a> Separators<'a> {
         if spaces <= SHORT && !opens_comment {
             return short;
         }
-        self.met_comment.set(true);
-        let runs = match dialect {
-            Dialect::MySql => &self.runs[0],
-            Dialect::PostgreSql => &self.runs[1],
+        let other = find(&self.others, at);
+        self.met_other.set(self.met_other.get() || other.is_some());
+        let run = match (dialect, other) {
+            (Dialect::PostgreSql, Some(other)) => other,
+            _ => find(&self.runs, at),
         };
-        find(runs, at).unwrap_or(short)
+        run.unwrap_or(short)
     }
 }
 
-/// The run stored for `at`. The list falls, and most callers ask for a run
+/// What is stored for `at`. The list falls, and most callers ask for a run
 /// near its end, so the search widens from there.
-fn find(runs: &[(u32, Run)], at: usize) -> Option<Run> {
+fn find<T: Copy>(runs: &[(u32, T)], at: usize) -> Option<T> {
     let mut width = 1;
     let near = loop {
         let near = runs.get(runs.len().saturating_sub(width)..)?;
@@ -153,8 +219,8 @@ fn find(runs: &[(u32, Run)], at: usize) -> Option<Run> {
         .map(|(_, run)| *run)
 }
 
-/// A `*/` that no `/*` behind it has taken: the run after it, and the next
-/// such `*/`.
+/// A `*/` that no `/*` behind it has taken: the run after it and, where
+/// comments nest, the index of the next such `*/`.
 #[derive(Clone, Copy)]
 struct Close {
     run: Run,
@@ -167,13 +233,13 @@ struct Close {
 #[derive(Clone, Copy)]
 struct Known {
     run: Option<Run>,
-    close: Option<u32>,
+    close: Option<Close>,
 }
 
 struct Reader {
     dialect: Dialect,
-    runs: Vec<(u32, Run)>,
-    closes: Vec<Close>,
+    /// Each `*/` that has another one behind it, where comments nest.
+    outer: Vec<Close>,
     /// What is known about the next offset, and about the one after it.
     next: Known,
     second: Known,
@@ -189,35 +255,36 @@ impl Reader {
         };
         Self {
             dialect,
-            runs: Vec::new(),
-            closes: Vec::new(),
+            outer: Vec::new(),
             next: known,
             second: known,
             line_end: None,
         }
     }
 
-    fn step(&mut self, text: &[u8], at: usize) {
-        let byte = text[at];
+    /// Reads a byte that neither starts a run nor ends a comment.
+    fn pass(&mut self) {
+        self.second = self.next;
+        self.next.run = None;
+    }
+
+    /// Reads any other byte, at `at`: the run to store for it.
+    fn step(&mut self, text: &[u8], at: usize) -> Option<Run> {
         let mut known = Known {
             run: None,
             close: self.next.close,
         };
-        if is_space(byte) || matches!(byte, b'/' | b'*' | b'-' | b'#') {
-            self.separator(text, at, &mut known);
-            // Nothing asks for a run that starts inside one: see
-            // `Separators::at`.
-            if let Some(run) = known.run
-                && (run.comment || run.end() > at + SHORT)
+        self.separator(text, at, &mut known);
+        self.second = self.next;
+        self.next = known;
+        // Nothing asks for a run that starts inside one: see
+        // `Separators::at`.
+        known.run.filter(|run| {
+            (run.comment || run.end() > at + SHORT)
                 && !at
                     .checked_sub(1)
                     .is_some_and(|before| is_space(text[before]))
-            {
-                self.runs.push((offset(at), run));
-            }
-        }
-        self.second = self.next;
-        self.next = known;
+        })
     }
 
     /// What is known about `at`, where a run may start or a comment end.
@@ -225,28 +292,30 @@ impl Reader {
         let nests = self.dialect == Dialect::PostgreSql;
         match (text[at], text.get(at + 1)) {
             (b'*', Some(b'/')) => {
-                known.close = u32::try_from(self.closes.len()).ok();
-                self.closes.push(Close {
+                let outer = self.second.close.filter(|_| nests).and_then(|close| {
+                    self.outer.push(close);
+                    u32::try_from(self.outer.len() - 1).ok()
+                });
+                known.close = Some(Close {
                     run: self.second.run.unwrap_or(Run::none(at + 2)),
-                    outer: self.second.close,
+                    outer,
                 });
             }
             (b'/', Some(b'*')) => {
-                let end = self
-                    .second
-                    .close
-                    .and_then(|index| self.closes.get(index as usize));
+                let end = self.second.close;
                 known.run = end.map(|end| {
-                    let executable =
-                        matches!(text.get(at + 2..), Some([b'!', ..] | [b'm', b'!', ..]));
+                    let executable = executable_content(text, at).map(|_| at);
                     end.run.behind_comment(executable)
                 });
                 if nests {
-                    known.close = end.and_then(|end| end.outer);
+                    known.close = end
+                        .and_then(|end| end.outer)
+                        .and_then(|index| self.outer.get(index as usize))
+                        .copied();
                 }
             }
             (b'-', Some(b'-')) | (b'#', _) if self.opens_line_comment(text, at) => {
-                known.run = self.line_end.map(|end| end.behind_comment(false));
+                known.run = self.line_end.map(|end| end.behind_comment(None));
             }
             (byte, _) if is_space(byte) => {
                 known.run = self.next.run.or(Some(Run::none(at + 1)));

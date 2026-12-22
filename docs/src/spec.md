@@ -2530,20 +2530,26 @@ the same server-authoritative controls.
   optional spaces and `=`; numeric HTML character references of printable
   ASCII decoded as a browser reads them (leading zeros, optional `;`); a
   second percent-decoding pass, also of the path; the content of MySQL
-  executable comments (`/*!50000 … */`) checked in place of the comment;
+  executable comments (`/*!50000 … */`, and MariaDB's `/*M! … */` since
+  13.1.0-rc.2) checked in place of the comment;
   and, since 13.1.0-rc.2, `sleep`, `benchmark` and `load_file` with any
   whitespace or comments (MySQL's, line comments and the nested ones of
   PostgreSQL) between name and parenthesis, or named in backticks or double
   quotes, and not when the name continues a word after a letter, unless the
-  argument reads as prose: nothing, bare words, or two values side by side,
-  as in "sleep (7 to 9 hours)"; for `benchmark` also two small numbers.
-  Everything else is refused, "sleep (1/2)" and "sleep (5)" included;
+  argument is recognised as prose: it consists of words, numbers with or
+  without a unit, currency and sentence punctuation, and holds something no
+  server parses, such as two values side by side in "sleep (7 to 9 hours)"
+  or the unit in "sleep (8h)", or is a range that rises ("sleep (6-8)"); for
+  `benchmark` also two small numbers. Words alone pass unless a SQL condition
+  or `select` precedes the name. Everything else is refused, "sleep (7/10)"
+  and "sleep (5)" included;
   `pg_sleep`, `pg_sleep_for` and `pg_sleep_until` before a parenthesis with
   any separators and any argument, also in double quotes (in backticks by
   the rule for `sleep`), and an identifier with Unicode escapes (`u&"…"`)
   before a parenthesis; a line comment or a nested comment between the words
   of `union select`, `waitfor delay`, `into outfile`, `into dumpfile` and of
-  a statement chained behind `;`; numeric references to whitespace, `&tab;`
+  a statement chained behind `;`, with an executable comment read both as
+  executed and as skipped; numeric references to whitespace, `&tab;`
   and `&newline;` decoded like the printable ones; a vertical tab read as a
   space by
   every signature; and `javascript:` with its colon as `&colon;` or with

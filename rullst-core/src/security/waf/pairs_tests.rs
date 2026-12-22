@@ -41,6 +41,36 @@ const ADDED: &[&str] = &[
     "1;--\nupdate x set a=1",
     "1 union#&#10;select x",
     "1 union%23%0aselect 1",
+    // A server executes such a comment or skips it, by its version.
+    "1 /*M!union*/select 1",
+    "1 /*M!100000 union*/ select 1",
+    "1 union /*M!100000 select*/ 1",
+    "1 /*!50000union*/ /*!99999x*/ select 1",
+    "1 union /*!99999x*/ /*!50000select*/ 1",
+    "1 /*!50000union*//*!99999x*//*!50000select*/ 1",
+    "1 /*!50000union*/--\nselect 1",
+    "1 /*!50000union*/#\n/*!50000select*/ 1",
+    "1 union#\n/*!50000select*/ 1",
+    "1 /*!50000union#\n*/ select 1",
+    "1 /*!50000union/*x*/select*/ 1",
+    "1 union /*!50000all*/ /*!99999x*/(/*!50000select*/ 1)",
+    "1 /*!50000into*/#\noutfile '/tmp/x'",
+    "1;/*!50000drop*/#\ntable users",
+    "1;/*!50000update*/ x/**/set a=1",
+    // SQL Server.
+    "1;--\nexec sp_x",
+    "1;--\nexec('x')",
+    "1;/*/**/*/exec sp_x",
+    "1;-- #\nexec sp_x",
+    "1;--\nshutdown",
+    "1;#\nshutdown",
+    "1;--\nshutdown with nowait",
+    "1;/*/**/*/shutdown--",
+    // MySQL drops a number whose exponent has no digits.
+    "1 union 1.e(select 1)",
+    "1 union all 1.e(select 1)",
+    "1 union (1.e(select 1))",
+    "1 union .5e%2b(select 1)",
 ];
 
 /// Ordinary text beside them, which both rule sets pass.
@@ -56,6 +86,14 @@ const PASSES: &[&str] = &[
     "a; -- see\nselect one option",
     "a; update -- the\ndocs, set it",
     "a; update #\n",
+    "a;\n # run it\nexec true",
+    "a; # run it\nexec \"$@\"",
+    "a; # half close\nshutdown S, 1",
+    "a; # both ways\nshutdown(sock, SHUT_WR)",
+    "a; -- see\nexecutive summary",
+    "union 1.5e(x)",
+    "a union of 1.5 members selects",
+    "/*! theme v1 */ .union { color: red } /*! select */",
 ];
 
 #[test]
@@ -86,6 +124,42 @@ fn pair(text: &str) -> bool {
 }
 
 #[test]
+fn a_gap_is_read_with_each_comment_executed_and_skipped() {
+    let places = |text: &str| {
+        let separators = Separators::of(text.as_bytes(), 0);
+        let gap = Gap::at(text.as_bytes(), &|at| separators.at(Dialect::MySql, at), 0);
+        let mut places = gap.places[..gap.length].to_vec();
+        places.sort_unstable();
+        (places, gap.comment, gap.beyond)
+    };
+    assert_eq!(places("  x"), (vec![2], false, false));
+    assert_eq!(places(" /**/x"), (vec![5], true, false));
+    assert_eq!(places("*/ x"), (vec![3], true, false));
+    assert_eq!(places("/*!50000 x*/ y"), (vec![9, 13], true, false));
+    assert_eq!(places("/*m!x*/y"), (vec![4, 7], true, false));
+    // More than is read, and a comment whose end is not near.
+    assert!(places(&"/*!x*/".repeat(PLACES * 2)).2);
+    assert!(places(&format!("/*!{}*/", "x".repeat(COMMENT))).2);
+    assert!(!places(&format!("/*!{}*/", "x".repeat(COMMENT - 2))).2);
+}
+
+#[test]
+fn only_a_word_start_starts_a_pair() {
+    for (text, at, starts) in [
+        ("union", 0, true),
+        ("a union", 2, true),
+        ("reunion", 2, false),
+        ("1union", 1, false),
+        ("/*!50000union", 8, true),
+        ("/*!union", 3, true),
+        ("/*m!100000union", 10, true),
+        ("50000union", 5, false),
+    ] {
+        assert_eq!(starts_word(text.as_bytes(), at), starts, "{text}");
+    }
+}
+
+#[test]
 fn a_pair_needs_a_comment_and_is_bounded() {
     assert!(!pair("union select"));
     assert!(!pair("; drop table"));
@@ -108,7 +182,8 @@ fn whatever_is_a_pair_may_be_split() {
         let text = text
             .to_lowercase()
             .replace("&#10;", "\n")
-            .replace("%23%0a", "#\n");
+            .replace("%23%0a", "#\n")
+            .replace("%2b", "+");
         let bytes = text.as_bytes();
         let separators = Separators::of(bytes, 0);
         let pairs = |at: usize| {

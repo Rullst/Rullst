@@ -2,6 +2,7 @@
 //! space, and SQL comments kept, erased or unwrapped.
 
 use super::Ruleset;
+use super::separators::executable_content;
 
 /// Whether collapsing whitespace in `bytes` would change anything (either a
 /// non-space whitespace byte or two consecutive spaces).
@@ -31,14 +32,15 @@ pub(super) enum Comments {
     /// Each comment becomes one space, as in 13.0.0.
     Erase,
     /// As [`Comments::Erase`], except that a MySQL executable comment
-    /// (`/*!50000 … */`) becomes its content without the version digits,
-    /// between spaces, so a payload inside it stays visible.
+    /// (`/*!50000 … */`, MariaDB's `/*m! … */`) becomes its content without
+    /// the version digits, between spaces, so a payload inside it stays
+    /// visible.
     Unwrap,
 }
 
 /// Collapses whitespace runs, as `rules` read whitespace, to one space and treats each closed
 /// `/* … */` comment as `comments` says. Also returns whether a closed
-/// comment was an executable one (`/*!`), when comments are not kept. Each
+/// comment was an executable one, when comments are not kept. Each
 /// step consumes input, so the output never exceeds the input.
 pub(super) fn collapse(text: &[u8], comments: Comments, rules: Ruleset) -> (Vec<u8>, bool) {
     let mut out = Vec::with_capacity(text.len());
@@ -53,14 +55,10 @@ pub(super) fn collapse(text: &[u8], comments: Comments, rules: Ruleset) -> (Vec<
             match find(comment, b"*/") {
                 Some(end) => {
                     push_space(&mut out);
-                    if let Some(after_bang) = comment[..end].strip_prefix(b"!") {
+                    if let Some(content) = executable_content(rest, 0) {
                         executable_comment = true;
                         if comments == Comments::Unwrap {
-                            let version_digits = after_bang
-                                .iter()
-                                .take_while(|byte| byte.is_ascii_digit())
-                                .count();
-                            for &inner in &after_bang[version_digits..] {
+                            for &inner in rest.get(content..end + 2).unwrap_or_default() {
                                 if rules.is_space(inner) {
                                     push_space(&mut out);
                                 } else {

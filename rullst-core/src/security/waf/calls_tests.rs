@@ -110,6 +110,38 @@ const ADDED: &[&str] = &[
     "sleep/*!50000 (5)*/",
     "sleep (/*!5*/ /*!99999 minutes*/)",
     "/*!50000 benchmark*/ (1000000,md5(1))",
+    "x /*M!sleep*/(5)",
+    "x /*M!50000sleep*/ (5)",
+    "x /*!sleep*/ /*!(5)*/",
+    "x /*!sleep*/ 1.e(5)",
+    "sleep (/*M!5*/)",
+    // A keyword glued to a number, and `!=`.
+    "sleep (2.0div 1)",
+    "sleep (.5or 1)",
+    "benchmark (1e7div 1,md5(1))",
+    "sleep (1!=0)",
+    "sleep (2!=1 or 5)",
+    "sleep (7/10)",
+    "sleep (8-6)",
+    // MySQL drops a number whose exponent has no digits.
+    "1 and sleep 1.e(5)",
+    "1 and sleep/**/.5e%2b(5)",
+    "1 and `sleep` 1.e(5)",
+    "sleep (5 1.e)",
+    // Words in a condition are columns.
+    "1 and sleep (id)",
+    "1 and sleep (5%2bid)",
+    "1 and sleep (id/id)",
+    "1 and sleep (not name)",
+    "1 and sleep (t.id)",
+    "1 and sleep (id div id)",
+    "1 and sleep (id rlike id)",
+    "1 and sleep (j->'$.a')",
+    "1 and `sleep`(id)",
+    "1 and benchmark (created, id)",
+    "1) or sleep (id) and (1=1",
+    "1 and x%20in (1) or sleep (id)",
+    "select sleep (id)",
 ];
 
 /// Ordinary text that both rule sets pass, beside the forms above.
@@ -152,6 +184,21 @@ const PASSES: &[&str] = &[
     "sleep (we don't know)",
     "sleep (interval training sessions)",
     "sleep (5 minutes",
+    "I usually sleep (6-8) hours",
+    "o beb\u{ea} precisa de sleep (6 a 8 horas)",
+    "sleep (R$ 50)",
+    "sleep (#1 priority)",
+    "sleep (~7h)",
+    "sleep (mom & dad)",
+    "eat and sleep (well)",
+    "more sleep (ideally)",
+    "Diet (balanced), exercise (daily) and sleep (well)",
+    "Phase 2 and sleep (REM)",
+    "Eat and sleep (well) and sleep (deep)",
+    "benchmark (R$ 1.000.000,00)",
+    "load_file (path) and load_file (name)",
+    "sleep 1.5 (h)",
+    "/*! Tips for better sleep */ and more (5)",
     "Use `sleep` (5 seconds) between retries",
     "The \"benchmark\" (1000000 rows, md5(1) per row) ran",
     "u&\"text\" and (more)",
@@ -199,6 +246,9 @@ fn an_argument_is_read_through_its_separators_and_bounded() {
     assert!(refused("sleep (5#x\n#y\n)"));
     assert!(!refused("sleep (5-- x\n-- y\nhours)"));
     assert!(refused(&format!("sleep ({}5)", "/*x*/".repeat(1_000))));
+    // Each word behind a comment of its own.
+    assert!(!refused(&format!("sleep (a{})", "/*x*/-a".repeat(4))));
+    assert!(refused(&format!("sleep (a{})", "/*x*/-a".repeat(5))));
     assert!(!refused(&format!("sleep ({}5 h)", "/*x*/".repeat(1_000))));
     // Decided in the first bytes, in the window, and not even there.
     for (spaces, prose) in [(1, true), (20, true), (52, true), (70, false)] {
@@ -230,7 +280,7 @@ fn a_look_is_asked_for_only_beside_a_parenthesis_or_a_comment() {
         "asleep (",
         "u&x",
         "u&\"x",
-        "slee (",
+        concat!("sl", "ee", " ("),
     ] {
         let at = usize::from(text.starts_with('a'));
         assert!(!needs_a_look(text.as_bytes(), at), "{text}");
@@ -251,7 +301,7 @@ fn many_names_and_comments_cost_one_pass() {
         "sleep/*",
         "sleep/**/",
         "sleep/**/(5 x",
-        "sleep (%",
+        "sleep (a b",
         "sleep#",
         "sleep--",
         "sleep/*/**/",

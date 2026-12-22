@@ -25,7 +25,9 @@ fn plain(text: &[u8], start: usize, dialect: Dialect) -> Run {
                 }
                 run.end = offset(inner);
                 run.comment = true;
-                run.executable |= rest[2] == b'!' || rest[2..].starts_with(b"m!");
+                if rest[2] == b'!' || rest[2..].starts_with(b"m!") {
+                    run.executable = run.executable.or(NonZeroU32::new(offset(at + 1)));
+                }
             }
             [b'-', b'-', ..] | [b'#', ..] => {
                 let opens = match dialect {
@@ -124,4 +126,52 @@ fn a_dialect_differs_only_where_a_comment_may_start() {
     assert_eq!(separators.at(Dialect::PostgreSql, 4).end(), 5);
     assert!(!separators.same_for_all());
     assert!(separators.same_for_all());
+}
+
+#[test]
+fn the_first_executable_comment_and_its_content_are_found() {
+    let first = |text: &str| {
+        Separators::of(text.as_bytes(), 0)
+            .at(Dialect::MySql, 0)
+            .executable()
+    };
+    assert_eq!(first("/*!x*/ y"), Some(0));
+    assert_eq!(first(" /*x*/ /*m!x*/ /*!y*/z"), Some(7));
+    assert_eq!(first(" /*x*/ y /*!z*/"), None);
+    for (text, content) in [
+        ("/*!x*/", Some(3)),
+        ("/*!50000 x*/", Some(8)),
+        ("/*m!100000x*/", Some(10)),
+        ("/*x*/", None),
+        ("/* !x*/", None),
+        ("/*mx*/", None),
+        ("!x", None),
+    ] {
+        assert_eq!(executable_content(text.as_bytes(), 0), content, "{text}");
+    }
+    assert_eq!(executable_content(b"x", 5), None);
+}
+
+#[test]
+fn a_dropped_number_has_a_point_and_an_exponent_without_digits() {
+    for (text, end) in [
+        ("1.e(", Some(3)),
+        ("1.e", Some(3)),
+        (".5e+(", Some(4)),
+        ("1.0e- x", Some(5)),
+        ("1.0.0e)", Some(6)),
+        ("1e(", None),
+        ("1.e5", None),
+        ("1.e+5", None),
+        ("1.ex", None),
+        ("1.e_", None),
+        ("1.e\u{e9}", None),
+        (".e(", None),
+        ("1.5(", None),
+        ("x1.e", None),
+        ("", None),
+    ] {
+        assert_eq!(dropped_number(text.as_bytes(), 0), end, "{text}");
+    }
+    assert_eq!(dropped_number(b"1", 9), None);
 }

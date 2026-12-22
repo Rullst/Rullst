@@ -127,9 +127,9 @@ pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
         }
         // MySQL runs what an executable comment holds.
         if executable_comment && rules.adds_13_1() {
-            let unwrapped = collapse(bytes, Comments::Unwrap, rules).0;
-            let mut seen = Seen::default();
-            if scan(&unwrapped, rules, &mut seen) || seen.calls_in(&unwrapped) {
+            // The calls and pairs in one were judged above: `seen` reads such
+            // a comment both as executed and as skipped.
+            if matches_signature(&collapse(bytes, Comments::Unwrap, rules).0, rules) {
                 return true;
             }
         }
@@ -172,14 +172,15 @@ impl Seen {
 
     /// Records what the 13.1 rules judge in the text before collapsing.
     fn note(&mut self, text: &[u8], at: usize) {
-        // The first two bytes rule out nearly every offset.
+        // The first two bytes rule out nearly every offset, and one find is
+        // enough: the look is at the whole text.
         match (text[at], text.get(at + 1)) {
             (b's', Some(b'l')) | (b'p', Some(b'g')) | (b'b', Some(b'e')) | (b'l', Some(b'o')) => {
-                self.function |= needs_a_look(text, at);
+                self.function = self.function || needs_a_look(text, at);
             }
-            (b'u', Some(b'&')) => self.function |= needs_a_look(text, at),
+            (b'u', Some(b'&')) => self.function = self.function || needs_a_look(text, at),
             (b';', _) | (b'u' | b'i', Some(b'n')) | (b'w', Some(b'a')) => {
-                self.pair |= may_be_split(text, at);
+                self.pair = self.pair || may_be_split(text, at);
             }
             _ => {}
         }
@@ -233,7 +234,7 @@ fn structural_match(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen) -> 
                 script_scheme_at(text, at) || (rules.adds_13_1() && split_scheme_at(text, at));
             false
         }
-        b's' => sleep_probe(&text[at..]),
+        b's' if text.get(at + 1) == Some(&b'l') => sleep_probe(&text[at..]),
         b'\'' | b'"' => quote_breaks_out(text, at),
         b';' => chains_statement(text, at + 1) || runs_command(text, at + 1),
         b'|' | b'`' => runs_command(text, at + 1),

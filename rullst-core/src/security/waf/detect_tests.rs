@@ -86,6 +86,17 @@ fn an_executable_comment_is_erased_and_reported_or_unwrapped() {
         .0,
         b"1 union select 1"
     );
+    // MariaDB's own form, with its longer versions.
+    assert_eq!(
+        collapse(
+            b"1 /*m!100000 union*/ /*m!select*/ 1",
+            Comments::Unwrap,
+            Ruleset::V13_1
+        ),
+        (b"1 union select 1".to_vec(), true)
+    );
+    assert_eq!(erase(b"a/*m!50000 b*/c"), (b"a c".to_vec(), true));
+    assert_eq!(erase(b"a/*mb*/c"), (b"a c".to_vec(), false));
     // An ordinary comment is erased in both modes.
     assert_eq!(
         collapse(b"a/* x */b/*!9c*/d", Comments::Unwrap, Ruleset::V13_0),

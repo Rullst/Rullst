@@ -2,80 +2,99 @@
 //! `load_file` is prose ("sleep (7 to 9 hours)") rather than the argument of
 //! a call.
 //!
-//! The test recognises prose and refuses everything else. It passes what no
-//! database runs, because two values stand side by side (`5 minutes`,
-//! `see below`), an operator has nothing to work on (`8+`), a mark of prose
-//! is none of these functions' SQL (`:`, `;`, `?`, `[`) or the number of arguments is wrong; and it
-//! passes bare words, which SQL reads as columns: refusing those would refuse
-//! "sleep (seconds)". Of a `benchmark` it also passes two small numbers.
+//! The argument must be made of pieces that prose has: words, numbers with or
+//! without a unit, currency, joiners and sentence punctuation. One unknown
+//! piece makes it a call, unless two values side by side came before it
+//! ("only with `--bench`"): no server parses that, whatever follows.
+//!
+//! Such an argument is prose when it also holds something no server parses
+//! (its [`Piece::Proof`]): two values side by side ("see below", "5
+//! minutes"), a number glued to its unit ("8h"), an operator with nothing on
+//! one side ("8+"), a mark that is no SQL here, or a number of arguments the
+//! function does not take. A range that rises ("6-8") is prose too, because no
+//! server waits for a negative time.
+//!
+//! What remains without a number is words that SQL could read as columns
+//! ("sleep (well)"); the text before the call decides those (the `clause`
+//! module).
+
+use super::separators::dropped_number;
+
+/// What an argument is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Reading {
+    Prose,
+    /// Only words, which may be columns.
+    Words,
+    Call,
+}
+
+/// What follows the bytes of an argument that [`read`] is given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Rest {
+    /// Nothing that matters: the argument, or what decides it, was read.
+    Read,
+    /// More that is not going to be read.
+    Cut,
+    /// More that the caller reads unless this is [`Reading::Prose`] already,
+    /// whatever follows.
+    Unread,
+}
 
 /// A piece of an argument.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Token {
+enum Piece {
     /// A word that SQL can only read as a name.
     Word,
-    /// A word that joins or precedes values in an expression.
-    Keyword,
-    /// `interval`: its number and its unit stand side by side.
-    Interval,
-    /// A word that is a value without a table (`true`, `current_user`).
-    Value,
-    Number {
-        small: bool,
-    },
-    Plus,
-    /// `-`, `~` or `!`, which may precede a value, as `+` may.
-    Sign,
-    Operator,
+    /// A value without a table (`true`, `current_user`).
+    Literal,
+    Number,
+    /// A value that the next piece may belong to: "8+", "80%", "e.g.".
+    Open,
+    /// A keyword between values that is also common English ("or", "in").
+    Infix,
+    /// One that stands before a value, or after one ("not", "all", "end").
+    Common,
+    /// A keyword that lets values stand side by side in a valid expression,
+    /// or that prose hardly has.
+    Rare,
+    /// `-`, `/`, `&` or `~`.
+    Joiner,
     Comma,
-    /// The end of the argument.
+    /// What no server parses where it stands.
+    Proof,
     Close,
-    /// `:`, `;`, `?` or `[`.
-    Mark,
-    /// A quote, a parenthesis, a variable or anything else.
-    Other,
+    Unknown,
 }
 
-/// Words that stand between, before or after values in a valid expression.
-/// Two values next to each other are prose; a value next to one of these is
-/// not yet.
-const KEYWORDS: &[&[u8]] = &[
-    b"all",
-    b"and",
-    b"any",
-    b"as",
-    b"at",
-    b"between",
+const INFIX: &[&[u8]] = &[
+    b"and", b"as", b"at", b"between", b"else", b"from", b"in", b"is", b"like", b"or", b"then",
+    b"when",
+];
+
+const COMMON: &[&[u8]] = &[b"all", b"any", b"end", b"not", b"some"];
+
+const RARE: &[&[u8]] = &[
     b"binary",
     b"case",
     b"collate",
     b"distinct",
     b"div",
-    b"else",
-    b"end",
     b"escape",
-    b"from",
-    b"in",
-    b"is",
-    b"like",
+    b"exists",
+    b"interval",
     b"member",
     b"mod",
-    b"not",
-    b"of",
-    b"or",
     b"regexp",
     b"rlike",
     b"select",
-    b"some",
     b"sounds",
-    b"then",
     b"using",
-    b"when",
+    b"value",
     b"xor",
 ];
 
-/// Words that are values wherever they stand.
-const VALUES: &[&[u8]] = &[
+const LITERALS: &[&[u8]] = &[
     b"true",
     b"false",
     b"null",
@@ -91,185 +110,273 @@ const VALUES: &[&[u8]] = &[
     b"utc_timestamp",
 ];
 
-/// What the tokens of one argument have been.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Shape {
-    Empty,
-    /// Bare words only.
-    Words,
-    /// One number.
-    Number {
-        small: bool,
-    },
-    /// A number and `+`: "8+ hours", if a word follows.
-    AtLeast,
-    Expression,
+/// What follows the apostrophe of a contraction or a genitive.
+const CONTRACTIONS: &[&[u8]] = &[b"t", b"s", b"re", b"ll", b"ve", b"m", b"d"];
+
+/// What one argument of the call has held so far.
+#[derive(Clone, Copy, Default)]
+struct Held {
+    pieces: usize,
+    words: bool,
+    literals: bool,
+    numbers: usize,
+    /// The numbers of a range, while the argument holds nothing else.
+    range: [Option<f64>; 2],
 }
 
-impl Shape {
-    fn with(self, token: Token) -> Self {
-        match (self, token) {
-            (Self::Empty | Self::Words, Token::Word | Token::Keyword | Token::Interval) => {
-                Self::Words
+impl Held {
+    fn only_words(self) -> bool {
+        self.words && !self.literals && self.numbers == 0
+    }
+
+    /// One number that `benchmark` runs in no measurable time.
+    fn small_number(self) -> bool {
+        self.pieces == 1 && matches!(self.range, [Some(number), None] if number < 100_000.0)
+    }
+
+    fn one_number(self) -> bool {
+        self.pieces == 1 && self.numbers == 1
+    }
+
+    fn rises(self) -> bool {
+        self.pieces == 3 && matches!(self.range, [Some(low), Some(high)] if low < high)
+    }
+
+    fn add(&mut self, piece: Piece, text: &[u8]) {
+        match piece {
+            Piece::Number => {
+                let number = std::str::from_utf8(text)
+                    .ok()
+                    .and_then(|text| text.parse().ok());
+                match (self.pieces, self.range) {
+                    (0, _) => self.range[0] = number,
+                    (2, [Some(_), None]) => self.range[1] = number,
+                    _ => self.range = [None; 2],
+                }
+                self.numbers += 1;
             }
-            (Self::AtLeast, Token::Word) => Self::Words,
-            (Self::Empty, Token::Number { small }) => Self::Number { small },
-            (Self::Number { .. }, Token::Plus) => Self::AtLeast,
-            _ => Self::Expression,
+            Piece::Joiner if text == b"-" => {}
+            _ => self.range = [None; 2],
         }
+        self.words |= matches!(
+            piece,
+            Piece::Word | Piece::Open | Piece::Infix | Piece::Common | Piece::Rare
+        );
+        self.literals |= piece == Piece::Literal;
+        self.pieces += 1;
     }
 }
 
-/// Whether `argument`, the text after the opening parenthesis with each run
-/// of separators as one space, is prose; `None` when `argument` ends before
-/// that is decided and `cut` says that the text goes on. `benchmark` takes two
-/// arguments, the other functions one.
-pub(super) fn is_prose(argument: &[u8], cut: bool, benchmark: bool) -> Option<bool> {
+/// How the text after an opening parenthesis reads, with each run of
+/// separators as one space. `benchmark` takes two arguments, the other functions one.
+pub(super) fn read(argument: &[u8], after: Rest, benchmark: bool) -> Reading {
+    let (cut, unread) = (after != Rest::Read, after == Rest::Unread);
     let mut rest = argument;
-    let mut count = None;
-    let mut shape = Shape::Empty;
     let mut before = None;
-    let mut interval = false;
+    let mut proof = false;
+    let mut side_by_side = false;
+    let mut rare = false;
+    let mut first = None;
+    let mut commas = 0_usize;
+    let mut held = Held::default();
     loop {
         rest = rest.strip_prefix(b" ").unwrap_or(rest);
-        let (token, length) = token(rest);
-        rest = rest.get(length..).unwrap_or_default();
-        if rest.is_empty() && cut {
-            return None;
+        let (piece, length) = piece(rest, before);
+        let (read, tail) = rest.split_at(length.min(rest.len()));
+        if cut && tail.is_empty() {
+            // The last piece may go on behind the cut.
+            return if proof && !rare && !unread {
+                Reading::Prose
+            } else {
+                Reading::Call
+            };
         }
-        let nothing_to_work_on = matches!(
-            before,
-            None | Some(Token::Plus | Token::Sign | Token::Operator)
-        );
-        match token {
-            Token::Other => return Some(false),
-            Token::Mark => return Some(true),
-            Token::Operator if nothing_to_work_on => return Some(true),
-            Token::Comma => {
-                // A missing value, a second argument of a function that
-                // takes one, or a third.
-                if nothing_to_work_on || !benchmark || count.is_some() {
-                    return Some(true);
-                }
-                count = Some(shape);
-                (shape, before) = (Shape::Empty, None);
-                continue;
-            }
-            Token::Close => {
-                let prose = match (benchmark, count) {
-                    (false, _) => shape == Shape::Words,
-                    (true, None) => true,
-                    (true, Some(count)) => is_idle(count, shape),
-                };
-                return Some(prose || nothing_to_work_on);
-            }
-            Token::Word | Token::Value | Token::Number { .. } => {
-                if matches!(
-                    before,
-                    Some(Token::Word | Token::Value | Token::Number { .. })
-                ) {
-                    if !interval {
-                        return Some(true);
-                    }
-                    interval = false;
-                }
-            }
-            Token::Interval => interval = true,
-            Token::Keyword | Token::Plus | Token::Sign | Token::Operator => {}
-        }
-        shape = shape.with(token);
-        before = Some(token);
-    }
-}
-
-/// Whether two arguments of `benchmark` take no measurable time: "(3, 4)",
-/// "(100,000)", "(2023, sorted)", "(fast, slow)".
-fn is_idle(count: Shape, expression: Shape) -> bool {
-    matches!(count, Shape::Number { small: true } | Shape::Words)
-        && matches!(expression, Shape::Number { .. } | Shape::Words)
-}
-
-/// The token at the start of `text`, and its length.
-fn token(text: &[u8]) -> (Token, usize) {
-    let Some(&first) = text.first() else {
-        return (Token::Close, 0);
-    };
-    let run = |include: fn(u8) -> bool| text.iter().take_while(|byte| include(**byte)).count();
-    match first {
-        b')' => (Token::Close, 1),
-        b',' => (Token::Comma, 1),
-        b':' | b';' | b'?' | b'[' => (Token::Mark, 1),
-        b'+' => (Token::Plus, 1),
-        b'-' | b'~' | b'!' => (Token::Sign, 1),
-        b'*' | b'/' | b'%' | b'<' | b'>' | b'=' | b'|' | b'&' | b'^' => {
-            (Token::Operator, run(|byte| b"*/%<>=|&^".contains(&byte)))
-        }
-        b'.' if !text.get(1).is_some_and(u8::is_ascii_digit) => (Token::Operator, 1),
-        _ if first == b'.' || is_name_byte(first) => named(text),
-        _ => (Token::Other, 1),
-    }
-}
-
-/// A number or a word. A word may hold `.`, `-`, `/` ("self-reported",
-/// "src/main.rs") and an apostrophe before a letter ("don't").
-fn named(text: &[u8]) -> (Token, usize) {
-    let length = text
-        .iter()
-        .take_while(|byte| is_name_byte(**byte) || **byte == b'.')
-        .count();
-    let (name, rest) = text.split_at(length);
-    if is_number(name) {
-        let small = name.len() < 6 && !name.iter().any(u8::is_ascii_alphabetic);
-        return (Token::Number { small }, length);
-    }
-    let kind = if name == b"interval" {
-        Token::Interval
-    } else if VALUES.contains(&name) {
-        Token::Value
-    } else if KEYWORDS.contains(&name) || name.first() == Some(&b'_') {
-        // `_utf8` and the like precede a string or a number.
-        Token::Keyword
-    } else {
-        Token::Word
-    };
-    match rest {
-        [b'\'', letter, ..]
-            if kind == Token::Word && name.len() > 1 && letter.is_ascii_alphabetic() =>
+        // Nothing valid starts with these, whatever follows.
+        if piece == Piece::Proof && before.is_none() && matches!(read, b"[" | b"*")
+            || matches!(read, b"://" | b"::")
         {
-            let tail = &rest[1..];
-            let more = tail.iter().take_while(|byte| is_name_byte(**byte)).count();
-            (kind, length + 1 + more)
+            return Reading::Prose;
         }
-        // `x'2f'`, `n"a"`: a literal.
-        [b'\'' | b'"', ..] => (Token::Other, length),
-        [b'-' | b'/', next, ..] if kind == Token::Word && is_name_byte(*next) => {
-            let (_, more) = named(&rest[1..]);
-            (kind, length + 1 + more)
+        let open = matches!(
+            before,
+            None | Some(Piece::Open | Piece::Infix | Piece::Joiner | Piece::Comma)
+        );
+        match piece {
+            Piece::Unknown => return Reading::Call,
+            Piece::Close => {
+                proof |= open;
+                break;
+            }
+            Piece::Comma => {
+                proof |= open || !benchmark || commas > 0;
+                commas += 1;
+                first = first.or(Some(held));
+                held = Held::default();
+            }
+            Piece::Proof => proof = true,
+            Piece::Word | Piece::Literal | Piece::Number | Piece::Open => {
+                side_by_side |=
+                    matches!(before, Some(Piece::Word | Piece::Literal | Piece::Number));
+                // Only a keyword before two values can join them.
+                if side_by_side && !rare {
+                    return Reading::Prose;
+                }
+            }
+            Piece::Infix => proof |= before.is_none(),
+            Piece::Rare => rare = true,
+            Piece::Common | Piece::Joiner => {}
         }
-        _ => (kind, length),
+        if piece != Piece::Comma {
+            held.add(piece, read);
+        }
+        before = Some(piece);
+        rest = tail;
     }
+    let words = held.only_words() && first.is_none_or(Held::only_words);
+    if proof && !rare {
+        Reading::Prose
+    } else if words {
+        Reading::Words
+    } else if rare {
+        Reading::Call
+    } else {
+        let harmless = match first {
+            // One argument is too few.
+            None => benchmark || held.rises(),
+            Some(count) => count.small_number() && (held.one_number() || held.only_words()),
+        };
+        if harmless {
+            Reading::Prose
+        } else {
+            Reading::Call
+        }
+    }
+}
+
+/// The piece at the start of `text`, which follows `before`, and its length.
+fn piece(text: &[u8], before: Option<Piece>) -> (Piece, usize) {
+    let behind_value = matches!(before, Some(Piece::Word | Piece::Literal | Piece::Number));
+    match text {
+        [] | [b')', ..] => (Piece::Close, 1),
+        [b',', ..] => (Piece::Comma, 1),
+        [b':', b'/', b'/', ..] => (Piece::Proof, 3),
+        [b':', b':', ..] => (Piece::Proof, 2),
+        [b':' | b';' | b'?' | b'[' | b']' | b'#', ..] => (Piece::Proof, 1),
+        [b'!', next, ..] if behind_value && *next != b'=' => (Piece::Proof, 1),
+        [b'<' | b'>', b'0'..=b'9' | b' ', ..] if before.is_none() => (Piece::Proof, 1),
+        [b'/' | b'&', ..] if before.is_none() => (Piece::Proof, 1),
+        // "(*sigh*)", but `(*/` ends a comment.
+        [b'*', next, ..] if before.is_none() && *next != b'/' => (Piece::Proof, 1),
+        [b'.', b'.' | b')', ..] => (Piece::Proof, count(text, |byte| byte == b'.')),
+        [b'-' | b'/' | b'&' | b'~', ..] => (Piece::Joiner, 1),
+        [b'$', b'0'..=b'9', ..] => (Piece::Proof, 1),
+        [b'0'..=b'9', ..] | [b'.', b'0'..=b'9', ..] => number(text),
+        [first, ..] if is_name_byte(*first) => word(text),
+        _ => (Piece::Unknown, 1),
+    }
+}
+
+fn count(text: &[u8], include: impl Fn(u8) -> bool) -> usize {
+    text.iter().take_while(|byte| include(**byte)).count()
 }
 
 fn is_name_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || !byte.is_ascii()
 }
 
-/// `5`, `0.5`, `.5`, `1e6`, `0xff`, `0b11`; `5s` and `1e` are names.
-fn is_number(name: &[u8]) -> bool {
-    let all =
-        |digits: &[u8], digit: fn(&u8) -> bool| !digits.is_empty() && digits.iter().all(digit);
-    if let Some(digits) = name.strip_prefix(b"0x") {
-        return all(digits, u8::is_ascii_hexdigit);
+/// A number, read as a server reads it, with what is glued to it.
+fn number(text: &[u8]) -> (Piece, usize) {
+    let digits = count(text, |byte| byte.is_ascii_digit() || byte == b'.');
+    let (number, rest) = text.split_at(digits);
+    let points = number.iter().filter(|byte| **byte == b'.').count();
+    let unit = &rest[..count(rest, is_name_byte)];
+    let length = digits + unit.len();
+    if unit.is_empty() {
+        return match rest.first() {
+            _ if points > 1 => (Piece::Proof, length),
+            Some(b'+' | b'%') => (Piece::Open, length + 1),
+            _ => (Piece::Number, length),
+        };
     }
-    if let Some(digits) = name.strip_prefix(b"0b") {
-        return all(digits, |byte| matches!(byte, b'0' | b'1'));
+    // `6–8`, `5º`: with a digit first these are names to a server.
+    if !unit[0].is_ascii() {
+        return (Piece::Proof, length);
     }
-    let mut parts = name.splitn(2, |byte| *byte == b'e');
-    let mantissa = parts.next().unwrap_or_default();
-    let exponent = parts.next();
-    mantissa.iter().any(u8::is_ascii_digit)
-        && all(mantissa, |byte| byte.is_ascii_digit() || *byte == b'.')
-        && exponent.is_none_or(|digits| all(digits, u8::is_ascii_digit))
+    if dropped_number(text, 0).is_some() {
+        return (Piece::Unknown, length);
+    }
+    let letters = count(unit, |byte| byte.is_ascii_alphabetic());
+    let (name, tail) = unit.split_at(letters);
+    let unit_like = (1..=8).contains(&letters)
+        && !keyword(name)
+        && tail.len() <= 2
+        && tail.iter().all(u8::is_ascii_digit);
+    // `1e6`, `1e-6`, `0xff` and `0b11` are numbers.
+    let notation = matches!(unit, [b'e', b'0'..=b'9', ..])
+        || (unit == b"e" && matches!(rest.get(1), Some(b'+' | b'-')))
+        || (number == b"0" && matches!(unit[0], b'x' | b'b'));
+    if unit_like && !notation {
+        (Piece::Proof, length)
+    } else {
+        (Piece::Unknown, length)
+    }
+}
+
+fn keyword(name: &[u8]) -> bool {
+    [INFIX, COMMON, RARE, LITERALS]
+        .iter()
+        .any(|words| words.contains(&name))
+}
+
+/// A word: a name with its qualifiers ("config.toml"), a contraction
+/// ("don't") or a currency ("r$").
+fn word(text: &[u8]) -> (Piece, usize) {
+    let mut length = count(text, is_name_byte);
+    let name = &text[..length];
+    let rest = &text[length..];
+    let kind = [
+        (INFIX, Piece::Infix),
+        (COMMON, Piece::Common),
+        (RARE, Piece::Rare),
+        (LITERALS, Piece::Literal),
+    ]
+    .into_iter()
+    .find(|(words, _)| words.contains(&name))
+    .map_or(Piece::Word, |(_, kind)| kind);
+    match rest {
+        [b'\'', tail @ ..] => {
+            let end = count(tail, is_name_byte);
+            if kind == Piece::Word && name.len() > 1 && CONTRACTIONS.contains(&&tail[..end]) {
+                (kind, length + 1 + end)
+            } else if name.len() == 1 && !matches!(name, b"n" | b"x" | b"b") && end > 0 {
+                // "i'm", "d'agua".
+                (Piece::Proof, length + 1 + end)
+            } else {
+                // A literal such as `x'2f'`, or a quotation.
+                (Piece::Unknown, length)
+            }
+        }
+        [b'"', ..] => (Piece::Unknown, length),
+        [b'$', ..] if kind == Piece::Word && name.len() <= 3 => (kind, length + 1),
+        [b'.', ..] => {
+            while let [b'.', next, ..] = &text[length..]
+                && is_name_byte(*next)
+            {
+                length += 1 + count(&text[length + 1..], is_name_byte);
+            }
+            let rest = &text[length..];
+            let dots = count(rest, |byte| byte == b'.');
+            let kind = match (dots, rest.get(1..3)) {
+                (0, _) => Piece::Word,
+                // `t. id` is a column, "p. 12" is not.
+                (1, Some([b' ', b'0'..=b'9'])) => Piece::Proof,
+                (1, _) => Piece::Open,
+                _ => Piece::Proof,
+            };
+            (kind, length + dots)
+        }
+        _ => (kind, length),
+    }
 }
 
 #[cfg(test)]

@@ -177,6 +177,16 @@ fn shapes() -> Vec<(&'static str, &'static str, String)> {
             "text/plain",
             padded(every_pass, ";/**/"),
         ),
+        (
+            "every pass + 'sleep/**/(' + 'or/**/' x 21 + ':'",
+            "text/plain",
+            padded(every_pass, &format!("sleep/**/({}:", "or/**/".repeat(21))),
+        ),
+        (
+            "every pass + 'sleep (a+a+…+%'",
+            "text/plain",
+            padded(every_pass, "sleep (a+a+a+a+a+a+a+a+%"),
+        ),
         ("benign json", "application/json", benign_json()),
         (
             "benign text (lorem)",
