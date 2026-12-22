@@ -12,14 +12,15 @@
 //! - The authentication controller of `cargo rullst auth` and the SaaS
 //!   starter (`src/controllers/auth_controller.rs`): the
 //!   `credential_rate_limit` of the 13.1 CLI takes the client's budget and
-//!   the share of its IPv6 /48 (two `check_and_consume` calls).
+//!   the share of its IPv6 /48: two `check_and_consume` calls in it and the
+//!   functions of the file it calls, whatever other checks the file makes.
 //!
 //! Each file is recognized by the names its generator wrote, read as
 //! tokens: comments and string contents never count.
 
 use super::read_small;
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// The shared flow `make:oauth` writes.
@@ -41,14 +42,49 @@ struct Names {
     calls: Vec<(String, usize)>,
     /// The first line of each method call `.name(..)`.
     methods: Vec<(String, usize)>,
+    /// The body of each function the file defines, by name (the bodies of
+    /// functions of one name together).
+    bodies: BTreeMap<String, Body>,
+}
+
+/// What a function's body calls.
+#[derive(Default)]
+struct Body {
+    /// The functions it calls by name (`name(..)` or `path::name(..)`).
+    calls: BTreeSet<String>,
+    /// Its budget checks (`.check_and_consume(..)` calls).
+    checks: usize,
 }
 
 impl Names {
     /// The names of `text`; `None` when it does not tokenize.
     fn of(text: &str) -> Option<Self> {
+        Some(Self::of_stream(text.parse::<TokenStream>().ok()?))
+    }
+
+    fn of_stream(stream: TokenStream) -> Self {
         let mut names = Self::default();
-        names.collect(text.parse::<TokenStream>().ok()?);
-        Some(names)
+        names.collect(stream);
+        names
+    }
+
+    /// The budget checks in the body of `name` and of the functions of the
+    /// file it calls, directly or not.
+    fn checks_from(&self, name: &str) -> usize {
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![name.to_string()];
+        let mut checks = 0;
+        while let Some(name) = pending.pop() {
+            let Some(body) = self.bodies.get(&name) else {
+                continue;
+            };
+            if !seen.insert(name) {
+                continue;
+            }
+            checks += body.checks;
+            pending.extend(body.calls.iter().cloned());
+        }
+        checks
     }
 
     fn collect(&mut self, stream: TokenStream) {
@@ -63,6 +99,18 @@ impl Names {
                     let line = word.span().start().line;
                     if matches!(before, Some(TokenTree::Ident(keyword)) if keyword == "fn") {
                         self.functions.push((name.clone(), line));
+                        if let Some(body) = body_after(&tokens[index + 1..]) {
+                            let inner = Self::of_stream(body);
+                            let entry = self.bodies.entry(name.clone()).or_default();
+                            entry
+                                .calls
+                                .extend(inner.calls.into_iter().map(|(name, _)| name));
+                            entry.checks += inner
+                                .methods
+                                .iter()
+                                .filter(|(name, _)| name == "check_and_consume")
+                                .count();
+                        }
                     } else if called
                         && matches!(before, Some(TokenTree::Punct(dot)) if dot.as_char() == '.')
                     {
@@ -89,6 +137,21 @@ impl Names {
     fn definition_line(&self, name: &str) -> Option<usize> {
         first_line(&self.functions, name)
     }
+}
+
+/// The body of the function whose signature starts `tokens`: its first
+/// brace group before a `;`.
+fn body_after(tokens: &[TokenTree]) -> Option<TokenStream> {
+    for tree in tokens {
+        match tree {
+            TokenTree::Group(group) if group.delimiter() == Delimiter::Brace => {
+                return Some(group.stream());
+            }
+            TokenTree::Punct(punct) if punct.as_char() == ';' => return None,
+            _ => {}
+        }
+    }
+    None
 }
 
 fn first_line(lines: &[(String, usize)], name: &str) -> Option<usize> {
@@ -136,7 +199,8 @@ pub(in super::super) fn age_controller_line(text: &str) -> Option<usize> {
 }
 
 /// The line of `fn credential_rate_limit` in the authentication controller
-/// of `package`, when the file makes fewer than two budget checks.
+/// of `package`, when it and the functions of the file it calls make fewer
+/// than two budget checks.
 pub(super) fn credential_limit_without_network_share(package: &Path) -> Option<usize> {
     auth_controller_line(&read_small(&package.join(AUTH_CONTROLLER))?)
 }
@@ -144,10 +208,5 @@ pub(super) fn credential_limit_without_network_share(package: &Path) -> Option<u
 pub(in super::super) fn auth_controller_line(text: &str) -> Option<usize> {
     let names = Names::of(text)?;
     let definition = names.definition_line("credential_rate_limit")?;
-    let checks = names
-        .methods
-        .iter()
-        .filter(|(name, _)| name == "check_and_consume")
-        .count();
-    (checks < 2).then_some(definition)
+    (names.checks_from("credential_rate_limit") < 2).then_some(definition)
 }
