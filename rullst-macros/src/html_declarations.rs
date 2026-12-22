@@ -2,7 +2,7 @@
 
 use proc_macro2::TokenTree;
 use syn::ext::IdentExt;
-use syn::parse::ParseStream;
+use syn::parse::{Parse, ParseStream};
 use syn::{Ident, LitStr, Result, Token};
 
 use super::HtmlNode;
@@ -46,24 +46,29 @@ pub(super) fn misplaced_doctype(input: ParseStream) -> syn::Error {
     )
 }
 
-pub(super) fn parse_comment(input: ParseStream) -> Result<()> {
-    let less = input.parse::<Token![<]>()?;
-    let bang = input.parse::<Token![!]>()?;
-    let first = input.parse::<Token![-]>()?;
-    let second = input.parse::<Token![-]>()?;
+/// `<!-- .. -->`, which leaves nothing in the page.
+pub(super) struct HtmlComment;
 
-    while !input.is_empty() {
-        if input.peek(Token![-]) && input.peek2(Token![-]) && input.peek3(Token![>]) {
-            input.parse::<Token![-]>()?;
-            input.parse::<Token![-]>()?;
-            input.parse::<Token![>]>()?;
-            return Ok(());
+impl Parse for HtmlComment {
+    fn parse(input: ParseStream) -> Result<Self> {
+        let less = input.parse::<Token![<]>()?;
+        let bang = input.parse::<Token![!]>()?;
+        let first = input.parse::<Token![-]>()?;
+        let second = input.parse::<Token![-]>()?;
+
+        while !input.is_empty() {
+            if input.peek(Token![-]) && input.peek2(Token![-]) && input.peek3(Token![>]) {
+                input.parse::<Token![-]>()?;
+                input.parse::<Token![-]>()?;
+                input.parse::<Token![>]>()?;
+                return Ok(Self);
+            }
+            input.parse::<TokenTree>()?;
         }
-        input.parse::<TokenTree>()?;
-    }
 
-    Err(syn::Error::new_spanned(
-        quote::quote!(#less #bang #first #second),
-        "unterminated HTML comment; expected -->",
-    ))
+        Err(syn::Error::new_spanned(
+            quote::quote!(#less #bang #first #second),
+            "unterminated HTML comment; expected -->",
+        ))
+    }
 }
