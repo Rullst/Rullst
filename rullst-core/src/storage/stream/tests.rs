@@ -79,6 +79,25 @@ fn part_size_keeps_at_most_ten_thousand_equal_parts() {
     );
 }
 
+#[test]
+fn an_object_goes_in_one_request_up_to_the_five_gibibytes_s3_takes() {
+    let policy = StreamPolicy::default();
+    assert!(policy.one_request(0));
+    assert!(policy.one_request(5_368_709_120));
+    assert!(!policy.one_request(5_368_709_121));
+}
+
+#[tokio::test]
+async fn hashing_a_large_file_holds_sixty_four_kibibytes() {
+    let root = TempRoot::new("default-chunk");
+    let path = root.0.join("data.bin");
+    let bytes = pattern(200_000);
+    std::fs::write(&path, &bytes).unwrap();
+    let hashed = hash_file(&path, StreamPolicy::default()).await.unwrap();
+    assert_eq!(hashed.sha256, <[u8; 32]>::from(Sha256::digest(&bytes)));
+    assert_eq!(hashed.largest_buffer, 65_536);
+}
+
 #[tokio::test]
 async fn hashing_holds_one_chunk_and_hashes_each_part() {
     let root = TempRoot::new("hash");
