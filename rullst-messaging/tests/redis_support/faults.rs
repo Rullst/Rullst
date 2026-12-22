@@ -165,3 +165,68 @@ async fn wrong_credentials_timeout_and_clock_regression_never_fall_back() {
     assert!(second.is_duplicate());
     assert!(!bounded.is_mock());
 }
+
+/// A user who may not run a command, and a namespace that is damaged before
+/// any mutation began, give different errors.
+#[tokio::test]
+#[ignore = "requires the owned disposable Redis fixture"]
+async fn a_denied_command_is_not_corruption_and_a_failed_check_is() {
+    let namespace = unique("denied");
+    let config = configuration(&namespace);
+    let broker = RedisBroker::provision(config.clone()).await.unwrap();
+    broker
+        .subscribe(subscription("orders", "one", StartPosition::Earliest))
+        .await
+        .unwrap();
+    let mut connection = raw().await;
+    let user = format!("limited-{}", uuid::Uuid::new_v4().simple());
+    let acl = |rule: &str| {
+        let mut command = redis::cmd("ACL");
+        command.arg("SETUSER").arg(&user).arg("on");
+        command.arg(format!(">{}", password())).arg("~*");
+        command.arg("+@all").arg(rule).to_owned()
+    };
+    let limited = RedisBrokerConfig::try_new(
+        config.broker().clone(),
+        "fixture-generation",
+        endpoint(),
+        &user,
+        password(),
+    )
+    .unwrap()
+    .allow_loopback_for_tests()
+    .unwrap();
+    let _: () = acl("+time").query_async(&mut connection).await.unwrap();
+    let limited = RedisBroker::connect(limited).await.unwrap();
+    for (denied, key) in [("time", "first"), ("hget", "second")] {
+        let rule = format!("-{denied}");
+        let _: () = acl(&rule).query_async(&mut connection).await.unwrap();
+        assert!(
+            matches!(
+                limited.publish(publication("orders", key)).await,
+                Err(MessagingError::StorageUnavailable { .. })
+            ),
+            "{denied}"
+        );
+        let _: () = acl("+@all").query_async(&mut connection).await.unwrap();
+        assert!(limited.publish(publication("orders", key)).await.is_ok());
+    }
+
+    let _: usize = redis::cmd("HSET")
+        .arg(format!("{}meta", prefix(&namespace)))
+        .arg("bytes")
+        .arg("not a number")
+        .query_async(&mut connection)
+        .await
+        .unwrap();
+    assert!(matches!(
+        broker.publish(publication("orders", "third")).await,
+        Err(MessagingError::CorruptStorage { .. })
+    ));
+    let _: usize = redis::cmd("ACL")
+        .arg("DELUSER")
+        .arg(&user)
+        .query_async(&mut connection)
+        .await
+        .unwrap();
+}

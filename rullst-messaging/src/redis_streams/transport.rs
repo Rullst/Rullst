@@ -133,9 +133,10 @@ impl Remote {
     /// Only an error the server answered with can say so; a lost connection
     /// stays an unknown outcome. The marker is checked first, because an error
     /// of any kind after a mutation began quarantines the namespace. With the
-    /// marker clear, an error the script raised itself (the server names
-    /// `user_script`) comes from checking the stored state, unless its code is
-    /// one of the server's own conditions, such as `OOM` or `READONLY`.
+    /// marker clear nothing was changed, and only a check the script made
+    /// itself or a key of another type says that the stored state is corrupt.
+    /// The server prefixes the script's own errors with their position and
+    /// not its refusals inside a script, such as a denied command.
     async fn damaged(
         &self,
         error: &redis::RedisError,
@@ -150,10 +151,11 @@ impl Remote {
             .query_async(connection)
             .await;
         marker.is_ok_and(|marker| marker.as_deref() == Some("1"))
-            || (matches!(code, "ERR" | "WRONGTYPE")
+            || code == "WRONGTYPE"
+            || (code == "ERR"
                 && error
                     .detail()
-                    .is_some_and(|detail| detail.contains("user_script")))
+                    .is_some_and(|detail| detail.starts_with("user_script:")))
     }
 
     fn decode(&self, value: Value) -> Result<Vec<Value>> {

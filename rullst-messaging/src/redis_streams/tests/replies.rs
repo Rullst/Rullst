@@ -257,6 +257,8 @@ async fn a_script_error_is_corruption_only_when_the_state_is_damaged() {
         })
     };
     let script = "user_script:9: state script: 1f, on @user_script:9.";
+    let denied = "ACL failure in script: User has no permissions to run the \
+                  'hget' command script: 1f, on @user_script:9.";
     for (error, dirty, expected) in [
         (format!("ERR {script}"), "1", corrupt()),
         (format!("ERR {script}"), "0", corrupt()),
@@ -267,6 +269,8 @@ async fn a_script_error_is_corruption_only_when_the_state_is_damaged() {
             unavailable(),
         ),
         ("NOPERM no permission".to_owned(), "1", corrupt()),
+        (format!("ERR {denied}"), "1", corrupt()),
+        (format!("ERR {denied}"), "0", unavailable()),
         ("ERR unknown command 'EVAL'".to_owned(), "0", unavailable()),
         ("READONLY You can't write".to_owned(), "0", unavailable()),
         ("LOADING Redis is loading".to_owned(), "0", unavailable()),
