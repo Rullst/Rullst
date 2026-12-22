@@ -18,17 +18,20 @@
 //! optional spaces and `=`, and forms of the script scheme that 13.0.0 never
 //! matched (the `additions` module) are signatures as well, and so are
 //! function calls and word pairs whose parts whitespace, comments or quotes
-//! keep apart (the `calls` and `pairs` modules). These additions refuse text
+//! keep apart (the `calls` and `pairs` modules), `union` glued to a number and
+//! `truncate` without `table` (the `truncate` module). These additions refuse text
 //! 13.0.0 accepted, which is why `[app] behavior` selects them.
 
 use super::Ruleset;
 use super::additions::{event_handler_attr, script_scheme, split_scheme_at, svg_tag};
 use super::calls::{needs_a_look, refused};
+use super::clause::is_glued_to_a_value;
 use super::collapse::{Comments, collapse, contains, needs_whitespace_collapse};
 use super::context::{script_scheme_at, sleep_probe};
 use super::entities::{decode_ascii_html_entities, has_reference};
 use super::first_byte::FirstByteIndex;
 use super::pairs::may_be_split;
+use super::truncate::empties_tables;
 
 /// Cross-site scripting signatures, matched as substrings. `javascript:` is
 /// one too, where [`has_script_scheme`](super::context::has_script_scheme)
@@ -242,14 +245,17 @@ fn structural_match(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen) -> 
         b'\'' | b'"' => quote_breaks_out(text, at),
         b';' => {
             seen.note_pair(text, at, rules);
-            chains_statement(text, at + 1) || runs_command(text, at + 1)
+            chains_statement(text, at + 1, rules) || runs_command(text, at + 1)
         }
         b'|' | b'`' => runs_command(text, at + 1),
         b'&' if next == Some(b'&') => runs_command(text, at + 2),
         b'$' if next == Some(b'(') => runs_command(text, at + 2),
         b'u' if next == Some(b'n') => {
             seen.note_pair(text, at, rules);
-            (at == 0 || !is_word_byte(text[at - 1])) && unions_select(&text[at..])
+            unions_select(&text[at..])
+                && (at == 0
+                    || !is_word_byte(text[at - 1])
+                    || (rules.adds_13_1() && is_glued_to_a_value(text, at)))
         }
         b'o' => {
             let rest = &text[at..];
@@ -354,7 +360,7 @@ pub(super) fn verb_at(text: &[u8], at: usize) -> (&[u8], usize) {
 
 /// `; drop table`, `; delete from`, `; select * …`: a second statement after
 /// a `;`, recognised by its verb and the clause that must follow it.
-fn chains_statement(text: &[u8], at: usize) -> bool {
+fn chains_statement(text: &[u8], at: usize, rules: Ruleset) -> bool {
     let at = skip_spaces(text, at);
     if !text
         .get(at)
@@ -365,7 +371,10 @@ fn chains_statement(text: &[u8], at: usize) -> bool {
     let (verb, end) = verb_at(text, at);
     match verb {
         b"drop" | b"create" | b"alter" => then_any_word(text, end, SCHEMA_OBJECTS).is_some(),
-        b"truncate" => then_any_word(text, end, &["table"]).is_some(),
+        b"truncate" => {
+            then_any_word(text, end, &["table"]).is_some()
+                || (rules.adds_13_1() && empties_tables(text, &|at| skip_spaces(text, at), end))
+        }
         b"delete" => then_any_word(text, end, &["from"]).is_some(),
         b"insert" => then_any_word(text, end, &["into"]).is_some(),
         b"update" => identifier_end(text, skip_spaces(text, end))

@@ -36,6 +36,7 @@ mod rule;
 mod ruleset;
 mod separators;
 mod text;
+mod truncate;
 
 pub(crate) use fields::MultipartExemptFields;
 use head::screen_head;

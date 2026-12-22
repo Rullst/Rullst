@@ -11,10 +11,12 @@
 //! Without a comment the detector's own scan judges the pair, so a comment is
 //! required here.
 
+use super::clause::is_glued_to_a_value;
 use super::detect::{
     SCHEMA_OBJECTS, STATEMENT_VERB_STARTS, is_word_byte, run_end, skip_spaces, verb_at, word_at,
 };
 use super::separators::{Run, dropped_number, executable_content, is_space};
+use super::truncate::empties_tables;
 
 /// Whether a comment follows the first word of a pair, or a `;` or the verb
 /// behind it, at `at` in the collapsed text: the cheap test in the detector's
@@ -57,8 +59,8 @@ pub(super) fn may_be_split(text: &[u8], at: usize) -> bool {
 pub(super) fn first_word(text: &[u8], at: usize) -> bool {
     match text.get(at) {
         Some(b';') => may_start_statement(text.get(at + 1..).unwrap_or_default()),
-        Some(b'u') => starts_word(text, at) && word_at(text, at, "union").is_some(),
-        Some(b'i') => starts_word(text, at) && word_at(text, at, "into").is_some(),
+        Some(b'u') => word_at(text, at, "union").is_some() && starts_word(text, at),
+        Some(b'i') => word_at(text, at, "into").is_some() && starts_word(text, at),
         Some(b'w') => word_at(text, at, "waitfor").is_some(),
         _ => false,
     }
@@ -194,7 +196,8 @@ pub(super) fn pair_at(text: &[u8], run: &impl Fn(usize) -> Run, at: usize) -> bo
     }
 }
 
-/// Whether `at` starts a word: `/*!50000union` does, behind the version.
+/// Whether `at` starts a word: `/*!50000union` does, behind the version, and
+/// so does a word glued to a number.
 fn starts_word(text: &[u8], at: usize) -> bool {
     let before = &text[..at];
     let version = before
@@ -208,6 +211,7 @@ fn starts_word(text: &[u8], at: usize) -> bool {
     !at.checked_sub(1)
         .and_then(|before| text.get(before))
         .is_some_and(|byte| is_word_byte(*byte))
+        || is_glued_to_a_value(text, at)
 }
 
 fn any_word(text: &[u8], at: usize, words: &[&str]) -> Option<usize> {
@@ -297,7 +301,11 @@ fn statement_at(
     let byte_of = |at: usize, bytes: &[u8]| text.get(at).is_some_and(|byte| bytes.contains(byte));
     match verb {
         b"drop" | b"create" | b"alter" => words(SCHEMA_OBJECTS),
-        b"truncate" => words(&["table"]),
+        b"truncate" => {
+            // The words without a comment are the detector's.
+            let skip = |at: usize| run(at).end();
+            words(&["table"]) || then(&|at| empties_tables(text, &skip, at))
+        }
         b"delete" => words(&["from"]),
         b"insert" => words(&["into"]),
         b"declare" => then(&|at| byte_of(at, b"@")),

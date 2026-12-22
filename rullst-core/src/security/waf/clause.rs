@@ -97,7 +97,7 @@ fn chain(text: &[u8], at: usize, judged: Option<usize>, line_comments: bool) -> 
                 if word == b"select" || variable {
                     return true;
                 }
-                let numeric = matches!(word, [b'0'..=b'9', ..] | [b'.', b'0'..=b'9', ..]);
+                let numeric = is_number(word);
                 // `1.0and`: a server ends the number before the word.
                 if numeric && OPERATORS.iter().any(|name| word.ends_with(name)) {
                     return true;
@@ -117,6 +117,27 @@ fn chain(text: &[u8], at: usize, judged: Option<usize>, line_comments: bool) -> 
         }
     }
     true
+}
+
+/// Whether a word is a number to a server, or starts with one.
+fn is_number(word: &[u8]) -> bool {
+    matches!(word, [b'0'..=b'9', ..] | [b'.', b'0'..=b'9', ..])
+}
+
+/// Whether the word at `at` follows a value it is glued to: a number, which a
+/// server ends before the word (`1.0union`), or MariaDB's `\N` (null).
+pub(super) fn is_glued_to_a_value(text: &[u8], at: usize) -> bool {
+    let before = text.get(..at).unwrap_or_default();
+    // The bytes of a number only, so that a chain of words is not read again
+    // from each of them.
+    let length = before
+        .iter()
+        .rev()
+        .take_while(|byte| byte.is_ascii_hexdigit() || matches!(byte, b'.' | b'x'))
+        .count();
+    let (outer, number) = before.split_at(at - length);
+    before.ends_with(b"\\n")
+        || (is_number(number) && !outer.last().is_some_and(|byte| is_word_byte(*byte)))
 }
 
 fn operator(word: &[u8]) -> bool {
