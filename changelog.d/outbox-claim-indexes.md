@@ -20,6 +20,7 @@
   now takes no range lock: a plain read finds the rows, and each is locked by
   primary key and checked again. The same run then has no deadlock at all and
   finishes about three times as fast on MySQL and 1.7 times on MariaDB.
-  A deadlock with a worker of an earlier version or with an application
-  transaction runs again up to three times, after a random pause that doubles
-  per retry, before the error is returned.
+  Rows at the attempt limit are now dead-lettered before the claim's
+  transaction. A deadlock with a worker of an earlier version or with an
+  application transaction runs again up to three times, after a random pause
+  that doubles per retry, before the error is returned.

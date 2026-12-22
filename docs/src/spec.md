@@ -4196,11 +4196,15 @@ while portability and semantic review remain the model author's responsibility.
   are the same but may read the delivered history, as before 13.1.0.
 * On MySQL/MariaDB, a claim since 13.1.0 finds its rows with a plain read
   outside a transaction and locks rows only by primary key, checking them
-  again under the lock: it takes no range lock, never waits for a row while
-  it holds one, and so does not deadlock with other claims,
-  acknowledgements or failures of the same version. The move to
-  `dead_letter` commits before the claim, not with it. PostgreSQL and SQLite
-  do both in one transaction.
+  again under the lock. It takes no range lock, the claim itself waits for
+  no row, and the move to `dead_letter` waits for rows in id order, so
+  workers of the same version do not deadlock. That move commits before the
+  claim, at most 500 rows at a time; PostgreSQL and SQLite do both in one
+  transaction. A claim looks at no more than 512 of the lowest eligible rows
+  of each status: when other transactions hold all of them, it returns `None`
+  although a free row may follow, and a later claim finds it.
+* The lease a claim returns starts when the row is claimed, after exhausted
+  rows were moved to `dead_letter`.
 * On MySQL/MariaDB, InnoDB can still choose a claim, acknowledgement or
   failure as a deadlock victim (error 1213, SQLSTATE `40001`) and roll it
   back, for example beside a worker of an earlier version or an application

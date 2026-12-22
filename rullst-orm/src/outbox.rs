@@ -271,9 +271,11 @@ impl Outbox {
     ///
     /// On MySQL/MariaDB a claim locks rows only by primary key, so concurrent
     /// workers do not deadlock with each other. One that InnoDB still rolls
-    /// back as a deadlock victim (error 1213) runs again up to three times, after a random pause that
-    /// doubles per retry, before the error is returned; so do
-    /// [`Outbox::acknowledge`] and [`Outbox::fail`].
+    /// back as a deadlock victim (error 1213) runs again up to three times,
+    /// after a random pause that doubles per retry, before the error is
+    /// returned; so do [`Outbox::acknowledge`] and [`Outbox::fail`]. While
+    /// other transactions hold the lowest 512 eligible rows, a claim there
+    /// returns `None` although a free row may follow.
     pub async fn claim_next(
         stream: impl Into<String>,
         worker_id: impl Into<String>,
@@ -282,10 +284,13 @@ impl Outbox {
     ) -> Result<Option<ClaimedOutboxEvent>, Error> {
         let stream = stream.into();
         let worker_id = worker_id.into();
-        Self::claim_next_at_inner(
+        Self::claim_next_inner(
             &stream,
             &worker_id,
-            unix_now()?,
+            claim::Clock {
+                started: unix_now()?,
+                fixed: false,
+            },
             lease_seconds,
             max_attempts,
         )
@@ -306,27 +311,30 @@ impl Outbox {
     ) -> Result<Option<ClaimedOutboxEvent>, Error> {
         let stream = stream.into();
         let worker_id = worker_id.into();
-        Self::claim_next_at_inner(
+        Self::claim_next_inner(
             &stream,
             &worker_id,
-            now_epoch_seconds,
+            claim::Clock {
+                started: now_epoch_seconds,
+                fixed: true,
+            },
             lease_seconds,
             max_attempts,
         )
         .await
     }
 
-    async fn claim_next_at_inner(
+    async fn claim_next_inner(
         stream: &str,
         worker_id: &str,
-        now_epoch_seconds: i64,
+        clock: claim::Clock,
         lease_seconds: i64,
         max_attempts: i32,
     ) -> Result<Option<ClaimedOutboxEvent>, Error> {
         ensure_outside_managed_transaction()?;
         validate_key("stream", stream)?;
         validate_key("worker_id", worker_id)?;
-        if now_epoch_seconds <= 0
+        if clock.started <= 0
             || !(1..=3_600).contains(&lease_seconds)
             || !(1..=100).contains(&max_attempts)
         {
@@ -334,9 +342,11 @@ impl Outbox {
                 "outbox claim timestamp, lease or attempt limit is outside its bound".to_string(),
             ));
         }
-        let claim_expires_at_epoch = now_epoch_seconds
-            .checked_add(lease_seconds)
-            .ok_or_else(|| Error::Validation("outbox claim lease overflowed".to_string()))?;
+        if clock.started.checked_add(lease_seconds).is_none() {
+            return Err(Error::Validation(
+                "outbox claim lease overflowed".to_string(),
+            ));
+        }
         let claim_key = uuid::Uuid::new_v4().simple().to_string();
         let driver = Orm::driver()?;
         claim::Claim {
@@ -344,9 +354,9 @@ impl Outbox {
             sql: claim_statements(driver),
             stream,
             worker_id,
-            now_epoch_seconds,
+            clock,
+            lease_seconds,
             claim_key: &claim_key,
-            claim_expires_at_epoch,
             max_attempts,
         }
         .commit()

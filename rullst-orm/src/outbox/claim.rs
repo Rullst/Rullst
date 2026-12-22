@@ -73,16 +73,34 @@ pub(super) enum Outcome {
     Lost,
 }
 
-/// One claim attempt; `claim_key` and `claim_expires_at_epoch` are the new
-/// lease.
+/// The time a claim goes by. The claim reads it again once it has
+/// dead-lettered the exhausted rows, which can take seconds for a long
+/// backlog: the lease it returns starts then.
+#[derive(Clone, Copy)]
+pub(super) struct Clock {
+    pub(super) started: i64,
+    /// Stays at `started`, for tests.
+    pub(super) fixed: bool,
+}
+
+impl Clock {
+    pub(super) fn now(self) -> i64 {
+        if self.fixed {
+            return self.started;
+        }
+        super::unix_now().unwrap_or(self.started)
+    }
+}
+
+/// One claim attempt; `claim_key` is the new lease's token.
 pub(super) struct Claim<'a> {
     pub(super) driver: &'a str,
     pub(super) sql: ClaimStatements,
     pub(super) stream: &'a str,
     pub(super) worker_id: &'a str,
-    pub(super) now_epoch_seconds: i64,
+    pub(super) clock: Clock,
+    pub(super) lease_seconds: i64,
     pub(super) claim_key: &'a str,
-    pub(super) claim_expires_at_epoch: i64,
     pub(super) max_attempts: i32,
 }
 
@@ -110,7 +128,8 @@ impl Claim<'_> {
         Self::finish(transaction, outcome).await
     }
 
-    async fn finish(
+    /// Ends the transaction as `outcome` asks.
+    pub(super) async fn finish(
         transaction: Transaction<'_>,
         outcome: Outcome,
     ) -> Result<Option<ClaimedOutboxEvent>, sqlx::Error> {
@@ -132,39 +151,32 @@ impl Claim<'_> {
 
     async fn run(&self, transaction: &mut Transaction<'_>) -> Result<Outcome, sqlx::Error> {
         self.dead_letter_exhausted(transaction).await?;
-        let Some(id) = self.candidate(transaction).await? else {
+        let now = self.clock.now();
+        let Some(id) = self.candidate(transaction, now).await? else {
             return Ok(Outcome::NoCandidate);
         };
-        self.take(transaction, id).await
+        self.take(transaction, id, now).await
     }
 
-    /// Claims the row `id`, which `transaction` has locked, and commits.
-    pub(super) async fn claim_locked(
-        &self,
-        mut transaction: Transaction<'_>,
-        id: i64,
-    ) -> Result<Option<ClaimedOutboxEvent>, sqlx::Error> {
-        let outcome = self.take(&mut transaction, id).await?;
-        Self::finish(transaction, outcome).await
-    }
-
-    async fn take(
+    /// Claims the row `id`, which `transaction` has locked, from `now` on.
+    pub(super) async fn take(
         &self,
         transaction: &mut Transaction<'_>,
         id: i64,
+        now: i64,
     ) -> Result<Outcome, sqlx::Error> {
         let claimed = sqlx::query(self.sql.update)
             .bind("processing")
             .bind(self.worker_id)
             .bind(self.claim_key)
-            .bind(self.claim_expires_at_epoch)
+            .bind(now.saturating_add(self.lease_seconds))
             .bind("")
             .bind(id)
             .bind(self.stream)
             .bind("pending")
-            .bind(self.now_epoch_seconds)
+            .bind(now)
             .bind("processing")
-            .bind(self.now_epoch_seconds)
+            .bind(now)
             .bind(self.max_attempts)
             .execute(&mut **transaction)
             .await?
@@ -210,7 +222,7 @@ impl Claim<'_> {
             .bind(self.stream)
             .bind("processing")
             .bind(self.max_attempts)
-            .bind(self.now_epoch_seconds)
+            .bind(self.clock.now())
             .execute(&mut **transaction)
             .await?;
         Ok(())
@@ -222,16 +234,17 @@ impl Claim<'_> {
     async fn candidate(
         &self,
         transaction: &mut Transaction<'_>,
+        now: i64,
     ) -> Result<Option<i64>, sqlx::Error> {
         let expired = sqlx::query_scalar::<_, i64>(self.sql.expired_candidate)
             .bind(self.stream)
-            .bind(self.now_epoch_seconds)
+            .bind(now)
             .bind(self.max_attempts)
             .fetch_optional(&mut **transaction)
             .await?;
         let pending = sqlx::query_scalar::<_, i64>(self.sql.pending_candidate)
             .bind(self.stream)
-            .bind(self.now_epoch_seconds)
+            .bind(now)
             .bind(self.max_attempts)
             .bind(expired.unwrap_or(i64::MAX))
             .fetch_optional(&mut **transaction)

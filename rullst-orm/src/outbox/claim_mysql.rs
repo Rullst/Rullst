@@ -5,20 +5,30 @@
 //! acknowledgement then moves its own row's index entries into such a gap:
 //! concurrent workers deadlocked (error 1213). Here a plain read, outside any
 //! transaction, finds the exhausted rows and the lowest eligible ids, and
-//! every write locks rows by primary key. A claim skips the rows others hold
-//! and, holding some, waits for none, so no cycle of claims,
-//! acknowledgements and failures can form. The rows are checked again under
-//! their lock. Nothing depends on the isolation level or the binary log format.
+//! every write locks rows by primary key and checks them again. A claim skips
+//! the rows others hold and, holding some, waits for none; the dead-letter
+//! statement waits for them in id order. No cycle of claims, acknowledgements
+//! and failures can form. Nothing depends on the isolation level or the binary
+//! log format.
 //!
 //! A process of an earlier version still scans with locks, so the caller
 //! keeps retrying deadlocks.
 
 use super::ClaimedOutboxEvent;
 use super::claim::{Claim, DEAD_LETTER_REASON};
-use crate::{Error, Orm};
+use crate::db::Transaction;
+use crate::{Error, Orm, RullstPool};
+
+/// Exhausted ids of one status read at once. Reading a long backlog in few
+/// lists matters: each read passes the index entries of all rows moved so
+/// far, until InnoDB purges them.
+const EXHAUSTED_LIST: usize = 20_000;
 
 /// Exhausted rows dead-lettered by one statement.
-const SWEEP: usize = 64;
+const SWEEP: usize = 500;
+
+/// The placeholders of that statement for a short list.
+const SHORT_SWEEP: usize = 32;
 
 /// Eligible ids of one status read for each round. A round finds none it can
 /// lock only when other workers took or hold all of them; the next one then
@@ -59,14 +69,6 @@ impl Survey {
         survey.more = pending >= window || expired >= window;
         survey
     }
-
-    /// Whether exhausted rows can remain after a statement that dead-lettered
-    /// `swept` of the listed ones. None swept means that another worker did
-    /// it, or that a proxy sent the read to a lagging replica: reading again
-    /// at once would only repeat the list.
-    fn sweep_again(&self, swept: u64) -> bool {
-        self.exhausted.len() >= SWEEP && swept > 0
-    }
 }
 
 /// `count` ids for a statement with that many placeholders: the text stays
@@ -89,19 +91,19 @@ fn placeholders(count: usize) -> String {
 fn survey_sql(window: usize) -> String {
     let claim_index = "/*+ INDEX(rullst_outbox rullst_outbox_claim_idx) */";
     format!(
-        "(SELECT {EXHAUSTED} AS kind, id FROM rullst_outbox WHERE stream = ? AND status = 'pending' AND attempts >= ? LIMIT {SWEEP}) \
-         UNION ALL (SELECT {EXHAUSTED}, id FROM rullst_outbox WHERE stream = ? AND status = 'processing' AND attempts >= ? AND claim_expires_at_epoch <= ? LIMIT {SWEEP}) \
+        "(SELECT {EXHAUSTED} AS kind, id FROM rullst_outbox WHERE stream = ? AND status = 'pending' AND attempts >= ? LIMIT {EXHAUSTED_LIST}) \
+         UNION ALL (SELECT {EXHAUSTED}, id FROM rullst_outbox WHERE stream = ? AND status = 'processing' AND attempts >= ? AND claim_expires_at_epoch <= ? LIMIT {EXHAUSTED_LIST}) \
          UNION ALL (SELECT {claim_index} {PENDING}, id FROM rullst_outbox WHERE stream = ? AND status >= 'pending' AND status <= 'pending' AND available_at_epoch <= ? AND attempts < ? ORDER BY status, id LIMIT {window}) \
          UNION ALL (SELECT {claim_index} {EXPIRED}, id FROM rullst_outbox WHERE stream = ? AND status >= 'processing' AND status <= 'processing' AND claim_expires_at_epoch <= ? AND attempts < ? ORDER BY status, id LIMIT {window})"
     )
 }
 
 /// `FORCE INDEX (PRIMARY)` keeps the locks on the listed rows.
-fn dead_letter_sql() -> String {
+fn dead_letter_sql(count: usize) -> String {
     format!(
         "UPDATE rullst_outbox FORCE INDEX (PRIMARY) SET status = 'dead_letter', claimed_by = '', claim_key = '', claim_expires_at_epoch = 0, last_error = ? \
          WHERE id IN ({}) AND stream = ? AND attempts >= ? AND (status = 'pending' OR (status = 'processing' AND claim_expires_at_epoch <= ?))",
-        placeholders(2 * SWEEP)
+        placeholders(count)
     )
 }
 
@@ -132,17 +134,18 @@ impl Claim<'_> {
                 return Ok(Ok(None));
             }
             let mut transaction = Orm::begin_transaction().await?;
+            let now = self.clock.now();
             let locked = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(lock_sql(window)));
             let locked = padded(&survey.eligible, 2 * window)
                 .fold(locked, |query, id| query.bind(id))
                 .bind(self.stream)
                 .bind(self.max_attempts)
-                .bind(self.now_epoch_seconds)
-                .bind(self.now_epoch_seconds)
+                .bind(now)
+                .bind(now)
                 .fetch_optional(&mut *transaction)
                 .await;
             match locked {
-                Ok(Some(id)) => return Ok(self.claim_locked(transaction, id).await),
+                Ok(Some(id)) => return Ok(self.claim_locked(transaction, id, now).await),
                 Ok(None) => {
                     if let Err(error) = transaction.rollback().await {
                         return Ok(Err(error));
@@ -157,21 +160,33 @@ impl Claim<'_> {
         Ok(Ok(None))
     }
 
+    /// Claims the row `id`, which `transaction` has locked, and commits.
+    async fn claim_locked(
+        &self,
+        mut transaction: Transaction<'_>,
+        id: i64,
+        now: i64,
+    ) -> Result<Option<ClaimedOutboxEvent>, sqlx::Error> {
+        let outcome = self.take(&mut transaction, id, now).await?;
+        Self::finish(transaction, outcome).await
+    }
+
     /// Dead-letters every exhausted row, then returns the eligible ones.
     async fn survey(&self, window: usize) -> Result<Result<Survey, sqlx::Error>, Error> {
         let pool = Orm::pool()?;
         loop {
+            let now = self.clock.now();
             let rows = sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(survey_sql(window)))
                 .bind(self.stream)
                 .bind(self.max_attempts)
                 .bind(self.stream)
                 .bind(self.max_attempts)
-                .bind(self.now_epoch_seconds)
+                .bind(now)
                 .bind(self.stream)
-                .bind(self.now_epoch_seconds)
+                .bind(now)
                 .bind(self.max_attempts)
                 .bind(self.stream)
-                .bind(self.now_epoch_seconds)
+                .bind(now)
                 .bind(self.max_attempts)
                 .fetch_all(pool)
                 .await;
@@ -182,21 +197,43 @@ impl Claim<'_> {
             if survey.exhausted.is_empty() {
                 return Ok(Ok(survey));
             }
-            let sweep =
-                sqlx::query(sqlx::AssertSqlSafe(dead_letter_sql())).bind(DEAD_LETTER_REASON);
-            let swept = padded(&survey.exhausted, 2 * SWEEP)
-                .fold(sweep, |query, id| query.bind(id))
-                .bind(self.stream)
-                .bind(self.max_attempts)
-                .bind(self.now_epoch_seconds)
-                .execute(pool)
-                .await;
-            match swept {
-                Ok(swept) if survey.sweep_again(swept.rows_affected()) => {}
-                Ok(_) => return Ok(Ok(survey)),
+            // None moved: another worker did it, or a proxy sent the read to
+            // a lagging replica, which reading again at once would repeat.
+            match self.dead_letter(pool, &survey.exhausted, now).await {
+                Ok(0) => return Ok(Ok(survey)),
+                Ok(_) => {}
                 Err(error) => return Ok(Err(error)),
             }
         }
+    }
+
+    /// Moves the rows of `ids` that are still exhausted, in statements that
+    /// each commit; returns how many.
+    async fn dead_letter(
+        &self,
+        pool: &RullstPool,
+        ids: &[i64],
+        now: i64,
+    ) -> Result<u64, sqlx::Error> {
+        let mut moved = 0;
+        for chunk in ids.chunks(SWEEP) {
+            let count = if chunk.len() > SHORT_SWEEP {
+                SWEEP
+            } else {
+                SHORT_SWEEP
+            };
+            let statement =
+                sqlx::query(sqlx::AssertSqlSafe(dead_letter_sql(count))).bind(DEAD_LETTER_REASON);
+            moved += padded(chunk, count)
+                .fold(statement, |query, id| query.bind(id))
+                .bind(self.stream)
+                .bind(self.max_attempts)
+                .bind(now)
+                .execute(pool)
+                .await?
+                .rows_affected();
+        }
+        Ok(moved)
     }
 }
 

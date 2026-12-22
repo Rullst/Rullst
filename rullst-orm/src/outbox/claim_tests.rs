@@ -1,4 +1,6 @@
-use super::claim::{DEADLOCK_RETRIES, retries_deadlock, retry_deadlocks, retry_pause, sqlstate};
+use super::claim::{
+    Clock, DEADLOCK_RETRIES, retries_deadlock, retry_deadlocks, retry_pause, sqlstate,
+};
 use crate::Error;
 use std::borrow::Cow;
 use std::time::Duration;
@@ -52,6 +54,13 @@ async fn run(driver: &str, errors: Vec<sqlx::Error>) -> (Result<u8, Error>, usiz
     })
     .await;
     (result, attempts)
+}
+
+#[test]
+fn a_claims_clock_goes_on_unless_it_is_fixed() {
+    let clock = |fixed| Clock { started: 7, fixed };
+    assert_eq!(clock(true).now(), 7);
+    assert!(clock(false).now() > 1_700_000_000);
 }
 
 #[test]

@@ -18,6 +18,8 @@ pub async fn exercise() {
     )
     .await;
 
+    a_long_sweep_does_not_use_up_the_lease().await;
+
     // Rows another transaction holds are skipped, not waited for, also when
     // they are more than one read of the candidates lists.
     let rows = (0..200)
@@ -26,12 +28,7 @@ pub async fn exercise() {
         })
         .collect::<Vec<_>>()
         .join(", ");
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO rullst_outbox (stream, event_key, event_kind, payload_json, status, attempts, claimed_by, claim_key, claim_expires_at_epoch, last_error, available_at_epoch, created_at_epoch, insert_token) VALUES {rows}"
-    )))
-    .execute(pool)
-    .await
-    .expect("insert the locked fixture");
+    insert(&rows).await;
     let mut holder = pool.begin().await.expect("begin the holder");
     let locked: Vec<i64> = sqlx::query_scalar(
         "SELECT id FROM rullst_outbox FORCE INDEX (PRIMARY) WHERE stream = 'locked' ORDER BY id LIMIT 199 FOR UPDATE",
@@ -54,4 +51,52 @@ pub async fn exercise() {
     assert!(claim().await.is_none(), "every other row is locked");
     holder.rollback().await.expect("release the rows");
     assert_eq!(claim().await.expect("the lowest id").id, locked[0]);
+}
+
+/// The lease starts when the row is claimed, not before the exhausted rows
+/// are dead-lettered, which takes longer than this lease.
+async fn a_long_sweep_does_not_use_up_the_lease() {
+    let pool = Orm::pool().expect("ORM pool");
+    for batch in 0..30 {
+        let rows = (0..1_000)
+            .map(|row| format!("('long', 'e{batch}-{row}', 'k', '{{}}', 'pending', 5, '', '', 0, '', 1, 1, 't')"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        insert(&rows).await;
+    }
+    insert("('long', 'free', 'k', '{}', 'pending', 0, '', '', 0, '', 1, 1, 't')").await;
+    let event = Outbox::claim_next("long", "worker", 1, 5)
+        .await
+        .expect("claim")
+        .expect("the free row");
+    assert_eq!((event.event_key.as_str(), event.attempts), ("free", 1));
+    let left = event.claim_expires_at_epoch - unix_now();
+    assert!(left >= 0, "the lease ended {} s ago", -left);
+    let (dead,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM rullst_outbox WHERE stream = 'long' AND status = 'dead_letter'",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("count dead letters");
+    assert_eq!(dead, 30_000);
+    sqlx::query("DELETE FROM rullst_outbox WHERE stream = 'long'")
+        .execute(pool)
+        .await
+        .expect("clear the long stream");
+}
+
+async fn insert(rows: &str) {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO rullst_outbox (stream, event_key, event_kind, payload_json, status, attempts, claimed_by, claim_key, claim_expires_at_epoch, last_error, available_at_epoch, created_at_epoch, insert_token) VALUES {rows}"
+    )))
+    .execute(Orm::pool().expect("ORM pool"))
+    .await
+    .expect("insert outbox rows");
+}
+
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("test clock must follow Unix epoch")
+        .as_secs() as i64
 }
