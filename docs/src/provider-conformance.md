@@ -148,7 +148,7 @@ drivers record into the shared `OfflineMailMock`, read with
 
 | Case | What a conforming driver does |
 | --- | --- |
-| `delivery.accepted` | a valid message is delivered once through `send`, `send_with_delivery_id` and `send_for_tenant`, with its recipient |
+| `delivery.accepted` | a valid message is delivered once through `send`, `send_with_delivery_id`, `send_for_tenant` and (since 13.1) `send_for_tenant_with_delivery_id`, with its recipient |
 | `headers.crlf_refused` | CR or LF in the subject, recipient, sender or Reply-To is a `ValidationError` and nothing is delivered |
 | `attachments.limits_enforced` | 33 attachments, one over 20 MiB, two over 25 MiB together, a CR/LF or path filename are refused; one small attachment is delivered intact |
 | `suppression.respected` | behind a `SuppressionGuard`, a suppressed recipient gets `SuppressedRecipient` on every path and nothing is delivered; another recipient is delivered |

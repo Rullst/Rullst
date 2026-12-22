@@ -33,7 +33,8 @@ when composing failover/retry transports, so a retry does not reuse an earlier
 suppression decision.
 
 The guard checks authoritative SQL state immediately before `send`,
-`send_for_tenant` and `send_with_delivery_id`. The normal Mail pipeline still
+`send_for_tenant`, `send_with_delivery_id` and
+`send_for_tenant_with_delivery_id`. The normal Mail pipeline still
 validates messages. `Mail::enqueue_for_tenant` preserves the trusted tenant
 context; `register_mail_handler` resolves the current driver when the worker
 dispatches. Feedback received after enqueue can therefore block delivery.
