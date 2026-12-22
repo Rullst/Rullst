@@ -243,6 +243,47 @@ fn a_flood_of_one_type_does_not_push_out_the_others() {
 }
 
 #[test]
+fn one_address_does_not_push_out_events_of_the_same_type_from_others() {
+    let store = SecurityStore::new();
+    let push = |details: &str, client: &str| {
+        store.push_local_event(LiveSecurityEvent::local("HONEYPOT", details, client));
+    };
+    push("first", "192.0.2.1");
+    push("second", "192.0.2.2");
+    for index in 0..500 {
+        push(&format!("flood {index}"), "192.0.2.99");
+    }
+    let details: Vec<String> = store
+        .live_events()
+        .into_iter()
+        .map(|event| event.details)
+        .collect();
+    assert_eq!(details.len(), MAX_LIVE_EVENTS);
+    assert_eq!(details[0], "flood 499");
+    assert_eq!(details[47..], ["flood 452", "second", "first"]);
+}
+
+/// The type is judged before the address, so changing addresses does not help
+/// a flood against the other types.
+#[test]
+fn a_flood_of_one_type_from_many_addresses_does_not_push_out_the_others() {
+    let store = SecurityStore::new();
+    store.push_local_event(LiveSecurityEvent::local("RBAC", "kept", "192.0.2.1"));
+    for index in 0..500 {
+        store.push_local_event(LiveSecurityEvent::local(
+            "XSS",
+            "flood",
+            format!("2001:db8::{index:x}"),
+        ));
+    }
+    let events = store.live_events();
+    assert_eq!(events.len(), MAX_LIVE_EVENTS);
+    assert_eq!(events[MAX_LIVE_EVENTS - 1].details, "kept");
+}
+
+/// A property that a feed keeping the newest events has too, not a regression
+/// test.
+#[test]
 fn among_equally_frequent_types_the_oldest_event_leaves() {
     let store = SecurityStore::new();
     for index in 0..=MAX_LIVE_EVENTS {

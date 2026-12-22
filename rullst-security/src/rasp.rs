@@ -22,7 +22,8 @@
 //! reads it once for all signatures, twice when it contains `%` or `+`, and
 //! JSON with an escape also string by string; a body over 64 KiB is inspected
 //! on Tokio's blocking pool, at most one per available CPU at once (at least
-//! two); further ones wait.
+//! two); further ones wait for a place without a time limit, holding their
+//! body, so put a request timeout outside this layer.
 //!
 //! **Operator duties:** keep parameterized SQL, typed validation, URL
 //! allowlists for outgoing requests and shell-free process APIs. Put a request
