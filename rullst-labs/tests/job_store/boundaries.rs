@@ -12,19 +12,15 @@ fn at(f: &Fixture, now: i64) {
 }
 
 #[tokio::test]
-async fn a_claim_needs_the_whole_lease_before_expiry() {
+async fn a_claim_needs_the_wall_time_plus_five_seconds_before_expiry() {
     let f = Fixture::new(4).await;
     submit(&f, "job-a").await;
     submit(&f, "job-b").await;
-    // Both expire at NOW + 300; the 10-second exercise needs more than its
-    // 25-second lease (wall limit plus 15 seconds) left.
-    at(&f, NOW + 274);
+    // Both expire at NOW + 300; the 10-second exercise needs 16 left.
+    at(&f, NOW + 284);
     let leased = f.store.claim_next().await.unwrap().unwrap();
     assert_eq!(leased.id(), &id("job-a"));
-    assert_eq!(leased.expires_at(), NOW + 274 + 25);
-    // Until 13.1 a job with 16 to 25 seconds left was claimed with a lease
-    // cut short at its expiry, as little as 6 seconds after the wall limit.
-    at(&f, NOW + 275);
+    at(&f, NOW + 285);
     assert!(f.store.claim_next().await.unwrap().is_none());
     let view = f
         .store
@@ -105,15 +101,15 @@ async fn reconciling_an_uncertain_attempt_needs_its_binding_and_time_for_a_retry
             .unwrap_err(),
         LabError::Conflict
     );
-    // A retry needs more than the 25-second lease of the 10-second exercise.
-    at(&f, NOW + 274);
+    // A retry needs more than the 10-second wall time plus five seconds.
+    at(&f, NOW + 284);
     let retried = f
         .store
         .reconcile_simulation_cleanup(&a, true)
         .await
         .unwrap();
     assert_eq!(retried.state, JobState::Queued);
-    at(&f, NOW + 275);
+    at(&f, NOW + 285);
     let expired = f
         .store
         .reconcile_simulation_cleanup(&b, true)

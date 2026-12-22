@@ -72,9 +72,13 @@ with confirmed teardown as `Rejected(TimeLimit)` (since 13.0.0-alpha.5): the
 job ends `Failed`, so the learner sees a time limit, not the `Cancelled` of
 their own cancellation.
 A job expires at the earlier of its `ttl_seconds` and the Submit permission's
-expiry, and is claimed only while more than the exercise's wall limit plus 15
-seconds remain (5 seconds before 13.1), so every lease ends 15 seconds after
-the wall limit. Grant Submit for longer than expected queueing plus that time;
+expiry, and is claimed only while more than the exercise's wall limit plus 5
+seconds remain; its lease then ends 15 seconds after the wall limit or at the
+job's expiry, whichever comes first, and `LeasedJob::report_margin` (13.1)
+tells the runner how much of those 15 seconds it has.
+`StoreConfig::strict_lease_margin` (13.1, opt-in) claims and accepts a job only
+with more than the wall limit plus 15 seconds, so every lease has the full
+margin. Grant Submit for longer than expected queueing plus that time;
 `submit` refuses a job that could never run (`InvalidInput` for a too-short
 TTL, `Expired` for a too-short permission).
 

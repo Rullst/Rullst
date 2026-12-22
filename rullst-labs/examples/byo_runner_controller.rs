@@ -140,8 +140,9 @@ async fn execute_claimed(
 /// confirmed, the limit itself is the attempt's outcome:
 /// `Rejected(TimeLimit)`, which `complete` records as a `Failed` job, so the
 /// learner sees a time limit rather than a cancellation. The report must
-/// reach `complete` before `job.expires_at()`, 15 seconds after the wall
-/// limit counted from the claim.
+/// reach `complete` before `job.expires_at()`: up to 15 seconds after the
+/// wall limit, but as little as 6 for a job claimed close to its expiry
+/// (`job.report_margin()` gives the exact figure).
 /// When teardown cannot be confirmed, the error
 /// takes the abandon/reconcile path instead.
 async fn attempt(

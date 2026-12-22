@@ -591,6 +591,7 @@ impl rullst_labs::sqlite::LeasedJob
 pub fn rullst_labs::sqlite::LeasedJob::expires_at(&self) -> i64
 pub fn rullst_labs::sqlite::LeasedJob::id(&self) -> &rullst_labs::Reference
 pub fn rullst_labs::sqlite::LeasedJob::input(&self) -> &rullst_labs::WorkerInput
+pub fn rullst_labs::sqlite::LeasedJob::report_margin(&self) -> i64
 pub fn rullst_labs::sqlite::LeasedJob::revision(&self) -> i64
 pub fn rullst_labs::sqlite::LeasedJob::scope(&self) -> &rullst_labs::Scope
 impl core::fmt::Debug for rullst_labs::sqlite::LeasedJob
@@ -648,6 +649,7 @@ pub struct rullst_labs::sqlite::StoreConfig
 impl rullst_labs::sqlite::StoreConfig
 pub fn rullst_labs::sqlite::StoreConfig::learner_jobs(self, maximum: u32) -> core::result::Result<Self, rullst_labs::LabError>
 pub fn rullst_labs::sqlite::StoreConfig::new(namespace: rullst_labs::Reference, max_jobs: u32, max_exercises: u32, profile: rullst_labs::ExecutionProfile) -> core::result::Result<Self, rullst_labs::LabError>
+pub fn rullst_labs::sqlite::StoreConfig::strict_lease_margin(self) -> Self
 pub fn rullst_labs::sqlite::StoreConfig::tenant_exercises(self, maximum: u32) -> core::result::Result<Self, rullst_labs::LabError>
 impl core::clone::Clone for rullst_labs::sqlite::StoreConfig
 impl core::fmt::Debug for rullst_labs::sqlite::StoreConfig

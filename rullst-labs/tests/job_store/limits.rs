@@ -4,8 +4,7 @@ use super::*;
 #[tokio::test]
 async fn submissions_that_could_never_be_claimed_are_refused() {
     let f = Fixture::new(2).await;
-    // The fixture exercise has a 10-second wall limit: a job needs more than
-    // its 25-second lease.
+    // The fixture exercise has a 10-second wall limit: a job needs over 15 s.
     let short = |ttl| {
         Submission::new(
             id("short"),
@@ -17,13 +16,13 @@ async fn submissions_that_could_never_be_claimed_are_refused() {
     };
     assert_eq!(
         f.store
-            .submit(&f.policy, &id("alice"), &scope(), short(25))
+            .submit(&f.policy, &id("alice"), &scope(), short(15))
             .await
             .unwrap_err(),
         LabError::InvalidInput
     );
     // A per-request Submit grant shorter than that would expire every job.
-    f.policy.0.store(NOW + 25, Ordering::SeqCst);
+    f.policy.0.store(NOW + 15, Ordering::SeqCst);
     assert_eq!(
         f.store
             .submit(&f.policy, &id("alice"), &scope(), submission("one"))
@@ -31,13 +30,13 @@ async fn submissions_that_could_never_be_claimed_are_refused() {
             .unwrap_err(),
         LabError::Expired
     );
-    f.policy.0.store(NOW + 26, Ordering::SeqCst);
+    f.policy.0.store(NOW + 16, Ordering::SeqCst);
     let queued = f
         .store
-        .submit(&f.policy, &id("alice"), &scope(), short(26))
+        .submit(&f.policy, &id("alice"), &scope(), short(16))
         .await
         .unwrap();
-    assert_eq!(queued.expires_at, NOW + 26);
+    assert_eq!(queued.expires_at, NOW + 16);
     let mut db = f.database().await;
     let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM labs_jobs")
         .fetch_one(&mut db)

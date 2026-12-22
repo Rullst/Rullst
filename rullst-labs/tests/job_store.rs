@@ -7,6 +7,8 @@ use support::*;
 mod boundaries;
 #[path = "job_store/limits.rs"]
 mod limits;
+#[path = "job_store/margin.rs"]
+mod margin;
 
 #[tokio::test]
 async fn ownership_idempotency_restart_and_cancel_preserve_one_submission() {

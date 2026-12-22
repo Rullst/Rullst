@@ -15,6 +15,7 @@ pub struct LeasedJob {
     pub(super) id: Reference,
     pub(super) revision: i64,
     pub(super) until: i64,
+    pub(super) claimed_at: i64,
     pub(super) input: WorkerInput,
 }
 impl LeasedJob {
@@ -30,20 +31,25 @@ impl LeasedJob {
     pub fn expires_at(&self) -> i64 {
         self.until
     }
+    /// Seconds between the wall limit, counted from the claim, and the lease
+    /// end (13.1): the time left to stop the worker, confirm teardown, sign
+    /// and report `Rejected(TimeLimit)`. It is 15 unless the job's expiry
+    /// capped the lease, and at least 6 (always 15 with
+    /// [`StoreConfig::strict_lease_margin`](super::StoreConfig::strict_lease_margin)).
+    /// Your own wall deadline starts after the claim, so stop the worker
+    /// early enough that the report still reaches `complete` within it.
+    pub fn report_margin(&self) -> i64 {
+        self.until
+            .saturating_sub(self.claimed_at)
+            .saturating_sub(i64::from(self.input.limits().wall_seconds()))
+    }
     pub fn input(&self) -> &WorkerInput {
         &self.input
     }
 }
-/// Seconds after the wall limit that a lease leaves the runner to stop the
-/// worker, confirm teardown, sign and report the attempt.
-const LEASE_MARGIN_SECONDS: i64 = 15;
-
-/// A lease's whole length: the wall limit plus the margin. A job is claimed,
-/// queued, or queued again only while more than this much lifetime remains,
-/// so every lease ends this long after its claim, before the job's expiry.
-pub(super) fn lease_seconds(wall_seconds: u32) -> i64 {
-    i64::from(wall_seconds) + LEASE_MARGIN_SECONDS
-}
+/// Seconds after the wall limit, counted from the claim, at which a lease ends
+/// unless the job's expiry comes first.
+pub(super) const LEASE_MARGIN_SECONDS: i64 = 15;
 
 /// Exhaustive on purpose: a worker continues only while its lease is `Active`,
 /// and a new status must make every controller decide again whether to stop.
@@ -68,7 +74,7 @@ impl<C: Clock> SqliteLabs<C> {
                 let revision=record.view.revision;
                 let (exercise,enabled)=self.load_exercise(&mut tx,&scope,&record.view.exercise.id,&record.view.exercise.revision).await?;
                 if exercise.digest()?!=record.view.exercise_digest { return Err(Error::Integrity); }
-                let needed=lease_seconds(exercise.limits().wall_seconds());
+                let needed=i64::from(exercise.limits().wall_seconds())+self.config.claim_margin();
                 if !enabled || record.view.expires_at.saturating_sub(tx.now)<=needed || record.attempts>=2 {
                     record.view.state=if enabled {JobState::Expired} else {JobState::Cancelled};
                     record.next(tx.now)?;
@@ -78,16 +84,14 @@ impl<C: Clock> SqliteLabs<C> {
                 let content=content.ok_or(Error::Integrity)?;
                 let payload=self.payload(&record,&content)?;
                 let mut nonce=[0u8;24]; SystemRandom::new().fill(&mut nonce).map_err(|_|Error::Storage)?;
-                // More than the whole lease is left (checked above), so the
-                // job's expiry no longer shortens it; the cap stays as a guard.
-                let until=tx.now.checked_add(needed).ok_or(Error::Clock)?.min(record.view.expires_at);
+                let until=tx.now.checked_add(i64::from(exercise.limits().wall_seconds())+LEASE_MARGIN_SECONDS).ok_or(Error::Clock)?.min(record.view.expires_at);
                 record.view.state=JobState::Running;
                 record.attempts=record.attempts.checked_add(1).ok_or(Error::Capacity)?;
                 record.lease=Some(Lease {nonce:Reference::new(hex::encode(nonce))?,until,revision:revision.checked_add(1).ok_or(Error::Capacity)?});
                 record.next(tx.now)?;
                 let input=WorkerInput::new(record.binding()?,payload.source,exercise.grader_cases().iter().map(|c|c.input).collect(),exercise.limits().clone())?;
                 self.save_job(&mut tx,&record,Some(&content),revision).await?;
-                let leased=LeasedJob {scope,id,revision:record.view.revision,until,input};
+                let leased=LeasedJob {scope,id,revision:record.view.revision,until,claimed_at:tx.now,input};
                 tx.narrow_deadline(until)?;tx.commit().await?;return Ok(Some(leased));
             }
             tx.commit().await?; Ok(None)
