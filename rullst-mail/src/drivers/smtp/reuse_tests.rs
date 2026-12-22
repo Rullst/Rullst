@@ -121,7 +121,8 @@ async fn a_session_the_relay_ended_closes_the_other_idle_connections_too() {
         ..Script::default()
     });
     let driver = reusing(&relay);
-    let (first, second) = tokio::join!(driver.send(&message("1")), driver.send(&message("2")));
+    let (one, two) = (message("1"), message("2"));
+    let (first, second) = tokio::join!(driver.send(&one), driver.send(&two));
     first.unwrap();
     second.unwrap();
     relay.wait_open(2).await;
