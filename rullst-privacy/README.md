@@ -381,11 +381,13 @@ Request fresh evidence after an uncertain outcome. Clock rollback fails closed.
 A claim rejected because a concurrent request committed a later second consumed
 nothing; the verifier repeats it, at most twice, once its trusted clock has
 advanced past the rejected sample. Skewed processes can still see this error.
-Do not lower the persisted clock or clear state to work around it.
+Do not lower the persisted clock or clear state to work around it, except by
+[the repair of a wrong stored time](#repairing-a-wrong-stored-time).
 A time past the year 9999, which a clock in milliseconds reports, is refused
 before it is stored (`AgeError::InvalidChallenge` here, `ConsentError::ClockRollback`
 in the consent stores; since 13.1.0), so one such call does not stop the store.
-A wrong time below that bound is stored, and later correct ones are refused.
+A wrong time below that bound is stored, and later correct ones are refused
+until that time comes or an operator repairs the store.
 Network filesystems, cross-host replication and PostgreSQL are outside this
 SQLite adapter's scope. Storage hardware must honor SQLite's durability guarantees.
 
@@ -443,6 +445,63 @@ promotion, replication acknowledgement policy, failover fencing and backup
 restores are external deployment responsibilities. A successful local commit
 does not certify an asynchronously replicated failover target. Neither adapter
 can detect arbitrary database rollback from that same database alone.
+
+## Repairing a wrong stored time
+
+A store that was used once with a clock set ahead keeps that time as its
+persisted clock and refuses every correct one (`ClockRollback`) until it comes.
+That is the rollback check at work: the store cannot tell which of the two times
+is wrong, so an operator has to. In both repairs `<now>` is the true time in Unix
+seconds at the moment of the statement.
+
+**Replay stores.** The claim at the wrong time also deleted the claims that it
+took for expired, so the proofs behind them must expire before the store
+answers again:
+
+1. Correct the clock of every host and stop every verifier of the store.
+2. Wait 15 minutes, the longest life of a challenge. Every claim the store lost
+   belongs to a challenge that has expired by then.
+3. Set the persisted clock to the true time, never to an earlier one, and start
+   the verifiers.
+
+```sql
+-- SQLite
+UPDATE rullst_age_replay_meta SET last_now = <now> WHERE id = 1;
+-- PostgreSQL
+UPDATE rullst_age_replay.metadata SET last_now = <now> WHERE id = 1;
+```
+
+Keep the claims in the table. The ones made at the wrong time count towards the
+capacity, and towards a subject limit, until that time has passed. If
+challenges were issued at the wrong time, also change the policy version: they
+are refused now, but would be valid for their lifetime once that time comes.
+
+**Consent stores.** Nothing was deleted, and expiry is judged at each check, so
+there is no waiting time. But a choice stored at the wrong time carries it, and
+that subject and purpose would still be refused, a withdrawal included. The
+repair turns such a grant into a withdrawal, because the true time of its expiry
+is unknown, and the person is asked again:
+
+1. Correct the clock of every host and stop every process that uses the store.
+2. Run both statements in one transaction, and start the processes.
+
+```sql
+-- SQLite; on PostgreSQL the tables are rullst_consent.choices and
+-- rullst_consent.metadata.
+UPDATE rullst_consent_choices SET revision = revision + 1,
+    choice = CASE choice WHEN 1 THEN 3 ELSE choice END,
+    changed_at = <now>, valid_until = 0 WHERE changed_at > <now>;
+UPDATE rullst_consent_meta SET last_now = <now> WHERE id = 1;
+```
+
+Until the repair the store refused withdrawals too, and it kept no record of
+them. Grants from before the wrong time are in force again after the repair, so
+first apply the withdrawals your application saw fail, or move the purpose to a
+new notice version, which asks everyone again.
+
+Both repairs also apply to a store that 13.0 or 13.1.0-rc.1 left with a time
+past the year 9999. Claims that expire after second 253402301699 can then be
+deleted: no time a store accepts makes their challenges valid.
 
 ## Recovery and application boundaries
 

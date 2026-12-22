@@ -5,5 +5,5 @@
   they store it. Such a time used to become the store's persisted clock, and
   every correct time after it failed until an operator edited the database.
   The replay stores answer `AgeError::InvalidChallenge` and the consent stores
-  `ConsentError::ClockRollback`. A store that already kept such a time still
-  needs that repair.
+  `ConsentError::ClockRollback`. The README describes the repair of a store
+  that already kept such a time, or another wrong one.

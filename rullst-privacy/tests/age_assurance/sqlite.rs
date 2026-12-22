@@ -424,3 +424,22 @@ async fn a_version_1_file_gains_the_subject_limit_and_keeps_its_claims() {
     assert_eq!(subjects, [None]);
     database.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn the_documented_repair_of_a_wrong_stored_time_works() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("replay.sqlite");
+    let store = SqliteReplayStore::open(&path, 4).await.unwrap();
+    replay::the_documented_repair_of_a_wrong_stored_time_works(&store, async |now| {
+        let statement = replay::documented_repair("UPDATE rullst_age_replay_meta ", now);
+        let mut database = connection(&path).await;
+        let changed = sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(&mut database)
+            .await
+            .unwrap();
+        assert_eq!(changed.rows_affected(), 1);
+        database.close().await.unwrap();
+    })
+    .await;
+    store.close().await;
+}

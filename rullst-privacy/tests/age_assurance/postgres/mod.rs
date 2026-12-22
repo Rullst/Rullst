@@ -69,6 +69,18 @@ async fn shared_replay_contract() {
     store.close().await;
     reset(&mut database).await;
     let store = PostgresReplayStore::initialize(&url, 10).await.unwrap();
+    replay::the_documented_repair_of_a_wrong_stored_time_works(&store, async |now| {
+        let statement = replay::documented_repair("UPDATE rullst_age_replay.metadata ", now);
+        let changed = sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(&mut database)
+            .await
+            .unwrap();
+        assert_eq!(changed.rows_affected(), 1);
+    })
+    .await;
+    store.close().await;
+    reset(&mut database).await;
+    let store = PostgresReplayStore::initialize(&url, 10).await.unwrap();
     assert!(store.claim(restart_nonce(), 3100, 3000).await.unwrap());
     store.close().await;
     fresh_process_replay().await;

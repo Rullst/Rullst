@@ -86,6 +86,23 @@ async fn shared_consent_contract() {
     store.close().await;
     reset(&mut database).await;
     let store = PostgresConsentStore::initialize(&url, 10).await.unwrap();
+    the_documented_repair_of_a_wrong_stored_time_works(store.clone(), async |now| {
+        let mut transaction = database.begin().await.unwrap();
+        for statement in documented_repair(now) {
+            let statement = statement
+                .replace("rullst_consent_choices", "rullst_consent.choices")
+                .replace("rullst_consent_meta", "rullst_consent.metadata");
+            sqlx::query(sqlx::AssertSqlSafe(statement))
+                .execute(&mut *transaction)
+                .await
+                .unwrap();
+        }
+        transaction.commit().await.unwrap();
+    })
+    .await;
+    store.close().await;
+    reset(&mut database).await;
+    let store = PostgresConsentStore::initialize(&url, 10).await.unwrap();
     let gate = ConsentGate::new(store.clone()).unwrap();
     grant(&gate, 0, 3000, 3100).await.unwrap();
     gate.withdraw_with_clock(&subject(), &purpose(), &Clock::at(3000))

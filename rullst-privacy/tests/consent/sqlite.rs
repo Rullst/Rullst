@@ -408,3 +408,25 @@ async fn a_clock_in_milliseconds_does_not_stop_the_store() {
         .unwrap();
     refuses_times_that_are_not_unix_seconds(store).await;
 }
+
+#[tokio::test]
+async fn the_documented_repair_of_a_wrong_stored_time_works() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("choices.db");
+    let store = SqliteConsentStore::initialize(&path, 8).await.unwrap();
+    super::the_documented_repair_of_a_wrong_stored_time_works(store.clone(), async |now| {
+        let options = sqlx::sqlite::SqliteConnectOptions::new().filename(&path);
+        let raw = sqlx::SqlitePool::connect_with(options).await.unwrap();
+        let mut transaction = raw.begin().await.unwrap();
+        for statement in documented_repair(now) {
+            sqlx::query(sqlx::AssertSqlSafe(statement))
+                .execute(&mut *transaction)
+                .await
+                .unwrap();
+        }
+        transaction.commit().await.unwrap();
+        raw.close().await;
+    })
+    .await;
+    store.close().await;
+}

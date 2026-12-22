@@ -413,3 +413,89 @@ async fn refuses_times_that_are_not_unix_seconds<S: ConsentStore + Clone>(store:
 async fn a_clock_in_milliseconds_does_not_stop_the_local_store() {
     refuses_times_that_are_not_unix_seconds(store()).await;
 }
+
+/// The README's two repair statements for the time `now`, on SQLite's tables.
+#[cfg(any(feature = "consent-sqlite", feature = "consent-postgres"))]
+fn documented_repair(now: i64) -> [String; 2] {
+    let readme = include_str!("../README.md");
+    ["choices", "meta"].map(|table| {
+        let from = readme
+            .find(&format!("UPDATE rullst_consent_{table} "))
+            .expect("the README has the statement");
+        let to = from + readme[from..].find(';').unwrap();
+        readme[from..to].replace("<now>", &now.to_string())
+    })
+}
+
+/// `store` is empty and `repair` runs [`documented_repair`] for the given time.
+#[cfg(any(feature = "consent-sqlite", feature = "consent-postgres"))]
+async fn the_documented_repair_of_a_wrong_stored_time_works<S: ConsentStore + Clone>(
+    store: S,
+    repair: impl AsyncFnOnce(i64),
+) {
+    const WRONG: i64 = 5_000_000;
+    let gate = ConsentGate::for_development(store);
+    let clock = Clock::at(1000);
+    let person = |name: &str| ConsentSubject::new(name, "school-1").unwrap();
+    let grant = |revision| submission(revision, ConsentChoice::Granted);
+    let (before, granted, declined) = (person("before"), person("granted"), person("declined"));
+    gate.choose_with_clock(&before, &purpose(), &grant(0), 9000, &clock)
+        .await
+        .unwrap();
+    clock.set(WRONG);
+    gate.choose_with_clock(&granted, &purpose(), &grant(0), WRONG + 900, &clock)
+        .await
+        .unwrap();
+    let refusal = submission(0, ConsentChoice::Declined);
+    gate.choose_with_clock(&declined, &purpose(), &refusal, 0, &clock)
+        .await
+        .unwrap();
+    clock.set(1100);
+    for person in [&before, &granted, &declined] {
+        assert_eq!(
+            gate.withdraw_with_clock(person, &purpose(), &clock).await,
+            Err(ConsentError::ClockRollback)
+        );
+    }
+
+    repair(1200).await;
+    clock.set(1199);
+    assert_eq!(
+        gate.allows_with_clock(&before, &purpose(), &clock).await,
+        Err(ConsentError::ClockRollback)
+    );
+    clock.set(1200);
+    for (person, choice, revision, changed_at, allowed) in [
+        (&before, ConsentChoice::Granted, 1, 1000, true),
+        (&granted, ConsentChoice::Withdrawn, 2, 1200, false),
+        (&declined, ConsentChoice::Declined, 2, 1200, false),
+    ] {
+        let state = gate
+            .current_with_clock(person, &purpose(), &clock)
+            .await
+            .unwrap();
+        assert_eq!(state.choice(), choice);
+        assert_eq!(state.revision(), revision);
+        assert_eq!(state.changed_at(), changed_at);
+        assert_eq!(
+            gate.allows_with_clock(person, &purpose(), &clock).await,
+            Ok(allowed)
+        );
+    }
+    // A form shown before the repair does not restore the grant; a new one does.
+    assert_eq!(
+        gate.choose_with_clock(&granted, &purpose(), &grant(1), 2000, &clock)
+            .await,
+        Err(ConsentError::RevisionConflict)
+    );
+    gate.choose_with_clock(&granted, &purpose(), &grant(2), 2000, &clock)
+        .await
+        .unwrap();
+    assert_eq!(
+        gate.allows_with_clock(&granted, &purpose(), &clock).await,
+        Ok(true)
+    );
+    gate.withdraw_with_clock(&before, &purpose(), &clock)
+        .await
+        .unwrap();
+}

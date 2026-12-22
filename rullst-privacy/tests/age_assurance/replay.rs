@@ -152,3 +152,44 @@ pub(super) async fn refuses_times_that_are_not_unix_seconds(store: &impl ReplayS
 async fn a_clock_in_milliseconds_does_not_stop_the_local_store() {
     refuses_times_that_are_not_unix_seconds(&MemoryReplayStore::new(4).unwrap()).await;
 }
+
+/// The README's repair statement that starts with `start`, for the time `now`.
+#[cfg(any(feature = "sqlite", feature = "postgres"))]
+pub(super) fn documented_repair(start: &str, now: i64) -> String {
+    let readme = include_str!("../../README.md");
+    let from = readme.find(start).expect("the README has the statement");
+    let to = from + readme[from..].find(';').unwrap();
+    readme[from..to].replace("<now>", &now.to_string())
+}
+
+/// `repair` runs the README's statement for the given time.
+#[cfg(any(feature = "sqlite", feature = "postgres"))]
+pub(super) async fn the_documented_repair_of_a_wrong_stored_time_works(
+    store: &impl ReplayStore,
+    repair: impl AsyncFnOnce(i64),
+) {
+    const WRONG: i64 = 5_000_000;
+    // The longest challenge, claimed right before the clock jumps ahead: the
+    // next claim deletes this one.
+    assert_eq!(store.claim([1; 32], 1900, 1000).await, Ok(true));
+    assert_eq!(store.claim([2; 32], WRONG + 900, WRONG).await, Ok(true));
+    assert_eq!(
+        store.claim([3; 32], 1950, 1050).await,
+        Err(AgeError::ClockRollback)
+    );
+
+    repair(1900).await;
+    // Whatever time a verifier reports now, the lost claim cannot be repeated.
+    assert_eq!(
+        store.claim([1; 32], 1900, 1900).await,
+        Err(AgeError::InvalidChallenge)
+    );
+    assert_eq!(
+        store.claim([1; 32], 1900, 1899).await,
+        Err(AgeError::ClockRollback)
+    );
+    assert_eq!(store.claim([3; 32], 2000, 1900).await, Ok(true));
+    assert_eq!(store.claim([3; 32], 2000, 1900).await, Ok(false));
+    // The claim made at the wrong time still stands when that time comes.
+    assert_eq!(store.claim([2; 32], WRONG + 900, WRONG).await, Ok(false));
+}
