@@ -91,8 +91,9 @@ impl StudioColumnKind {
     }
 
     /// Whether a key value's rendered text binds back to exactly that value.
-    /// Floating-point text is rounded (SQLite renders both `0.3` and
-    /// `0.1 + 0.2` as `0.3`), so it cannot address one row.
+    /// Floating-point text may be rounded, so it cannot address one row:
+    /// an older SQLite (3.46) renders both `0.3` and `0.1 + 0.2` as `0.3`,
+    /// and MySQL rounds a `FLOAT`. The kind decides, not the engine's version.
     pub(crate) const fn round_trips_as_key(self) -> bool {
         matches!(self, Self::Text | Self::Integer | Self::Boolean)
     }
