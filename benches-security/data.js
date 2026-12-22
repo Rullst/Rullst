@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797893756493,
+  "lastUpdate": 1797899666815,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -32040,6 +32040,60 @@ window.BENCHMARK_DATA = {
           {
             "name": "vault_secret/vault_secret_new_and_drop",
             "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "070fe38dacb70fbfddb30422f6bb4e515f3ea985",
+          "message": "feat(cli): give the generated credential limit a share per IPv6 /48 (#1084)\n\nThe credential_rate_limit of cargo rullst auth, the SaaS starter and the\nLMS example takes the client's budget, then a share for each IPv6 /48\n(120 a minute), and answers the framework's 429 beyond either. Adds the\nV13-CREDENTIAL-NETWORK-LIMIT review rule, a generated-project contract\nand docs.\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T20:40:02-03:00",
+          "tree_id": "4363617cba182bf8fd3cfec24dc6b72329474a6e",
+          "url": "https://github.com/Rullst/Rullst/commit/070fe38dacb70fbfddb30422f6bb4e515f3ea985"
+        },
+        "date": 1797899665969,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 5719,
+            "range": "± 110",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 546,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 12,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 13,
             "range": "± 0",
             "unit": "ns/iter"
           }
