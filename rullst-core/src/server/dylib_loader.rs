@@ -95,17 +95,17 @@ pub fn load_dylib_router(
     let lib = unsafe { libloading::Library::new(&temp_path)? };
     if let Err(e) = std::fs::remove_file(&temp_path) {
         #[cfg(not(target_os = "windows"))]
-        eprintln!(
+        crate::server::console::stderr_line(format_args!(
             "⚠️ Rullst: failed to remove temporary dylib file at {:?}: {}",
             temp_path, e
-        );
+        ));
         #[cfg(target_os = "windows")]
         {
             if !is_expected_loaded_library_removal_error(&e) {
-                eprintln!(
+                crate::server::console::stderr_line(format_args!(
                     "⚠️ Rullst: failed to remove temporary dylib file at {:?}: {}",
                     temp_path, e
-                );
+                ));
             }
         }
     }

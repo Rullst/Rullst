@@ -54,14 +54,14 @@ impl Server {
         let _ = crate::telemetry::init_telemetry();
         let app_config = Self::load_config().await?;
         let environment = resolve_environment(&app_config, &dotenv)?;
-        println!(
+        crate::server::console::stdout_line(format_args!(
             "{}",
             crate::server::project_settings::environment_notice(
                 environment,
                 &dotenv,
                 app_config.app.env.as_deref(),
             )
-        );
+        ));
         // `RullstConfig::environment` reports the same environment.
         crate::config::record_project_environment_selector(
             dotenv
@@ -177,12 +177,12 @@ impl Server {
         }
 
         if let Some(db_url) = &self.db_url {
-            println!("Initializing Orm database pool...");
+            crate::server::console::stdout_line(format_args!("Initializing Orm database pool..."));
             let config = crate::server::database_url::orm_config(&app_config.database);
             Orm::init_with_config(db_url, config)
                 .await
                 .map_err(|error| ServerError::Database(error.to_string()))?;
-            println!("Database initialized successfully.");
+            crate::server::console::stdout_line(format_args!("Database initialized successfully."));
         }
 
         Ok(())
@@ -269,10 +269,10 @@ impl Server {
         if development_console_enabled(cfg!(debug_assertions), environment)
             && addr.ip().is_unspecified()
         {
-            eprintln!(
+            crate::server::console::stderr_line(format_args!(
                 "⚠️  Rullst Dev: Self-Healing Console mounted on /_rullst/*\n\
                    Set RULLST_ENV=production to disable before deploying."
-            );
+            ));
         }
         // Release builds too: an unset environment is Development.
         if let Some(warning) = insecure_listen_warning(environment, addr.ip()) {
@@ -304,17 +304,17 @@ impl Server {
         let is_dev = true;
         let reload_token = resolve_hot_reload_token()?;
 
-        println!(
+        crate::server::console::stdout_line(format_args!(
             "\x1b[36mRullst: initializing the authenticated development-library reload boundary...\x1b[0m"
-        );
+        ));
 
         let (initial_router, library) = match load_dylib_router(&lib_path, is_dev) {
             Ok(r) => r,
             Err(e) => {
-                println!(
+                crate::server::console::stdout_line(format_args!(
                     "\x1b[31m❌ Failed to load initial dylib: {}. Make sure the dynamic library was compiled by running 'cargo build --lib'.\x1b[0m",
                     e
-                );
+                ));
                 return Err(ServerError::HotReload(e.to_string()));
             }
         };
@@ -342,14 +342,14 @@ impl Server {
             behavior,
         };
 
-        println!(
+        crate::server::console::stdout_line(format_args!(
             "Rullst framework serving on http://{} (authenticated development hot reload)",
             addr
-        );
-        println!(
+        ));
+        crate::server::console::stdout_line(format_args!(
             "🚀 Visit: http://localhost:{} to see the result!",
             addr.port()
-        );
+        ));
 
         let listener = tokio::net::TcpListener::bind(addr).await?;
         mark_lifecycle_ready(self.lifecycle.as_ref())?;
@@ -383,14 +383,14 @@ impl Server {
             app_config.app.behavior,
         )?;
 
-        println!(
+        crate::server::console::stdout_line(format_args!(
             "{}",
             super::listen::listen_notice(addr, behind_trusted_proxy)
-        );
-        println!(
+        ));
+        crate::server::console::stdout_line(format_args!(
             "🚀 Visit: http://localhost:{} to see the result!",
             addr.port()
-        );
+        ));
 
         let listener = tokio::net::TcpListener::bind(addr).await?;
         mark_lifecycle_ready(lifecycle.as_ref())?;
