@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797916402805,
+  "lastUpdate": 1797922687544,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst ORM Benchmark": [
@@ -130361,6 +130361,210 @@ window.BENCHMARK_DATA = {
             "name": "orm_comparison/sqlite/insert_delete/seaorm",
             "value": 199056,
             "range": "± 26943",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "901c61438bfc7b6e088b3c08f7157a470a38c05e",
+          "message": "feat(core): stream SQLite backup snapshots and lift the 256 MiB cap (#1059)\n\n* feat(core): stream SQLite backup snapshots and lift the 256 MiB cap\n\nBackups hash and upload the VACUUM INTO copy in 64 KiB buffers; restores\nwrite the download to their temporary file as it arrives, hashing on the\nblocking pool. S3/R2 PUTs are signed with the precomputed SHA-256, and\nsnapshots above 5 GiB go in parts with storage-multipart. Blocking jobs stop\nat the next chunk when their future is dropped and remove their file; a\ndropped upload in parts is aborted.\n\nmax_backup_bytes has no ceiling (default 64 MiB); backups check the pages\nin use before VACUUM INTO, restores check the recorded size before the\ndownload. Free space is checked before writing (statvfs,\nGetDiskFreeSpaceExW): new SqliteBackupError::InsufficientSpace.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(core): refresh fuzz lockfiles and move streamed copies out of async bodies\n\nThe new direct libc dependency of rullst-core is recorded in the fuzz\nlockfiles. The download copy and a test's polling loop move into plain\nfunctions run by the blocking job.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): cover the mutants the streamed snapshot diff left alive\n\nBoundary tests for the mock and live download limits and the free-space\ncheck, a transport failure kept apart from a changed file, the request\nbody's length and end, and a head recorded from small reads (now sliced\nwith saturating_sub). Variants compiled only without storage-multipart or\noff Linux are skipped by the all-features Linux campaign. Bunny, dropped\nand malformed-answer tests move to stream_more_tests.rs.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): skip the upload size check's delegation in all-features mutation runs\n\nWith storage-multipart, which the campaign always enables, every\ndestination accepts any size, so replacing the delegation with Ok(()) is\nequivalent there; the refusing build is covered by its own test.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(core): state what early answers and runtime shutdown leave, test the mock capacity\n\nThe spec no longer says a partial object never gets a record: a server\nthat answers before the whole body arrived can leave one, which a default\nrestore refuses. A dropped upload in parts is not aborted during runtime\nshutdown or during the abort after a failed part; the lifecycle rule\nremoves those parts. fits_mock is tested with sparse files instead of\nbeing skipped.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): let the last cancelled-restore attempt finish on a slow runner\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(core): remove a cancelled restore's temporary file on Windows after SQLite closes it\n\nA restore dropped during PRAGMA integrity_check or the WAL switch dropped\nits cleanup guard while SQLite still held the staged file open, and\nWindows refuses to delete an open file. The checks now run in a task that\nowns the guard, so it is dropped only after the connections are closed.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T03:34:24-03:00",
+          "tree_id": "89a5b05de7fb3da4c17a76f34432351cbdeb1c07",
+          "url": "https://github.com/Rullst/Rullst/commit/901c61438bfc7b6e088b3c08f7157a470a38c05e"
+        },
+        "date": 1797922686569,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "cpu/validate_identifier/short",
+            "value": 8,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/qualified",
+            "value": 12,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/invalid",
+            "value": 25,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/to_json/user",
+            "value": 158,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/from_json/user",
+            "value": 184,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/query_builder/build",
+            "value": 175,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/save/insert",
+            "value": 1680422,
+            "range": "± 905037",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/find_by_id",
+            "value": 28464,
+            "range": "± 556",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/where_eq_first",
+            "value": 29880,
+            "range": "± 612",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/count",
+            "value": 27544,
+            "range": "± 684",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/all_limit_10",
+            "value": 36187,
+            "range": "± 1414",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/1",
+            "value": 28555,
+            "range": "± 810",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/10",
+            "value": 36659,
+            "range": "± 1266",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/50",
+            "value": 98136,
+            "range": "± 1918",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/100",
+            "value": 182535,
+            "range": "± 3308",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/rullst",
+            "value": 52249,
+            "range": "± 1644",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/diesel",
+            "value": 2237,
+            "range": "± 87",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/seaorm",
+            "value": 71068,
+            "range": "± 4562",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/rullst",
+            "value": 54707,
+            "range": "± 3996",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/diesel",
+            "value": 2385,
+            "range": "± 35",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/seaorm",
+            "value": 73889,
+            "range": "± 5762",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/rullst",
+            "value": 53745,
+            "range": "± 3464",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/diesel",
+            "value": 1883,
+            "range": "± 63",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/seaorm",
+            "value": 68422,
+            "range": "± 8044",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/rullst",
+            "value": 57075,
+            "range": "± 2518",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/diesel",
+            "value": 4068,
+            "range": "± 104",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/seaorm",
+            "value": 72359,
+            "range": "± 3578",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/rullst",
+            "value": 266194,
+            "range": "± 17848",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/diesel",
+            "value": 73753,
+            "range": "± 4853",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/seaorm",
+            "value": 200835,
+            "range": "± 18372",
             "unit": "ns/iter"
           }
         ]
