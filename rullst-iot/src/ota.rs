@@ -342,7 +342,11 @@ impl OtaManager {
     /// example when an acknowledgement is lost. When a retry of that same
     /// manifest's commit then reports that the store already holds exactly its
     /// counter, and a fresh [`RollbackCounterStore::load`] confirms it, the
-    /// earlier commit is completed and the receipt is returned. Any other
+    /// earlier commit is completed and the receipt is returned, unless the
+    /// store recorded another manifest with that counter (13.1). A store that
+    /// records no manifest cannot tell an update that another manager
+    /// committed with the same counter, so use one manager per device or
+    /// implement [`RollbackCounterStore::load_committed_manifest`]. Any other
     /// conflict, including one for a manifest this manager never attempted,
     /// means this manager is stale and should be reconstructed from the store
     /// before another update is verified. Platform code should flash
@@ -372,6 +376,7 @@ impl OtaManager {
             if self.uncertain_commit.as_ref() == Some(&manifest)
                 && reports_committed_counter(error, manifest.rollback_counter)
                 && counter_store.load() == Ok(manifest.rollback_counter)
+                && self.may_have_committed_pending(counter_store)
             {
                 return Ok(self.apply_verified_manifest(manifest));
             }

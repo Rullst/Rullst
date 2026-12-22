@@ -12,3 +12,8 @@
   manifest with the same counter is still refused
   (`OtaError::NotTheCommittedUpdate`), and a store without the new methods
   works as before.
+- `rullst-iot`: the retry of an OTA commit whose outcome was unknown returned
+  a receipt also when another manager had meanwhile committed a different
+  image with the same counter. With a store that records the committed manifest
+  it is now refused; a store with the counter alone cannot tell the two apart
+  and keeps the earlier result.

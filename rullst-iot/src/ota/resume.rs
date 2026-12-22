@@ -98,6 +98,17 @@ impl OtaManager {
         Ok(())
     }
 
+    /// Whether a retried commit may be completed: the store recorded the
+    /// pending manifest with its counter, or records none, as in 13.0.
+    pub(super) fn may_have_committed_pending<S: RollbackCounterStore>(
+        &self,
+        counter_store: &mut S,
+    ) -> bool {
+        counter_store
+            .load_committed_manifest()
+            .is_ok_and(|digest| digest.is_none_or(|digest| digest == self.pending_digest))
+    }
+
     /// The commit of a resumed update: the counter already moved, so the
     /// store only confirms that nothing was committed since.
     pub(super) fn finish_resumed<S: RollbackCounterStore>(

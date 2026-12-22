@@ -20,6 +20,10 @@ struct Store {
     transitions: usize,
     load_error: Option<RollbackCounterError>,
     manifest_error: Option<RollbackCounterError>,
+    /// The next transition fails without a change.
+    commit_error: Option<RollbackCounterError>,
+    /// The next transition succeeds but reports a failure.
+    lose_acknowledgement: bool,
 }
 
 impl RollbackCounterStore for Store {
@@ -56,9 +60,15 @@ impl RollbackCounterStore for Store {
         proposed: u64,
         manifest_sha256: &[u8; 32],
     ) -> Result<(), RollbackCounterError> {
+        if let Some(error) = self.commit_error.take() {
+            return Err(error);
+        }
         self.compare_and_set(expected, proposed)?;
         if !self.counter_only {
             self.manifest = Some(*manifest_sha256);
+        }
+        if std::mem::take(&mut self.lose_acknowledgement) {
+            return Err(RollbackCounterError::Unavailable);
         }
         Ok(())
     }
@@ -340,4 +350,68 @@ fn a_digest_stored_without_its_counter_never_skips_the_transition() {
         .commit_verified_update_with_store(&mut store)
         .unwrap();
     assert_eq!((store.counter, store.transitions), (9, 1));
+}
+
+#[test]
+fn a_retry_never_completes_the_commit_of_another_image() {
+    for (counter_only, refused) in [(false, true), (true, false)] {
+        let mut store = Store {
+            counter_only,
+            ..Store::default()
+        };
+        let first = signed("resume-board", "12.1.0", 8, IMAGE);
+        let other = signed("resume-board", "12.1.1", 8, IMAGE);
+        let mut manager = boot(&mut store);
+        manager.verify_update(&first.0, IMAGE, &first.1).unwrap();
+        // The outcome of the first attempt is unknown: it changed nothing.
+        store.commit_error = Some(RollbackCounterError::Unavailable);
+        assert!(
+            manager
+                .commit_verified_update_with_store(&mut store)
+                .is_err()
+        );
+        commit_then_lose_power(&mut store, &other);
+        let retried = manager.commit_verified_update_with_store(&mut store);
+        if refused {
+            assert_eq!(
+                retried,
+                Err(RollbackCounterError::Conflict {
+                    expected: 0,
+                    actual: 8
+                }
+                .into())
+            );
+            assert_eq!(manager.firmware_version(), "12.0.0");
+            assert_eq!(manager.status(), OtaStatus::Verified);
+        } else {
+            // As in 13.0: the counter alone cannot tell the images apart.
+            assert_eq!(retried.unwrap().version(), "12.1.0");
+        }
+    }
+}
+
+#[test]
+fn a_retry_completes_a_recorded_commit_whose_acknowledgement_was_lost() {
+    let mut store = Store {
+        lose_acknowledgement: true,
+        ..Store::default()
+    };
+    let update = signed("resume-board", "12.1.0", 8, IMAGE);
+    let mut manager = boot(&mut store);
+    manager.verify_update(&update.0, IMAGE, &update.1).unwrap();
+    for unreadable in [None, Some(RollbackCounterError::Unavailable)] {
+        // The second attempt cannot read which manifest was recorded.
+        store.manifest_error = unreadable;
+        assert!(
+            manager
+                .commit_verified_update_with_store(&mut store)
+                .is_err()
+        );
+        assert_eq!(manager.status(), OtaStatus::Verified);
+    }
+    let receipt = manager
+        .commit_verified_update_with_store(&mut store)
+        .unwrap();
+    assert_eq!(receipt.version(), "12.1.0");
+    assert_eq!((store.counter, store.transitions), (8, 1));
 }

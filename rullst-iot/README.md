@@ -195,6 +195,9 @@ a completed write whose acknowledgement was lost. A retry of
 commit when the store reports, and a fresh `load` confirms, exactly its
 counter. An equal stored counter reached any other way remains a conflict:
 a stale manager or a different image carrying the same counter is refused.
+A store that keeps only the counter cannot see that another manager committed
+a different image with it between the two attempts; one that records the
+manifest (below) refuses that retry (13.1).
 The framework cannot make counter storage and boot selection one
 hardware-atomic operation. A power loss between them leaves the old firmware
 running with the new counter; since 13.1

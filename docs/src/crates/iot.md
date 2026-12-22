@@ -207,7 +207,10 @@ success. If a store reports a failure after committing, for example because an
 acknowledgement was lost, a retry of that same manifest completes the commit
 once the store reports, and a fresh `load` confirms, exactly its counter. A
 stale manager, or a different image with the same counter, still receives the
-conflict. The framework tests
+conflict. When two managers share a store and publish two images with one
+counter, only a store that records the committed manifest (13.1, below) can
+refuse the retry of the one that was not committed; a store with the counter
+alone completes it. The framework tests
 restart/replay, transient retry, corruption and stale-writer conflict at the
 adapter boundary, but those tests do not certify a particular flash, secure
 element or board.
