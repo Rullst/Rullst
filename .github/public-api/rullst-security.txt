@@ -245,6 +245,7 @@ pub fn rullst_security::HoneypotState::is_banned(&self, ip: &str) -> bool
 pub fn rullst_security::HoneypotState::is_trap(&self, path: &str) -> bool
 pub fn rullst_security::HoneypotState::new(trap_paths: alloc::vec::Vec<alloc::string::String>) -> Self
 pub fn rullst_security::HoneypotState::try_with_limits(trap_paths: alloc::vec::Vec<alloc::string::String>, ban_ttl: core::time::Duration, max_bans: usize) -> core::result::Result<Self, rullst_security::SecurityError>
+pub fn rullst_security::HoneypotState::unban_ip(&self, ip: &str) -> bool
 impl core::clone::Clone for rullst_security::HoneypotState
 impl core::default::Default for rullst_security::HoneypotState
 impl core::fmt::Debug for rullst_security::HoneypotState

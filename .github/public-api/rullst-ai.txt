@@ -530,6 +530,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for rullst_ai::DurableAuditSnapshot
 impl core::panic::unwind_safe::UnwindSafe for rullst_ai::DurableAuditSnapshot
 pub struct rullst_ai::DurableToolAuditTrail
 impl rullst_ai::DurableToolAuditTrail
+pub fn rullst_ai::DurableToolAuditTrail::discard_torn_tail(path: impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<u64, rullst_ai::DurableAuditError>
 pub fn rullst_ai::DurableToolAuditTrail::entries(&self) -> core::result::Result<alloc::vec::Vec<rullst_ai::RecordedToolAuditEvent>, rullst_ai::DurableAuditError>
 pub fn rullst_ai::DurableToolAuditTrail::snapshot(&self) -> core::result::Result<rullst_ai::DurableAuditSnapshot, rullst_ai::DurableAuditError>
 pub fn rullst_ai::DurableToolAuditTrail::try_open(path: impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<Self, rullst_ai::DurableAuditError>
@@ -1425,6 +1426,7 @@ impl core::marker::Unpin for rullst_ai::providers::openai_compatible::OpenAiComp
 pub mod rullst_ai::rag
 pub struct rullst_ai::rag::DurableRagAuditTrail
 impl rullst_ai::rag::DurableRagAuditTrail
+pub fn rullst_ai::rag::DurableRagAuditTrail::discard_torn_tail(path: impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<u64, rullst_ai::DurableAuditError>
 pub fn rullst_ai::rag::DurableRagAuditTrail::entries(&self) -> core::result::Result<alloc::vec::Vec<rullst_ai::rag::RecordedRagAuditEvent>, rullst_ai::DurableAuditError>
 pub fn rullst_ai::rag::DurableRagAuditTrail::snapshot(&self) -> core::result::Result<rullst_ai::DurableAuditSnapshot, rullst_ai::DurableAuditError>
 pub fn rullst_ai::rag::DurableRagAuditTrail::try_open(path: impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<Self, rullst_ai::DurableAuditError>

@@ -3067,6 +3067,7 @@ pub rullst_core::security::SecurityStore::timing_guard_protected_count: core::sy
 impl rullst_core::security::SecurityStore
 pub fn rullst_core::security::SecurityStore::active_banned_count(&self) -> usize
 pub fn rullst_core::security::SecurityStore::active_bans(&self) -> alloc::vec::Vec<rullst_core::security::BannedIpRecord>
+pub fn rullst_core::security::SecurityStore::forget_ban(&self, ip: &str) -> usize
 pub fn rullst_core::security::SecurityStore::global() -> &'static rullst_core::security::SecurityStore
 pub fn rullst_core::security::SecurityStore::honeypot_route_hits(&self) -> alloc::vec::Vec<(alloc::string::String, u64)>
 pub fn rullst_core::security::SecurityStore::inc_cswsh_blocks(&self)
