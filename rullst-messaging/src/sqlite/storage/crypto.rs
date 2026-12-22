@@ -11,6 +11,10 @@ use zeroize::Zeroizing;
 const MAGIC: &[u8; 8] = b"RLMSGDB1";
 const NONCE_BYTES: usize = 12;
 const TAG_BYTES: usize = 16;
+
+/// Bytes a sealed envelope adds to its plaintext besides the key ID: the
+/// format marker, the key ID length byte, the nonce and the tag.
+pub(super) const ENVELOPE_BYTES: usize = MAGIC.len() + 1 + NONCE_BYTES + TAG_BYTES;
 const DOMAIN: &[u8] = b"rullst.messaging.sqlite.aes-256-gcm.v1";
 
 pub(super) fn seal(

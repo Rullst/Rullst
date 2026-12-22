@@ -38,6 +38,9 @@ ALLOWED = (
     "examples/blog/src/lib.rs",
     "rullst-core/src/radar.rs",
     "rullst-core/src/server/dylib_loader.rs",
+    # Free space before a SQLite backup or restore writes (`statvfs`,
+    # `GetDiskFreeSpaceExW`).
+    "rullst-core/src/storage/stream/space.rs",
 )
 
 SKIPPED_DIRECTORIES = {".git", "fuzz", "node_modules", "target"}

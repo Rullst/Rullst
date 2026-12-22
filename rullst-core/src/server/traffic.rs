@@ -82,22 +82,73 @@ fn head_bytes(request: &Request) -> usize {
         })
 }
 
-/// Where `Server` mounts its rate limiter: under `[app] behavior = "13.1"`
-/// inside the security baseline, before the WAF and CSRF read a body (the
-/// second value), and under `"13.0"` inside Traffic Shield, after the
-/// baseline (the first value), as 13.0.0 did.
-pub(crate) fn place_rate_limit(
+/// `Server`'s Traffic Shield and rate limiter where `[app] behavior = "13.1"`
+/// places them: inside the security baseline, before the WAF screens the
+/// request and CSRF reads its body.
+///
+/// A request that [`exempt`] names bypasses both. Any other is admitted
+/// through the shield first, which counts it as active until its response
+/// (or its future dropped) ends it, then takes a token of the limiter; a
+/// request either refuses has nothing of its head screened or its body read.
+#[derive(Clone)]
+pub(crate) struct BaselineAdmission {
+    shield: Option<TrafficShield>,
     limiter: Option<RateLimiter>,
+    dev_reload_mounted: bool,
+}
+
+impl BaselineAdmission {
+    /// `next` for `request` if the shield and the limiter admit it, else
+    /// the refusal of the first that does not.
+    pub(crate) async fn run(&self, request: Request, next: impl crate::security::Run) -> Response {
+        if exempt(&request, self.dev_reload_mounted) {
+            return next.run(request).await;
+        }
+        let _active = match &self.shield {
+            Some(shield) => match crate::resilience::admit_through_shield(shield).await {
+                Ok(active) => Some(active),
+                Err(refusal) => return refusal.response(),
+            },
+            None => None,
+        };
+        if let Some(refusal) = self
+            .limiter
+            .as_ref()
+            .and_then(|limiter| limiter.refusal(&request))
+        {
+            return refusal;
+        }
+        next.run(request).await
+    }
+}
+
+/// Where `Server` mounts its Traffic Shield and rate limiter: under
+/// `[app] behavior = "13.1"` inside the security baseline, before the WAF and
+/// CSRF read a request (the third value), and under `"13.0"` after the
+/// baseline and lifecycle admission, the limiter inside the shield (the
+/// first two values), as 13.0.0 did.
+pub(crate) fn place_traffic_controls(
+    limiter: Option<RateLimiter>,
+    shield: Option<TrafficShield>,
     behavior: BehaviorVersion,
     dev_reload_mounted: bool,
-) -> (Option<RateLimiter>, Option<ServerRateLimit>) {
-    match limiter {
-        Some(limiter) if behavior.rate_limits_before_request_checks() => (
-            None,
-            Some(ServerRateLimit::new(limiter, dev_reload_mounted)),
-        ),
-        limiter => (limiter, None),
+) -> (
+    Option<RateLimiter>,
+    Option<TrafficShield>,
+    Option<BaselineAdmission>,
+) {
+    if !behavior.admits_before_request_checks() || (limiter.is_none() && shield.is_none()) {
+        return (limiter, shield, None);
     }
+    (
+        None,
+        None,
+        Some(BaselineAdmission {
+            shield,
+            limiter,
+            dev_reload_mounted,
+        }),
+    )
 }
 
 /// Layers the optional rate limiter and Traffic Shield around `router`.
@@ -278,17 +329,36 @@ mod tests {
         );
     }
 
-    #[test]
-    fn behavior_13_1_moves_the_limiter_into_the_baseline() {
+    #[tokio::test]
+    async fn behavior_13_1_moves_the_shield_and_limiter_into_the_baseline() {
         let limiter = || Some(RateLimiter::new(RateLimitConfig::per_hour(1.0)));
-        let (inner, baseline) = place_rate_limit(limiter(), BehaviorVersion::V13_0, false);
-        assert!(inner.is_some() && baseline.is_none());
-        let (inner, baseline) = place_rate_limit(limiter(), BehaviorVersion::V13_1, true);
-        assert!(inner.is_none());
-        assert!(baseline.is_some_and(|limit| limit.dev_reload_mounted));
+        let shield = || {
+            Some(TrafficShield::new(
+                TrafficShieldConfig::new().with_db_probe(false),
+            ))
+        };
+        let (inner_limiter, inner_shield, baseline) =
+            place_traffic_controls(limiter(), shield(), BehaviorVersion::V13_0, false);
+        assert!(inner_limiter.is_some() && inner_shield.is_some() && baseline.is_none());
+        for (limiter, shield) in [(limiter(), shield()), (limiter(), None), (None, shield())] {
+            let expected = (limiter.is_some(), shield.is_some());
+            let (inner_limiter, inner_shield, baseline) =
+                place_traffic_controls(limiter, shield, BehaviorVersion::V13_1, true);
+            assert!(inner_limiter.is_none() && inner_shield.is_none());
+            let baseline = baseline.unwrap();
+            assert!(baseline.dev_reload_mounted);
+            assert_eq!(
+                (baseline.limiter.is_some(), baseline.shield.is_some()),
+                expected
+            );
+            if let Some(shield) = baseline.shield {
+                shield.shutdown();
+            }
+        }
         for behavior in [BehaviorVersion::V13_0, BehaviorVersion::V13_1] {
-            let (inner, baseline) = place_rate_limit(None, behavior, false);
-            assert!(inner.is_none() && baseline.is_none());
+            let (inner_limiter, inner_shield, baseline) =
+                place_traffic_controls(None, None, behavior, false);
+            assert!(inner_limiter.is_none() && inner_shield.is_none() && baseline.is_none());
         }
     }
 

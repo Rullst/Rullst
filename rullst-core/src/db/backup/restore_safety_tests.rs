@@ -1,4 +1,4 @@
-//! What a restore keeps of the database it replaces (RSR-CD-05, RSR-CD-12).
+//! What a restore keeps of the database it replaces.
 
 use super::*;
 use sqlx::Connection as _;

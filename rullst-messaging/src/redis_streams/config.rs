@@ -38,6 +38,12 @@ impl RedisBrokerConfig {
                 "maximums are 10000 messages, 128 groups and one MiB per payload",
             ));
         }
+        if broker.max_retained_bytes().is_some() || broker.max_receive_bytes().is_some() {
+            return Err(invalid(
+                "Redis profile byte limits",
+                "the adapter's byte ceilings are fixed at 64 MiB retained and 4 MiB per response",
+            ));
+        }
         let config = Self {
             broker,
             generation: Namespace::try_new(generation)?,

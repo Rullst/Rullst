@@ -239,20 +239,24 @@ fn at_most_64_image_tags_are_inspected() {
 #[test]
 fn long_and_unclosed_tags_are_read_in_bounded_time() {
     let started = std::time::Instant::now();
-    // About 300 KiB each. An unclosed tag runs to the end of the text, and
-    // its sweep covers every tag after it.
+    // About 300 KiB each, read by the HTML reader itself: the guardrail
+    // refuses any text over 64 KiB with an image tag unread. An unclosed
+    // tag runs to the end of the text, and its sweep covers every tag after
+    // it.
+    let reads_remote = html_images::has_remote_image;
     let unclosed = "<img a ".repeat(40_000);
-    assert_eq!(threat(&unclosed), None);
+    assert!(!reads_remote(&unclosed));
+    assert_eq!(threat(&unclosed), BLOCKED);
     let remote_at_end = format!("{unclosed} src=//evil.example/x");
-    assert_eq!(threat(&remote_at_end), BLOCKED);
+    assert!(reads_remote(&remote_at_end));
     // Tags that all close far away, before the end: the 65th is refused.
     let far = format!("{}> end", "<img a ".repeat(40_000));
-    assert_eq!(threat(&far), BLOCKED);
+    assert!(reads_remote(&far));
     assert_eq!(threat(&format!("{}> end", "<img a ".repeat(64))), None);
     let pairs = format!("<img {}>", "src=a.png ".repeat(30_000));
-    assert_eq!(threat(&pairs), BLOCKED);
+    assert!(reads_remote(&pairs));
     let quotes = format!("<img {}>", "src=\"".repeat(60_000));
-    assert_eq!(threat(&quotes), BLOCKED);
+    assert!(reads_remote(&quotes));
     assert!(
         started.elapsed() < std::time::Duration::from_secs(20),
         "{:?}",

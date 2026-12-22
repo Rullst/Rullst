@@ -144,7 +144,7 @@ async fn the_connection_refuses_every_write_to_the_database_it_reads() {
     assert!(matches!(delete, Err(ExecuteError::Database)), "{delete:?}");
     assert_eq!(fixture.count().await, 5);
 
-    // The text of RSR-SN-01 as SQLite reads it: the hidden COMMIT ends
+    // The reviewed statement as SQLite reads it: the hidden COMMIT ends
     // Studio's transaction, so the DELETE would commit on a writable
     // connection, and the rollback finds no transaction.
     let hidden = run(
