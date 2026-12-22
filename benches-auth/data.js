@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797899447455,
+  "lastUpdate": 1797916621270,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -31165,6 +31165,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 4245,
             "range": "± 21",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "187671e0dff1f65043a2a936a8aacec2b6fd78da",
+          "message": "chore: drop private review identifiers from comments and check for them (#1096)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T00:23:22-03:00",
+          "tree_id": "dbd976f52f83979d20895e4d6af415375193c8c2",
+          "url": "https://github.com/Rullst/Rullst/commit/187671e0dff1f65043a2a936a8aacec2b6fd78da"
+        },
+        "date": 1797916620295,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 606,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 458,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1084,
+            "range": "± 44",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 2947,
+            "range": "± 55",
             "unit": "ns/iter"
           }
         ]
