@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797956484372,
+  "lastUpdate": 1797969443314,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -31405,6 +31405,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 4158,
             "range": "± 75",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dec883802387ac6f41757c634996af0a82f08728",
+          "message": "fix(security): scan RASP bodies in one pass and keep rare events in the live feed (#1115)\n\n* perf(security): scan RASP bodies in one pass, large ones off the worker\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): keep rare security events in the live feed during a flood\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(security): state that the TOTP functions do not limit attempts\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): evict live events by type, then by client address\n\nCount each key in one pass under the feed's lock. State that a large body\nwaits for a RASP inspection place without a time limit.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(security): pin which bodies wait for a RASP inspection place\n\nUpdate the fuzz lock for the direct aho-corasick dependency.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T15:59:59-03:00",
+          "tree_id": "c033db6cd0c14ab5d70d0f162c7c849cc43d4f23",
+          "url": "https://github.com/Rullst/Rullst/commit/dec883802387ac6f41757c634996af0a82f08728"
+        },
+        "date": 1797969441962,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 960,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 726,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1704,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 2573,
+            "range": "± 28",
             "unit": "ns/iter"
           }
         ]
