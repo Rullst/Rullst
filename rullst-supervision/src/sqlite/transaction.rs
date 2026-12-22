@@ -158,11 +158,11 @@ impl<'a, C: Clock> Operation<'a, C> {
     /// transaction records that second, which takes the write lock: SQLite
     /// grants it only while no other connection holds it and nothing was
     /// committed after the snapshot, so a result returned at the new second
-    /// never misses a change recorded at an earlier one. Otherwise
-    /// (`SQLITE_BUSY`), the snapshot is dropped, the second is recorded in a
-    /// transaction of its own, which waits for the writer, and the read is
-    /// stale. The time is checked before the commit and after it, as a write
-    /// checks it.
+    /// never misses a change recorded at an earlier one. Otherwise SQLite
+    /// answers busy: the snapshot is dropped, the second is recorded in a
+    /// transaction of its own, which waits for the writer (and reports any
+    /// other failure), and the read is stale. The time is checked before the
+    /// commit and after it, as a write checks it.
     pub async fn finish_read(mut self) -> Result<bool, Error> {
         self.now = self.check_time()?;
         let (clock, now, deadline) = (self.clock, self.now, self.deadline);
@@ -173,14 +173,10 @@ impl<'a, C: Clock> Operation<'a, C> {
                 .bind(now)
                 .execute(&mut *self.tx)
                 .await;
-            match recorded {
-                Ok(_) => {}
-                Err(error) if is_busy(&error) => {
-                    self.tx.rollback().await.map_err(storage)?;
-                    record_mark(pool, clock, now, deadline).await?;
-                    return Ok(false);
-                }
-                Err(error) => return Err(storage(error)),
+            if recorded.is_err() {
+                self.tx.rollback().await.map_err(storage)?;
+                record_mark(pool, clock, now, deadline).await?;
+                return Ok(false);
             }
         }
         current_time(clock, now, deadline)?;
@@ -193,16 +189,6 @@ impl<'a, C: Clock> Operation<'a, C> {
 /// Moves the clock's high-water mark to `now`, unless another operation
 /// already moved it as far.
 const MARK: &str = "UPDATE rullst_supervision_meta SET last_now=? WHERE id=1 AND last_now<?";
-
-/// Whether `error` is SQLite's `SQLITE_BUSY` (any extended code): another
-/// connection holds the write lock, or committed after this snapshot.
-fn is_busy(error: &sqlx::Error) -> bool {
-    error
-        .as_database_error()
-        .and_then(|error| error.code())
-        .and_then(|code| code.parse::<i32>().ok())
-        .is_some_and(|code| code & 0xff == 5)
-}
 
 /// Records `now` as the high-water mark in a transaction of its own, after
 /// a read whose snapshot could not record it.
