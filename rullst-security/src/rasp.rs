@@ -59,10 +59,13 @@ const MAX_INLINE_BYTES: usize = 64 * 1024;
 
 /// How many large bodies the process inspects at once: one per available CPU,
 /// so that they do not fill the blocking pool other work shares.
-static INSPECTIONS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| {
+static INSPECTIONS: LazyLock<Arc<Semaphore>> =
+    LazyLock::new(|| Arc::new(Semaphore::new(inspection_places())));
+
+fn inspection_places() -> usize {
     let cpus = std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get);
-    Arc::new(Semaphore::new(cpus.clamp(2, 1024)))
-});
+    cpus.clamp(2, 1024)
+}
 
 /// Applies the signatures to the raw text and to one percent-decoded layer.
 fn inspect_value(payload: &str, is_user_agent: bool) -> bool {

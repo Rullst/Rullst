@@ -556,3 +556,28 @@ async fn a_large_body_gets_the_same_verdicts_off_the_worker() {
         }
     }
 }
+
+/// With every inspection place taken, a body over 64 KiB waits and a smaller
+/// one, read on the worker, is answered at once.
+#[tokio::test]
+async fn only_a_body_over_64_kib_waits_for_an_inspection_place() {
+    let places = u32::try_from(inspection_places()).unwrap();
+    let held = Arc::clone(&INSPECTIONS)
+        .acquire_many_owned(places)
+        .await
+        .unwrap();
+    let inspect = |size: usize| async move {
+        let body = Bytes::from("a".repeat(size));
+        let payload = std::str::from_utf8(&body).unwrap();
+        refuses_body(payload, &body, "text/plain".to_owned()).await
+    };
+    let mut small = Box::pin(inspect(65_536));
+    let mut large = Box::pin(inspect(65_537));
+    assert_eq!(
+        futures_util::poll!(&mut small),
+        std::task::Poll::Ready(false)
+    );
+    assert!(futures_util::poll!(&mut large).is_pending());
+    drop(held);
+    assert!(!large.await);
+}

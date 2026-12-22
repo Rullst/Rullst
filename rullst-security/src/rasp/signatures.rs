@@ -61,9 +61,10 @@ static ATTACK_SCAN: LazyLock<Option<AhoCorasick>> = LazyLock::new(|| {
 /// PowerShell product token does not count as the `powershell` keyword.
 pub(super) fn has_attack_pattern(payload: &str, is_user_agent: bool) -> bool {
     let found = match &*ATTACK_SCAN {
-        Some(scan) if !is_user_agent => scan.is_match(payload),
-        // Only a value that matches something is read for the exception.
-        Some(scan) => scan.is_match(payload) && matches_one_by_one(payload, is_user_agent),
+        // Only a `User-Agent` that matches something is read for the exception.
+        Some(scan) => {
+            scan.is_match(payload) && (!is_user_agent || matches_one_by_one(payload, is_user_agent))
+        }
         None => matches_one_by_one(payload, is_user_agent),
     };
     found || has_shell_command(payload)

@@ -1602,6 +1602,7 @@ name = "rullst-security"
 version = "13.1.0-rc.1"
 dependencies = [
  "aes-gcm",
+ "aho-corasick",
  "ammonia",
  "axum",
  "base64 0.23.1",
