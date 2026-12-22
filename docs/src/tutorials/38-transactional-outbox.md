@@ -117,11 +117,11 @@ On MySQL/MariaDB, claims lock rows only by primary key, so workers of this
 version do not deadlock with each other. A worker of an earlier version, or an
 application transaction that locks outbox rows, can still make InnoDB pick a
 claim, acknowledgement or failure as a deadlock victim (error 1213). The
-database rolls it back and `claim_next`, `acknowledge` or `fail` runs it again, up to
-three times after a short random pause, so a worker sees the error only when
-all four attempts fail. Treat it like any other error: poll again, and an
-event whose acknowledgement failed is delivered again when its lease
-expires.
+database rolls it back and `claim_next`, `acknowledge` or `fail` runs it
+again, up to three times after a short random pause, so a worker sees the
+error only when all four attempts fail. Treat it like any other error: poll
+again, and an event whose acknowledgement failed is delivered again when its
+lease expires.
 
 ## 3. Claim, deliver and acknowledge
 

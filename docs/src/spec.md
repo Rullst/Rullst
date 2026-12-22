@@ -4204,10 +4204,10 @@ while portability and semantic review remain the model author's responsibility.
 * On MySQL/MariaDB, InnoDB can still choose a claim, acknowledgement or
   failure as a deadlock victim (error 1213, SQLSTATE `40001`) and roll it
   back, for example beside a worker of an earlier version or an application
-  transaction that locks outbox rows. Since 13.1.0 `claim_next`, `acknowledge` and `fail` run
-  it again up to three times, after a random pause of 5 to 50 ms that
-  doubles for each retry, and return the error after the third retry; the
-  rolled-back attempt changed nothing. Other errors, and every error on
+  transaction that locks outbox rows. Since 13.1.0 `claim_next`, `acknowledge`
+  and `fail` run it again up to three times, after a random pause of 5 to 50
+  ms that doubles for each retry, and return the error after the third retry;
+  the rolled-back attempt changed nothing. Other errors, and every error on
   PostgreSQL and SQLite, are returned at once.
 * Delivery is **at least once**, not exactly once. A worker may perform its
   external effect and crash before acknowledgement, so consumers must use the
