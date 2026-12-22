@@ -116,6 +116,25 @@ impl Nexus {
         self
     }
 
+    /// [`Self::with_required_audit`], and a batch delete or deactivation
+    /// writes one audit row for each record it matched, with the record's key
+    /// and a count of 1, so the trail names what a batch removed. A record
+    /// that was already inactive is matched too. The rows share the batch's
+    /// action and correlation ID.
+    ///
+    /// The key is stored as submitted. A batch is refused when the audit
+    /// cannot hold one of its keys: longer than 256 bytes, with a space at
+    /// either end, or with a control character. The keys stay in the audit
+    /// table after a deletion, personal data in a key included.
+    ///
+    /// Without it a batch writes one row with the count and no key. With it
+    /// Nexus sends two statements for each selected record (at most 1,000
+    /// records) in the batch's transaction. Added in 13.1.0-rc.2.
+    pub fn with_required_record_audit(mut self) -> Self {
+        self.audit_policy = NexusAuditPolicy::RequiredPerRecord;
+        self
+    }
+
     /// Shows and reads `DateTimeUtc` form values as wall times in `zone`
     /// (UTC by default) and names the zone next to those fields. Added in
     /// v13; see [`NexusTimeZone`].
