@@ -87,6 +87,27 @@ fn shared_manager_refuses_volatile_or_mismatched_configuration() {
     for (capacity, lifetime) in [(0, 300), (100001, 300), (1, 0), (1, 601)] {
         assert!(CeremonyStoreConfig::new("epoch", capacity, lifetime).is_err());
     }
+    // A store that keeps the default replacement methods cannot be asked to
+    // keep one pending ceremony per binding, and refuses a replacing issue.
+    let store = || {
+        RefusingStore(
+            CeremonyStoreConfig::new("epoch", 10000, 300).unwrap(),
+            CeremonyDurability::SharedDurable,
+        )
+    };
+    let manager = SharedPasskeyAuth::new(&config, store()).unwrap();
+    assert!(matches!(
+        manager.with_one_pending_per_binding(),
+        Err(PasskeyCeremonyError::Configuration)
+    ));
+    let intent = CeremonyIntent::new([1; 32], [2; 32], CeremonyKind::Registration, vec![]).unwrap();
+    let store = store();
+    assert!(!store.replaces_pending_per_binding());
+    let replaced = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(store.issue_replacing(&intent));
+    assert_eq!(replaced, Err(PasskeyCeremonyError::Configuration));
 }
 
 #[test]

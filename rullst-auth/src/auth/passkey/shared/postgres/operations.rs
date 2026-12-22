@@ -111,14 +111,10 @@ impl<C: CeremonyClock> Operation<'_, C> {
         Ok(())
     }
 }
-impl<C: CeremonyClock> PasskeyCeremonyStore for PostgresCeremonyStore<C> {
-    fn config(&self) -> &CeremonyStoreConfig {
-        &self.config
-    }
-    fn durability(&self) -> CeremonyDurability {
-        CeremonyDurability::SharedDurable
-    }
-    async fn issue(&self, intent: &CeremonyIntent) -> Result<(), Error> {
+impl<C: CeremonyClock> PostgresCeremonyStore<C> {
+    /// Serializes cleanup, the optional removal of the binding's pending
+    /// ceremonies of this kind, the quota check and the insertion.
+    async fn insert(&self, intent: &CeremonyIntent, replace: bool) -> Result<(), Error> {
         bounded(async {
             let mut op = self.begin().await?;
             op.count().await?;
@@ -127,6 +123,14 @@ impl<C: CeremonyClock> PasskeyCeremonyStore for PostgresCeremonyStore<C> {
                 .execute(&mut *op.tx)
                 .await
                 .map_err(|_| Error::Unavailable)?;
+            if replace {
+                sqlx::query("DELETE FROM rullst_passkey_ceremony.pending WHERE binding=$1 AND kind=$2")
+                    .bind(intent.binding().as_slice())
+                    .bind(kind_number(intent.kind()))
+                    .execute(&mut *op.tx)
+                    .await
+                    .map_err(|_| Error::Unavailable)?;
+            }
             if op.count().await? >= i64::from(self.config.capacity()) {
                 return Err(Error::Capacity);
             }
@@ -145,6 +149,23 @@ impl<C: CeremonyClock> PasskeyCeremonyStore for PostgresCeremonyStore<C> {
             op.until(expires)?;
             op.finish().await
         }).await
+    }
+}
+impl<C: CeremonyClock> PasskeyCeremonyStore for PostgresCeremonyStore<C> {
+    fn config(&self) -> &CeremonyStoreConfig {
+        &self.config
+    }
+    fn durability(&self) -> CeremonyDurability {
+        CeremonyDurability::SharedDurable
+    }
+    async fn issue(&self, intent: &CeremonyIntent) -> Result<(), Error> {
+        self.insert(intent, false).await
+    }
+    fn replaces_pending_per_binding(&self) -> bool {
+        true
+    }
+    async fn issue_replacing(&self, intent: &CeremonyIntent) -> Result<(), Error> {
+        self.insert(intent, true).await
     }
     async fn consume(
         &self,
