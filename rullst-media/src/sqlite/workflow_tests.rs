@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-//! The lease fence of `finish` and `stop_intent` when the stored record holds
+//! The lease fence of `finish`, `stop_intent` and `release_unsent` when the stored record holds
 //! another lease at the lease's own revision, as an ID that was purged and
 //! created again can.
 
@@ -119,5 +119,13 @@ async fn stop_intent_refuses_a_record_another_lease_holds_at_the_same_revision()
             .await,
         Err(Error::Conflict)
     );
+    assert_untouched(&service).await;
+}
+
+#[tokio::test]
+async fn release_unsent_refuses_a_record_another_lease_holds_at_the_same_revision() {
+    let dir = tempfile::tempdir().unwrap();
+    let (service, lease) = superseded(&dir).await;
+    assert_eq!(service.release_unsent(lease).await, Err(Error::Conflict));
     assert_untouched(&service).await;
 }
