@@ -178,7 +178,7 @@ async fn lifting_a_ban_admits_the_whole_64_and_clears_its_records() {
     let telemetry = crate::telemetry::SecurityStore::global();
     let state = HoneypotState::new(vec!["/.env".to_string()]);
     let app = app(&state);
-    for peer in ["[2001:db8:78:1::1]:5000", "[2001:db8:77:2::1]:5000"] {
+    for peer in ["[2001:db8:78:1::1]:5000", "[2001:db8:78:2::1]:5000"] {
         assert_eq!(status(&app, "/.env", peer).await, StatusCode::FORBIDDEN);
         assert_eq!(status(&app, "/", peer).await, StatusCode::FORBIDDEN);
     }
