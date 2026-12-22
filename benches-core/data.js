@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797974042192,
+  "lastUpdate": 1797980716497,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Core Primitives Benchmark": [
@@ -49357,6 +49357,78 @@ window.BENCHMARK_DATA = {
             "name": "generate_csrf_token_32_chars",
             "value": 94,
             "range": "± 1",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "42fb6b057b80b0a3eed1d9953378255207f36bef",
+          "message": "fix(cli): mark reviewed generated code, drop the empty rullst.db and polish consumers (#1110)\n\n* fix(cli): mark reviewed generated code, drop the empty rullst.db and polish consumers\n\n- Starters and make:* generators mark lines that already follow an upgrade\n  review rule; a test runs upgrade --all-rules on fresh starters and on a\n  SaaS starter after every code generator.\n- make:oauth puts the Apple callback on its own marked line of\n  csrf_signed_webhook_paths and prints the trusted_proxies and start-budget\n  note.\n- SQLite starters no longer write an empty rullst.db.\n- Privacy consumers write rullst-privacy with version_requirement and name\n  the expected requirement and cargo rullst upgrade when it differs.\n- A failed consumer write removes the empty directories it created.\n- SERVER_FUNCTIONS_REMOVED guidance names rullst::extract::Json.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(changelog): name the marked Apple callback line\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(cli): recognize the Apple callback by its path and keep one prerelease pin rule\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(cli): list only missing directories as created\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ci): run the workspace test shards on bash 3.2\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(cli): format only the generated project\n\n`cargo fmt --all` also passed every file of the path dependencies, which\nexceeds the length of a Windows command line.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T19:43:43-03:00",
+          "tree_id": "530c153cd56d40bc4608550bc20b700aaf3f24ad",
+          "url": "https://github.com/Rullst/Rullst/commit/42fb6b057b80b0a3eed1d9953378255207f36bef"
+        },
+        "date": 1797980715817,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_escape/clean_input_no_escape",
+            "value": 31,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/malicious_input_full_escape",
+            "value": 137,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/realistic_partial_escape",
+            "value": 48,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/email_field",
+            "value": 203,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/credit_card_field",
+            "value": 144,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/phone_field",
+            "value": 32,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/safe_field_no_pii",
+            "value": 18,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "generate_csrf_token_32_chars",
+            "value": 100,
+            "range": "± 0",
             "unit": "ns/iter"
           }
         ]
