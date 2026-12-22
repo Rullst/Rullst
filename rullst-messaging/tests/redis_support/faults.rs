@@ -265,7 +265,7 @@ async fn marker(connection: &mut redis::aio::MultiplexedConnection, namespace: &
 #[ignore = "requires the owned disposable Redis fixture"]
 async fn damage_found_before_any_write_quarantines() {
     let mut connection = raw().await;
-    for wrong_type in [true, false] {
+    for damage in ["wrong type", "extra entry", "sequence behind the stream"] {
         let namespace = unique("damage");
         let broker = RedisBroker::provision(configuration(&namespace))
             .await
@@ -281,16 +281,87 @@ async fn damage_found_before_any_write_quarantines() {
             .await
             .unwrap();
         let ready = format!("{base}ready:{}", groups[0]);
-        let mut damage = redis::cmd(if wrong_type { "SET" } else { "ZADD" });
-        damage.arg(&ready).arg("1");
-        if !wrong_type {
-            damage.arg("0000000000000099");
-        }
-        let _: redis::Value = damage.query_async(&mut connection).await.unwrap();
-        assert!(matches!(
-            broker.publish(publication("orders", "first")).await,
-            Err(MessagingError::CorruptStorage { .. })
-        ));
-        assert_eq!(marker(&mut connection, &namespace).await, "1");
+        let command = match damage {
+            "wrong type" => redis::cmd("SET").arg(&ready).arg("1").to_owned(),
+            "extra entry" => redis::cmd("ZADD")
+                .arg(&ready)
+                .arg("1")
+                .arg("0000000000000099")
+                .to_owned(),
+            _ => {
+                let published = broker.publish(publication("orders", "before")).await;
+                assert!(published.is_ok());
+                redis::cmd("HSET")
+                    .arg(format!("{base}meta"))
+                    .arg("sequence")
+                    .arg("1")
+                    .to_owned()
+            }
+        };
+        let _: redis::Value = command.query_async(&mut connection).await.unwrap();
+        assert!(
+            matches!(
+                broker.publish(publication("orders", "first")).await,
+                Err(MessagingError::CorruptStorage { .. })
+            ),
+            "{damage}"
+        );
+        assert_eq!(marker(&mut connection, &namespace).await, "1", "{damage}");
     }
+}
+
+/// A creation that Redis refuses at its first or second write leaves nothing,
+/// so it succeeds once the permission is there.
+#[tokio::test]
+#[ignore = "requires the owned disposable Redis fixture"]
+async fn a_refused_creation_can_be_repeated() {
+    let mut connection = raw().await;
+    let user = format!("creator-{}", uuid::Uuid::new_v4().simple());
+    let acl = |rules: &[&str]| {
+        let mut command = redis::cmd("ACL");
+        command.arg("SETUSER").arg(&user).arg("on");
+        command.arg(format!(">{}", password())).arg("~*");
+        command.arg("+@all").arg(rules).to_owned()
+    };
+    for denied in [&["-xadd"][..], &["-hset"], &["-hset", "-del"]] {
+        let namespace = unique("creation");
+        let config = RedisBrokerConfig::try_new(
+            configuration(&namespace).broker().clone(),
+            "fixture-generation",
+            endpoint(),
+            &user,
+            password(),
+        )
+        .unwrap()
+        .allow_loopback_for_tests()
+        .unwrap();
+        let _: () = acl(denied).query_async(&mut connection).await.unwrap();
+        let refused = RedisBroker::provision(config.clone()).await.err();
+        let _: () = acl(&[]).query_async(&mut connection).await.unwrap();
+        if denied.len() == 2 {
+            // The stream could not be removed either; it is all that remains.
+            for error in [refused, RedisBroker::provision(config.clone()).await.err()] {
+                assert!(matches!(error, Some(MessagingError::CorruptStorage { .. })));
+            }
+            let removed: usize = redis::cmd("DEL")
+                .arg(format!("{}log", prefix(&namespace)))
+                .query_async(&mut connection)
+                .await
+                .unwrap();
+            assert_eq!(removed, 1);
+        } else {
+            assert!(
+                matches!(refused, Some(MessagingError::StorageUnavailable { .. })),
+                "{denied:?}"
+            );
+        }
+        let broker = RedisBroker::provision(config).await.unwrap();
+        assert!(broker.publish(publication("orders", "first")).await.is_ok());
+    }
+    let _: usize = redis::cmd("ACL")
+        .arg("DELUSER")
+        .arg(&user)
+        .query_async(&mut connection)
+        .await
+        .unwrap();
 }

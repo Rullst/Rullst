@@ -130,10 +130,11 @@ local function mutate(operation)
     -- Redis's pcall() turns the server's own errors into text that starts with
     -- a code in capitals; a failed check starts with its position instead.
     if type(result) == 'table' then result = result.err end
+    -- A key of another type and a stream ahead of the stored sequence are
+    -- damage as well. Damage quarantines the namespace even if nothing was
+    -- written; any other refusal leaves the marker as write() left it.
     local refused = string.find(result, '^%u+ ') and not string.find(result, '^WRONGTYPE ')
-    -- A failed check or a key of another type is damage: it quarantines the
-    -- namespace even if nothing was written. Any other refusal leaves the
-    -- marker as write() left it.
+        and not string.find(result, '^ERR The ID specified in XADD ')
     if refused then error({err = result}, 0) end
     call('HSET', meta, 'dirty', '1', 'clock', clock)
     error(result, 0)

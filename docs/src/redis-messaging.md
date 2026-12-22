@@ -126,7 +126,9 @@ mutation reads and checks first, sets a persistent in-progress marker at its
 first write and clears it only after all commands succeed. A command that Redis
 refuses before anything was written, for example because the ACL lacks it, is
 reported as `StorageUnavailable` and leaves the namespace usable (since 13.1;
-before, it could quarantine it). A partial failure, or damage that a check finds,
+before, it could quarantine it). A refused creation leaves nothing behind either;
+only if Redis refuses both `HSET` and `DEL` does an empty stream `<prefix>log`
+remain, which provisioning reports as `CorruptStorage` until it is deleted. A partial failure, or damage that a check finds,
 leaves the namespace quarantined;
 the call that caused it and all subsequent operations and startup report
 `CorruptStorage`. Until 13.1 the first call reported `StorageUnavailable`, which
