@@ -29,7 +29,8 @@ attribute were removed in 13.0.0-alpha.5; see the
   functions in different modules, crates or `impl` blocks never share entries;
   since 13.1.0-rc.2 neither do the instances of a generic function or `impl`.
   Arguments that differ only in a field their JSON leaves out
-  (`#[serde(skip)]`) share an entry.
+  (`#[serde(skip)]`) share an entry. So do map arguments that differ only in the
+  order of their keys, or in an earlier value of a key that occurs twice.
   Functions may be generic or `async`; a method that uses `self` is refused.
   A part that the function does not use, such as `async` without an `.await`,
   is left out; the attribute's documentation lists them.

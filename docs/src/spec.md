@@ -3003,7 +3003,9 @@ the same server-authoritative controls.
   or unnamed parameters, `target_feature` on a safe function, attribute
   arguments) are left out without a warning, as in earlier versions, so that
   callers keep compiling. The key is the arguments' JSON: values that differ
-  only in a `#[serde(skip)]` field share an entry. `#[memoize]` remains tenant-
+  only in a `#[serde(skip)]` field share an entry, and so do maps that differ
+  only in the order of their keys (unless `serde_json`'s `preserve_order` is on)
+  or in an earlier value of a repeated key. `#[memoize]` remains tenant-
   and invalidation-unaware.
   The process-wide store is bounded: at most 4,096 entries and 32 MiB of key
   plus value bytes, each entry at most 256 KiB and one hour old. Oversized

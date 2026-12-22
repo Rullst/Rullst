@@ -253,7 +253,10 @@ pub fn __i18n_translate(input: TokenStream) -> TokenStream {
 /// results, and holds its arguments as JSON. Two arguments with the same JSON
 /// are the same argument: values that differ only in a field marked
 /// `#[serde(skip)]` share an entry, so pass what such a field holds as an
-/// argument of its own when the result depends on it.
+/// argument of its own when the result depends on it. Maps are compared by
+/// their keys and values: two that differ only in the order of their keys, or
+/// in an earlier value of a key that occurs twice, share an entry too (the
+/// order counts if the application enables `serde_json`'s `preserve_order`).
 ///
 /// Results live in the bounded process-wide `rullst::cache::memory` store
 /// (4,096 entries, 32 MiB, one hour each; oldest evicted first). A call whose
