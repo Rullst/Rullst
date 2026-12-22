@@ -55,8 +55,17 @@ impl SqliteJwtRevocationSnapshot {
 /// Token rows may use at most three quarters of `max_entries` and 64 active
 /// rows per subject. Beyond either bound, `revoke_token` records a subject
 /// cutoff that rejects every token of that subject issued no later than the
-/// revoked one, so one principal cannot exhaust the quota for others. Subject
-/// rows are never pruned; size `max_entries` for the subjects that may revoke.
+/// revoked one, so one principal cannot exhaust the quota for others. Since
+/// 13.1.0 such a cutoff row is deleted, when this store writes and by its own
+/// clock, once its cutoff is more than the longest token lifetime (30 days)
+/// plus 5 minutes old, and so is a `revoke_subject_before(subject, 1)` row
+/// without a cutoff, which rejects nothing. That relies on the tokens being
+/// checked by [`ApplicationJwtPolicy`](crate::ApplicationJwtPolicy), which
+/// refuses a lifetime over 30 days, an expired token, session version 0 and
+/// clock skew over 5 minutes; processes sharing the file keep their clocks
+/// within those 5 minutes. Rows that `revoke_subject_before` raised above
+/// session version 1 are never pruned; size `max_entries` for the subjects
+/// that may revoke.
 /// `connect` adds the nullable `subject` and `revoked_through_iat` columns to
 /// an older file; releases without this change ignore subject cutoffs.
 #[derive(Clone)]
@@ -300,13 +309,26 @@ impl AsyncJwtRevocationStore for SqliteJwtRevocationStore {
     }
 }
 
+/// Deletes expired token rows and the version-1 subject rows that have no
+/// cutoff or one older than any token that could still be live
+/// ([`super::quota::subject_row_expired`]); rows that raise the session
+/// version are kept. `now` is this store's clock, never a caller's.
 async fn prune_expired(connection: &mut SqliteConnection, now: u64) -> Result<(), JwtError> {
+    let bound = i64::try_from(super::quota::expired_cutoff_bound(now))
+        .map_err(|_| JwtError::InvalidSystemTime)?;
     let now = i64::try_from(now).map_err(|_| JwtError::InvalidSystemTime)?;
     sqlx::query("DELETE FROM rullst_auth_jwt_tokens WHERE expires_at <= ?")
         .bind(now)
         .execute(&mut *connection)
         .await
         .map_err(|_| backend_error("prune expired token revocations"))?;
+    sqlx::query(
+        "DELETE FROM rullst_auth_jwt_subjects WHERE minimum_session_version <= 1 AND (revoked_through_iat = 0 OR revoked_through_iat < ?)",
+    )
+    .bind(bound)
+    .execute(&mut *connection)
+    .await
+    .map_err(|_| backend_error("prune expired subject cutoffs"))?;
     Ok(())
 }
 
@@ -399,6 +421,46 @@ mod tests {
             .revoke_subject_before("completed-subject", 2)
             .await
             .expect("next transaction must not inherit an open transaction");
+        store.close().await;
+    }
+
+    #[tokio::test]
+    async fn writes_prune_subject_rows_that_reject_no_live_token() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("isolated test database");
+        prepare_schema(&pool, 16).await.expect("revocation schema");
+        let store = SqliteJwtRevocationStore {
+            pool,
+            max_entries: 16,
+        };
+        let now = i64::try_from(unix_time().unwrap()).unwrap();
+        let old = now - 31 * 24 * 60 * 60;
+        for (subject, version, cutoff) in [
+            ("v1-none", 1, 0),
+            ("v1-old", 1, old),
+            ("v1-recent", 1, now - 10),
+            ("v2-none", 2, 0),
+            ("v2-old", 2, old),
+        ] {
+            sqlx::query("INSERT INTO rullst_auth_jwt_subjects (subject, minimum_session_version, revoked_through_iat) VALUES (?, ?, ?)")
+                .bind(subject)
+                .bind(version)
+                .bind(cutoff)
+                .execute(&store.pool)
+                .await
+                .unwrap();
+        }
+        store.snapshot().await.unwrap();
+        let kept: Vec<(String,)> =
+            sqlx::query_as("SELECT subject FROM rullst_auth_jwt_subjects ORDER BY subject")
+                .fetch_all(&store.pool)
+                .await
+                .unwrap();
+        let kept: Vec<&str> = kept.iter().map(|(subject,)| subject.as_str()).collect();
+        assert_eq!(kept, ["v1-recent", "v2-none", "v2-old"]);
         store.close().await;
     }
 }

@@ -52,7 +52,9 @@ pub(super) fn needs_masking(content_type: &str, body: &[u8]) -> Result<bool, Mal
 }
 
 fn would_mask(media_type: &str, bytes: &[u8]) -> bool {
-    std::str::from_utf8(bytes).is_ok_and(|text| super::mask_text(media_type, text) != text)
+    std::str::from_utf8(bytes).is_ok_and(|text| {
+        super::may_need_masking(media_type, text) && super::mask_text(media_type, text) != text
+    })
 }
 
 /// One body part.

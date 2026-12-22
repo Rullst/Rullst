@@ -305,3 +305,62 @@ pub(super) async fn lock_wait_expiry_cancellation_and_process(url: &str) {
     assert!(matches!(a.issue(&intent(9)).await, Err(Error::Unavailable)));
     raw.close().await;
 }
+
+/// A replacing issue removes the binding's pending ceremonies of that kind in
+/// the same transaction as its insertion, even at full capacity, and leaves
+/// other bindings and the other kind alone.
+pub(super) async fn one_pending_per_binding(url: &str) {
+    let (raw, a, b, _) = reset(url).await;
+    let pending = || async {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM rullst_passkey_ceremony.pending")
+            .fetch_one(&raw)
+            .await
+            .unwrap()
+    };
+    let bound = |id: u8, binding: u8| {
+        CeremonyIntent::new([id; 32], [binding; 32], CeremonyKind::Registration, vec![]).unwrap()
+    };
+    assert!(a.replaces_pending_per_binding());
+    for id in 0..8 {
+        a.issue(&bound(id, 8)).await.unwrap();
+    }
+    assert!(matches!(b.issue(&bound(20, 9)).await, Err(Error::Capacity)));
+    assert!(matches!(
+        b.issue_replacing(&bound(21, 9)).await,
+        Err(Error::Capacity)
+    ));
+    b.issue_replacing(&bound(22, 8)).await.unwrap();
+    assert_eq!(pending().await, 1);
+    assert!(matches!(
+        a.consume([0; 32], [8; 32], CeremonyKind::Registration)
+            .await,
+        Err(Error::Rejected)
+    ));
+    let authentication = CeremonyIntent::new(
+        [23; 32],
+        [8; 32],
+        CeremonyKind::Authentication,
+        vec![[1; 32]],
+    )
+    .unwrap();
+    a.issue_replacing(&authentication).await.unwrap();
+    a.issue_replacing(&bound(24, 9)).await.unwrap();
+    assert_eq!(pending().await, 3);
+    a.issue_replacing(&bound(25, 8)).await.unwrap();
+    assert_eq!(pending().await, 3);
+    b.consume([25; 32], [8; 32], CeremonyKind::Registration)
+        .await
+        .unwrap();
+    b.consume([23; 32], [8; 32], CeremonyKind::Authentication)
+        .await
+        .unwrap();
+    assert!(
+        SharedPasskeyAuth::new(&auth_config(), a.clone())
+            .unwrap()
+            .with_one_pending_per_binding()
+            .is_ok()
+    );
+    a.close().await;
+    b.close().await;
+    raw.close().await;
+}

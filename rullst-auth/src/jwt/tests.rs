@@ -378,5 +378,63 @@ fn subject_revocations_keep_a_reserve_when_token_rows_fill_their_share() {
         .expect("existing subject update");
 }
 
+/// Fills a store of four with three token rows and one widened cutoff
+/// issued at `cutoff_iat` (`learner-3`), whose subject also revoked by
+/// session version when `versioned`.
+fn store_with_a_widened_cutoff(cutoff_iat: u64, versioned: bool) -> InMemoryJwtRevocationStore {
+    let policy = development_policy();
+    let store = InMemoryJwtRevocationStore::new(4).expect("bounded store");
+    let now = unix_time().expect("clock");
+    for index in 0..3 {
+        let (_, claims) = verified(&policy, &format!("learner-{index}"), now - 1);
+        store.revoke_token(&claims).expect("token row");
+    }
+    if versioned {
+        store
+            .revoke_subject_before("learner-3", 2)
+            .expect("subject row");
+    }
+    let (_, mut claims) = verified(&policy, "learner-3", now - 1);
+    claims.iat = cutoff_iat;
+    store.revoke_token(&claims).expect("widened revocation");
+    assert_eq!(store.entry_count().unwrap(), 4);
+    store
+}
+
+#[test]
+fn widened_cutoffs_that_can_reject_no_live_token_are_pruned() {
+    let policy = development_policy();
+    let now = unix_time().expect("clock");
+    let old = now - (30 * 24 * 60 * 60 + 5 * 60) - 10;
+
+    // A cutoff older than any live token frees its row for another subject.
+    let store = store_with_a_widened_cutoff(old, false);
+    let (token, claims) = verified(&policy, "learner-4", now - 1);
+    store.revoke_token(&claims).expect("room after pruning");
+    assert_eq!(policy.verify(&token, &store), Err(JwtError::Revoked));
+    assert_eq!(store.entry_count().unwrap(), 4);
+
+    // A recent cutoff still holds its row.
+    let store = store_with_a_widened_cutoff(now - 10, false);
+    let (_, claims) = verified(&policy, "learner-4", now - 1);
+    assert_eq!(
+        store.revoke_token(&claims),
+        Err(JwtError::RevocationStoreCapacity)
+    );
+
+    // A row that also raised the session version is kept, and still
+    // rejects that subject's older sessions.
+    let store = store_with_a_widened_cutoff(old, true);
+    let (_, claims) = verified(&policy, "learner-4", now - 1);
+    assert_eq!(
+        store.revoke_token(&claims),
+        Err(JwtError::RevocationStoreCapacity)
+    );
+    let (old_session, _) = verified(&policy, "learner-3", now - 1);
+    assert_eq!(policy.verify(&old_session, &store), Err(JwtError::Revoked));
+}
+
 #[path = "tests/boundaries.rs"]
 mod boundaries;
+#[path = "tests/caller_clock.rs"]
+mod caller_clock;

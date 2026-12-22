@@ -266,6 +266,23 @@ pub trait PasskeyCeremonyStore: Send + Sync {
         &self,
         consumed: &ConsumedCeremony,
     ) -> impl Future<Output = Result<(), Error>> + Send;
+    /// Whether this store implements [`Self::issue_replacing`]; the default is
+    /// `false`, and `SharedPasskeyAuth::with_one_pending_per_binding` then
+    /// refuses the store with `Configuration`.
+    fn replaces_pending_per_binding(&self) -> bool {
+        false
+    }
+    /// Like [`Self::issue`], but first removes every pending ceremony with the
+    /// intent's binding and kind, in the same atomic step, so they no longer
+    /// count toward capacity and can no longer be consumed. The default
+    /// refuses with `Configuration` and stores nothing.
+    fn issue_replacing(
+        &self,
+        intent: &CeremonyIntent,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        let _ = intent;
+        std::future::ready(Err(Error::Configuration))
+    }
 }
 
 fn opaque(value: &str) -> Result<(), Error> {
