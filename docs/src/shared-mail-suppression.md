@@ -120,7 +120,10 @@ retention advance it monotonically in whole seconds. A host whose clock is at mo
 such as synchronized hosts crossing a second boundary at slightly different
 instants, adopts the recorded time instead of failing. A larger backwards step
 fails closed with `InvalidConfiguration("server clock")`, which the guard
-reports as `SuppressionUnavailable`.
+reports as `SuppressionUnavailable`. Since 13.1 lookups do not advance the mark,
+so it is the time of the namespace's last ingestion or retention run: in a
+namespace that rarely writes, a host clock that has stepped back is detected at
+that host's next write, not at its next lookup. Lookup answers are unaffected.
 
 The host owns clock synchronization, database availability, encryption at rest,
 replication fencing, a bounded number of namespaces and capacity planning. A
