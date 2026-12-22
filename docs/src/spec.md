@@ -892,7 +892,12 @@ a `password_reset_tokens` migration) and enable the `mail` feature. Every
 submission is behind CSRF and `credential_rate_limit` (a budget per client and
 a share per IPv6 /48, kept in the application process), and every new password
 follows the registration policy (12 characters to 72 bytes) and must match its
-confirmation.
+confirmation. The client's budget is taken before the share, as the generated
+code can only take an attempt, not look at one: while the share of a /48 is
+used up, each refused submission of a client in it still takes an attempt from
+the client's own budget, so that client can stay refused for up to a minute
+after the share has refilled. This delays recovery; it lets no submission past
+either budget.
 
 - `GET`/`POST /password/change`, behind `auth_middleware`, verifies the current
   password with Argon2id on the bounded blocking pool (an account without a
