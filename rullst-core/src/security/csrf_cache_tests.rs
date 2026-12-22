@@ -292,11 +292,15 @@ async fn a_withheld_cookie_is_logged_at_debug_level() {
         "{logs}"
     );
     assert!(
-        lines[0].contains("status=304") && lines[0].contains("a 304 response"),
+        lines[0].contains("status=304")
+            && lines[0].contains("a 304 response")
+            && !lines[0].contains("no-store"),
         "{logs}"
     );
     assert!(
-        lines[1].contains("status=200") && lines[1].contains("shared cache"),
+        lines[1].contains("status=200")
+            && lines[1].contains("shared cache")
+            && lines[1].contains("no-store or private"),
         "{logs}"
     );
 }

@@ -249,9 +249,11 @@ async fn handle_csrf_get(
     // has no body to carry a form, and a cache revalidating a stored
     // response copies the `304`'s header fields into it.
     let withheld = if response.status() == StatusCode::NOT_MODIFIED {
-        Some("a 304 response")
+        Some("a 304 response, which has no body to carry a form")
     } else if storable(response.headers()) {
-        Some("a response whose Cache-Control lets a shared cache store it")
+        Some(
+            "a response whose Cache-Control lets a shared cache store it; a page that renders a form sends Cache-Control no-store or private",
+        )
     } else {
         None
     };
@@ -259,7 +261,7 @@ async fn handle_csrf_get(
         tracing::debug!(
             path = uri.path(),
             status = response.status().as_u16(),
-            "CSRF cookie withheld from {withheld}; a page that renders a form sends Cache-Control no-store or private"
+            "CSRF cookie withheld from {withheld}"
         );
         return response;
     }
