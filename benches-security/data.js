@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797939704526,
+  "lastUpdate": 1797956708349,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -32310,6 +32310,60 @@ window.BENCHMARK_DATA = {
           {
             "name": "vault_secret/vault_secret_new_and_drop",
             "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0b626f448a00de7ee2639226c51a9b329ee0cf27",
+          "message": "fix(cli): count the credential limit's checks only where it reaches them (#1102)\n\nV13-CREDENTIAL-NETWORK-LIMIT counted check_and_consume calls file-wide,\nso a 13.0 controller with two unrelated checks was not reported. Count\nonly the checks in credential_rate_limit and the functions of the file\nit calls. Note that a client refused by a used-up /48 share still spends\nits own attempt.\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T12:02:03-03:00",
+          "tree_id": "3df6bb77c826116715b4b0096b4fc9937d7f6af2",
+          "url": "https://github.com/Rullst/Rullst/commit/0b626f448a00de7ee2639226c51a9b329ee0cf27"
+        },
+        "date": 1797956707593,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 5895,
+            "range": "± 49",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 572,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 14,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 20,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 13,
             "range": "± 0",
             "unit": "ns/iter"
           }
