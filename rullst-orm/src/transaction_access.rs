@@ -15,6 +15,10 @@ tokio::task_local! {
 static STREAMING_TRANSACTIONS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
 static STREAMING_COUNT: AtomicUsize = AtomicUsize::new(0);
 
+// Used by `#[derive(Orm)]`.
+#[doc(hidden)]
+pub use crate::transaction_health::{ensure_open, note_managed_result};
+
 type SharedTransaction =
     std::sync::Arc<tokio::sync::Mutex<Option<crate::db::Transaction<'static>>>>;
 
@@ -91,6 +95,18 @@ impl Drop for StreamHold {
             STREAMING_COUNT.fetch_sub(1, Ordering::AcqRel);
         }
     }
+}
+
+/// Whether a transaction of `Orm::transaction` (or the test sandbox) is active
+/// on this task.
+pub(crate) fn in_managed_transaction() -> bool {
+    crate::CURRENT_TX
+        .try_with(|transaction| match transaction.try_lock() {
+            Ok(guard) => guard.is_some(),
+            // A held handle belongs to a transaction that is still running.
+            Err(_) => true,
+        })
+        .unwrap_or(false)
 }
 
 fn transaction_key(transaction: &SharedTransaction) -> usize {

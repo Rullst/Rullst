@@ -224,6 +224,7 @@ pub use value::RullstValue;
 #[doc(hidden)]
 #[path = "transaction_access.rs"]
 pub mod __transaction_access;
+mod transaction_health;
 
 // Used by `#[derive(Orm)]`.
 #[doc(hidden)]
@@ -264,10 +265,13 @@ pub static TEST_SANDBOX_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const
 macro_rules! execute_query {
     ($query:expr, $method:ident, $pool_fn:ident) => {{
         $crate::__transaction_access::ensure_allowed()?;
+        $crate::__transaction_access::ensure_open().await?;
         if let Ok(tx_arc) = $crate::CURRENT_TX.try_with(|tx| tx.clone()) {
             let mut tx_guard = tx_arc.lock().await;
             if let Some(tx) = tx_guard.as_mut() {
-                $query.$method(&mut **tx).await
+                let result = $query.$method(&mut **tx).await;
+                $crate::__transaction_access::note_managed_result(&result);
+                result
             } else {
                 let pool = $crate::Orm::$pool_fn()?;
                 $query.$method(pool).await
@@ -283,6 +287,7 @@ macro_rules! execute_query {
 macro_rules! dispatch_executor {
     ($pool_fn:ident, |$executor:ident| $e:expr) => {{
         $crate::__transaction_access::ensure_allowed()?;
+        $crate::__transaction_access::ensure_open().await?;
         if let Ok(tx_arc) = $crate::CURRENT_TX.try_with(|tx| tx.clone()) {
             let mut tx_guard = tx_arc.lock().await;
             if let Some(tx) = tx_guard.as_mut() {

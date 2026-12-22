@@ -149,6 +149,7 @@ impl Outbox {
         payload: &Value,
     ) -> Result<EnqueuedOutboxEvent, Error> {
         crate::__transaction_access::ensure_allowed()?;
+        crate::__transaction_access::ensure_open().await?;
         let stream = stream.into();
         let event_key = event_key.into();
         let event_kind = event_kind.into();
@@ -476,14 +477,7 @@ fn unix_now() -> Result<i64, Error> {
 /// rolled-back handler would leave its event acknowledged), and on SQLite
 /// they would wait on that transaction's own write lock, so they are refused.
 fn ensure_outside_managed_transaction() -> Result<(), Error> {
-    let active = crate::CURRENT_TX
-        .try_with(|transaction| match transaction.try_lock() {
-            Ok(guard) => guard.is_some(),
-            // A held handle belongs to a transaction that is still running.
-            Err(_) => true,
-        })
-        .unwrap_or(false);
-    if active {
+    if crate::__transaction_access::in_managed_transaction() {
         return Err(Error::Validation(
             "Outbox::claim_next, acknowledge and fail are independent lease operations; call them outside Orm::transaction, after the handler's work has committed"
                 .to_string(),

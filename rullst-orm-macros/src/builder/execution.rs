@@ -99,6 +99,7 @@ pub fn generate_execution_methods(
         &[],
         quote! {
             rullst_orm::__transaction_access::ensure_allowed()?;
+            rullst_orm::__transaction_access::ensure_open().await?;
             let mut results = if let Ok(tx_arc) = rullst_orm::CURRENT_TX.try_with(|tx| tx.clone()) {
                 let mut tx_guard = tx_arc.lock().await;
                 if let Some(tx) = tx_guard.as_mut() {
@@ -283,6 +284,7 @@ pub fn generate_execution_methods(
             rullst_orm::telemetry::instrument_query_stream(
                 rullst_orm::_async_stream::try_stream! {
                 rullst_orm::__transaction_access::ensure_allowed()?;
+                rullst_orm::__transaction_access::ensure_open().await?;
                 if !self.errors.is_empty() {
                     Err(self.errors[0].clone())?;
                 }

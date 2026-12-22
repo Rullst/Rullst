@@ -3956,6 +3956,29 @@ while portability and semantic review remain the model author's responsibility.
   savepoint rolls back instead of releasing, a managed transaction rolls back
   and returns an error instead of committing, and the ORM pool closes a
   connection returned while SQLx still reports an open transaction.
+* The database can end the whole transaction because one statement failed:
+  MySQL/MariaDB roll back a deadlock victim (error 1213; a lock wait timeout,
+  1205, undoes only its statement unless `innodb_rollback_on_timeout` is on),
+  SQLite does for `ON CONFLICT ROLLBACK`, a full disk or an I/O error, and
+  PostgreSQL refuses every statement after any error and answers `COMMIT` with
+  a rollback. Since 13.1.0-rc.2 a closure that ignores such an error cannot go
+  on: on MySQL/MariaDB and SQLite the next ORM call fails with
+  `DatabaseError` instead of committing on its own, and on all four backends
+  the call returns that error instead of `Ok` and discards its `after_commit`
+  callbacks. An error rolled back with a savepoint (a nested
+  `Orm::transaction`, a generated save) leaves the transaction usable. A
+  transaction is checked only after one of its statements failed, at two round
+  trips on MySQL/MariaDB (for a lock wait timeout and other `HY000` errors; a
+  deadlock needs none) and one on PostgreSQL (before the commit only). Not
+  detected: an error of a statement run with SQLx on the shared handle that is
+  never converted to `rullst_orm::Error`, a lock wait timeout on MariaDB with
+  `innodb_rollback_on_timeout` on (MariaDB still reports an open transaction),
+  and transactions from `Orm::begin_transaction`, which the caller ends.
+* Since 13.1.0-rc.2 `Orm::raw` returns `Validation` for `COMMIT`, `ROLLBACK`,
+  `END`, `ABORT` and, on MySQL/MariaDB, `BEGIN` and `START TRANSACTION`
+  inside a managed transaction, before sending it: later statements would
+  commit on their own. Savepoint statements stay available. Statements that
+  commit implicitly, such as DDL on MySQL/MariaDB, are not refused.
 * Dropping `Orm::begin_transaction`, `Orm::transaction` or a generated
   `save()`/`delete()` while its `BEGIN` waits for the server (a disconnected
   client, a timeout layer, a `select!`) never returns the connection to the

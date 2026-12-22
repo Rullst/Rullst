@@ -623,6 +623,15 @@ application's own error type when it implements `From<rullst_orm::Error>` and
 `Display`; failures of the transaction itself, such as a commit rejected by a
 deferred constraint, arrive through that conversion.
 
+Return a database error from the closure instead of ignoring it. After a
+deadlock MySQL and MariaDB have already rolled the whole transaction back, and
+PostgreSQL refuses the rest of a transaction after any error. Later ORM calls
+in that closure fail, and `Orm::transaction` returns an error even if the
+closure returns `Ok` (since 13.1.0-rc.2). To retry a deadlock, call
+`Orm::transaction` again. To ignore an expected error such as a duplicate, run
+the statement in a nested `Orm::transaction`, whose savepoint undoes only that
+statement.
+
 ### Query values
 
 Filters such as `where_eq` and `where_in`, `Orm::raw(..).bind(..)` and

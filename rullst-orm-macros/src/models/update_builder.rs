@@ -85,6 +85,7 @@ pub fn generate_update_builder(parsed: &ParsedModel) -> (TokenStream, TokenStrea
             /// discard/reload the returned model if that enclosing transaction rolls back.
             pub async fn save(self) -> Result<(), rullst_orm::Error> {
                 rullst_orm::__transaction_access::ensure_allowed()?;
+                rullst_orm::__transaction_access::ensure_open().await?;
                 if !self.__rullst_has_partial_changes() { return Ok(()); }
                 if let Ok(transaction) = rullst_orm::CURRENT_TX.try_with(Clone::clone) {
                     let mut guard = transaction.lock().await;

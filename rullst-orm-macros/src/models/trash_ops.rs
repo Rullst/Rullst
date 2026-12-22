@@ -179,6 +179,7 @@ fn generate_force_delete(parsed: &ParsedModel) -> TokenStream {
         &[],
         quote! {
             rullst_orm::__transaction_access::ensure_allowed()?;
+            rullst_orm::__transaction_access::ensure_open().await?;
             #tenant_guard
             #policy
             #entrypoint
@@ -237,6 +238,7 @@ fn generate_restore(parsed: &ParsedModel) -> TokenStream {
             &[],
             quote! {
                 rullst_orm::__transaction_access::ensure_allowed()?;
+                rullst_orm::__transaction_access::ensure_open().await?;
                 #tenant_guard
                 #policy
                 Ok(())
@@ -333,6 +335,7 @@ fn generate_restore(parsed: &ParsedModel) -> TokenStream {
         &[],
         quote! {
             rullst_orm::__transaction_access::ensure_allowed()?;
+            rullst_orm::__transaction_access::ensure_open().await?;
             #tenant_guard
             #policy
             #entrypoint

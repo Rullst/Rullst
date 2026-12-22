@@ -1,3 +1,5 @@
+mod control;
+
 use crate::value::BindRullstValue;
 use crate::{Error, RullstValue};
 
@@ -49,6 +51,7 @@ impl RawQueryBuilder {
             query = query.bind_rullst_value(binding);
         }
 
+        control::ensure_transaction_kept(&self.sql)?;
         // `?` maps constraint violations to their typed `Error` variants.
         let results = crate::execute_query!(query, fetch_all, read_pool)?;
         Ok(results)
@@ -77,6 +80,7 @@ impl RawQueryBuilder {
             query = query.bind_rullst_value(binding);
         }
 
+        control::ensure_transaction_kept(&self.sql)?;
         let result = crate::execute_query!(query, execute, pool)?;
         Ok(result.rows_affected())
     }
