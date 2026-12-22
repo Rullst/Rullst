@@ -43,6 +43,9 @@ const RULES: [(BehaviorVersion, &str); 2] = [
 /// the 13.1 decoding passes something to decode.
 const CRAFTED_PREFIX: &str = "%25 /*x*/ &#65; \u{e9}";
 
+/// Decodes to another text twice and holds an executable comment.
+const EVERY_PASS_PREFIX: &str = "%2541 /*x*/ /*!x*/ &#65; \u{e9}";
+
 /// `prefix` followed by as many `unit`s as fit in `limit` bytes.
 fn padded(prefix: &str, unit: &str, limit: usize) -> Bytes {
     let mut body = String::from(prefix);
@@ -116,6 +119,13 @@ fn large_shapes() -> Vec<Shape> {
             name: "crafted_text_1mib_s",
             content_type: "text/plain",
             body: padded(CRAFTED_PREFIX, ";s", MIB),
+        },
+        // The slowest shape found under the 13.1 rules of 13.1.0-rc.2: every
+        // pass of the detector, and comments that the databases read apart.
+        Shape {
+            name: "crafted_text_1mib_worst",
+            content_type: "text/plain",
+            body: padded(EVERY_PASS_PREFIX, "\nsl;union#;", MIB),
         },
     ]
 }

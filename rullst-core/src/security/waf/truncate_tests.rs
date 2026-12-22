@@ -29,8 +29,9 @@ const ADDED: &[&str] = &[
     "1; truncate a continue identity restrict;",
     "1; truncate a nowait",
     "1; truncate a wait 5",
-    "1; truncate it cascade",
-    "1; truncate it.a",
+    "1; truncate it",
+    "1; truncate .a",
+    "1; truncate . a.b",
     "1; truncate usu\u{e1}rios",
 ];
 
@@ -39,8 +40,8 @@ const PASSES: &[&str] = &[
     "Sort it; truncate the list",
     "Read the names; truncate long names",
     "First sort; truncate long names, then print them",
-    "Too long; truncate it",
-    "Too long; truncate them; done",
+    "Too long; truncate it.",
+    "Too long; truncate them all",
     "Round first; truncate later if needed",
     "Round; truncate output.",
     "Round; truncate to 2 digits",
@@ -64,6 +65,7 @@ const PASSES: &[&str] = &[
     "a; truncate `a",
     "a; truncate a.",
     "a; truncate a,",
+    "a; truncate ..a",
     "the users; truncated names",
 ];
 

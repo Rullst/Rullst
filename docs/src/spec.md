@@ -2549,7 +2549,9 @@ the same server-authoritative controls.
   before a parenthesis; a line comment or a nested comment between the words
   of `union select`, `waitfor delay`, `into outfile`, `into dumpfile` and of
   a statement chained behind `;`, with an executable comment read both as
-  executed and as skipped; numeric references to whitespace, `&tab;`
+  executed and as skipped; `union` directly behind a number; `truncate`
+  chained behind `;` with table names and options up to the end of the
+  statement, without the word `table`; numeric references to whitespace, `&tab;`
   and `&newline;` decoded like the printable ones; a vertical tab read as a
   space by
   every signature; and `javascript:` with its colon as `&colon;` or with

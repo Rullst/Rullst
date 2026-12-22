@@ -14,21 +14,12 @@ const OPTIONS: usize = 3;
 /// How long a name in quotes may be.
 const QUOTED: usize = 128;
 
-/// A sentence that breaks off at one of these names no table.
-const PRONOUNS: &[&str] = &[
-    "it", "them", "this", "that", "these", "those", "here", "now",
-];
-
 /// Whether the text at `at`, behind `truncate`, names tables and ends there.
 /// `skip` finds the offset after the separators at an offset.
 pub(super) fn empties_tables(text: &[u8], skip: &impl Fn(usize) -> usize, at: usize) -> bool {
     let mut at = skip(at);
     if let Some(end) = word_at(text, at, "only") {
         at = skip(end);
-    }
-    let pronoun = PRONOUNS.iter().find_map(|word| word_at(text, at, word));
-    if pronoun.is_some_and(|end| text.get(skip(end)).is_none_or(|byte| *byte == b';')) {
-        return false;
     }
     for _ in 0..TABLES {
         let Some(end) = name_end(text, skip, at) else {
@@ -49,7 +40,9 @@ pub(super) fn empties_tables(text: &[u8], skip: &impl Fn(usize) -> usize, at: us
 
 /// The offset after a table name with its qualifiers.
 fn name_end(text: &[u8], skip: &impl Fn(usize) -> usize, at: usize) -> Option<usize> {
-    let mut end = part_end(text, at)?;
+    // MariaDB reads `.a` as a table of the current database.
+    let first = text.get(at).filter(|byte| **byte == b'.');
+    let mut end = part_end(text, first.map_or(at, |_| skip(at + 1)))?;
     // A server, a database, a schema and a table at most.
     for _ in 0..3 {
         let dot = skip(end);
