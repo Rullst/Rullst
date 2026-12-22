@@ -776,8 +776,12 @@ with optional `exam`, `parental`, `sqlite` and `analysis` features, no Core/defa
 and a concrete SQLite adapter generic over a trusted clock. Tests use real local
 SQLite and an injected deterministic clock; no memory mock is needed for this
 initial backend. One private initialized database owns scoped authority,
-sessions, parental enrollment/policy and allowlisted events. Serialize operations
-with `BEGIN IMMEDIATE`, persist configuration, a clock high-water mark and a
+sessions, parental enrollment/policy and allowlisted events. Serialize changes
+with `BEGIN IMMEDIATE` (reads use a consistent snapshot of committed state and
+take the write lock only to move the clock high-water mark to a later second,
+in the same transaction, reading again when a change committed after the
+snapshot; `purge_expired` truncates the write-ahead log, best effort),
+persist configuration, a clock high-water mark and a
 global revision counter, and enforce bounded quotas and retention. One learner
 has bounded retained-session and unexpired-event quotas inside the store-wide
 limits, and rows already past retention never block admission. An opener
@@ -2419,14 +2423,26 @@ the same server-authoritative controls.
   `Cache-Control` has `public` or `s-maxage` and neither `private` nor
   `no-store`. With `behavior = "13.1"` it is withheld from every response
   that has a `Cache-Control` naming neither `no-store` nor a `private` that
-  covers `Set-Cookie` (unqualified, or `private="…"` listing `Set-Cookie`;
-  a qualified `private` naming other fields still lets a shared cache store
-  the cookie). A response without `Cache-Control` keeps the cookie, because
-  the secure headers outside CSRF label it `no-store`. The handler still
-  receives `CsrfToken`, so a page that renders a form for a first-time
-  visitor keeps `no-store` or sets `private`; withholding was chosen over
-  adding `private` to such a response because it leaves the application's
-  cache policy as written. `Server` passes the project's `[app] behavior`;
+  covers `Set-Cookie` (unqualified, or `private="…"` listing `Set-Cookie`
+  as one token or in one quoted list; a qualified `private` naming other
+  fields, or a malformed argument, does not cover it). A response without
+  `Cache-Control` keeps the cookie, because the secure headers outside CSRF
+  label it `no-store`. Since 13.1.0, under either behavior, a
+  `304 Not Modified` never gets the cookie: it has no body to carry a form,
+  and a cache revalidating a stored response copies the `304`'s header
+  fields into it. A withheld cookie is logged at `debug` level with the path
+  and status. The middleware decides from the response as it leaves the
+  handler: `Server` runs it outside every application layer, while a
+  standalone `csrf_middleware` sees only the `Cache-Control` set inside it,
+  so a cache layer applied outside it labels the response after the decision
+  and the cookie is set under either behavior. The handler still receives
+  `CsrfToken`; withholding was chosen over adding `private` to such a
+  response because it leaves the application's cache policy as written. The
+  rule covers the cookie, not the body: a page that renders a form or the
+  token keeps `no-store` or sets `private` under either behavior and for
+  every visitor, because a shared cache that stores it hands the masked
+  token in its body, which unmasks to that visitor's cookie value, to
+  everyone. `Server` passes the project's `[app] behavior`;
   `csrf_middleware` and `apply_security_baseline` outside `Server` read a
   `BehaviorVersion` request extension, else the process-global
   configuration.
@@ -3496,7 +3512,10 @@ PostgreSQL and SQLite or with `SELECT * ... WHERE id = ?` in the same
 transaction on MySQL/MariaDB: the handle's unwritten tracked columns,
 `#[orm(db_default)]` columns and soft-delete marker take the stored values,
 so observers, the audit diff, events and the Scout document see the stored
-row. An `UPDATE` that writes every tracked column of a model without such
+row. Only the `#[orm(encrypted)]` columns the handle takes from that row are
+decrypted, all before any value is taken (since 13.1; before, the encrypted
+columns the save wrote were decrypted too and the result discarded, so a
+stored value that no longer decrypted failed the save). An `UPDATE` that writes every tracked column of a model without such
 columns reads nothing back, because the handle already holds every value it
 wrote (since 13.1; before, every tracked update read the row back, so a
 stored value the model could not decode failed even such a save). The
@@ -4142,6 +4161,29 @@ while portability and semantic review remain the model author's responsibility.
   active `Orm::transaction` they return `Validation` instead of committing
   before, and regardless of, the handler's work. Acknowledge after that work
   has committed.
+* A claim takes the lowest eligible id of its stream: a pending row available
+  now or a processing row whose lease expired, below the attempt limit. First
+  it moves every row of the stream at the attempt limit to `dead_letter`
+  (pending rows not yet available included). Each of its statements fixes the
+  stream and one status, so with the claim indexes `rullst_outbox_claim_idx`
+  `(stream, status, id)` and `rullst_outbox_attempts_idx`
+  `(stream, status, attempts)` it does not read the stream's delivered or
+  dead-lettered rows. `Outbox::install` creates them since 13.1.0, on an
+  existing table too; a table without them (installed by 13.0, before
+  `Outbox::install` runs again) gives the same claims more slowly. On
+  PostgreSQL and MySQL/MariaDB a claim skips rows locked by a concurrent
+  claim; when it finds a lease-expired row and then claims a pending row
+  with a lower id, it keeps the expired row locked until it commits, so a
+  concurrent claim passes over that row in that moment. MySQL honours the
+  index hint of the claim statements from 8.0.20; on 8.0.13 to 8.0.19 claims
+  are the same but may read the delivered history, as before 13.1.0.
+* On MySQL/MariaDB, InnoDB can choose a claim, acknowledgement or failure
+  of concurrent workers as a deadlock victim (error 1213, SQLSTATE `40001`)
+  and roll it back. Since 13.1.0 `claim_next`, `acknowledge` and `fail` run
+  it again up to three times, after a random pause of 5 to 50 ms that
+  doubles for each retry, and return the error after the third retry; the
+  rolled-back attempt changed nothing. Other errors, and every error on
+  PostgreSQL and SQLite, are returned at once.
 * Delivery is **at least once**, not exactly once. A worker may perform its
   external effect and crash before acknowledgement, so consumers must use the
   stable stream/event key as their own idempotency key. Ordering across retries
@@ -5017,7 +5059,7 @@ provider](capital-custom-provider.md)); the
 * **Key Rotation:** Built-in keyring support (`decrypt_with_keyring`) can read
   prior keys while new writes use the active key. Deployment coordination,
   re-encryption, key custody and retirement remain operator responsibilities.
-* **ORM Configuration:** `RULLST_ENCRYPTION_KEY`, `RULLST_ENCRYPTION_KEY_ID`, and `RULLST_ENCRYPTION_KEYRING` select the current and still-readable prior keys. Each is read from the process environment first and then from `./.env` (v13), the precedence of `APP_KEY` and `rullst::config::project_setting`; the file never overrides or enters the process environment, and a malformed or unreadable `.env` fails the lookup with an error that names at most the entry number. Versioned envelopes name their key ID; pre-v12 `SecretString` ciphertext names none, so it is tried with the current key and then every keyring key (`default` first), and AES-GCM authentication accepts only the key that wrote it. Rullst does not provide key custody or automatic retirement.
+* **ORM Configuration:** `RULLST_ENCRYPTION_KEY`, `RULLST_ENCRYPTION_KEY_ID`, and `RULLST_ENCRYPTION_KEYRING` select the current and still-readable prior keys. Each is read from the process environment first and then from `./.env` (v13), the precedence of `APP_KEY` and `rullst::config::project_setting`; the file never overrides or enters the process environment, and a malformed or unreadable `.env` fails the lookup with an error that names at most the entry number. Every encryption and decryption looks the settings up again, so a changed variable and an edited, created or deleted `.env` take effect on the next call. Since 13.1 the work that depends only on the values is reused per thread: the parsed `.env` while one `metadata` call finds the file's size, modification time, change time (creation time outside Unix) and identity unchanged and the process variables its `$NAME`/`${NAME}` substitutions read keep their values, and the decoded key, AES key schedule and parsed keyring per exact setting value. A `.env` changed less than two seconds before it was read is read again on the next lookup, so a same-size edit within a file system's timestamp granularity is seen. A thread can keep the copy it read until the file changes again in these cases: outside Unix, a same-size replacement whose modification time matches (NTFS file tunneling gives a file that takes the name of one deleted or renamed in the last 15 seconds the old file's creation time, so only the modification time has to match; on Unix no write preserves the change time); and a same-size edit in one of the file system's timestamp ticks on a file system whose clock runs more than two seconds behind. On NFS and FUSE mounts with attribute caching, the `metadata` call of a cached lookup may be answered from the client's attribute cache, so an edit made on another host can be seen up to the attribute-cache timeout late (60 seconds by default on NFS); before 13.1 every lookup opened the file, which revalidates it. Versioned envelopes name their key ID; pre-v12 `SecretString` ciphertext names none, so it is tried with the current key and then every keyring key (`default` first), and AES-GCM authentication accepts only the key that wrote it. Rullst does not provide key custody or automatic retirement.
 
 ### 7.2. Runtime Application Self-Protection (RASP)
 * **Bounded Heuristic Inspector:** ASCII case-insensitive signature matching covers selected SQL injection, traversal, SSRF, shell/JNDI patterns across URI, non-secret headers, and supported bounded textual/JSON bodies. Header values are decoded lossily in RASP and Core's WAF, so an obs-text byte (0x80-0xFF) that hyper accepts cannot hide the rest of a value. Core's WAF and this inspector classify body media types case-insensitively, including `+json`/`+xml` suffixes and every `application/x-www-form-urlencoded`-prefixed type, so a body that axum's `Json` or `Form` extractor accepts is inspected. In `User-Agent` only, a complete PowerShell product token (`PowerShell/<version>` or `WindowsPowerShell/<version>`, delimited by whitespace) does not match the `powershell` keyword, so stock PowerShell HTTP clients are served; other occurrences and every other signature still match. The `| sh` signature matches only when `sh` ends at a word boundary and `; cat` only when a path-like argument follows, so "| shopping" and "dogs; cat food" pass. Percent decoding and body/JSON inspection allocate; this control does not replace typed parsing, SQL binds, validation, authorization, or SSRF allowlists.
