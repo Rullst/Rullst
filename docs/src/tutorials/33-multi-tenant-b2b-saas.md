@@ -7,7 +7,8 @@ query parameter or request body is never sufficient proof of membership.
 ## 1. Configure the selection layer
 
 ```rust,no_run
-use axum::{Extension, Router, routing::get};
+use rullst::extract::Extension;
+use rullst::web::axum::{Router, routing::get};
 use rullst_core::{
     multitenant::{TenantConfig, TenantLayer, TenantStrategy},
     security::TenantContext,

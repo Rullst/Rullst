@@ -178,7 +178,7 @@ table, as the one `cargo rullst auth` generates does
 
 ```rust,no_run
 # #[cfg(feature = "session-registry-sqlite")]
-# async fn example(pool: sqlx::SqlitePool, headers: axum::http::HeaderMap, stored_epoch: u64)
+# async fn example(pool: sqlx::SqlitePool, headers: rullst::http::HeaderMap, stored_epoch: u64)
 # -> Result<(), rullst_auth::session_registry::SessionRegistryError> {
 use rullst_auth::session_registry::{
     DeviceSummary, NewSession, SessionRegistry, SessionRegistryError, unix_now,

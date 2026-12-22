@@ -7,20 +7,20 @@ pub(crate) const CONTROLLER: &str = r#"//! Tenant-isolated realtime chat routes 
 use crate::models::realtime_chat::{
     ChatMessageReport, ChatRoom, ChatRoomMember, ChatRoomMessage, MAX_CHAT_HISTORY, unix_timestamp,
 };
+use rullst::extract::{Extension, Form, Path, State};
 use rullst::html;
 use rullst::html::Markup;
 use rullst::htmx::{HtmxRequest, render_page_with_head};
+use rullst::http::StatusCode;
 use rullst::realtime::{
     BroadcastManager, PresenceTracker, RealtimeSse, RealtimeSseConfig, TenantPresence,
     TenantRealtime, revalidate_with,
 };
+use rullst::response::{Html, IntoResponse, Response};
 use rullst::security::runtime::{RateLimiter, RbacGuard, UserContext};
 use rullst::security::{CspNonce, CsrfToken, TenantContext};
 use rullst::web::axum::{
-    Extension, Form, Router,
-    extract::{Path, State},
-    http::StatusCode,
-    response::{Html, IntoResponse, Response},
+    Router,
     routing::{get, post},
 };
 use serde::Deserialize;

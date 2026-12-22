@@ -223,7 +223,9 @@ They may become defaults in 14.0; in 13.x an application that sets nothing
 behaves as before.
 
 ```rust,ignore
-use axum::{Extension, Router, middleware::from_fn};
+use rullst::extract::Extension;
+use rullst::middleware::from_fn;
+use rullst::web::axum::Router;
 use rullst::security::TrustedProxyConfig;
 use rullst::{RateLimitConfig, RateLimiter, Server};
 use rullst_security::{

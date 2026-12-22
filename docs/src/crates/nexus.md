@@ -34,7 +34,7 @@ unreadable `.env` fails with `NexusBuildError::InvalidDotenv`.
 ```rust
 use rullst_nexus::{Nexus, NexusAuthPolicy};
 
-# fn build() -> Result<axum::Router, Box<dyn std::error::Error>> {
+# fn build() -> Result<rullst::web::axum::Router, Box<dyn std::error::Error>> {
 let access = NexusAuthPolicy::local_development_or_basic_from_env()?;
 let nexus = Nexus::new()
     .with_auth_policy(access)
@@ -42,7 +42,7 @@ let nexus = Nexus::new()
     // .register::<User>()
     .try_build()?;
 
-let app = axum::Router::new().nest("/nexus", nexus);
+let app = rullst::web::axum::Router::new().nest("/nexus", nexus);
 # Ok(app)
 # }
 ```
@@ -108,7 +108,7 @@ retry past it with `409`.
 ```rust
 # #[cfg(feature = "nexus-webhooks")]
 # fn build(outbox: rullst::messaging::webhooks::WebhookOutbox)
-#     -> Result<axum::Router, Box<dyn std::error::Error>> {
+#     -> Result<rullst::web::axum::Router, Box<dyn std::error::Error>> {
 use rullst_nexus::{Nexus, NexusAuthPolicy};
 
 let nexus = Nexus::new()

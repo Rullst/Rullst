@@ -2,12 +2,12 @@
 //! baseline that `Server` adds in staging and production (secure headers, WAF
 //! and CSRF). They run offline with `cargo test`: no database or network.
 
+use rullst::body::Body;
 use rullst::config::{BehaviorVersion, Environment, RullstConfig, SecurityConfig};
-use rullst::web::axum::Router;
-use rullst::web::axum::body::Body;
 use rullst::extract::{ConnectInfo, Extension};
-use rullst::web::axum::http::{Request, StatusCode, header};
+use rullst::http::{Request, StatusCode, header};
 use rullst::response::Response;
+use rullst::web::axum::Router;
 use rullst::web::tower::ServiceExt;
 
 /// `Rullst.toml`, or the defaults without one.
