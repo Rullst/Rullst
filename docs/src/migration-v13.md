@@ -2120,7 +2120,7 @@ notice, by crate, with what to do; most applications only change their pins.
 `[app] behavior` in `Rullst.toml` selects the defaults of a release. Without it,
 or with `behavior = "13.0"`, an application keeps the defaults of 13.0.0. New
 projects that the 13.1 CLI creates set `behavior = "13.1"`, which switches
-exactly four things, all in `rullst-core`:
+exactly five things, all in `rullst-core`:
 
 - **Release builds need an explicit environment.** A release build refuses to
   start unless `RULLST_ENV`, `APP_ENV` or `[app] env` selects the environment,
@@ -2154,16 +2154,27 @@ exactly four things, all in `rullst-core`:
   `TrustedProxyLayer` resolves first, or a header), or limit verified
   identities in the handler or a route layer. See
   [the recommended production composition](security-layers.md#recommended-production-composition).
+- **The CSRF cookie leaves every response a shared cache may store** (since
+  13.1.0-rc.2). The `rullst_csrf` cookie that a first `GET` or `HEAD` mints
+  is not set on a response whose `Cache-Control` has neither `no-store` nor
+  `private`, such as `max-age=300` or `no-cache` alone, where 13.0.0 withheld
+  it only from a `public` or `s-maxage` response. A shared cache may store
+  such a response with its `Set-Cookie` and hand one visitor's token to the
+  next (RFC 9111). A response without `Cache-Control` still gets the cookie,
+  since the secure headers label it `no-store`. A page that renders a form
+  for a first-time visitor and sets such a policy now gets no cookie, so its
+  form is refused with `403`: keep the default `no-store` there, or use
+  `private` (`rullst::cache_control::private`).
 
-`cargo rullst upgrade` lists the four items, and `deploy:doctor` accepts the
+`cargo rullst upgrade` lists the five items, and `deploy:doctor` accepts the
 key. It reads `Rullst.toml` at the workspace root and in every package of
 the workspace (a virtual workspace whose application member holds it, for
 example), names the file when it is not the root's own, and says which
 `Rullst.toml` it could not read (not valid, larger than 1 MiB, not UTF-8 or a
 symbolic link), instead of leaving the section out. `rullst-security`, `rullst-ai` and the other crates read no `[app]`
 setting, so their changes below apply whatever `behavior` says. An application
-that mounts `waf_middleware` or `apply_security_baseline` itself, outside
-`Server`, selects the 13.1 WAF rules with
+that mounts `waf_middleware`, `csrf_middleware` or `apply_security_baseline`
+itself, outside `Server`, selects the 13.1 WAF rules and CSRF cookie rule with
 `.layer(Extension(BehaviorVersion::V13_1))` outside them.
 
 ### Code the 13.0 CLI generated
@@ -2282,7 +2293,10 @@ records one you have checked.
 WAF applies the signatures and the single percent-decoding pass of 13.0.0. The
 rules that 13.1.0 adds (inline `<svg`, `onload`/`onerror`/`onfocus`/`onmouseover`
 with spaces before `=`, the decoding of numeric HTML character references, a
-second percent-decoding pass and the content of MySQL executable comments)
+second percent-decoding pass, the content of MySQL executable comments and,
+since 13.1.0-rc.2, `sleep` and `pg_sleep` called with whitespace or a comment
+before the parenthesis, PostgreSQL's `pg_sleep_for` and `pg_sleep_until`, and
+`javascript:` split by a tab or line break)
 apply only with that setting, because they refuse ordinary content that 13.0.0
 accepted: an inline SVG icon in a form field, `window.onload = init` in a code
 sample.
@@ -2562,6 +2576,26 @@ Most applications have nothing to change.
   (`Sec-Fetch-Mode: navigate`, `Sec-Fetch-User: ?1`) is refused and recorded
   but no longer bans the address; requests without these headers ban as
   before.
+- **Honeypot bans cover an IPv6 /64 (security fix).** A `HoneypotLayer` ban
+  of an IPv6 peer refuses every address of its /64, and a peer that arrives
+  IPv4-mapped (`::ffff:192.0.2.10`) shares its IPv4 address's ban. 13.0.0
+  banned the exact address, so a client rotating addresses inside its /64
+  was never refused. Clients that share one /64, such as virtual machines
+  of a hosting provider that numbers them from one /64, or reverse proxies
+  and load balancer nodes numbered from one /64 when the application sees
+  their addresses instead of the clients', now share a ban, as they already
+  share the rate limiters' per-/64 budget. Peers under the well-known NAT64
+  prefix (`64:ff9b::/96`) or in the IPv4-translated form
+  (`::ffff:0:a.b.c.d`) are banned by their IPv4 address, one client at a
+  time, as before; a translator on a network-specific prefix puts its IPv4
+  clients in one /64, which then shares one ban.
+  `HoneypotState::is_banned` answers for the /64 too; telemetry still
+  records the exact address, and its ban record and the `warn` line name
+  the range the ban covers. What to do: behind a reverse proxy or load
+  balancer, set `[security] trusted_proxies` to its address range so bans
+  apply to the visitors' addresses; behind a stateless translator on a
+  network-specific prefix (anything other than `64:ff9b::/96`), do not mount
+  `HoneypotLayer`, because every IPv4 visitor would share one ban.
 - **`FieldEncryptor` errors.** An envelope whose version field is not 1 to 8
   ASCII letters or digits is `VaultError::InvalidEnvelope`; 13.0.0 returned
   `UnsupportedEnvelopeVersion` with the field copied into it.

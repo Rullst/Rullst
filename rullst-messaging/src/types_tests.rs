@@ -50,3 +50,35 @@ fn payload_limits_default_to_one_mib_and_stop_at_sixteen() {
     assert!(config.clone().with_limits(1, 1, 1, 16_777_216).is_ok());
     assert!(config.with_limits(1, 1, 1, 16_777_217).is_err());
 }
+
+#[test]
+fn byte_ceilings_are_opt_in_and_never_below_the_payload_limit() {
+    let config = BrokerConfig::try_new("bytes").unwrap();
+    assert_eq!(config.max_retained_bytes(), None);
+    assert_eq!(config.max_receive_bytes(), None);
+
+    let below = Err(MessagingError::Invalid {
+        field: "retained byte limit",
+        reason: "must be at least the payload byte limit",
+    });
+    assert_eq!(config.clone().with_retained_byte_limit(1_048_575), below);
+    let exact = config.clone().with_retained_byte_limit(1_048_576).unwrap();
+    assert_eq!(exact.max_retained_bytes(), Some(1_048_576));
+    // Raising the payload limit above a configured ceiling is refused too,
+    // and an equal one is accepted.
+    assert_eq!(exact.clone().with_limits(1, 1, 1, 1_048_577), below);
+    assert!(exact.clone().with_limits(1, 1, 1, 1_048_576).is_ok());
+    let lowered = exact.with_limits(1, 1, 1, 10).unwrap();
+    assert_eq!(lowered.max_retained_bytes(), Some(1_048_576));
+
+    assert_eq!(
+        config.clone().with_receive_byte_limit(0),
+        Err(MessagingError::Invalid {
+            field: "receive byte limit",
+            reason: "must be at least one byte",
+        })
+    );
+    let receive = config.with_receive_byte_limit(1).unwrap();
+    assert_eq!(receive.max_receive_bytes(), Some(1));
+    assert_eq!(receive.max_retained_bytes(), None);
+}

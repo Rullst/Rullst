@@ -1,6 +1,6 @@
 use crate::{
     Clock, DeadLetter, DeadLetterQuery, FailureCode, MessagingError, PurgeReceipt, PurgeRequest,
-    Result,
+    Result, RetireGroupReceipt, RetireGroupRequest,
 };
 
 use super::SqliteBroker;
@@ -116,5 +116,77 @@ impl<C: Clock> SqliteBroker<C> {
         }
         .await;
         finish(connection, result, "finish terminal purge").await
+    }
+
+    pub(super) async fn retire_group_inner(
+        &self,
+        request: RetireGroupRequest,
+    ) -> Result<RetireGroupReceipt> {
+        let mut connection = self.begin_write("begin group retirement").await?;
+        let result = async {
+            let namespace = self.config.namespace().as_str();
+            let topic = request.topic().as_str();
+            let group = request.group().as_str();
+            let registered: Option<(i64,)> = sqlx::query_as(
+                "SELECT 1 FROM rullst_messaging_subscriptions WHERE namespace = ? AND topic = ? AND group_name = ?",
+            )
+            .bind(namespace)
+            .bind(topic)
+            .bind(group)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(|_| storage_error("lookup retired subscription"))?;
+            if registered.is_none() {
+                return Ok(RetireGroupReceipt::new(false, 0));
+            }
+            let unfinished: (i64,) = sqlx::query_as(
+                "SELECT COUNT(*) FROM rullst_messaging_deliveries WHERE namespace = ? AND topic = ? AND group_name = ? AND state IN ('pending','in_flight')",
+            )
+            .bind(namespace)
+            .bind(topic)
+            .bind(group)
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(|_| storage_error("count retired deliveries"))?;
+            let unfinished =
+                usize::try_from(unfinished.0).map_err(|_| MessagingError::CorruptStorage {
+                    context: "retired delivery count",
+                })?;
+            // Explicit, rather than through the foreign-key cascade, so the
+            // removal does not depend on the connection's pragma.
+            sqlx::query(
+                "DELETE FROM rullst_messaging_deliveries WHERE namespace = ? AND topic = ? AND group_name = ?",
+            )
+            .bind(namespace)
+            .bind(topic)
+            .bind(group)
+            .execute(&mut *connection)
+            .await
+            .map_err(|_| storage_error("remove retired deliveries"))?;
+            let removed = sqlx::query(
+                "DELETE FROM rullst_messaging_subscriptions WHERE namespace = ? AND topic = ? AND group_name = ?",
+            )
+            .bind(namespace)
+            .bind(topic)
+            .bind(group)
+            .execute(&mut *connection)
+            .await
+            .map_err(|_| storage_error("remove retired subscription"))?;
+            if removed.rows_affected() != 1 {
+                return Err(MessagingError::CorruptStorage {
+                    context: "retired subscription",
+                });
+            }
+            tracing::debug!(
+                namespace = %self.config.namespace(),
+                topic = %request.topic(),
+                group = %request.group(),
+                unfinished,
+                "durable messaging consumer group retired"
+            );
+            Ok(RetireGroupReceipt::new(true, unfinished))
+        }
+        .await;
+        finish(connection, result, "finish group retirement").await
     }
 }

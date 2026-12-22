@@ -90,7 +90,7 @@ fn upgrade_reports_include_opt_in_behavior_only_for_13_1_targets() {
     ));
     assert!(text_13_1.contains("RULLST_ENV"));
     // A handler that extracts the owned configuration answers 500 under
-    // the opt-in (RSR-CS-04): the line names the type to extract.
+    // the opt-in: the line names the type to extract.
     assert!(text_13_1.contains(
         "  - 13.1: Server's security baseline installs only Extension<Arc<SecurityConfig>> instead of cloning SecurityConfig on every request: a handler or middleware that extracts Extension<SecurityConfig> must extract Extension<Arc<SecurityConfig>>, or its route answers 500\n"
     ));
@@ -105,6 +105,11 @@ fn upgrade_reports_include_opt_in_behavior_only_for_13_1_targets() {
     // The server's rate limiter moves ahead of the WAF and CSRF.
     assert!(text_13_1.contains(
         "  - 13.1: Server::rate_limit decides before the WAF and CSRF: a client over its budget gets 429 before its request is screened"
+    ));
+
+    // The CSRF cookie leaves every response a shared cache may store.
+    assert!(text_13_1.contains(
+        "  - 13.1: the CSRF middleware no longer sets its rullst_csrf cookie on a response that a shared cache may store"
     ));
 
     let md_13_1 = report::render_report(root.path(), &v13_1, &[], &scan);
@@ -123,7 +128,7 @@ fn upgrade_reports_include_opt_in_behavior_only_for_13_1_targets() {
     let changes = json_13_1["behavior_version"]["opt_in_changes"]
         .as_array()
         .unwrap();
-    assert_eq!(changes.len(), 4);
+    assert_eq!(changes.len(), 5);
     assert!(
         changes[2]["summary"]
             .as_str()
