@@ -209,6 +209,7 @@ fn a_broken_scheme_is_judged_in_its_context() {
     assert_eq!(broken_scheme_end(b"xjava\tscript:", 1), Some(13));
     assert_eq!(broken_scheme_end(b"\tjavascript:", 0), None);
     assert_eq!(broken_scheme_end(b"javascript:", 0), None);
+    assert_eq!(broken_scheme_end(b"javascript&colon;x", 0), Some(17));
 }
 
 #[test]

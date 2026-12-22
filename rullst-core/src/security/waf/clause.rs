@@ -28,7 +28,7 @@ const GROUP: usize = 128;
 /// as that one did.
 pub(super) fn continues_a_condition(text: &[u8], at: usize, judged: Option<usize>) -> bool {
     // A `#` or `--` in a line above may also stand in a string.
-    chain(text, at, judged, true) || (at > 0 && chain(text, at, judged, false))
+    chain(text, at, judged, true) || chain(text, at, judged, false)
 }
 
 fn chain(text: &[u8], at: usize, judged: Option<usize>, line_comments: bool) -> bool {
@@ -234,10 +234,11 @@ fn rfind(text: &[u8], pair: &[u8; 2]) -> Option<usize> {
 
 /// Where a line comment starts in the line that ends at `end`.
 fn line_comment(text: &[u8], end: usize) -> Option<usize> {
+    // The end of the line above starts no comment itself.
     let start = text[..end]
         .iter()
         .rposition(|byte| matches!(byte, b'\n' | b'\r'))
-        .map_or(0, |at| at + 1);
+        .unwrap_or(0);
     let line = &text[start..end];
     (0..line.len())
         .find(|at| line[*at] == b'#' || line[*at..].starts_with(b"--"))

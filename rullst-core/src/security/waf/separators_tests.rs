@@ -175,3 +175,17 @@ fn a_dropped_number_has_a_point_and_an_exponent_without_digits() {
     }
     assert_eq!(dropped_number(b"1", 9), None);
 }
+
+#[test]
+fn only_runs_that_are_asked_for_are_kept() {
+    let kept = |text: &str| Separators::of(text.as_bytes(), 0).runs.len();
+    assert_eq!(kept(&format!("a{}b", " ".repeat(SHORT))), 0);
+    assert_eq!(kept(&format!("a{}b", " ".repeat(SHORT + 1))), 1);
+    assert_eq!(kept("a /*x*/ b"), 1);
+    let mut separators = Separators::of(b"a/*x*/b/*y*/c#d\n", 0);
+    assert_eq!((separators.runs.len(), separators.others.len()), (3, 1));
+    separators.forget_before(7);
+    assert_eq!((separators.runs.len(), separators.others.len()), (2, 1));
+    separators.forget_before(14);
+    assert_eq!((separators.runs.len(), separators.others.len()), (0, 0));
+}

@@ -257,6 +257,36 @@ fn an_argument_is_read_through_its_separators_and_bounded() {
     }
 }
 
+/// Prose is decided at the sixteenth byte: not before each byte up to there,
+/// and nothing behind it is read.
+#[test]
+fn prose_is_decided_once_at_its_first_bytes() {
+    let text = b"a few hours only (or more)";
+    let asked = std::cell::RefCell::new(Vec::new());
+    let run = |at: usize| {
+        asked.borrow_mut().push(at);
+        Run::none(at)
+    };
+    assert_eq!(argument(text, &run, 0, false), Reading::Prose);
+    assert_eq!(*asked.borrow(), [1, 5, 11]);
+}
+
+#[test]
+fn a_comment_too_long_to_search_counts_as_executable() {
+    let ends = |length: usize| {
+        let text = format!("{}sleep */", "x".repeat(length));
+        ends_executable(text.as_bytes(), length, length + "sleep ".len())
+    };
+    assert!(!ends(COMMENT_WINDOW));
+    assert!(ends(COMMENT_WINDOW + 1));
+}
+
+#[test]
+fn an_escape_clause_ends_at_its_closing_quote() {
+    let text = "u&\"x\" uescape '\u{e9}' (5)";
+    assert!(refused(text.as_bytes(), false));
+}
+
 #[test]
 fn a_look_is_asked_for_only_beside_a_parenthesis_or_a_comment() {
     for text in [
@@ -290,6 +320,14 @@ fn a_look_is_asked_for_only_beside_a_parenthesis_or_a_comment() {
     assert_eq!(escaped_identifier(&long.as_bytes()[..3], 0), None);
     let fits = format!("u&\"{}\"(", "x".repeat(ESCAPED_WINDOW - 1));
     assert_eq!(escaped_identifier(fits.as_bytes(), 0), Some(fits.len() - 1));
+}
+
+/// The detector asks for the pairs only when its scan met one.
+#[test]
+fn pairs_are_judged_only_when_asked_for() {
+    let text = b"x; #\ndrop table t";
+    assert!(refused(text, true));
+    assert!(!refused(text, false));
 }
 
 #[test]

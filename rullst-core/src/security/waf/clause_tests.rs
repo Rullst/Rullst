@@ -24,6 +24,10 @@ fn conditions_end_at_a_value_that_no_sentence_has() {
         "(id)=1 and ",
         "(1)and ",
         "1=(",
+        "1 and (",
+        "select (",
+        "x1-1 and ",
+        "id = 1 and ",
         "if(1=1,",
         "1 and if(id,",
         "1 and case when id then ",
@@ -78,6 +82,10 @@ fn sentences_stop_at_words_side_by_side() {
         "for 3 days and ",
         "then: ",
         "why? ",
+        "1 then: ",
+        "he said \"no\" ",
+        "a note (1) ",
+        "meet @ and ",
         "a (",
         "see # x\n",
         "it's ",
@@ -96,4 +104,19 @@ fn a_chain_goes_on_as_the_name_before_it_did() {
     let last = text.len() - "sleep (deep)".len();
     assert!(continues_a_condition(text.as_bytes(), last, None));
     assert!(!continues_a_condition(text.as_bytes(), last, Some(6)));
+}
+
+#[test]
+fn a_group_starts_at_its_own_parenthesis() {
+    assert_eq!(group_start(b"(a (b) c)", 8), Some(0));
+    assert_eq!(group_start(b"(a (b) c)", 5), Some(3));
+    assert_eq!(group_start(b"a) c)", 4), None);
+}
+
+#[test]
+fn separators_are_passed_backward_one_comment_at_a_time() {
+    let text = b"aaa/**/b/*c*/ ";
+    assert_eq!(back_over_separators(text, text.len(), true), Some(8));
+    assert_eq!(line_comment(b"#\nx", 3), None);
+    assert_eq!(line_comment(b"#\nx#y", 5), Some(3));
 }

@@ -126,10 +126,10 @@ impl Gap {
         // what follows it.
         let mut open = [start; PLACES];
         let mut left = 1;
-        let mut steps = 0;
-        while left > 0 && !gap.beyond {
-            steps += 1;
-            gap.beyond |= steps > 2 * PLACES;
+        for _ in 0..2 * PLACES {
+            if left == 0 || gap.beyond {
+                break;
+            }
             left -= 1;
             let at = open[left];
             let read = run(at);
@@ -169,6 +169,7 @@ impl Gap {
                 }
             }
         }
+        gap.beyond |= left > 0;
         gap
     }
 
@@ -332,9 +333,9 @@ fn statement_at(
                     .take(NAME_WINDOW)
                     .take_while(|byte| is_word_byte(**byte) || **byte == b'.')
                     .count();
+                // Without a name it is empty, and no `set` follows.
                 let gap = Gap::at(text, run, at + name);
-                name > 0
-                    && (split || table.comment || gap.comment)
+                (split || table.comment || gap.comment)
                     && gap.leads_to(|at| word_at(text, at, "set").is_some())
             })
         }

@@ -223,41 +223,40 @@ pub(super) const STATEMENT_VERB_STARTS: &[u8] = b"acdeistu";
 /// 13.1 rules, one that spaces or character references may split
 /// ([`split_scheme_at`]) and what the `calls` and `pairs` modules judge.
 fn structural_match(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen) -> bool {
-    let next = text.get(at + 1).copied();
-    match text[at] {
-        b'j' => {
+    match (text[at], text.get(at + 1)) {
+        (b'j', _) => {
             seen.scheme |=
                 script_scheme_at(text, at) || (rules.adds_13_1() && split_scheme_at(text, at));
             false
         }
-        b's' if next == Some(b'l') => {
+        (b's', Some(b'l')) => {
             seen.note_function(text, at, rules);
             sleep_probe(&text[at..])
         }
-        b'p' | b'b' | b'l' | b'u' if matches!(next, Some(b'g' | b'e' | b'o' | b'&')) => {
+        (b'p' | b'b' | b'l' | b'u', Some(b'g' | b'e' | b'o' | b'&')) => {
             seen.note_function(text, at, rules);
             false
         }
-        b'i' | b'w' if matches!(next, Some(b'n' | b'a')) => {
+        (b'i' | b'w', Some(b'n' | b'a')) => {
             seen.note_pair(text, at, rules);
             false
         }
-        b'\'' | b'"' => quote_breaks_out(text, at),
-        b';' => {
+        (b'\'' | b'"', _) => quote_breaks_out(text, at),
+        (b';', _) => {
             seen.note_pair(text, at, rules);
             chains_statement(text, at + 1, rules) || runs_command(text, at + 1)
         }
-        b'|' | b'`' => runs_command(text, at + 1),
-        b'&' if next == Some(b'&') => runs_command(text, at + 2),
-        b'$' if next == Some(b'(') => runs_command(text, at + 2),
-        b'u' if next == Some(b'n') => {
+        (b'|' | b'`', _) => runs_command(text, at + 1),
+        (b'&', Some(b'&')) => runs_command(text, at + 2),
+        (b'$', Some(b'(')) => runs_command(text, at + 2),
+        (b'u', Some(b'n')) => {
             seen.note_pair(text, at, rules);
             unions_select(&text[at..])
                 && (at == 0
                     || !is_word_byte(text[at - 1])
                     || (rules.adds_13_1() && is_glued_to_a_value(text, at)))
         }
-        b'o' => {
+        (b'o', _) => {
             let rest = &text[at..];
             EVENT_HANDLER_SUBSTRINGS
                 .iter()
@@ -266,7 +265,7 @@ fn structural_match(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen) -> 
                     && (at == 0 || !is_word_byte(text[at - 1]))
                     && event_handler_attr(rest))
         }
-        b'<' if rules.adds_13_1() => svg_tag(&text[at..]),
+        (b'<', _) if rules.adds_13_1() => svg_tag(&text[at..]),
         _ => false,
     }
 }

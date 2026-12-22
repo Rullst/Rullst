@@ -113,6 +113,7 @@ const PASSES: &[&str] = &[
     "union 1.5e(x)",
     "the 1stunion select committee",
     "covid19union select",
+    "users#\nselect a row",
     "a1.0union select",
     "a; # note\ntruncate long names",
     "a; -- keep it short\ntruncate the list",
@@ -233,4 +234,28 @@ fn whatever_is_a_pair_may_be_split() {
     ] {
         assert!(!may_be_split(text.as_bytes(), 0), "{text:?}");
     }
+}
+
+/// A crafted body may hold a `;` at every other byte.
+#[test]
+fn a_semicolon_is_read_further_only_before_a_verb_or_a_separator() {
+    for text in ["; ", ";#", ";/", ";dr"] {
+        assert!(first_word(text.as_bytes(), 0), "{text:?}");
+    }
+    for text in [";", ";;", ";zz", ";d;", ";1"] {
+        assert!(!first_word(text.as_bytes(), 0), "{text:?}");
+    }
+}
+
+/// The ends of comments that were read as executed lead on one by one.
+#[test]
+fn a_gap_is_read_in_a_bounded_number_of_steps() {
+    let beyond = |ends: usize| {
+        let text = format!("union/*!a*/{} x", "*/".repeat(ends));
+        let separators = Separators::of(text.as_bytes(), 0);
+        let run = |at: usize| separators.at(Dialect::MySql, at);
+        Gap::at(text.as_bytes(), &run, "union".len()).beyond
+    };
+    assert!(!beyond(2 * PLACES - 3));
+    assert!(beyond(2 * PLACES - 2));
 }
