@@ -9,47 +9,80 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-/// Paid transactions remembered by one process; the oldest is forgotten first.
-/// Only payments InfinitePay confirmed are recorded, so each entry is a real
+/// Paid transactions remembered by one process, across all handles. Only
+/// payments InfinitePay confirmed are recorded, so each entry is a real
 /// payment.
 const CAPACITY: usize = 65_536;
 
-/// Handle (InfiniteTag) and `transaction_nsu`.
-type Key = (String, String);
+/// One handle's paid transactions, oldest first.
+#[derive(Default)]
+struct HandleRecord {
+    orders: HashMap<String, String>,
+    arrival: VecDeque<String>,
+}
 
 pub(super) struct Bindings {
     capacity: usize,
-    orders: HashMap<Key, String>,
-    arrival: VecDeque<Key>,
+    total: usize,
+    handles: HashMap<String, HandleRecord>,
 }
 
 impl Bindings {
     pub(super) fn new(capacity: usize) -> Self {
         Self {
             capacity,
-            orders: HashMap::new(),
-            arrival: VecDeque::new(),
+            total: 0,
+            handles: HashMap::new(),
         }
     }
 
     /// Records that `transaction` of `handle` confirmed `reference`. Returns
     /// `false`, recording nothing, when the transaction already confirmed
     /// another order; confirming the same order again returns `true`.
+    ///
+    /// The handle and the transaction are compared without ASCII letter case.
+    /// When the record is full, the handle holding the most transactions
+    /// forgets its oldest one (the handle being recorded, on a tie), so one
+    /// merchant's volume never pushes out a smaller merchant's entries.
     pub(super) fn bind(&mut self, handle: &str, transaction: &str, reference: &str) -> bool {
-        let key = (handle.to_owned(), transaction.to_owned());
-        if let Some(bound) = self.orders.get(&key) {
+        let handle = handle.to_ascii_lowercase();
+        let transaction = transaction.to_ascii_lowercase();
+        if let Some(bound) = self
+            .handles
+            .get(&handle)
+            .and_then(|record| record.orders.get(&transaction))
+        {
             return bound == reference;
         }
-        while self.orders.len() >= self.capacity {
-            match self.arrival.pop_front() {
-                Some(oldest) => {
-                    self.orders.remove(&oldest);
-                }
-                None => break,
-            }
+        while self.total >= self.capacity && self.forget_one(&handle) {}
+        let record = self.handles.entry(handle).or_default();
+        record.arrival.push_back(transaction.clone());
+        record.orders.insert(transaction, reference.to_owned());
+        self.total += 1;
+        true
+    }
+
+    /// Forgets the oldest transaction of the largest handle, preferring
+    /// `recording` on a tie. Returns `false` when there is nothing to forget.
+    fn forget_one(&mut self, recording: &str) -> bool {
+        let Some(largest) = self
+            .handles
+            .iter()
+            .max_by_key(|(handle, record)| (record.arrival.len(), handle.as_str() == recording))
+            .map(|(handle, _)| handle.clone())
+        else {
+            return false;
+        };
+        let Some(record) = self.handles.get_mut(&largest) else {
+            return false;
+        };
+        if let Some(oldest) = record.arrival.pop_front() {
+            record.orders.remove(&oldest);
+            self.total -= 1;
         }
-        self.arrival.push_back(key.clone());
-        self.orders.insert(key, reference.to_owned());
+        if record.arrival.is_empty() {
+            self.handles.remove(&largest);
+        }
         true
     }
 }

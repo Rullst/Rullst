@@ -47,11 +47,12 @@ const API_BASE: &str = "https://api.checkout.infinitepay.io";
 ///   and `installments` as [`installments`](OneOffPayment::installments).
 ///   Since 13.1.0 a transaction confirmed paid for one order fails with
 ///   [`CapitalError::InvalidCharge`] when it is confirmed for another order,
-///   whatever `payment_check` answers. The record is process-wide (every
-///   adapter shares it), keeps the most recent 65,536 paid transactions and
-///   is lost on restart: store
-///   [`transaction_id`](OneOffPayment::transaction_id) under a unique
-///   constraint in the application.
+///   whatever `payment_check` answers. The handle and the transaction are
+///   compared without letter case. The record is process-wide (every
+///   adapter shares it), holds at most 65,536 paid transactions (when full,
+///   the handle holding the most forgets its oldest) and is lost on restart:
+///   store [`transaction_id`](OneOffPayment::transaction_id) under a
+///   case-insensitive unique constraint in the application.
 /// - InfinitePay has no subscriptions, customer portal, metered usage,
 ///   coupons, trials or sandbox: those operations, and plan-only
 ///   `create_checkout_session` with a live handle, return

@@ -204,21 +204,78 @@ async fn concurrent_confirmations_of_one_transaction_pay_one_order() {
     assert_eq!(paid, 1);
 }
 
+#[tokio::test]
+async fn letter_case_does_not_make_a_new_transaction() {
+    let base = fake(Issued {
+        lenient: true,
+        ..Issued::default()
+    })
+    .await;
+    let provider = live(&base);
+    let first = confirm(&provider, "bind_case_a", "BIND-T8", "bind-s8")
+        .await
+        .unwrap();
+    assert_eq!(first.state(), OneOffPaymentState::Paid);
+    let other_case = InfinitePayProvider::checkout("$LOJA")
+        .unwrap()
+        .with_api_base(base.as_str());
+    for adapter in [&provider, &other_case] {
+        assert!(matches!(
+            confirm(adapter, "bind_case_b", "bind-t8", "bind-s8").await,
+            Err(CapitalError::InvalidCharge(_))
+        ));
+    }
+    let again = confirm(&other_case, "bind_case_a", "Bind-T8", "bind-s8")
+        .await
+        .unwrap();
+    assert_eq!(again.state(), OneOffPaymentState::Paid);
+}
+
 #[test]
-fn the_record_is_per_handle_and_forgets_the_oldest_transaction_first() {
-    let mut bindings = Bindings::new(2);
+fn the_record_is_per_handle_and_ignores_letter_case() {
+    let mut bindings = Bindings::new(8);
     assert!(bindings.bind("loja", "t1", "a"));
     assert!(bindings.bind("loja", "t1", "a"));
     assert!(!bindings.bind("loja", "t1", "b"));
+    assert!(!bindings.bind("Loja", "T1", "b"));
+    assert!(bindings.bind("LOJA", "T1", "a"));
     // Another merchant's transaction with the same number is unrelated.
     assert!(bindings.bind("outra", "t1", "b"));
-    // A third transaction makes room by forgetting the oldest, loja's t1.
-    assert!(bindings.bind("loja", "t2", "c"));
-    assert!(!bindings.bind("outra", "t1", "c"));
-    assert!(!bindings.bind("loja", "t2", "a"));
-    // Binding loja's t1 anew forgets outra's t1, now the oldest; a refused
-    // binding did not count as an arrival.
-    assert!(bindings.bind("loja", "t1", "b"));
-    assert!(bindings.bind("outra", "t1", "z"));
-    assert!(!bindings.bind("loja", "t1", "a"));
+    // The order reference is the application's own and compared exactly.
+    assert!(!bindings.bind("loja", "t1", "A"));
+}
+
+#[test]
+fn a_full_record_forgets_the_oldest_transaction_of_the_largest_handle() {
+    let mut bindings = Bindings::new(4);
+    assert!(bindings.bind("small", "s1", "a"));
+    for transaction in ["b1", "b2", "b3"] {
+        assert!(bindings.bind("big", transaction, "a"));
+    }
+    // Full: big's own oldest makes room, again and again; small keeps s1.
+    for transaction in ["b4", "b5", "b6", "b7"] {
+        assert!(bindings.bind("big", transaction, "a"));
+    }
+    assert!(!bindings.bind("small", "s1", "z"));
+    assert!(bindings.bind("big", "b1", "z"));
+    assert!(!bindings.bind("big", "b7", "z"));
+    // A new handle takes its entry from the largest one, not from small.
+    assert!(bindings.bind("third", "x1", "a"));
+    assert!(!bindings.bind("small", "s1", "z"));
+    assert!(!bindings.bind("third", "x1", "z"));
+}
+
+#[test]
+fn on_a_tie_the_handle_being_recorded_gives_up_its_entry() {
+    let mut bindings = Bindings::new(2);
+    assert!(bindings.bind("first", "f1", "a"));
+    assert!(bindings.bind("second", "s1", "a"));
+    // Both hold one: the second's next transaction replaces its own oldest.
+    assert!(bindings.bind("second", "s2", "a"));
+    assert!(!bindings.bind("first", "f1", "z"));
+    assert!(bindings.bind("second", "s1", "z"));
+    // A capacity of zero still records the transaction being confirmed.
+    let mut none = Bindings::new(0);
+    assert!(none.bind("loja", "t1", "a"));
+    assert!(!none.bind("loja", "t1", "b"));
 }
