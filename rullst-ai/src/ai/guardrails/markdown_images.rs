@@ -96,6 +96,13 @@ pub(super) fn could_hold_image(text: &str) -> bool {
     text.contains("![") || blocks::may_return_image(text)
 }
 
+/// Whether the lowercased `text` could hold an image for this reader: every
+/// image it judges starts at a `![`. [`has_remote_image`] is false for a
+/// text where this is false.
+pub(super) fn could_hold_image(text: &str) -> bool {
+    text.contains("![")
+}
+
 /// The images of `reading` judged with the `definitions` of `text`, which
 /// also decides an unclear or unclosed label.
 fn has_remote_image_in(reading: &str, text: &str, definitions: &RemoteDefinitions) -> bool {

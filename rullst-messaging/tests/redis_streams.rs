@@ -10,6 +10,8 @@ mod ordering;
 #[path = "redis_support/outbox.rs"]
 mod outbox;
 mod redis_support;
+#[path = "redis_support/retire.rs"]
+mod retire;
 #[allow(dead_code)]
 mod support;
 #[path = "redis_support/tls.rs"]

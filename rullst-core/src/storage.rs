@@ -14,6 +14,8 @@ use local_paths::{missing_object, reject_symlink_components};
 mod operations;
 pub use operations::ObjectMetadata;
 mod public_url;
+#[cfg(all(not(target_arch = "wasm32"), feature = "orm"))]
+pub(crate) mod stream;
 
 /// Strongly-typed error domain for Rullst Storage operations.
 #[derive(Debug, thiserror::Error, Clone, PartialEq, Eq)]

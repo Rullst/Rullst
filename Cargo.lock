@@ -5796,6 +5796,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jiff 1.0.0",
+ "libc",
  "libloading",
  "opentelemetry",
  "opentelemetry-http",

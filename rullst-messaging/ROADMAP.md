@@ -21,6 +21,8 @@
 - [x] Explicit AES-256-GCM SQLite content profile with row-bound AAD, bounded
   keyring rotation, profile conflict, raw-storage/restart, tamper, row-swap,
   symlink and two-instance evidence. Routing/idempotency metadata remains visible.
+- [x] Consumer-group retirement on every broker and opt-in retained and
+  per-receive byte ceilings for the in-memory and SQLite brokers (13.1).
 
 ## Phase 2 — remote adapters
 

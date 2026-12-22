@@ -1,4 +1,4 @@
-use crate::validation::MAX_RETRY_MILLIS;
+use crate::validation::{MAX_RETRY_MILLIS, within_receive_limit};
 use crate::{
     AckToken, Clock, Delivery, FailureCode, MessagingError, ReceiveRequest, Result,
     RetryDisposition,
@@ -69,6 +69,7 @@ impl<C: Clock> SqliteBroker<C> {
         .await
         .map_err(|_| storage_error("select pending deliveries"))?;
         let mut deliveries = Vec::with_capacity(candidates.len());
+        let mut batch_bytes = 0usize;
         for (sequence, prior_attempt) in candidates {
             let prior_attempt = attempt(prior_attempt)?;
             if prior_attempt >= self.config.max_attempts() {
@@ -107,6 +108,15 @@ impl<C: Clock> SqliteBroker<C> {
                 row,
                 self.config.max_payload_bytes(),
             )?;
+            match within_receive_limit(
+                batch_bytes,
+                envelope.payload().len(),
+                !deliveries.is_empty(),
+                self.config.max_receive_bytes(),
+            )? {
+                Some(total) => batch_bytes = total,
+                None => break,
+            }
             let token = AckToken::random();
             let updated = sqlx::query("UPDATE rullst_messaging_deliveries SET state = 'in_flight', available_at_ms = NULL, attempt = ?, ack_token = ?, consumer_name = ?, lease_expires_at_ms = ?, failure_code = NULL, dead_lettered_at_ms = NULL WHERE namespace = ? AND topic = ? AND group_name = ? AND sequence = ? AND state = 'pending'")
                 .bind(i64::from(next_attempt))

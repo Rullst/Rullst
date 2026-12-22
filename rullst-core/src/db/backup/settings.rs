@@ -59,7 +59,6 @@ pub(crate) fn manager_from_settings(
         config = config.with_retention_count(Some(count));
     }
 
-    // The cloud destination's limits come from this configuration.
     config.validate()?;
     let storage = match driver.as_str() {
         "local" => {
@@ -75,7 +74,7 @@ pub(crate) fn manager_from_settings(
             };
             Storage::local(dir)
         }
-        "s3" | "r2" | "bunny" => cloud_storage_from_settings(&driver, env, &config, &setting)?,
+        "s3" | "r2" | "bunny" => cloud_storage_from_settings(&driver, env, &setting)?,
         other => {
             return Err(SqliteBackupError::InvalidConfiguration(format!(
                 "unsupported RULLST_BACKUP_DRIVER `{other}` (expected `local`, `s3`, `r2`, or `bunny`)"
@@ -86,20 +85,19 @@ pub(crate) fn manager_from_settings(
     SqliteBackupManager::new(storage, config)
 }
 
-/// Deadline of one request to a cloud backup destination built from settings:
-/// at least 120 seconds, and one second per MiB of the backup limit, so a
-/// snapshot of the full size still uploads at 1 MiB/s (8 Mbit/s).
+/// Limits of a cloud backup destination built from settings. Snapshots are
+/// streamed and limited by `RULLST_BACKUP_MAX_MIB`, so the object limit only
+/// bounds the index and metadata objects held in memory. A request has
+/// 120 seconds, and a streamed one also one second per MiB it moves.
 #[cfg(feature = "storage-s3")]
-pub(super) fn cloud_deadline(max_backup_bytes: usize) -> std::time::Duration {
-    let mib = u64::try_from(max_backup_bytes.div_ceil(1024 * 1024)).unwrap_or(u64::MAX);
-    std::time::Duration::from_secs(mib.max(120))
-}
+pub(super) const CLOUD_OBJECT_BYTES: usize = 16 * 1024 * 1024;
+#[cfg(feature = "storage-s3")]
+pub(super) const CLOUD_DEADLINE: std::time::Duration = std::time::Duration::from_secs(120);
 
 #[cfg(feature = "storage-s3")]
 fn cloud_storage_from_settings(
     driver: &str,
     env: Environment,
-    config: &SqliteBackupConfig,
     setting: &impl Fn(&str) -> Result<Option<String>, SqliteBackupError>,
 ) -> Result<Storage, SqliteBackupError> {
     // A missing credential selects the in-process offline mock only outside
@@ -171,9 +169,11 @@ fn cloud_storage_from_settings(
         }
     };
 
-    let max_bytes = config.max_backup_bytes();
-    let mut cfg =
-        CloudStorageConfig::new(creds).with_backup_limits(max_bytes, cloud_deadline(max_bytes));
+    let mut cfg = CloudStorageConfig::new(creds)
+        .with_limits(CLOUD_OBJECT_BYTES, CLOUD_DEADLINE)
+        .map_err(|_| {
+            SqliteBackupError::InvalidConfiguration("invalid cloud backup limits".to_string())
+        })?;
     if env.requires_secure_defaults() {
         cfg = cfg.require_production().map_err(|_| {
             SqliteBackupError::InvalidConfiguration(
@@ -192,7 +192,6 @@ fn cloud_storage_from_settings(
 fn cloud_storage_from_settings(
     driver: &str,
     _env: Environment,
-    _config: &SqliteBackupConfig,
     _setting: &impl Fn(&str) -> Result<Option<String>, SqliteBackupError>,
 ) -> Result<Storage, SqliteBackupError> {
     Err(SqliteBackupError::InvalidConfiguration(format!(
