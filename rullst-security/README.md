@@ -62,6 +62,10 @@ how, its known limits and what you must still do.
   only a step newer than the last accepted one, and persist the returned step
   per secret atomically (a conditional update) before admitting the login.
   `verify_totp_step` returns the matched step without replay state.
+- **TOTP attempt limit:** none is built into these functions, and three codes
+  are valid at any moment, so a client that may guess without limit finds one.
+  Count attempts per account before verifying, for example with
+  `LoginGuard::try_begin_attempt`; the code that `make:mfa` generates does.
 - **Admission before verification:** `LoginGuard::try_begin_attempt` counts a
   login attempt before its password is verified and returns
   `LoginAttempt::Admitted { failure_delay }` or `LoginAttempt::Jailed {
