@@ -1,17 +1,17 @@
 error: `routes!` has no method `options`; use `get`, `post`, `put`, `patch`, `delete` or `ws`, or `Router::route` for another method
-  --> tests/ui/routes_unknown_method.rs:10:13
+  --> tests/ui/routes_unknown_method.rs:8:13
    |
-10 |       let _ = routes![
+ 8 |       let _ = routes![
    |  _____________^
-11 | |         get("/" => page),
-12 | |         options("/upload" => page),
-13 | |     ];
+ 9 | |         get("/" => page),
+10 | |         options("/upload" => page),
+11 | |     ];
    | |_____^
    |
    = note: this error originates in the macro `$crate::routes` which comes from the expansion of the macro `routes` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0425]: cannot find function `options` in module `$crate::routing`
-  --> tests/ui/routes_unknown_method.rs:12:9
+  --> tests/ui/routes_unknown_method.rs:10:9
    |
-12 |         options("/upload" => page),
+10 |         options("/upload" => page),
    |         ^^^^^^^ not found in `$crate::routing`

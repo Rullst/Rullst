@@ -194,6 +194,8 @@ tracing-core = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 
 [dev-dependencies]
+# tests/trybuild.rs: the messages of compile errors in application code.
+trybuild = "1.0.121"
 tempfile = "3"
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "process", "io-util"] }
 rullst-connect = { workspace = true, features = ["axum-session"] }

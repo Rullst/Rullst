@@ -1,5 +1,3 @@
-extern crate rullst_core as rullst;
-
 use rullst::routes;
 
 async fn page() -> &'static str {
