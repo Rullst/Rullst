@@ -166,6 +166,18 @@ every frame and event on restart, and rejects corruption, unsafe file types,
 external length changes and quota exhaustion. `try_open_with_max_bytes` may set
 a smaller byte ceiling.
 
+A crash or power loss during an append can leave an unfinished record at the
+end of the file, and the trail then refuses to open (`CorruptRecord`). Since
+13.1 `DurableToolAuditTrail::discard_torn_tail(path)`, called before
+`try_open`, removes only what follows the last complete record and returns how
+many bytes that was; `DurableRagAuditTrail` has the same function. The
+process stopped before that append returned: a tool whose `Authorized` record
+was cut short did not run, and one whose outcome record was cut short may have.
+Any earlier defect is still refused. Opening does not do this by
+itself, because the end of the file can also be damaged by something other than
+a crash: log a count above 0 and keep a copy of the file if you must
+investigate.
+
 This is a single-process local writer, not an external audit service. Its
 SHA-256 frames detect accidental or same-length record corruption but are not a
 signature or HMAC. The host owns trusted directory permissions, exclusive

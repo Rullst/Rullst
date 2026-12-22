@@ -2,6 +2,7 @@
 
 use crate::ai::durable_audit::{
     DurableAuditError, DurableAuditLog, DurableAuditRecord, DurableAuditSnapshot, Reservation,
+    discard_torn_tail,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -170,6 +171,20 @@ impl DurableRagAuditTrail {
         max_bytes: u64,
     ) -> Result<Self, DurableAuditError> {
         DurableAuditLog::try_open_with_max_bytes(path, max_bytes).map(|log| Self { log })
+    }
+
+    /// Removes an append that a crash or power loss cut short, so that the
+    /// file opens again, and returns how many bytes were removed (0 when the
+    /// file is complete or missing). Since 13.1.
+    ///
+    /// Call it before opening the file, never while a trail writes to it. It
+    /// removes only what follows the last complete record: bytes of an append
+    /// that never returned `Ok`, unless something else damaged the end of the
+    /// file, so keep a copy when the count is not 0 and you need to know. Any
+    /// defect before that is still refused with
+    /// [`DurableAuditError::CorruptRecord`], and the file is left as it was.
+    pub fn discard_torn_tail(path: impl Into<PathBuf>) -> Result<u64, DurableAuditError> {
+        discard_torn_tail::<RagAuditEvent>(&path.into())
     }
 
     /// Re-reads and validates all durable entries in sequence order.

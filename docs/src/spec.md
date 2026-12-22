@@ -5455,7 +5455,10 @@ provider](capital-custom-provider.md)); the
   default calls the synchronous `record` and which `DurableRagAuditTrail`
   overrides to write and flush on Tokio's blocking pool, so concurrent answers
   do not hold runtime workers during the flush. `ToolRegistry::execute` and the
-  trails' `entries` stay synchronous.
+  trails' `entries` stay synchronous. A trail whose last append was cut short
+  by a crash fails to open until the host calls the trail's `discard_torn_tail`
+  (since 13.1), which removes only what follows the last complete record,
+  returns its size and refuses any earlier defect.
   They are single-process writers; their SHA-256 frames detect corruption but
   do not authenticate events. Production hosts own authoritative tenant and
   ownership predicates, durable/external vector adapters, ingestion/deletion,

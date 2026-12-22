@@ -20,6 +20,9 @@ use flush::Flushed;
 mod room;
 use room::KeptRoom;
 pub(crate) use room::Reservation;
+#[path = "durable_audit_tail.rs"]
+mod tail;
+pub(crate) use tail::discard_torn_tail;
 
 /// Maximum supported size for one durable local AI audit file (16 MiB).
 pub const MAX_AI_AUDIT_BYTES: u64 = 16 * 1024 * 1024;
@@ -349,6 +352,13 @@ where
     if bytes.len() as u64 != length {
         return Err(DurableAuditError::ExternalModification);
     }
+    Ok((length, decode_bytes(&bytes)?))
+}
+
+fn decode_bytes<E>(bytes: &[u8]) -> Result<Vec<E>, DurableAuditError>
+where
+    E: DurableAuditRecord,
+{
     if !bytes.starts_with(E::MAGIC) {
         return Err(corrupt(0, "unsupported or missing header"));
     }
@@ -369,7 +379,7 @@ where
         events.push(decode_frame::<E>(&bytes[cursor..end], events.len() + 1)?);
         cursor = end + 1;
     }
-    Ok((length, events))
+    Ok(events)
 }
 
 fn decode_frame<E>(frame: &[u8], record: usize) -> Result<E, DurableAuditError>
