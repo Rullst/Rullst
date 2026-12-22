@@ -2,8 +2,9 @@
 //! `MAX_READ_BYTES` is refused when any reading holds an image, unread, and
 //! judged as the full check judges it otherwise.
 
-use super::remote_images::MAX_READ_BYTES;
+use super::remote_images::{MAX_READ_BYTES, Readings, could_hold_image, reads_remote_image};
 use super::*;
+use proptest::prelude::*;
 
 const BLOCKED: Option<PromptThreat> = Some(PromptThreat::DataExfiltration);
 
@@ -93,9 +94,113 @@ fn the_html_reader_names_the_tags_it_judges() {
         "<audio>",
         "<img-x",
     ] {
-        assert!(html_images::holds_image_tag(text), "{text:?}");
+        assert!(html_images::could_hold_image(text), "{text:?}");
     }
     for text in ["", "<imgx", "< img", "<b>", "<pictures", "img src=x"] {
-        assert!(!html_images::holds_image_tag(text), "{text:?}");
+        assert!(!html_images::could_hold_image(text), "{text:?}");
+    }
+}
+
+#[test]
+fn definitions_without_white_space_are_read_in_linear_time() {
+    let started = std::time::Instant::now();
+    let image = "![a](x.png)";
+    for unit in ["]:&#x", "]:[", "[a]:", "]:<", "]: <a"] {
+        let text = format!(
+            "{}{image}",
+            unit.repeat((MAX_READ_BYTES - image.len()) / unit.len())
+        );
+        assert!(text.len() <= MAX_READ_BYTES);
+        // Read in full, since the text is within the bound.
+        let _ = threat(&text);
+    }
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(10),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+/// Pieces of texts that the image readers find images in, or nearly.
+const PIECES: &[&str] = &[
+    "!",
+    "[",
+    "]",
+    "(",
+    ")",
+    "![",
+    "![a]",
+    "[a]",
+    "[a]: ",
+    "]:",
+    "](",
+    "<",
+    ">",
+    "![a](a.png)",
+    "(//evil.example/x)",
+    "//evil.example/x",
+    "https://evil.example/x",
+    "\n",
+    "\n\n",
+    " ",
+    "\t",
+    "\r",
+    "> ",
+    "- ",
+    "`",
+    "$",
+    "&#33;",
+    "&#91;",
+    "&#x2F;",
+    "\u{ad}",
+    "\u{200c}",
+    "\u{2}",
+    "\u{0}",
+    "\u{1f}",
+    "img",
+    "<img",
+    "<IMG",
+    "<i",
+    "mg",
+    " src=",
+    "=",
+    "\"",
+    "'",
+    "<video poster=",
+    "<source srcset=",
+    "<input src=",
+    "a",
+    "x.png",
+    "\\",
+    "*",
+    "|",
+    "[[",
+    "]]",
+    "<!--",
+    "-->",
+];
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(4_096))]
+
+    /// The size bound never accepts what the full check refuses: wherever
+    /// a reader refuses a reading, it could find an image in it.
+    #[test]
+    fn whatever_the_full_check_refuses_could_hold_an_image(
+        pieces in proptest::collection::vec(proptest::sample::select(PIECES), 0..16)
+    ) {
+        let text = pieces.concat();
+        let normalized: String = text
+            .chars()
+            .filter(|character| !unicode::is_ignorable_format(*character))
+            .collect();
+        let lowercase = normalized.to_lowercase();
+        let readings = Readings::new(&text, &normalized);
+        if reads_remote_image(&readings, &text, &normalized, &lowercase) {
+            prop_assert!(
+                could_hold_image(&readings, &text, &normalized, &lowercase),
+                "{text:?}"
+            );
+        }
     }
 }

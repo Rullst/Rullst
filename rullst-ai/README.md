@@ -262,14 +262,14 @@ are refused) and neither it nor any `srcset` candidate starts with a `//` or bac
 percent-encoding is not decoded, because browsers read `%2F%2Fhost` as a path. More than 64 such
 pairs in one tag, a value longer than 4 KiB and more than 64 image tags in one text are refused.
 Since 13.1.0-rc.2 the image readers read texts of at most 64 KiB (65,536 bytes, the most a reply
-stored for replay holds). A longer text that holds a `![` or one of these tags in any reading is
-refused with `data_exfiltration` without its images being read; one that holds neither is judged as
-before. Reading images takes time in proportion to the text, more than 1 s per MiB for text
-written to be slow, and the check runs on the caller's task, so the bound keeps the image reading to about 0.1 s;
-a longer text without images costs about 12 ms per MiB. On the same sources this refuses no
-Markdown section or rustdoc comment block, and 46 of the 5,500 whole `.rs` files: those over
-64 KiB that hold `#![…]` or `vec![…]`. Send a longer context, such as retrieved passages, as
-several messages of at most 64 KiB each, or remove its images first.
+stored for replay holds), so the check's time stays bounded. A longer text that holds a `![` or one
+of these tags in any reading is refused with `data_exfiltration` without its images being read; one
+that holds neither is judged as before. Under the bound the slowest text found takes about 0.15 s,
+and a longer text costs at most about 40 ms per MiB. On the same sources this refuses no Markdown
+section or rustdoc comment block, and 46 of the 5,500 whole `.rs` files: those over 64 KiB that
+hold `#![…]` or `vec![…]`. Send a longer context, such as retrieved passages, as several messages
+of at most 64 KiB each, or remove its images first. `RagPipeline` builds one prompt: when it is over
+64 KiB and a passage holds an image, the query ends with `ContextRejected` (see `RagConfig`).
 Other elements that load resources
 (`script`, `iframe`, `link`, `track`, `object`, `embed`), CSS (`style` attributes and
 elements, `url()`, `image-set()`), `<meta>` refresh and SVG `<use>` or `<feImage>` are not inspected:

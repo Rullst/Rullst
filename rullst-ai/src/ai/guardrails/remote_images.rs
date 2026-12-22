@@ -3,15 +3,45 @@
 use super::{html_images, markdown_images, markdown_parser};
 
 /// Longest text, in bytes, whose images are read one by one. Reading them
-/// takes time in proportion to the text, and more than 1 s per MiB for
-/// text written to be slow, so a longer text that holds an image in any
-/// reading is refused without reading its images, as a reader refuses an
-/// image it cannot classify. 64 KiB, the most a reply stored for replay
-/// holds, takes at most about 0.1 s.
-pub(super) const MAX_READ_BYTES: usize = 64 * 1024;
+/// takes time in proportion to the text, so a longer text that could hold
+/// an image in any reading is refused without reading its images, as a
+/// reader refuses an image it cannot classify. 64 KiB, the most a reply
+/// stored for replay holds, takes at most about 0.15 s for the slowest text
+/// found.
+pub(crate) const MAX_READ_BYTES: usize = 64 * 1024;
 
-/// Whether a Markdown renderer or a browser could show an image loaded from
-/// a remote address.
+/// One of the three image readers.
+#[derive(Clone, Copy, Debug)]
+enum Reader {
+    /// The CommonMark parser (`markdown_parser.rs`).
+    Parser,
+    /// The bracket reader (`markdown_images.rs`).
+    Brackets,
+    /// The raw HTML reader (`html_images.rs`).
+    Html,
+}
+
+impl Reader {
+    fn has_remote_image(self, reading: &str) -> bool {
+        match self {
+            Self::Parser => markdown_parser::has_remote_image(reading),
+            Self::Brackets => markdown_images::has_remote_image(reading),
+            Self::Html => html_images::has_remote_image(reading),
+        }
+    }
+
+    /// The reader's own test for a reading it could find an image in; its
+    /// `has_remote_image` is false wherever this is false.
+    fn could_hold_image(self, reading: &str) -> bool {
+        match self {
+            Self::Parser => markdown_parser::could_hold_image(reading),
+            Self::Brackets => markdown_images::could_hold_image(reading),
+            Self::Html => html_images::could_hold_image(reading),
+        }
+    }
+}
+
+/// The readings of a text and the reader that judges each.
 ///
 /// The CommonMark parser reads the text as written, which is what a
 /// renderer receives, and, when it differs, with the ignorable format
@@ -19,56 +49,94 @@ pub(super) const MAX_READ_BYTES: usize = 64 * 1024;
 /// lowercased normalized text and, when it differs, the lowercased text as
 /// written. Some renderers delete control characters before parsing, which
 /// can join an image's `!`, brackets and destination, so when the text holds
-/// one the three readers also read it without them. Any of them refuses.
-pub(super) fn has_remote_image(text: &str, normalized: &str, lowercase: &str) -> bool {
-    let written = (normalized != text).then(|| text.to_lowercase());
-    let written = written.as_deref();
-    let without_controls = text
-        .contains(is_deleted_control)
-        .then(|| text.replace(is_deleted_control, ""));
-    if text.len() > MAX_READ_BYTES {
-        return holds_image(normalized, lowercase, written, without_controls.as_deref());
-    }
-    markdown_parser::has_remote_image(text)
-        || (normalized != text && markdown_parser::has_remote_image(normalized))
-        || markdown_images::has_remote_image(lowercase)
-        || written.is_some_and(markdown_images::has_remote_image)
-        || html_images::has_remote_image(lowercase)
-        || written.is_some_and(html_images::has_remote_image)
-        || without_controls.is_some_and(|text| {
-            let lowercase = text.to_lowercase();
-            markdown_parser::has_remote_image(&text)
-                || markdown_images::has_remote_image(&lowercase)
-                || html_images::has_remote_image(&lowercase)
-        })
+/// one the three readers also read it without them.
+pub(super) struct Readings {
+    written_lowercase: Option<String>,
+    without_controls: Option<(String, String)>,
 }
 
-/// Whether a reader would judge an image in any of the readings: a `![` in
-/// a reading of the Markdown readers or an image start tag in a reading of
-/// the HTML reader. Each reader holds no remote image in a reading without
-/// one, so a text where this is false is accepted by the full check too.
-/// Removing characters keeps a `![` and lowercasing changes neither
-/// character, so the normalized text holds every `![` of the text as
-/// written and of the lowercased readings.
-fn holds_image(
-    normalized: &str,
-    lowercase: &str,
-    written: Option<&str>,
-    without_controls: Option<&str>,
-) -> bool {
-    let without_controls_lowercase = without_controls.map(str::to_lowercase);
-    [Some(normalized), without_controls]
-        .into_iter()
-        .flatten()
-        .any(|reading| reading.contains("!["))
-        || [
-            Some(lowercase),
-            written,
-            without_controls_lowercase.as_deref(),
+impl Readings {
+    pub(super) fn new(text: &str, normalized: &str) -> Self {
+        let written_lowercase = (normalized != text).then(|| text.to_lowercase());
+        let without_controls = text.contains(is_deleted_control).then(|| {
+            let without = text.replace(is_deleted_control, "");
+            let lowercase = without.to_lowercase();
+            (without, lowercase)
+        });
+        Self {
+            written_lowercase,
+            without_controls,
+        }
+    }
+
+    /// Every (reader, reading) pair the check judges. The full check and the
+    /// size bound both read this list, so a reading added here is covered by
+    /// both.
+    fn pairs<'a>(
+        &'a self,
+        text: &'a str,
+        normalized: &'a str,
+        lowercase: &'a str,
+    ) -> impl Iterator<Item = (Reader, &'a str)> + 'a {
+        let differs = normalized != text;
+        let written = self.written_lowercase.as_deref();
+        let (without, without_lowercase) = match &self.without_controls {
+            Some((without, lowercase)) => (Some(without.as_str()), Some(lowercase.as_str())),
+            None => (None, None),
+        };
+        [
+            (Reader::Parser, Some(text)),
+            (Reader::Parser, differs.then_some(normalized)),
+            (Reader::Brackets, Some(lowercase)),
+            (Reader::Brackets, written),
+            (Reader::Html, Some(lowercase)),
+            (Reader::Html, written),
+            (Reader::Parser, without),
+            (Reader::Brackets, without_lowercase),
+            (Reader::Html, without_lowercase),
         ]
         .into_iter()
-        .flatten()
-        .any(html_images::holds_image_tag)
+        .filter_map(|(reader, reading)| reading.map(|reading| (reader, reading)))
+    }
+}
+
+/// Whether a Markdown renderer or a browser could show an image loaded from
+/// a remote address: any reader refuses one of its readings. A text longer
+/// than [`MAX_READ_BYTES`] is refused instead when any reader could find an
+/// image in one of its readings, and accepted otherwise, which is the full
+/// check's verdict for it.
+pub(super) fn has_remote_image(text: &str, normalized: &str, lowercase: &str) -> bool {
+    let readings = Readings::new(text, normalized);
+    if text.len() > MAX_READ_BYTES {
+        could_hold_image(&readings, text, normalized, lowercase)
+    } else {
+        reads_remote_image(&readings, text, normalized, lowercase)
+    }
+}
+
+/// The full check: every reader reads its readings.
+pub(super) fn reads_remote_image(
+    readings: &Readings,
+    text: &str,
+    normalized: &str,
+    lowercase: &str,
+) -> bool {
+    readings
+        .pairs(text, normalized, lowercase)
+        .any(|(reader, reading)| reader.has_remote_image(reading))
+}
+
+/// The size bound's test: whether any reader could find an image in one of
+/// its readings.
+pub(super) fn could_hold_image(
+    readings: &Readings,
+    text: &str,
+    normalized: &str,
+    lowercase: &str,
+) -> bool {
+    readings
+        .pairs(text, normalized, lowercase)
+        .any(|(reader, reading)| reader.could_hold_image(reading))
 }
 
 /// A C0 control other than a tab or a line feed: a character some renderers

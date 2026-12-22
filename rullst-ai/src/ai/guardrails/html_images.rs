@@ -79,9 +79,10 @@ enum Verdict {
     LocalToEnd,
 }
 
-/// Whether the lowercased `text` holds a start tag this reader judges. A
-/// text without one holds no remote image for it.
-pub(super) fn holds_image_tag(text: &str) -> bool {
+/// Whether the lowercased `text` could hold an image for this reader: a
+/// start tag it judges. [`has_remote_image`] is false for a text where this
+/// is false.
+pub(super) fn could_hold_image(text: &str) -> bool {
     text.match_indices('<')
         .any(|(start, _)| opened_element(&text[start + 1..]).is_some())
 }

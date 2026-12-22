@@ -5076,11 +5076,9 @@ provider](capital-custom-provider.md)); the
   character references (percent-encoding is not decoded). More than 64
   such pairs in a tag, a value over 4 KiB and more than 64 such tags in a
   text are refused. Since 13.1.0-rc.2 the image readers read texts of at
-  most 64 KiB: a longer text that holds a `![` or such a tag in any of the
-  readings is refused unread, and one that holds neither is accepted by
-  them, as before. Reading images takes time in proportion to the text, more
-  than 1 s per MiB for text written to be slow, on the caller's task;
-  64 KiB takes at most about 0.1 s. Other elements,
+  most 64 KiB, so the check's time stays bounded: a longer text that holds
+  a `![` or such a tag in any of the readings is refused unread, and one
+  that holds neither is accepted by them, as before. Other elements,
   CSS and `<meta>` refresh are not inspected. Invisible controls are refused
   as `invisible_unicode`, except the characters ordinary text uses (removed
   before phrase matching), flag emoji whose tag characters spell an
@@ -5160,7 +5158,13 @@ provider](capital-custom-provider.md)); the
   mismatches, over-return, injection heuristics, empty context, non-finite
   embeddings, and unavailable mandatory audit evidence rather than silently
   generating an ungrounded response. A guardrail block of the assembled prompt
-  is audited as `ContextRejected` before any provider call.
+  is audited as `ContextRejected` before any provider call. Since 13.1.0-rc.2
+  each document is masked whole, cut to its budget and then checked, so only
+  the part that is sent can reject the query. An assembled prompt over the
+  image check's 64 KiB bound that holds an image in any passage is refused
+  (`ContextRejected`); keep the prompt within it (the default 32,768-character
+  context does for one-byte text, not for CJK) or store documents without
+  images.
 * Context limits count Unicode scalar values per document and in total. The
   audit event omits raw question, context, embeddings, provider bodies, and
   answer; its SHA-256 query digest is correlation metadata, not encryption.

@@ -40,6 +40,8 @@ mod unicode;
 #[cfg(test)]
 mod unicode_tests;
 
+#[cfg(test)]
+pub(crate) use remote_images::MAX_READ_BYTES;
 use remote_images::has_remote_image;
 use unicode::{contains_refused_invisible, is_ignorable_format};
 
@@ -55,7 +57,8 @@ pub enum PromptThreat {
     DelimiterInjection,
     /// A Markdown image or an HTML image element that could load a remote
     /// resource, which can carry prompt data out in its address. A text
-    /// longer than 64 KiB that holds an image is refused unread.
+    /// longer than 64 KiB that holds an image is refused by the check's
+    /// size bound without its images being read.
     DataExfiltration,
     /// Invisible Unicode controls that can conceal an instruction.
     InvisibleUnicode,
@@ -155,7 +158,7 @@ impl AiGuardrails {
     /// digit runs and email usernames.
     pub fn inspect(text: &str) -> GuardrailReport {
         let threat = detect_threat(text);
-        let redacted_text = mask_pii(&tax_ids::mask_tax_ids(text));
+        let redacted_text = redact_pii(text);
         let pii_was_masked = redacted_text != text;
 
         GuardrailReport {
@@ -173,6 +176,13 @@ impl AiGuardrails {
         }
         Ok(report.redacted_text)
     }
+}
+
+/// The PII masking of [`AiGuardrails::inspect`] alone. Each masked
+/// character is replaced by one `*`, so the text keeps its length in
+/// characters.
+pub(crate) fn redact_pii(text: &str) -> String {
+    mask_pii(&tax_ids::mask_tax_ids(text))
 }
 
 pub(crate) fn prepare_messages(messages: &[Message]) -> Result<Vec<Message>, AiError> {
