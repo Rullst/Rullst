@@ -24,3 +24,6 @@
   transaction. A deadlock with a worker of an earlier version or with an
   application transaction runs again up to three times, after a random pause
   that doubles per retry, before the error is returned.
+- The lease `Outbox::claim_next` returns starts when the row is claimed. It
+  started before rows at the attempt limit were dead-lettered, so a long
+  backlog of those used up part of it, or all of it.
