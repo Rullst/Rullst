@@ -163,6 +163,35 @@ pub async fn required_audit_round_trip(pool: &RullstPool, driver: &str) {
         }
     }
 
+    // The per-record audit names the record and leaves out a missing one.
+    let per_record = authenticated_test_router(
+        Nexus::new()
+            .register::<AuditedNote>()
+            .with_required_record_audit(),
+    )
+    .layer(Extension(
+        TenantContext::try_new("acme").expect("valid tenant"),
+    ));
+    let status = send(
+        &per_record,
+        "POST",
+        "/table/nexus_matrix_audited_notes/batch",
+        &format!("action=deactivate&selected_ids={id}&selected_ids=999999"),
+    )
+    .await;
+    assert!(
+        status.is_redirection(),
+        "{driver} per-record batch: {status}"
+    );
+    let named = recent_nexus_audits(20, Some("acme"))
+        .await
+        .expect("read the audit trail")
+        .into_iter()
+        .filter(|audit| audit.action == "batch_deactivate")
+        .filter_map(|audit| Some((audit.record_key?, audit.record_count)))
+        .collect::<Vec<_>>();
+    assert_eq!(named, [(key.clone(), 1)], "{driver}");
+
     // Without its audit table a required-audit mutation is refused and its
     // change rolled back.
     execute(pool, "DROP TABLE rullst_nexus_audits").await;

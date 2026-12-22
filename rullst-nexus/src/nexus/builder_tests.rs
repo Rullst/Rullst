@@ -296,6 +296,10 @@ fn builder_options_keep_the_registry_and_policy() {
     assert_eq!(audited.registry.len(), 1);
     assert_eq!(audited.brand, "Audited");
     assert!(matches!(audited.audit_policy, NexusAuditPolicy::Required));
+    let per_record = Nexus::new().with_required_record_audit().audit_policy;
+    assert_eq!(per_record, NexusAuditPolicy::RequiredPerRecord);
+    assert!(per_record.is_required() && audited.audit_policy.is_required());
+    assert!(!NexusAuditPolicy::Disabled.is_required());
 
     let local = Nexus::new()
         .register::<DummyModel>()

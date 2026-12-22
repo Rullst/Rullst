@@ -186,3 +186,19 @@ fn a_batch_may_select_exactly_1000_records() {
     assert!(sql.ends_with(",$1000)"), "{sql}");
     assert!(build_batch_sql(&entry, "delete", 1_001, "postgres", false).is_none());
 }
+
+#[test]
+fn only_the_per_record_audit_splits_a_batch_and_drops_repeated_keys() {
+    let entry = entry(vec![]);
+    let keys = ["7", "8", "7"].map(|key| RecordKey::parse(&entry, key).expect("key"));
+    let groups = |policy| {
+        audit_groups(&keys, policy)
+            .into_iter()
+            .map(|group| group.iter().map(RecordKey::text).collect::<Vec<_>>())
+            .collect::<Vec<_>>()
+    };
+    for policy in [NexusAuditPolicy::Disabled, NexusAuditPolicy::Required] {
+        assert_eq!(groups(policy), [["7", "8", "7"]]);
+    }
+    assert_eq!(groups(NexusAuditPolicy::RequiredPerRecord), [["7"], ["8"]]);
+}
