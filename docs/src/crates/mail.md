@@ -43,6 +43,18 @@ details authentication, attachment/inline limits, tracking configuration,
 unsubscribe headers and at-least-once retries. No extra feature is needed beyond
 Mail. Provider acceptance still requires the configured account/domain.
 
+No automated test runs against a live mail account. The maintainer ran two of
+the drivers by hand on 22 December 2026, and every accepted message arrived:
+
+- **SendPulse**, on its demo plan, which sends from SendPulse's own test address:
+  a plain message with an HTML part and one with an attachment and a Reply-To.
+  A wrong key was refused. A sender on an own domain was not tried.
+- **Resend**: a plain message, one with an attachment and an unsubscribe link,
+  one scheduled two minutes ahead, and one delivery ID sent twice, which arrived
+  once. A second ID sent twice at the same time also arrived once, with the
+  retry for that case added after 13.1.0-rc.1. A used ID with other contents and
+  a wrong key were refused.
+
 ## 12.1: welcome and password recovery
 
 The [12.1 account-mail guide](../account-mail-v12-1.md) documents the opt-in

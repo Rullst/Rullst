@@ -30,9 +30,6 @@ async fn a_cancelled_backup_leaves_no_snapshot_a_restore_would_accept() {
             settle(&prefix_dir, ".rullst-put-").await.is_empty(),
             "after {micros} µs"
         );
-        // On Windows a directory SQLite still writes into cannot be removed
-        // when the backup is dropped; a later run removes it after a day.
-        #[cfg(not(windows))]
         assert!(
             settle(&root.join("staging"), "rullst-sqlite-backup-")
                 .await

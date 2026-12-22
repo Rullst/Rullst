@@ -41,7 +41,7 @@ fn github_alone_is_oauth_keyed_by_the_numeric_id() {
     let github = read(&root, "src/controllers/oauth/github.rs");
     assert!(github.contains("LoginOptions::oauth(PROVIDER)"));
     assert!(github.contains("pub(crate) const PROVIDER: &str = \"github\";"));
-    assert!(github.contains("GithubProvider::try_new("));
+    assert!(github.contains("Provider::try_new("));
     clean(&controller);
     clean(&github);
     let router = read(&root, "src/main.rs");

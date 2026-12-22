@@ -84,6 +84,23 @@ async fn a_full_store_drops_expired_challenges_before_refusing() {
 }
 
 #[tokio::test]
+async fn a_full_store_that_replaces_ends_the_first_to_expire() {
+    let store = MemoryChallengeStore::new(2)
+        .unwrap()
+        .replace_oldest_when_full();
+    let long = store.save(&challenge(100, 700)).await.unwrap();
+    let short = store.save(&challenge(110, 400)).await.unwrap();
+    let newest = store.save(&challenge(120, 500)).await.unwrap();
+    assert_eq!(store.len().unwrap(), 2);
+    assert_eq!(store.take(&short, 130).await, Err(ChallengeError::NotFound));
+    // One that has expired goes before a live one.
+    let after = store.save(&challenge(500, 600)).await.unwrap();
+    assert_eq!(store.remove(&newest).await, Ok(None));
+    assert!(store.take(&long, 500).await.is_ok());
+    assert!(store.take(&after, 500).await.is_ok());
+}
+
+#[tokio::test]
 async fn a_store_below_capacity_keeps_expired_challenges_until_purged() {
     let store = MemoryChallengeStore::new(3).unwrap();
     let expired = store.save(&challenge(100, 200)).await.unwrap();

@@ -163,6 +163,8 @@ fn unavailable() -> Response {
 
 fn no_store(mut response: Response) -> Response {
     response.headers_mut().insert(rullst::server::header::CACHE_CONTROL, rullst::server::HeaderValue::from_static("no-store"));
-    response.headers_mut().insert(rullst::server::header::REFERRER_POLICY, rullst::server::HeaderValue::from_static("no-referrer"));
+    // rullst-upgrade: reviewed V13-REFERRER-NO-REFERRER: the page keeps its URL from other sites
+    let no_referrer = rullst::server::HeaderValue::from_static("no-referrer");
+    response.headers_mut().insert(rullst::server::header::REFERRER_POLICY, no_referrer);
     response
 }

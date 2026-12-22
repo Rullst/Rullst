@@ -38,6 +38,8 @@ sha2 = { workspace = true }
 hmac = { workspace = true }
 zeroize = { workspace = true }
 pulldown-cmark = { workspace = true }
+# The guardrail applies renderers' definition expressions as written.
+regex = "1.12.4"
 # `rt`: durable audit appends run on the blocking pool, and on MySQL a SQL
 # chat memory transaction's `BEGIN` runs in its own task.
 tokio = { workspace = true, features = ["fs", "io-util", "net", "rt", "sync", "time"] }

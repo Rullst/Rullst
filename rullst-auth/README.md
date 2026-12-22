@@ -56,6 +56,16 @@ async fn verify_login(password: String) -> Result<bool, AuthError> {
 }
 ```
 
+Since 13.1.0 the two asynchronous functions together run at most one hash per
+available CPU at once in a process (at least four), about 19 MiB each; further
+calls wait in arrival order, without a time limit. A burst of hashing therefore
+delays the logins that arrive after it in proportion to its length. Limit how
+many submissions each client may make, and wrap the call in a timeout to answer
+`503` instead of waiting. `SqlRecoveryStore` hashes through these functions.
+The synchronous `hash_password`, `verify_password` and `dummy_verify` do not
+count towards the limit: an application that calls them on its own blocking
+tasks needs its own limit.
+
 Passwords longer than 72 bytes are rejected. `needs_rehash` compares the algorithm, version,
 memory, iteration, and parallelism parameters. The optional `SqlRecoveryStore` applies
 the same 72-byte bound to registration, password reset and `authenticate`. For

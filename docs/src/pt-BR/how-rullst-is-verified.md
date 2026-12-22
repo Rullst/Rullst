@@ -247,7 +247,7 @@ diz claramente que um assistente não é um revisor humano independente.
   [níveis de maturidade](../maturity.md#what-the-documentation-tells-you)).
   Vários provedores nunca rodaram contra uma conta real: login com Microsoft,
   Apple, Auth0, AWS Cognito, Facebook, X, Discord, LinkedIn e OpenID Connect
-  genérico; OpenAI, Anthropic Claude, DeepSeek e Ollama; AWS SES e SendPulse; e
+  genérico; OpenAI, Anthropic Claude, DeepSeek e Ollama; AWS SES; e
   o adaptador S3/R2 do `rullst-media`. Turso, Meilisearch, SurrealDB, Redis,
   MySQL e pgvector rodaram só contra containers locais. Veja as Known
   limitations da rc.1 no

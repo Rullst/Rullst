@@ -68,6 +68,12 @@ pub(crate) enum ArtisanError {
     #[error("Rullst Studio could not serve on 127.0.0.1:5555: {0}")]
     Studio(#[source] std::io::Error),
 
+    /// The `studio` command was asked for in a deployed environment.
+    #[error(
+        "Rullst Studio is a development tool and does not start in the {0} environment (RULLST_ENV, APP_ENV or [app].env in Rullst.toml)"
+    )]
+    StudioEnvironment(String),
+
     /// `Server::run` intercepted a `db:*` command, but the application never
     /// supplied its migrations and seeders.
     #[error(
@@ -165,6 +171,13 @@ pub(crate) async fn run_artisan_command(
 
     if registry.is_none() && command != "studio" {
         return Err(ArtisanError::RegistryMissing(command.to_string()));
+    }
+    if command == "studio" {
+        let environment = crate::config::project_environment_in(project_dir)
+            .map_err(|error| ServerError::Configuration(error.to_string()))?;
+        if environment.requires_secure_defaults() {
+            return Err(ArtisanError::StudioEnvironment(environment.to_string()));
+        }
     }
 
     // Like `Server`, reuse a pool the application initialized explicitly.
