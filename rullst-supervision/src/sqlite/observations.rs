@@ -1,4 +1,4 @@
-use super::{SqliteSupervision, storage, transaction::Operation};
+use super::{READ_ATTEMPTS, SqliteSupervision, storage, transaction::Operation};
 use crate::{
     Clock, Context, OpaqueId, Revision, Scope, SupervisionError as Error,
     clock::MAX_TIME,
@@ -187,66 +187,72 @@ impl<C: Clock> SqliteSupervision<C> {
         if after_sequence < 0 || !(1..=100).contains(&limit) {
             return Err(Error::InvalidInput);
         }
-        let mut op = self.begin().await?;
-        op.require_exam_read(context, scope).await?;
-        let session = op.load_session(scope, id).await?;
-        op.until(session.retain_until)?;
-        type Row = (i64, i64, i64, Option<String>, Option<String>, i64, i64);
-        let rows: Vec<Row> = sqlx::query_as("SELECT sequence,kind,source,substr(adapter_id,1,129),substr(adapter_version,1,129),received_at,expires_at FROM rullst_supervision_events WHERE session_id=? AND sequence>? AND expires_at>? ORDER BY sequence LIMIT ?")
-            .bind(id.as_str()).bind(after_sequence).bind(op.now).bind(limit).fetch_all(&mut *op.tx).await.map_err(storage)?;
-        let mut receipts = Vec::with_capacity(rows.len());
-        for (sequence, kind, source, adapter_id, adapter_version, received_at, expires_at) in rows {
-            if sequence <= after_sequence
-                || sequence > session.sequence
-                || received_at < session.started_at
-                || received_at >= session.expires_at
-                || received_at > op.now
-                || expires_at > MAX_TIME
-                || expires_at.checked_sub(received_at) != Some(op.config.event_retention)
+        for _ in 0..READ_ATTEMPTS {
+            let mut op = self.read().await?;
+            op.require_exam_read(context, scope).await?;
+            let session = op.load_session(scope, id).await?;
+            op.until(session.retain_until)?;
+            type Row = (i64, i64, i64, Option<String>, Option<String>, i64, i64);
+            let rows: Vec<Row> = sqlx::query_as("SELECT sequence,kind,source,substr(adapter_id,1,129),substr(adapter_version,1,129),received_at,expires_at FROM rullst_supervision_events WHERE session_id=? AND sequence>? AND expires_at>? ORDER BY sequence LIMIT ?")
+                .bind(id.as_str()).bind(after_sequence).bind(op.now).bind(limit).fetch_all(&mut *op.tx).await.map_err(storage)?;
+            let mut receipts = Vec::with_capacity(rows.len());
+            for (sequence, kind, source, adapter_id, adapter_version, received_at, expires_at) in
+                rows
             {
-                return Err(Error::Configuration);
-            }
-            let observation = Observation::from_code(kind)?;
-            if !session
-                .initial_collection
-                .contains(observation.capability())
-            {
-                return Err(Error::Configuration);
-            }
-            let source = match (source, adapter_id, adapter_version) {
-                (1, None, None)
-                    if matches!(
-                        observation,
-                        Observation::Browser(_) | Observation::Capture { .. }
-                    ) =>
+                if sequence <= after_sequence
+                    || sequence > session.sequence
+                    || received_at < session.started_at
+                    || received_at >= session.expires_at
+                    || received_at > op.now
+                    || expires_at > MAX_TIME
+                    || expires_at.checked_sub(received_at) != Some(op.config.event_retention)
                 {
-                    ObservationSource::Browser
+                    return Err(Error::Configuration);
                 }
-                (code @ (2 | 3), Some(id), Some(version))
-                    if matches!(
-                        observation,
-                        Observation::CameraPresence(_) | Observation::AudioActivity(_)
-                    ) =>
+                let observation = Observation::from_code(kind)?;
+                if !session
+                    .initial_collection
+                    .contains(observation.capability())
                 {
-                    ObservationSource::Adapter {
-                        id: OpaqueId::new(id).map_err(|_| Error::Configuration)?,
-                        version: OpaqueId::new(version).map_err(|_| Error::Configuration)?,
-                        simulated: code == 3,
+                    return Err(Error::Configuration);
+                }
+                let source = match (source, adapter_id, adapter_version) {
+                    (1, None, None)
+                        if matches!(
+                            observation,
+                            Observation::Browser(_) | Observation::Capture { .. }
+                        ) =>
+                    {
+                        ObservationSource::Browser
                     }
-                }
-                _ => return Err(Error::Configuration),
-            };
-            op.until(expires_at)?;
-            receipts.push(ObservationReceipt {
-                sequence,
-                observation,
-                source,
-                received_at,
-                expires_at,
-            });
+                    (code @ (2 | 3), Some(id), Some(version))
+                        if matches!(
+                            observation,
+                            Observation::CameraPresence(_) | Observation::AudioActivity(_)
+                        ) =>
+                    {
+                        ObservationSource::Adapter {
+                            id: OpaqueId::new(id).map_err(|_| Error::Configuration)?,
+                            version: OpaqueId::new(version).map_err(|_| Error::Configuration)?,
+                            simulated: code == 3,
+                        }
+                    }
+                    _ => return Err(Error::Configuration),
+                };
+                op.until(expires_at)?;
+                receipts.push(ObservationReceipt {
+                    sequence,
+                    observation,
+                    source,
+                    received_at,
+                    expires_at,
+                });
+            }
+            if op.finish_read().await? {
+                return Ok(receipts);
+            }
         }
-        op.finish().await?;
-        Ok(receipts)
+        Err(Error::Conflict)
     }
 }
 

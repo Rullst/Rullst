@@ -33,6 +33,13 @@ const IDLE_PING_AFTER: Duration = Duration::from_millis(500);
 ///   30 s, could hand out up to a pool's worth of dead connections after a
 ///   quick restart. A connection that dies less than 500 ms after its release
 ///   fails its next query instead, and SQLx closes it then.
+///
+///   SQLx hands out the connection that has been idle longest, so a
+///   connection is reused about every N/r seconds when N connections are
+///   idle and requests arrive one at a time at r per second: below 2N
+///   requests per second almost every acquire pings. Pinging less often
+///   would weaken the detection above, and SQLx offers no check that costs
+///   no round trip and no other order of reuse.
 /// - A SQLite connection is a file the process opened itself, not a socket
 ///   that a server or a network can close, so it is never pinged: the round
 ///   trip to its worker thread cost about as much as the query. A connection

@@ -198,7 +198,10 @@ webhook middleware never calls `handle_webhook` and never inserts a
 handler loads its request and calls `confirm_one_off_payment`; only that result
 can mark the order paid. A repeated notification only repeats the
 confirmation, so these bodies skip the replay store. Mark the order paid
-atomically and idempotently in the application.
+atomically and idempotently in the application, and store the payment's
+`transaction_id()` under a unique constraint that ignores letter case (store
+it lower-cased, or use a case-insensitive unique index) so that a transaction
+already recorded for one order never marks another one paid.
 
 The route is unauthenticated, so anyone who knows an order reference (a
 buyer knows their own) can post notifications for it, and each one the
@@ -263,9 +266,19 @@ async fn link() -> Result<(), rullst_capital::CapitalError> {
   `payment_check`: the paid transaction with its own order and slug answered
   `paid: true`; with another order's `order_nsu` it answered `paid: false`;
   with a wrong `slug`, `success: false`; and a wrong transaction with the
-  right order and slug answered `paid: false`. The adapter does not yet keep
-  the link's slug to compare it locally; that binding is planned as defence
-  in depth.
+  right order and slug answered `paid: false`. Since 13.1.0 the adapter also
+  checks locally: once a transaction is confirmed paid for one order,
+  confirming it for another order fails with `InvalidCharge`, whatever
+  `payment_check` answers. Confirming the same order again (the webhook and
+  the return URL both do) still reports it paid. The handle and the
+  transaction are compared without letter case. The record is kept in the
+  process, shared by every `InfinitePayProvider`, and holds at most 65,536
+  paid transactions; when it is full, the handle holding the most forgets its
+  oldest one, so one merchant's volume never pushes out another merchant's
+  entries. It does not survive a restart or reach other hosts, which the
+  unique `transaction_id()` constraint above covers. The
+  link's slug is not compared, because the adapter does not read it when it
+  creates the link.
 - InfinitePay has no subscriptions, customer portal, metered usage, coupons,
   trials or sandbox: those operations return `UnsupportedOperation`. Refunds
   happen in InfinitePay's app.

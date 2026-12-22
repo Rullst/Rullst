@@ -266,14 +266,25 @@ PostgreSQL or MySQL pool pings it again before handing it out (SQLx's
 because a server or a network may have closed it since; a connection that
 fails that ping is closed, and the pool takes another or opens a new one. A
 connection idle for less passed the release ping less than 500 ms earlier, so
-a one-statement request takes two round trips instead of three. A database
-restart takes longer than 500 ms, so once the server is back every old
-connection is pinged and replaced; a connection that dies less than 500 ms
-after its release fails its next query, and SQLx then closes it. Since
-13.0.0-alpha.6 a SQLite pool never pings a connection before handing it out:
-its connections are files the process opened itself, and the ping to the
-connection's worker thread cost about as much as a primary-key query. A
-connection that failed still fails its next query, and SQLx then closes it.
+the pool hands it out without one, and a one-statement request takes two round
+trips instead of three. Whether a request gets such a connection depends on
+load: SQLx hands out the connection that has been idle longest, so with N idle
+connections and requests arriving one at a time at r per second, each
+connection waits about N/r seconds between uses and is pinged when r is below
+2N. A pool that a burst grew to 10 connections keeps them until they have been
+idle for 5 minutes, and below about 20 requests per second almost every
+request pays the ping. Measured with a 10-connection pool on a local
+PostgreSQL 16 and MySQL 8.0, one request at a time: one ping per request at 1,
+5 and 10 requests per second, 0.1 to 0.25 at 20, none at 50 and 100; at 5
+requests per second the ping added about 0.25 ms (PostgreSQL, loopback) to a
+request's median. A database restart takes longer than 500 ms, so once the
+server is back every old connection is pinged and replaced; a connection that
+dies less than 500 ms after its release fails its next query, and SQLx then
+closes it. Since 13.0.0-alpha.6 a SQLite pool never pings a connection before
+handing it out: its connections are files the process opened itself, and the
+ping to the connection's worker thread cost about as much as a primary-key
+query. A connection that failed still fails its next query, and SQLx then
+closes it.
 
 ### SQLite journal mode (WAL)
 

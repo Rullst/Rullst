@@ -150,7 +150,11 @@ fn many_brackets_are_read_in_bounded_time() {
         format!("![a] {}", "$[\\[".repeat(50_000)),
         format!("{}x", "![a] [b] ".repeat(10_000)),
     ] {
-        let _ = threat(&input);
+        // Over 64 KiB, so the guardrail refuses them unread; the readers
+        // themselves still finish in bounded time.
+        assert_eq!(threat(&input), BLOCKED);
+        let _ = markdown_parser::has_remote_image(&input);
+        let _ = markdown_images::has_remote_image(&input);
     }
     assert!(started.elapsed() < std::time::Duration::from_secs(20));
 }

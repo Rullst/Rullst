@@ -11,6 +11,7 @@ mod memory;
 pub use memory::InMemorySuppressionStore;
 #[cfg(feature = "postgres")]
 mod postgres;
+mod retry;
 #[cfg(feature = "postgres")]
 pub use postgres::{PostgresSuppressionConfig, PostgresSuppressionStore, SuppressionKey};
 #[cfg(feature = "sqlite")]
@@ -297,6 +298,12 @@ pub trait MutableSuppressionStore: SuppressionStore {
 }
 
 /// Driver wrapper which checks suppression state before every official dispatch.
+///
+/// A lookup that fails with [`SuppressionError::StorageUnavailable`] is
+/// repeated after 200 ms and then after 1 s, within 15 s in all (since
+/// 13.1), so a brief pool or lock wait does not fail the message; only the
+/// lookup is repeated, never a send. A store that stays unavailable fails
+/// the message with [`MailError::SuppressionUnavailable`], as before.
 pub struct SuppressionGuard<D, S> {
     driver: D,
     store: S,
@@ -322,9 +329,7 @@ impl<D, S> SuppressionGuard<D, S> {
     where
         S: SuppressionStore,
     {
-        let record = self
-            .store
-            .lookup(recipient)
+        let record = retry::lookup(&self.store, recipient)
             .await
             .map_err(|error| match error {
                 // The recipient cannot be keyed (for example a non-ASCII local

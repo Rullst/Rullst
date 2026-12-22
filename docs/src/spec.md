@@ -776,8 +776,12 @@ with optional `exam`, `parental`, `sqlite` and `analysis` features, no Core/defa
 and a concrete SQLite adapter generic over a trusted clock. Tests use real local
 SQLite and an injected deterministic clock; no memory mock is needed for this
 initial backend. One private initialized database owns scoped authority,
-sessions, parental enrollment/policy and allowlisted events. Serialize operations
-with `BEGIN IMMEDIATE`, persist configuration, a clock high-water mark and a
+sessions, parental enrollment/policy and allowlisted events. Serialize changes
+with `BEGIN IMMEDIATE` (reads use a consistent snapshot of committed state and
+take the write lock only to move the clock high-water mark to a later second,
+in the same transaction, reading again when a change committed after the
+snapshot; `purge_expired` truncates the write-ahead log, best effort),
+persist configuration, a clock high-water mark and a
 global revision counter, and enforce bounded quotas and retention. One learner
 has bounded retained-session and unexpired-event quotas inside the store-wide
 limits, and rows already past retention never block admission. An opener
@@ -1229,8 +1233,9 @@ Provide explicit deployment initialization and ordinary startup without DDL or
 missing-state repair. Runtime operates without schema mutation privileges, on
 one authoritative writable PostgreSQL database with verified remote TLS,
 permanent tables, durable commit settings, bounded pools/waits and whole-operation
-deadlines. Serialize event application, lookup and retention through the
-namespace control row. Atomically record replay evidence and recipient state;
+deadlines. Serialize event application and retention through the namespace
+control row; since 13.1 a lookup reads in a read-only transaction without that
+lock or a write, and sees every suppression committed before it starts. Atomically record replay evidence and recipient state;
 cancellation, conflicting events or quota failures must not leave partial state.
 Recheck persisted server time and storage durability before reporting outcomes.
 The persisted time is a monotonic high-water mark: a host clock at most 300
@@ -1771,7 +1776,20 @@ half a second), so an error status would give no backpressure. The
 channel's fixed broadcast queue is the only per-connection buffer: a connection
 that falls behind it ends instead of buffering without limit, and messages
 with an event name outside 1–128 bytes of `[A-Za-z0-9._:/-]` or a larger
-payload are skipped. `shutdown()` ends every stream and refuses new ones, so
+payload are skipped. Since 13.1.0-rc.2 the streams `channel` and
+`channel_revalidated` open share each message's encoding: once such a stream
+has opened on the channel, `Channel::broadcast` also queues one shared
+encoding of each message (made when it sends, or, when the channel had no such
+stream at that moment, by the first stream that subscribed meanwhile), and
+every stream of the channel writes the same bytes, so a subscriber no longer copies and re-encodes
+the payload. As in 13.0, a stream or receiver subscribed before `broadcast`
+sends the message receives it, and `broadcast` counts the receivers that the
+sends reached. Streams of `subscribe`/`subscribe_revalidated` still
+encode each message themselves, because their `broadcast::Receiver<RealtimeMessage>`
+hands each one its own copy; to share the encoding, pass the channel name
+(`TenantRealtime::namespaced_channel` gives a tenant's) to `channel` or
+`channel_revalidated` instead. The bytes on the wire are unchanged.
+`shutdown()` ends every stream and refuses new ones, so
 open streams do not hold the server's graceful drain. Responses carry
 `Cache-Control: no-cache` and `X-Accel-Buffering: no`. Delivery is
 process-local and best effort; authentication, authorization of the channel
@@ -2266,6 +2284,17 @@ the same server-authoritative controls.
   drain without deadline waiting for one, and a slow but progressing upload
   succeeding with no limit and within every limit. These settings may
   become defaults in 14.0.
+* **WebSocket message size:** Rullst sets no message or frame limit. A
+  `WebSocketUpgrade` (`rullst::extract::WebSocketUpgrade`, Axum's) uses the
+  defaults of `tungstenite` 0.29: `max_message_size` 64 MiB and
+  `max_frame_size` 16 MiB. A message is buffered until complete, so one
+  connection can hold up to 64 MiB, and `ws::WebSocket::recv` copies the
+  message into a `String` (about twice the message while it is delivered).
+  Neither the body deadline nor the `[server]` limits bound it; an
+  application lowers the limits with `WebSocketUpgrade::max_message_size` and
+  `max_frame_size` before `on_upgrade`. A Rullst default is not set in 13.x
+  because it would change what existing applications accept (14.0 material).
+  See [WebSocket message size](security-layers.md#websocket-message-size).
 * **Access log and default log filter:** `Server` prints one `[HTTP] METHOD
   path -> status (ms)` line per request on stdout, never with the query
   string. Since 13.0.0-alpha.6 a background thread writes the lines: a
@@ -2415,14 +2444,26 @@ the same server-authoritative controls.
   `Cache-Control` has `public` or `s-maxage` and neither `private` nor
   `no-store`. With `behavior = "13.1"` it is withheld from every response
   that has a `Cache-Control` naming neither `no-store` nor a `private` that
-  covers `Set-Cookie` (unqualified, or `private="…"` listing `Set-Cookie`;
-  a qualified `private` naming other fields still lets a shared cache store
-  the cookie). A response without `Cache-Control` keeps the cookie, because
-  the secure headers outside CSRF label it `no-store`. The handler still
-  receives `CsrfToken`, so a page that renders a form for a first-time
-  visitor keeps `no-store` or sets `private`; withholding was chosen over
-  adding `private` to such a response because it leaves the application's
-  cache policy as written. `Server` passes the project's `[app] behavior`;
+  covers `Set-Cookie` (unqualified, or `private="…"` listing `Set-Cookie`
+  as one token or in one quoted list; a qualified `private` naming other
+  fields, or a malformed argument, does not cover it). A response without
+  `Cache-Control` keeps the cookie, because the secure headers outside CSRF
+  label it `no-store`. Since 13.1.0, under either behavior, a
+  `304 Not Modified` never gets the cookie: it has no body to carry a form,
+  and a cache revalidating a stored response copies the `304`'s header
+  fields into it. A withheld cookie is logged at `debug` level with the path
+  and status. The middleware decides from the response as it leaves the
+  handler: `Server` runs it outside every application layer, while a
+  standalone `csrf_middleware` sees only the `Cache-Control` set inside it,
+  so a cache layer applied outside it labels the response after the decision
+  and the cookie is set under either behavior. The handler still receives
+  `CsrfToken`; withholding was chosen over adding `private` to such a
+  response because it leaves the application's cache policy as written. The
+  rule covers the cookie, not the body: a page that renders a form or the
+  token keeps `no-store` or sets `private` under either behavior and for
+  every visitor, because a shared cache that stores it hands the masked
+  token in its body, which unmasks to that visitor's cookie value, to
+  everyone. `Server` passes the project's `[app] behavior`;
   `csrf_middleware` and `apply_security_baseline` outside `Server` read a
   `BehaviorVersion` request extension, else the process-global
   configuration.
@@ -3483,7 +3524,10 @@ PostgreSQL and SQLite or with `SELECT * ... WHERE id = ?` in the same
 transaction on MySQL/MariaDB: the handle's unwritten tracked columns,
 `#[orm(db_default)]` columns and soft-delete marker take the stored values,
 so observers, the audit diff, events and the Scout document see the stored
-row. An `UPDATE` that writes every tracked column of a model without such
+row. Only the `#[orm(encrypted)]` columns the handle takes from that row are
+decrypted, all before any value is taken (since 13.1; before, the encrypted
+columns the save wrote were decrypted too and the result discarded, so a
+stored value that no longer decrypted failed the save). An `UPDATE` that writes every tracked column of a model without such
 columns reads nothing back, because the handle already holds every value it
 wrote (since 13.1; before, every tracked update read the row back, so a
 stored value the model could not decode failed even such a save). The
@@ -4129,6 +4173,29 @@ while portability and semantic review remain the model author's responsibility.
   active `Orm::transaction` they return `Validation` instead of committing
   before, and regardless of, the handler's work. Acknowledge after that work
   has committed.
+* A claim takes the lowest eligible id of its stream: a pending row available
+  now or a processing row whose lease expired, below the attempt limit. First
+  it moves every row of the stream at the attempt limit to `dead_letter`
+  (pending rows not yet available included). Each of its statements fixes the
+  stream and one status, so with the claim indexes `rullst_outbox_claim_idx`
+  `(stream, status, id)` and `rullst_outbox_attempts_idx`
+  `(stream, status, attempts)` it does not read the stream's delivered or
+  dead-lettered rows. `Outbox::install` creates them since 13.1.0, on an
+  existing table too; a table without them (installed by 13.0, before
+  `Outbox::install` runs again) gives the same claims more slowly. On
+  PostgreSQL and MySQL/MariaDB a claim skips rows locked by a concurrent
+  claim; when it finds a lease-expired row and then claims a pending row
+  with a lower id, it keeps the expired row locked until it commits, so a
+  concurrent claim passes over that row in that moment. MySQL honours the
+  index hint of the claim statements from 8.0.20; on 8.0.13 to 8.0.19 claims
+  are the same but may read the delivered history, as before 13.1.0.
+* On MySQL/MariaDB, InnoDB can choose a claim, acknowledgement or failure
+  of concurrent workers as a deadlock victim (error 1213, SQLSTATE `40001`)
+  and roll it back. Since 13.1.0 `claim_next`, `acknowledge` and `fail` run
+  it again up to three times, after a random pause of 5 to 50 ms that
+  doubles for each retry, and return the error after the third retry; the
+  rolled-back attempt changed nothing. Other errors, and every error on
+  PostgreSQL and SQLite, are returned at once.
 * Delivery is **at least once**, not exactly once. A worker may perform its
   external effect and crash before acknowledgement, so consumers must use the
   stable stream/event key as their own idempotency key. Ordering across retries
@@ -4839,7 +4906,14 @@ amounts and status. `confirm_one_off_payment` sends `POST /payment_check`
 (`handle`, `order_nsu`, `transaction_nsu`, `slug`) and is paid only for
 `success` and `paid` with `amount` equal to the request's total; a paid answer
 maps `capture_method` (`pix`, `credit_card`) to `payment_method()` and
-`installments` to `installments()`, leaving out a value it cannot read. Plan checkout,
+`installments` to `installments()`, leaving out a value it cannot read. Since
+13.1.0 a transaction confirmed paid for one order fails with `InvalidCharge`
+when it is confirmed for another order, whatever `payment_check` answers. The
+handle and the transaction are compared without letter case; the record is
+process-wide, holds at most 65,536 paid transactions (when full, the handle
+holding the most forgets its oldest) and is lost on restart, so the
+application stores `transaction_id()` under a case-insensitive unique
+constraint. Plan checkout,
 portal, subscriptions, usage, coupons and trials return `UnsupportedOperation`.
 An empty or `mock_*` handle runs offline fixtures. `InfinitePayProvider::new`
 remains for its offline fixtures and has no handle for live operations.
@@ -4997,7 +5071,7 @@ provider](capital-custom-provider.md)); the
 * **Key Rotation:** Built-in keyring support (`decrypt_with_keyring`) can read
   prior keys while new writes use the active key. Deployment coordination,
   re-encryption, key custody and retirement remain operator responsibilities.
-* **ORM Configuration:** `RULLST_ENCRYPTION_KEY`, `RULLST_ENCRYPTION_KEY_ID`, and `RULLST_ENCRYPTION_KEYRING` select the current and still-readable prior keys. Each is read from the process environment first and then from `./.env` (v13), the precedence of `APP_KEY` and `rullst::config::project_setting`; the file never overrides or enters the process environment, and a malformed or unreadable `.env` fails the lookup with an error that names at most the entry number. Versioned envelopes name their key ID; pre-v12 `SecretString` ciphertext names none, so it is tried with the current key and then every keyring key (`default` first), and AES-GCM authentication accepts only the key that wrote it. Rullst does not provide key custody or automatic retirement.
+* **ORM Configuration:** `RULLST_ENCRYPTION_KEY`, `RULLST_ENCRYPTION_KEY_ID`, and `RULLST_ENCRYPTION_KEYRING` select the current and still-readable prior keys. Each is read from the process environment first and then from `./.env` (v13), the precedence of `APP_KEY` and `rullst::config::project_setting`; the file never overrides or enters the process environment, and a malformed or unreadable `.env` fails the lookup with an error that names at most the entry number. Every encryption and decryption looks the settings up again, so a changed variable and an edited, created or deleted `.env` take effect on the next call. Since 13.1 the work that depends only on the values is reused per thread: the parsed `.env` while one `metadata` call finds the file's size, modification time, change time (creation time outside Unix) and identity unchanged and the process variables its `$NAME`/`${NAME}` substitutions read keep their values, and the decoded key, AES key schedule and parsed keyring per exact setting value. A `.env` changed less than two seconds before it was read is read again on the next lookup, so a same-size edit within a file system's timestamp granularity is seen. A thread can keep the copy it read until the file changes again in these cases: outside Unix, a same-size replacement whose modification time matches (NTFS file tunneling gives a file that takes the name of one deleted or renamed in the last 15 seconds the old file's creation time, so only the modification time has to match; on Unix no write preserves the change time); and a same-size edit in one of the file system's timestamp ticks on a file system whose clock runs more than two seconds behind. On NFS and FUSE mounts with attribute caching, the `metadata` call of a cached lookup may be answered from the client's attribute cache, so an edit made on another host can be seen up to the attribute-cache timeout late (60 seconds by default on NFS); before 13.1 every lookup opened the file, which revalidates it. Versioned envelopes name their key ID; pre-v12 `SecretString` ciphertext names none, so it is tried with the current key and then every keyring key (`default` first), and AES-GCM authentication accepts only the key that wrote it. Rullst does not provide key custody or automatic retirement.
 
 ### 7.2. Runtime Application Self-Protection (RASP)
 * **Bounded Heuristic Inspector:** ASCII case-insensitive signature matching covers selected SQL injection, traversal, SSRF, shell/JNDI patterns across URI, non-secret headers, and supported bounded textual/JSON bodies. Header values are decoded lossily in RASP and Core's WAF, so an obs-text byte (0x80-0xFF) that hyper accepts cannot hide the rest of a value. Core's WAF and this inspector classify body media types case-insensitively, including `+json`/`+xml` suffixes and every `application/x-www-form-urlencoded`-prefixed type, so a body that axum's `Json` or `Form` extractor accepts is inspected. In `User-Agent` only, a complete PowerShell product token (`PowerShell/<version>` or `WindowsPowerShell/<version>`, delimited by whitespace) does not match the `powershell` keyword, so stock PowerShell HTTP clients are served; other occurrences and every other signature still match. The `| sh` signature matches only when `sh` ends at a word boundary and `; cat` only when a path-like argument follows, so "| shopping" and "dogs; cat food" pass. Percent decoding and body/JSON inspection allocate; this control does not replace typed parsing, SQL binds, validation, authorization, or SSRF allowlists.
@@ -5319,7 +5393,10 @@ provider](capital-custom-provider.md)); the
   a `:` or a `//` or backslash authority, as written or after HTML
   character references (percent-encoding is not decoded). More than 64
   such pairs in a tag, a value over 4 KiB and more than 64 such tags in a
-  text are refused. Other elements,
+  text are refused. Since 13.1.0-rc.2 the image readers read texts of at
+  most 64 KiB, so the check's time stays bounded: a longer text that holds
+  a `![` or such a tag in any of the readings is refused unread, and one
+  that holds neither is accepted by them, as before. Other elements,
   CSS and `<meta>` refresh are not inspected. Invisible controls are refused
   as `invisible_unicode`, except the characters ordinary text uses (removed
   before phrase matching), flag emoji whose tag characters spell an
@@ -5399,7 +5476,13 @@ provider](capital-custom-provider.md)); the
   mismatches, over-return, injection heuristics, empty context, non-finite
   embeddings, and unavailable mandatory audit evidence rather than silently
   generating an ungrounded response. A guardrail block of the assembled prompt
-  is audited as `ContextRejected` before any provider call.
+  is audited as `ContextRejected` before any provider call. Since 13.1.0-rc.2
+  each document is masked whole, cut to its budget and then checked, so only
+  the part that is sent can reject the query. An assembled prompt over the
+  image check's 64 KiB bound that holds an image in any passage is refused
+  (`ContextRejected`); keep the prompt within it (the default 32,768-character
+  context does for one-byte text, not for CJK) or store documents without
+  images.
 * Context limits count Unicode scalar values per document and in total. The
   audit event omits raw question, context, embeddings, provider bodies, and
   answer; its SHA-256 query digest is correlation metadata, not encryption.

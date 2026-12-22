@@ -48,7 +48,9 @@ rustls = { workspace = true, features = ["aws-lc-rs", "std"], optional = true }
 url = { version = "2.5.8", optional = true }
 reqwest = { workspace = true, features = ["json", "rustls", "stream"], optional = true }
 pgvector = { version = "0.4.2", features = ["serde", "sqlx"], optional = true }
-aes-gcm = "0.11.0"
+# `zeroize` wipes the AES-256 key schedule of a cached field-encryption
+# cipher when it is dropped.
+aes-gcm = { version = "0.11.0", features = ["zeroize"] }
 base64 = { workspace = true }
 rand = { workspace = true }
 async-stream = "0.3.5"

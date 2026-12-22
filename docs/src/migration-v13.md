@@ -2162,15 +2162,16 @@ exactly five things, all in `rullst-core`:
   [the recommended production composition](security-layers.md#recommended-production-composition).
 - **The CSRF cookie leaves every response a shared cache may store** (since
   13.1.0-rc.2). The `rullst_csrf` cookie that a first `GET` or `HEAD` mints
-  is not set on a response whose `Cache-Control` has neither `no-store` nor
-  `private`, such as `max-age=300` or `no-cache` alone, where 13.0.0 withheld
-  it only from a `public` or `s-maxage` response. A shared cache may store
-  such a response with its `Set-Cookie` and hand one visitor's token to the
-  next (RFC 9111). A response without `Cache-Control` still gets the cookie,
-  since the secure headers label it `no-store`. A page that renders a form
-  for a first-time visitor and sets such a policy now gets no cookie, so its
-  form is refused with `403`: keep the default `no-store` there, or use
-  `private` (`rullst::cache_control::private`).
+  is set only on a response whose `Cache-Control` has `no-store` or
+  `private` (RFC 9111 section 3), such as the default `no-store`, and no
+  longer on one with `max-age=300` or `no-cache` alone. A response without
+  `Cache-Control` still gets the cookie, since the secure headers label it
+  `no-store`. A page that renders a form and sets such a policy now gives a
+  first-time visitor no cookie, so its form is refused with `403`: keep the
+  default `no-store` there, or use `private`
+  (`rullst::cache_control::private`). Under `behavior = "13.0"` too, send
+  `private` or `no-store` on every page with a form or a `CsrfToken`; see
+  [Static files and the CSRF token](security-layers.md#static-files-and-the-csrf-token).
 
 `cargo rullst upgrade` lists the five items, and `deploy:doctor` accepts the
 key. It reads `Rullst.toml` at the workspace root and in every package of
@@ -2524,6 +2525,25 @@ These WAF changes apply to every application, whatever `behavior` says:
 - **Tracked updates of every column** no longer read the row back
   (`RETURNING *`, or a `SELECT` on MySQL and MariaDB), whatever the timeout, so
   a stored row that fails to decode or decrypt no longer fails such a save.
+- **Outbox claim indexes (review).** Since 13.1.0-rc.2 `Outbox::install`
+  adds `rullst_outbox_claim_idx (stream, status, id)` and
+  `rullst_outbox_attempts_idx (stream, status, attempts)` to `rullst_outbox`,
+  and `Outbox::claim_next` uses them, so a claim no longer reads every row
+  the stream ever held (on SQLite under the write lock). An
+  `OutboxMigration` that already ran is not run again: run
+  `Outbox::install()` once, for example from a new migration, or create the
+  two indexes in your own migration if it owns the outbox DDL. On a large
+  PostgreSQL table, create them first with `CREATE INDEX CONCURRENTLY` under
+  the same names; `Outbox::install` then leaves them. A failed concurrent
+  build leaves an invalid index under that name, which `Outbox::install`
+  also leaves: check `SELECT indexrelid::regclass FROM pg_index WHERE NOT
+  indisvalid`, drop such an index and build it again. Claims are the same
+  without the indexes, only slower; MySQL before 8.0.20 ignores the index
+  hint of the claims, which stay correct but may read the delivered history.
+  On MySQL/MariaDB, a claim, acknowledgement or failure chosen as an InnoDB
+  deadlock victim (1213) is now retried up to three times inside
+  `claim_next`, `acknowledge` and `fail` instead of returning the error at
+  once. No rule reports this.
 - **Added:** `TursoConfig::with_secure_defaults(bool)` and
   `TursoOrm::init_from_env_with_secure_defaults(bool)`, which refuse an empty
   `TURSO_DATABASE_URL` in staging and production. The 13.0 methods are
@@ -2651,7 +2671,19 @@ Most applications have nothing to change.
   inspection has no setting to turn it off: an application that must pass
   text with remote image tags through the guardrail, for example an HTML
   e-mail relayed to a model, must strip or rewrite those tags before calling
-  it. `cargo rullst upgrade` reports each file that names `AiClient`,
+  it. Since 13.1.0-rc.2 a text longer than 64 KiB that holds a `![` or one
+  of those tags is refused the same way without its images being read, so
+  the check's time stays bounded (on the same sources, 46 of the 5,500
+  whole `.rs` files, those over 64 KiB with `#![…]` or `vec![…]`); send a
+  longer context as several messages of at most 64 KiB. `RagPipeline`
+  builds one prompt, so a query whose assembled prompt is over 64 KiB and
+  holds an image in any passage now ends with `ContextRejected`; the
+  default 32,768-character context stays within it for one-byte text but
+  not for CJK text (up to three bytes a character). Lower
+  `max_context_chars` or store documents without images. The pipeline now
+  checks the part of each document it includes, after masking the whole
+  document, so a threat in a part that is never sent no longer rejects the
+  query. `cargo rullst upgrade` reports each file that names `AiClient`,
   `AiGuardrails`, `StatefulChat`, `StreamingAiClient`, `RagPipeline` or a
   built-in provider, at its first such line (`V13-AI-GUARDRAIL-IMAGES`).
   See [Guarded client](crates/ai.md#guarded-client).

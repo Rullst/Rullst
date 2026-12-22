@@ -94,6 +94,24 @@ async fn every_stored_event_bound_is_checked_on_its_own() {
         .unwrap();
     let mut db = raw(&temp).await;
     let reset = "UPDATE rullst_supervision_events SET sequence=1,received_at=1000,expires_at=4600";
+    // Received in the current second: neither list refuses it.
+    run(&mut db, reset).await;
+    assert_eq!(
+        store
+            .events(&actor, &scope(), session.id(), 0, 10)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        store
+            .observations(&actor, &scope(), session.id(), 0, 10)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
     for change in [
         "UPDATE rullst_supervision_events SET sequence=2",
         "UPDATE rullst_supervision_events SET received_at=999,expires_at=4599",

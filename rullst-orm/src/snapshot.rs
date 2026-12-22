@@ -15,6 +15,11 @@
 //! keys sorted) for `#[sqlx(json)]` and `Json<T>` fields. The snapshot holds 8
 //! bytes per tracked column and never the values themselves.
 
+mod json_value;
+
+#[doc(hidden)]
+pub use json_value::{FingerprintJsonSerialize, FingerprintJsonValue, JsonColumn};
+
 use serde::Serialize;
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
