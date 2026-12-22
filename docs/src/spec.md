@@ -2429,14 +2429,26 @@ the same server-authoritative controls.
   `Cache-Control` has `public` or `s-maxage` and neither `private` nor
   `no-store`. With `behavior = "13.1"` it is withheld from every response
   that has a `Cache-Control` naming neither `no-store` nor a `private` that
-  covers `Set-Cookie` (unqualified, or `private="…"` listing `Set-Cookie`;
-  a qualified `private` naming other fields still lets a shared cache store
-  the cookie). A response without `Cache-Control` keeps the cookie, because
-  the secure headers outside CSRF label it `no-store`. The handler still
-  receives `CsrfToken`, so a page that renders a form for a first-time
-  visitor keeps `no-store` or sets `private`; withholding was chosen over
-  adding `private` to such a response because it leaves the application's
-  cache policy as written. `Server` passes the project's `[app] behavior`;
+  covers `Set-Cookie` (unqualified, or `private="…"` listing `Set-Cookie`
+  as one token or in one quoted list; a qualified `private` naming other
+  fields, or a malformed argument, does not cover it). A response without
+  `Cache-Control` keeps the cookie, because the secure headers outside CSRF
+  label it `no-store`. Since 13.1.0, under either behavior, a
+  `304 Not Modified` never gets the cookie: it has no body to carry a form,
+  and a cache revalidating a stored response copies the `304`'s header
+  fields into it. A withheld cookie is logged at `debug` level with the path
+  and status. The middleware decides from the response as it leaves the
+  handler: `Server` runs it outside every application layer, while a
+  standalone `csrf_middleware` sees only the `Cache-Control` set inside it,
+  so a cache layer applied outside it labels the response after the decision
+  and the cookie is set under either behavior. The handler still receives
+  `CsrfToken`; withholding was chosen over adding `private` to such a
+  response because it leaves the application's cache policy as written. The
+  rule covers the cookie, not the body: a page that renders a form or the
+  token keeps `no-store` or sets `private` under either behavior and for
+  every visitor, because a shared cache that stores it hands the masked
+  token in its body, which unmasks to that visitor's cookie value, to
+  everyone. `Server` passes the project's `[app] behavior`;
   `csrf_middleware` and `apply_security_baseline` outside `Server` read a
   `BehaviorVersion` request extension, else the process-global
   configuration.
