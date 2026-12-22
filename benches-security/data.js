@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797923040708,
+  "lastUpdate": 1797935409649,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -32202,6 +32202,60 @@ window.BENCHMARK_DATA = {
           {
             "name": "vault_secret/vault_secret_new_and_drop",
             "value": 8,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d8ecb27b4269f2587fecaee4ccd6a6d7354bdbb9",
+          "message": "perf(core): screen large request heads off the worker; shield before the WAF under 13.1 (#1073)\n\n* perf(core): screen large request heads off the worker; shield before the WAF under 13.1\n\n- A head whose path, query, User-Agent, Referer and cookies exceed 64 KiB\n  is screened on the blocking pool with the large-body permits and wait;\n  verdicts unchanged (new module security/waf/head.rs).\n- Under [app] behavior = \"13.1\", Server::shield admits inside the security\n  baseline before the rate limiter, the WAF and CSRF (BaselineAdmission);\n  the active-request guard is held around the inner checks and routes.\n  Under \"13.0\" the order is unchanged.\n- Shield admission extracted from backpressure_middleware (admit,\n  ShieldRefusal); spec, security layers, migration guide and upgrade\n  report updated.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): accept a reset after the early shed answer on Windows loopback\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(core): note slow bodies count as active under the 13.1 shield order\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(core): a request Traffic Shield sheds takes no limiter token under 13.1\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T06:42:48-03:00",
+          "tree_id": "02ab84eb846827879e04b3c523d4bd2795739af0",
+          "url": "https://github.com/Rullst/Rullst/commit/d8ecb27b4269f2587fecaee4ccd6a6d7354bdbb9"
+        },
+        "date": 1797935408679,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 4102,
+            "range": "± 45",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 470,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 7,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 4,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 11,
             "range": "± 0",
             "unit": "ns/iter"
           }
