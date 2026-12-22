@@ -5160,7 +5160,8 @@ provider](capital-custom-provider.md)); the
   reject a replayed code. `verify_totp_step_after` implements RFC 6238
   section 5.2 by accepting only a step newer than the caller-supplied last
   accepted step; the application must persist the returned step per secret
-  atomically before admitting the login.
+  atomically before admitting the login. None of these functions limits
+  attempts; the application must, per account and before verifying.
 * **`cargo rullst make:mfa` (13.0.0-alpha.5):** generates server-side
   enrollment pages (the `build_mfa_qr_svg` QR code labelled with the account
   e-mail, the manual key, confirmation and removal with a current code) and a
