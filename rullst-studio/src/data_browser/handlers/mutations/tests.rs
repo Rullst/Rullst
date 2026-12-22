@@ -327,13 +327,6 @@ async fn rows_with_keys_longer_than_a_mutation_accepts_stay_read_only() {
 // row's action change a different row, so such keys offer no actions.
 async fn keys_whose_text_does_not_bind_back_stay_read_only() {
     let pool = crate::data_browser::pool::test_sqlite_pool().await;
-    // SQLite renders REAL values with 15 significant digits.
-    let (rounded, exact) =
-        sqlx::query_as::<_, (String, String)>("SELECT CAST(0.3 AS TEXT), CAST(0.1 + 0.2 AS TEXT)")
-            .fetch_one(pool)
-            .await
-            .unwrap();
-    assert_eq!(rounded, exact);
     for table in ["studio_real_key_probe", "studio_line_key_probe"] {
         QueryBuilder::<rullst_orm::RullstDatabase>::new(format!("DROP TABLE IF EXISTS {table}"))
             .build()
@@ -353,6 +346,7 @@ async fn keys_whose_text_does_not_bind_back_stay_read_only() {
         .await
         .unwrap();
     assert_eq!(real_key.columns[0].kind, StudioColumnKind::Float);
+    // Whatever this SQLite prints: an older one (3.46) reads both as `0.3`.
     assert!(!real_key.supports_mutations());
 
     sqlx::query("CREATE TABLE studio_line_key_probe (code TEXT PRIMARY KEY, label TEXT)")

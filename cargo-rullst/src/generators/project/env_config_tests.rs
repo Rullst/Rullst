@@ -264,15 +264,17 @@ fn web_starters_list_the_monitor_token_commented_out() {
     }
 }
 
+/// No starter writes an empty database file: development creates `db.sqlite`
+/// from `DATABASE_URL` on first start, and the container uses its volume.
 #[test]
-fn only_sqlite_projects_get_the_local_database_file() {
-    for (db_needed, provider, written) in [
-        (true, "Sqlite", true),
+fn no_starter_writes_an_empty_database_file() {
+    for (db_needed, provider) in [
+        (true, "Sqlite"),
         // `--no-database` keeps the `Sqlite` provider name.
-        (false, "Sqlite", false),
-        (true, "Postgres", false),
-        (true, "MySQL", false),
-        (true, "Turso", false),
+        (false, "Sqlite"),
+        (true, "Postgres"),
+        (true, "MySQL"),
+        (true, "Turso"),
     ] {
         let root = tempfile::tempdir().expect("temporary project");
         generate_env_and_configs(
@@ -284,11 +286,19 @@ fn only_sqlite_projects_get_the_local_database_file() {
             "0123456789abcdef0123456789abcdef",
         )
         .expect("environment scaffold");
-        assert_eq!(
-            root.path().join("rullst.db").exists(),
-            written,
-            "{provider} with db_needed={db_needed}"
-        );
+        for name in ["rullst.db", "db.sqlite"] {
+            assert!(
+                !root.path().join(name).exists(),
+                "{provider} with db_needed={db_needed}: {name}"
+            );
+        }
+        if db_needed && provider == "Sqlite" {
+            let env = std::fs::read_to_string(root.path().join(".env")).expect(".env");
+            assert!(
+                env.contains("DATABASE_URL=sqlite://db.sqlite?mode=rwc"),
+                "{env}"
+            );
+        }
     }
 }
 

@@ -36,6 +36,11 @@ footprint.page_weight.path = footprint.page_weight.resources[0].url = "/pt-br/";
 await writeFile(join(rendered, "footprint-pt-br.json"), JSON.stringify(footprint));
 execFileSync(generator, ["--out", join(rendered, "plain")], { cwd: rendered, stdio: ["ignore", "ignore", "inherit"] });
 execFileSync(generator, ["--out", join(rendered, "site"), "--benchmarks", "--footprint"], { cwd: rendered, stdio: ["ignore", "ignore", "inherit"] });
+// The entries of README's Integrations table: the landing lists each of them.
+const integrations = (await readFile(join(root, "README.md"), "utf8"))
+  .match(/^## 🔌 Integrations\n([\s\S]*?)^## /m)[1]
+  .match(/^\| \*\*.+?\*\* \| .+ \|$/gm)
+  .reduce((count, row) => count + row.split("; ").length, 0);
 const outputIndex = process.argv.indexOf("--screenshots");
 const output = outputIndex < 0 ? null : process.argv[outputIndex + 1];
 const organizationIndex = process.argv.indexOf("--organization-site");
@@ -199,7 +204,7 @@ try {
       "https://rullst-portfolio.redpond-24d9228d.eastus.azurecontainerapps.io/",
       "https://saas.rullst.win/",
     ], "Demo buttons must retain the independently hosted application URLs");
-    assert.equal(await evaluate("document.querySelectorAll('#integrations [data-integration-level] li').length"), 16, "Integrations must list every README entry");
+    assert.equal(await evaluate("document.querySelectorAll('#integrations [data-integration-level] li').length"), integrations, "Integrations must list every README entry");
     assert.equal(await evaluate("document.querySelectorAll('.hero .hero-lede a').length"), 7, "The first screen links the parts around the framework");
     assert.equal(await evaluate("document.querySelectorAll('#live-applications #made-with li a').length"), 5, "The Made with Rullst card lists the live applications");
     assert(await evaluate("/^(Made with|Feito com) Rullst \\S+: /.test(document.querySelector('footer .made-with-line').textContent)"), "The footer names the Rullst version that made the page");
@@ -300,8 +305,12 @@ try {
   await layout(320, 740);
   await evaluate("if (!document.documentElement.classList.contains('intro-playing')) document.querySelector('[data-intro-toggle]').click()");
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-  await evaluate("new Promise(resolve => setTimeout(resolve, 100))");
-  assert(await evaluate("document.querySelector('[data-intro-toggle]').hidden && !document.documentElement.classList.contains('intro-playing')"), "Changing reduced-motion preference must stop an active intro");
+  // The media query's change event comes with a rendering update, which a busy
+  // runner can delay: wait for its effect. Only that handler hides the button,
+  // so an intro that ends by itself does not pass.
+  const introStopped = "document.querySelector('[data-intro-toggle]').hidden && !document.documentElement.classList.contains('intro-playing')";
+  await evaluate(`new Promise(resolve => { const end = performance.now() + 5000; (function check() { if ((${introStopped}) || performance.now() > end) resolve(); else setTimeout(check, 25); })(); })`);
+  assert(await evaluate(introStopped), "Changing reduced-motion preference must stop an active intro");
   assert(await evaluate("document.querySelector('[data-academy-wave]').hidden && !document.querySelector('#academy').classList.contains('academy-is-waving')"), "Reduced motion must hide and stop the Academy greeting");
   await navigate();
   assert.equal(await evaluate("document.getAnimations().length"), 0, "Reduced motion must remove entrance animation");

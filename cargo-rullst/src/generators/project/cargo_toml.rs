@@ -167,6 +167,13 @@ rust-version = "1.96.0"
         ));
     }
 
+    if blueprint_selection != BLANK_BLUEPRINT_ID && !wants_ai {
+        // `cargo rullst upgrade --all-rules` would ask whether the assistant
+        // that `nexus` no longer includes is wanted; this project chose.
+        cargo_toml.push_str(
+            "# rullst-upgrade: reviewed V13-NEXUS-AI-FEATURE: add \"nexus-ai\" for the Nexus AI assistant\n",
+        );
+    }
     cargo_toml.push_str(&rullst_dep);
     cargo_toml.push_str(&rullst_line);
     cargo_toml.push('\n');

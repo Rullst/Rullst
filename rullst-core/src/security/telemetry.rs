@@ -10,6 +10,7 @@
 
 use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -98,6 +99,39 @@ pub struct SecurityStore {
     /// Unix second of the last ban sweep a trap hit ran, so hits sweep at
     /// most once per second.
     last_ban_sweep: AtomicU64,
+}
+
+/// The event that leaves a full feed: of the type with the most events, and in
+/// it of the client address with the most, the oldest. `events` are newest
+/// first; among equal counts the older event decides.
+fn surplus_event(events: &[LiveSecurityEvent]) -> Option<usize> {
+    let surplus_type = events
+        .get(oldest_of_most_frequent(events, |event| {
+            Some(event.event_type.as_str())
+        })?)?
+        .event_type
+        .as_str();
+    oldest_of_most_frequent(events, |event| {
+        (event.event_type == surplus_type).then_some(event.client_ip.as_str())
+    })
+}
+
+/// The last index whose `key` occurs most often; an event without a key does
+/// not count. Two passes: the caller holds the feed's lock.
+fn oldest_of_most_frequent<'a>(
+    events: &'a [LiveSecurityEvent],
+    key: impl Fn(&'a LiveSecurityEvent) -> Option<&'a str>,
+) -> Option<usize> {
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for key in events.iter().filter_map(&key) {
+        *counts.entry(key).or_default() += 1;
+    }
+    events
+        .iter()
+        .enumerate()
+        .filter_map(|(index, event)| Some((index, counts.get(key(event)?)?)))
+        .max_by_key(|(_, count)| **count)
+        .map(|(index, _)| index)
 }
 
 impl Default for SecurityStore {
@@ -305,7 +339,15 @@ impl SecurityStore {
         hits
     }
 
-    /// The most recent live security events, newest first (at most 50).
+    /// Recent live security events, newest first (at most 50).
+    ///
+    /// When the 50 places are taken, a new event replaces one of the type that
+    /// holds the most places, and of its events the oldest from the address
+    /// that has the most (since 13.1.0). So a flood of one type does not push
+    /// out the events of other types, and one address does not push out the
+    /// events of the same type from other addresses. A flood of one type from
+    /// many addresses still replaces older events of that type. The counters
+    /// are not affected.
     pub fn live_events(&self) -> Vec<LiveSecurityEvent> {
         match self.live_events.lock() {
             Ok(events) => events.clone(),
@@ -356,8 +398,10 @@ impl SecurityStore {
         self.live_events_total.fetch_add(1, Ordering::Relaxed);
         if let Ok(mut events) = self.live_events.lock() {
             events.insert(0, event.normalized());
-            if events.len() > MAX_LIVE_EVENTS {
-                events.truncate(MAX_LIVE_EVENTS);
+            if events.len() > MAX_LIVE_EVENTS
+                && let Some(index) = surplus_event(&events)
+            {
+                events.remove(index);
             }
         }
     }

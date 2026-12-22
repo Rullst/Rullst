@@ -434,6 +434,7 @@ impl rullst_connect::challenge::MemoryChallengeStore
 pub fn rullst_connect::challenge::MemoryChallengeStore::is_empty(&self) -> core::result::Result<bool, rullst_connect::challenge::ChallengeError>
 pub fn rullst_connect::challenge::MemoryChallengeStore::len(&self) -> core::result::Result<usize, rullst_connect::challenge::ChallengeError>
 pub fn rullst_connect::challenge::MemoryChallengeStore::new(max_entries: usize) -> core::result::Result<Self, rullst_connect::challenge::ChallengeError>
+pub fn rullst_connect::challenge::MemoryChallengeStore::replace_oldest_when_full(self) -> Self
 impl core::fmt::Debug for rullst_connect::challenge::MemoryChallengeStore
 impl rullst_connect::challenge::ChallengeStore for rullst_connect::challenge::MemoryChallengeStore
 impl core::marker::Send for rullst_connect::challenge::MemoryChallengeStore
@@ -460,6 +461,7 @@ pub struct rullst_connect::challenge::SqlChallengeStore<DB: rullst_connect::chal
 impl<DB: rullst_connect::challenge::ChallengeDatabase> rullst_connect::challenge::SqlChallengeStore<DB>
 pub async fn rullst_connect::challenge::SqlChallengeStore::count(&self) -> core::result::Result<u64, rullst_connect::challenge::ChallengeError>
 pub async fn rullst_connect::challenge::SqlChallengeStore::open(pool: sqlx_core::pool::Pool<DB>, max_entries: u32) -> core::result::Result<Self, rullst_connect::challenge::ChallengeError>
+pub fn rullst_connect::challenge::SqlChallengeStore::replace_oldest_when_full(self) -> Self
 impl<DB: rullst_connect::challenge::ChallengeDatabase> core::clone::Clone for rullst_connect::challenge::SqlChallengeStore<DB>
 impl<DB: rullst_connect::challenge::ChallengeDatabase> core::fmt::Debug for rullst_connect::challenge::SqlChallengeStore<DB>
 impl<DB: rullst_connect::challenge::ChallengeDatabase> rullst_connect::challenge::ChallengeStore for rullst_connect::challenge::SqlChallengeStore<DB>

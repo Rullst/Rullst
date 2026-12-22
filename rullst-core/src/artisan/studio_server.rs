@@ -25,7 +25,32 @@ pub(crate) async fn serve_studio_at(address: std::net::SocketAddr) -> std::io::R
     crate::server::console::stdout_line(format_args!(
         "📊 Starting Rullst Studio on http://{address}/studio..."
     ));
-    axum::serve(listener, studio_router()).await
+    axum::serve(
+        listener,
+        local_studio().into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await
+}
+
+/// The Studio routes behind the check the development telemetry applies: a
+/// direct loopback client that names a loopback `Host` and, when it sends
+/// one, a loopback `Origin`.
+fn local_studio() -> axum::Router {
+    studio_router().layer(axum::middleware::from_fn(require_local_client))
+}
+
+async fn require_local_client(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    if crate::server::dev_telemetry::is_local(&request) {
+        next.run(request).await
+    } else {
+        axum::response::IntoResponse::into_response((
+            axum::http::StatusCode::FORBIDDEN,
+            "Rullst Studio answers only direct requests to its loopback address",
+        ))
+    }
 }
 
 fn studio_router() -> axum::Router {

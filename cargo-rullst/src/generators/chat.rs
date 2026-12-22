@@ -285,6 +285,7 @@ pub fn unix_timestamp() -> i64 {
 "#;
 
 const SQLX_SERVICE: &str = r#"use crate::models::chat::{ChatMessage, ChatSession, unix_timestamp};
+// rullst-upgrade: reviewed V13-AI-GUARDRAIL-IMAGES: a refused message reaches the caller as `AiError`
 use rullst::ai::{AiClient, AiError};
 
 pub struct StatefulChat {
@@ -364,6 +365,7 @@ impl StatefulChat {
 "#;
 
 const TURSO_SERVICE: &str = r#"use crate::models::chat::{ChatMessage, ChatSession, unix_timestamp};
+// rullst-upgrade: reviewed V13-AI-GUARDRAIL-IMAGES: a refused message reaches the caller as `AiError`
 use rullst::ai::{AiClient, AiError};
 
 pub struct StatefulChat {

@@ -15,6 +15,7 @@ mod postgres;
 mod replay;
 #[cfg(feature = "sqlite")]
 mod sqlite;
+mod subject_limit;
 mod verifier;
 
 pub use attestation::{AgeOutcome, TrustedIssuer, encode_attestation, signing_message};
@@ -30,6 +31,7 @@ pub use postgres::PostgresReplayStore;
 pub use replay::{MemoryReplayStore, ReplayDurability, ReplayStore};
 #[cfg(feature = "sqlite")]
 pub use sqlite::SqliteReplayStore;
+pub use subject_limit::SubjectLimit;
 pub use verifier::{AgeAssessment, AgeDecision, AgeVerifier, Assurance, MockAgeProvider};
 
 fn valid_token(value: &str) -> bool {

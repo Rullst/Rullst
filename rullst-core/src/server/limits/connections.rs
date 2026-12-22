@@ -172,8 +172,8 @@ async fn accept_error(error: io::Error) {
 /// (the upgraded connection owns the stream). With a write-stall limit, a
 /// write that makes no progress for that long fails, which ends the
 /// connection.
-struct Counted {
-    stream: TcpStream,
+struct Counted<S = TcpStream> {
+    stream: S,
     _place: Option<OwnedSemaphorePermit>,
     write_stall: Option<WriteStall>,
 }
@@ -227,7 +227,7 @@ impl WriteStall {
     }
 }
 
-impl AsyncRead for Counted {
+impl<S: AsyncRead + Unpin> AsyncRead for Counted<S> {
     fn poll_read(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
@@ -274,7 +274,7 @@ fn capped<'a, 'b>(bufs: &'a [io::IoSlice<'b>]) -> Capped<'a, 'b> {
     Capped::Vectored(bufs)
 }
 
-impl AsyncWrite for Counted {
+impl<S: AsyncWrite + Unpin> AsyncWrite for Counted<S> {
     fn poll_write(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
@@ -338,6 +338,44 @@ mod tests {
             write_stall: None,
         };
         assert!(counted.is_write_vectored());
+    }
+
+    /// Refuses every call by name and does not write vectored. A TCP stream
+    /// flushes nothing and always writes vectored, so only another stream
+    /// shows that its answers are passed on.
+    struct Refusing;
+
+    impl AsyncWrite for Refusing {
+        fn poll_write(
+            self: Pin<&mut Self>,
+            _: &mut Context<'_>,
+            _: &[u8],
+        ) -> Poll<io::Result<usize>> {
+            Poll::Ready(Err(io::Error::other("write")))
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Poll::Ready(Err(io::Error::other("flush")))
+        }
+
+        fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Poll::Ready(Err(io::Error::other("shutdown")))
+        }
+    }
+
+    #[tokio::test]
+    async fn a_counted_stream_answers_as_its_stream_does() {
+        use tokio::io::AsyncWriteExt;
+        let mut counted = Counted {
+            stream: Refusing,
+            _place: None,
+            write_stall: None,
+        };
+        assert!(!counted.is_write_vectored());
+        let flushed = counted.flush().await.unwrap_err();
+        assert_eq!(flushed.to_string(), "flush");
+        let shut_down = counted.shutdown().await.unwrap_err();
+        assert_eq!(shut_down.to_string(), "shutdown");
     }
 
     fn lengths(bufs: &[io::IoSlice<'_>]) -> Vec<usize> {

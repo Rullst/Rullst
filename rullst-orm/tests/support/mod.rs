@@ -184,11 +184,8 @@ pub async fn exercise_outbox() {
 }
 
 /// Sixteen workers claim and acknowledge 1,500 events concurrently. On
-/// MySQL/MariaDB InnoDB picks some of these transactions as deadlock victims
-/// (1213): without a retry, hundreds of claims and acknowledgements fail per
-/// run. `claim_next`, `acknowledge` and `fail` retry them, so at most a few
-/// still fail (one acknowledgement per run locally), and every event is
-/// claimed exactly once.
+/// On MySQL/MariaDB the claims lock rows only by primary key, so InnoDB has no
+/// deadlock (1213) to resolve and no call fails.
 #[allow(dead_code)]
 pub async fn exercise_concurrent_outbox_claims() {
     use rullst_orm::{Orm, Outbox};
@@ -262,7 +259,7 @@ pub async fn exercise_concurrent_outbox_claims() {
     {
         ids.push(event.id);
     }
-    assert!(errors <= 15, "{errors} claims or acknowledgements failed");
+    assert_eq!(errors, 0, "claims or acknowledgements failed");
     let unique = ids.iter().copied().collect::<HashSet<_>>();
     assert_eq!(ids.len(), EVENTS, "every event is claimed once");
     assert_eq!(unique.len(), EVENTS);

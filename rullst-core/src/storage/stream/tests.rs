@@ -79,6 +79,25 @@ fn part_size_keeps_at_most_ten_thousand_equal_parts() {
     );
 }
 
+#[test]
+fn an_object_goes_in_one_request_up_to_the_five_gibibytes_s3_takes() {
+    let policy = StreamPolicy::default();
+    assert!(policy.one_request(0));
+    assert!(policy.one_request(5_368_709_120));
+    assert!(!policy.one_request(5_368_709_121));
+}
+
+#[tokio::test]
+async fn hashing_a_large_file_holds_sixty_four_kibibytes() {
+    let root = TempRoot::new("default-chunk");
+    let path = root.0.join("data.bin");
+    let bytes = pattern(200_000);
+    std::fs::write(&path, &bytes).unwrap();
+    let hashed = hash_file(&path, StreamPolicy::default()).await.unwrap();
+    assert_eq!(hashed.sha256, <[u8; 32]>::from(Sha256::digest(&bytes)));
+    assert_eq!(hashed.largest_buffer, 65_536);
+}
+
 #[tokio::test]
 async fn hashing_holds_one_chunk_and_hashes_each_part() {
     let root = TempRoot::new("hash");
@@ -310,8 +329,19 @@ async fn dropping_the_future_stops_the_blocking_job() {
 
 /// A download cancelled at any point leaves no destination file once its
 /// blocking job has stopped.
-#[tokio::test]
-async fn a_cancelled_download_leaves_no_file() {
+#[test]
+fn a_cancelled_download_leaves_no_file() {
+    // With one blocking thread, a job queued after the cancelled download
+    // runs once that download's own job has ended.
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap()
+        .block_on(cancel_downloads());
+}
+
+async fn cancel_downloads() {
     let root = TempRoot::new("cancel");
     let storage = Storage::local(root.0.join("store").to_string_lossy());
     storage.put("b/x.db", &pattern(512 * 1024)).await.unwrap();
@@ -327,11 +357,7 @@ async fn a_cancelled_download_leaves_no_file() {
             assert_eq!(std::fs::read(&dest).unwrap(), pattern(512 * 1024));
             continue;
         }
-        let mut waited = 0;
-        while dest.exists() && waited < 1_000 {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-            waited += 1;
-        }
+        tokio::task::spawn_blocking(|| ()).await.unwrap();
         assert!(!dest.exists(), "attempt {attempt} left {}", dest.display());
     }
 }

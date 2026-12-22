@@ -187,7 +187,9 @@ impl ToolRegistry {
     /// Executes a tool only after every authorization and validation gate passes.
     ///
     /// The tool runs synchronously on the caller's thread, so it must bound its
-    /// own I/O. A tool that panics is recorded as `Failed` and the call returns
+    /// own I/O. The audit records do too: [`DurableToolAuditTrail`] flushes its
+    /// file for each one. From async code, call this through
+    /// `tokio::task::spawn_blocking` so neither holds a runtime worker. A tool that panics is recorded as `Failed` and the call returns
     /// [`ToolExecutionError::ExecutionFailed`] (13.1), unless the application
     /// is built with `panic = "abort"`, which ends the process instead.
     pub fn execute(

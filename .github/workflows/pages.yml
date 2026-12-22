@@ -33,7 +33,7 @@ jobs:
           node-version: 24
 
       - name: Install mdBook
-        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: mdbook@0.5.4
 
@@ -160,7 +160,7 @@ jobs:
           cp docs/benches_hot_paths_template.html public_site/benches/hot-paths/index.html
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: ./public_site
 

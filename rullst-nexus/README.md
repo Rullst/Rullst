@@ -176,7 +176,11 @@ table, action, optional known record key (for a create, the key the administrato
 entered; a database-generated key is absent), affected-row count, committed outcome,
 bounded correlation ID, timestamp and format version. A record key that does
 not fit 1 to 256 bytes of unpadded text without control characters is recorded
-as absent. An unavailable audit table rolls the data mutation back and returns
+as absent. A batch writes one row with its count and no key;
+`with_required_record_audit()` instead of `with_required_audit()` (since
+13.1.0-rc.2) writes one row for each record a batch matched, with its key, and refuses a
+batch with a key that the audit cannot hold.
+An unavailable audit table rolls the data mutation back and returns
 a generic error. Use
 `verify_nexus_audit_table()` as a deployment check and
 `recent_nexus_audits(limit, tenant)` for a bounded, separately authorized

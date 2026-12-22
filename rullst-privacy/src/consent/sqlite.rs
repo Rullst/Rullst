@@ -2,7 +2,7 @@
 //! multi-host replication are not supported. A restore must invalidate existing
 //! policy versions before processing resumes, or old grants could reappear.
 
-use super::*;
+use super::{state::validate_time, *};
 use crate::sqlite_establish::{Waits, outlived, retry};
 use sqlx::{
     SqliteConnection, SqlitePool,
@@ -163,6 +163,7 @@ impl SqliteConsentStore {
         connection: &mut SqliteConnection,
         now: i64,
     ) -> Result<(), ConsentError> {
+        validate_time(now)?;
         if now < self.metadata(connection).await? {
             return Err(ConsentError::ClockRollback);
         }

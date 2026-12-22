@@ -1133,8 +1133,9 @@ steps in order.
    Turn each `#[server_function]` into an ordinary handler registered with
    `routes!` inside the CSRF layer, and remove its `<name>_rpc_router()`
    call: return an `html!` fragment that htmx swaps, or
-   `rullst::web::axum::Json` that an Alpine.js component reads with
-   `fetch`, sending the page's CSRF token in the `X-CSRF-Token` header.
+   `rullst::extract::Json` (`rullst::web::axum::Json` before 13.1) that an
+   Alpine.js component reads with `fetch`, sending the page's CSRF token in
+   the `X-CSRF-Token` header.
    Report failures with HTTP status codes instead of `RpcFailure` codes. A
    handler that returned a `rullst::frontend` adapter returns its `Markup` or
    `rullst::response::Html(...)` instead.
@@ -2252,7 +2253,9 @@ records one you have checked.
   and then one from the share of its IPv6 /48
   (`NETWORK_CREDENTIAL_ATTEMPTS_PER_MINUTE`, 120 a minute: twelve clients'
   budgets), and answers `429` beyond either; a client over its own budget
-  spends nothing of the share. Copy `NETWORK_CREDENTIAL_ATTEMPTS_PER_MINUTE`,
+  spends nothing of the share, while a client refused by a used-up share
+  still spends its own attempt, so it can stay refused for up to a minute
+  after the share refills. Copy `NETWORK_CREDENTIAL_ATTEMPTS_PER_MINUTE`,
   the `NETWORK_CREDENTIAL_LIMITER` and `REFUSED` limiters,
   `credential_rate_limit`, `admits_credentials` and `network_key` from
   `src/controllers/auth_controller.rs` of a project made with the 13.1 CLI;
@@ -2632,8 +2635,8 @@ Most applications have nothing to change.
 - **`sri_script_tag_from_file` and `sri_link_tag_from_file`** return
   `SriError::NotRegularFile` for a path that opens but is not a regular
   file (on Unix a directory, a device or a pipe).
-- **`JsonSchemaPolicy`** validates with `jsonschema` 0.65.0 instead of
-  0.61.2. That crate's fixes between the two (regular expressions, formats,
+- **`JsonSchemaPolicy`** validates with `jsonschema` 0.66.1 (0.65.0 in
+  13.1.0-rc.1) instead of 0.61.2. That crate's fixes between the two (regular expressions, formats,
   `$ref` resolution) can change which request bodies a schema accepts; run
   the application's schema tests.
 

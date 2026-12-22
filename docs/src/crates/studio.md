@@ -175,6 +175,16 @@ cargo rullst studio
 Core's Artisan handler then serves a smaller local compatibility UI (database,
 AI, telemetry, security, capital and span pages) on `127.0.0.1:5555`, not the
 `rullst-studio` router described on this page.
+Since 13.1.0 it answers only a direct request from a loopback client whose
+`Host` (and `Origin`, when sent) is `localhost` or a loopback address such as
+`127.0.0.1` or `[::1]`, on any port, which includes an SSH port forward
+(`ssh -L`) opened under such a name. These get `403`: another host name,
+`app.localhost` and `localhost.` (with a final dot) included; HTTP/1.0; and a
+request that a proxy or tunnel marked with `Forwarded`, `X-Forwarded-For`,
+`-Host`, `-Proto` or `-Server`, `X-Real-IP`, `Via`, `CF-Connecting-IP` or
+`True-Client-IP`. The command does not start in the staging or production
+environment. Unlike the
+`rullst-studio` router, it also starts in a release build.
 
 ### Authenticated trace producers
 
@@ -254,12 +264,16 @@ accepts a statement that starts with `SELECT`, or with `WITH` and contains
   identifiers with `[...]`, MySQL reads `\'` as an escaped quote, PostgreSQL
   reads `$tag$...$tag$` as a string), so Studio refuses them instead of
   guessing;
+- a letter or `_` directly after a number with an exponent or a `0x`, `0o` or
+  `0b` prefix (since 13.1.0-rc.2): the engines disagree on where such a number
+  ends, so write a space there. Names that contain digits (`t1`, `utf8mb4`,
+  `2fa_codes`) and numbers followed by anything else are accepted;
 - every bare word of its list of write, DDL, transaction, locking and session
   keywords (`insert`, `update`, `delete`, `replace`, `set`, `lock`, `release`,
   `into`, `pragma`, …).
 
 Because it compares words and does not parse, the guard also refuses valid
-read-only queries: a bare column named `release`, `set` or `lock`, a
+read-only queries: a bare column named `update`, `into` or `lock`, a
 `LIKE ... ESCAPE '\'` clause, or a literal that contains `;`. Since
 13.1.0-rc.2 a listed word is accepted where all three engines can only read it
 as a name: qualified by a table, schema or quoted identifier with nothing
@@ -267,8 +281,13 @@ between the name, the `.` and the word (`builds.release`, `b.set`,
 `"b".lock`, but not `b. release` or `1.into`), or as a call of the string and
 number functions `replace`, `insert` and `truncate` written with `(` straight
 after the name (`REPLACE(email, '@', ' at ')`). A quoted identifier is
-accepted as before. Every other unqualified listed word stays refused,
-`into`, `outfile` and `load_file` included. A qualified one is accepted
+accepted as before. A listed word that only starts a statement of its own
+(`release`, `set`, `commit`, `load`, …) is also accepted as an unqualified
+column (`SELECT id, release FROM builds`, `MAX(release)`), except where a
+statement could start: first, after `)` and, with more than the name, after
+`(`. The words that act inside a query (`insert`, `update`, `delete`, `merge`,
+`replace`, `upsert`, `into`, `lock`, `outfile`, `dumpfile`, `load_file`) stay
+refused when unqualified. A qualified one is accepted
 whatever the word, because the engines read it as a name: `t.into` is the
 column `into` of `t`, and `s.load_file(...)` calls a function of schema `s`,
 not the built-in `LOAD_FILE`. The guard does not vet functions, and a schema

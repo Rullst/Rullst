@@ -39,7 +39,7 @@ mod sealed {
             pool: &Pool<Self>,
             key: &str,
             challenge: &LoginChallenge,
-            max_entries: u32,
+            limit: super::EntryLimit,
         ) -> impl Future<Output = Result<(), ChallengeError>> + Send;
 
         fn remove_challenge(
@@ -56,6 +56,32 @@ mod sealed {
         fn count_challenges(
             pool: &Pool<Self>,
         ) -> impl Future<Output = Result<u64, ChallengeError>> + Send;
+    }
+}
+
+/// How many challenges a store holds, and what a save into a full one does.
+#[derive(Clone, Copy)]
+pub struct EntryLimit {
+    max_entries: u32,
+    replaces_oldest: bool,
+}
+
+impl EntryLimit {
+    fn is_reached(self, entries: u64) -> bool {
+        entries >= u64::from(self.max_entries)
+    }
+
+    /// How many of `entries` live challenges, the first ones to expire, make
+    /// room for one more; an error when the store refuses instead.
+    fn surplus(self, entries: u64) -> Result<Option<i64>, ChallengeError> {
+        if !self.is_reached(entries) {
+            return Ok(None);
+        }
+        if !self.replaces_oldest {
+            return Err(ChallengeError::CapacityExceeded);
+        }
+        let surplus = entries - u64::from(self.max_entries) + 1;
+        Ok(Some(i64::try_from(surplus).unwrap_or(i64::MAX)))
     }
 }
 
@@ -78,10 +104,20 @@ pub trait ChallengeDatabase: Database + sealed::Sealed {}
 /// `DELETE` in one transaction on MySQL. When a save finds the store at its
 /// entry limit, it first deletes expired rows. On SQLite the limit is exact;
 /// on PostgreSQL and MySQL concurrent saves can pass it by at most their
-/// number.
+/// number. If no row has expired, the save is refused, or with
+/// [`Self::replace_oldest_when_full`] replaces the oldest challenge.
+///
+/// MySQL and MariaDB can refuse one of several concurrent transactions; a
+/// save or a consumption is then repeated at most nine times, and after that
+/// fails with [`ChallengeError::StorageUnavailable`]. This is rare except with
+/// `binlog_format=STATEMENT`, where the server does not allow the isolation
+/// level that avoids most of these conflicts: in a test with 400 saves at once
+/// into a full store of 20 over 16 connections, between 23 and 112 of 4,000
+/// failed on MySQL 8.4 and 2,022 on MariaDB 11.8, against none with the
+/// default settings.
 pub struct SqlChallengeStore<DB: ChallengeDatabase> {
     pool: Pool<DB>,
-    max_entries: u32,
+    limit: EntryLimit,
 }
 
 impl<DB: ChallengeDatabase> SqlChallengeStore<DB> {
@@ -92,7 +128,34 @@ impl<DB: ChallengeDatabase> SqlChallengeStore<DB> {
             return Err(ChallengeError::Invalid("entry limit"));
         }
         DB::prepare_challenges(&pool).await?;
-        Ok(Self { pool, max_entries })
+        Ok(Self {
+            pool,
+            limit: EntryLimit {
+                max_entries,
+                replaces_oldest: false,
+            },
+        })
+    }
+
+    /// Makes a full store replace the challenge that expires first instead of
+    /// refusing a new one with [`ChallengeError::CapacityExceeded`] (13.1.0).
+    ///
+    /// The trade-off: a refusing store ends every new sign-in while it is
+    /// full, and a replacing one ends the oldest sign-in still in progress,
+    /// whose callback then fails with [`ChallengeError::NotFound`]. A client
+    /// that can start sign-ins without a limit can do either, so keep a budget
+    /// on the start route. Replacing helps when several processes with a
+    /// budget each share one table: choose a limit that such a budget cannot
+    /// reach within the time a person needs to sign in.
+    ///
+    /// It applies to saves through this handle and its clones, so every
+    /// process that shares the table should set it, with the same
+    /// `max_entries`: a save brings the table down to the limit of its own
+    /// handle, and through a handle with a smaller one that deletes live
+    /// challenges of the others.
+    pub fn replace_oldest_when_full(mut self) -> Self {
+        self.limit.replaces_oldest = true;
+        self
     }
 
     /// The number of stored challenges, expired ones included.
@@ -104,7 +167,7 @@ impl<DB: ChallengeDatabase> SqlChallengeStore<DB> {
 impl<DB: ChallengeDatabase> ChallengeStore for SqlChallengeStore<DB> {
     async fn save(&self, challenge: &LoginChallenge) -> Result<ChallengeId, ChallengeError> {
         let id = ChallengeId::generate();
-        DB::insert_challenge(&self.pool, &id.storage_key(), challenge, self.max_entries).await?;
+        DB::insert_challenge(&self.pool, &id.storage_key(), challenge, self.limit).await?;
         Ok(id)
     }
 
@@ -121,7 +184,7 @@ impl<DB: ChallengeDatabase> Clone for SqlChallengeStore<DB> {
     fn clone(&self) -> Self {
         Self {
             pool: self.pool.clone(),
-            max_entries: self.max_entries,
+            limit: self.limit,
         }
     }
 }
@@ -131,7 +194,8 @@ impl<DB: ChallengeDatabase> fmt::Debug for SqlChallengeStore<DB> {
         formatter
             .debug_struct("SqlChallengeStore")
             .field("database", &"[REDACTED]")
-            .field("max_entries", &self.max_entries)
+            .field("max_entries", &self.limit.max_entries)
+            .field("replaces_oldest", &self.limit.replaces_oldest)
             .finish()
     }
 }
@@ -176,11 +240,11 @@ fn count_from(value: i64) -> Result<u64, ChallengeError> {
     u64::try_from(value).map_err(|_| ChallengeError::CorruptStorage("entry count"))
 }
 
-async fn finish<DB: Database, T>(
+async fn finish<DB: Database, T, E: From<ChallengeError>>(
     transaction: Transaction<'static, DB>,
-    result: Result<T, ChallengeError>,
+    result: Result<T, E>,
     operation: &'static str,
-) -> Result<T, ChallengeError> {
+) -> Result<T, E> {
     match result {
         Ok(value) => {
             transaction
