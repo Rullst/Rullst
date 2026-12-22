@@ -127,6 +127,23 @@ fn shapes() -> Vec<(&'static str, &'static str, String)> {
                 s
             },
         ),
+        ("'sleep/*' repeated", "text/plain", padded("", "sleep/*")),
+        (
+            "'sleep/**/' repeated",
+            "text/plain",
+            padded("", "sleep/**/"),
+        ),
+        ("'sleep#' repeated", "text/plain", padded("", "sleep#")),
+        (
+            "benchmark + '/**/'",
+            "text/plain",
+            padded("benchmark", "/**/"),
+        ),
+        (
+            "'sleep<VT>' repeated",
+            "text/plain",
+            padded("", "sleep\u{b}"),
+        ),
         ("benign json", "application/json", benign_json()),
         (
             "benign text (lorem)",

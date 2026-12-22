@@ -24,6 +24,7 @@ use super::Ruleset;
 use super::additions::{
     event_handler_attr, pg_sleep_call, script_scheme, spaced_sleep_call, split_scheme_at, svg_tag,
 };
+use super::calls::{names_a_function, split_call};
 use super::context::{script_scheme_at, sleep_probe};
 use super::entities::decode_ascii_html_entities;
 use super::first_byte::FirstByteIndex;
@@ -131,8 +132,9 @@ pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
     };
     // This scan meets every `javascript:` of `text` and of the texts below;
     // its context is read in `text`, where a line break is not yet a space.
-    let mut scheme = false;
-    if scan(&collapsed, rules, &mut scheme) || (scheme && script_scheme(bytes, rules)) {
+    // So is what separates a function name from its parenthesis.
+    let mut seen = Seen::default();
+    if scan(&collapsed, rules, &mut seen) || seen.confirmed_in(bytes, rules) {
         return true;
     }
     if may_contain_sql_comment(bytes) {
@@ -152,26 +154,49 @@ pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
     }
     if rules.adds_13_1() && contains(bytes, b"&#") {
         let decoded = decode_ascii_html_entities(bytes);
-        let mut scheme = false;
+        let mut seen = Seen::default();
         if decoded.as_slice() != bytes
-            && (scan(&collapse(&decoded, Comments::Keep).0, rules, &mut scheme)
-                || (scheme && script_scheme(&decoded, rules)))
+            && (scan(&collapse(&decoded, Comments::Keep).0, rules, &mut seen)
+                || seen.confirmed_in(&decoded, rules))
         {
             return true;
         }
     }
-    false
+    // Databases separate words with a vertical tab too, which ASCII
+    // whitespace in Rust does not include. The copy has none.
+    rules.adds_13_1() && text.contains(VERTICAL_TAB) && is_injection(&spaced(text), rules)
+}
+
+const VERTICAL_TAB: char = '\u{b}';
+
+fn spaced(text: &str) -> String {
+    text.replace(VERTICAL_TAB, " ")
+}
+
+/// What a [`scan`] met that only the text before collapsing can confirm.
+#[derive(Default)]
+struct Seen {
+    /// `javascript:`, or one that spaces or references may split.
+    scheme: bool,
+    /// The name of a function that a probe calls.
+    function: bool,
+}
+
+impl Seen {
+    fn confirmed_in(&self, text: &[u8], rules: Ruleset) -> bool {
+        (self.scheme && script_scheme(text, rules)) || (self.function && split_call(text))
+    }
 }
 
 /// [`scan`] of a text whose `javascript:` is judged in another one.
 fn matches_signature(text: &[u8], rules: Ruleset) -> bool {
-    scan(text, rules, &mut false)
+    scan(text, rules, &mut Seen::default())
 }
 
 /// One scan of `text`: at each offset, the substring signatures and the
-/// structures that start there. Sets `scheme` when it meets `javascript:`.
-fn scan(text: &[u8], rules: Ruleset, scheme: &mut bool) -> bool {
-    (0..text.len()).any(|at| substring_at(text, at) || structural_match(text, at, rules, scheme))
+/// structures that start there. Records in `seen` what needs another look.
+fn scan(text: &[u8], rules: Ruleset, seen: &mut Seen) -> bool {
+    (0..text.len()).any(|at| substring_at(text, at) || structural_match(text, at, rules, seen))
 }
 
 /// Whether one of [`XSS_SIGNATURES`] or [`SQL_PROBES`] starts at `at`; the
@@ -196,13 +221,17 @@ const QUOTE_BREAKOUT_STARTS: &[u8] = b"-/#aox|&";
 /// The first bytes of the statements [`chains_statement`] recognises.
 const STATEMENT_VERB_STARTS: &[u8] = b"acdeistu";
 
-/// Checks the structures that start at `at`; `javascript:` only sets
-/// `scheme`, and so does, under the 13.1 rules, a `javascript:` that spaces
-/// or character references may split ([`split_scheme_at`]).
-fn structural_match(text: &[u8], at: usize, rules: Ruleset, scheme: &mut bool) -> bool {
+/// Checks the structures that start at `at`. What only the text before
+/// collapsing can confirm is recorded in `seen`: `javascript:` and, under the
+/// 13.1 rules, one that spaces or character references may split
+/// ([`split_scheme_at`]) and the function names of the `calls` module.
+fn structural_match(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen) -> bool {
+    if rules.adds_13_1() && matches!(text[at], b's' | b'p' | b'b' | b'l') {
+        seen.function |= names_a_function(text, at);
+    }
     match text[at] {
         b'j' => {
-            *scheme |=
+            seen.scheme |=
                 script_scheme_at(text, at) || (rules.adds_13_1() && split_scheme_at(text, at));
             false
         }

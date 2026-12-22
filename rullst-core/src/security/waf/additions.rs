@@ -60,7 +60,7 @@ pub(super) fn spaced_sleep_call(text: &[u8], at: usize) -> bool {
 }
 
 /// An argument that only a delay probe passes: see [`spaced_sleep_call`].
-fn delay_argument(argument: &[u8]) -> bool {
+pub(super) fn delay_argument(argument: &[u8]) -> bool {
     if let Some(after) = number(argument).or_else(|| quoted_number(argument)) {
         return computed_delay(after);
     }
@@ -71,7 +71,7 @@ fn delay_argument(argument: &[u8]) -> bool {
 
 /// The bytes after the number at the start of `text` (`5`, `0.5`, `.5`,
 /// `0x5`), or `None` when no number starts it.
-fn number(text: &[u8]) -> Option<&[u8]> {
+pub(super) fn number(text: &[u8]) -> Option<&[u8]> {
     let digits = text.strip_prefix(b".").unwrap_or(text);
     if !digits.first().is_some_and(u8::is_ascii_digit) {
         return None;
@@ -84,7 +84,7 @@ fn number(text: &[u8]) -> Option<&[u8]> {
 }
 
 /// The bytes after a number in quotes closed at once (`'5'`, `"5"`).
-fn quoted_number(text: &[u8]) -> Option<&[u8]> {
+pub(super) fn quoted_number(text: &[u8]) -> Option<&[u8]> {
     let quote = *text.first().filter(|byte| matches!(byte, b'\'' | b'"'))?;
     number(&text[1..])?.strip_prefix(&[quote])
 }
@@ -183,7 +183,8 @@ pub(super) fn script_scheme(text: &[u8], rules: Ruleset) -> bool {
 
 /// Whether `text`, read before whitespace is collapsed, holds `javascript:`
 /// with a tab, line feed or carriage return (or a character reference to
-/// one) between two of its characters, where it can be a URL scheme: a
+/// one) between two of its characters, or with its colon as a named
+/// reference, where it can be a URL scheme: a
 /// browser removes those from a URL, so `java<TAB>script:` runs as
 /// `javascript:`. The scheme is judged in place as
 /// [`has_script_scheme`] judges an intact
@@ -213,14 +214,19 @@ pub(super) fn split_scheme_at(text: &[u8], at: usize) -> bool {
     .is_some()
 }
 
+/// The named reference that spells the colon of a scheme in markup.
+const COLON_REFERENCE: &[u8] = b"&colon;";
+
 /// The offset after `javascript:` spelled from `at` with at least one
-/// character a URL ignores between its characters.
+/// character a URL ignores between its characters, or with its colon as
+/// [`COLON_REFERENCE`].
 fn broken_scheme_end(text: &[u8], at: usize) -> Option<usize> {
     scheme_end(text, at, url_ignored_at)
 }
 
 /// The offset after `javascript:` spelled from `at` with at least one run
-/// that `skipped` measures between its characters.
+/// that `skipped` measures between its characters, or with its colon as
+/// [`COLON_REFERENCE`].
 fn scheme_end(text: &[u8], at: usize, skipped: impl Fn(&[u8]) -> Option<usize>) -> Option<usize> {
     let mut position = at;
     let mut ignored = false;
@@ -231,10 +237,18 @@ fn scheme_end(text: &[u8], at: usize, skipped: impl Fn(&[u8]) -> Option<usize>) 
                 ignored = true;
             }
         }
-        if text.get(position) != Some(expected) {
+        if text.get(position) == Some(expected) {
+            position += 1;
+        } else if *expected == b':'
+            && text
+                .get(position..)
+                .is_some_and(|rest| rest.starts_with(COLON_REFERENCE))
+        {
+            position += COLON_REFERENCE.len();
+            ignored = true;
+        } else {
             return None;
         }
-        position += 1;
     }
     ignored.then_some(position)
 }

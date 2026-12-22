@@ -2494,7 +2494,13 @@ the same server-authoritative controls.
   after a letter (a range or fraction of plain numbers, such as
   "sleep (7-9 hours)" or "sleep (1/2)", passes); `pg_sleep`,
   `pg_sleep_for` and `pg_sleep_until` called with or without one space
-  before the parenthesis; and `javascript:` with tabs, line feeds or
+  before the parenthesis; those functions, `benchmark` and `load_file` with
+  any whitespace, line comments or comments (MySQL's and the nested ones of
+  PostgreSQL) between name and parenthesis, or named in backticks, double
+  quotes or brackets, when the argument is one a probe passes (`benchmark`
+  needs a count of six or more digits, or a computed, nested, hexadecimal or
+  exponent one, and then an expression); a vertical tab read as a space by
+  every signature; and `javascript:` with its colon as `&colon;` or with tabs, line feeds or
   carriage returns between its characters, raw or as character references
   (decimal or hexadecimal with any leading zeros and an optional `;`,
   `&tab;`, `&newline;`), judged with them taken out in the context that

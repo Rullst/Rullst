@@ -66,6 +66,10 @@ const ADDED: &[&str] = &[
     "<a href=\"java&NewLine;script:alert(1)\">x</a>",
     "<a href=\"&#106;ava&#9;script:alert(1)\">x</a>",
     "[x](java\tscript:alert(1))",
+    "<a href=\"javascript&colon;alert(1)\">x</a>",
+    "<a href=\"java\tscript&colon;alert(1)\">x</a>",
+    "<a href=\"java&Tab;script&Colon;alert(1)\">x</a>",
+    "<a href=\"&#106;avascript&colon;alert(1)\">x</a>",
 ];
 
 /// Ordinary text that both rule sets pass, beside the forms above.
@@ -107,6 +111,11 @@ const PASSES: &[&str] = &[
     "java&tabs;script:x",
     "java&#xd0;script:x",
     "In Java\tScript: use let",
+    "In JavaScript&colon; use let",
+    "javascript&colon alert(1)",
+    "javascript&colon",
+    "java&colon;script",
+    "typescript&colon; const x = 1",
 ];
 
 #[test]

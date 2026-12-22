@@ -361,8 +361,8 @@ fn the_one_scan_matcher_decides_as_the_one_it_replaced() {
                     expected,
                     "{rules:?}: {shown:?}"
                 );
-                let mut scheme = false;
-                assert_eq!(scan(&variant, rules, &mut scheme), expected, "{shown:?}");
+                let mut seen = Seen::default();
+                assert_eq!(scan(&variant, rules, &mut seen), expected, "{shown:?}");
                 // The scan stops at a signature, so it has met every
                 // `javascript:` only of a text without one.
                 if !expected {
@@ -371,6 +371,7 @@ fn the_one_scan_matcher_decides_as_the_one_it_replaced() {
                     let split = rules == Ruleset::V13_1
                         && (0..variant.len())
                             .any(|at| super::super::additions::split_scheme_at(&variant, at));
+                    let scheme = seen.scheme;
                     assert_eq!(scheme, shown.contains("javascript:") || split, "{shown:?}");
                     schemes += usize::from(scheme);
                     rust_sleeps += usize::from(shown.contains("sleep("));

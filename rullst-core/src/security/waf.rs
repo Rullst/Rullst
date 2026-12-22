@@ -18,6 +18,7 @@ use axum::{
 
 mod additions;
 mod blocking;
+mod calls;
 mod context;
 mod detect;
 mod entities;
