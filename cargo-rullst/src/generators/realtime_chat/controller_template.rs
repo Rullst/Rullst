@@ -27,7 +27,7 @@ use rullst::web::axum::{
 };
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 const MAX_MESSAGE_BYTES: usize = 2_000;
@@ -271,7 +271,8 @@ async fn show_room(
 /// Leaves the room's presence and frees the member's stream slot when the
 /// stream ends.
 struct PresenceGuard {
-    presence: Option<TenantPresence>,
+    /// Set once the member has joined the room's presence.
+    presence: OnceLock<TenantPresence>,
     room_key: String,
     user_id: String,
     _slot: StreamSlot,
@@ -279,7 +280,7 @@ struct PresenceGuard {
 
 impl Drop for PresenceGuard {
     fn drop(&mut self) {
-        if let Some(presence) = &self.presence {
+        if let Some(presence) = self.presence.get() {
             let _ = presence.user_left(&self.room_key, &self.user_id);
         }
     }
@@ -300,19 +301,15 @@ async fn room_events(
 
     let room_key = logical_room(room_id);
     let realtime = TenantRealtime::from_context(hub.channels.clone(), &tenant);
-    let Ok(receiver) = realtime.subscribe(&room_key) else {
+    // The tenant's channel for the room. Streaming it by name lets every
+    // stream of the room share one encoding of each message.
+    let Ok(channel) = realtime.namespaced_channel(&room_key) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
 
-    let presence = TenantPresence::from_context(hub.presence.clone(), &tenant);
-    // Presence holds identities of `[A-Za-z0-9._:/-]` up to 128 bytes; any
-    // other (an e-mail address) streams without counting as online.
-    let joined = presence.user_joined(&room_key, &user.user_id).is_ok();
-    let presence = joined.then_some(presence);
-
     // Dropped automatically when the SSE stream closes on disconnect or revocation.
     let guard = Arc::new(PresenceGuard {
-        presence,
+        presence: OnceLock::new(),
         room_key,
         user_id: user.user_id.clone(),
         _slot: slot,
@@ -320,10 +317,11 @@ async fn room_events(
 
     let tenant_id = tenant.tenant_id.clone();
     let user_id = user.user_id.clone();
+    let stream_guard = Arc::clone(&guard);
     let revalidator = revalidate_with(move || {
         let tenant_id = tenant_id.clone();
         let user_id = user_id.clone();
-        let _keep_presence_alive = Arc::clone(&guard);
+        let _keep_presence_alive = Arc::clone(&stream_guard);
         async move {
             matches!(
                 ChatRoom::active_member(&tenant_id, room_id, &user_id).await,
@@ -332,7 +330,17 @@ async fn room_events(
         }
     });
 
-    hub.sse.subscribe_revalidated(receiver, revalidator)
+    // Subscribes before the member joins presence, so a message from anyone
+    // who sees the member online reaches this stream.
+    let response = hub.sse.channel_revalidated(&hub.channels, &channel, revalidator);
+
+    let presence = TenantPresence::from_context(hub.presence.clone(), &tenant);
+    // Presence holds identities of `[A-Za-z0-9._:/-]` up to 128 bytes; any
+    // other (an e-mail address) streams without counting as online.
+    if presence.user_joined(&guard.room_key, &user.user_id).is_ok() {
+        let _ = guard.presence.set(presence);
+    }
+    response
 }
 
 async fn post_message(

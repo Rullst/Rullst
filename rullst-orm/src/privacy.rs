@@ -2,6 +2,8 @@ use aes_gcm::{
     Aes256Gcm,
     aead::{Aead, Generate, KeyInit, Nonce, Payload},
 };
+use std::rc::Rc;
+
 use base64::{
     Engine as _,
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
@@ -28,6 +30,9 @@ mod secret_serde;
 pub use secret_serde::with_redacted_secrets;
 pub(crate) use secret_serde::with_secret_fingerprints;
 pub use secret_serde::{deserialize_optional_plaintext_secret, deserialize_plaintext_secret};
+mod key_cache;
+mod legacy;
+use legacy::{decrypt_legacy_aes_gcm, decrypt_legacy_configured};
 mod settings;
 mod sqlx_codec;
 
@@ -211,9 +216,18 @@ fn encrypt_with_context(
     context: &[u8],
 ) -> Result<String, PrivacyError> {
     validate_key(key)?;
-    validate_key_id(key_id)?;
     let cipher = Aes256Gcm::new_from_slice(key)
         .map_err(|error| PrivacyError::EncryptionFailed(error.to_string()))?;
+    encrypt_with_cipher(plaintext, &cipher, key_id, context)
+}
+
+fn encrypt_with_cipher(
+    plaintext: &str,
+    cipher: &Aes256Gcm,
+    key_id: &str,
+    context: &[u8],
+) -> Result<String, PrivacyError> {
+    validate_key_id(key_id)?;
     let nonce =
         Nonce::<Aes256Gcm>::try_generate().map_err(|_| PrivacyError::RandomnessUnavailable)?;
     let aad = authenticated_data(key_id, context);
@@ -287,6 +301,14 @@ fn decrypt_envelope(
     validate_key(key)?;
     let cipher = Aes256Gcm::new_from_slice(key)
         .map_err(|error| PrivacyError::DecryptionFailed(error.to_string()))?;
+    decrypt_envelope_with(envelope, &cipher, context)
+}
+
+fn decrypt_envelope_with(
+    envelope: &ParsedEnvelope<'_>,
+    cipher: &Aes256Gcm,
+    context: &[u8],
+) -> Result<String, PrivacyError> {
     let nonce = Nonce::<Aes256Gcm>::try_from(envelope.nonce.as_slice())
         .map_err(|error| PrivacyError::DecryptionFailed(error.to_string()))?;
     let aad = authenticated_data(envelope.key_id, context);
@@ -337,8 +359,13 @@ fn decode_configured_key(value: &str) -> Result<Vec<u8>, PrivacyError> {
     Ok(key)
 }
 
+#[cfg(test)]
 fn current_key() -> Result<Vec<u8>, PrivacyError> {
     decode_configured_key(&settings::required_setting(KEY_ENV)?)
+}
+
+fn current_cipher() -> Result<Rc<Aes256Gcm>, PrivacyError> {
+    key_cache::cipher(&settings::required_setting(KEY_ENV)?)
 }
 
 fn parse_keyring(
@@ -351,49 +378,17 @@ fn parse_keyring(
     })
 }
 
-fn configured_key(key_id: &str) -> Result<Vec<u8>, PrivacyError> {
+fn configured_cipher(key_id: &str) -> Result<Rc<Aes256Gcm>, PrivacyError> {
     if current_key_id()? == key_id {
-        return current_key();
+        return current_cipher();
     }
 
-    let values = parse_keyring(&settings::required_setting(KEYRING_ENV)?)?;
+    let values = key_cache::keyring(&settings::required_setting(KEYRING_ENV)?)?;
     let key = values
         .get(key_id)
         .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| PrivacyError::KeyNotFound(key_id.to_string()))?
-        .to_string();
-    decode_configured_key(&key)
-}
-
-/// Decrypts a pre-v12 value, which names no key: the current key first, then
-/// the `RULLST_ENCRYPTION_KEYRING` keys (`default`, the implicit ID of those
-/// values, before the others), so legacy rows stay readable after rotation.
-/// AES-GCM authentication rejects every key but the one that wrote the value.
-fn decrypt_legacy_configured(encrypted: &str) -> Result<String, PrivacyError> {
-    let rejected = match decrypt_legacy_aes_gcm(encrypted, &current_key()?) {
-        Err(error @ PrivacyError::DecryptionFailed(_)) => error,
-        other => return other,
-    };
-    let Some(keyring) = settings::setting(KEYRING_ENV)? else {
-        return Err(rejected);
-    };
-    let values = parse_keyring(&keyring)?;
-    let candidates = values.get(DEFAULT_KEY_ID).into_iter().chain(
-        values
-            .iter()
-            .filter(|(key_id, _)| key_id.as_str() != DEFAULT_KEY_ID)
-            .map(|(_, key)| key),
-    );
-    for candidate in candidates {
-        let key = candidate.as_str().ok_or_else(|| {
-            PrivacyError::EnvError(format!("{KEYRING_ENV} values must be key strings"))
-        })?;
-        match decrypt_legacy_aes_gcm(encrypted, &decode_configured_key(key)?) {
-            Err(PrivacyError::DecryptionFailed(_)) => continue,
-            other => return other,
-        }
-    }
-    Err(rejected)
+        .ok_or_else(|| PrivacyError::KeyNotFound(key_id.to_string()))?;
+    key_cache::cipher(key)
 }
 
 /// Encrypts an ORM model field using the configured current key and an
@@ -408,8 +403,8 @@ pub fn encrypt_model_field(
     column: &str,
 ) -> Result<String, PrivacyError> {
     let key_id = current_key_id()?;
-    let key = current_key()?;
-    encrypt_with_context(plaintext, &key, &key_id, &model_context(table, column))
+    let cipher = current_cipher()?;
+    encrypt_with_cipher(plaintext, &cipher, &key_id, &model_context(table, column))
 }
 
 /// Decrypts an ORM model field and selects its key from the configured current
@@ -420,44 +415,21 @@ pub fn decrypt_model_field(
     column: &str,
 ) -> Result<String, PrivacyError> {
     let envelope = parse_envelope(encrypted)?;
-    let key = configured_key(envelope.key_id)?;
-    decrypt_envelope(&envelope, &key, &model_context(table, column))
-}
-
-fn decrypt_legacy_aes_gcm(encrypted: &str, key: &[u8]) -> Result<String, PrivacyError> {
-    // v12 reads the pre-v12 nonce+ciphertext base64 representation so existing
-    // `SecretString` rows can be loaded and rewritten into the versioned format.
-    let payload = STANDARD
-        .decode(encrypted)
-        .map_err(|error| PrivacyError::Base64Error(error.to_string()))?;
-    if payload.len() < NONCE_LENGTH + TAG_LENGTH {
-        return Err(PrivacyError::PayloadTooShort);
-    }
-
-    let cipher = Aes256Gcm::new_from_slice(key)
-        .map_err(|error| PrivacyError::DecryptionFailed(error.to_string()))?;
-    let nonce = Nonce::<Aes256Gcm>::try_from(&payload[..NONCE_LENGTH])
-        .map_err(|error| PrivacyError::DecryptionFailed(error.to_string()))?;
-    let ciphertext = &payload[NONCE_LENGTH..];
-
-    let plaintext = cipher
-        .decrypt(&nonce, ciphertext)
-        .map_err(|error| PrivacyError::DecryptionFailed(error.to_string()))?;
-
-    String::from_utf8(plaintext).map_err(|error| PrivacyError::Utf8Error(error.to_string()))
+    let cipher = configured_cipher(envelope.key_id)?;
+    decrypt_envelope_with(&envelope, &cipher, &model_context(table, column))
 }
 
 fn encrypt_configured_secret(plaintext: &str) -> Result<String, PrivacyError> {
     let key_id = current_key_id()?;
-    let key = current_key()?;
-    encrypt_with_context(plaintext, &key, &key_id, b"")
+    let cipher = current_cipher()?;
+    encrypt_with_cipher(plaintext, &cipher, &key_id, b"")
 }
 
 fn decrypt_configured_secret(encrypted: &str) -> Result<String, PrivacyError> {
     if encrypted.starts_with(&format!("{ENVELOPE_PREFIX}:")) {
         let envelope = parse_envelope(encrypted)?;
-        let key = configured_key(envelope.key_id)?;
-        decrypt_envelope(&envelope, &key, b"")
+        let cipher = configured_cipher(envelope.key_id)?;
+        decrypt_envelope_with(&envelope, &cipher, b"")
     } else {
         decrypt_legacy_configured(encrypted)
     }
