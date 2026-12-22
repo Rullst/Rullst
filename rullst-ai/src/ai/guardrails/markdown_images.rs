@@ -221,10 +221,11 @@ fn following_label(after: &str) -> Option<Key> {
 /// quote, a list item or code too), whose destination is not certainly
 /// local.
 ///
-/// Each destination is read once. One that holds a later `]:` holds a `:`,
-/// which is not local, so the reading stops there; otherwise the next `]:`
-/// lies after it, and the pass is linear. Each label is read back to the
-/// nearest bracket, which lies after the previous `]:`.
+/// Each destination ends at its first `:` at the latest (see
+/// [`definition_destination`]), so it ends before the next `]:` begins and
+/// every byte is read for one destination at most: the pass is linear.
+/// Each label is read back to the nearest bracket, which lies after the
+/// previous `]:`.
 fn remote_definitions(text: &str) -> RemoteDefinitions {
     let mut definitions = RemoteDefinitions::default();
     for (colon, _) in text.match_indices("]:") {
@@ -247,13 +248,18 @@ fn is_line_prefix(character: char) -> bool {
 
 /// The destination after `]:`: optional white space and container markers (a
 /// definition may continue on the next line), then `<...>` up to its `>` or
-/// a run without white space.
+/// a run without white space. Either ends at a `:`, which it keeps: a
+/// destination that holds one is not local whatever follows it.
 fn definition_destination(text: &str) -> &str {
     let text = text.trim_start_matches(is_line_prefix);
     let end = if text.starts_with('<') {
-        text.find(['>', '\n']).map_or(text.len(), |end| end + 1)
+        text.find(['>', '\n', ':'])
+            .map_or(text.len(), |end| end + 1)
     } else {
-        text.find(char::is_whitespace).unwrap_or(text.len())
+        text.find(|character: char| character.is_whitespace() || character == ':')
+            .map_or(text.len(), |end| {
+                end + usize::from(text[end..].starts_with(':'))
+            })
     };
     &text[..end]
 }
@@ -331,4 +337,26 @@ pub(super) fn without_scheme_or_authority(destination: &str) -> bool {
     let authority = matches!(characters.next(), Some('/' | '\\'))
         && matches!(characters.next(), Some('/' | '\\'));
     !authority && !destination.contains(':')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::definition_destination;
+
+    #[test]
+    fn a_definition_destination_ends_at_its_first_colon() {
+        // The `:` is kept: a destination holding one is not local.
+        assert_eq!(definition_destination(" &#x]:&#x]:x"), "&#x]:");
+        assert_eq!(
+            definition_destination("https://example.invalid/x y"),
+            "https:"
+        );
+        assert_eq!(definition_destination("<a:b> c"), "<a:");
+        // Without one, a destination runs to white space or its `>`.
+        assert_eq!(definition_destination("\n> /local.png \"t\""), "/local.png");
+        assert_eq!(definition_destination("<a b>c"), "<a b>");
+        assert_eq!(definition_destination("<a b\nc>"), "<a b\n");
+        assert_eq!(definition_destination("x"), "x");
+        assert_eq!(definition_destination("<x"), "<x");
+    }
 }
