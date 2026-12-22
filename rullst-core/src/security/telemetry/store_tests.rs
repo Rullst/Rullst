@@ -221,6 +221,44 @@ fn live_event_buffer_keeps_the_newest_fifty_events() {
 }
 
 #[test]
+fn a_flood_of_one_type_does_not_push_out_the_others() {
+    let store = SecurityStore::new();
+    let push = |event_type: &str, details: &str| {
+        store.push_local_event(LiveSecurityEvent::local(event_type, details, "unknown"));
+    };
+    push("LOGIN_JAIL_TRIGGERED", "first");
+    push("HONEYPOT", "trap");
+    push("LOGIN_JAIL_TRIGGERED", "second");
+    for index in 0..500 {
+        push("XSS", &format!("flood {index}"));
+    }
+    push("RBAC", "after");
+
+    let events = store.live_events();
+    assert_eq!(events.len(), MAX_LIVE_EVENTS);
+    let details: Vec<&str> = events.iter().map(|event| event.details.as_str()).collect();
+    assert_eq!(details[..2], ["after", "flood 499"]);
+    assert_eq!(details[46..], ["flood 454", "second", "trap", "first"]);
+    assert_eq!(store.live_events_total(), 504);
+}
+
+#[test]
+fn among_equally_frequent_types_the_oldest_event_leaves() {
+    let store = SecurityStore::new();
+    for index in 0..=MAX_LIVE_EVENTS {
+        store.push_local_event(LiveSecurityEvent::local(
+            format!("TYPE_{index}"),
+            "one of its type",
+            "unknown",
+        ));
+    }
+    let events = store.live_events();
+    assert_eq!(events.len(), MAX_LIVE_EVENTS);
+    assert_eq!(events[0].event_type, format!("TYPE_{MAX_LIVE_EVENTS}"));
+    assert_eq!(events[MAX_LIVE_EVENTS - 1].event_type, "TYPE_1");
+}
+
+#[test]
 fn accessors_return_sorted_copies_of_the_active_collections() {
     let store = SecurityStore::new();
     store.record_honeypot_trap("192.0.2.9", "/wp-login.php");

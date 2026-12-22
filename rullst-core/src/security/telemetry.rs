@@ -100,6 +100,18 @@ pub struct SecurityStore {
     last_ban_sweep: AtomicU64,
 }
 
+/// The oldest event of the type with the most events in `events`, which are
+/// newest first; among such types, the one whose event is oldest.
+fn surplus_event(events: &[LiveSecurityEvent]) -> Option<usize> {
+    let of_the_type = |event: &LiveSecurityEvent| {
+        events
+            .iter()
+            .filter(|other| other.event_type == event.event_type)
+            .count()
+    };
+    (0..events.len()).max_by_key(|index| events.get(*index).map(of_the_type))
+}
+
 impl Default for SecurityStore {
     fn default() -> Self {
         Self::new()
@@ -305,7 +317,12 @@ impl SecurityStore {
         hits
     }
 
-    /// The most recent live security events, newest first (at most 50).
+    /// Recent live security events, newest first (at most 50).
+    ///
+    /// When the 50 places are taken, a new event replaces the oldest one of
+    /// the type that holds the most places (since 13.1.0), so a client that
+    /// causes one type of event at will does not push out a lockout or a trap
+    /// hit. The counters are not affected.
     pub fn live_events(&self) -> Vec<LiveSecurityEvent> {
         match self.live_events.lock() {
             Ok(events) => events.clone(),
@@ -356,8 +373,10 @@ impl SecurityStore {
         self.live_events_total.fetch_add(1, Ordering::Relaxed);
         if let Ok(mut events) = self.live_events.lock() {
             events.insert(0, event.normalized());
-            if events.len() > MAX_LIVE_EVENTS {
-                events.truncate(MAX_LIVE_EVENTS);
+            if events.len() > MAX_LIVE_EVENTS
+                && let Some(index) = surplus_event(&events)
+            {
+                events.remove(index);
             }
         }
     }
