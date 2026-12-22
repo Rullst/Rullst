@@ -206,8 +206,8 @@ impl<'a> Separators<'a> {
 fn find<T: Copy>(runs: &[(u32, T)], at: usize) -> Option<T> {
     let near = (0..u32::BITS).find_map(|power| {
         let near = runs.get(runs.len().saturating_sub(1 << power)..)?;
-        let reaches = near.first().is_some_and(|(start, _)| *start as usize >= at);
-        (near.len() == runs.len() || reaches).then_some(near)
+        let (start, _) = near.first()?;
+        (*start as usize >= at).then_some(near)
     })?;
     near.binary_search_by(|(start, _)| at.cmp(&(*start as usize)))
         .ok()

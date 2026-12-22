@@ -114,6 +114,7 @@ const PASSES: &[&str] = &[
     "the 1stunion select committee",
     "covid19union select",
     "users#\nselect a row",
+    "info#\noutfile names",
     "a1.0union select",
     "a; # note\ntruncate long names",
     "a; -- keep it short\ntruncate the list",
