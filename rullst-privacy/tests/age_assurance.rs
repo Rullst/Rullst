@@ -80,6 +80,8 @@ mod replay;
 #[cfg(feature = "sqlite")]
 #[path = "age_assurance/sqlite.rs"]
 mod sqlite;
+#[path = "age_assurance/subject_limit.rs"]
+mod subject_limit;
 
 async fn assess<S: ReplayStore>(
     verifier: &AgeVerifier<S>,

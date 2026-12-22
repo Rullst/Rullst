@@ -62,6 +62,8 @@ async fn shared_replay_contract() {
     failures::atomic_failure_and_cancellation(&url, &mut database).await;
     failures::durability_settings(&url, &mut database).await;
     reset(&mut database).await;
+    subject_limit(&url, &mut database).await;
+    reset(&mut database).await;
     let store = PostgresReplayStore::initialize(&url, 10).await.unwrap();
     replay::refuses_times_that_are_not_unix_seconds(&store).await;
     store.close().await;
@@ -74,6 +76,41 @@ async fn shared_replay_contract() {
     println!(
         "PostgreSQL bootstrap, multi-pool concurrency, quota, schema, failure, cancellation and process contracts passed"
     );
+}
+
+async fn subject_limit(url: &str, database: &mut PgConnection) {
+    reset(database).await;
+    let old = PostgresReplayStore::initialize(url, 4).await.unwrap();
+    assert!(old.claim([9; 32], 950, 900).await.unwrap());
+    let unprepared = PostgresReplayStore::connect(url, 4).await.unwrap();
+    assert_eq!(
+        unprepared
+            .with_subject_limit(subject_limit::two_per_subject())
+            .await
+            .err(),
+        Some(AgeError::StoreConfiguration)
+    );
+    // Two deployments at once, and once more after them.
+    let (first, second) = tokio::join!(old.prepare_subject_limit(), old.prepare_subject_limit());
+    first.unwrap();
+    second.unwrap();
+    old.prepare_subject_limit().await.unwrap();
+    let version: i64 = sqlx::query_scalar("SELECT schema_version FROM rullst_age_replay.metadata")
+        .fetch_one(&mut *database)
+        .await
+        .unwrap();
+    assert_eq!(version, 2);
+    // A handle opened before, without the limit, still works.
+    assert!(!old.claim([9; 32], 950, 900).await.unwrap());
+    let limited = PostgresReplayStore::connect(url, 4)
+        .await
+        .unwrap()
+        .with_subject_limit(subject_limit::two_per_subject())
+        .await
+        .unwrap();
+    subject_limit::one_subject_cannot_fill_the_store(&limited).await;
+    limited.close().await;
+    old.close().await;
 }
 
 #[tokio::test]

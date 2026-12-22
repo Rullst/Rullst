@@ -486,8 +486,13 @@ generated `submit` consumes one token of a `rullst::RateLimiter` bucket keyed
 by the authenticated account id (`DECLARATIONS_PER_MINUTE`, six, per process)
 after the challenge token opens and before the assessment claims its nonce,
 and answers `429` without it. The replay stores themselves have no
-per-subject quota: a claim records only its nonce digest and expiry, and
-`ReplayStore::claim` receives no subject. Generation refuses unknown
+per-subject quota unless the application sets one: `with_subject_limit`
+(13.1.0) refuses a subject's next claim with `AgeError::SubjectCapacity` while
+it holds that many unexpired ones, needs schema version 2 (the SQLite call
+migrates the file, `PostgresReplayStore::prepare_subject_limit` the schema)
+and stores an HMAC of the subject and tenant. The gate and the verifiers claim
+through `ReplayStore::claim_for`, whose default ignores the subject.
+Generation refuses unknown
 or already-modified route shapes before writing. This command selects the matching
 registry dependency unless the caller explicitly supplies a matching local source
 (`--privacy-source`). Other blueprint adapters,

@@ -77,6 +77,7 @@ pub rullst_privacy::age_assurance::AgeError::DurableReplayRequired
 pub rullst_privacy::age_assurance::AgeError::StoreUnavailable
 pub rullst_privacy::age_assurance::AgeError::StoreTimeout
 pub rullst_privacy::age_assurance::AgeError::StoreCapacity
+pub rullst_privacy::age_assurance::AgeError::SubjectCapacity
 pub rullst_privacy::age_assurance::AgeError::StoreConfiguration
 pub rullst_privacy::age_assurance::AgeError::ClockRollback
 pub rullst_privacy::age_assurance::AgeError::MockInProduction
@@ -202,6 +203,7 @@ impl<S> core::panic::unwind_safe::UnwindSafe for rullst_privacy::age_assurance::
 pub struct rullst_privacy::age_assurance::MemoryReplayStore
 impl rullst_privacy::age_assurance::MemoryReplayStore
 pub fn rullst_privacy::age_assurance::MemoryReplayStore::new(capacity: usize) -> core::result::Result<Self, rullst_privacy::age_assurance::AgeError>
+pub fn rullst_privacy::age_assurance::MemoryReplayStore::with_subject_limit(self, limit: rullst_privacy::age_assurance::SubjectLimit) -> Self
 impl rullst_privacy::age_assurance::ReplayStore for rullst_privacy::age_assurance::MemoryReplayStore
 impl core::marker::Send for rullst_privacy::age_assurance::MemoryReplayStore
 impl core::marker::Sync for rullst_privacy::age_assurance::MemoryReplayStore
@@ -221,6 +223,8 @@ impl rullst_privacy::age_assurance::PostgresReplayStore
 pub async fn rullst_privacy::age_assurance::PostgresReplayStore::close(&self)
 pub async fn rullst_privacy::age_assurance::PostgresReplayStore::connect(url: impl core::convert::Into<alloc::string::String>, capacity: usize) -> core::result::Result<Self, rullst_privacy::age_assurance::AgeError>
 pub async fn rullst_privacy::age_assurance::PostgresReplayStore::initialize(url: impl core::convert::Into<alloc::string::String>, capacity: usize) -> core::result::Result<Self, rullst_privacy::age_assurance::AgeError>
+pub async fn rullst_privacy::age_assurance::PostgresReplayStore::prepare_subject_limit(&self) -> core::result::Result<(), rullst_privacy::age_assurance::AgeError>
+pub async fn rullst_privacy::age_assurance::PostgresReplayStore::with_subject_limit(self, limit: rullst_privacy::age_assurance::SubjectLimit) -> core::result::Result<Self, rullst_privacy::age_assurance::AgeError>
 impl core::clone::Clone for rullst_privacy::age_assurance::PostgresReplayStore
 impl rullst_privacy::age_assurance::ReplayStore for rullst_privacy::age_assurance::PostgresReplayStore
 impl !core::panic::unwind_safe::RefUnwindSafe for rullst_privacy::age_assurance::PostgresReplayStore
@@ -243,6 +247,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for rullst_privacy::age_assurance::
 impl core::panic::unwind_safe::UnwindSafe for rullst_privacy::age_assurance::ReplayDurability
 pub trait rullst_privacy::age_assurance::ReplayStore: core::marker::Send + core::marker::Sync
 pub fn rullst_privacy::age_assurance::ReplayStore::claim(&self, nonce: [u8; 32], expires_at: i64, now: i64) -> impl core::future::future::Future<Output = core::result::Result<bool, rullst_privacy::age_assurance::AgeError>> + core::marker::Send
+pub fn rullst_privacy::age_assurance::ReplayStore::claim_for(&self, binding: &rullst_privacy::age_assurance::SubjectBinding, nonce: [u8; 32], expires_at: i64, now: i64) -> impl core::future::future::Future<Output = core::result::Result<bool, rullst_privacy::age_assurance::AgeError>> + core::marker::Send
 pub fn rullst_privacy::age_assurance::ReplayStore::durability(&self) -> rullst_privacy::age_assurance::ReplayDurability
 impl<T: rullst_privacy::age_assurance::ReplayStore> rullst_privacy::age_assurance::ReplayStore for alloc::sync::Arc<T>
 pub enum rullst_privacy::age_assurance::RiskLevel
@@ -265,6 +270,7 @@ pub struct rullst_privacy::age_assurance::SqliteReplayStore
 impl rullst_privacy::age_assurance::SqliteReplayStore
 pub async fn rullst_privacy::age_assurance::SqliteReplayStore::close(&self)
 pub async fn rullst_privacy::age_assurance::SqliteReplayStore::open(path: impl core::convert::AsRef<std::path::Path>, capacity: usize) -> core::result::Result<Self, rullst_privacy::age_assurance::AgeError>
+pub async fn rullst_privacy::age_assurance::SqliteReplayStore::with_subject_limit(self, limit: rullst_privacy::age_assurance::SubjectLimit) -> core::result::Result<Self, rullst_privacy::age_assurance::AgeError>
 impl core::clone::Clone for rullst_privacy::age_assurance::SqliteReplayStore
 impl rullst_privacy::age_assurance::ReplayStore for rullst_privacy::age_assurance::SqliteReplayStore
 impl !core::panic::unwind_safe::RefUnwindSafe for rullst_privacy::age_assurance::SqliteReplayStore
@@ -275,6 +281,8 @@ impl core::marker::Unpin for rullst_privacy::age_assurance::SqliteReplayStore
 pub struct rullst_privacy::age_assurance::SubjectBinding
 impl rullst_privacy::age_assurance::SubjectBinding
 pub fn rullst_privacy::age_assurance::SubjectBinding::new(subject: impl core::convert::Into<alloc::string::String>, tenant: impl core::convert::Into<alloc::string::String>, session: impl core::convert::Into<alloc::string::String>, audience: impl core::convert::Into<alloc::string::String>, action: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_privacy::age_assurance::AgeError>
+pub fn rullst_privacy::age_assurance::SubjectBinding::subject(&self) -> &str
+pub fn rullst_privacy::age_assurance::SubjectBinding::tenant(&self) -> &str
 impl core::clone::Clone for rullst_privacy::age_assurance::SubjectBinding
 impl core::cmp::Eq for rullst_privacy::age_assurance::SubjectBinding
 impl core::cmp::PartialEq for rullst_privacy::age_assurance::SubjectBinding
@@ -286,6 +294,16 @@ impl core::marker::Sync for rullst_privacy::age_assurance::SubjectBinding
 impl core::marker::Unpin for rullst_privacy::age_assurance::SubjectBinding
 impl core::panic::unwind_safe::RefUnwindSafe for rullst_privacy::age_assurance::SubjectBinding
 impl core::panic::unwind_safe::UnwindSafe for rullst_privacy::age_assurance::SubjectBinding
+pub struct rullst_privacy::age_assurance::SubjectLimit
+impl rullst_privacy::age_assurance::SubjectLimit
+pub fn rullst_privacy::age_assurance::SubjectLimit::new(max_claims: usize, key: [u8; 32]) -> core::result::Result<Self, rullst_privacy::age_assurance::AgeError>
+impl core::clone::Clone for rullst_privacy::age_assurance::SubjectLimit
+impl core::fmt::Debug for rullst_privacy::age_assurance::SubjectLimit
+impl core::marker::Send for rullst_privacy::age_assurance::SubjectLimit
+impl core::marker::Sync for rullst_privacy::age_assurance::SubjectLimit
+impl core::marker::Unpin for rullst_privacy::age_assurance::SubjectLimit
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_privacy::age_assurance::SubjectLimit
+impl core::panic::unwind_safe::UnwindSafe for rullst_privacy::age_assurance::SubjectLimit
 pub struct rullst_privacy::age_assurance::SystemAgeClock;
 impl core::clone::Clone for rullst_privacy::age_assurance::SystemAgeClock
 impl core::default::Default for rullst_privacy::age_assurance::SystemAgeClock

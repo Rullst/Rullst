@@ -452,14 +452,41 @@ version everywhere (or retire all old signing keys). Merely adding a key while
 retaining the old key does not invalidate its proofs. Backup rollback cannot
 be detected reliably from that same database alone.
 
-The replay stores have one capacity for all subjects and no per-subject quota:
-a claim records only its nonce digest and expiry, and `ReplayStore::claim`
-receives no subject. Every assessed challenge holds a claim until it expires,
-so the host must limit the assessments of each authenticated subject, as the
-`make:age-gate` consumer does per signed-in account. A quota
-inside the stores would need a subject column, and therefore a new schema
-version with a migration for existing SQLite files and PostgreSQL schemas,
-which the stores do not have; it is not planned for 13.1.
+The replay stores have one capacity for all subjects. Every assessed challenge
+holds a claim until it expires, so by default the host must limit the
+assessments of each authenticated subject, as the `make:age-gate` consumer
+does per signed-in account.
+
+Since 13.1.0 a store can also bound them itself: with a `SubjectLimit` the
+next claim of a subject that already holds that many unexpired ones fails with
+`AgeError::SubjectCapacity`, and other subjects are unaffected. The subject is
+the binding's subject and tenant, stored as an HMAC under a server key. Every
+handle that claims from the store needs the same limit and the same key: a claim
+made without a limit or under another key is not counted, and neither is one
+from a wrapper that forwards only `claim`.
+
+```rust,no_run
+# #[cfg(feature = "sqlite")]
+# async fn setup(key: [u8; 32]) -> Result<(), rullst_privacy::age_assurance::AgeError> {
+use rullst_privacy::age_assurance::{SqliteReplayStore, SubjectLimit};
+
+let store = SqliteReplayStore::open("/private/app/age-replay.sqlite", 10_000)
+    .await?
+    .with_subject_limit(SubjectLimit::new(20, key)?)
+    .await?;
+# store.close().await;
+# Ok(())
+# }
+```
+
+The limit needs schema version 2, which adds one column and keeps the claims:
+`SqliteReplayStore::with_subject_limit` migrates the file, and
+`PostgresReplayStore::prepare_subject_limit`, run once by the deployment role,
+migrates the schema before `with_subject_limit` accepts it. Rullst 13.0 and
+13.1.0-rc.1 refuse version 2 with `AgeError::StoreConfiguration`, so upgrade
+every process first; there is no way back to version 1. Without the option a
+store stays at the version it has. A custom store receives the subject through
+`ReplayStore::claim_for`, whose default calls `claim`.
 
 The host owns clock synchronization, challenge storage/quotas, request limits,
 timeouts/cancellation for external capture, endpoint CSRF/authorization,
