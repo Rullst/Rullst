@@ -77,16 +77,20 @@ impl Fixture {
         Self::with_profile(max_jobs, ExecutionProfile::Simulation).await
     }
     pub async fn with_profile(max_jobs: u32, profile: ExecutionProfile) -> Self {
+        Self::with_config(if profile == ExecutionProfile::Simulation {
+            config(max_jobs)
+        } else {
+            StoreConfig::new(id("queue-tests"), max_jobs, 4, profile).unwrap()
+        })
+        .await
+    }
+    pub async fn with_config(config: StoreConfig) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let clock = TestClock(Arc::new(AtomicI64::new(NOW)));
         let policy = Policy(Arc::new(AtomicI64::new(NOW + 1000)));
         let store = SqliteLabs::initialize(
             dir.path().join("jobs.sqlite"),
-            if profile == ExecutionProfile::Simulation {
-                config(max_jobs)
-            } else {
-                StoreConfig::new(id("queue-tests"), max_jobs, 4, profile).unwrap()
-            },
+            config,
             ContentKey::new([9; 32]).unwrap(),
             clock.clone(),
         )
