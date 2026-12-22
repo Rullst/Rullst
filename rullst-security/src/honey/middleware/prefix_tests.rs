@@ -199,3 +199,26 @@ async fn lifting_a_ban_admits_the_whole_64_and_clears_its_records() {
     status(&app, "/.env", first).await;
     assert_eq!(status(&app, "/", first).await, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn a_ban_of_another_state_keeps_its_record() {
+    let telemetry = crate::telemetry::SecurityStore::global();
+    let state = || HoneypotState::new(vec!["/.env".to_string()]);
+    let (first, second) = (state(), state());
+    let peer = "198.18.77.5";
+    for state in [&first, &second] {
+        status(&app(state), "/.env", "198.18.77.5:5000").await;
+    }
+    assert!(!state().unban_ip(peer));
+    assert!(telemetry.is_banned(peer));
+
+    assert!(first.unban_ip(peer));
+    assert!(second.is_banned(peer));
+    assert!(telemetry.is_banned(peer));
+
+    assert!(second.unban_ip(peer));
+    assert!(!telemetry.is_banned(peer));
+    for invalid in ["198.18.77.0/24", "", "*", "::/0", "198.18.77.5:5000"] {
+        assert!(!second.unban_ip(invalid), "{invalid}");
+    }
+}

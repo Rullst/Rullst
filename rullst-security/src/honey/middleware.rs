@@ -1,4 +1,4 @@
-use super::bans::BanList;
+use super::bans::{BanList, registry};
 use crate::error::SecurityError;
 use axum::{
     body::Body,
@@ -129,7 +129,7 @@ impl HoneypotState {
 
     fn new_inner(trap_paths: Vec<String>, ban_ttl: Duration, max_bans: usize) -> Self {
         Self {
-            banned_ips: Arc::new(Mutex::new(BanList::default())),
+            banned_ips: registry::new_list(),
             trap_paths: Arc::new(trap_paths),
             ban_ttl,
             max_bans,
@@ -166,7 +166,8 @@ impl HoneypotState {
     /// A ban of an IPv6 address covers its /64, so this lifts it for the
     /// whole /64. The matching records in the process-wide
     /// [`SecurityStore`](crate::telemetry::SecurityStore), which the
-    /// dashboards list, are removed too. Clones of this state share its bans:
+    /// dashboards list, are removed too, unless another state of this process
+    /// still bans the peer. Clones of this state share its bans:
     /// keep one to call this from an administrator-only route. The peer is
     /// banned again if it requests another trap path. Another process, or a
     /// layer built from another state, keeps its own bans.
@@ -179,8 +180,11 @@ impl HoneypotState {
             // A poisoned state refuses every peer until a restart.
             Err(_) => return false,
         };
-        crate::telemetry::SecurityStore::global().forget_ban(&ip.to_string());
         if lifted {
+            // Another state of this process may still refuse the peer.
+            if !registry::any_bans(ban_key(ip)) {
+                crate::telemetry::SecurityStore::global().forget_ban(&ip.to_string());
+            }
             tracing::info!(target: "rullst_security::honey", ban_covers = %ban_range(ip), "Honeypot ban lifted");
         }
         lifted

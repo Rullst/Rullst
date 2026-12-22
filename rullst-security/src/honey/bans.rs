@@ -69,6 +69,56 @@ impl BanList {
     }
 }
 
+/// The ban lists of every honeypot state in the process. They share one
+/// telemetry store, so lifting a ban in one has to look at the others.
+pub(super) mod registry {
+    use super::BanList;
+    use std::net::IpAddr;
+    use std::sync::{Arc, Mutex, PoisonError, Weak};
+    use std::time::Instant;
+
+    static LISTS: Mutex<Vec<Weak<Mutex<BanList>>>> = Mutex::new(Vec::new());
+
+    pub(in crate::honey) fn new_list() -> Arc<Mutex<BanList>> {
+        let list = Arc::new(Mutex::new(BanList::default()));
+        let mut lists = LISTS.lock().unwrap_or_else(PoisonError::into_inner);
+        lists.retain(|list| list.strong_count() > 0);
+        lists.push(Arc::downgrade(&list));
+        list
+    }
+
+    /// Whether any state still refuses `key`; a poisoned one refuses everyone.
+    pub(in crate::honey) fn any_bans(key: IpAddr) -> bool {
+        let lists: Vec<_> = LISTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter_map(Weak::upgrade)
+            .collect();
+        let now = Instant::now();
+        lists.iter().any(|list| match list.lock() {
+            Ok(mut bans) => bans.is_banned(key, now),
+            Err(_) => true,
+        })
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn dropped_states_leave_the_registry() {
+            let kept = new_list();
+            let dropped = Arc::downgrade(&new_list());
+            assert!(dropped.upgrade().is_none());
+            let _next = new_list();
+            let lists = LISTS.lock().expect("registry");
+            assert!(!lists.iter().any(|list| list.ptr_eq(&dropped)));
+            assert!(lists.iter().any(|list| list.ptr_eq(&Arc::downgrade(&kept))));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
