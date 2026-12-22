@@ -95,6 +95,8 @@ mutants = "0.0.4"
 trybuild = "1.0.121"
 rand = { workspace = true }
 axum = { workspace = true }
+# Paused time for the Scout polling schedule tests.
+tokio = { workspace = true, features = ["test-util"] }
 criterion = { workspace = true, features = ["async_tokio"] }
 diesel = { version = "=2.4.1", default-features = false, features = ["sqlite", "returning_clauses_for_sqlite_3_35"] }
 sea-orm = { version = "=2.0.4", default-features = false, features = ["macros", "runtime-tokio", "sqlx-sqlite", "sqlite-use-returning-for-3_35"] }

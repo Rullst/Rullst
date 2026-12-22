@@ -4,9 +4,10 @@ use serde_json::{Value, json};
 use url::Url;
 
 use super::common::{
-    MAX_SEARCH_HITS, client, endpoint, join, json_response, mock_requested, parse_positive_id,
-    request_error, validate_credential,
+    MAX_SEARCH_HITS, client, endpoint, fetch, join, json_response, mock_requested,
+    parse_positive_id, request_error, validate_credential,
 };
+use super::indexing::{BACKGROUND_WATCHERS, IndexingWait, TaskSource, TaskState};
 use crate::Error;
 use crate::scout::{
     MockSearchEngine, SearchEngine, document_with_id, validate_index, validate_query,
@@ -15,6 +16,7 @@ use crate::scout::{
 /// Bounded Meilisearch Scout adapter with a deterministic offline mode.
 pub struct MeilisearchEngine {
     mode: Mode,
+    indexing: IndexingWait,
 }
 
 enum Mode {
@@ -22,6 +24,7 @@ enum Mode {
     Live(Live),
 }
 
+#[derive(Clone)]
 struct Live {
     client: Client,
     endpoint: Url,
@@ -41,6 +44,7 @@ impl MeilisearchEngine {
         }
         validate_credential("Meilisearch API key", &api_key)?;
         Ok(Self {
+            indexing: IndexingWait::Wait,
             mode: Mode::Live(Live {
                 client: client()?,
                 endpoint: endpoint(&endpoint_value)?,
@@ -59,6 +63,7 @@ impl MeilisearchEngine {
             ));
         }
         Ok(Self {
+            indexing: IndexingWait::Wait,
             mode: Mode::Live(Live {
                 client: client()?,
                 endpoint,
@@ -71,6 +76,7 @@ impl MeilisearchEngine {
     pub fn offline() -> Self {
         Self {
             mode: Mode::Offline(MockSearchEngine::new()),
+            indexing: IndexingWait::Wait,
         }
     }
 
@@ -87,44 +93,48 @@ impl Live {
             request
         }
     }
+}
 
-    async fn wait_for_task(&self, task_uid: u64) -> Result<(), Error> {
-        let url = join(&self.endpoint, &format!("tasks/{task_uid}"))?;
-        for _ in 0..100 {
-            let response = self
-                .authorize(self.client.get(url.clone()))
-                .send()
-                .await
-                .map_err(|_| request_error("Meilisearch"))?;
-            let payload = json_response("Meilisearch", response, &[StatusCode::OK]).await?;
-            match payload.get("status").and_then(Value::as_str) {
-                Some("succeeded") => return Ok(()),
-                Some("failed" | "canceled") => {
-                    return Err(Error::Internal(
-                        "Meilisearch indexing task did not succeed".to_string(),
-                    ));
-                }
-                Some("enqueued" | "processing") => {
-                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                }
-                _ => {
-                    return Err(Error::Validation(
-                        "Meilisearch returned an unknown task state".to_string(),
-                    ));
-                }
-            }
-        }
-        Err(Error::Internal(
-            "Meilisearch indexing task exceeded the bounded wait".to_string(),
-        ))
+impl TaskSource for Live {
+    const PROVIDER: &'static str = "Meilisearch";
+    const TASK_FIELD: &'static str = "taskUid";
+
+    async fn status(&self, _index: &str, task: u64) -> Result<Value, Error> {
+        let url = join(&self.endpoint, &format!("tasks/{task}"))?;
+        fetch(Self::PROVIDER, self.authorize(self.client.get(url))).await
     }
 
-    async fn finish_task(&self, payload: &Value) -> Result<(), Error> {
-        let task_uid = payload
-            .get("taskUid")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| Error::Validation("Meilisearch response omitted taskUid".to_string()))?;
-        self.wait_for_task(task_uid).await
+    fn state(status: &str) -> TaskState {
+        match status {
+            "succeeded" => TaskState::Done,
+            "failed" | "canceled" => TaskState::Failed,
+            "enqueued" | "processing" => TaskState::Pending,
+            _ => TaskState::Unknown,
+        }
+    }
+}
+
+impl MeilisearchEngine {
+    /// Returns from `update` and `delete` once Meilisearch has accepted the
+    /// task, without waiting until it is searchable (13.1, opt-in).
+    ///
+    /// Until the task finishes, a search may still miss the write: that is
+    /// the consistency window, usually under a second and longer while
+    /// Meilisearch is busy. A refused request or an HTTP error is still
+    /// returned by the call. The task is then watched in the background, at
+    /// most 64 at a time per engine (a call beyond that waits as without this
+    /// setting), and a task that fails or is not done within the 10-second
+    /// budget is logged at `warn` level by `tracing`; nothing retries it. Use
+    /// the transactional outbox when a lost projection must be repaired.
+    #[must_use]
+    pub fn without_indexing_wait(mut self) -> Self {
+        self.indexing = IndexingWait::background(BACKGROUND_WATCHERS);
+        self
+    }
+
+    /// Whether `update` and `delete` wait for indexing (the default).
+    pub fn waits_for_indexing(&self) -> bool {
+        self.indexing.waits()
     }
 }
 
@@ -147,13 +157,13 @@ impl SearchEngine for MeilisearchEngine {
             .send()
             .await
             .map_err(|_| request_error("Meilisearch"))?;
-        let task = json_response(
+        let accepted = json_response(
             "Meilisearch",
             response,
             &[StatusCode::OK, StatusCode::ACCEPTED],
         )
         .await?;
-        live.finish_task(&task).await
+        self.indexing.finish(live, table, &accepted).await
     }
 
     async fn delete(&self, table: &str, id: i32) -> Result<(), Error> {
@@ -175,13 +185,13 @@ impl SearchEngine for MeilisearchEngine {
             .send()
             .await
             .map_err(|_| request_error("Meilisearch"))?;
-        let task = json_response(
+        let accepted = json_response(
             "Meilisearch",
             response,
             &[StatusCode::OK, StatusCode::ACCEPTED],
         )
         .await?;
-        live.finish_task(&task).await
+        self.indexing.finish(live, table, &accepted).await
     }
 
     async fn search(&self, table: &str, query: &str) -> Result<Vec<i32>, Error> {
