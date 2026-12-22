@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797969517895,
+  "lastUpdate": 1797974166617,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -19495,6 +19495,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 456,
             "range": "± 8",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c224198aee4760cf3a7904b0dc3b2d0471b78e5e",
+          "message": "perf(orm): enqueue a new outbox event in one PostgreSQL statement (#1122)\n\n* perf(orm): enqueue an outbox event on PostgreSQL in one statement\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): read an enqueued event back when its table has a trigger\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): read an enqueued event back on a partitioned table or a view\n\nA trigger on the partitioned parent is not visible on the partition.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T17:13:14-03:00",
+          "tree_id": "cfb287446391f7f252a33a96d5c003f86e4a415d",
+          "url": "https://github.com/Rullst/Rullst/commit/c224198aee4760cf3a7904b0dc3b2d0471b78e5e"
+        },
+        "date": 1797974165829,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 251,
+            "range": "± 6",
             "unit": "ns/iter"
           }
         ]
