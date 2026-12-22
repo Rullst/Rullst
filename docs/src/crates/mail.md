@@ -692,6 +692,16 @@ case-insensitively and key an internationalized domain by its IDNA A-label
 cannot be keyed, so `SuppressionGuard` rejects it with `ValidationError` rather
 than reporting `SuppressionUnavailable`.
 
+The local part is compared exactly, as in 13.0, so a bounce recorded for
+`alice@example.com` does not block `Alice@example.com`. To ignore its case, wrap
+the store in `CaseInsensitiveSuppressionStore::new(store)` (since 13.1) both
+where events are recorded and in the guard. It works with every store and
+leaves stored keys as they are: an event for `Alice@example.com` is recorded
+under that spelling and under `alice@example.com`, which counts twice toward
+the store's limits, and a lookup checks both. An entry recorded without the
+wrapper for a spelling with uppercase letters blocks only that spelling until
+an event for the address is recorded again through the wrapper.
+
 The pre-flight pipeline rejects a subject over 2 KiB, or an HTML or plain-text
 body over 2 MiB each, with `MailError::ValidationError` before any content scan.
 Oversized content is rejected, never truncated. The link, homograph and

@@ -58,7 +58,9 @@ recipient parser: `Name <address>` and `<address>` reduce to the bare address,
 and lists, groups, comments, padding or other unparsable forms are rejected so
 the guard fails closed. It then preserves the local part, which must be ASCII,
 lowercases the domain and keys an internationalized domain by its IDNA A-label,
-matching the existing stores; it does not infer aliases.
+matching the existing stores; it does not infer aliases. The opt-in
+`CaseInsensitiveSuppressionStore` (13.1) also records and looks up the lowercase
+form of the address; the stored HMAC keys of existing entries do not change.
 
 The database stores HMAC-derived recipient/event identifiers and fingerprints,
 the authoritative bounded provider/reason and first/last observation times.

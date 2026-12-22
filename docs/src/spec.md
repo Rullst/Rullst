@@ -1548,7 +1548,11 @@ worker passes it to `send_with_delivery_id` or, for a tenant,
 and drops the ID; every built-in wrapper and the tenant resolver forward both.
 Only Resend uses it (`Idempotency-Key`, 24 hours), so delivery stays
 at-least-once elsewhere. `PaidInvoiceDelivery::deduplicated` opts in to sending
-its `delivery_key` as that ID.
+its `delivery_key` as that ID. Suppression keys keep the exact local part;
+`CaseInsensitiveSuppressionStore` opts in to ignoring its ASCII case over any
+store by recording and looking up the lowercase address beside the exact one,
+so existing keys, including PostgreSQL's HMACs, stay valid and hosts without
+the wrapper keep finding their own.
 
 **v13 Mail provider scope:** `rullst-mail` keeps Resend, AWS SES (native SigV4
 behind `aws-ses`, or the offline fixture and explicit bearer proxy), SendPulse

@@ -7,7 +7,9 @@ use async_trait::async_trait;
 use std::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod local_part;
 mod memory;
+pub use local_part::CaseInsensitiveSuppressionStore;
 pub use memory::InMemorySuppressionStore;
 #[cfg(feature = "postgres")]
 mod postgres;
@@ -403,7 +405,8 @@ where
 ///
 /// The domain is compared case-insensitively, and an internationalized domain
 /// is keyed by its IDNA A-label (`bücher.de` and `xn--bcher-kva.de` share one
-/// entry). The local part stays exact and must be ASCII: Unicode
+/// entry). The local part stays exact (`CaseInsensitiveSuppressionStore`
+/// looks up its lowercase form too) and must be ASCII: Unicode
 /// normalization variants of one internationalized mailbox would otherwise
 /// get different keys.
 pub(crate) fn normalize_recipient(recipient: &str) -> Result<String, SuppressionError> {
