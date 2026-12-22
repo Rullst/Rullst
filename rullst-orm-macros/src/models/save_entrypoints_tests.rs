@@ -237,3 +237,95 @@ fn save_tries_the_save_without_a_transaction_only_without_auditing() {
     );
     assert!(!generated.contains("__rullst_saves_in_one_statement"));
 }
+
+/// A direct save owns its transaction and writes without a savepoint;
+/// `save_with_tx()` runs the same body in a savepoint of the caller's.
+#[test]
+fn only_a_save_in_a_callers_transaction_opens_a_savepoint() {
+    for (input, savepoints) in [
+        (
+            parse_quote! {
+                struct Lesson { id: i32, title: String, #[sqlx(skip)] snapshot: RowSnapshot }
+            },
+            1,
+        ),
+        (
+            parse_quote! {
+                #[orm(table = "lessons", auditable)]
+                struct Lesson { id: i32, title: String, #[sqlx(skip)] snapshot: RowSnapshot }
+            },
+            2,
+        ),
+    ] {
+        let input: DeriveInput = input;
+        let parsed = crate::parser::parse(&input).expect("parse model");
+        let generated = super::generate(&parsed).to_string();
+        // save_with_tx() and, when auditable, restore_revision_with_tx().
+        assert_eq!(
+            generated
+                .matches("let mut savepoint = (& mut * * tx) . begin () . await ? ;")
+                .count(),
+            savepoints,
+            "{generated}"
+        );
+        let (save, with_tx) = generated
+            .split_once("pub async fn save (& mut self)")
+            .expect("save()")
+            .1
+            .split_once("pub async fn save_with_tx")
+            .expect("save_with_tx()");
+        assert!(
+            save.contains(". run (self . __rullst_save_in_tx (& mut transaction))"),
+            "{save}"
+        );
+        assert!(
+            with_tx.contains(". run (self . __rullst_save_in_tx (& mut savepoint))"),
+            "{with_tx}"
+        );
+        let without = generated
+            .split_once("async fn __rullst_save_without_savepoint")
+            .expect("save without a savepoint")
+            .1;
+        let (prologue, rest) = without
+            .split_once("self . __rullst_save_in_tx (tx) . await")
+            .expect("writes through the shared body");
+        assert!(
+            prologue.contains("if self . __rullst_save_is_noop () ? { return Ok (()) ; }"),
+            "{prologue}"
+        );
+        assert!(!prologue.contains("begin ()"), "{prologue}");
+        assert!(rest.trim_start().starts_with('}'), "{rest}");
+    }
+}
+
+/// A direct revision restore runs in its own transaction; through a
+/// caller's transaction it opens one savepoint, and its save opens none.
+#[test]
+fn restore_revision_opens_one_savepoint_only_in_a_callers_transaction() {
+    let input: DeriveInput = parse_quote! {
+        #[orm(table = "lessons", auditable)]
+        struct Lesson { id: i32, title: String }
+    };
+    let parsed = crate::parser::parse(&input).expect("parse model");
+    let generated = super::generate(&parsed).to_string();
+    let (direct, rest) = generated
+        .split_once("pub async fn restore_revision (")
+        .expect("restore_revision()")
+        .1
+        .split_once("pub async fn restore_revision_with_tx")
+        .expect("restore_revision_with_tx()");
+    assert!(direct.contains(
+        ". run (self . __rullst_restore_revision_in_tx (& mut transaction , audit_id , reason))"
+    ));
+    assert!(!direct.contains("begin ()"), "{direct}");
+    let (with_tx, body) = rest
+        .split_once("async fn __rullst_restore_revision_in_tx")
+        .expect("the restore body");
+    assert!(with_tx.contains("let mut savepoint = (& mut * * tx) . begin () . await ? ;"));
+    assert!(with_tx.contains(
+        ". run (self . __rullst_restore_revision_in_tx (& mut savepoint , audit_id , reason))"
+    ));
+    assert!(body.contains("restored . __rullst_save_without_savepoint (tx)"));
+    assert!(!body.contains("save_with_tx"), "{body}");
+    assert!(!body.contains("begin ()"), "{body}");
+}

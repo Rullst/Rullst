@@ -1,8 +1,18 @@
 //! Records what a save sends: the transactions it opens (the
 //! `rullst.orm.transaction.begin` span of `Orm::begin_transaction`) and the
-//! statements SQLx executes (`sqlx::query` events, which leave out `BEGIN`,
-//! `SAVEPOINT`, `COMMIT` and `ROLLBACK`). Only statements on the tables a
-//! test names are kept, with PostgreSQL's `$n` placeholders written as `?`.
+//! statements SQLx executes (`sqlx::query` events). Only statements on the
+//! tables a test names are kept, with PostgreSQL's `$n` placeholders written
+//! as `?`.
+//!
+//! Transaction control is kept apart. SQLx logs `COMMIT`, `ROLLBACK`,
+//! `RELEASE SAVEPOINT` and `ROLLBACK TO SAVEPOINT` on PostgreSQL and
+//! MySQL/MariaDB, and also `BEGIN` and `SAVEPOINT` on MySQL/MariaDB; SQLite
+//! logs none of them. Each savepoint the ORM opens ends in a release or a
+//! rollback to it, so the ends count savepoints on the servers.
+//!
+//! It also records the operation of every `rullst.orm.query` span that has no
+//! `rullst.orm.query` span above it: the spans the development dashboard and
+//! the monitor count.
 
 use std::fmt::Debug;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -11,12 +21,21 @@ use tracing::field::{Field, Visit};
 use tracing::{Event, Subscriber, span};
 use tracing_subscriber::layer::{Context, Layer};
 use tracing_subscriber::prelude::*;
+use tracing_subscriber::registry::LookupSpan;
 
 /// What one recorded window saw.
 #[derive(Debug, Default, PartialEq)]
 pub struct Recorded {
     pub begins: usize,
     pub statements: Vec<String>,
+    /// `COMMIT`, `ROLLBACK`, `RELEASE` (a savepoint) and `ROLLBACK TO` (a
+    /// savepoint), in order, on every thread the recorder sees.
+    pub ends: Vec<&'static str>,
+    /// `SAVEPOINT` statements, which only MySQL/MariaDB log.
+    pub savepoints: usize,
+    /// The `orm.operation` of each outermost `rullst.orm.query` span, in
+    /// order, on the threads the recorder sees.
+    pub queries: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -71,13 +90,30 @@ impl Recorder {
     }
 }
 
-impl<S: Subscriber> Layer<S> for Recorder {
-    fn on_new_span(&self, attributes: &span::Attributes<'_>, _id: &span::Id, _ctx: Context<'_, S>) {
-        if attributes.metadata().name() == "rullst.orm.transaction.begin" {
-            self.seen
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .begins += 1;
+impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
+    fn on_new_span(&self, attributes: &span::Attributes<'_>, id: &span::Id, ctx: Context<'_, S>) {
+        match attributes.metadata().name() {
+            "rullst.orm.transaction.begin" => {
+                self.seen
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .begins += 1;
+            }
+            QUERY_SPAN => {
+                let nested = ctx.span_scope(id).is_some_and(|mut scope| {
+                    scope.any(|span| span.id() != *id && span.name() == QUERY_SPAN)
+                });
+                if !nested {
+                    let mut operation = Operation::default();
+                    attributes.record(&mut operation);
+                    self.seen
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .queries
+                        .push(operation.0);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -88,6 +124,14 @@ impl<S: Subscriber> Layer<S> for Recorder {
         let mut statement = Statement::default();
         event.record(&mut statement);
         let sql = statement.sql();
+        if let Some(control) = transaction_control(&sql) {
+            let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+            match control {
+                Control::Savepoint => seen.savepoints += 1,
+                Control::End(end) => seen.ends.push(end),
+            }
+            return;
+        }
         if self.keeps(&sql) {
             self.seen
                 .lock()
@@ -95,6 +139,44 @@ impl<S: Subscriber> Layer<S> for Recorder {
                 .statements
                 .push(sql);
         }
+    }
+}
+
+const QUERY_SPAN: &str = "rullst.orm.query";
+
+/// The `orm.operation` field of a `rullst.orm.query` span.
+#[derive(Default)]
+struct Operation(String);
+
+impl Visit for Operation {
+    fn record_str(&mut self, field: &Field, value: &str) {
+        if field.name() == "orm.operation" {
+            self.0 = value.to_string();
+        }
+    }
+
+    fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
+        if field.name() == "orm.operation" {
+            self.0 = format!("{value:?}").trim_matches('"').to_string();
+        }
+    }
+}
+
+enum Control {
+    Savepoint,
+    End(&'static str),
+}
+
+/// The transaction control statement `sql` is, other than `BEGIN`.
+fn transaction_control(sql: &str) -> Option<Control> {
+    let sql = sql.trim_end_matches(';').to_ascii_uppercase();
+    match sql.as_str() {
+        "COMMIT" => Some(Control::End("COMMIT")),
+        "ROLLBACK" => Some(Control::End("ROLLBACK")),
+        _ if sql.starts_with("RELEASE SAVEPOINT ") => Some(Control::End("RELEASE")),
+        _ if sql.starts_with("ROLLBACK TO SAVEPOINT ") => Some(Control::End("ROLLBACK TO")),
+        _ if sql.starts_with("SAVEPOINT ") => Some(Control::Savepoint),
+        _ => None,
     }
 }
 
