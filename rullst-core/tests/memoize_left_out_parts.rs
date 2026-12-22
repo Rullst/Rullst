@@ -1,6 +1,6 @@
 //! Functions that compiled under `#[memoize]` before 13.1.0-rc.2 because it
 //! left a part of them out. They are compiled and called the same way, and
-//! without a warning.
+//! without a warning. One of them awaits, which its text must not hide.
 #![deny(warnings)]
 
 extern crate rullst_core as rullst;
@@ -118,6 +118,11 @@ async fn closure_page(count: u32) -> rullst::html::Markup {
     rullst::html! { <p>{run(async |count| std::future::ready(count).await, count)}</p> }
 }
 
+#[memoize]
+async fn queue_page(count: u32) -> rullst::html::Markup {
+    rullst::html! { <p>Queue (async jobs: {std::future::ready(count).await})</p> }
+}
+
 impl Prices {
     #[memoize]
     fn formatted(&self, count: u32) -> String {
@@ -160,6 +165,7 @@ fn a_function_is_called_without_the_parts_it_does_not_use() {
         assert_eq!(deferred(1), 1);
         assert_eq!(blocking_page(1), "<p>1</p>");
         assert_eq!(closure_page(1), "<p>1</p>");
+        assert_eq!(block(queue_page(1)), "<p>Queue (async jobs: 1)</p>");
         assert_eq!(Prices::formatted(1), "1");
         assert_eq!(listed(1), [1]);
     }

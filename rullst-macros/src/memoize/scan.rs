@@ -159,9 +159,19 @@ fn awaits_in(tokens: TokenStream, in_html: bool) -> bool {
     })
 }
 
+/// Whether `group` is `(async {..`, `(async |..` or one of them with `move`. In
+/// `(async jobs: ..)` the word is text.
 fn starts_with_async(group: &Group) -> bool {
+    let tokens: Vec<TokenTree> = group.stream().into_iter().take(3).collect();
+    let code = |token: &TokenTree| is_brace(token) || is_punct(token, '|');
     group.delimiter() == Delimiter::Parenthesis
-        && matches!(group.stream().into_iter().next(), Some(TokenTree::Ident(word)) if word == "async")
+        && match tokens.as_slice() {
+            [TokenTree::Ident(word), TokenTree::Ident(keyword), token] => {
+                word == "async" && keyword == "move" && code(token)
+            }
+            [TokenTree::Ident(word), token, ..] => word == "async" && code(token),
+            _ => false,
+        }
 }
 
 /// Whether the function uses its receiver: a `self` outside nested items that
@@ -344,6 +354,15 @@ mod tests {
             ("html! { <p>{run(f(async |x| x.await), 1)}</p> }", false),
             ("html! { <p>{run(async { x.await }, y.await)}</p> }", true),
             ("html! { <p>{run(async { 1 }).await}</p> }", true),
+            ("html! { <p>{run(async || { x.await })}</p> }", false),
+            ("html! { <p>{run(async move || { x.await })}</p> }", false),
+            // Text in parentheses, unless it reads as code.
+            ("html! { <p>Queue (async jobs: {load(a).await})</p> }", true),
+            ("html! { <p>(async jobs {load(a).await})</p> }", true),
+            ("html! { <p>(async: {load(a).await})</p> }", true),
+            ("html! { <p>(jobs {load(a).await})</p> }", true),
+            ("html! { <p>(then move {async { x.await }})</p> }", true),
+            ("html! { <p>(async move {load(a).await})</p> }", false),
             ("html! { <p>{async { x.await }}</p> }", true),
             ("html! { <p>{run(load(a).await)}</p> }", true),
             ("vec![async { x.await }]", false),
