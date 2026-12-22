@@ -104,7 +104,7 @@ impl TelemetryReceiverConfig {
     /// state receives `429 Too Many Requests` until another device's window
     /// ends. Set it above the number of devices that report within one
     /// window, or shorten the window of [`Self::with_rate_limit`]. Each
-    /// tracked device costs its id and about 100 bytes of memory.
+    /// tracked device costs its id and about 200 bytes of memory.
     pub fn with_max_tracked_devices(mut self, devices: usize) -> Self {
         self.max_tracked_devices = devices.clamp(1, 100_000);
         self
