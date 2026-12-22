@@ -125,8 +125,9 @@ pub enum SqlGuardError {
     /// The statement did not begin with `SELECT` or a `WITH ... SELECT` CTE,
     /// or used text the scanner does not model: `[`, `]` or a backslash
     /// anywhere (inside a quoted literal too), a `$` that does not start a
-    /// numbered parameter, or a control character other than tab and line
-    /// feed.
+    /// numbered parameter, a control character other than tab and line feed,
+    /// or, since 13.1.0-rc.2, a letter or `_` directly after a number with an
+    /// exponent or a `0x`, `0o` or `0b` prefix.
     NotReadOnly,
     /// The statement contained a forbidden write, DDL, locking, or session
     /// keyword as a bare word. Since 13.1.0-rc.2 a name qualified by a table
@@ -154,7 +155,8 @@ impl fmt::Display for SqlGuardError {
             Self::NotReadOnly => f.write_str(
                 "Only single read-only SELECT or WITH ... SELECT queries are allowed, without \
                  `[`, `]`, a backslash, a `$` other than a numbered parameter, or control \
-                 characters, inside a quoted literal too.",
+                 characters, inside a quoted literal too, and with a space between a number and \
+                 the next word.",
             ),
             Self::ForbiddenKeyword(word) => write!(
                 f,
@@ -303,6 +305,59 @@ fn stands_inside(before: &[u8], after: &[u8]) -> bool {
     }
 }
 
+/// The end of the number that starts with the digit at `start`: decimal, with
+/// or without a fraction and an exponent, or `0x`, `0o` and `0b`, and with `_`
+/// between digits. Engines disagree on where a number ends when a letter or
+/// `_` stands directly after its exponent or its prefixed digits, so that is
+/// refused. Digits that end before a letter are only passed over: the scanner
+/// reads the word there. Some engines read the two as one name (`2fa_codes`),
+/// and none reads the word as anything the scanner does not see.
+fn number_end(bytes: &[u8], start: usize) -> Result<usize, SqlGuardError> {
+    let word_byte = |at: usize| {
+        bytes
+            .get(at)
+            .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+    };
+    let digits_end = |mut at: usize, digit: fn(&u8) -> bool| {
+        while bytes.get(at).is_some_and(digit)
+            || (bytes.get(at) == Some(&b'_') && bytes.get(at + 1).is_some_and(digit))
+        {
+            at += 1;
+        }
+        at
+    };
+    let whole = |end: usize| match word_byte(end) {
+        true => Err(SqlGuardError::NotReadOnly),
+        false => Ok(end),
+    };
+
+    let prefixed: Option<fn(&u8) -> bool> = match (bytes[start], bytes.get(start + 1)) {
+        (b'0', Some(b'x' | b'X')) => Some(u8::is_ascii_hexdigit),
+        (b'0', Some(b'o' | b'O')) => Some(|byte| matches!(byte, b'0'..=b'7')),
+        (b'0', Some(b'b' | b'B')) => Some(|byte| matches!(byte, b'0' | b'1')),
+        _ => None,
+    };
+    if let Some(digit) = prefixed {
+        let end = digits_end(start + 2, digit);
+        if end > start + 2 {
+            return whole(end);
+        }
+    }
+
+    let mut end = digits_end(start, u8::is_ascii_digit);
+    if bytes.get(end) == Some(&b'.') {
+        end = digits_end(end + 1, u8::is_ascii_digit);
+    }
+    if matches!(bytes.get(end), Some(b'e' | b'E')) {
+        let sign = usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
+        let exponent = end + 1 + sign;
+        if bytes.get(exponent).is_some_and(u8::is_ascii_digit) {
+            return whole(digits_end(exponent, u8::is_ascii_digit));
+        }
+    }
+    Ok(end)
+}
+
 fn scan_sql_words(bytes: &[u8]) -> Result<Vec<Word>, SqlGuardError> {
     refuse_unmodelled_bytes(bytes)?;
     let mut words = Vec::new();
@@ -349,6 +404,7 @@ fn scan_sql_words(bytes: &[u8]) -> Result<Vec<Word>, SqlGuardError> {
             b'$' if !bytes.get(i + 1).is_some_and(u8::is_ascii_digit) => {
                 return Err(SqlGuardError::NotReadOnly);
             }
+            b'0'..=b'9' => i = number_end(bytes, i)?,
             b if b.is_ascii_alphabetic() || b == b'_' => {
                 let start = i;
                 i += 1;
@@ -360,7 +416,7 @@ fn scan_sql_words(bytes: &[u8]) -> Result<Vec<Word>, SqlGuardError> {
                     .to_ascii_lowercase();
                 let before = start.checked_sub(1).map(|index| bytes[index]);
                 let qualified = before == Some(b'.') && name_end == Some(start - 1);
-                // A word glued to a number (`1e1`), a `.` or a non-ASCII byte
+                // A word glued to a number (`2fa`), a `.` or a non-ASCII byte
                 // is not a name that can qualify the next one.
                 let starts_name = before
                     .is_none_or(|byte| byte.is_ascii() && !byte.is_ascii_digit() && byte != b'.');

@@ -118,6 +118,9 @@ const TOTP_STEP_SECONDS: u64 = 30;
 /// verifier must not accept the same one-time password twice. Use
 /// [`verify_totp_step_after`] with the last accepted step persisted per
 /// secret to reject replays.
+///
+/// It does not limit attempts either: count them per account before calling
+/// it, for example with [`LoginGuard::try_begin_attempt`](crate::LoginGuard::try_begin_attempt).
 pub fn verify_totp_code(base32_secret: &str, code: &str) -> bool {
     verify_totp_step(base32_secret, code).is_some()
 }

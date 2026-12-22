@@ -56,6 +56,10 @@ fn an_invalid_value_fails_with_the_setting_named() {
             "Rullst.toml: invalid security configuration: rate_limit_ipv6_48_per_minute = 5000 must be between 120 (the per-client limit of rullst_security::rate_limit_middleware) and 4096",
         ),
         (
+            "[security]\nwaf_max_body_bytes_in_flight = 65536\n",
+            "Rullst.toml: invalid security configuration: waf_max_body_bytes_in_flight = 65536 must be between 1048576 (1 MiB) and 1099511627776 (1 TiB)",
+        ),
+        (
             "[server]\nshutdown_drain_timeout_seconds = 86401\n",
             "Rullst.toml: invalid server configuration: [server] shutdown_drain_timeout_seconds must be from 1 to 86400 seconds, got 86401",
         ),
@@ -297,5 +301,30 @@ fn every_rullst_toml_of_a_workspace_is_checked() {
     assert_eq!(
         directories(alone.path()),
         (alone.path().to_path_buf(), vec![alone.path().to_path_buf()])
+    );
+}
+
+#[test]
+fn a_waf_body_bound_without_a_body_deadline_warns() {
+    let bound = "[security]\nwaf_max_body_bytes_in_flight = 268435456\n";
+    let found = file_checks(FILE, ConfigText::Text(bound.to_string()));
+    assert_eq!(
+        summary(&found),
+        [
+            (ID, Status::Pass, "Rullst.toml: valid".to_string()),
+            (
+                "config.waf_body_bytes",
+                Status::Warn,
+                "Rullst.toml: waf_max_body_bytes_in_flight is set without [server] request_body_timeout_seconds: a body that stops arriving keeps its bytes counted until its connection closes"
+                    .to_string()
+            ),
+        ]
+    );
+    let with_deadline = format!("{bound}[server]\nrequest_body_timeout_seconds = 30\n");
+    assert_eq!(file_checks(FILE, ConfigText::Text(with_deadline)).len(), 1);
+    let deadline_only = "[server]\nrequest_body_timeout_seconds = 30\n";
+    assert_eq!(
+        file_checks(FILE, ConfigText::Text(deadline_only.to_string())).len(),
+        1
     );
 }

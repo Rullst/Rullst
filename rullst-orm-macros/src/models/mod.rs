@@ -9,6 +9,7 @@ pub mod json_ops;
 mod mutation_parts;
 pub mod query_ops;
 pub mod redis_ops;
+mod revision_restore;
 mod row_lookup;
 mod save_docs;
 mod save_entrypoints;

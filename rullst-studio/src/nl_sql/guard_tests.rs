@@ -244,6 +244,64 @@ fn refusals_say_what_to_change() {
         SqlGuardError::NotReadOnly.to_string(),
         "Only single read-only SELECT or WITH ... SELECT queries are allowed, without `[`, `]`, \
          a backslash, a `$` other than a numbered parameter, or control characters, inside a \
-         quoted literal too."
+         quoted literal too, and with a space between a number and the next word."
     );
+}
+
+#[test]
+fn a_number_that_runs_into_a_word_is_refused_where_engines_disagree_on_its_end() {
+    for number in [
+        "1e1", "1E1", "12e34", "1e+1", "1e-1", "1.e1", "1.5e1", ".1e1", "1_0e1_0", "0x1F", "0X1f",
+        "0o17", "0O7", "0b1", "0B10", "0x_1",
+    ] {
+        for word in ["x", "Z", "_", "name"] {
+            for sql in [
+                format!("SELECT {number}{word} FROM t"),
+                format!("SELECT a FROM t WHERE a = {number}{word}"),
+            ] {
+                assert_eq!(refused(&sql), SqlGuardError::NotReadOnly, "{sql}");
+            }
+        }
+        for after in ["", " x", ", 2", ")", "+1", " FROM t", "\nFROM t"] {
+            let open = if after == ")" { "(" } else { "" };
+            let sql = format!("SELECT {open}{number}{after}");
+            assert_eq!(validate_read_only_sql(&sql), Ok(sql.clone()));
+        }
+    }
+    // Digits that no longer belong to the number.
+    for sql in ["SELECT 0b12", "SELECT 0o78", "SELECT 0b1e1"] {
+        assert_eq!(refused(sql), SqlGuardError::NotReadOnly, "{sql}");
+    }
+}
+
+#[test]
+fn names_that_contain_digits_and_words_after_plain_numbers_are_read_as_before() {
+    for sql in [
+        "SELECT t1.c2e3x, utf8mb4, x1e5y, _1e1a FROM t1",
+        "SELECT _utf8mb4'x', $1, $2, :p1, :p1e1x, ?1 FROM t",
+        "SELECT 2fa_codes, t.2fa_codes, 1e, 1ex, 1.5e, 0x, 0xg, 0box, 0ox FROM t",
+        "SELECT 1, 1., 1.5, .5, 1_000, 1_000.000_1, 007 FROM t",
+        "SELECT 1e1.release FROM t WHERE id IN (1e1, 2e2)",
+    ] {
+        assert_eq!(validate_read_only_sql(sql).as_deref(), Ok(sql));
+    }
+    for (sql, word) in [
+        ("SELECT 1into x", "into"),
+        ("SELECT 1.into x", "into"),
+        ("SELECT 1.5into x", "into"),
+        ("SELECT .5into x", "into"),
+        ("SELECT $1into x", "into"),
+        ("SELECT 1e into x", "into"),
+        ("SELECT 1e1.into x", "into"),
+        ("SELECT 1e1 into x", "into"),
+        ("SELECT 0x1F into x", "into"),
+        ("SELECT 1 for share", "for share"),
+        ("SELECT 1e1 for share", "for share"),
+    ] {
+        assert_eq!(
+            refused(sql),
+            SqlGuardError::ForbiddenKeyword(word.to_string()),
+            "{sql}"
+        );
+    }
 }

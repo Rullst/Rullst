@@ -161,7 +161,10 @@ fn every_query_span_keeps_the_fields_of_the_former_instrument_attribute() {
     ];
     for input in models() {
         let spans = span_arguments(expansion(&input));
-        assert_eq!(spans.len(), operations.len(), "{spans:#?}");
+        // `save_with_tx` twice: `save_with_tx()` itself, and the save without
+        // a savepoint that `update_partial().save()` and `restore_revision()`
+        // run, which keeps the span of the `save_with_tx()` call it replaced.
+        assert_eq!(spans.len(), operations.len() + 1, "{spans:#?}");
         for operation in operations {
             // `instrument` recorded the parameters it did not skip, by value.
             let recorded = match operation {
@@ -174,9 +177,10 @@ fn every_query_span_keeps_the_fields_of_the_former_instrument_attribute() {
                  stringify ! (Lesson) , orm . table = \"lessons\" , orm . operation = \
                  \"{operation}\""
             );
+            let times = if operation == "save_with_tx" { 2 } else { 1 };
             assert_eq!(
                 spans.iter().filter(|span| **span == expected).count(),
-                1,
+                times,
                 "{operation}: {spans:#?}"
             );
         }
