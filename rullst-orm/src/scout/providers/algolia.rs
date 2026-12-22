@@ -4,9 +4,10 @@ use serde_json::{Value, json};
 use url::Url;
 
 use super::common::{
-    MAX_SEARCH_HITS, client, endpoint, join, json_response, mock_requested, parse_positive_id,
-    request_error, validate_credential,
+    MAX_SEARCH_HITS, client, endpoint, fetch, join, json_response, mock_requested,
+    parse_positive_id, request_error, validate_credential,
 };
+use super::indexing::{BACKGROUND_WATCHERS, IndexingWait, TaskSource, TaskState};
 use crate::Error;
 use crate::scout::{
     MockSearchEngine, SearchEngine, document_with_id, validate_index, validate_query,
@@ -15,6 +16,7 @@ use crate::scout::{
 /// Bounded Algolia Scout adapter with a deterministic offline mode.
 pub struct AlgoliaEngine {
     mode: Mode,
+    indexing: IndexingWait,
 }
 
 enum Mode {
@@ -22,6 +24,7 @@ enum Mode {
     Live(Live),
 }
 
+#[derive(Clone)]
 struct Live {
     client: Client,
     endpoint: Url,
@@ -83,6 +86,7 @@ impl AlgoliaEngine {
         }
         validate_credential("Algolia API key", &api_key)?;
         Ok(Self {
+            indexing: IndexingWait::Wait,
             mode: Mode::Live(Live {
                 client: client()?,
                 endpoint,
@@ -96,6 +100,7 @@ impl AlgoliaEngine {
     pub fn offline() -> Self {
         Self {
             mode: Mode::Offline(MockSearchEngine::new()),
+            indexing: IndexingWait::Wait,
         }
     }
 
@@ -110,39 +115,47 @@ impl Live {
             .header("x-algolia-application-id", &self.application_id)
             .header("x-algolia-api-key", &self.api_key)
     }
+}
 
-    async fn wait_for_task(&self, table: &str, task_id: u64) -> Result<(), Error> {
-        let url = join(&self.endpoint, &format!("1/indexes/{table}/task/{task_id}"))?;
-        for _ in 0..100 {
-            let response = self
-                .authorize(self.client.get(url.clone()))
-                .send()
-                .await
-                .map_err(|_| request_error("Algolia"))?;
-            let payload = json_response("Algolia", response, &[StatusCode::OK]).await?;
-            match payload.get("status").and_then(Value::as_str) {
-                Some("published") => return Ok(()),
-                Some("notPublished") => {
-                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-                }
-                _ => {
-                    return Err(Error::Validation(
-                        "Algolia returned an unknown task state".to_string(),
-                    ));
-                }
-            }
-        }
-        Err(Error::Internal(
-            "Algolia indexing task exceeded the bounded wait".to_string(),
-        ))
+impl TaskSource for Live {
+    const PROVIDER: &'static str = "Algolia";
+    const TASK_FIELD: &'static str = "taskID";
+
+    async fn status(&self, index: &str, task: u64) -> Result<Value, Error> {
+        let url = join(&self.endpoint, &format!("1/indexes/{index}/task/{task}"))?;
+        fetch(Self::PROVIDER, self.authorize(self.client.get(url))).await
     }
 
-    async fn finish_task(&self, table: &str, payload: &Value) -> Result<(), Error> {
-        let task_id = payload
-            .get("taskID")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| Error::Validation("Algolia response omitted taskID".to_string()))?;
-        self.wait_for_task(table, task_id).await
+    fn state(status: &str) -> TaskState {
+        match status {
+            "published" => TaskState::Done,
+            "notPublished" => TaskState::Pending,
+            _ => TaskState::Unknown,
+        }
+    }
+}
+
+impl AlgoliaEngine {
+    /// Returns from `update` and `delete` once Algolia has accepted the task,
+    /// without waiting until it is published (13.1, opt-in).
+    ///
+    /// Until the task is published, a search may still miss the write: that
+    /// is the consistency window. A refused request or an HTTP error is still
+    /// returned by the call. The task is then watched in the background, at
+    /// most 64 at a time per engine (a call beyond that waits as without this
+    /// setting), and a task that fails or is not published within the
+    /// 10-second budget is logged at `warn` level by `tracing`; nothing
+    /// retries it. Use the transactional outbox when a lost projection must
+    /// be repaired.
+    #[must_use]
+    pub fn without_indexing_wait(mut self) -> Self {
+        self.indexing = IndexingWait::background(BACKGROUND_WATCHERS);
+        self
+    }
+
+    /// Whether `update` and `delete` wait for indexing (the default).
+    pub fn waits_for_indexing(&self) -> bool {
+        self.indexing.waits()
     }
 }
 
@@ -168,9 +181,9 @@ impl SearchEngine for AlgoliaEngine {
             .send()
             .await
             .map_err(|_| request_error("Algolia"))?;
-        let task =
+        let accepted =
             json_response("Algolia", response, &[StatusCode::OK, StatusCode::CREATED]).await?;
-        live.finish_task(table, &task).await
+        self.indexing.finish(live, table, &accepted).await
     }
 
     async fn delete(&self, table: &str, id: i32) -> Result<(), Error> {
@@ -192,9 +205,9 @@ impl SearchEngine for AlgoliaEngine {
             .send()
             .await
             .map_err(|_| request_error("Algolia"))?;
-        let task =
+        let accepted =
             json_response("Algolia", response, &[StatusCode::OK, StatusCode::ACCEPTED]).await?;
-        live.finish_task(table, &task).await
+        self.indexing.finish(live, table, &accepted).await
     }
 
     async fn search(&self, table: &str, query: &str) -> Result<Vec<i32>, Error> {
