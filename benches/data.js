@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797973568380,
+  "lastUpdate": 1797977075223,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -46023,6 +46023,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 880,
             "range": "± 19",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aab924c632926d168b33f934793dedbd81300081",
+          "message": "perf(core): hash large SigV4 upload bodies off the worker thread (#1109)\n\n* perf(core): hash large SigV4 upload bodies off the worker thread\n\nStorage::put and buffered multipart part requests copy the body once and\nhash that copy, on the blocking pool above 64 KiB, then sign with the\nprecomputed payload hash. Signatures are byte-identical.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* refactor(core): sign every cloud request through the prepared body\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T18:36:05-03:00",
+          "tree_id": "8effcaf0129ec74374796bb7f6d0135c8c3c75ed",
+          "url": "https://github.com/Rullst/Rullst/commit/aab924c632926d168b33f934793dedbd81300081"
+        },
+        "date": 1797977070156,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 396,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 555,
+            "range": "± 57",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 148,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 851,
+            "range": "± 20",
             "unit": "ns/iter"
           }
         ]
