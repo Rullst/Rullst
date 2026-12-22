@@ -33,25 +33,25 @@ return mutate(function(timestamp)
                 if not call('ZSCORE', done, seq) then error('nonterminal purge') end
                 data[2] = number(data[2]) - 1
                 if data[2] < 0 then error('group count corrupt') end
-                call('HSET', subscriptions, group, cjson.encode(data))
+                write('HSET', subscriptions, group, cjson.encode(data))
             end
-            call('ZREM', ready, member(seq))
-            call('ZREM', done, seq)
-            call('ZREM', dead, seq)
-            call('HDEL', state, seq)
+            write('ZREM', ready, member(seq))
+            write('ZREM', done, seq)
+            write('ZREM', dead, seq)
+            write('HDEL', state, seq)
         end
-        call('XDEL', log, seq .. '-0')
-        call('HDEL', records, seq)
-        call('HDEL', idem, message[3])
-        call('HDEL', remaining, seq)
-        call('ZREM', index, seq)
-        call('ZREM', terminal, seq)
+        write('XDEL', log, seq .. '-0')
+        write('HDEL', records, seq)
+        write('HDEL', idem, message[3])
+        write('HDEL', remaining, seq)
+        write('ZREM', index, seq)
+        write('ZREM', terminal, seq)
         freed = freed + number(message[6])
         removed = removed + 1
     end
     local count = number(call('HGET', meta, 'count')) - removed
     local bytes = number(call('HGET', meta, 'bytes')) - freed
     if count < 0 or bytes < 0 then error('retention count corrupt') end
-    call('HSET', meta, 'count', count, 'bytes', bytes)
+    write('HSET', meta, 'count', count, 'bytes', bytes)
     return {'ok', removed}
 end)

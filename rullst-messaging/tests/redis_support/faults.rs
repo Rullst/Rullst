@@ -26,10 +26,10 @@ async fn missing_state_and_partial_mutations_fail_closed() {
         .unwrap();
     assert_eq!(groups.len(), 2);
     groups.sort();
-    // Publication sorts its bounded group list before updating the indexes.
-    // Corrupt the second index to prove one real mutation preceded the failure.
+    // The topic index is written after the log and the groups, and not read
+    // before, so its wrong type proves that real mutations preceded the failure.
     let _: () = redis::cmd("SET")
-        .arg(format!("{base}ready:{}", groups[1]))
+        .arg(format!("{base}topic:{topic_hash}"))
         .arg("wrong-type")
         .query_async(&mut connection)
         .await
@@ -166,11 +166,11 @@ async fn wrong_credentials_timeout_and_clock_regression_never_fall_back() {
     assert!(!bounded.is_mock());
 }
 
-/// A user who may not run a command, and a namespace that is damaged before
-/// any mutation began, give different errors.
+/// A command the user may not run leaves a namespace usable unless part of
+/// an operation was already written.
 #[tokio::test]
 #[ignore = "requires the owned disposable Redis fixture"]
-async fn a_denied_command_is_not_corruption_and_a_failed_check_is() {
+async fn a_denied_command_quarantines_only_after_a_partial_change() {
     let namespace = unique("denied");
     let config = configuration(&namespace);
     let broker = RedisBroker::provision(config.clone()).await.unwrap();
@@ -198,7 +198,14 @@ async fn a_denied_command_is_not_corruption_and_a_failed_check_is() {
     .unwrap();
     let _: () = acl("+time").query_async(&mut connection).await.unwrap();
     let limited = RedisBroker::connect(limited).await.unwrap();
-    for (denied, key) in [("time", "first"), ("hget", "second")] {
+    // The last three are refused after the first checks: a read, the first
+    // write of a publication, and the first write of a delivery.
+    for (denied, key) in [
+        ("time", "first"),
+        ("hget", "second"),
+        ("smembers", "third"),
+        ("xadd", "fourth"),
+    ] {
         let rule = format!("-{denied}");
         let _: () = acl(&rule).query_async(&mut connection).await.unwrap();
         assert!(
@@ -209,24 +216,81 @@ async fn a_denied_command_is_not_corruption_and_a_failed_check_is() {
             "{denied}"
         );
         let _: () = acl("+@all").query_async(&mut connection).await.unwrap();
+        assert_eq!(marker(&mut connection, &namespace).await, "0", "{denied}");
         assert!(limited.publish(publication("orders", key)).await.is_ok());
     }
+    let claim = || limited.receive(receive("orders", "one", "worker", 10));
+    for denied in ["xrange", "hexists"] {
+        let rule = format!("-{denied}");
+        let _: () = acl(&rule).query_async(&mut connection).await.unwrap();
+        assert!(
+            matches!(
+                claim().await,
+                Err(MessagingError::StorageUnavailable { .. })
+            ),
+            "{denied}"
+        );
+        assert_eq!(marker(&mut connection, &namespace).await, "0", "{denied}");
+        let _: () = acl("+@all").query_async(&mut connection).await.unwrap();
+    }
+    assert_eq!(claim().await.unwrap().len(), 4);
 
-    let _: usize = redis::cmd("HSET")
-        .arg(format!("{}meta", prefix(&namespace)))
-        .arg("bytes")
-        .arg("not a number")
-        .query_async(&mut connection)
-        .await
-        .unwrap();
+    // Refused after the publication wrote its log entry: partial, so it stays
+    // quarantined.
+    let _: () = acl("-zadd").query_async(&mut connection).await.unwrap();
     assert!(matches!(
-        broker.publish(publication("orders", "third")).await,
+        limited.publish(publication("orders", "partial")).await,
         Err(MessagingError::CorruptStorage { .. })
     ));
+    assert_eq!(marker(&mut connection, &namespace).await, "1");
     let _: usize = redis::cmd("ACL")
         .arg("DELUSER")
         .arg(&user)
         .query_async(&mut connection)
         .await
         .unwrap();
+}
+
+async fn marker(connection: &mut redis::aio::MultiplexedConnection, namespace: &str) -> String {
+    redis::cmd("HGET")
+        .arg(format!("{}meta", prefix(namespace)))
+        .arg("dirty")
+        .query_async(connection)
+        .await
+        .unwrap()
+}
+
+/// Damage that a check finds before the first write quarantines too.
+#[tokio::test]
+#[ignore = "requires the owned disposable Redis fixture"]
+async fn damage_found_before_any_write_quarantines() {
+    let mut connection = raw().await;
+    for wrong_type in [true, false] {
+        let namespace = unique("damage");
+        let broker = RedisBroker::provision(configuration(&namespace))
+            .await
+            .unwrap();
+        broker
+            .subscribe(subscription("orders", "one", StartPosition::Earliest))
+            .await
+            .unwrap();
+        let base = prefix(&namespace);
+        let groups: Vec<String> = redis::cmd("SMEMBERS")
+            .arg(format!("{base}groups:{}", digest(b"orders")))
+            .query_async(&mut connection)
+            .await
+            .unwrap();
+        let ready = format!("{base}ready:{}", groups[0]);
+        let mut damage = redis::cmd(if wrong_type { "SET" } else { "ZADD" });
+        damage.arg(&ready).arg("1");
+        if !wrong_type {
+            damage.arg("0000000000000099");
+        }
+        let _: redis::Value = damage.query_async(&mut connection).await.unwrap();
+        assert!(matches!(
+            broker.publish(publication("orders", "first")).await,
+            Err(MessagingError::CorruptStorage { .. })
+        ));
+        assert_eq!(marker(&mut connection, &namespace).await, "1");
+    }
 }

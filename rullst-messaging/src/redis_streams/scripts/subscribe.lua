@@ -22,12 +22,12 @@ return mutate(function(timestamp)
         if #pending > max_messages then error('topic capacity corrupt') end
         for _, seq in ipairs(pending) do
             local count = number(call('HGET', remaining, seq))
-            call('HSET', remaining, seq, count + 1)
-            call('ZREM', terminal, seq)
-            call('ZADD', ready, timestamp, member(seq))
+            write('HSET', remaining, seq, count + 1)
+            write('ZREM', terminal, seq)
+            write('ZADD', ready, timestamp, member(seq))
         end
     end
-    call('SADD', groups, group)
-    call('HSET', subscriptions, group, cjson.encode({text(initial), #pending}))
+    write('SADD', groups, group)
+    write('HSET', subscriptions, group, cjson.encode({text(initial), #pending}))
     return {'ok', 1, #pending}
 end)
