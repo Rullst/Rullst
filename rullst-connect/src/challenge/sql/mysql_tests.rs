@@ -63,3 +63,18 @@ async fn a_server_that_refuses_the_isolation_level_gets_its_own_again() {
     assert_eq!(begun, expected);
     assert_eq!(error, ChallengeError::Invalid("tenth"));
 }
+
+#[tokio::test]
+async fn a_refused_isolation_level_does_not_extend_the_bound() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    let runs = AtomicU32::new(0);
+    let error = repeat_conflicts(|_| {
+        let run = runs.fetch_add(1, Ordering::SeqCst) + 1;
+        let number = if run == 10 { 1665 } else { DEADLOCK };
+        async move { Err::<(), _>(Failure::classify(Some(number), ChallengeError::NotFound)) }
+    })
+    .await;
+    assert_eq!(error, Err(ChallengeError::NotFound));
+    assert_eq!(runs.load(Ordering::SeqCst), 10);
+}
