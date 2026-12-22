@@ -22,6 +22,7 @@ mod alpha6_non_exhaustive;
 mod alpha6_orm_save_mode;
 mod alpha6_passkeys;
 mod alpha6_public_deps;
+mod credential_network_limit;
 mod cron_corpus;
 mod csrf_scripts;
 mod csrf_static_config;

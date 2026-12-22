@@ -235,12 +235,19 @@ image is refused when that destination is not certainly local or that label coul
 definition. So `[![logo](logo.png)](https://…)`, `[![logo]](https://…)`, `vec![x] (https://…)`,
 `![logo](logo.png) and [site](https://…)` and Rust code such as
 `use vec![x] and see [docs](https://…)` in one paragraph are refused, while the same image and link
-in separate paragraphs, or with the code in a code span (`` `vec![x]` ``), pass. On the Markdown
-files and Rust sources of 1,364 crates.io package versions, judging text after images this way
-refuses 24 of 48,714 Markdown sections (split at headings) and 4 of 64,708 rustdoc comment blocks
-that the guardrail accepts without it; read as whole files, it refuses 356 of 5,500 sampled `.rs`
-files, 344 of them generated `web-sys` bindings, whose inner attributes are followed without a
-blank line by `#[doc = "[MDN Documentation](https://…)"]`. Code is therefore not exempt:
+in separate paragraphs, or with the code in a code span (`` `vec![x]` ``), pass. Some renderers
+remove parts of the text before reading paragraphs, so since 13.1.0-rc.2 the bracket reader also
+reads the text without each line that starts like a link reference definition (`[label]:`), with a
+destination or title line after it and the blank lines after them, once more with those lines kept
+and only the blank lines after them removed, and without the blank lines that end a list holding a
+line that starts with `>`; the definitions of the whole text still name the labels. All three image readers also read the text without its C0 control characters other than tab
+and line feed, which some renderers delete before parsing. On the Markdown files and Rust sources
+of 1,364 crates.io package versions, judging text after images this way refuses 24 of 48,714
+Markdown sections (split at headings) and 4 of 64,708 rustdoc comment blocks that the guardrail
+accepts without it; read as whole files, it refuses 356 of 5,500 sampled `.rs` files, 344 of them
+generated `web-sys` bindings, whose inner attributes are followed without a blank line by
+`#[doc = "[MDN Documentation](https://…)"]`. The readings without definitions, list ends and
+control characters refuse none of these texts more. Code is therefore not exempt:
 a text that quotes a remote image as an example is refused (13.0 skipped images and definitions it
 read as code).
 
@@ -254,6 +261,15 @@ refused unless, as written and with HTML character references decoded, it has no
 are refused) and neither it nor any `srcset` candidate starts with a `//` or backslash authority;
 percent-encoding is not decoded, because browsers read `%2F%2Fhost` as a path. More than 64 such
 pairs in one tag, a value longer than 4 KiB and more than 64 image tags in one text are refused.
+Since 13.1.0-rc.2 the image readers read texts of at most 64 KiB (65,536 bytes, the most a reply
+stored for replay holds), so the check's time stays bounded. A longer text that holds a `![` or one
+of these tags in any reading is refused with `data_exfiltration` without its images being read; one
+that holds neither is judged as before. Under the bound the slowest text found takes about 0.15 s,
+and a longer text costs at most about 40 ms per MiB. On the same sources this refuses no Markdown
+section or rustdoc comment block, and 46 of the 5,500 whole `.rs` files: those over 64 KiB that
+hold `#![…]` or `vec![…]`. Send a longer context, such as retrieved passages, as several messages
+of at most 64 KiB each, or remove its images first. `RagPipeline` builds one prompt: when it is over
+64 KiB and a passage holds an image, the query ends with `ContextRejected` (see `RagConfig`).
 Other elements that load resources
 (`script`, `iframe`, `link`, `track`, `object`, `embed`), CSS (`style` attributes and
 elements, `url()`, `image-set()`), `<meta>` refresh and SVG `<use>` or `<feImage>` are not inspected:

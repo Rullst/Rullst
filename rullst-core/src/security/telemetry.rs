@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+mod ban_scope;
 mod event;
 mod snapshot;
 pub use event::{LiveSecurityEvent, SECURITY_EVENT_SCHEMA_VERSION};
@@ -94,6 +95,9 @@ pub struct SecurityStore {
     honeypot_route_hits: DashMap<String, AtomicU64>,
     live_events: Mutex<Vec<LiveSecurityEvent>>,
     live_events_total: AtomicU64,
+    /// Unix second of the last ban sweep a trap hit ran, so hits sweep at
+    /// most once per second.
+    last_ban_sweep: AtomicU64,
 }
 
 impl Default for SecurityStore {
@@ -130,6 +134,7 @@ impl SecurityStore {
             honeypot_route_hits: DashMap::new(),
             live_events: Mutex::new(Vec::new()),
             live_events_total: AtomicU64::new(0),
+            last_ban_sweep: AtomicU64::new(0),
         }
     }
 
@@ -175,10 +180,10 @@ impl SecurityStore {
         let now_str = current_timestamp_str();
         let now = unix_timestamp_secs();
         let normalized_ip = normalize_ip(ip);
-        self.prune_expired_bans_at(now);
+        self.prune_expired_bans_once_per_second(now);
 
         if let Some(ban_ttl) = ban_ttl
-            && normalized_ip != "unknown"
+            && let Some(scope) = ban_scope::ban_scope(&normalized_ip)
             && (self.banned_ips.len() < MAX_TELEMETRY_BANS
                 || self.banned_ips.contains_key(&normalized_ip))
         {
@@ -186,16 +191,16 @@ impl SecurityStore {
                 normalized_ip.clone(),
                 BannedIpRecord {
                     ip: normalized_ip.clone(),
-                    reason: format!("Triggered honeypot route {path}"),
+                    reason: format!("Triggered honeypot route {path}; the ban covers {scope}"),
                     timestamp_str: now_str.clone(),
                     expires_at_unix_secs: now.saturating_add(ban_ttl.as_secs()),
                 },
             );
         }
 
-        if self.honeypot_route_hits.contains_key(path)
-            || self.honeypot_route_hits.len() < MAX_HONEYPOT_ROUTES
-        {
+        if let Some(hits) = self.honeypot_route_hits.get(path) {
+            hits.fetch_add(1, Ordering::Relaxed);
+        } else if self.honeypot_route_hits.len() < MAX_HONEYPOT_ROUTES {
             self.honeypot_route_hits
                 .entry(path.to_string())
                 .or_insert_with(|| AtomicU64::new(0))
@@ -316,6 +321,23 @@ impl SecurityStore {
     /// Removes expired honeypot ban records from telemetry dashboards.
     pub fn prune_expired_bans(&self) {
         self.prune_expired_bans_at(unix_timestamp_secs());
+    }
+
+    /// Trap hits sweep the whole map at most once per second instead of on
+    /// every hit. Expiry is kept in whole seconds, so a later sweep in the
+    /// same second could only remove a ban recorded with a lifetime under
+    /// about two seconds; readers still sweep every time and `is_banned`
+    /// checks expiry itself.
+    fn prune_expired_bans_once_per_second(&self, now: u64) {
+        let last = self.last_ban_sweep.load(Ordering::Relaxed);
+        if last != now
+            && self
+                .last_ban_sweep
+                .compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed)
+                .is_ok()
+        {
+            self.prune_expired_bans_at(now);
+        }
     }
 
     fn prune_expired_bans_at(&self, now: u64) {

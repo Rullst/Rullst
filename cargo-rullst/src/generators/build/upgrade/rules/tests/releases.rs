@@ -202,6 +202,9 @@ fn rules_carry_the_release_of_their_change() {
             "V13-AI-TRUNCATED-REPLIES",
             "V13-MAIL-MOCK-CHECKS",
             "V13-LOCAL-ACCESS-ERRORS",
+            // The generated credential limit without a share per IPv6 /48
+            // (#1053).
+            "V13-CREDENTIAL-NETWORK-LIMIT",
         ]
     );
     let alpha4 = version("13.0.0-alpha.4");

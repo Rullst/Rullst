@@ -22,7 +22,12 @@
 //!
 //! An image whose own destination, if any, is local is also judged by what
 //! follows a later `]` its label could run on to (see `markdown_run_on.rs`).
+//! The text is also read with the definitions and list ends that some
+//! renderers remove taken out (see `markdown_blocks.rs`), with the
+//! definitions of the whole text.
 
+#[path = "markdown_blocks.rs"]
+mod blocks;
 #[path = "markdown_inline.rs"]
 mod inline;
 #[path = "markdown_labels.rs"]
@@ -62,19 +67,35 @@ const MAX_SWEPT_DESTINATION_BYTES: usize = 4_096;
 /// is also remote when any `](` destination in the text is not certainly
 /// local.
 pub(super) fn has_remote_image(text: &str) -> bool {
-    if !text.contains("![") {
+    if !could_hold_image(text) {
         return false;
     }
     let definitions = remote_definitions(text);
+    has_remote_image_in(text, text, &definitions)
+        || blocks::joined_readings(text)
+            .iter()
+            .any(|reading| has_remote_image_in(reading, text, &definitions))
+}
+
+/// Whether the lowercased `text` could hold an image for this reader: every
+/// image it judges starts at a `![`. [`has_remote_image`] is false for a
+/// text where this is false.
+pub(super) fn could_hold_image(text: &str) -> bool {
+    text.contains("![")
+}
+
+/// The images of `reading` judged with the `definitions` of `text`, which
+/// also decides an unclear or unclosed label.
+fn has_remote_image_in(reading: &str, text: &str, definitions: &RemoteDefinitions) -> bool {
     let mut unresolved = false;
     let mut remote_inline = None;
     let mut budget = MAX_INLINE_CHECKS;
     let mut candidates = Vec::new();
-    for (index, (start, _)) in text.match_indices("![").enumerate() {
+    for (index, (start, _)) in reading.match_indices("![").enumerate() {
         if index >= MAX_INSPECTED_IMAGES {
             return true;
         }
-        match classify(&text[start + 2..], &mut budget, &definitions) {
+        match classify(&reading[start + 2..], &mut budget, definitions) {
             Image::Remote => return true,
             Image::Unclear => {
                 if !definitions.is_empty()
@@ -93,12 +114,12 @@ pub(super) fn has_remote_image(text: &str) -> bool {
     // order.
     candidates.sort_unstable_by_key(|(_, end)| *end);
     let mut judged = 0;
-    has_run_on_target(text, &candidates, |target| {
+    has_run_on_target(reading, &candidates, |target| {
         judged += 1;
         judged > MAX_SWEPT_DESTINATIONS
             || match target {
                 Target::Destination(rest) => remote_destination_at(rest),
-                Target::Label(label) => remote_reference(label, &definitions),
+                Target::Label(label) => remote_reference(label, definitions),
             }
     }) || unresolved && mentions_remote_url(text)
 }
@@ -188,10 +209,11 @@ fn following_label(after: &str) -> Option<Key> {
 /// quote, a list item or code too), whose destination is not certainly
 /// local.
 ///
-/// Each destination is read once. One that holds a later `]:` holds a `:`,
-/// which is not local, so the reading stops there; otherwise the next `]:`
-/// lies after it, and the pass is linear. Each label is read back to the
-/// nearest bracket, which lies after the previous `]:`.
+/// Each destination ends at its first `:` at the latest (see
+/// [`definition_destination`]), so it ends before the next `]:` begins and
+/// every byte is read for one destination at most: the pass is linear.
+/// Each label is read back to the nearest bracket, which lies after the
+/// previous `]:`.
 fn remote_definitions(text: &str) -> RemoteDefinitions {
     let mut definitions = RemoteDefinitions::default();
     for (colon, _) in text.match_indices("]:") {
@@ -214,13 +236,18 @@ fn is_line_prefix(character: char) -> bool {
 
 /// The destination after `]:`: optional white space and container markers (a
 /// definition may continue on the next line), then `<...>` up to its `>` or
-/// a run without white space.
+/// a run without white space. Either ends at a `:`, which it keeps: a
+/// destination that holds one is not local whatever follows it.
 fn definition_destination(text: &str) -> &str {
     let text = text.trim_start_matches(is_line_prefix);
     let end = if text.starts_with('<') {
-        text.find(['>', '\n']).map_or(text.len(), |end| end + 1)
+        text.find(['>', '\n', ':'])
+            .map_or(text.len(), |end| end + 1)
     } else {
-        text.find(char::is_whitespace).unwrap_or(text.len())
+        text.find(|character: char| character.is_whitespace() || character == ':')
+            .map_or(text.len(), |end| {
+                end + usize::from(text[end..].starts_with(':'))
+            })
     };
     &text[..end]
 }
@@ -298,4 +325,26 @@ pub(super) fn without_scheme_or_authority(destination: &str) -> bool {
     let authority = matches!(characters.next(), Some('/' | '\\'))
         && matches!(characters.next(), Some('/' | '\\'));
     !authority && !destination.contains(':')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::definition_destination;
+
+    #[test]
+    fn a_definition_destination_ends_at_its_first_colon() {
+        // The `:` is kept: a destination holding one is not local.
+        assert_eq!(definition_destination(" &#x]:&#x]:x"), "&#x]:");
+        assert_eq!(
+            definition_destination("https://example.invalid/x y"),
+            "https:"
+        );
+        assert_eq!(definition_destination("<a:b> c"), "<a:");
+        // Without one, a destination runs to white space or its `>`.
+        assert_eq!(definition_destination("\n> /local.png \"t\""), "/local.png");
+        assert_eq!(definition_destination("<a b>c"), "<a b>");
+        assert_eq!(definition_destination("<a b\nc>"), "<a b\n");
+        assert_eq!(definition_destination("x"), "x");
+        assert_eq!(definition_destination("<x"), "<x");
+    }
 }

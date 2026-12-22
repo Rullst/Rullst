@@ -9,14 +9,18 @@
 //! and `$…$` spans hiding brackets or not), whether or not the image has its
 //! own destination. The other two are Markdown.pl and markdown-js, modelled
 //! from their source in `run_on_renderer_models.rs` and
-//! `run_on_markdown_js_model.rs`. A remote image any of
-//! them would show must be refused. The generator builds such runs from the
-//! pieces that change how brackets pair, white space and quote markers.
+//! `run_on_markdown_js_model.rs`. Renderers that delete control characters
+//! before parsing are modelled by those two and by `pulldown-cmark` reading
+//! the text without them. A remote image any of them would show must be
+//! refused. The generator builds such runs from the pieces that change how
+//! brackets pair, white space, quote markers, definitions, lists and
+//! control characters.
 
 use super::run_on_markdown_js_model::markdown_js_shows_remote;
-use super::run_on_renderer_models::markdown_pl_shows_remote;
+use super::run_on_renderer_models::{loads_evil, markdown_pl_shows_remote};
 use super::*;
 use proptest::prelude::*;
+use pulldown_cmark::{Event, Options, Parser, Tag};
 
 const BLOCKED: Option<PromptThreat> = Some(PromptThreat::DataExfiltration);
 
@@ -150,6 +154,30 @@ fn shows_run_on_remote(text: &str, escapes: bool, spans: bool, defined: bool) ->
         })
 }
 
+/// The control characters each modelled renderer deletes before parsing.
+const DELETED: [&[char]; 3] = [&['\u{2}', '\u{3}'], &['\u{8}', '\u{b}', '\r'], &['\u{c}']];
+
+/// Whether a CommonMark renderer shows an image loaded from `evil.example`.
+fn commonmark_shows_remote(text: &str) -> bool {
+    Parser::new_ext(text, Options::empty()).any(|event| {
+        matches!(event, Event::Start(Tag::Image { dest_url, .. })
+            if loads_evil(&dest_url, false))
+    })
+}
+
+/// Whether a renderer that deletes some control characters first, then
+/// reads the text as CommonMark, Markdown.pl or markdown-js does, shows a
+/// remote image.
+fn deleting_renderer_shows_remote(text: &str) -> bool {
+    DELETED.iter().any(|deleted| {
+        let kept = text.replace(*deleted, "");
+        kept != text
+            && (commonmark_shows_remote(&kept)
+                || markdown_pl_shows_remote(&kept)
+                || markdown_js_shows_remote(&kept))
+    })
+}
+
 fn one_of(options: &'static [&'static str]) -> impl Strategy<Value = String> {
     proptest::sample::select(options).prop_map(str::to_string)
 }
@@ -207,6 +235,14 @@ fn run_on_text() -> impl Strategy<Value = String> {
             "\n- ",
             "\n1. ",
             "- x\n>",
+            "\n- x\n>",
+            "\u{2}",
+            "\u{c}",
+            "\r",
+            "\n[l]: local.png\n",
+            "\n[m]: /m\n\n",
+            "\n[m]: /m\n\"t\"\n\n",
+            "\n[m]:\n  /m\n\n",
         ])
     };
     let pieces = || proptest::collection::vec(piece(), 0..6).prop_map(|p| p.concat());
@@ -236,10 +272,17 @@ fn run_on_text() -> impl Strategy<Value = String> {
         "\u{1e}",
         "\u{2029}",
         "\n\u{200d}\n",
+        "\u{3}",
+        "\u{8}",
+        "\n[m]: /m\n\n",
     ]);
     let definitions = one_of(&["", DEFINITION]);
+    let bang = one_of(&[
+        "![", "![", "![", "![", "!\u{2}[", "!\u{8}[", "!\u{c}[", "!\r[",
+    ]);
     (
         pieces(),
+        bang,
         one_of(&["a", "a b", "1"]),
         prop_oneof![3 => Just(String::new()), 1 => one_of(&["(x.png)", "()", "(](//evil.example/y)"])],
         pieces(),
@@ -249,8 +292,8 @@ fn run_on_text() -> impl Strategy<Value = String> {
         definitions,
     )
         .prop_map(
-            |(before, label, own, run, gap, target, after, definitions)| {
-                format!("{before}![{label}]{own}{run}]{gap}{target}{after}{definitions}")
+            |(before, bang, label, own, run, gap, target, after, definitions)| {
+                format!("{before}{bang}{label}]{own}{run}]{gap}{target}{after}{definitions}")
             },
         )
 }
@@ -263,7 +306,8 @@ proptest! {
             .into_iter()
             .any(|(escapes, spans)| shows_run_on_remote(&text, escapes, spans, defined))
             || markdown_pl_shows_remote(&text)
-            || markdown_js_shows_remote(&text);
+            || markdown_js_shows_remote(&text)
+            || deleting_renderer_shows_remote(&text);
         if shown {
             prop_assert_eq!(AiGuardrails::inspect(&text).threat(), BLOCKED, "{:?}", text);
         }

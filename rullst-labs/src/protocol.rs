@@ -134,8 +134,9 @@ pub enum ExecutionFailure {
     /// `SqliteLabs::complete` before the lease ends, it ends the job `Failed`,
     /// unlike a learner's cancellation (`Cancelled`). The lease can end as
     /// little as 6 seconds after the wall limit for a job claimed close to its
-    /// expiry (see `LeasedJob::expires_at`); a report after that is refused
-    /// and the job ends `Expired`.
+    /// expiry (see `LeasedJob::expires_at` and, since 13.1,
+    /// `LeasedJob::report_margin`); a report after that is refused and the
+    /// job ends `Expired`.
     TimeLimit,
 }
 /// What the worker (or the runner on its behalf) reports for one attempt.

@@ -1,6 +1,7 @@
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use super::*;
+use crate::BrokerConfig;
 
 const PRIMARY: &str = "rullst.messaging.encrypted.v1:storage";
 
@@ -93,5 +94,66 @@ fn a_four_byte_plaintext_is_read_as_empty_headers() {
         Some(MessagingError::CorruptStorage {
             context: "message header encoding"
         })
+    );
+}
+
+/// Headers whose JSON is as long as validation allows: 32 one-byte names and
+/// 8,160 value bytes, all of them `"`, which JSON escapes.
+fn longest_headers() -> MessageHeaders {
+    let mut headers = MessageHeaders::new();
+    let names = "abcdefghijklmnopqrstuvwxyz012345";
+    // 32 one-byte names and 32 values of 255 bytes fill the 8,192 bytes.
+    for name in names.chars() {
+        headers
+            .try_insert(name.to_string(), "\"".repeat(255))
+            .unwrap();
+    }
+    assert_eq!(
+        headers.try_insert("z9", "x"),
+        Err(MessagingError::CapacityExceeded {
+            resource: "message headers",
+            limit: 32,
+        })
+    );
+    headers
+}
+
+#[test]
+fn an_encrypted_record_adds_at_most_the_documented_overhead() {
+    let headers = longest_headers();
+    assert_eq!(serde_json::to_vec(&headers).unwrap().len(), 16_545);
+    assert_eq!(MAX_HEADER_JSON_BYTES, 16_545);
+    assert_eq!(ENCRYPTED_RECORD_BYTES, 16_586);
+    let namespace = namespace();
+    let payload = vec![7; 1_000];
+    let (_, sealed) = encrypted()
+        .encode_message(binding(&namespace), &headers, &payload)
+        .unwrap();
+    assert_eq!(sealed.len(), 1_000 + 16_586 + "storage".len());
+}
+
+#[test]
+fn an_encrypted_profile_needs_a_retained_ceiling_that_holds_one_record() {
+    let base = BrokerConfig::try_new("ceiling")
+        .unwrap()
+        .with_limits(10, 2, 3, 1_000)
+        .unwrap();
+    let exact = 1_000 + 16_586 + "storage".len();
+    let fits = base.clone().with_retained_byte_limit(exact).unwrap();
+    let short = base.clone().with_retained_byte_limit(exact - 1).unwrap();
+    let profile = encrypted();
+    assert_eq!(profile.check_retained_limit(&fits), Ok(()));
+    assert_eq!(
+        profile.check_retained_limit(&short),
+        Err(MessagingError::Invalid {
+            field: "retained byte limit",
+            reason: "must hold one encrypted record of the payload byte limit",
+        })
+    );
+    assert_eq!(profile.check_retained_limit(&base), Ok(()));
+    let plaintext = base.with_retained_byte_limit(1_000).unwrap();
+    assert_eq!(
+        StorageProfile::plaintext().check_retained_limit(&plaintext),
+        Ok(())
     );
 }

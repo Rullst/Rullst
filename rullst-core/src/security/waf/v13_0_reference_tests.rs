@@ -18,7 +18,7 @@
 mod v13_0_detect;
 
 use super::context::tests::{schemes, sleeps};
-use super::text::{PATH_TRAVERSAL_PATTERNS, url_decode};
+use super::text::{PATH_TRAVERSAL_PATTERNS, path_contains_traversal, url_decode};
 use super::*;
 
 /// The text 13.0.0 gave its signatures: decoded once and lowercased.
@@ -196,6 +196,15 @@ const FRAGMENTS: &[&str] = &[
     "sleep(",
     "sleep(5)",
     "sleep (",
+    "sleep (5)",
+    "sleep (5-(",
+    "sleep ('5')",
+    "(.5)",
+    " sleep/**/(",
+    "pg_sleep_for(",
+    "pg_sleep (",
+    "java\tscript:",
+    "java&#9;script:",
     "::",
     "duration::from_secs(",
     "std::time::",

@@ -43,7 +43,7 @@ use features::{
     SQLX_RING_TLS, enables_sqlx_macros, feature_reference, has_feature, nexus_without_assistant,
 };
 #[cfg(test)]
-pub(super) use generated_limits::{age_controller_line, oauth_flow_line};
+pub(super) use generated_limits::{age_controller_line, auth_controller_line, oauth_flow_line};
 #[cfg(test)]
 pub(super) use minor_13_1::{
     advisory_ignore_lines, env_mail_driver_lines, old_libsqlite3_lock_lines, requirement_below_fix,
@@ -614,6 +614,10 @@ pub(super) fn project_findings(
         if let Some(line) = generated_limits::age_gate_without_account_limit(package) {
             let controller = package.join(generated_limits::AGE_CONTROLLER);
             findings.push(finding(&AGE_GATE_ACCOUNT_LIMIT, controller, line));
+        }
+        if let Some(line) = generated_limits::credential_limit_without_network_share(package) {
+            let controller = package.join(generated_limits::AUTH_CONTROLLER);
+            findings.push(finding(&CREDENTIAL_NETWORK_LIMIT, controller, line));
         }
     }
     if kubernetes

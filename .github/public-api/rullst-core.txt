@@ -1596,6 +1596,10 @@ pub rullst_core::db::backup::SqliteBackupError::TargetExists(alloc::string::Stri
 pub rullst_core::db::backup::SqliteBackupError::NoBackupsFound
 pub rullst_core::db::backup::SqliteBackupError::DatabaseInUse(alloc::string::String)
 pub rullst_core::db::backup::SqliteBackupError::InUseUnknown(alloc::string::String)
+pub rullst_core::db::backup::SqliteBackupError::InsufficientSpace { .. }
+pub rullst_core::db::backup::SqliteBackupError::InsufficientSpace::path: alloc::string::String
+pub rullst_core::db::backup::SqliteBackupError::InsufficientSpace::needed_bytes: u64
+pub rullst_core::db::backup::SqliteBackupError::InsufficientSpace::available_bytes: u64
 impl core::clone::Clone for rullst_core::db::backup::SqliteBackupError
 impl core::cmp::Eq for rullst_core::db::backup::SqliteBackupError
 impl core::cmp::PartialEq for rullst_core::db::backup::SqliteBackupError
@@ -2959,6 +2963,34 @@ impl core::marker::Sync for rullst_core::security::MachineAuthentication
 impl core::marker::Unpin for rullst_core::security::MachineAuthentication
 impl core::panic::unwind_safe::RefUnwindSafe for rullst_core::security::MachineAuthentication
 impl core::panic::unwind_safe::UnwindSafe for rullst_core::security::MachineAuthentication
+#[non_exhaustive] pub struct rullst_core::security::MachineCaller
+impl rullst_core::security::MachineCaller
+pub fn rullst_core::security::MachineCaller::authentication(&self) -> rullst_core::security::MachineAuthentication
+pub fn rullst_core::security::MachineCaller::route(&self) -> &str
+impl core::clone::Clone for rullst_core::security::MachineCaller
+impl core::cmp::Eq for rullst_core::security::MachineCaller
+impl core::cmp::PartialEq for rullst_core::security::MachineCaller
+impl core::fmt::Debug for rullst_core::security::MachineCaller
+impl<S: core::marker::Send + core::marker::Sync> axum_core::extract::FromRequestParts<S> for rullst_core::security::MachineCaller { type Rejection = rullst_core::security::MachineCallerRejection }
+impl core::marker::Send for rullst_core::security::MachineCaller
+impl core::marker::Sync for rullst_core::security::MachineCaller
+impl core::marker::Unpin for rullst_core::security::MachineCaller
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_core::security::MachineCaller
+impl core::panic::unwind_safe::UnwindSafe for rullst_core::security::MachineCaller
+#[non_exhaustive] pub struct rullst_core::security::MachineCallerRejection;
+impl axum_core::response::into_response::IntoResponse for rullst_core::security::MachineCallerRejection
+impl core::clone::Clone for rullst_core::security::MachineCallerRejection
+impl core::cmp::Eq for rullst_core::security::MachineCallerRejection
+impl core::cmp::PartialEq for rullst_core::security::MachineCallerRejection
+impl core::error::Error for rullst_core::security::MachineCallerRejection
+impl core::fmt::Debug for rullst_core::security::MachineCallerRejection
+impl core::fmt::Display for rullst_core::security::MachineCallerRejection
+impl core::marker::Copy for rullst_core::security::MachineCallerRejection
+impl core::marker::Send for rullst_core::security::MachineCallerRejection
+impl core::marker::Sync for rullst_core::security::MachineCallerRejection
+impl core::marker::Unpin for rullst_core::security::MachineCallerRejection
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_core::security::MachineCallerRejection
+impl core::panic::unwind_safe::UnwindSafe for rullst_core::security::MachineCallerRejection
 pub struct rullst_core::security::MachineEndpoint
 impl rullst_core::security::MachineEndpoint
 pub fn rullst_core::security::MachineEndpoint::address_token(method: http::method::Method, path: impl core::convert::Into<alloc::string::String>, verifier: impl rullst_core::security::MachineRequestVerifier + 'static) -> core::result::Result<Self, rullst_core::security::MachineEndpointError>

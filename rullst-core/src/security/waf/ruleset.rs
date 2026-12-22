@@ -16,8 +16,9 @@ pub(crate) enum Ruleset {
     V13_0,
     /// 13.0.0's rules and the additions of 13.1.0: `<svg`, event-handler
     /// attributes with spaces before `=`, numeric HTML character references,
-    /// a second percent-decoding pass and the content of MySQL executable
-    /// comments.
+    /// a second percent-decoding pass, the content of MySQL executable
+    /// comments, and the delay and `javascript:` spellings of the
+    /// `additions` module.
     V13_1,
 }
 

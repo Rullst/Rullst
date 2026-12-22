@@ -106,7 +106,10 @@ fn a_custom_ban_ttl_sets_the_expiry() {
     let bans = store.active_bans();
     assert_eq!(bans.len(), 1);
     assert_eq!(bans[0].ip, "192.0.2.70");
-    assert_eq!(bans[0].reason, "Triggered honeypot route /admin.php");
+    assert_eq!(
+        bans[0].reason,
+        "Triggered honeypot route /admin.php; the ban covers 192.0.2.70"
+    );
     assert!(bans[0].expires_at_unix_secs >= before + 90);
     assert!(bans[0].expires_at_unix_secs <= after + 90);
     assert!(crate::rfc3339::parse_unix_seconds(&bans[0].timestamp_str).is_some());
