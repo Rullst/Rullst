@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797939489334,
+  "lastUpdate": 1797956484372,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -31357,6 +31357,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 4203,
             "range": "± 21",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0b626f448a00de7ee2639226c51a9b329ee0cf27",
+          "message": "fix(cli): count the credential limit's checks only where it reaches them (#1102)\n\nV13-CREDENTIAL-NETWORK-LIMIT counted check_and_consume calls file-wide,\nso a 13.0 controller with two unrelated checks was not reported. Count\nonly the checks in credential_rate_limit and the functions of the file\nit calls. Note that a client refused by a used-up /48 share still spends\nits own attempt.\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T12:02:03-03:00",
+          "tree_id": "3df6bb77c826116715b4b0096b4fc9937d7f6af2",
+          "url": "https://github.com/Rullst/Rullst/commit/0b626f448a00de7ee2639226c51a9b329ee0cf27"
+        },
+        "date": 1797956483672,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 963,
+            "range": "± 37",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 722,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1745,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 4158,
+            "range": "± 75",
             "unit": "ns/iter"
           }
         ]
