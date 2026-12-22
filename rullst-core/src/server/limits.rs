@@ -310,3 +310,7 @@ mod drain_tests;
 #[cfg(test)]
 #[path = "limits_write_tests.rs"]
 mod write_tests;
+
+#[cfg(test)]
+#[path = "limits_waf_bytes_cost_tests.rs"]
+mod waf_bytes_cost;
