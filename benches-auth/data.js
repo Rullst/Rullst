@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797916621270,
+  "lastUpdate": 1797922868246,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -31213,6 +31213,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 2947,
             "range": "± 55",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "901c61438bfc7b6e088b3c08f7157a470a38c05e",
+          "message": "feat(core): stream SQLite backup snapshots and lift the 256 MiB cap (#1059)\n\n* feat(core): stream SQLite backup snapshots and lift the 256 MiB cap\n\nBackups hash and upload the VACUUM INTO copy in 64 KiB buffers; restores\nwrite the download to their temporary file as it arrives, hashing on the\nblocking pool. S3/R2 PUTs are signed with the precomputed SHA-256, and\nsnapshots above 5 GiB go in parts with storage-multipart. Blocking jobs stop\nat the next chunk when their future is dropped and remove their file; a\ndropped upload in parts is aborted.\n\nmax_backup_bytes has no ceiling (default 64 MiB); backups check the pages\nin use before VACUUM INTO, restores check the recorded size before the\ndownload. Free space is checked before writing (statvfs,\nGetDiskFreeSpaceExW): new SqliteBackupError::InsufficientSpace.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(core): refresh fuzz lockfiles and move streamed copies out of async bodies\n\nThe new direct libc dependency of rullst-core is recorded in the fuzz\nlockfiles. The download copy and a test's polling loop move into plain\nfunctions run by the blocking job.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): cover the mutants the streamed snapshot diff left alive\n\nBoundary tests for the mock and live download limits and the free-space\ncheck, a transport failure kept apart from a changed file, the request\nbody's length and end, and a head recorded from small reads (now sliced\nwith saturating_sub). Variants compiled only without storage-multipart or\noff Linux are skipped by the all-features Linux campaign. Bunny, dropped\nand malformed-answer tests move to stream_more_tests.rs.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): skip the upload size check's delegation in all-features mutation runs\n\nWith storage-multipart, which the campaign always enables, every\ndestination accepts any size, so replacing the delegation with Ok(()) is\nequivalent there; the refusing build is covered by its own test.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(core): state what early answers and runtime shutdown leave, test the mock capacity\n\nThe spec no longer says a partial object never gets a record: a server\nthat answers before the whole body arrived can leave one, which a default\nrestore refuses. A dropped upload in parts is not aborted during runtime\nshutdown or during the abort after a failed part; the lifecycle rule\nremoves those parts. fits_mock is tested with sparse files instead of\nbeing skipped.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): let the last cancelled-restore attempt finish on a slow runner\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(core): remove a cancelled restore's temporary file on Windows after SQLite closes it\n\nA restore dropped during PRAGMA integrity_check or the WAL switch dropped\nits cleanup guard while SQLite still held the staged file open, and\nWindows refuses to delete an open file. The checks now run in a task that\nowns the guard, so it is dropped only after the connections are closed.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T03:34:24-03:00",
+          "tree_id": "89a5b05de7fb3da4c17a76f34432351cbdeb1c07",
+          "url": "https://github.com/Rullst/Rullst/commit/901c61438bfc7b6e088b3c08f7157a470a38c05e"
+        },
+        "date": 1797922866774,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 633,
+            "range": "± 30",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 484,
+            "range": "± 18",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1131,
+            "range": "± 52",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 3120,
+            "range": "± 135",
             "unit": "ns/iter"
           }
         ]
