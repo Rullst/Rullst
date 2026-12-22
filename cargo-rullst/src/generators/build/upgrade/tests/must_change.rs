@@ -97,35 +97,60 @@ fn the_guide_link_follows_the_project_version() {
     let alpha6 = format!("{}#{}", report::GUIDE, report::ALPHA6_CHECKLIST);
     let rc1 = format!("{}#{}", report::GUIDE, report::RC1_CHECKLIST);
     let rc2 = format!("{}#{}", report::GUIDE, report::RC2_CHECKLIST);
+    let chain = [&alpha2, &alpha3, &alpha4, &alpha5, &alpha6, &rc1, &rc2];
     let target_13_0 = Version::parse("13.0.0").unwrap();
-    for (current, expected) in [
-        (None, table.to_string()),
-        (Some("12.3.0"), table.to_string()),
-        (Some("13.0.0-alpha.0"), table.to_string()),
-        (Some("13.0.0-alpha.1"), table.to_string()),
-        (Some("13.0.0-alpha"), table.to_string()),
-        (Some("13.0.0-alpha.x"), table.to_string()),
-        (Some("13.0.0-alpha.2"), alpha2.clone()),
-        (Some("13.0.0-alpha.3"), alpha3.clone()),
-        (Some("13.0.0-alpha.4"), alpha4.clone()),
-        (Some("13.0.0-alpha.5"), alpha5.clone()),
-        (Some("13.0.0-alpha.6"), alpha6.clone()),
-        (Some("13.0.0-alpha.7"), alpha6.clone()),
-        (Some("13.0.0-beta.1"), alpha6.clone()),
-        (Some("13.0.0-rc.0"), alpha6.clone()),
-        (Some("13.0.0-rc.x"), alpha6.clone()),
-        (Some("13.0.0-rc.1"), rc1.clone()),
-        (Some("13.0.0-rc.2"), rc2.clone()),
-        (Some("13.0.0-rc.3"), rc2.clone()),
-        (Some("13.0.0"), table.to_string()),
-        (Some("13.1.0-rc.1"), table.to_string()),
-        (Some("13.0.1-rc.1"), table.to_string()),
-        (Some("14.0.0-alpha.3"), table.to_string()),
+    // The position of the first linked checklist; the later ones follow.
+    for (current, first) in [
+        (None, None),
+        (Some("12.3.0"), None),
+        (Some("13.0.0-alpha.0"), None),
+        (Some("13.0.0-alpha.1"), None),
+        (Some("13.0.0-alpha"), None),
+        (Some("13.0.0-alpha.x"), None),
+        (Some("13.0.0-alpha.2"), Some(0)),
+        (Some("13.0.0-alpha.3"), Some(1)),
+        (Some("13.0.0-alpha.4"), Some(2)),
+        (Some("13.0.0-alpha.5"), Some(3)),
+        (Some("13.0.0-alpha.6"), Some(4)),
+        (Some("13.0.0-alpha.7"), Some(4)),
+        (Some("13.0.0-beta.1"), Some(4)),
+        (Some("13.0.0-rc.0"), Some(4)),
+        (Some("13.0.0-rc.x"), Some(4)),
+        (Some("13.0.0-rc.1"), Some(5)),
+        (Some("13.0.0-rc.2"), Some(6)),
+        (Some("13.0.0-rc.3"), Some(6)),
+        (Some("13.0.0"), None),
+        (Some("13.1.0-rc.1"), None),
+        (Some("13.0.1-rc.1"), None),
+        (Some("14.0.0-alpha.3"), None),
     ] {
+        let expected = first.map_or_else(
+            || vec![table.to_string()],
+            |first| chain[first..].iter().map(ToString::to_string).collect(),
+        );
         assert_eq!(
             report::guide_urls(&selection(current, false), &target_13_0),
-            [expected],
+            expected,
             "{current:?}"
+        );
+    }
+    // Only the releases up to the target: #896.
+    for (target, last) in [
+        ("13.0.0-alpha.5", 3),
+        ("13.0.0-alpha.6", 3),
+        ("13.0.0-rc.1", 4),
+        ("13.0.0-rc.2", 5),
+    ] {
+        assert_eq!(
+            report::guide_urls(
+                &selection(Some("13.0.0-alpha.5"), false),
+                &Version::parse(target).unwrap()
+            ),
+            chain[3..=last]
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            "{target}"
         );
     }
     // --all-rules reports the 12.x changes too, which the table lists.
@@ -136,7 +161,7 @@ fn the_guide_link_follows_the_project_version() {
 }
 
 /// A 13.0 application upgrading to 13.1 also reads the 13.0 to 13.1
-/// section (#1006), after its prerelease's own checklist (#1010).
+/// section (#1006), after the checklists of the prereleases (#1010).
 #[test]
 fn a_13_1_target_adds_the_13_0_to_13_1_checklist() {
     let table = rules::MIGRATION_GUIDE_URL.to_string();
@@ -155,13 +180,20 @@ fn a_13_1_target_adds_the_13_0_to_13_1_checklist() {
         (
             "13.0.0-rc.1",
             "13.1.0",
-            vec![link("upgrading-an-rc1-application-to-rc2"), v13_1.clone()],
+            vec![
+                link("upgrading-an-rc1-application-to-rc2"),
+                link("upgrading-an-rc2-application-to-1300"),
+                v13_1.clone(),
+            ],
         ),
         (
             "13.0.0-alpha.5",
             "13.2.0",
             vec![
                 link("upgrading-an-alpha5-application-to-alpha6"),
+                link("upgrading-an-alpha6-application-to-rc1"),
+                link("upgrading-an-rc1-application-to-rc2"),
+                link("upgrading-an-rc2-application-to-1300"),
                 v13_1.clone(),
             ],
         ),

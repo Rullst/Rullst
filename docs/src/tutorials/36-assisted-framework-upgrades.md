@@ -417,9 +417,9 @@ cargo rullst upgrade --dry-run --from 13.0.0-alpha.5
 
 The plan then names both versions (`Rules: introduced after
 13.0.0-alpha.5, passed with --from (this project uses 13.0.0-alpha.6); …`)
-and links the checklist for the `--from` version (only that one: with
-`--from 13.0.0-alpha.5 --to 13.0.0-rc.1`, follow the alpha.6 to rc.1
-checklist after the alpha.5 to alpha.6 one). `--from` cannot be newer
+and links the checklist for the `--from` version and those of every later
+release up to the target, in reading order (since the 13.1.0-rc.2 CLI; earlier
+CLIs link only the first one and the 13.0 to 13.1 one). `--from` cannot be newer
 than the project's version, which would skip rules the project was never
 checked against, and cannot be combined with `--all-rules`. It is refused
 when the project's version cannot be read from its manifests or
@@ -456,7 +456,8 @@ checklist for the application's version: the alpha.2 one for alpha.2, the
 alpha.3 one for alpha.3, the alpha.4 one for alpha.4, the alpha.5 one for
 alpha.5, the alpha.6 one for alpha.6 and later 13.0 prereleases (since the
 13.0.0-rc.1 CLI; the 13.0.0-alpha.6 CLI gives the alpha.5 one for alpha.5 and
-later, earlier CLIs the alpha.4 one), otherwise the table) and
+later, earlier CLIs the alpha.4 one), otherwise the table), `migration_guides`
+(that link and the checklists of the later releases up to the target) and
 `rule_selection`: `current_version` (the application's Rullst version, or
 `null` when it cannot be read), `from_version` (the `--from` version, or
 `null`; since the 13.0.0-rc.1 CLI), `all_rules` (`--all-rules`, and always

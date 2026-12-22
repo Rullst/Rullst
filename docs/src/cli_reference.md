@@ -570,8 +570,8 @@ alone on the line above it, records that the location was reviewed: the plan
 leaves it out, still reports the rule's other locations in that file, and
 counts the marked locations (`finding_counts.reviewed` in JSON). Must-change
 findings ignore the marker. The plan ends with a link to the migration guide's
-checklist for the project's version (alpha.2, alpha.3, or alpha.4 and later
-prereleases), or to the table of changes.
+checklist for the project's version and the checklists of the later releases
+up to the target, or to the table of changes.
 Each rule records the release that introduced its change. The plan reads the
 project's Rullst version (the oldest version a Rullst requirement admits or
 `Cargo.lock` holds); for a project already on a 13.0 prerelease it applies only

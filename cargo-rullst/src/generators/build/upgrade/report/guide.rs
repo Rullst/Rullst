@@ -1,6 +1,6 @@
 //! The sections of the v13 migration guide a plan links: the checklist for
-//! the project's version, then the 13.0 to 13.1 one when the target is 13.1
-//! or later, or the table of changes from 12.1.0.
+//! the project's version, then the ones of every later release up to the
+//! target, or the table of changes from 12.1.0.
 
 use super::super::rules::{self, RuleSelection};
 use semver::Version;
@@ -28,6 +28,19 @@ pub(in super::super) const RC2_CHECKLIST: &str = "upgrading-an-rc2-application-t
 /// of 13.1.
 pub(in super::super) const V13_1_CHECKLIST: &str = "upgrading-a-130-application-to-131";
 
+/// The checklists in reading order, each with the release it ends at.
+const CHAIN: [(&str, &str); 8] = [
+    (ALPHA2_CHECKLIST, "13.0.0-alpha.3"),
+    (ALPHA3_CHECKLIST, "13.0.0-alpha.4"),
+    (ALPHA4_CHECKLIST, "13.0.0-alpha.5"),
+    (ALPHA5_CHECKLIST, "13.0.0-alpha.6"),
+    (ALPHA6_CHECKLIST, "13.0.0-rc.1"),
+    (RC1_CHECKLIST, "13.0.0-rc.2"),
+    (RC2_CHECKLIST, "13.0.0"),
+    // The 13.1 prereleases carry the changes of 13.1 too.
+    (V13_1_CHECKLIST, "13.1.0-alpha"),
+];
+
 /// The checklist for an application on the 13.0 prerelease `current`, if
 /// the guide has one: alpha.2 to alpha.6 and rc.1 have their own, a later
 /// release candidate gets the rc.2 one, and a later alpha or a beta the
@@ -51,29 +64,33 @@ fn prerelease_checklist(current: &Version) -> Option<&'static str> {
 }
 
 /// The checklists, in order, for an application on `current` upgrading to
-/// `target`: a 13.0 prerelease gets its own (none for alpha.1, which needs the
-/// table), and a 13.0 prerelease or release, or a 13.1 prerelease, also gets
-/// the 13.0 to 13.1 one when `target` is 13.1 or later. Other versions get
-/// none.
+/// `target`: the project's own one, then each later one whose release `target`
+/// has reached. A 13.0 prerelease starts at its own (alpha.1 has none and
+/// needs the table), a 13.0 release or a 13.1 prerelease at the 13.0 to 13.1
+/// one, which applies only to a 13.1 or later target. Other versions get none.
 fn checklists(current: &Version, target: &Version) -> Vec<&'static str> {
-    let first = match (
+    let own = match (
         current.major,
         current.minor,
         current.patch,
         current.pre.is_empty(),
     ) {
-        (13, 0, 0, false) => match prerelease_checklist(current) {
-            Some(checklist) => Some(checklist),
-            None => return Vec::new(),
-        },
-        (13, 0, _, true) | (13, 1, 0, false) => None,
-        _ => return Vec::new(),
+        (13, 0, 0, false) => prerelease_checklist(current),
+        (13, 0, _, true) | (13, 1, 0, false) => Some(V13_1_CHECKLIST),
+        _ => None,
     };
-    let mut found: Vec<&'static str> = first.into_iter().collect();
-    if target.major == 13 && target.minor >= 1 {
-        found.push(V13_1_CHECKLIST);
-    }
-    found
+    let reached = |release: &str| {
+        target.major == 13 && Version::parse(release).is_ok_and(|release| release <= *target)
+    };
+    CHAIN
+        .iter()
+        .skip_while(|(checklist, _)| own != Some(*checklist))
+        .filter(|(checklist, release)| {
+            // A prerelease's own checklist is linked even for its own version.
+            (own == Some(*checklist) && *checklist != V13_1_CHECKLIST) || reached(release)
+        })
+        .map(|(checklist, _)| *checklist)
+        .collect()
 }
 
 /// The parts of the guide the plan links, in reading order: the checklists
