@@ -217,6 +217,22 @@ pub(super) fn symlinked_project(temporary: &Path) -> PathBuf {
 mod tests {
     use super::*;
 
+    #[test]
+    fn only_directories_that_do_not_exist_are_listed_as_created() {
+        let temporary = tempfile::tempdir().expect("temporary directory");
+        let existing = temporary.path().join("empty");
+        fs::create_dir(&existing).expect("existing directory");
+        assert_eq!(
+            missing_directories(&existing.join("one/two/file.rs")),
+            [existing.join("one/two"), existing.join("one")]
+        );
+        assert!(missing_directories(&existing.join("file.rs")).is_empty());
+        assert_eq!(
+            missing_directories(Path::new("no-such-directory-here/file.rs")),
+            [PathBuf::from("no-such-directory-here")]
+        );
+    }
+
     #[cfg(unix)]
     #[test]
     fn created_files_are_readable_and_replaced_files_keep_their_mode() {
