@@ -165,7 +165,13 @@ pub(super) async fn payment_check(
     )
     .send_json()
     .await?;
-    confirmation(request, transaction_nsu, &check)
+    let payment = confirmation(request, transaction_nsu, &check)?;
+    if payment.is_paid() && !super::binding::bind(handle, transaction_nsu, request.reference()) {
+        return Err(CapitalError::InvalidCharge(
+            "InfinitePay transaction already confirmed another order".into(),
+        ));
+    }
+    Ok(payment)
 }
 
 /// `paid: true` only when InfinitePay matched every identifier; the amount is

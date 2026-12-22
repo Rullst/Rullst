@@ -9,6 +9,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 
 mod api;
+mod binding;
 
 /// InfinitePay's public Checkout API.
 const API_BASE: &str = "https://api.checkout.infinitepay.io";
@@ -44,6 +45,13 @@ const API_BASE: &str = "https://api.checkout.infinitepay.io";
 ///   carries `capture_method` as the
 ///   [`payment_method`](OneOffPayment::payment_method) (`pix`, `credit_card`)
 ///   and `installments` as [`installments`](OneOffPayment::installments).
+///   Since 13.1.0 a transaction confirmed paid for one order fails with
+///   [`CapitalError::InvalidCharge`] when it is confirmed for another order,
+///   whatever `payment_check` answers. The record is process-wide (every
+///   adapter shares it), keeps the most recent 65,536 paid transactions and
+///   is lost on restart: store
+///   [`transaction_id`](OneOffPayment::transaction_id) under a unique
+///   constraint in the application.
 /// - InfinitePay has no subscriptions, customer portal, metered usage,
 ///   coupons, trials or sandbox: those operations, and plan-only
 ///   `create_checkout_session` with a live handle, return
@@ -377,3 +385,7 @@ mod tests;
 #[cfg(test)]
 #[path = "infinitepay_details_tests.rs"]
 mod details_tests;
+
+#[cfg(test)]
+#[path = "infinitepay_binding_tests.rs"]
+mod binding_tests;
