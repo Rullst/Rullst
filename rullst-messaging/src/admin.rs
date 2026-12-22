@@ -158,3 +158,56 @@ impl PurgeReceipt {
         self.removed
     }
 }
+
+/// Request to retire one consumer group of one topic (13.1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RetireGroupRequest {
+    topic: TopicName,
+    group: ConsumerGroup,
+}
+
+impl RetireGroupRequest {
+    /// Names the group to retire.
+    pub fn try_new(topic: impl Into<String>, group: impl Into<String>) -> Result<Self> {
+        Ok(Self {
+            topic: TopicName::try_new(topic)?,
+            group: ConsumerGroup::try_new(group)?,
+        })
+    }
+
+    pub(crate) fn topic(&self) -> &TopicName {
+        &self.topic
+    }
+
+    pub(crate) fn group(&self) -> &ConsumerGroup {
+        &self.group
+    }
+}
+
+/// Result of retiring a consumer group (13.1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RetireGroupReceipt {
+    retired: bool,
+    unfinished: usize,
+}
+
+impl RetireGroupReceipt {
+    pub(crate) fn new(retired: bool, unfinished: usize) -> Self {
+        Self {
+            retired,
+            unfinished,
+        }
+    }
+
+    /// Returns whether the group was registered and is now removed; `false`
+    /// when no such group existed, for example on a repeated call.
+    pub fn was_retired(&self) -> bool {
+        self.retired
+    }
+
+    /// Returns how many messages the group had neither acknowledged nor
+    /// dead-lettered (pending or in flight) when it was removed.
+    pub fn unfinished(&self) -> usize {
+        self.unfinished
+    }
+}

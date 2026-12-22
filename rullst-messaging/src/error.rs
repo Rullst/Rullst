@@ -75,6 +75,13 @@ pub enum MessagingError {
     /// A remote frame is malformed, non-canonical, oversized, or violates envelope bounds.
     #[error("messaging wire envelope is invalid")]
     InvalidWireEnvelope,
+    /// The broker does not implement this operation (13.1): an external
+    /// `MessageAdmin` implementation that keeps a newer method's default body.
+    #[error("messaging operation {operation} is not supported by this broker")]
+    Unsupported {
+        /// Static operation label.
+        operation: &'static str,
+    },
     /// An internal invariant failed closed instead of losing or acknowledging a message.
     #[error("messaging state invariant failed at {context}")]
     InternalState {

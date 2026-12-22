@@ -153,6 +153,27 @@ pub(crate) fn validate_header_value(value: &str) -> Result<()> {
     Ok(())
 }
 
+/// Adds one payload to a receive batch's byte total, or returns `None` when
+/// the opt-in ceiling stops the batch before it. The first message of a
+/// batch is always admitted, so a payload larger than the ceiling is still
+/// delivered on its own.
+pub(crate) fn within_receive_limit(
+    batch_bytes: usize,
+    payload_bytes: usize,
+    batch_has_messages: bool,
+    limit: Option<usize>,
+) -> Result<Option<usize>> {
+    let total = batch_bytes
+        .checked_add(payload_bytes)
+        .ok_or(MessagingError::InternalState {
+            context: "receive byte accounting",
+        })?;
+    Ok(match limit {
+        Some(limit) if batch_has_messages && total > limit => None,
+        _ => Some(total),
+    })
+}
+
 #[cfg(test)]
 #[path = "validation_tests.rs"]
 mod tests;

@@ -5,8 +5,8 @@ use super::{
 use crate::{
     AckToken, DeadLetter, DeadLetterQuery, Delivery, FailureCode, MessageAdmin, MessageBroker,
     MessageEnvelope, MessageId, PublishReceipt, PublishRequest, PurgeReceipt, PurgeRequest,
-    ReceiveRequest, Result, RetryDisposition, StartPosition, SubscriptionReceipt,
-    SubscriptionRequest, WireEnvelopeCodec,
+    ReceiveRequest, Result, RetireGroupReceipt, RetireGroupRequest, RetryDisposition,
+    StartPosition, SubscriptionReceipt, SubscriptionRequest, WireEnvelopeCodec,
 };
 use redis::Value;
 use std::time::Duration;
@@ -16,6 +16,7 @@ const SUBSCRIBE: &str = include_str!("scripts/subscribe.lua");
 const RECEIVE: &str = include_str!("scripts/receive.lua");
 const SETTLE: &str = include_str!("scripts/settle.lua");
 const ADMIN: &str = include_str!("scripts/admin.lua");
+const RETIRE: &str = include_str!("scripts/retire.lua");
 
 fn bytes(value: impl ToString) -> Vec<u8> {
     value.to_string().into_bytes()
@@ -319,6 +320,35 @@ impl MessageAdmin for RedisBroker {
                     return Err(corrupt());
                 }
                 Ok(PurgeReceipt::new(removed))
+            }
+        }
+    }
+
+    async fn retire_group(&self, request: RetireGroupRequest) -> Result<RetireGroupReceipt> {
+        match &self.backend {
+            Backend::Mock(mock) => mock.retire_group(request).await,
+            Backend::Remote(remote) => {
+                let values = remote
+                    .run(
+                        RETIRE,
+                        vec![
+                            topic(request.topic().as_str()),
+                            group(request.topic().as_str(), request.group().as_str()),
+                        ],
+                    )
+                    .await?;
+                if values.len() != 2 {
+                    return Err(corrupt());
+                }
+                let retired: u8 = field(&values, 0)?;
+                let unfinished: usize = field(&values, 1)?;
+                if retired > 1
+                    || (retired == 0 && unfinished != 0)
+                    || unfinished > remote.config.broker.max_retained_messages()
+                {
+                    return Err(corrupt());
+                }
+                Ok(RetireGroupReceipt::new(retired == 1, unfinished))
             }
         }
     }
