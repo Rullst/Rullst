@@ -200,7 +200,17 @@ Expected answers remain in the trusted grader; worker outputs are bounded data,
 not a passing-grade authority. Cancellation/expiry fence late results; worker
 loss never means success. A runner that stops an attempt at the wall limit and
 confirms its teardown reports `Rejected(TimeLimit)`, a `Failed` job distinct
-from a learner's cancellation. The enums a new profile or outcome would extend,
+from a learner's cancellation, before its lease ends. A lease ends 15 seconds
+after the wall limit, counted from the claim, or at the job's expiry when that
+comes first: a job is claimed while more than its wall limit plus 5 seconds
+remain, so the margin can be as short as 6 seconds. Since 13.1
+`LeasedJob::report_margin()` returns that margin, so a runner can stop early
+enough to report, and the opt-in `StoreConfig::strict_lease_margin()` claims,
+queues again after reconciliation and accepts a job only with more than the
+wall limit plus 15 seconds, so every lease has the full margin (`submit` then
+returns `InvalidInput` or `Expired` for shorter lifetimes, and a job with less
+slack ends `Expired` without running). It is not persisted, so every process
+that submits or claims must set it. The default is unchanged from 13.0. The enums a new profile or outcome would extend,
 and the store-returned views, are `#[non_exhaustive]`; `ExecutionProfile` is
 the extension point for another language, while protocol v1 types keep their
 names and wire form. Offline simulation is explicit and cannot establish
@@ -870,9 +880,10 @@ cookies only.
 The same scaffolds generate a password change and a password reset by email
 (`src/controllers/password_controller.rs`, `src/models/password_reset.rs` and
 a `password_reset_tokens` migration) and enable the `mail` feature. Every
-submission is behind CSRF and the per-client `credential_rate_limit`, and every
-new password follows the registration policy (12 characters to 72 bytes) and
-must match its confirmation.
+submission is behind CSRF and `credential_rate_limit` (a budget per client and
+a share per IPv6 /48, kept in the application process), and every new password
+follows the registration policy (12 characters to 72 bytes) and must match its
+confirmation.
 
 - `GET`/`POST /password/change`, behind `auth_middleware`, verifies the current
   password with Argon2id on the bounded blocking pool (an account without a
@@ -1519,6 +1530,25 @@ its notifications: the verifier checks a high-entropy per-resource token in the
 request address, which authenticates only knowledge of that address (no body
 signature, freshness or replay protection), so the handler must confirm the
 notified state with the source before acting.
+Since 13.1.0-rc.2 a handler argument, `security::MachineCaller`
+(`FromRequestParts`), requires that proof: it reads the private
+authentication marker the policy attaches after verification, checks that it
+names the request's method and path (`OriginalUri`, the path the request
+arrived with, so a `nest` prefix inside the application's router does not
+matter) and otherwise rejects with `MachineCallerRejection`: `401`,
+`WWW-Authenticate: Bearer`, `Cache-Control: no-store`, the fixed body
+`Machine request rejected`, access-log layer `machine-caller`. It compares no
+credential and sees none. A route outside the policy, or an application
+without one, therefore fails closed in every environment. The baseline must
+wrap the outermost router, as `Server` does: applied to an inner router that
+is then `nest`ed, the policy matches and marks the inner path (`/c`) while
+the extractor compares the outer one (`/v1/c`), so every request is refused.
+The proof names the path the request arrived with; a handler reached by an
+in-application re-dispatch that rewrites the URI still accepts it, and
+`MachineCaller::route` reports the registered pattern of the original path.
+The machine layer's own `401` carries the same `WWW-Authenticate: Bearer`
+challenge (since 13.1.0-rc.2). The API starter's
+`create_message` and the `make:controller --api` write handlers take it.
 Cookie/Origin/Sec-Fetch-Site inputs are rejected on these routes; body
 size is bounded and WAF/secure headers remain composed. The development
 hot-reload server (`Server::new_hot`) authenticates the same routes in front of
@@ -2221,7 +2251,9 @@ the same server-authoritative controls.
   or its route answers `500`, the WAF adds the rules introduced in 13.1.0
   (see WAF Rules by Behavior Version below), and since 13.1.0-rc.2
   `Server::rate_limit` decides inside the security baseline before the WAF
-  and CSRF (see WAF Body Screening and Rate-Limit Order below); `apply_security_baseline_shared`
+  and CSRF (see WAF Body Screening and Rate-Limit Order below), and the
+  CSRF middleware withholds its cookie from every response that a shared
+  cache may store (see CSRF Cookie on Cacheable Responses below); `apply_security_baseline_shared`
   offers the same shared-`Arc` baseline for custom routers, and removes an
   owned `SecurityConfig` that a layer outside it installed, so the innermost
   baseline's configuration is the one its middlewares read;
@@ -2246,7 +2278,9 @@ the same server-authoritative controls.
   (the CSRF check, machine-endpoint authentication, the enforcing WAF, the
   rate limiter, Traffic Shield, lifecycle admission) is written too, by a
   layer outside them, with ` refused by <layer>` (`csrf`,
-  `machine-endpoint`, `waf`, `rate-limit`, `traffic-shield`, `lifecycle`)
+  `machine-endpoint`, `waf`, `rate-limit`, `traffic-shield`, `lifecycle`,
+  `body-timeout`; and `machine-caller` for a handler's `MachineCaller`
+  argument, written by the inner access log)
   after the elapsed time; the layer marks its response, and a refusal inside
   the application's router is written once, by the inner access log. The
   hot-reload server of `cargo rullst dev` does the same.
@@ -2321,6 +2355,29 @@ the same server-authoritative controls.
   CSRF middleware never sets its cookie on a response that shared caches may
   store (a `Cache-Control` with `public` or `s-maxage` and without `private`
   or `no-store`).
+* **CSRF Cookie on Cacheable Responses (13.1):** A first `GET` or `HEAD`
+  without a valid `rullst_csrf` cookie mints a token, and the cookie that
+  carries it must never reach a shared cache, which would serve one
+  visitor's token to others. Under RFC 9111 section 3 a shared cache may
+  store any response with explicit freshness or a heuristically cacheable
+  status unless it has `no-store` or `private`; `no-cache` and
+  `must-revalidate` only require revalidation, after which a `304` without
+  `Set-Cookie` lets the cache serve the stored one. Without
+  `[app] behavior = "13.1"` the cookie is withheld only from a response whose
+  `Cache-Control` has `public` or `s-maxage` and neither `private` nor
+  `no-store`. With `behavior = "13.1"` it is withheld from every response
+  that has a `Cache-Control` naming neither `no-store` nor a `private` that
+  covers `Set-Cookie` (unqualified, or `private="…"` listing `Set-Cookie`;
+  a qualified `private` naming other fields still lets a shared cache store
+  the cookie). A response without `Cache-Control` keeps the cookie, because
+  the secure headers outside CSRF label it `no-store`. The handler still
+  receives `CsrfToken`, so a page that renders a form for a first-time
+  visitor keeps `no-store` or sets `private`; withholding was chosen over
+  adding `private` to such a response because it leaves the application's
+  cache policy as written. `Server` passes the project's `[app] behavior`;
+  `csrf_middleware` and `apply_security_baseline` outside `Server` read a
+  `BehaviorVersion` request extension, else the process-global
+  configuration.
 * **Strict Transport Security (v13):** `headers_middleware` adds
   `Strict-Transport-Security` when the response has none, built from
   `[security]` `hsts_max_age_seconds` (default 31,536,000),
@@ -2378,8 +2435,24 @@ the same server-authoritative controls.
   `onload`/`onerror`/`onfocus`/`onmouseover` at a word start followed by
   optional spaces and `=`; numeric HTML character references of printable
   ASCII decoded as a browser reads them (leading zeros, optional `;`); a
-  second percent-decoding pass, also of the path; and the content of MySQL
-  executable comments (`/*!50000 … */`) checked in place of the comment.
+  second percent-decoding pass, also of the path; the content of MySQL
+  executable comments (`/*!50000 … */`) checked in place of the comment;
+  and, since 13.1.0-rc.2, `sleep` called with whitespace or a closed comment
+  before its parenthesis when the argument is a number closed at once
+  (`5`, `.5`, `'5'`), a number followed by an operator and `(`, numbers
+  joined by `+` or `*` and closed at once, a nested expression (`(`, `if(`,
+  `if (`) or a `case when` expression, and not when `sleep` continues a word
+  after a letter (a range or fraction of plain numbers, such as
+  "sleep (7-9 hours)" or "sleep (1/2)", passes); `pg_sleep`,
+  `pg_sleep_for` and `pg_sleep_until` called with or without one space
+  before the parenthesis; and `javascript:` with tabs, line feeds or
+  carriage returns between its characters, raw or as character references
+  (decimal or hexadecimal with any leading zeros and an optional `;`,
+  `&tab;`, `&newline;`), judged with them taken out in the context that
+  applies to `javascript:`. The default JSON path still reads a duplicated
+  key as `serde_json::Value` does (the last value), which is what Rullst's
+  extractors read: `Json<T>` with a derived struct refuses duplicate
+  fields, and a map or `Value` keeps the last one.
   These refuse ordinary content (inline SVG, `window.onload = init`), which
   is why they are opt-in. `Server` passes the project's setting; outside it
   `waf_middleware` and `apply_security_baseline` read a `BehaviorVersion`

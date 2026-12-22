@@ -17,9 +17,25 @@ fn controller_names_must_produce_rust_identifiers() {
 fn api_controllers_extract_json_bodies() {
     let source = render_controller_source("ProductController", true);
     assert!(source.contains("use rullst::extract::{Json, Path};"));
-    assert!(source.contains("pub async fn store(Json(_payload): Json<CreateDto>)"));
+    assert!(source.contains("Json(_payload): Json<CreateDto>"));
     assert!(source.contains("Json(_payload): Json<UpdateDto>"));
     assert!(!source.contains("Form"));
+    // Every write handler refuses a request no machine endpoint authenticated.
+    assert!(source.contains("use rullst::security::MachineCaller;"));
+    for handler in ["store", "update", "delete"] {
+        let start = source
+            .find(&format!("pub async fn {handler}("))
+            .expect("write handler");
+        let signature = &source[start..start + source[start..].find('{').expect("body")];
+        assert!(signature.contains("_caller: MachineCaller"), "{signature}");
+    }
+    for reader in ["index", "show"] {
+        let start = source
+            .find(&format!("pub async fn {reader}("))
+            .expect("read handler");
+        let signature = &source[start..start + source[start..].find('{').expect("body")];
+        assert!(!signature.contains("MachineCaller"), "{signature}");
+    }
     syn::parse_file(&source).expect("generated API controller should parse");
 
     let html = render_controller_source("ProductController", false);

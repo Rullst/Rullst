@@ -148,8 +148,12 @@ própria camada `csrf_middleware`, os grupos vêm antes dessa camada. O
 `router()` do starter SaaS mostra as mesmas rotas registradas uma a uma.
 
 O `credential_rate_limit` permite dez envios por minuto para cada cliente que
-se conecta. Atrás de um proxy reverso, configure `[security] trusted_proxies`
-para que os clientes não dividam o limite do proxy.
+se conecta (um endereço IPv4 ou um /64 IPv6) e 120 por minuto para os clientes
+de um mesmo /48 IPv6 juntos, para que os /64 de uma alocação não recebam dez
+cada um (os assinantes de uma operadora residencial ou móvel podem dividir um
+/48 e, então, essa cota). Os dois limites ficam no processo da aplicação. Atrás
+de um proxy reverso, configure `[security] trusted_proxies` para que os
+clientes não dividam o limite do proxy.
 
 Os e-mails de redefinição passam pela fachada `Mail`: defina `MAIL_DRIVER` e
 `MAIL_FROM` para staging e produção, e `RULLST_PUBLIC_ORIGIN` com a origem
