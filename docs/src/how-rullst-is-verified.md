@@ -244,8 +244,8 @@ says plainly that an assistant is not an independent human reviewer.
   [maturity tiers](maturity.md#what-the-documentation-tells-you)). Several
   providers have never run against a real account at all: Microsoft, Apple,
   Auth0, AWS Cognito, Facebook, X, Discord, LinkedIn and generic OpenID Connect
-  sign-in; OpenAI, Anthropic Claude, DeepSeek and Ollama; AWS SES and
-  SendPulse; and the S3/R2 adapter of `rullst-media`. Turso, Meilisearch,
+  sign-in; OpenAI, Anthropic Claude, DeepSeek and Ollama; AWS SES;
+  and the S3/R2 adapter of `rullst-media`. Turso, Meilisearch,
   SurrealDB, Redis, MySQL and pgvector ran only against local containers. See
   the [changelog's rc.1 Known limitations](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1300-rc1---2026-11-24)
   and the tracking issue [#801](https://github.com/Rullst/Rullst/issues/801).
