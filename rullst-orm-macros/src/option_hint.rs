@@ -163,6 +163,8 @@ mod tests {
         ] {
             assert_eq!(closest(given, ORM_FIELD_OPTIONS), expected, "{given}");
         }
+        // One edit of a three-letter word is still fewer than half of it.
+        assert_eq!(closest("ulr", NEXUS_FIELD_KINDS), Some("url"));
         // `table` is one edit away too, but `lable` has the letters of `label`.
         assert_eq!(closest("lable", &["table", "label"]), Some("label"));
         assert_eq!(
