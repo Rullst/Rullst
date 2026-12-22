@@ -122,6 +122,11 @@ impl CloudStorageConfig {
     }
 
     /// Sets finite limits: 1 byte–256 MiB and 1 millisecond–120 seconds.
+    ///
+    /// The object limit bounds what `Storage::put` and `Storage::get` hold in
+    /// memory. SQLite backup snapshots are streamed and are limited by their
+    /// own `max_backup_bytes` instead; each streamed request has this
+    /// deadline, or one second per MiB it moves when that is longer.
     pub fn with_limits(
         mut self,
         max_object_bytes: usize,
@@ -137,17 +142,6 @@ impl CloudStorageConfig {
         self.max_object_bytes = max_object_bytes;
         self.timeout = timeout;
         Ok(self)
-    }
-
-    /// Limits of a SQLite backup destination built from `RULLST_BACKUP_*`
-    /// settings: the backup's own size limit (at most 256 MiB, checked by
-    /// `SqliteBackupConfig::validate`) and a deadline sized for an upload of
-    /// that much, which may exceed the 120 s that `with_limits` accepts.
-    #[cfg(all(not(target_arch = "wasm32"), feature = "orm"))]
-    pub(crate) fn with_backup_limits(mut self, max_object_bytes: usize, timeout: Duration) -> Self {
-        self.max_object_bytes = max_object_bytes;
-        self.timeout = timeout;
-        self
     }
 
     /// Explicitly enables a literal-loopback HTTP(S) endpoint for development tests.
