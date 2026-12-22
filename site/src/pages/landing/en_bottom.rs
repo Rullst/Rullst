@@ -66,6 +66,7 @@ pub fn integrations() -> Markup {
                         <li><b>"InfinitePay"</b>" (a real Pix payment in the 13.0.0-alpha.5 acceptance run and a real credit card payment in a test application)"</li>
                         <li><b>"Bunny Stream"</b>", "<b>"Resend"</b>", "<b>"SMTP"</b>" mail, "<b>"Google Gemini"</b>", "<b>"Google"</b>" sign-in and "<b>"GitHub"</b>" sign-in (used by the maintainer's production applications, with no automated test against a live account)"</li>
                         <li><b>"SendPulse"</b>" mail (a manual run on 22 December 2026 on its demo plan: a plain message and one with an attachment arrived)"</li>
+                        <li><b>"Discord"</b>" sign-in (a manual run on 22 December 2026: two sign-ins, the profile with a verified e-mail address, renewing and revoking access, and a cancelled sign-in)"</li>
                         <li><b>"PostgreSQL"</b>" and "<b>"SQLite"</b>" (in production in the maintainer's applications, besides CI)"</li>
                         <li>"The OpenAI-compatible AI adapter (validated with "<b>"Groq"</b>", an OpenAI-compatible provider, not with OpenAI)"</li>
                     </ul>" "
@@ -91,7 +92,7 @@ pub fn integrations() -> Markup {
                     <ul>
                         <li><b>"AWS SES"</b>" mail"</li>
                         <li><b>"OpenAI"</b>" and "<b>"Anthropic Claude"</b>", and the "<b>"DeepSeek"</b>" and "<b>"Ollama"</b>" presets of the OpenAI-compatible adapter"</li>
-                        <li><b>"Microsoft"</b>", "<b>"Apple"</b>", "<b>"Auth0"</b>", "<b>"AWS Cognito"</b>", "<b>"Facebook"</b>", "<b>"X (Twitter)"</b>", "<b>"Discord"</b>", "<b>"LinkedIn"</b>" and generic "<b>"OpenID Connect"</b>" sign-in"</li>
+                        <li><b>"Microsoft"</b>", "<b>"Apple"</b>", "<b>"Auth0"</b>", "<b>"AWS Cognito"</b>", "<b>"Facebook"</b>", "<b>"X (Twitter)"</b>", "<b>"LinkedIn"</b>" and generic "<b>"OpenID Connect"</b>" sign-in"</li>
                         <li>"The "<b>"S3/R2"</b>" adapter of "<code>"rullst-media"</code></li>
                     </ul>" "
                     <a href="/Rullst/book/provider-conformance.html">"Provider conformance kits ↗"</a>

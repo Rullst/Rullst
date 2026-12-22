@@ -137,7 +137,13 @@ Official support for 11 core providers:
 7. **Facebook**
 8. **X (Twitter)** (Strict PKCE requirement; confidential clients authenticate
    to the token endpoint with HTTP Basic, `client_secret_basic`)
-9. **Discord**
+9. **Discord** (no automated test runs against a live account. A manual run on
+   22 December 2026, with `begin_login`/`finish_login`, signed in twice with
+   the same `ConnectUser::id`, a verified e-mail address and an avatar, renewed
+   the access, revoked each kind of token and saw it refused afterwards;
+   Discord also refused a wrong client secret, and a cancelled sign-in was
+   `LoginError::Denied`. `name` is the username; the display name is
+   `raw_data["global_name"]`)
 10. **LinkedIn**
 11. **OIDC (OpenID Connect Custom Provider)** (sends the client secret in the
     token request body unless discovery lists `client_secret_basic` without
