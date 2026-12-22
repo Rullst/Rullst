@@ -467,11 +467,14 @@ jobs:
               # and no other pull-request job runs. ORM, Studio, Nexus and the
               # facade keep their SQLite suites in this profile; Mail and
               # Connect test what a missing provider feature answers.
+              # The workspace job already runs the three skipped database
+              # matrices in this same profile.
               cargo test --locked --no-fail-fast \
                 -p rullst-orm -p rullst-studio -p rullst-nexus -p rullst \
                 -p rullst-mail -p rullst-connect \
                 --features rullst-orm/drivers-all,rullst/orm,rullst/drivers-all,rullst/queue-sqlite,rullst/oauth \
-                --lib --bins --tests
+                --lib --bins --tests -- --skip test_matrix_postgres_crud \
+                --skip test_matrix_mysql_crud --skip test_matrix_mariadb_crud
               cargo test -p rullst-orm --no-default-features \
                 --test missing_driver_test --locked
               cargo test -p rullst-core --no-default-features --locked \
