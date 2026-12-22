@@ -355,3 +355,111 @@ async fn existing_symlinks_are_rejected_without_modifying_the_target() {
     ));
     assert_eq!(std::fs::read(&target).unwrap(), b"preserve this file");
 }
+
+#[tokio::test]
+async fn a_clock_in_milliseconds_does_not_stop_the_store() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = SqliteReplayStore::open(directory.path().join("replay.sqlite"), 4)
+        .await
+        .unwrap();
+    replay::refuses_times_that_are_not_unix_seconds(&store).await;
+    store.close().await;
+}
+
+#[tokio::test]
+async fn a_version_1_file_gains_the_subject_limit_and_keeps_its_claims() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("replay.sqlite");
+    let old = SqliteReplayStore::open(&path, 4).await.unwrap();
+    assert!(old.claim([9; 32], 950, 900).await.unwrap());
+    let mut database = connection(&path).await;
+    let version = "SELECT schema_version FROM rullst_age_replay_meta";
+    let before: i64 = sqlx::query_scalar(version)
+        .fetch_one(&mut database)
+        .await
+        .unwrap();
+    assert_eq!(before, 1, "opening alone does not migrate");
+
+    let limited = SqliteReplayStore::open(&path, 4)
+        .await
+        .unwrap()
+        .with_subject_limit(subject_limit::two_per_subject())
+        .await
+        .unwrap();
+    let after: i64 = sqlx::query_scalar(version)
+        .fetch_one(&mut database)
+        .await
+        .unwrap();
+    assert_eq!(after, 2);
+    assert!(!limited.claim([9; 32], 950, 900).await.unwrap());
+    // A handle opened before, without the limit, still works.
+    assert!(!old.claim([9; 32], 950, 900).await.unwrap());
+    old.close().await;
+    subject_limit::one_subject_cannot_fill_the_store(&limited).await;
+    limited.close().await;
+
+    // Again on a version 2 file, with claims in it; then without the limit.
+    let again = SqliteReplayStore::open(&path, 4)
+        .await
+        .unwrap()
+        .with_subject_limit(subject_limit::two_per_subject())
+        .await
+        .unwrap();
+    assert!(!again.claim([8; 32], 1250, 1201).await.unwrap());
+    again.close().await;
+    let plain = SqliteReplayStore::open(&path, 4).await.unwrap();
+    assert!(
+        plain
+            .claim_for(&binding(), [10; 32], 1400, 1301)
+            .await
+            .unwrap()
+    );
+    plain.close().await;
+
+    let subjects: Vec<Option<Vec<u8>>> =
+        sqlx::query_scalar("SELECT subject_digest FROM rullst_age_replay_claims")
+            .fetch_all(&mut database)
+            .await
+            .unwrap();
+    assert_eq!(subjects, [None]);
+    database.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn the_documented_repair_of_a_wrong_stored_time_works() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("replay.sqlite");
+    let store = SqliteReplayStore::open(&path, 4).await.unwrap();
+    replay::the_documented_repair_of_a_wrong_stored_time_works(&store, async |now| {
+        let statement = replay::documented_repair("UPDATE rullst_age_replay_meta ", now);
+        let mut database = connection(&path).await;
+        let changed = sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(&mut database)
+            .await
+            .unwrap();
+        assert_eq!(changed.rows_affected(), 1);
+        database.close().await.unwrap();
+    })
+    .await;
+    store.close().await;
+}
+
+#[tokio::test]
+async fn a_subject_limit_refuses_a_file_put_back_to_version_1() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("replay.sqlite");
+    let limited = SqliteReplayStore::open(&path, 4)
+        .await
+        .unwrap()
+        .with_subject_limit(subject_limit::two_per_subject())
+        .await
+        .unwrap();
+    let mut database = connection(&path).await;
+    sqlx::query("UPDATE rullst_age_replay_meta SET schema_version = 1")
+        .execute(&mut database)
+        .await
+        .unwrap();
+    subject_limit::refuses_a_version_1_store(&limited).await;
+    limited.close().await;
+    database.close().await.unwrap();
+}

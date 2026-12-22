@@ -175,6 +175,16 @@ cargo rullst studio
 Core's Artisan handler then serves a smaller local compatibility UI (database,
 AI, telemetry, security, capital and span pages) on `127.0.0.1:5555`, not the
 `rullst-studio` router described on this page.
+Since 13.1.0 it answers only a direct request from a loopback client whose
+`Host` (and `Origin`, when sent) is `localhost` or a loopback address such as
+`127.0.0.1` or `[::1]`, on any port, which includes an SSH port forward
+(`ssh -L`) opened under such a name. These get `403`: another host name,
+`app.localhost` and `localhost.` (with a final dot) included; HTTP/1.0; and a
+request that a proxy or tunnel marked with `Forwarded`, `X-Forwarded-For`,
+`-Host`, `-Proto` or `-Server`, `X-Real-IP`, `Via`, `CF-Connecting-IP` or
+`True-Client-IP`. The command does not start in the staging or production
+environment. Unlike the
+`rullst-studio` router, it also starts in a release build.
 
 ### Authenticated trace producers
 

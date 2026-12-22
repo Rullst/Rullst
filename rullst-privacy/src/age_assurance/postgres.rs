@@ -1,7 +1,7 @@
 //! Atomic replay claims across hosts using one authoritative PostgreSQL database.
 
 use super::{
-    AgeError, ReplayDurability, ReplayStore,
+    AgeError, ReplayDurability, ReplayStore, SubjectBinding, SubjectLimit,
     replay::{nonce_digest, validate_claim},
 };
 #[cfg(test)]
@@ -11,11 +11,20 @@ use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use std::time::Duration;
 
 const SCHEMA_VERSION: i64 = 1;
+/// [`SCHEMA_VERSION`] after [`ADD_SUBJECTS`], which the opt-in subject limit
+/// needs; a store without the limit works with either.
+const SUBJECT_SCHEMA_VERSION: i64 = 2;
 const SCHEMA: &[&str] = &[
     "CREATE SCHEMA rullst_age_replay",
     "CREATE TABLE rullst_age_replay.metadata (id INTEGER PRIMARY KEY CHECK(id = 1), schema_version BIGINT NOT NULL, capacity BIGINT NOT NULL CHECK(capacity BETWEEN 1 AND 100000), last_now BIGINT NOT NULL CHECK(last_now >= 0))",
     "CREATE TABLE rullst_age_replay.claims (nonce_digest BYTEA PRIMARY KEY CHECK(octet_length(nonce_digest) = 32), expires_at BIGINT NOT NULL CHECK(expires_at > 0))",
     "CREATE INDEX claims_expiry ON rullst_age_replay.claims(expires_at)",
+];
+/// Version 2: whose claim it is, `NULL` for one made without a subject limit.
+const ADD_SUBJECTS: &[&str] = &[
+    "ALTER TABLE rullst_age_replay.claims ADD COLUMN subject_digest BYTEA CHECK(subject_digest IS NULL OR octet_length(subject_digest) = 32)",
+    "CREATE INDEX claims_subject ON rullst_age_replay.claims(subject_digest)",
+    "UPDATE rullst_age_replay.metadata SET schema_version = 2 WHERE id = 1",
 ];
 
 /// Shared durable claims for application hosts using the same writable database.
@@ -32,6 +41,7 @@ const SCHEMA: &[&str] = &[
 pub struct PostgresReplayStore {
     pool: PgPool,
     capacity: i64,
+    subject_limit: Option<SubjectLimit>,
 }
 
 impl PostgresReplayStore {
@@ -47,6 +57,42 @@ impl PostgresReplayStore {
     /// Connection strings and SQL errors are never included in returned errors.
     pub async fn connect(url: impl Into<String>, capacity: usize) -> Result<Self, AgeError> {
         Self::open(url.into(), capacity, false).await
+    }
+
+    /// Adds what [`with_subject_limit`](Self::with_subject_limit) needs to the
+    /// schema (13.1.0): deployment work, for the role that ran
+    /// [`initialize`](Self::initialize). It adds a column and marks the schema
+    /// as version 2, keeping its claims, and does nothing when that was done.
+    ///
+    /// Rullst 13.0 and 13.1.0-rc.1 refuse a version 2 schema with
+    /// [`AgeError::StoreConfiguration`], also while they are running, so
+    /// upgrade every application host first. There is no way back.
+    pub async fn prepare_subject_limit(&self) -> Result<(), AgeError> {
+        let mut tx = self.begin().await?;
+        // Locks the metadata row first, as every claim does.
+        if self.metadata(&mut tx).await?.0 == SCHEMA_VERSION {
+            for statement in ADD_SUBJECTS {
+                sqlx::query(*statement)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|_| AgeError::StoreUnavailable)?;
+            }
+        }
+        tx.commit().await.map_err(|_| AgeError::StoreUnavailable)
+    }
+
+    /// Bounds the unexpired claims of each subject in the assessments this
+    /// handle and its clones serve (13.1.0); every host that shares the schema
+    /// needs the same limit and key, or its claims are not counted. [`AgeError::StoreConfiguration`] if
+    /// [`prepare_subject_limit`](Self::prepare_subject_limit) has not run.
+    pub async fn with_subject_limit(mut self, limit: SubjectLimit) -> Result<Self, AgeError> {
+        let mut tx = self.begin().await?;
+        if self.metadata(&mut tx).await?.0 < SUBJECT_SCHEMA_VERSION {
+            return Err(AgeError::StoreConfiguration);
+        }
+        tx.commit().await.map_err(|_| AgeError::StoreUnavailable)?;
+        self.subject_limit = Some(limit);
+        Ok(self)
     }
 
     /// Closes this pool and its clones. Independent application pools remain open.
@@ -84,6 +130,7 @@ impl PostgresReplayStore {
         let store = Self {
             pool,
             capacity: capacity as i64,
+            subject_limit: None,
         };
         if let Err(error) = store.prepare(initialize).await {
             store.pool.close().await;
@@ -138,14 +185,14 @@ impl PostgresReplayStore {
         Ok(())
     }
 
-    async fn metadata(&self, connection: &mut PgConnection) -> Result<i64, AgeError> {
+    async fn metadata(&self, connection: &mut PgConnection) -> Result<(i64, i64), AgeError> {
         let row: Option<(i64, i64, i64)> = sqlx::query_as("SELECT schema_version, capacity, last_now FROM rullst_age_replay.metadata WHERE id = 1 FOR UPDATE")
             .fetch_optional(connection).await.map_err(|_| AgeError::StoreUnavailable)?;
         match row {
-            Some((SCHEMA_VERSION, capacity, last_now))
+            Some((version @ (SCHEMA_VERSION | SUBJECT_SCHEMA_VERSION), capacity, last_now))
                 if capacity == self.capacity && last_now >= 0 =>
             {
-                Ok(last_now)
+                Ok((version, last_now))
             }
             _ => Err(AgeError::StoreConfiguration),
         }
@@ -165,12 +212,17 @@ impl PostgresReplayStore {
     async fn claim_in_transaction(
         &self,
         connection: &mut PgConnection,
+        subject: Option<[u8; 32]>,
         nonce: [u8; 32],
         expires_at: i64,
         now: i64,
     ) -> Result<bool, AgeError> {
         self.storage_configuration(connection).await?;
-        if now < self.metadata(connection).await? {
+        let (version, last_now) = self.metadata(connection).await?;
+        if subject.is_some() && version < SUBJECT_SCHEMA_VERSION {
+            return Err(AgeError::StoreConfiguration);
+        }
+        if now < last_now {
             return Err(AgeError::ClockRollback);
         }
         sqlx::query("UPDATE rullst_age_replay.metadata SET last_now = $1 WHERE id = 1")
@@ -194,31 +246,53 @@ impl PostgresReplayStore {
         if exists {
             return Ok(false);
         }
+        if let (Some(limit), Some(subject)) = (&self.subject_limit, &subject) {
+            let live: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM rullst_age_replay.claims WHERE subject_digest = $1",
+            )
+            .bind(subject.as_slice())
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(|_| AgeError::StoreUnavailable)?;
+            if !limit.admits(usize::try_from(live).unwrap_or(usize::MAX)) {
+                return Err(AgeError::SubjectCapacity);
+            }
+        }
         if self.count(connection).await? >= self.capacity {
             return Err(AgeError::StoreCapacity);
         }
-        sqlx::query(
-            "INSERT INTO rullst_age_replay.claims (nonce_digest, expires_at) VALUES ($1, $2)",
-        )
-        .bind(digest.as_ref())
-        .bind(expires_at)
-        .execute(connection)
-        .await
-        .map_err(|_| AgeError::StoreUnavailable)?;
+        let inserted = match &subject {
+            Some(subject) => {
+                sqlx::query("INSERT INTO rullst_age_replay.claims (nonce_digest, expires_at, subject_digest) VALUES ($1, $2, $3)")
+                    .bind(digest.as_ref())
+                    .bind(expires_at)
+                    .bind(subject.as_slice())
+                    .execute(connection)
+                    .await
+            }
+            None => {
+                sqlx::query("INSERT INTO rullst_age_replay.claims (nonce_digest, expires_at) VALUES ($1, $2)")
+                    .bind(digest.as_ref())
+                    .bind(expires_at)
+                    .execute(connection)
+                    .await
+            }
+        };
+        inserted.map_err(|_| AgeError::StoreUnavailable)?;
         Ok(true)
     }
-}
 
-impl ReplayStore for PostgresReplayStore {
-    fn durability(&self) -> ReplayDurability {
-        ReplayDurability::SharedDurable
-    }
-
-    async fn claim(&self, nonce: [u8; 32], expires_at: i64, now: i64) -> Result<bool, AgeError> {
+    async fn claim_as(
+        &self,
+        subject: Option<[u8; 32]>,
+        nonce: [u8; 32],
+        expires_at: i64,
+        now: i64,
+    ) -> Result<bool, AgeError> {
         validate_claim(expires_at, now)?;
         let mut tx = self.begin().await?;
         match self
-            .claim_in_transaction(&mut tx, nonce, expires_at, now)
+            .claim_in_transaction(&mut tx, subject, nonce, expires_at, now)
             .await
         {
             Ok(claimed) => {
@@ -232,6 +306,30 @@ impl ReplayStore for PostgresReplayStore {
                 Err(error)
             }
         }
+    }
+}
+
+impl ReplayStore for PostgresReplayStore {
+    fn durability(&self) -> ReplayDurability {
+        ReplayDurability::SharedDurable
+    }
+
+    async fn claim(&self, nonce: [u8; 32], expires_at: i64, now: i64) -> Result<bool, AgeError> {
+        self.claim_as(None, nonce, expires_at, now).await
+    }
+
+    async fn claim_for(
+        &self,
+        binding: &SubjectBinding,
+        nonce: [u8; 32],
+        expires_at: i64,
+        now: i64,
+    ) -> Result<bool, AgeError> {
+        let subject = self
+            .subject_limit
+            .as_ref()
+            .map(|limit| limit.digest(binding));
+        self.claim_as(subject, nonce, expires_at, now).await
     }
 }
 

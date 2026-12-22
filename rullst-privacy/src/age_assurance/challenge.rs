@@ -40,6 +40,18 @@ impl SubjectBinding {
         Ok(binding)
     }
 
+    /// The account the challenge is for, for a [`ReplayStore`](super::ReplayStore)
+    /// that counts claims per subject (13.1.0). Keep it out of logs, and store
+    /// a keyed digest rather than the value.
+    pub fn subject(&self) -> &str {
+        &self.subject
+    }
+
+    /// The tenant of [`subject`](Self::subject) (13.1.0).
+    pub fn tenant(&self) -> &str {
+        &self.tenant
+    }
+
     fn validate(&self) -> Result<(), AgeError> {
         if [
             &self.subject,
