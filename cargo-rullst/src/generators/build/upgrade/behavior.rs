@@ -238,7 +238,7 @@ impl BehaviorUpgradeSummary {
 }
 
 /// What `behavior = "13.1"` changes, as `cargo rullst upgrade` prints it.
-const OPT_IN_CHANGES: [(&str, &str); 4] = [
+const OPT_IN_CHANGES: [(&str, &str); 5] = [
     (
         "13.1",
         "release builds refuse to start unless RULLST_ENV, APP_ENV, or [app].env is set",
@@ -249,11 +249,15 @@ const OPT_IN_CHANGES: [(&str, &str); 4] = [
     ),
     (
         "13.1",
-        "the Core WAF adds rules in staging and production (inline `<svg`, `onload`/`onerror`/`onfocus`/`onmouseover` with spaces before `=`, numeric character references, a second percent-decoding pass, the content of MySQL `/*! */` comments) that also refuse ordinary content such as an inline SVG icon, `window.onload = init` or an already-encoded URL; run in development first, read the `rullst::security::waf` warnings and list the body fields that take such content in [security] waf_body_exempt_fields, or a route whose whole body does in [security] waf_body_exempt_paths",
+        "the Core WAF adds rules in staging and production (inline `<svg`, `onload`/`onerror`/`onfocus`/`onmouseover` with spaces before `=`, numeric character references, a second percent-decoding pass, the content of MySQL `/*! */` comments, sleep and pg_sleep with a space or comment before the parenthesis, pg_sleep_for/pg_sleep_until, `javascript:` split by a tab or line break) that also refuse ordinary content such as an inline SVG icon, `window.onload = init` or an already-encoded URL; run in development first, read the `rullst::security::waf` warnings and list the body fields that take such content in [security] waf_body_exempt_fields, or a route whose whole body does in [security] waf_body_exempt_paths",
     ),
     (
         "13.1",
         "Server::rate_limit decides before the WAF and CSRF: a client over its budget gets 429 before its request is screened, and requests that the WAF, CSRF, lifecycle admission or Traffic Shield refuse now take a token too; a custom RateLimiter::with_key_extractor runs before the WAF step and CSRF, so it no longer sees an extension that a MachineRequestVerifier attached, nor CsrfToken",
+    ),
+    (
+        "13.1",
+        "the CSRF middleware no longer sets its rullst_csrf cookie on a response that a shared cache may store, one whose Cache-Control has neither no-store nor private (max-age=300 or no-cache alone, not only public or s-maxage): a page that renders a form for a first-time visitor keeps the default no-store or sets private, or its form is refused with 403",
     ),
 ];
 

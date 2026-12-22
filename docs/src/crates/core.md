@@ -257,8 +257,11 @@ remains separate.
   that extract `Extension<SecurityConfig>` must extract the `Arc`), the
   WAF adds the
   [rules introduced in 13.1](../security-layers.md#waf-rules-added-in-131),
-  and `Server::rate_limit` decides before the WAF and CSRF
-  ([recommended production composition](../security-layers.md#recommended-production-composition)). Without `RUST_LOG`, the
+  `Server::rate_limit` decides before the WAF and CSRF
+  ([recommended production composition](../security-layers.md#recommended-production-composition)),
+  and the CSRF cookie is withheld from every response whose `Cache-Control`
+  has neither `no-store` nor `private` (such as `max-age=300`), not only from
+  a `public` or `s-maxage` one. Without `RUST_LOG`, the
   default tracing filter is `info,sqlx=warn`; see the
   [telemetry guide](../telemetry-guide.md#health-probes-in-the-access-log).
 - **Development dashboard telemetry (v13):** under the same conditions `Server`
@@ -648,7 +651,8 @@ Without `[app] behavior = "13.1"` it applies the rules of 13.0.0, of which
 `javascript:` and `sleep(` each pass in
 [one context](../security-layers.md#signatures-narrowed-in-131) since
 13.1.0; that setting adds inline `<svg`, more event-handler attributes, numeric character
-references, a second percent-decoding pass and MySQL executable comments,
+references, a second percent-decoding pass, MySQL executable comments, and
+more spellings of the `sleep`, `pg_sleep` and `javascript:` signatures,
 which also refuse ordinary content
 ([rules added in 13.1](../security-layers.md#waf-rules-added-in-131)). The
 body of a `MachineEndpoint::signed_webhook` request is not inspected once its

@@ -89,6 +89,44 @@ fn shapes() -> Vec<(&'static str, &'static str, String)> {
             s.push('}');
             s
         }),
+        (
+            "'a java<TAB>script: '",
+            "text/plain",
+            padded("", "a java\tscript: "),
+        ),
+        (
+            "'a java&#9;script: '",
+            "text/plain",
+            padded("", "a java&#9;script: "),
+        ),
+        (
+            "'a java&tab;script: '",
+            "text/plain",
+            padded("", "a java&tab;script: "),
+        ),
+        (
+            "'a &#106;ava<TAB>script: '",
+            "text/plain",
+            padded("", "a &#106;ava\tscript: "),
+        ),
+        (
+            "form: a='a java<TAB>script: '",
+            "application/x-www-form-urlencoded",
+            padded("a=", "a+java%09script%3a+"),
+        ),
+        (
+            "json: one string 'a java<TAB>script: '",
+            "application/json",
+            {
+                let unit = "a java\\tscript: ";
+                let mut s = padded("{\"k\":\"", unit);
+                while s.len() + 2 > LIMIT {
+                    s.truncate(s.len() - unit.len());
+                }
+                s.push_str("\"}");
+                s
+            },
+        ),
         ("benign json", "application/json", benign_json()),
         (
             "benign text (lorem)",
