@@ -173,6 +173,10 @@ Each job carries a random delivery ID from the moment it is enqueued, and every
 attempt passes it to the driver (since 13.1). Resend receives it as
 `Idempotency-Key` and keeps keys for 24 hours, so within that time a job
 repeated after a lost response or a stopped worker does not send a second copy.
+While Resend still handles the earlier request, the driver asks again after 1
+and 3 seconds and then returns `MailError::DeliveryInProgress`: transient, so
+retry it later, but never sent to a failover provider, which could deliver a
+second copy.
 SMTP, SES and SendPulse have no such key and stay at-least-once. A tenant's job
 uses `MailDriver::send_for_tenant_with_delivery_id`; a custom driver that does
 not implement it receives `send_for_tenant` as before. Jobs enqueued by 13.0
@@ -732,7 +736,7 @@ pieces, is treated as SVG unless its root is `html`, and a UTF-16 document is
 read by its byte-order mark. (v13)
 
 `LocalAttachmentInspector` copies an attachment of 64 KiB or more and scans it
-on Tokio's blocking pool, at most one per CPU at a time, so a large message
+on a thread of its own, at most one per CPU at a time, so a large message
 does not hold a runtime worker (since 13.1). Smaller attachments, and calls
 outside a Tokio runtime, are scanned on the calling task.
 

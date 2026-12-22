@@ -72,8 +72,8 @@ pub enum OpaqueAttachmentPolicy {
 /// not decoded.
 ///
 /// Within a Tokio runtime, an attachment of 64 KiB or more is copied and
-/// scanned on the blocking pool, at most one per CPU at a time (since 13.1).
-/// A scan that cannot finish there is reported as
+/// scanned on a thread of its own, at most one per CPU at a time (since
+/// 13.1). A scan that cannot finish there is reported as
 /// [`AttachmentInspectionError::Unavailable`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LocalAttachmentInspector {

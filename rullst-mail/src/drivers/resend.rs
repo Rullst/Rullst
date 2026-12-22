@@ -7,11 +7,16 @@ use crate::message::Message;
 use crate::mock::{record_offline_delivery, validate_credential};
 use crate::pipeline::DeliveryPipeline;
 use async_trait::async_trait;
+use std::time::Duration;
 
 /// Furthest ahead Resend accepts `scheduled_at`: "Emails can be scheduled up
 /// to 30 days in advance" (<https://resend.com/docs/dashboard/emails/schedule-email>).
 /// Later schedules need a durable Rullst queue. 30 days are 720 hours.
 const MAX_PROVIDER_SCHEDULE: jiff::SignedDuration = jiff::SignedDuration::from_hours(720);
+
+/// Pauses before a request is repeated while Resend still handles an earlier
+/// one with the same delivery ID.
+const IN_PROGRESS_PAUSES: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(3)];
 
 /// A Resend HTTP REST API driver
 #[non_exhaustive]
@@ -85,28 +90,64 @@ impl ResendDriver {
             return record_offline_delivery("resend", message);
         }
 
-        let client = super::http::client()?;
-
-        let body = payload(message, from_addr);
-
-        let mut request = client
+        let request = super::http::client()?
             .post("https://api.resend.com/emails")
             .bearer_auth(&self.api_key)
-            .json(&body);
-        if let Some(delivery_id) = delivery_id {
-            request = request.header("Idempotency-Key", delivery_id);
-        }
-        let res = request
-            .send()
-            .await
-            .map_err(|_| MailError::transport("resend", "request failed before response"))?;
+            .json(&payload(message, from_addr));
+        post(request, delivery_id, &IN_PROGRESS_PAUSES).await
+    }
+}
 
-        if res.status().is_success() {
-            Ok(())
-        } else {
-            Err(crate::error::provider_http_error("resend", res).await)
+/// Posts the message, and again after each pause while Resend reports that an
+/// earlier request with this delivery ID is still running, as its error
+/// reference asks. The ID makes that safe: Resend answers for the earlier
+/// request once it is done.
+async fn post(
+    request: reqwest::RequestBuilder,
+    delivery_id: Option<&str>,
+    pauses: &[Duration],
+) -> Result<(), MailError> {
+    let request = match delivery_id {
+        Some(delivery_id) => request.header("Idempotency-Key", delivery_id),
+        None => return attempt(request, false).await,
+    };
+    for pause in pauses {
+        let Some(repeat) = request.try_clone() else {
+            break;
+        };
+        match attempt(repeat, true).await {
+            Err(MailError::DeliveryInProgress { .. }) => tokio::time::sleep(*pause).await,
+            settled => return settled,
         }
     }
+    attempt(request, true).await
+}
+
+async fn attempt(request: reqwest::RequestBuilder, identified: bool) -> Result<(), MailError> {
+    let mut response = request
+        .send()
+        .await
+        .map_err(|_| MailError::transport("resend", "request failed before response"))?;
+    if response.status().is_success() {
+        return Ok(());
+    }
+    // Resend answers 409 for a key in use and for a key that was used with
+    // other contents; only the second needs another key or message.
+    if identified && response.status() == reqwest::StatusCode::CONFLICT {
+        let body = crate::error::bounded_error_body("resend", &mut response).await?;
+        let changed = b"invalid_idempotent_request";
+        return Err(if body.windows(changed.len()).any(|name| name == changed) {
+            MailError::from_provider_response(
+                "resend",
+                409,
+                "the delivery ID was used with other contents in the last 24 hours",
+                None,
+            )
+        } else {
+            MailError::DeliveryInProgress { provider: "resend" }
+        });
+    }
+    Err(crate::error::provider_http_error("resend", response).await)
 }
 
 /// The Resend `POST /emails` body of a pipeline-validated message.
@@ -158,6 +199,10 @@ fn payload(message: &Message, from_addr: &str) -> serde_json::Value {
     }
     body
 }
+
+#[cfg(test)]
+#[path = "resend_conflict_tests.rs"]
+mod conflict_tests;
 
 #[cfg(test)]
 mod tests {

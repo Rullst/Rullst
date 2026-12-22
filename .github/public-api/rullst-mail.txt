@@ -371,6 +371,8 @@ pub rullst_mail::MailError::RateLimited { .. }
 pub rullst_mail::MailError::RateLimited::provider: &'static str
 pub rullst_mail::MailError::RateLimited::message: alloc::string::String
 pub rullst_mail::MailError::RateLimited::retry_after: core::option::Option<core::time::Duration>
+pub rullst_mail::MailError::DeliveryInProgress { .. }
+pub rullst_mail::MailError::DeliveryInProgress::provider: &'static str
 pub rullst_mail::MailError::SuppressedRecipient { .. }
 pub rullst_mail::MailError::SuppressedRecipient::reason: &'static str
 pub rullst_mail::MailError::SuppressionUnavailable
