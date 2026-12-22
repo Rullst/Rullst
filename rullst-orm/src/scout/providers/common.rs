@@ -98,6 +98,12 @@ pub async fn json_response(
     serde_json::from_slice(&body).map_err(crate::Error::json)
 }
 
+/// Sends a request whose only accepted answer is `200 OK` with JSON.
+pub async fn fetch(provider: &str, request: reqwest::RequestBuilder) -> Result<Value, Error> {
+    let response = request.send().await.map_err(|_| request_error(provider))?;
+    json_response(provider, response, &[StatusCode::OK]).await
+}
+
 pub fn request_error(provider: &str) -> Error {
     Error::Internal(format!("{provider} Scout transport failed"))
 }

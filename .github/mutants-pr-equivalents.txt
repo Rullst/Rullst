@@ -285,3 +285,12 @@ rullst-media/src/sqlite/retention.rs:54:21: replace || with && in MediaService<P
 rullst-media/src/sqlite/transaction.rs:104:23: replace > with == in Operation<'a, C>::save
 rullst-media/src/sqlite/transaction.rs:104:23: replace > with >= in Operation<'a, C>::save
 rullst-media/src/sqlite/workflow.rs:216:37: replace || with && in MediaService<P, C>::finish
+
+# rullst-supervision: an event is received before its session expires and its
+# session's retention ends at or before MAX_TIME, so with the fixed event
+# retention it always expires before MAX_TIME (docs/src/mutation-testing.md,
+# the `expires_at > MAX_TIME` row).
+rullst-supervision/src/sqlite/events.rs:71:35: replace > with == in SqliteSupervision<C>::events
+rullst-supervision/src/sqlite/events.rs:71:35: replace > with >= in SqliteSupervision<C>::events
+rullst-supervision/src/sqlite/observations.rs:207:35: replace > with == in SqliteSupervision<C>::observations
+rullst-supervision/src/sqlite/observations.rs:207:35: replace > with >= in SqliteSupervision<C>::observations

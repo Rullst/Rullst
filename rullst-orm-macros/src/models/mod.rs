@@ -15,7 +15,7 @@ mod save_entrypoints;
 mod trash_ops;
 pub mod update_builder;
 
-use crate::parser::{EncryptedFieldKind, ParsedModel};
+use crate::parser::{EncryptedFieldKind, ParsedEncryptedField, ParsedModel};
 use proc_macro2::TokenStream;
 use quote::quote;
 
@@ -27,6 +27,35 @@ pub use json_ops::generate_json_methods;
 pub use query_ops::{generate_query_methods, generate_search_method};
 pub use redis_ops::generate_redis_hash_methods;
 pub use update_builder::generate_update_builder;
+
+/// Replaces the ciphertext of one `#[orm(encrypted)]` field of `target` with
+/// its plaintext, returning the decryption error.
+pub(crate) fn decrypt_field(
+    table_name: &str,
+    field: &ParsedEncryptedField,
+    target: &TokenStream,
+) -> TokenStream {
+    let field_name = &field.name;
+    let column_name = field_name.to_string();
+    match field.kind {
+        EncryptedFieldKind::String => quote! {
+            #target.#field_name = rullst_orm::privacy::decrypt_model_field(
+                &#target.#field_name,
+                #table_name,
+                #column_name,
+            )?;
+        },
+        EncryptedFieldKind::OptionalString => quote! {
+            if let Some(encrypted_value) = #target.#field_name.as_deref() {
+                #target.#field_name = Some(rullst_orm::privacy::decrypt_model_field(
+                    encrypted_value,
+                    #table_name,
+                    #column_name,
+                )?);
+            }
+        },
+    }
+}
 
 impl ParsedModel {
     /// The soft-delete marker column, when the model uses soft deletes.
@@ -57,28 +86,10 @@ pub fn generate(parsed: &ParsedModel, relationship_methods: &[TokenStream]) -> T
     let tracking_methods =
         dirty_tracking::generate_methods(parsed, &save_entrypoints::tenant_prepare(parsed));
     let tenant_scoped = !parsed.tenant_column.is_empty();
-    let decrypt_encrypted_fields = parsed.encrypted_fields.iter().map(|field| {
-        let field_name = &field.name;
-        let column_name = field_name.to_string();
-        match field.kind {
-            EncryptedFieldKind::String => quote! {
-                self.#field_name = rullst_orm::privacy::decrypt_model_field(
-                    &self.#field_name,
-                    #table_name,
-                    #column_name,
-                )?;
-            },
-            EncryptedFieldKind::OptionalString => quote! {
-                if let Some(encrypted_value) = self.#field_name.as_deref() {
-                    self.#field_name = Some(rullst_orm::privacy::decrypt_model_field(
-                        encrypted_value,
-                        #table_name,
-                        #column_name,
-                    )?);
-                }
-            },
-        }
-    });
+    let decrypt_encrypted_fields = parsed
+        .encrypted_fields
+        .iter()
+        .map(|field| decrypt_field(table_name, field, &quote! { self }));
 
     quote! {
         #enum_def

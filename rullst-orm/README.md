@@ -904,7 +904,10 @@ if let Some(event) = Outbox::claim_next("tenant-42", "mail-worker-1", 30, 8).awa
 production. Streams and event keys are case-sensitive on every backend; on
 MySQL/MariaDB, run `Outbox::install()` once (for example from a new migration)
 to convert a table created by an earlier version, whose key columns used the
-server's case-insensitive default collation. Generated observers are not silently persisted, and an ACK lost
+server's case-insensitive default collation. Since 13.1.0 `Outbox::install()`
+also adds the claim indexes that keep a claim from reading the delivered
+history; run it once on a table installed by 13.0 (claims work without them,
+more slowly). Generated observers are not silently persisted, and an ACK lost
 after the external effect can cause redelivery; see the
 [transactional outbox tutorial](https://rullst.github.io/Rullst/book/tutorials/38-transactional-outbox.html).
 

@@ -1,6 +1,7 @@
 mod algolia;
 mod common;
 mod elasticsearch;
+mod indexing;
 mod meilisearch;
 
 pub use algolia::AlgoliaEngine;
