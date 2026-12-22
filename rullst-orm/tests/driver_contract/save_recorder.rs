@@ -9,6 +9,10 @@
 //! MySQL/MariaDB, and also `BEGIN` and `SAVEPOINT` on MySQL/MariaDB; SQLite
 //! logs none of them. Each savepoint the ORM opens ends in a release or a
 //! rollback to it, so the ends count savepoints on the servers.
+//!
+//! It also records the operation of every `rullst.orm.query` span that has no
+//! `rullst.orm.query` span above it: the spans the development dashboard and
+//! the monitor count.
 
 use std::fmt::Debug;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -17,6 +21,7 @@ use tracing::field::{Field, Visit};
 use tracing::{Event, Subscriber, span};
 use tracing_subscriber::layer::{Context, Layer};
 use tracing_subscriber::prelude::*;
+use tracing_subscriber::registry::LookupSpan;
 
 /// What one recorded window saw.
 #[derive(Debug, Default, PartialEq)]
@@ -28,6 +33,9 @@ pub struct Recorded {
     pub ends: Vec<&'static str>,
     /// `SAVEPOINT` statements, which only MySQL/MariaDB log.
     pub savepoints: usize,
+    /// The `orm.operation` of each outermost `rullst.orm.query` span, in
+    /// order, on the threads the recorder sees.
+    pub queries: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -82,13 +90,30 @@ impl Recorder {
     }
 }
 
-impl<S: Subscriber> Layer<S> for Recorder {
-    fn on_new_span(&self, attributes: &span::Attributes<'_>, _id: &span::Id, _ctx: Context<'_, S>) {
-        if attributes.metadata().name() == "rullst.orm.transaction.begin" {
-            self.seen
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .begins += 1;
+impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Recorder {
+    fn on_new_span(&self, attributes: &span::Attributes<'_>, id: &span::Id, ctx: Context<'_, S>) {
+        match attributes.metadata().name() {
+            "rullst.orm.transaction.begin" => {
+                self.seen
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .begins += 1;
+            }
+            QUERY_SPAN => {
+                let nested = ctx.span_scope(id).is_some_and(|mut scope| {
+                    scope.any(|span| span.id() != *id && span.name() == QUERY_SPAN)
+                });
+                if !nested {
+                    let mut operation = Operation::default();
+                    attributes.record(&mut operation);
+                    self.seen
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .queries
+                        .push(operation.0);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -113,6 +138,26 @@ impl<S: Subscriber> Layer<S> for Recorder {
                 .unwrap_or_else(PoisonError::into_inner)
                 .statements
                 .push(sql);
+        }
+    }
+}
+
+const QUERY_SPAN: &str = "rullst.orm.query";
+
+/// The `orm.operation` field of a `rullst.orm.query` span.
+#[derive(Default)]
+struct Operation(String);
+
+impl Visit for Operation {
+    fn record_str(&mut self, field: &Field, value: &str) {
+        if field.name() == "orm.operation" {
+            self.0 = value.to_string();
+        }
+    }
+
+    fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
+        if field.name() == "orm.operation" {
+            self.0 = format!("{value:?}").trim_matches('"').to_string();
         }
     }
 }

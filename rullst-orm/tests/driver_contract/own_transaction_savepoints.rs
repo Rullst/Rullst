@@ -144,6 +144,17 @@ impl Check {
     }
 }
 
+/// `update_partial().save()` and `restore_revision()` have no query span of
+/// their own: each records the one `save_with_tx` span of the save it runs,
+/// successful or not, so the development dashboard and the monitor count it.
+fn one_save_span(seen: &Recorded, case: &str) {
+    assert_eq!(
+        seen.queries,
+        ["save_with_tx"],
+        "{case}: outermost query spans"
+    );
+}
+
 /// Runs `call` once refused and returns what it sent; the call must fail.
 async fn refused<T: std::fmt::Debug>(
     recorder: &Recorder,
@@ -218,13 +229,16 @@ async fn direct_calls(recorder: &Recorder, check: &Check) {
     )
     .await;
     check.owned_failed(&seen, "refused update_partial");
+    one_save_span(&seen, "refused update_partial");
     assert_eq!(note.title, "b", "a refused patch leaves the handle");
     assert_eq!(stored(note.id).await, Some(("b".to_string(), false)));
     recorder.take();
     audited(note.update_partial().title("c".to_string()).save())
         .await
         .expect("update_partial");
-    check.owned(&recorder.take(), "update_partial");
+    let seen = recorder.take();
+    check.owned(&seen, "update_partial");
+    one_save_span(&seen, "update_partial");
     assert_eq!(note.title, "c");
 
     // Restores b -> c back to b.
@@ -237,13 +251,16 @@ async fn direct_calls(recorder: &Recorder, check: &Check) {
     )
     .await;
     check.owned_failed(&seen, "refused restore_revision");
+    one_save_span(&seen, "refused restore_revision");
     assert_eq!(stored(note.id).await, Some(("c".to_string(), false)));
     assert_eq!(audit_entries().await, entries);
     recorder.take();
     note = audited(note.restore_revision(revision, "contract"))
         .await
         .expect("restore_revision");
-    check.owned(&recorder.take(), "restore_revision");
+    let seen = recorder.take();
+    check.owned(&seen, "restore_revision");
+    one_save_span(&seen, "restore_revision");
     assert_eq!(stored(note.id).await, Some(("b".to_string(), false)));
     assert_eq!(audit_entries().await, entries + 1);
 
@@ -311,11 +328,14 @@ async fn joined_calls(recorder: &Recorder, check: &Check) {
             )
             .await;
             check.joined_failed(&seen, "joined refused restore_revision");
+            one_save_span(&seen, "joined refused restore_revision");
             recorder.take();
             let mut note = Box::pin(note.restore_revision(revision, "contract"))
                 .await
                 .expect("joined restore_revision");
-            check.joined(&recorder.take(), "joined restore_revision");
+            let seen = recorder.take();
+            check.joined(&seen, "joined restore_revision");
+            one_save_span(&seen, "joined restore_revision");
 
             note.title = "jx".to_string();
             let seen = refused(recorder, note.save(), "joined refused update").await;
@@ -332,11 +352,14 @@ async fn joined_calls(recorder: &Recorder, check: &Check) {
             )
             .await;
             check.joined_failed(&seen, "joined refused update_partial");
+            one_save_span(&seen, "joined refused update_partial");
             recorder.take();
             Box::pin(note.update_partial().title("j4".to_string()).save())
                 .await
                 .expect("joined update_partial");
-            check.joined(&recorder.take(), "joined update_partial");
+            let seen = recorder.take();
+            check.joined(&seen, "joined update_partial");
+            one_save_span(&seen, "joined update_partial");
 
             let seen = refused(recorder, note.delete(), "joined refused delete").await;
             check.joined_failed(&seen, "joined refused delete");
