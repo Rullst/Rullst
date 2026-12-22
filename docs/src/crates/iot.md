@@ -498,7 +498,11 @@ optionally, `X-Rullst-Firmware`. The answer is `202` with
 `{"accepted": n}`, or an `IngestError`: `401` without a valid, unrevoked
 token, `403` when a reading names another device, `413`, `415`, `400` or `422`
 for oversized, non-JSON, malformed or invalid readings, and `429` with
-`Retry-After` beyond the device's rate. Subscribers of `iot.telemetry`
+`Retry-After` beyond the device's rate. One receiver keeps rate state for
+10,000 devices per window (one minute by default); a further device also gets
+`429` until a window ends, so for a larger fleet set
+`TelemetryReceiverConfig::with_max_tracked_devices` (13.1, up to 100,000)
+above the number of devices that report within one window. Subscribers of `iot.telemetry`
 receive each request as a JSON `TelemetryBatch`.
 
 The registry behind the receiver is a `DeviceDirectory`. Keep it in the

@@ -5230,7 +5230,8 @@ provider](capital-custom-provider.md)); the
   metric 1–64 bytes of `[A-Za-z0-9._-]`, finite value, timestamp at most
   5 minutes ahead and 24 hours old (both configurable), per-device fixed-window
   rate (120/min; `429` with `Retry-After`) with state for at most 10,000
-  devices, and an optional `X-Rullst-Firmware` header (1–64 printable ASCII).
+  devices per window (since 13.1 1–100,000 with `with_max_tracked_devices`; a
+  further device gets `429` until a window ends), and an optional `X-Rullst-Firmware` header (1–64 printable ASCII).
   Every refusal is an `IngestError` with a stable code, a JSON body and
   `Cache-Control: no-store`.
 * **Directories:** `MemoryDeviceDirectory` (process memory, for tests and
