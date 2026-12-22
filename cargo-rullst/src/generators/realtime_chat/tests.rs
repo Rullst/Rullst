@@ -47,7 +47,7 @@ fn emitted_realtime_chat_rust_parses_and_enforces_security_invariants() {
         "TenantPresence",
         "impl Drop for PresenceGuard",
         "impl Drop for StreamSlot",
-        "subscribe_revalidated",
+        "hub.sse.channel_revalidated(&hub.channels, &channel, revalidator)",
         "RateLimiter",
         "const MAX_STREAMS_PER_MEMBER: usize = 4;",
         "report_limiter: RateLimiter::new(10, Duration::from_secs(60)),",
@@ -111,7 +111,17 @@ fn the_chat_page_streams_ends_on_shutdown_and_hides_moderated_messages() {
     );
     assert!(controller.contains("signal.await;\n        self.sse.shutdown();"));
     // An identity presence refuses streams without presence instead of 400.
-    assert!(controller.contains("let presence = joined.then_some(presence);"));
+    assert!(
+        controller.contains("if presence.user_joined(&guard.room_key, &user.user_id).is_ok() {")
+    );
+    // The stream subscribes before the member joins presence.
+    let subscribed = controller
+        .find("let response = hub.sse.channel_revalidated(")
+        .unwrap();
+    let joined = controller
+        .find("presence.user_joined(&guard.room_key")
+        .unwrap();
+    assert!(subscribed < joined);
     assert!(!controller.contains("user_joined(&room_key, &user.user_id).is_err()"));
     // A hidden message leaves open pages through an out-of-band delete.
     assert!(controller.contains("hx-swap-oob=\"delete\""));

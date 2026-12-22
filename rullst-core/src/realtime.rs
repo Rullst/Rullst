@@ -3,19 +3,21 @@
 
 use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 use tokio::sync::broadcast;
 
 use crate::security::{TenantContext, tenant_namespaced_name};
 
 pub(crate) mod revalidation;
 mod sse;
+mod sse_frame;
 pub use revalidation::{
     DEFAULT_REVALIDATION_INTERVAL, NoRevalidation, REVALIDATION_DEADLINE, Revalidate,
     RevalidateWith, revalidate_with,
 };
 pub use sse::{RealtimeSse, RealtimeSseConfig};
+use sse_frame::SseFrame;
 
 const MAX_CHANNEL_BYTES: usize = 128;
 const MAX_EVENT_BYTES: usize = 128;
@@ -43,6 +45,10 @@ pub struct Channel {
     /// Channel identifier name.
     pub name: String,
     sender: broadcast::Sender<RealtimeMessage>,
+    /// Encoded Server-Sent Events frames for the streams of
+    /// [`RealtimeSse::channel`], created by its first stream.
+    frames: OnceLock<broadcast::Sender<Arc<SseFrame>>>,
+    capacity: usize,
 }
 
 /// Strongly-typed error domain for Rullst Realtime and Broadcast operations.
@@ -79,23 +85,68 @@ impl Channel {
     pub fn new(name: impl Into<String>, capacity: usize) -> Self {
         // Keep this infallible compatibility constructor panic-free while
         // preserving a bounded, reasonably sized queue.
-        let (sender, _) = broadcast::channel(capacity.clamp(1, MAX_CHANNEL_CAPACITY));
+        let capacity = capacity.clamp(1, MAX_CHANNEL_CAPACITY);
+        let (sender, _) = broadcast::channel(capacity);
         Self {
             name: name.into(),
             sender,
+            frames: OnceLock::new(),
+            capacity,
         }
     }
 
-    /// Broadcasts an event and payload to all subscribed clients.
+    /// Broadcasts an event and payload to all subscribed clients, returning
+    /// how many received it. It fails when the channel has none.
+    ///
+    /// Each [`Self::subscribe`] receiver gets its own copy of the message.
+    /// The streams [`RealtimeSse::channel`] opens share one Server-Sent
+    /// Events encoding of it instead, made once per message: here when the
+    /// channel has such streams, otherwise by the first stream that
+    /// subscribed in the meantime.
     pub fn broadcast(&self, event: &str, payload: &str) -> Result<usize, RealtimeError> {
-        let msg = RealtimeMessage {
+        // Each `send` decides who receives the message, as in 13.0: a
+        // receiver subscribed before it returns gets the message. A queue
+        // without receivers refuses it and counts nobody.
+        let message = RealtimeMessage {
             channel: self.name.clone(),
             event: event.to_string(),
             payload: payload.to_string(),
         };
-        self.sender
-            .send(msg)
-            .map_err(|e| RealtimeError::BroadcastError(e.to_string()))
+        let mut delivered = self.sender.send(message).unwrap_or(0);
+        if let Some(frames) = self.frames.get() {
+            // Encoded now for the streams the queue has. Without one, the
+            // frame keeps a copy for a stream that subscribes before the send
+            // to encode, so a message nobody streams is not encoded.
+            let frame = if frames.receiver_count() != 0 {
+                SseFrame::new(event, payload, MAX_PAYLOAD_BYTES)
+            } else {
+                SseFrame::deferred(event, payload)
+            };
+            let frame = Arc::new(frame);
+            delivered += frames.send(frame).unwrap_or(0);
+        }
+        if delivered == 0 {
+            return Err(RealtimeError::BroadcastError(
+                broadcast::error::SendError(()).to_string(),
+            ));
+        }
+        Ok(delivered)
+    }
+
+    /// A receiver of the encoded frames [`RealtimeSse::channel`] streams;
+    /// it falls behind like a [`Self::subscribe`] receiver.
+    fn subscribe_frames(&self) -> broadcast::Receiver<Arc<SseFrame>> {
+        self.frames
+            .get_or_init(|| broadcast::channel(self.capacity).0)
+            .subscribe()
+    }
+
+    fn receiver_count(&self) -> usize {
+        self.sender.receiver_count()
+            + self
+                .frames
+                .get()
+                .map_or(0, broadcast::Sender::receiver_count)
     }
 
     /// Subscribes to messages broadcasted on this channel.
@@ -278,7 +329,7 @@ impl BroadcastManager {
 /// nobody can clone it or subscribe through it until the lock is released, so
 /// a concurrent subscriber is never detached from the channel it joined.
 fn is_idle_channel(channel: &Arc<Channel>) -> bool {
-    Arc::strong_count(channel) == 1 && channel.sender.receiver_count() == 0
+    Arc::strong_count(channel) == 1 && channel.receiver_count() == 0
 }
 
 /// In-memory tracker for active user presence across channels/rooms.

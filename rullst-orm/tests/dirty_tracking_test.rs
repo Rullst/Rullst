@@ -166,6 +166,8 @@ async fn save_writes_only_the_changed_columns() {
     assert_eq!(take_writes().await, ["title"]);
     assert_eq!(stored_ciphertext(id).await, ciphertext);
     assert_eq!(load(id).await.title, "edited");
+    // The encrypted field it did not write is read back as plaintext.
+    assert_eq!(loaded.secret, "s3cret");
 
     // The snapshot is refreshed: saving again writes nothing.
     assert!(!loaded.is_dirty());
@@ -192,6 +194,7 @@ async fn save_writes_only_the_changed_columns() {
     second.note = None;
     second.save().await.expect("save secret");
     assert_eq!(take_writes().await, ["note", "secret"]);
+    assert_eq!(second.secret, "rotated");
     assert_ne!(stored_ciphertext(id).await, "rotated");
     let reread = load(id).await;
     assert_eq!(reread.secret, "rotated");
@@ -212,6 +215,10 @@ async fn save_writes_only_the_changed_columns() {
     // Columns the save did not write, and database-managed columns, take the
     // stored values that another writer set meanwhile.
     let mut stale = load(id).await;
+    let mut writer = load(id).await;
+    writer.secret = "concurrent secret".into();
+    writer.save().await.expect("concurrent secret");
+    assert_eq!(writer.secret, "concurrent secret");
     execute(&format!(
         "UPDATE tracked_posts SET body = 'concurrent body', revision = 7 WHERE id = {id}"
     ))
@@ -222,6 +229,7 @@ async fn save_writes_only_the_changed_columns() {
     assert_eq!(take_writes().await, ["title"]);
     assert_eq!(stale.body, "concurrent body");
     assert_eq!(stale.revision, 7);
+    assert_eq!(stale.secret, "concurrent secret");
     assert_eq!(load(id).await.body, "concurrent body");
 
     // mark_all_dirty() restores the full-row overwrite.

@@ -5,6 +5,9 @@ use std::fmt;
 
 use crate::{Error, Orm};
 
+mod claim;
+#[cfg(test)]
+mod claim_tests;
 mod row;
 mod sql;
 mod transition;
@@ -100,10 +103,19 @@ impl crate::schema::migration::Migration for OutboxMigration {
 }
 
 impl Outbox {
-    /// Installs the portable outbox table and its delivery index.
+    /// Installs the portable outbox table and its indexes.
     ///
     /// Release migrations should normally own this DDL. This helper is useful
     /// for explicit application setup and tests; it never runs implicitly.
+    ///
+    /// Since 13.1.0 it also adds the claim indexes `rullst_outbox_claim_idx`
+    /// `(stream, status, id)` and `rullst_outbox_attempts_idx`
+    /// `(stream, status, attempts)` to a table that lacks them, so a claim no
+    /// longer reads the stream's delivered history. [`Self::claim_next`]
+    /// works without them, more slowly. Building them blocks writes to the
+    /// table on PostgreSQL and SQLite while it runs; on a large PostgreSQL
+    /// table, create them first with `CREATE INDEX CONCURRENTLY` under the
+    /// same names.
     ///
     /// On MySQL/MariaDB the `stream`, `event_key` and `claim_key` columns use
     /// the binary `ascii_bin` collation, so keys compare case-sensitively as on
@@ -127,6 +139,12 @@ impl Outbox {
                     .execute(Orm::pool()?)
                     .await?;
             }
+            let existing: Vec<String> = sqlx::query_scalar(MYSQL_INDEX_NAMES)
+                .fetch_all(Orm::pool()?)
+                .await?;
+            for create in missing_mysql_claim_indexes(&existing) {
+                sqlx::query(create).execute(Orm::pool()?).await?;
+            }
         } else {
             sqlx::query(
                 "CREATE INDEX IF NOT EXISTS rullst_outbox_delivery_idx \
@@ -134,6 +152,9 @@ impl Outbox {
             )
             .execute(Orm::pool()?)
             .await?;
+            for create in CLAIM_INDEXES {
+                sqlx::query(create).execute(Orm::pool()?).await?;
+            }
         }
         Ok(())
     }
@@ -246,6 +267,11 @@ impl Outbox {
     ///
     /// The claim commits independently, so it is refused (`Validation`)
     /// inside an active [`Orm::transaction`].
+    ///
+    /// On MySQL/MariaDB a claim that InnoDB rolls back as a deadlock victim
+    /// (error 1213) runs again up to three times, after a random pause that
+    /// doubles per retry, before the error is returned; so do
+    /// [`Outbox::acknowledge`] and [`Outbox::fail`].
     pub async fn claim_next(
         stream: impl Into<String>,
         worker_id: impl Into<String>,
@@ -311,86 +337,18 @@ impl Outbox {
             .ok_or_else(|| Error::Validation("outbox claim lease overflowed".to_string()))?;
         let claim_key = uuid::Uuid::new_v4().simple().to_string();
         let driver = Orm::driver()?;
-        let mut transaction = Orm::begin_transaction().await?;
-        let exhaust_sql = if driver == "postgres" {
-            POSTGRES_EXHAUST
-        } else {
-            PORTABLE_EXHAUST
-        };
-        sqlx::query(exhaust_sql)
-            .bind("dead_letter")
-            .bind("")
-            .bind("")
-            .bind(0_i64)
-            .bind("claim attempt limit reached")
-            .bind(stream)
-            .bind(max_attempts)
-            .bind("pending")
-            .bind("processing")
-            .bind(now_epoch_seconds)
-            .execute(&mut *transaction)
-            .await?;
-
-        let select_sql = match driver {
-            "postgres" => POSTGRES_CLAIM_SELECT,
-            "mysql" => MYSQL_CLAIM_SELECT,
-            _ => PORTABLE_CLAIM_SELECT,
-        };
-        let candidate = sqlx::query_scalar::<_, i64>(select_sql)
-            .bind(stream)
-            .bind("pending")
-            .bind(now_epoch_seconds)
-            .bind("processing")
-            .bind(now_epoch_seconds)
-            .bind(max_attempts)
-            .fetch_optional(&mut *transaction)
-            .await?;
-        let Some(id) = candidate else {
-            transaction.commit().await?;
-            return Ok(None);
-        };
-
-        let update_sql = if driver == "postgres" {
-            POSTGRES_CLAIM_UPDATE
-        } else {
-            PORTABLE_CLAIM_UPDATE
-        };
-        let claimed = sqlx::query(update_sql)
-            .bind("processing")
-            .bind(worker_id)
-            .bind(&claim_key)
-            .bind(claim_expires_at_epoch)
-            .bind("")
-            .bind(id)
-            .bind(stream)
-            .bind("pending")
-            .bind(now_epoch_seconds)
-            .bind("processing")
-            .bind(now_epoch_seconds)
-            .bind(max_attempts)
-            .execute(&mut *transaction)
-            .await?
-            .rows_affected()
-            == 1;
-        if !claimed {
-            transaction.rollback().await?;
-            return Ok(None);
+        claim::Claim {
+            driver,
+            sql: claim_statements(driver),
+            stream,
+            worker_id,
+            now_epoch_seconds,
+            claim_key: &claim_key,
+            claim_expires_at_epoch,
+            max_attempts,
         }
-
-        let fetch_sql = if driver == "postgres" {
-            POSTGRES_CLAIM_FETCH
-        } else {
-            PORTABLE_CLAIM_FETCH
-        };
-        let event = sqlx::query_as::<_, ClaimedOutboxEvent>(fetch_sql)
-            .bind(id)
-            .bind(stream)
-            .bind("processing")
-            .bind(&claim_key)
-            .fetch_one(&mut *transaction)
-            .await?;
-        transaction.commit().await?;
-        Ok(Some(event))
+        .commit()
+        .await
     }
 
     /// Marks an event delivered only when the exact claim token still owns it.
