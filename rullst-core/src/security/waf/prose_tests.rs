@@ -313,4 +313,10 @@ fn a_piece_ends_where_a_server_or_a_reader_ends_it() {
     ] {
         assert_eq!(piece(text.as_bytes(), None), (kind, length), "{text:?}");
     }
+    // "<6h" is prose at the start only.
+    assert_eq!(piece(b"<6", None), (Piece::Proof, 1));
+    assert_eq!(piece(b"<6", Some(Piece::Number)), (Piece::Unknown, 1));
+    // `benchmark` takes two arguments.
+    assert_eq!(counted("1000000,true)"), Reading::Call);
+    assert_eq!(counted("1000000,true,true)"), Reading::Prose);
 }
