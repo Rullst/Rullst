@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797922786354,
+  "lastUpdate": 1797935134396,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Core Primitives Benchmark": [
@@ -48997,6 +48997,78 @@ window.BENCHMARK_DATA = {
             "name": "generate_csrf_token_32_chars",
             "value": 96,
             "range": "± 2",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d8ecb27b4269f2587fecaee4ccd6a6d7354bdbb9",
+          "message": "perf(core): screen large request heads off the worker; shield before the WAF under 13.1 (#1073)\n\n* perf(core): screen large request heads off the worker; shield before the WAF under 13.1\n\n- A head whose path, query, User-Agent, Referer and cookies exceed 64 KiB\n  is screened on the blocking pool with the large-body permits and wait;\n  verdicts unchanged (new module security/waf/head.rs).\n- Under [app] behavior = \"13.1\", Server::shield admits inside the security\n  baseline before the rate limiter, the WAF and CSRF (BaselineAdmission);\n  the active-request guard is held around the inner checks and routes.\n  Under \"13.0\" the order is unchanged.\n- Shield admission extracted from backpressure_middleware (admit,\n  ShieldRefusal); spec, security layers, migration guide and upgrade\n  report updated.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): accept a reset after the early shed answer on Windows loopback\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(core): note slow bodies count as active under the 13.1 shield order\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(core): a request Traffic Shield sheds takes no limiter token under 13.1\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T06:42:48-03:00",
+          "tree_id": "02ab84eb846827879e04b3c523d4bd2795739af0",
+          "url": "https://github.com/Rullst/Rullst/commit/d8ecb27b4269f2587fecaee4ccd6a6d7354bdbb9"
+        },
+        "date": 1797935133409,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_escape/clean_input_no_escape",
+            "value": 18,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/malicious_input_full_escape",
+            "value": 165,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/realistic_partial_escape",
+            "value": 52,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/email_field",
+            "value": 164,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/credit_card_field",
+            "value": 146,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/phone_field",
+            "value": 127,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/safe_field_no_pii",
+            "value": 139,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "generate_csrf_token_32_chars",
+            "value": 111,
+            "range": "± 0",
             "unit": "ns/iter"
           }
         ]
