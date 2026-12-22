@@ -12,7 +12,7 @@ use crate::db::Transaction;
 use crate::{Error, Orm};
 use std::time::Duration;
 
-const DEAD_LETTER_REASON: &str = "claim attempt limit reached";
+pub(super) const DEAD_LETTER_REASON: &str = "claim attempt limit reached";
 
 /// Retries of a claim, acknowledgement or failure that InnoDB chose as a
 /// deadlock victim (MySQL and MariaDB error 1213, SQLSTATE `40001`).
@@ -91,6 +91,9 @@ impl Claim<'_> {
     /// MySQL/MariaDB up to [`DEADLOCK_RETRIES`] times.
     pub(super) async fn commit(&self) -> Result<Option<ClaimedOutboxEvent>, Error> {
         retry_deadlocks(self.driver, || async {
+            if self.driver == "mysql" {
+                return self.attempt_mysql().await;
+            }
             let transaction = Orm::begin_transaction().await?;
             Ok(self.attempt(transaction).await)
         })
@@ -103,7 +106,15 @@ impl Claim<'_> {
         &self,
         mut transaction: Transaction<'_>,
     ) -> Result<Option<ClaimedOutboxEvent>, sqlx::Error> {
-        match self.run(&mut transaction).await? {
+        let outcome = self.run(&mut transaction).await?;
+        Self::finish(transaction, outcome).await
+    }
+
+    async fn finish(
+        transaction: Transaction<'_>,
+        outcome: Outcome,
+    ) -> Result<Option<ClaimedOutboxEvent>, sqlx::Error> {
+        match outcome {
             Outcome::Claimed(event) => {
                 transaction.commit().await?;
                 Ok(Some(event))
@@ -124,6 +135,24 @@ impl Claim<'_> {
         let Some(id) = self.candidate(transaction).await? else {
             return Ok(Outcome::NoCandidate);
         };
+        self.take(transaction, id).await
+    }
+
+    /// Claims the row `id`, which `transaction` has locked, and commits.
+    pub(super) async fn claim_locked(
+        &self,
+        mut transaction: Transaction<'_>,
+        id: i64,
+    ) -> Result<Option<ClaimedOutboxEvent>, sqlx::Error> {
+        let outcome = self.take(&mut transaction, id).await?;
+        Self::finish(transaction, outcome).await
+    }
+
+    async fn take(
+        &self,
+        transaction: &mut Transaction<'_>,
+        id: i64,
+    ) -> Result<Outcome, sqlx::Error> {
         let claimed = sqlx::query(self.sql.update)
             .bind("processing")
             .bind(self.worker_id)

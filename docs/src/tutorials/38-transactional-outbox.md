@@ -113,9 +113,11 @@ replace and claims do not use: list them with
 index and build it again. MySQL uses the claim index from 8.0.20; on 8.0.13 to
 8.0.19 claims stay correct but may read the delivered history.
 
-On MySQL/MariaDB, concurrent workers can make InnoDB pick a claim,
-acknowledgement or failure as a deadlock victim (error 1213). The database
-rolls it back and `claim_next`, `acknowledge` or `fail` runs it again, up to
+On MySQL/MariaDB, claims lock rows only by primary key, so workers of this
+version do not deadlock with each other. A worker of an earlier version, or an
+application transaction that locks outbox rows, can still make InnoDB pick a
+claim, acknowledgement or failure as a deadlock victim (error 1213). The
+database rolls it back and `claim_next`, `acknowledge` or `fail` runs it again, up to
 three times after a short random pause, so a worker sees the error only when
 all four attempts fail. Treat it like any other error: poll again, and an
 event whose acknowledgement failed is delivered again when its lease

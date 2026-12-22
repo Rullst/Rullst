@@ -55,22 +55,16 @@ pub(super) const PORTABLE_EXHAUST_EXPIRED: &str = "UPDATE rullst_outbox SET stat
 // oldest id and reads the delivered history before the first pending row. A
 // status range is not reduced to a constant, so only `rullst_outbox_claim_idx`
 // `(stream, status, id)` returns rows in this order.
-//
-// MySQL cannot estimate the rows of an index range bound to a statement
-// parameter, so it still prefers the primary key; the optimizer hint names
-// the claim index. MySQL ignores a hint whose index does not exist (with a
-// warning), and MariaDB ignores the hint syntax.
 pub(super) const POSTGRES_EXPIRED_CANDIDATE: &str = "SELECT id FROM rullst_outbox WHERE stream = $1 AND status >= 'processing' AND status <= 'processing' AND claim_expires_at_epoch <= $2 AND attempts < $3 ORDER BY status, id LIMIT 1 FOR UPDATE SKIP LOCKED";
-pub(super) const MYSQL_EXPIRED_CANDIDATE: &str = "SELECT /*+ INDEX(rullst_outbox rullst_outbox_claim_idx) */ id FROM rullst_outbox WHERE stream = ? AND status >= 'processing' AND status <= 'processing' AND claim_expires_at_epoch <= ? AND attempts < ? ORDER BY status, id LIMIT 1 FOR UPDATE SKIP LOCKED";
 pub(super) const SQLITE_EXPIRED_CANDIDATE: &str = "SELECT id FROM rullst_outbox WHERE stream = ? AND status >= 'processing' AND status <= 'processing' AND claim_expires_at_epoch <= ? AND attempts < ? ORDER BY status, id LIMIT 1";
 pub(super) const POSTGRES_PENDING_CANDIDATE: &str = "SELECT id FROM rullst_outbox WHERE stream = $1 AND status >= 'pending' AND status <= 'pending' AND available_at_epoch <= $2 AND attempts < $3 AND id <= $4 ORDER BY status, id LIMIT 1 FOR UPDATE SKIP LOCKED";
-pub(super) const MYSQL_PENDING_CANDIDATE: &str = "SELECT /*+ INDEX(rullst_outbox rullst_outbox_claim_idx) */ id FROM rullst_outbox WHERE stream = ? AND status >= 'pending' AND status <= 'pending' AND available_at_epoch <= ? AND attempts < ? AND id <= ? ORDER BY status, id LIMIT 1 FOR UPDATE SKIP LOCKED";
 pub(super) const SQLITE_PENDING_CANDIDATE: &str = "SELECT id FROM rullst_outbox WHERE stream = ? AND status >= 'pending' AND status <= 'pending' AND available_at_epoch <= ? AND attempts < ? AND id <= ? ORDER BY status, id LIMIT 1";
 pub(super) const POSTGRES_CLAIM_UPDATE: &str = "UPDATE rullst_outbox SET status = $1, attempts = attempts + 1, claimed_by = $2, claim_key = $3, claim_expires_at_epoch = $4, last_error = $5 WHERE id = $6 AND stream = $7 AND ((status = $8 AND available_at_epoch <= $9) OR (status = $10 AND claim_expires_at_epoch <= $11)) AND attempts < $12";
 pub(super) const PORTABLE_CLAIM_UPDATE: &str = "UPDATE rullst_outbox SET status = ?, attempts = attempts + 1, claimed_by = ?, claim_key = ?, claim_expires_at_epoch = ?, last_error = ? WHERE id = ? AND stream = ? AND ((status = ? AND available_at_epoch <= ?) OR (status = ? AND claim_expires_at_epoch <= ?)) AND attempts < ?";
 pub(super) const POSTGRES_CLAIM_FETCH: &str = "SELECT id, stream, event_key, event_kind, payload_json, attempts, claim_key, claim_expires_at_epoch FROM rullst_outbox WHERE id = $1 AND stream = $2 AND status = $3 AND claim_key = $4";
 pub(super) const PORTABLE_CLAIM_FETCH: &str = "SELECT id, stream, event_key, event_kind, payload_json, attempts, claim_key, claim_expires_at_epoch FROM rullst_outbox WHERE id = ? AND stream = ? AND status = ? AND claim_key = ?";
-/// The statements of one claim transaction for a driver.
+/// The statements of one claim transaction for a driver. MySQL and MariaDB
+/// use only `update` and `fetch`; `claim_mysql.rs` holds the others.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct ClaimStatements {
     pub(super) exhaust_pending: &'static str,
@@ -90,14 +84,6 @@ pub(super) fn claim_statements(driver: &str) -> ClaimStatements {
             pending_candidate: POSTGRES_PENDING_CANDIDATE,
             update: POSTGRES_CLAIM_UPDATE,
             fetch: POSTGRES_CLAIM_FETCH,
-        },
-        "mysql" => ClaimStatements {
-            exhaust_pending: PORTABLE_EXHAUST_PENDING,
-            exhaust_expired: PORTABLE_EXHAUST_EXPIRED,
-            expired_candidate: MYSQL_EXPIRED_CANDIDATE,
-            pending_candidate: MYSQL_PENDING_CANDIDATE,
-            update: PORTABLE_CLAIM_UPDATE,
-            fetch: PORTABLE_CLAIM_FETCH,
         },
         _ => ClaimStatements {
             exhaust_pending: PORTABLE_EXHAUST_PENDING,
@@ -154,8 +140,6 @@ mod tests {
         assert_eq!(postgres.exhaust_expired, POSTGRES_EXHAUST_EXPIRED);
         assert_eq!(postgres.update, POSTGRES_CLAIM_UPDATE);
         assert_eq!(postgres.fetch, POSTGRES_CLAIM_FETCH);
-        assert_eq!(mysql.pending_candidate, MYSQL_PENDING_CANDIDATE);
-        assert_eq!(mysql.expired_candidate, MYSQL_EXPIRED_CANDIDATE);
         assert_eq!(sqlite.pending_candidate, SQLITE_PENDING_CANDIDATE);
         assert_eq!(sqlite.expired_candidate, SQLITE_EXPIRED_CANDIDATE);
         for portable in [&mysql, &sqlite] {
@@ -164,25 +148,10 @@ mod tests {
             assert_eq!(portable.update, PORTABLE_CLAIM_UPDATE);
             assert_eq!(portable.fetch, PORTABLE_CLAIM_FETCH);
         }
-        // PostgreSQL and MySQL skip rows a concurrent claim locked; MySQL
-        // names the claim index.
-        for locking in [&postgres, &mysql] {
-            assert!(
-                locking
-                    .pending_candidate
-                    .ends_with("FOR UPDATE SKIP LOCKED")
-            );
-            assert!(
-                locking
-                    .expired_candidate
-                    .ends_with("FOR UPDATE SKIP LOCKED")
-            );
+        // PostgreSQL skips rows a concurrent claim locked.
+        for candidate in [postgres.pending_candidate, postgres.expired_candidate] {
+            assert!(candidate.ends_with("FOR UPDATE SKIP LOCKED"));
         }
-        assert!(
-            mysql
-                .pending_candidate
-                .contains("INDEX(rullst_outbox rullst_outbox_claim_idx)")
-        );
         assert!(!sqlite.pending_candidate.contains("FOR UPDATE"));
         assert_eq!(claim_statements("any-other"), sqlite);
     }

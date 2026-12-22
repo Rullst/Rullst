@@ -4189,9 +4189,17 @@ while portability and semantic review remain the model author's responsibility.
   concurrent claim passes over that row in that moment. MySQL honours the
   index hint of the claim statements from 8.0.20; on 8.0.13 to 8.0.19 claims
   are the same but may read the delivered history, as before 13.1.0.
-* On MySQL/MariaDB, InnoDB can choose a claim, acknowledgement or failure
-  of concurrent workers as a deadlock victim (error 1213, SQLSTATE `40001`)
-  and roll it back. Since 13.1.0 `claim_next`, `acknowledge` and `fail` run
+* On MySQL/MariaDB, a claim since 13.1.0 finds its rows with a plain read
+  outside a transaction and locks rows only by primary key, checking them
+  again under the lock: it takes no range lock, never waits for a row while
+  it holds one, and so does not deadlock with other claims,
+  acknowledgements or failures of the same version. The move to
+  `dead_letter` commits before the claim, not with it. PostgreSQL and SQLite
+  do both in one transaction.
+* On MySQL/MariaDB, InnoDB can still choose a claim, acknowledgement or
+  failure as a deadlock victim (error 1213, SQLSTATE `40001`) and roll it
+  back, for example beside a worker of an earlier version or an application
+  transaction that locks outbox rows. Since 13.1.0 `claim_next`, `acknowledge` and `fail` run
   it again up to three times, after a random pause of 5 to 50 ms that
   doubles for each retry, and return the error after the third retry; the
   rolled-back attempt changed nothing. Other errors, and every error on

@@ -16,6 +16,10 @@
   without them claims behave the same, more slowly.
 - On MySQL/MariaDB, a concurrent `Outbox::claim_next`, `acknowledge` or `fail`
   that InnoDB chose as a deadlock victim (error 1213) returned the error to
-  the worker: with 16 workers on 1,500 events, hundreds per run. Each now runs
-  again up to three times, after a random pause that doubles per retry,
-  before returning it.
+  the worker: with 16 workers on 1,500 events, hundreds per run. A claim there
+  now takes no range lock: a plain read finds the rows, and each is locked by
+  primary key and checked again. The same run then has no deadlock at all and
+  finishes about three times as fast on MySQL and 1.7 times on MariaDB.
+  A deadlock with a worker of an earlier version or with an application
+  transaction runs again up to three times, after a random pause that doubles
+  per retry, before the error is returned.

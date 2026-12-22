@@ -6,6 +6,7 @@ use std::fmt;
 use crate::{Error, Orm};
 
 mod claim;
+mod claim_mysql;
 #[cfg(test)]
 mod claim_tests;
 mod row;
@@ -268,8 +269,9 @@ impl Outbox {
     /// The claim commits independently, so it is refused (`Validation`)
     /// inside an active [`Orm::transaction`].
     ///
-    /// On MySQL/MariaDB a claim that InnoDB rolls back as a deadlock victim
-    /// (error 1213) runs again up to three times, after a random pause that
+    /// On MySQL/MariaDB a claim locks rows only by primary key, so concurrent
+    /// workers do not deadlock with each other. One that InnoDB still rolls
+    /// back as a deadlock victim (error 1213) runs again up to three times, after a random pause that
     /// doubles per retry, before the error is returned; so do
     /// [`Outbox::acknowledge`] and [`Outbox::fail`].
     pub async fn claim_next(
