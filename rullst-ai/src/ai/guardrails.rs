@@ -11,6 +11,8 @@ mod boundary_tests;
 mod html_images;
 #[cfg(test)]
 mod html_tests;
+#[cfg(test)]
+mod markdown_blocks_tests;
 mod markdown_decode;
 mod markdown_images;
 mod markdown_parser;
@@ -22,13 +24,25 @@ mod markdown_run_on_tests;
 mod markdown_tests;
 #[cfg(test)]
 mod property_tests;
+mod remote_images;
+#[cfg(test)]
+mod remote_images_tests;
+#[cfg(test)]
+mod run_on_markdown_js_model;
+#[cfg(test)]
+mod run_on_markdown_pl_blocks;
 #[cfg(test)]
 mod run_on_property_tests;
+#[cfg(test)]
+mod run_on_renderer_models;
 mod tax_ids;
 mod unicode;
 #[cfg(test)]
 mod unicode_tests;
 
+#[cfg(test)]
+pub(crate) use remote_images::MAX_READ_BYTES;
+use remote_images::has_remote_image;
 use unicode::{contains_refused_invisible, is_ignorable_format};
 
 /// A prompt-injection class detected before an outbound provider request.
@@ -42,7 +56,9 @@ pub enum PromptThreat {
     /// A provider-specific control-token or role-delimiter injection.
     DelimiterInjection,
     /// A Markdown image or an HTML image element that could load a remote
-    /// resource, which can carry prompt data out in its address.
+    /// resource, which can carry prompt data out in its address. A text
+    /// longer than 64 KiB that holds an image is refused by the check's
+    /// size bound without its images being read.
     DataExfiltration,
     /// Invisible Unicode controls that can conceal an instruction.
     InvisibleUnicode,
@@ -142,7 +158,7 @@ impl AiGuardrails {
     /// digit runs and email usernames.
     pub fn inspect(text: &str) -> GuardrailReport {
         let threat = detect_threat(text);
-        let redacted_text = mask_pii(&tax_ids::mask_tax_ids(text));
+        let redacted_text = redact_pii(text);
         let pii_was_masked = redacted_text != text;
 
         GuardrailReport {
@@ -160,6 +176,13 @@ impl AiGuardrails {
         }
         Ok(report.redacted_text)
     }
+}
+
+/// The PII masking of [`AiGuardrails::inspect`] alone. Each masked
+/// character is replaced by one `*`, so the text keeps its length in
+/// characters.
+pub(crate) fn redact_pii(text: &str) -> String {
+    mask_pii(&tax_ids::mask_tax_ids(text))
 }
 
 pub(crate) fn prepare_messages(messages: &[Message]) -> Result<Vec<Message>, AiError> {
@@ -215,20 +238,6 @@ fn detect_threat(text: &str) -> Option<PromptThreat> {
     }
 
     None
-}
-
-/// Whether a Markdown renderer or a browser could show an image loaded from
-/// a remote address. The CommonMark parser reads the text as written, which
-/// is what a renderer receives, and, when it differs, with the ignorable
-/// format characters removed; the bracket reader reads the lowercased
-/// normalized text, and the HTML reader reads it and, when it differs, the
-/// lowercased text as written. Any of them refuses.
-fn has_remote_image(text: &str, normalized: &str, lowercase: &str) -> bool {
-    markdown_parser::has_remote_image(text)
-        || (normalized != text && markdown_parser::has_remote_image(normalized))
-        || markdown_images::has_remote_image(lowercase)
-        || html_images::has_remote_image(lowercase)
-        || (normalized != text && html_images::has_remote_image(&text.to_lowercase()))
 }
 
 fn canonical_words(text: &str) -> String {

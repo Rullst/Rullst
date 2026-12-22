@@ -63,6 +63,13 @@ fn test_extract_source_context_bounds() {
 }
 
 async fn panic_console_response(peer: Option<std::net::SocketAddr>) -> (u16, String) {
+    panic_console_response_for_host(peer, "127.0.0.1:4000").await
+}
+
+async fn panic_console_response_for_host(
+    peer: Option<std::net::SocketAddr>,
+    host: &str,
+) -> (u16, String) {
     use tower::ServiceExt;
 
     async fn panics() {
@@ -78,6 +85,7 @@ async fn panic_console_response(peer: Option<std::net::SocketAddr>) -> (u16, Str
     let response = router
         .oneshot(
             axum::http::Request::get("/panic")
+                .header("host", host)
                 .body(axum::body::Body::empty())
                 .unwrap(),
         )
@@ -106,6 +114,15 @@ async fn panic_console_hides_details_from_non_loopback_peers() {
         let (status, body) = panic_console_response(Some(peer.parse().unwrap())).await;
         assert_eq!(status, 500);
         assert!(body.contains("secret panic payload"), "{peer}: {body}");
+    }
+
+    // A loopback peer that names another host (a custom local name, a
+    // rebinding page) is not local either.
+    for host in ["myapp.test", "evil.example:4000"] {
+        let (status, body) =
+            panic_console_response_for_host(Some("127.0.0.1:4000".parse().unwrap()), host).await;
+        assert_eq!(status, 500);
+        assert!(!body.contains("secret panic payload"), "{host}: {body}");
     }
 
     let (_, body) = panic_console_response(None).await;

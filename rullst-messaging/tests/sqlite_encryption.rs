@@ -7,9 +7,9 @@ use rullst_messaging::{
     MessageAdmin, MessageBroker, MessagingError, MessagingKeyring, MessagingStorageKey,
     PublishRequest, PurgeRequest, ReceiveRequest, SqliteBroker, StartPosition, SubscriptionRequest,
 };
-use sqlite_support::{cleanup, config, fixture};
+use sqlite_support::{cleanup, config, config_with_limits, fixture};
 use std::time::Duration;
-use support::{ManualClock, run_core_contract};
+use support::{ManualClock, run_core_contract, run_retire_contract};
 
 fn keyring(key_id: &str, fill: u8) -> MessagingKeyring {
     MessagingKeyring::new(
@@ -43,6 +43,22 @@ async fn encrypted_sqlite_passes_the_shared_broker_contract() {
     .expect("open encrypted broker");
     run_core_contract(&broker).await;
     drop(broker);
+    cleanup(&path);
+}
+
+#[tokio::test]
+async fn encrypted_sqlite_retires_groups_under_the_shared_contract() {
+    let (path, url) = fixture("encrypted-retire-contract");
+    let broker = SqliteBroker::connect_encrypted_with_clock(
+        url,
+        config_with_limits("encrypted-retire-contract", 3, 2, 3, 4 * 1024),
+        keyring("key-1", 7),
+        ManualClock::new(50_000),
+    )
+    .await
+    .expect("open encrypted broker");
+    run_retire_contract(&broker).await;
+    broker.close().await;
     cleanup(&path);
 }
 

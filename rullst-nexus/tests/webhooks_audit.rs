@@ -222,7 +222,7 @@ async fn exercise_webhook_audit(orm_url: &str) {
     assert_eq!(recorded.record_count, 1);
 
     // 3. An audit row that cannot be written leaves the delivery dead: the
-    // row is written before the retry, which then never runs (RSR-SN-06).
+    // row is written before the retry, which then never runs.
     let third = outbox
         .enqueue("evt-3", "invoice.failed", br#"{}"#.to_vec())
         .await

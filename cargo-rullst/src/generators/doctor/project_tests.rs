@@ -204,3 +204,84 @@ fn the_development_key_must_be_ignored_and_untracked() {
         )
     );
 }
+
+/// The environment follows `Server`'s precedence: process variables, then
+/// `.env`, then `[app].env`; an unknown name fails wherever it comes from.
+#[test]
+fn the_environment_follows_the_start_up_precedence() {
+    let root = Path::new(".");
+    let vars = |entries: &[(&str, &str)]| -> HashMap<String, String> {
+        entries
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect()
+    };
+    let with_toml = |dotenv: &[(&str, &str)], toml: Option<&str>| {
+        let mut project = context(root, dotenv, &[]);
+        project.rullst_toml = toml.map(str::to_string);
+        project
+    };
+    let check = |project: &ProjectContext, process: &[(&str, &str)]| {
+        let check = environment_check(project, &vars(process));
+        (check.status, check.detail)
+    };
+    // The process APP_ENV comes before `.env`'s RULLST_ENV.
+    let project = with_toml(
+        &[("RULLST_ENV", "staging")],
+        Some("[app]\nenv = \"test\"\n"),
+    );
+    assert_eq!(
+        check(&project, &[("APP_ENV", "production")]),
+        (
+            Status::Pass,
+            "production (APP_ENV from environment)".to_string()
+        )
+    );
+    assert_eq!(
+        check(&project, &[]),
+        (Status::Pass, "staging (RULLST_ENV from .env)".to_string())
+    );
+    let project = with_toml(&[("APP_ENV", "staging")], Some("[app]\nenv = \"test\"\n"));
+    assert_eq!(
+        check(&project, &[]),
+        (Status::Pass, "staging (APP_ENV from .env)".to_string())
+    );
+    let project = with_toml(&[], Some("[app]\nenv = \"test\"\n"));
+    assert_eq!(
+        check(&project, &[]),
+        (
+            Status::Pass,
+            "test ([app].env from Rullst.toml)".to_string()
+        )
+    );
+    let project = with_toml(&[], Some("[app]\nenv = \"live\"\n"));
+    assert_eq!(
+        check(&project, &[]),
+        (
+            Status::Fail,
+            "[app].env=live from Rullst.toml is not a known environment".to_string()
+        )
+    );
+    // Nothing set: 13.1 behavior refuses a release build without it.
+    let project = with_toml(&[], Some("[app]\nbehavior = \"13.1\"\n"));
+    let (status, detail) = check(&project, &[]);
+    assert_eq!(status, Status::Warn);
+    assert!(
+        detail.contains("a release build refuses to start"),
+        "{detail}"
+    );
+    for toml in [
+        None,
+        Some("[app]\nbehavior = \"13.0\"\n"),
+        Some("not toml ["),
+    ] {
+        assert_eq!(
+            check(&with_toml(&[], toml), &[]),
+            (
+                Status::Info,
+                "not set; development applies (the default)".to_string()
+            ),
+            "{toml:?}"
+        );
+    }
+}

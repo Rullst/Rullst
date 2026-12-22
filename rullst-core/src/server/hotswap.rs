@@ -259,14 +259,14 @@ impl Service<axum::extract::Request> for HotSwapService {
                 super::console::access_log_middleware,
             ));
         }
-        let (inner_limiter, baseline_limiter) =
-            super::traffic::place_rate_limit(self.limiter.clone(), self.behavior, false);
-        router = super::traffic::apply_traffic_controls(
-            router,
-            inner_limiter,
-            self.shield.clone(),
-            false,
-        );
+        let (inner_limiter, inner_shield, baseline_admission) =
+            super::traffic::place_traffic_controls(
+                self.limiter.clone(),
+                self.shield.clone(),
+                self.behavior,
+                false,
+            );
+        router = super::traffic::apply_traffic_controls(router, inner_limiter, inner_shield, false);
         if let Some(ref lifecycle) = self.lifecycle {
             router = crate::lifecycle::apply_lifecycle(router, lifecycle.clone());
         }
@@ -277,7 +277,7 @@ impl Service<axum::extract::Request> for HotSwapService {
             crate::config::Environment::Development,
             false,
             self.behavior,
-            baseline_limiter,
+            baseline_admission,
         )
         // As `apply_security_baseline_with_machine_endpoints` does.
         .map(|router| match self.machine_endpoints.clone() {
@@ -306,7 +306,7 @@ impl Service<axum::extract::Request> for HotSwapService {
         if let Some(ref layer) = self.trusted_proxy {
             router = router.layer(layer.clone());
         }
-        let render_details = crate::error_console::console_details_allowed(req.extensions());
+        let render_details = crate::error_console::console_details_allowed(&req);
         let method = req.method().to_string();
         let path = req.uri().path().to_string();
         use tower::ServiceExt;

@@ -130,3 +130,19 @@ async fn debug_output_shows_only_the_profile_and_mode() {
     let broker = RedisBroker::connect(config).await.unwrap();
     assert_eq!(format!("{broker:?}"), "RedisBroker { is_mock: true, .. }");
 }
+
+#[test]
+fn opt_in_byte_ceilings_are_refused_for_the_redis_profile() {
+    let refused = Some(MessagingError::Invalid {
+        field: "Redis profile byte limits",
+        reason: "the adapter's byte ceilings are fixed at 64 MiB retained and 4 MiB per response",
+    });
+    let retained = limits(1, 1).with_retained_byte_limit(1).unwrap();
+    let receive = limits(1, 1).with_receive_byte_limit(1).unwrap();
+    for broker in [retained, receive] {
+        assert_eq!(
+            configure(broker, "rediss://redis.example", "", "").err(),
+            refused
+        );
+    }
+}

@@ -29,7 +29,10 @@ pub enum AiError {
     /// Provider or client configuration is invalid.
     #[error("Configuration error: {0}")]
     ConfigError(String),
-    /// Mandatory prompt-injection guardrails rejected a request.
+    /// Mandatory prompt-injection guardrails rejected a request. The text is
+    /// a [`PromptThreat`](crate::ai::PromptThreat) code; `data_exfiltration`
+    /// also covers a text over 64 KiB that holds an image, which the size
+    /// bound refuses unread.
     #[error("Blocked by AI Firewall: {0}")]
     BlockedByFirewall(String),
     /// A message used a role that the portable provider interface cannot represent safely.

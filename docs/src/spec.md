@@ -111,7 +111,7 @@ each crate implements.
 | **`rullst-ai`** | Multi-provider LLM client (Gemini, OpenAI, Claude, DeepSeek, Ollama, explicit OpenAI-compatible endpoints), prompt injection defenses, PII masking, bounded tenant-aware RAG, guarded local tools, and conversational memory. | 🟢 **`[Implemented / Bounded]`**: Guarded `AiClient`, heuristic prompt filter, PII masking, machine-readable provider capabilities, configurable bounded live-request deadlines, a versioned deterministic injection/jailbreak/PII regression corpus, and a capability-declared OpenAI-compatible adapter. The adapter separates literal-loopback-IP HTTP(S) from HTTPS cloud configuration, supports optional Bearer authentication, disables ambient proxies/redirects, and bounds image/response bodies; unrelated protocols use `AiProvider`. A separate static-dispatch `StreamingAiClient<P>` enforces chunk/output ceilings and explicit cancellation; exact OpenAI-compatible configurations may declare strict incremental SSE with a required terminal marker and cancellation raced against request/body reads. `AdaptiveAiEvaluator<P>` runs caller-defined multi-turn strategies with independent turn/prompt/response/deadline limits, cancellation, typed pass/fail/inconclusive decisions and a versioned report that retains no raw prompt, response or provider error. Repository fixtures prove orchestration, not live-model behavior.<br/>🟢 **`[Implemented / Bounded]`**: Strict URL/resolved-IP/redirect/resource policy plus an opt-in deny-by-default HTTPS fetcher with exact-host allowlist, DNS pinning, proxy bypass, peer verification and streaming limits. Explicit vision helpers accept application-admitted bytes, canonical exact-root local files or URLs only through that fetcher; capability and prompt checks precede I/O, input is capped at 10 MiB, supported image signatures are sniffed and a supplied remote media type must match. Local tool dispatch separately requires allowlist, principal authorization, closed bounded JSON, call budget, audit sink, and payload-bound approval for destructive/financial calls. `RagPipeline::answer` composes guarded embedding, a static-dispatch application retriever, Unicode-safe context budgets, guarded generation, source metadata, and required secret-minimized terminal audit under a trusted `TenantContext`; a bounded tenant-partitioned process-local cosine retriever supplies the offline contract. `DurableRagAuditTrail` and `DurableToolAuditTrail` synchronously append minimized events to distinct versioned local files under byte/record quotas and fail closed on restart corruption, symlink targets, competing-writer growth or durability uncertainty. Their SHA-256 frames detect corruption but do not authenticate events. The separate opt-in `AuditDeliveryClient` exports a caller-minimized, at-most-16-KiB JSON envelope with an exact HMAC-SHA256 signature, key/timestamp metadata, stable event identity across bounded transient retries, explicit cancellation and a closed event-bound acknowledgement. Cloud delivery requires HTTPS and literal-loopback HTTP(S) is development-only; the receiver still owns freshness verification, deduplication, authorization, persistence, retention and key operations.<br/>🟢 **`[Implemented / Feature-gated]`**: `StatefulChat<M>` loads bounded tenant/conversation history, performs guarded generation and atomically appends one user/assistant exchange through a static `ChatMemory`. The bounded in-memory store is always available; `sql-memory` supplies fixed-schema SQLite/PostgreSQL/MySQL/MariaDB storage with an even monotonic revision and transactional compare-and-swap, so stale cross-process writers fail instead of silently reordering. Raw message encryption/retention, authenticated ownership within a tenant, provider audit, backups and conflict UX remain application contracts; the CLI scaffold remains the Turso/custom-model path.<br/>🟠 **`[Partial]`**: The egress fetcher is not automatically mounted around provider transports, RAG or arbitrary application clients; hosted-provider SSE conformance, non-compatible streaming protocols, image decoder safety, host path trust/authorization, provider-native tool calling, cancellation for ordinary non-streaming calls, automatic provider retries, durable audit outbox/receiver operations, approver authentication, first-party external vector-store retrievers, authoritative datastore/domain authorization, ingestion/deletion, maintained application-specific eval corpora and output policy remain application or roadmap work. Exact live-model evaluation execution/results and provider behavior remain external evidence.<br/>🟡 **`[Offline Mock]`**: Deterministic offline chat/vision/embedding fallbacks. |
 | **`rullst-capital`** | Provider-neutral SaaS billing contracts, SaaS MRR/ARR metrics, verified webhooks, quotas and entitlements, with supported Stripe and InfinitePay adapters. | 🟢 **`[Implemented / Bounded]`**: `BillingProvider`/`MeteredBillingProvider` contracts, the Stripe adapter, pooled fail-closed HTTP clients, explicit mock credentials, and signature/freshness/replay foundations for the methods documented by each adapter. Applications integrate other gateways by implementing these traits ([custom providers](capital-custom-provider.md)).<br/>🟢 **`[Implemented / Feature-gated]`**: `webhook-sql` persists bounded provider-scoped payload digests or caller-supplied stable event identifiers across processes on SQLite, PostgreSQL, MySQL, and MariaDB. Immutable capacity/TTL, serialized claims, expiry, restart, contention, configuration drift, and fail-closed full/storage states have executable evidence. A caller-owned relational transaction can bind one semantic event claim to its domain mutation. Middleware admission and cross-system exactly-once are not implied; external effects still require an outbox, idempotent consumers, and reconciliation.<br/>🟢 **`[Implemented / Bounded]`**: Static-dispatch metered billing uses the current Stripe Meter Events request shape, binds accepted responses to the original event, caps response bodies, forwards a bounded provider identifier and exposes deterministic non-live mocks.<br/>🟢 **`[Supported / Bounded]`** (since 13.0.0-alpha.5): InfinitePay creates one-off payment links on its public Checkout API and confirms each unsigned notification with `payment_check` against the server-side amount; plan-only checkout and the recurring operations return `UnsupportedOperation`, and an empty or `mock_*` handle keeps deterministic offline fixtures.<br/>🟠 **`[Partial]`**: Uniform live method coverage, provider-account interoperability, cross-system exactly-once, and reconciliation are incomplete.<br/>⚪ **`[Removed in v13]`**: Paddle, Lemon Squeezy, Polar, Razorpay, Mercado Pago, Alipay, Coinbase Commerce and PicPay adapters, the Wise payout adapter and payout contracts, and the NFS-e fiscal preparation pipeline; see the [migration guide](migration-v13.md). |
 | **`rullst-connect`** | Social login / OAuth2 / OIDC providers (Google, Apple, GitHub, Discord, Microsoft, Facebook, LinkedIn, X, Auth0, Cognito and generic OIDC) with PKCE and rotating JWKS. | 🟢 **`[Implemented / Bounded]`**: OAuth2/OIDC clients with constant-time PKCE comparison, validated discovery, bounded JWKS refresh/cache policy (the generic `OidcProvider` verifies a token without `kid` only against a single-key JWK Set whose key fits its asymmetric `alg`, per OIDC Core 10.1, and treats profile claims such as `name` as optional), deterministic mock credentials (empty or `mock_*` values, served only with the `mock` feature; without it the constructors (`try_new`; the infallible `new` ones were removed in 13.0.0-alpha.6) reject them as `InvalidConfiguration` for `credentials`; the mock authorization URL is the configured callback with the fixed code `mock_authorization_code` and the state) and a credential-free `UniversalProfile` projection. `ConnectUser` serialization omits access/refresh tokens; deserializing that form restores a credential-free profile with an empty access token. Category-aware remote revocation rejects malformed or oversized tokens before transport: Google, Discord and Apple accept the documented access/refresh categories, GitHub accepts access tokens, and Auth0/Cognito accept refresh tokens; protocol fixtures bind method, endpoint, client authentication and form/JSON shape, while request/response `Debug` omits credentials, bodies and URL query data. Other providers fail explicitly as unsupported, and remote success does not clear application sessions or persistence. `AutoRefreshingSession<P>` validates and user-binds token generations, detects expiry with a bounded early-refresh window, serializes provider refresh through static dispatch, retains/rotates refresh credentials and swaps the access token only after a complete valid response; a rejected same-user response, or a `ConnectError::RefreshIncomplete` whose profile/ID-token step failed after the grant (carrying the issued tokens to direct callers), still keeps its valid rotated refresh token and advances the generation so the consumed credential is never retained. Callers waiting behind a successful refresh reuse that state. Its state/leases redact secrets. `EncryptedTokenSnapshot` supplies a bounded, versioned AES-256-GCM envelope that authenticates key ID, provider and trusted local-account binding, preserves the validated generation and rejects copied-owner/tampered records. The optional `sqlite` store persists only a pseudonymous binding digest, generation/key metadata and that ciphertext under an immutable row ceiling; `BEGIN IMMEDIATE`, exact-successor compare-and-swap and conditional deletion reject stale shared-local writers, with restart, contention, quota, configuration, corruption, key and symlink evidence. The application still owns secret-manager key custody/rotation, account authorization, a lease around the remote provider call, running an in-flight refresh to completion (dropping the `access_token()` future after the grant loses a rotation), losing-call reconciliation, retry/backoff, trusted directory/backup, reauthentication and multi-host replication. The optional Axum/tower-sessions lifecycle generates a ten-minute state + PKCE challenge, adds nonce for OIDC, keeps verifier/nonce server-side, removes and immediately saves the sole active challenge before validation and rejects sequential replay/expiry/mismatch. The host still owns durable session storage and cookie/TLS/account policy; the generic session-store API is not distributed compare-and-delete, so simultaneous already-loaded callbacks require idempotent effects or a stronger application store. The v13 `challenge` module (from 13.0.0-alpha.3) is that stronger store without a session layer: `begin_login` keeps the challenge in a `ChallengeStore` (bounded memory, or `SqlChallengeStore` over the application's SQLite, PostgreSQL or MySQL pool with the `sqlite`, `postgres` or `mysql` feature, which creates `rullst_connect_login_challenges`) under a SHA-256 digest of an opaque 256-bit `ChallengeId`; `ChallengeCookie` carries only that id (`HttpOnly`, `SameSite=Lax`, at most ten minutes, path-scoped, ambiguous duplicates refused); `finish_login` consumes it with one atomic removal (`DELETE … RETURNING`, or `SELECT … FOR UPDATE` then `DELETE` on MySQL) so exactly one of concurrent callbacks wins, refuses expired, altered and other-provider challenges, compares the state in constant time before trusting a provider error and passes the stored verifier and nonce to the exchange. `ChallengeCookie::for_cross_site_post` (v13) makes the cookie `SameSite=None; Secure` for a provider that POSTs the callback cross-site (`response_mode=form_post`). From 13.0.0-alpha.3 `GithubProvider` reports the `primary` address of `GET /user/emails` with GitHub's `verified` flag (falling back to the public profile email with `email_verified: None` when the call fails or lists no primary), `MicrosoftOidcProvider` signs in with the Microsoft identity platform for an explicit `MicrosoftTenant` (RS256 ID token against the tenant keys, issuer bound to its `tid`, tenant admission, subject `<tid>:<oid>`, `email_verified` only with `xms_edov: true`), and `AppleProvider` adds `verify_signing_key` (the ES256 client secret can be signed) and `name_from_user_field` (the bounded, unsigned first-login name). Entry limits are exact on SQLite and in memory and may be exceeded by concurrent saves on PostgreSQL and MySQL. SQLite contracts run in the workspace tests; the PostgreSQL and MySQL contracts run against owned servers in CI (`check-connect-sql.py`). `ReqwestClient` also exposes explicit HTTP(S) corporate-proxy constructors, which `OidcProvider::discover_with_client` also uses for discovery: endpoint shape is bounded, URL credentials are rejected, authenticated remote proxies require HTTPS, system-proxy lookup is disabled and a local protocol fixture proves routing/auth headers.<br/>🟢 **`[Implemented / Local Test Fixture]`**: The explicitly mounted Axum Mock IdP accepts only configured HTTP-loopback issuer/callback origins, binds one exact client, bounds process-local grants/tokens, consumes expiring authorization codes once, verifies S256 PKCE, signs nonce-bound EdDSA ID tokens and publishes discovery/JWKS. The deterministic key and credentials are public test fixtures; interactive login/consent, refresh/device/federation flows, durability, rotation, public exposure and OIDC conformance are not claimed.<br/>🔵 **`[Roadmap]`**: PAC/WPAD, SOCKS, proxy mTLS identity and enterprise deployment certification are not implied. Message brokers live in `rullst-messaging`, not this OAuth-focused crate. |
-| **`rullst-messaging`** | Broker-neutral event envelopes, idempotent publication, consumer groups, acknowledgement leases, retry, dead letters, durable local SQLite state, and future remote adapters. | 🟢 **`[Implemented / Bounded Foundation]`**: `rullst.messaging.v1` envelopes, bounded identifiers/headers/payloads/batches/retention, topic-scoped exact-replay idempotency, fan-out between groups, competing consumers, expiring single-use ACK leases, bounded retry/attempt ceilings, dead-letter views, explicit terminal purge, injectable time and a reusable static-dispatch contract suite. Debug output redacts keys/tokens/header values/payloads. A canonical bounded v1 envelope codec rejects unknown versions, non-canonical/truncated/oversized frames and namespace mismatch; a deterministic digest fixture freezes its bytes. Validated W3C version-00 `traceparent` and a conservative `tracestate` subset propagate through only those two allowlisted headers; arbitrary baggage, sampling and export remain host work. `InMemoryBroker` remains deterministic/process-local. The opt-in `SqliteBroker` uses a fixed schema and serialized `BEGIN IMMEDIATE` mutations for publications, subscriptions, claims, ACK/retry/DLQ and purge; exact limits are persisted per namespace. Its explicit AES-256-GCM profile encrypts header values plus payload with randomized nonces and AAD binding to immutable row metadata. A bounded primary/prior-key ring rejects missing keys until old records are purged, and plaintext/encrypted profiles cannot mix. The opt-in static `OrmOutboxRelay` binds one relational outbox stream to one topic, validates claimed JSON, publishes the durable event key scoped by its stream (SHA-256 of the stream, `/`, event key) as broker idempotency, so streams sharing a topic never deduplicate against each other, and only then ACKs the exact ORM lease; a publish-before-ACK crash/reclaim test produces an exact replay and one broker message. Shared-contract, raw-storage/restart, wrong-key/tamper/row-swap, symlink, rotation, expired-lease, two-instance contention, configuration-drift and malformed-row repair regressions are executable.<br/>🟠 **`[Partial]`**: Delivery is at least once. The default profile is plaintext. Even in the encrypted profile, topic/event/content metadata, IDs, timestamps, idempotency keys, fingerprints, rotation key IDs and delivery state remain visible; key custody, permissions, backup/rollback detection, retention, disk operations, topic/tenant authorization and destination-side idempotency belong to the host. Profile migration requires a new namespace/database and application-owned republishing. The outbox database and broker publication are not one atomic transaction; worker supervision, cleanup and destination idempotency remain application work. The local adapter does not provide replication or automatic failover. The envelope codec is not a remote transport and does not preserve caller publication keys or broker acknowledgements by itself. The optional standalone Redis Streams adapter has Rullst-owned indexes, verified TLS, exact replay, server-time lease fencing, partial-write quarantine and restart/fault/outbox tests, run in CI against a disposable Redis server (see the Redis messaging guide below). Kafka, RabbitMQ, NATS/JetStream, SQS/SNS, Google Pub/Sub and Pulsar adapters, replication/failover and native Redis group interoperability remain roadmap work. |
+| **`rullst-messaging`** | Broker-neutral event envelopes, idempotent publication, consumer groups, acknowledgement leases, retry, dead letters, durable local SQLite state, and future remote adapters. | 🟢 **`[Implemented / Bounded Foundation]`**: `rullst.messaging.v1` envelopes, bounded identifiers/headers/payloads/batches/retention, topic-scoped exact-replay idempotency, fan-out between groups, competing consumers, expiring single-use ACK leases, bounded retry/attempt ceilings, dead-letter views, explicit terminal purge, consumer-group retirement and opt-in retained/receive byte ceilings (both 13.1, see "13.1 messaging group retirement and byte ceilings"), injectable time and a reusable static-dispatch contract suite. Debug output redacts keys/tokens/header values/payloads. A canonical bounded v1 envelope codec rejects unknown versions, non-canonical/truncated/oversized frames and namespace mismatch; a deterministic digest fixture freezes its bytes. Validated W3C version-00 `traceparent` and a conservative `tracestate` subset propagate through only those two allowlisted headers; arbitrary baggage, sampling and export remain host work. `InMemoryBroker` remains deterministic/process-local. The opt-in `SqliteBroker` uses a fixed schema and serialized `BEGIN IMMEDIATE` mutations for publications, subscriptions, claims, ACK/retry/DLQ and purge; exact limits are persisted per namespace. Its explicit AES-256-GCM profile encrypts header values plus payload with randomized nonces and AAD binding to immutable row metadata. A bounded primary/prior-key ring rejects missing keys until old records are purged, and plaintext/encrypted profiles cannot mix. The opt-in static `OrmOutboxRelay` binds one relational outbox stream to one topic, validates claimed JSON, publishes the durable event key scoped by its stream (SHA-256 of the stream, `/`, event key) as broker idempotency, so streams sharing a topic never deduplicate against each other, and only then ACKs the exact ORM lease; a publish-before-ACK crash/reclaim test produces an exact replay and one broker message. Shared-contract, raw-storage/restart, wrong-key/tamper/row-swap, symlink, rotation, expired-lease, two-instance contention, configuration-drift and malformed-row repair regressions are executable.<br/>🟠 **`[Partial]`**: Delivery is at least once. The default profile is plaintext. Even in the encrypted profile, topic/event/content metadata, IDs, timestamps, idempotency keys, fingerprints, rotation key IDs and delivery state remain visible; key custody, permissions, backup/rollback detection, retention, disk operations, topic/tenant authorization and destination-side idempotency belong to the host. Profile migration requires a new namespace/database and application-owned republishing. The outbox database and broker publication are not one atomic transaction; worker supervision, cleanup and destination idempotency remain application work. The local adapter does not provide replication or automatic failover. The envelope codec is not a remote transport and does not preserve caller publication keys or broker acknowledgements by itself. The optional standalone Redis Streams adapter has Rullst-owned indexes, verified TLS, exact replay, server-time lease fencing, partial-write quarantine and restart/fault/outbox tests, run in CI against a disposable Redis server (see the Redis messaging guide below). Kafka, RabbitMQ, NATS/JetStream, SQS/SNS, Google Pub/Sub and Pulsar adapters, replication/failover and native Redis group interoperability remain roadmap work. |
 | **`rullst-iot`** | `no_std` sensor telemetry/protocol helpers and an Ed25519-signed firmware-manifest verification gate. | 🟢 **`[Implemented / Bounded]`**: Ed25519 manifest verification with target/hash/length/counter checks, an explicit durable monotonic-CAS store boundary, `no_std` telemetry/frame models, bounded MQTT 5 PUBLISH and RFC 7252 CoAP base-request encoders, a credential-free local HTML snapshot renderer, and a safe telemetry-module CLI scaffold. Protocol vectors and restart/retry/conflict tests prove these local contracts; a BBC micro:bit V2 (nRF52833) ran them on 2026-11-10, which proves one board, not a broker, network or other device.<br/>🟠 **`[Partial]`**: GPIO state, I2C/Modbus frames, BLE GATT records, RSSI topology, power recommendation and Digital Twin JSON are data/helpers only, not hardware, network or realtime drivers.<br/>🔵 **`[Roadmap]`**: Concrete hardware-backed counter/boot integration, firmware download/flashing, MQTT/CoAP transports and state machines, hardware drivers/HSM and audited ML-KEM. |
 | **`rullst-mail`** | Transactional email engine with Resend, SendPulse, optional SMTP (implicit TLS on 465, mandatory STARTTLS on other ports), optional native AWS SES v2, and offline fixtures. | 🟢 **`[Implemented / Bounded]`**: Mandatory pre-flight pipeline, anti-CRLF validation, a 2 KiB subject and 2 MiB per-body bound enforced by rejection before linear-time disposable-domain/security/DLP heuristics, provider-specific transports (other providers are application-owned `MailDriver` transports; v13 removed SendGrid, Postmark, Mailjet, Mailtrap and ACS), seven safe scaffold variants (including bounded commercial payment receipts and explicit D+1/D+3/D+7 dunning), and expiring purpose-bound HMAC tracking tokens. `TenantMailResolver` selects an in-process driver directly from an explicit authenticated Core `TenantContext`; invalid IDs and unavailable registry state fail closed, and tests prove two contexts do not cross-deliver. `MailError` classifies permanent/transient/rate-limit outcomes; the in-process `FailoverDriver` forwards tenant context and delivery IDs to each driver it tries and sends another provider only transport/HTTP 5xx/429/transient-SMTP failures, stops at a fallback's permanent or fail-closed guard error and returns it typed, captures bounded delta `Retry-After`, fails closed on circuit-state errors and emits structured tracing without provider response bodies. The `Mail` facade fills a missing sender from a validated `MAIL_FROM`/`[mail] from` default (v13) and real transports never invent one. `Mail::enqueue` preserves tenant and bounded due-time metadata through SQLite/Redis without early claims; the worker consumes that timestamp only once it is due, allowing at most 300 s of worker clock lag behind the queue server. Direct Resend retains provider-native scheduling and rejects schedules beyond its documented 30-day window before network, while real SMTP/SendPulse/Log and SES paths reject future direct delivery; all four built-in offline modes (Resend, SendPulse, the SES offline fixture and SMTP) run the same message checks as their live delivery before capturing. The shared attachment contract accepts at most 32 items, 20 MiB each and 25 MiB raw aggregate; validates safe basenames, parameter-free MIME and unique HTML-referenced CIDs; redacts bytes from `Debug`; and feeds provider-native Resend, SendPulse (non-inline), native SES, the SES v2 bearer-proxy `Simple.Attachments` payload and nested SMTP MIME serialization. The opt-in static `AttachmentInspectionGuard` fails before transport on executable magic, executable/script-host extensions, spoofed known types, active PDF/SVG, recognized secrets and unsafe text links, choosing checks from the case-insensitive declared type, filename extension and content signature together, and classifying markup by root element and namespace as browsers parse it (strict mode also rejects HTML extensions/markup, script URIs, unknown extensions and declared types it does not inspect other than `application/octet-stream`); external scanners can implement the same contract. The provider-neutral `SuppressionGuard` checks process-local or opt-in shared-local SQLite state before transport, keyed by the bare address that one recipient parser extracts for the pipeline, the disposable-domain check, verified feedback and every store (display-name forms are normalized, internationalized domains are keyed by their IDNA A-label, unparsable forms and non-ASCII local parts fail closed as validation errors); verified event identities are replay-bound, suppression reasons escalate monotonically and immutable quotas are transactional. `ObservedMailDriver` emits only a bounded provider label, terminal outcome, latency, attachment count and scheduling/tenant booleans through a non-failing observer. With `aws-ses`, `AwsSesDriver` sends SES v2 Simple messages through the official AWS SDK and SigV4, including temporary credentials, caller-owned rotating providers/config, HTML/text, RFC 8058 headers and attachments/CID; it rejects provider field limits and an encoded estimate over 40 MiB before network, caps `Retry-After`, gives each send a five-second connection and a 30-second operation deadline where the SDK config leaves them unset and always a single attempt, replacing the config's retry policy (13.1, so a stalled connection ends and an accepted `SendEmail` is never resent by the SDK), and a loopback contract asserts the signed regional `ses/aws4_request` request plus typed/redacted rejection. The legacy constructor remains only an offline-fixture or explicit trusted bearer-proxy boundary, never an unsigned AWS request; the proxy payload carries attachments/CID under the same SES field and 40 MiB bounds instead of dropping them. Payment receipts never claim tax authorization; dunning does not infer billing state or scheduling.<br/>🟠 **`[Partial]`**: Exact execution time, exactly-once delivery, live-account SES acceptance and inbox delivery are not implied. The local attachment inspector is not antivirus, sandboxing, recursive archive inspection or CDR; provider/account limits may be tighter. Provider webhook authentication/adapters, multi-host suppression replication, file encryption, distributed breaker/telemetry operations, durable encrypted tenant credentials, rotation and cross-process distribution remain application/deployment concerns; tracking payloads are authenticated but not confidential. SES identity/domain verification, sandbox exit, IAM least privilege, quotas, reputation and provider operations remain AWS/account/deployment work.<br/>🟡 **`[Offline Mock]`**: Memory/Log plus `mock_*` provider credentials, and empty ones outside staging and production (there the `Mail` facade returns `ConfigError` for an empty provider credential or SMTP host); SMTP only for an empty/`mock_*` host or a `mock_*` credential, so a real host without credentials is a real unauthenticated relay and partial SMTP credentials are rejected. |
 | **`rullst-studio`** | Local Developer Control Room (`http://127.0.0.1:5555`), clean route navigation, live system telemetry visualizers. | 🟢 **`[Implemented / Bounded]`**: Local control center, `RadarSnapshot` telemetry, database/migration surfaces when configured, and explicit `Unavailable` states for unconnected probes. The data browser reads/filters SQLx tables with 25-row pages, 256-character cells and 256-byte search terms and, only after the verified debug-loopback/same-origin middleware installs an unforgeable request marker, can update primitive non-key values or delete exactly one complete-primary-key-selected row. A table whose key includes a column outside the identifier boundary or column cap stays read-only, and each write commits in a transaction only when exactly one row changed. Values are bound, request/schema/value cardinality is bounded, backend-specific types remain read-only and SQLite/PostgreSQL/MySQL/MariaDB have executable mutation contracts. This is not application tenant/RBAC, audit, rollback or shared-production administration. The supplied queue snapshot exposes only backend records; SQLite can explicitly retain 1–100,000 successful jobs with atomic pruning and purge while deleting them by default. Retained payload access/policy belongs to the host. An explicitly supplied memory/Redis `Cache` exposes at most 100 metadata rows in the UI; logical keys become process-bound HMAC tokens, values never leave the driver, and only individual local invalidation is available. A separately mounted push-only trace router accepts 1–128 attribute-free v1 spans under 128 KiB after HMAC-SHA256, source/ID/clock/nonce validation and atomic replay rejection; the bounded in-process viewer derives slow-query and repeated-label heuristics without SQL or bindings. It is not OTLP, durable trace storage, a key manager or remote Studio authentication. Successful feature-flag toggles invalidate all warm `DbFeatureDriver` caches in the same process through a constant-size epoch. Cross-process/direct-writer invalidation remains TTL-bound unless the application distributes the signal. |
@@ -200,7 +200,17 @@ Expected answers remain in the trusted grader; worker outputs are bounded data,
 not a passing-grade authority. Cancellation/expiry fence late results; worker
 loss never means success. A runner that stops an attempt at the wall limit and
 confirms its teardown reports `Rejected(TimeLimit)`, a `Failed` job distinct
-from a learner's cancellation. The enums a new profile or outcome would extend,
+from a learner's cancellation, before its lease ends. A lease ends 15 seconds
+after the wall limit, counted from the claim, or at the job's expiry when that
+comes first: a job is claimed while more than its wall limit plus 5 seconds
+remain, so the margin can be as short as 6 seconds. Since 13.1
+`LeasedJob::report_margin()` returns that margin, so a runner can stop early
+enough to report, and the opt-in `StoreConfig::strict_lease_margin()` claims,
+queues again after reconciliation and accepts a job only with more than the
+wall limit plus 15 seconds, so every lease has the full margin (`submit` then
+returns `InvalidInput` or `Expired` for shorter lifetimes, and a job with less
+slack ends `Expired` without running). It is not persisted, so every process
+that submits or claims must set it. The default is unchanged from 13.0. The enums a new profile or outcome would extend,
 and the store-returned views, are `#[non_exhaustive]`; `ExecutionProfile` is
 the extension point for another language, while protocol v1 types keep their
 names and wire form. Offline simulation is explicit and cannot establish
@@ -870,9 +880,10 @@ cookies only.
 The same scaffolds generate a password change and a password reset by email
 (`src/controllers/password_controller.rs`, `src/models/password_reset.rs` and
 a `password_reset_tokens` migration) and enable the `mail` feature. Every
-submission is behind CSRF and the per-client `credential_rate_limit`, and every
-new password follows the registration policy (12 characters to 72 bytes) and
-must match its confirmation.
+submission is behind CSRF and `credential_rate_limit` (a budget per client and
+a share per IPv6 /48, kept in the application process), and every new password
+follows the registration policy (12 characters to 72 bytes) and must match its
+confirmation.
 
 - `GET`/`POST /password/change`, behind `auth_middleware`, verifies the current
   password with Argon2id on the bounded blocking pool (an account without a
@@ -1218,8 +1229,9 @@ Provide explicit deployment initialization and ordinary startup without DDL or
 missing-state repair. Runtime operates without schema mutation privileges, on
 one authoritative writable PostgreSQL database with verified remote TLS,
 permanent tables, durable commit settings, bounded pools/waits and whole-operation
-deadlines. Serialize event application, lookup and retention through the
-namespace control row. Atomically record replay evidence and recipient state;
+deadlines. Serialize event application and retention through the namespace
+control row; since 13.1 a lookup reads in a read-only transaction without that
+lock or a write, and sees every suppression committed before it starts. Atomically record replay evidence and recipient state;
 cancellation, conflicting events or quota failures must not leave partial state.
 Recheck persisted server time and storage durability before reporting outcomes.
 The persisted time is a monotonic high-water mark: a host clock at most 300
@@ -1371,6 +1383,53 @@ time after acquiring its state lock. This
 correction preserves public API/schema and does not add persistent clock
 anti-rollback or change at-least-once delivery semantics.
 
+### 13.1 messaging group retirement and byte ceilings
+
+Until 13.1 a consumer group could not be removed. A message is terminal, and
+`purge_terminal` removes it, only when every group registered on its topic has
+acknowledged or dead-lettered it, while the retained-message limit counts the
+whole namespace: one group that no consumer reads any more kept its topic from
+being purged and, after `max_retained_messages` publications, made `publish`
+fail with `CapacityExceeded` for every topic. `MessageAdmin::retire_group`
+(`RetireGroupRequest` → `RetireGroupReceipt`) removes one group of one topic
+with its pending, in-flight and dead-letter state, in one `BEGIN IMMEDIATE`
+transaction (SQLite), under the state lock (in memory) or in one script (Redis
+Streams, under the same dirty-marker quarantine as every mutation). Its
+outstanding acknowledgement tokens answer `LeaseNotFound`, its dead letters
+can no longer be listed, its subscription slot is released, and each message
+it had not finished stops waiting for it. The receipt reports whether a group
+was removed and how many messages it had not finished (pending or in flight);
+retiring an unregistered group changes nothing. A topic with no group is still
+never purged, so the messages of a topic whose last group was retired stay
+retained until a group is registered again; a `StartPosition::Latest` group
+makes them terminal. The trait method has a default body returning the new
+`MessagingError::Unsupported`, so implementations written against 13.0 still
+compile.
+
+`BrokerConfig::with_retained_byte_limit` and `with_receive_byte_limit` are
+opt-in; without them the limits count messages only, as in 13.0. The retained
+ceiling (at least the payload limit) refuses a publication that would take the
+namespace's retained bytes above it with `CapacityExceeded { resource:
+"retained message bytes" }`: the in-memory broker counts payload bytes, and
+`SqliteBroker` sums its stored payload column (`length(payload)` over the
+namespace's retained rows, queried only when the ceiling is set), which with
+encryption also holds the sealed headers, nonce and tag. The receive ceiling stops a batch before the message
+whose payload would take it above the ceiling, always returning at least one
+message; messages left out stay pending. Neither ceiling is persisted with the
+SQLite namespace limits: each process enforces its own values.
+`RedisBrokerConfig::try_new` refuses both, because the live Redis adapter keeps
+its fixed 64 MiB retained and 4 MiB per-response ceilings over encoded
+envelopes; its `mock_*` broker applies no byte budget, as in 13.0. With
+encrypted SQLite storage a stored record holds, besides the payload, its
+serialized headers (at most 16,545 bytes, because JSON escapes `"` and `\` in
+values), a 4-byte header length, the 8-byte format marker, the primary key ID
+with its length byte (at most 65 bytes), the 12-byte nonce and the 16-byte tag:
+16,586 bytes plus the key ID's length, at most 16,650 bytes beyond the payload.
+`SqliteBroker::connect_encrypted` and `connect_encrypted_with_clock` refuse a
+retained ceiling below the payload limit plus that overhead for the primary key
+(`Invalid { field: "retained byte limit" }`), so the ceiling always holds one
+record of the payload limit.
+
 ### v13 shared-local SQLite bootstrap connections
 
 The Labs, Media and Supervision stores and the Privacy consent and age-replay
@@ -1519,6 +1578,25 @@ its notifications: the verifier checks a high-entropy per-resource token in the
 request address, which authenticates only knowledge of that address (no body
 signature, freshness or replay protection), so the handler must confirm the
 notified state with the source before acting.
+Since 13.1.0-rc.2 a handler argument, `security::MachineCaller`
+(`FromRequestParts`), requires that proof: it reads the private
+authentication marker the policy attaches after verification, checks that it
+names the request's method and path (`OriginalUri`, the path the request
+arrived with, so a `nest` prefix inside the application's router does not
+matter) and otherwise rejects with `MachineCallerRejection`: `401`,
+`WWW-Authenticate: Bearer`, `Cache-Control: no-store`, the fixed body
+`Machine request rejected`, access-log layer `machine-caller`. It compares no
+credential and sees none. A route outside the policy, or an application
+without one, therefore fails closed in every environment. The baseline must
+wrap the outermost router, as `Server` does: applied to an inner router that
+is then `nest`ed, the policy matches and marks the inner path (`/c`) while
+the extractor compares the outer one (`/v1/c`), so every request is refused.
+The proof names the path the request arrived with; a handler reached by an
+in-application re-dispatch that rewrites the URI still accepts it, and
+`MachineCaller::route` reports the registered pattern of the original path.
+The machine layer's own `401` carries the same `WWW-Authenticate: Bearer`
+challenge (since 13.1.0-rc.2). The API starter's
+`create_message` and the `make:controller --api` write handlers take it.
 Cookie/Origin/Sec-Fetch-Site inputs are rejected on these routes; body
 size is bounded and WAF/secure headers remain composed. The development
 hot-reload server (`Server::new_hot`) authenticates the same routes in front of
@@ -2086,7 +2164,10 @@ the same server-authoritative controls.
   a `max_connections` of zero or over 1,048,576 stop start-up with
   `ServerError::Configuration` naming the key or method; a `[server]` key
   that is none of these is ignored and named in a start-up `warn` event.
-  With none of them
+  `ServerConfig::validate` (error `ConfigError::InvalidServerConfiguration`,
+  with the same message) and `ServerConfig::unknown_keys` run both checks on
+  the file's values without a `Server`; `cargo rullst doctor` uses them, with
+  `RullstConfig::validate`. With none of them
   set, `Server` serves with `axum::serve` exactly as before. With any of them
   set it accepts connections with its own loop (`server/limits/connections.rs`),
   which speaks HTTP/1.1 with upgrades only: `axum::serve` also answers a
@@ -2107,7 +2188,11 @@ the same server-authoritative controls.
     replaced by `408 Request Timeout` with `Connection: close`,
     `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`; the
     access log writes `refused by body-timeout`, and the connection closes
-    after the response. A part already received is still delivered, so a
+    after the response without reading the rest of the body. A client still
+    sending then may get a connection reset instead of the `408` (the
+    system resets a connection closed with data arriving, and a Windows
+    client discards a received response when the reset arrives; the loopback
+    test accepts either on Windows). A part already received is still delivered, so a
     body read to its end in time, a request without a body, the time a
     handler spends after reading the body, response streams (server-sent
     events) and WebSocket messages are not affected. `408` was chosen over
@@ -2125,8 +2210,16 @@ the same server-authoritative controls.
     connection and releases its place. It measures a stall, not a
     response's length: a download is not cut while the client takes about
     a third of the send buffer within each limit, and a slower reader of a
-    large response is cut. A connection with nothing to write (a quiet event stream or WebSocket, a
-    handler still working) is never timed. The operating system buffers
+    large response is cut. A connection with nothing to write (a quiet
+    event stream or WebSocket, a handler still working) is never timed.
+    Each write in the limited loop hands the system at most 256 KiB
+    (`WRITE_CHUNK`, whatever the limits set): Windows takes the whole of a
+    non-blocking write of any size while the send buffer is not full, so
+    one large body would be taken at once, the connection would end and
+    free its place, and the system would hold the response for a client
+    that never reads it, without the stall limit ever starting. Linux and
+    macOS take only what fits, so there the cap costs at most a system call
+    per 256 KiB. The operating system buffers
     some bytes before a write waits, so a small response completes on the
     server's side whatever the client does. A write is woken when the
     system reports room in the send buffer, which Linux does once about a
@@ -2205,8 +2298,11 @@ the same server-authoritative controls.
   `Extension<SecurityConfig>` must extract `Extension<Arc<SecurityConfig>>`
   or its route answers `500`, the WAF adds the rules introduced in 13.1.0
   (see WAF Rules by Behavior Version below), and since 13.1.0-rc.2
-  `Server::rate_limit` decides inside the security baseline before the WAF
-  and CSRF (see WAF Body Screening and Rate-Limit Order below); `apply_security_baseline_shared`
+  `Server::shield` and then `Server::rate_limit` decide inside the security
+  baseline before the WAF and CSRF (see WAF Body Screening and Rate-Limit
+  Order below), and the CSRF middleware withholds its cookie from every
+  response that a shared cache may store (see CSRF Cookie on Cacheable
+  Responses below); `apply_security_baseline_shared`
   offers the same shared-`Arc` baseline for custom routers, and removes an
   owned `SecurityConfig` that a layer outside it installed, so the innermost
   baseline's configuration is the one its middlewares read;
@@ -2231,7 +2327,9 @@ the same server-authoritative controls.
   (the CSRF check, machine-endpoint authentication, the enforcing WAF, the
   rate limiter, Traffic Shield, lifecycle admission) is written too, by a
   layer outside them, with ` refused by <layer>` (`csrf`,
-  `machine-endpoint`, `waf`, `rate-limit`, `traffic-shield`, `lifecycle`)
+  `machine-endpoint`, `waf`, `rate-limit`, `traffic-shield`, `lifecycle`,
+  `body-timeout`; and `machine-caller` for a handler's `MachineCaller`
+  argument, written by the inner access log)
   after the elapsed time; the layer marks its response, and a refusal inside
   the application's router is written once, by the inner access log. The
   hot-reload server of `cargo rullst dev` does the same.
@@ -2306,6 +2404,29 @@ the same server-authoritative controls.
   CSRF middleware never sets its cookie on a response that shared caches may
   store (a `Cache-Control` with `public` or `s-maxage` and without `private`
   or `no-store`).
+* **CSRF Cookie on Cacheable Responses (13.1):** A first `GET` or `HEAD`
+  without a valid `rullst_csrf` cookie mints a token, and the cookie that
+  carries it must never reach a shared cache, which would serve one
+  visitor's token to others. Under RFC 9111 section 3 a shared cache may
+  store any response with explicit freshness or a heuristically cacheable
+  status unless it has `no-store` or `private`; `no-cache` and
+  `must-revalidate` only require revalidation, after which a `304` without
+  `Set-Cookie` lets the cache serve the stored one. Without
+  `[app] behavior = "13.1"` the cookie is withheld only from a response whose
+  `Cache-Control` has `public` or `s-maxage` and neither `private` nor
+  `no-store`. With `behavior = "13.1"` it is withheld from every response
+  that has a `Cache-Control` naming neither `no-store` nor a `private` that
+  covers `Set-Cookie` (unqualified, or `private="…"` listing `Set-Cookie`;
+  a qualified `private` naming other fields still lets a shared cache store
+  the cookie). A response without `Cache-Control` keeps the cookie, because
+  the secure headers outside CSRF label it `no-store`. The handler still
+  receives `CsrfToken`, so a page that renders a form for a first-time
+  visitor keeps `no-store` or sets `private`; withholding was chosen over
+  adding `private` to such a response because it leaves the application's
+  cache policy as written. `Server` passes the project's `[app] behavior`;
+  `csrf_middleware` and `apply_security_baseline` outside `Server` read a
+  `BehaviorVersion` request extension, else the process-global
+  configuration.
 * **Strict Transport Security (v13):** `headers_middleware` adds
   `Strict-Transport-Security` when the response has none, built from
   `[security]` `hsts_max_age_seconds` (default 31,536,000),
@@ -2363,8 +2484,24 @@ the same server-authoritative controls.
   `onload`/`onerror`/`onfocus`/`onmouseover` at a word start followed by
   optional spaces and `=`; numeric HTML character references of printable
   ASCII decoded as a browser reads them (leading zeros, optional `;`); a
-  second percent-decoding pass, also of the path; and the content of MySQL
-  executable comments (`/*!50000 … */`) checked in place of the comment.
+  second percent-decoding pass, also of the path; the content of MySQL
+  executable comments (`/*!50000 … */`) checked in place of the comment;
+  and, since 13.1.0-rc.2, `sleep` called with whitespace or a closed comment
+  before its parenthesis when the argument is a number closed at once
+  (`5`, `.5`, `'5'`), a number followed by an operator and `(`, numbers
+  joined by `+` or `*` and closed at once, a nested expression (`(`, `if(`,
+  `if (`) or a `case when` expression, and not when `sleep` continues a word
+  after a letter (a range or fraction of plain numbers, such as
+  "sleep (7-9 hours)" or "sleep (1/2)", passes); `pg_sleep`,
+  `pg_sleep_for` and `pg_sleep_until` called with or without one space
+  before the parenthesis; and `javascript:` with tabs, line feeds or
+  carriage returns between its characters, raw or as character references
+  (decimal or hexadecimal with any leading zeros and an optional `;`,
+  `&tab;`, `&newline;`), judged with them taken out in the context that
+  applies to `javascript:`. The default JSON path still reads a duplicated
+  key as `serde_json::Value` does (the last value), which is what Rullst's
+  extractors read: `Json<T>` with a derived struct refuses duplicate
+  fields, and a map or `Value` keeps the last one.
   These refuse ordinary content (inline SVG, `window.onload = init`), which
   is why they are opt-in. `Server` passes the project's setting; outside it
   `waf_middleware` and `apply_security_baseline` read a `BehaviorVersion`
@@ -2395,6 +2532,16 @@ the same server-authoritative controls.
 * **WAF Body Screening and Rate-Limit Order (13.1):** A textual body over
   64 KiB is screened on Tokio's blocking pool, at most one per available CPU
   (at least two) at a time; the others wait for a slot in arrival order.
+  Since 13.1.0-rc.2, under every `[app] behavior`, so is the request head
+  when the parts the WAF screens there (the path and query, the first
+  `User-Agent` and `Referer` values and every `Cookie` value) add up to more
+  than 64 KiB: they are screened in a slot (the URI and header values are
+  shared, reference-counted clones; only the `User-Agent` blocklist is
+  copied), with the same
+  verdicts, the same wait and the same `503 body-screening-busy` refusal
+  (its message still names request bodies); a smaller head is screened on
+  the worker thread, as before. Without a Tokio runtime both are screened
+  in place.
   Since 13.1.0-rc.2, under every `[app] behavior`, a body that has waited
   five seconds when a slot reaches it is refused with `503`,
   `Retry-After: 5`, `Cache-Control: no-store` and the WAF rule
@@ -2415,9 +2562,8 @@ the same server-authoritative controls.
   extractor, health-probe and development-poll exemptions: a request over
   its budget gets the limiter's `429` without its head or body being
   screened or read, and every request it does not exempt takes a token,
-  including those the WAF, CSRF, lifecycle admission or Traffic Shield then
-  refuse. The key extractor therefore runs before the WAF step and CSRF: it
-  no longer sees the request a `MachineRequestVerifier::verify` returned
+  including those the WAF, CSRF or lifecycle admission then refuse. The key
+  extractor therefore runs before the WAF step and CSRF: it no longer sees the request a `MachineRequestVerifier::verify` returned
   (an extension the verifier attached, such as a verified machine
   identity) nor `CsrfToken`, and an extractor that keyed on them falls back
   to its own default; key on what the client sends (the socket peer after
@@ -2425,8 +2571,25 @@ the same server-authoritative controls.
   in the handler. With a CORS policy, tower-http answers every `OPTIONS`
   request as a preflight before the limiter, in either order. A `429` sent
   before the body was read closes the connection, so a client still
-  sending its body may see a reset. Under `"13.0"` the limiter runs inside
-  Traffic Shield after the baseline and lifecycle, as in 13.0.0. Rate
+  sending its body may see a reset. Since 13.1.0-rc.2, under
+  `behavior = "13.1"`, `Server::shield` admits in the same place, before
+  the limiter, with the same health-probe and development-poll exemptions:
+  a request it sheds gets Traffic Shield's `503` (or its 25 ms pause under
+  moderate pressure comes first) before its head is screened, its body is
+  read or it takes a limiter token, and an admitted request stays counted
+  as active until the WAF, CSRF, lifecycle admission, the routes and its
+  response future are done with it (it is released when that future ends
+  or is dropped: a response, a panic, a client that goes away or a body
+  deadline). The request bodies of shed requests are therefore no longer
+  read or screened, and a shed response carries no CSRF cookie (CSRF never
+  ran). An admitted request counts as active while its client is still
+  sending its body, since it is admitted before the body is read: use the
+  shield with `Server::request_body_timeout`, and limit connections per
+  client address at the reverse proxy, so slow bodies cannot hold the
+  active count; lifecycle admission now runs after the shield, so a
+  draining server that is also overloaded answers with the shield's `503`
+  instead of lifecycle's. Under `"13.0"` lifecycle admission, then Traffic
+  Shield, then the limiter run after the baseline, as in 13.0.0. Rate
   limiters on the application's router or routes run after the WAF and
   CSRF under either setting.
 * **Double-Submit Form Contract:** `csrf_middleware` installs a
@@ -3140,6 +3303,84 @@ No application database, global sweeper, bucket provisioning or durable revocati
 of checkpoints is implied. The offline backend has explicit bounded in-memory
 state; native disposable S3, process/service restart, forged checkpoints, tenant
 isolation, response failures and extracted consumers are required evidence.
+
+#### SQLite backup snapshots (13.1)
+
+`rullst_core::db::backup::SqliteBackupManager` (feature `orm`; cloud
+destinations need `storage-s3`) takes snapshots with `VACUUM INTO`, which
+copies the database inside one read transaction: a snapshot holds every
+transaction committed before the copy started and none committed after,
+whatever the application writes meanwhile (in WAL mode writers keep
+committing; in rollback-journal mode they wait). The copy is staged in a
+private per-run directory, then streamed: hashed with SHA-256 and uploaded in
+fixed buffers (64 KiB), never held whole in memory. Local storage writes a
+temporary file in the destination directory, checks that its length and
+SHA-256 still match, syncs it and renames it into place. S3, R2 and Bunny
+Storage receive one `PUT` whose body is read from the file; S3 and R2 requests
+are signed with the SHA-256 computed beforehand (the provider rejects a
+different body), and the body fails before its last chunk if the file no
+longer matches that digest. Above 5 GiB, S3 and R2 receive the snapshot in
+equal parts of at least 64 MiB (at most 10,000), each signed with its own
+precomputed SHA-256, with the `storage-multipart` feature; without it the
+backup fails with `StorageError::Unsupported` before uploading. A failed
+upload in parts is aborted; one whose future is dropped is aborted by a task
+spawned on the current runtime. No abort is sent when the runtime is shutting
+down, or when the future is dropped during the abort that follows a failed
+part; the parts then stay in the bucket until a lifecycle rule for incomplete
+multipart uploads (`AbortIncompleteMultipartUpload`, see the VM deployment
+guide) removes them. A streamed request's deadline is the cloud
+client's deadline or one second per MiB, whichever is longer. The offline
+mock keeps objects in memory (64 MiB in all) and takes them whole.
+
+The `<key>.meta.json` record (key, SHA-256, size, creation time, source
+journal mode) is written, and `<prefix>/index.json` lists the snapshot, only
+after the storage answered that the object was stored. A restore with
+`require_checksum` (the default) refuses an object without a record. Local
+storage never puts a partial object in place (its temporary file is
+removed). S3 and R2 check the signed SHA-256 of a request's body before they
+answer, so a request whose body is cut short stores nothing, and an upload in
+parts that is not completed is not an object. A server that answers success
+before the whole body arrived (not S3 or R2 behaviour; Bunny Storage is tested
+against a loopback fixture only) can leave a record and an index entry for a
+truncated object: a default restore refuses it because its size or SHA-256
+differs from the record, and retention counts it as a backup.
+
+`max_backup_bytes` (64 MiB by default, `RULLST_BACKUP_MAX_MIB`) has no
+ceiling of its own since snapshots are streamed (13.1.0-rc.1 limited it to
+256 MiB and held the snapshot in memory). A backup compares the database's
+pages in use (`(page_count - freelist_count) * page_size`) with it before
+`VACUUM INTO`, and the copy's size before uploading. A restore reads the
+expected size from the record (or the storage metadata when the digest is
+pinned) and refuses an oversized snapshot before downloading. The cloud
+client's object limit (`CloudStorageConfig::with_limits`) applies only to
+buffered `put`/`get`, which the record and index use. Before writing, a
+backup checks that the staging directory's filesystem has the pages in use
+available, local storage that the destination has the snapshot's size, and a
+restore that the target's directory has the snapshot's size plus the replaced
+file's size when it keeps a copy; a shortfall is
+`SqliteBackupError::InsufficientSpace` (Unix `statvfs`, Windows
+`GetDiskFreeSpaceExW`; other platforms are not checked, and the check does not
+reserve the space).
+
+A restore downloads into a new owner-only `.rullst-restore-<id>.tmp` beside
+the target on the blocking thread pool, hashing as it writes (a cloud
+download queues at most four received chunks for that thread); it then compares length and SHA-256 with the
+record or `expected_sha256`, runs `PRAGMA integrity_check`, restores WAL mode
+when the source used it, and installs the file as described in
+[Back up the database volume](vm-deployment.md#8-back-up-the-database-volume).
+Every blocking step checks a cancellation flag between chunks; dropping a
+backup or restore stops it there and removes its temporary file, and leaves
+the target untouched unless the final rename had started, which completes.
+`PRAGMA integrity_check` and the WAL switch run in a task of their own that
+owns the temporary file's cleanup: a restore dropped during them lets them
+finish and close their SQLite connections before the file is removed, because
+Windows cannot delete a file SQLite holds open. If the runtime shuts down
+during those checks, the task is dropped with them and the temporary file can
+remain on Windows (a leftover `.rullst-restore-<id>.tmp` can be deleted).
+Records keep their 13.1.0-rc.1 fields, unknown fields are ignored on read, and
+the snapshot is a plain SQLite file: rc.1 snapshots restore with this code,
+and snapshots taken now restore with rc.1 within rc.1's own size limits (it
+does not restore WAL mode).
 
 ## 🗄️ 5. Active Record ORM & Schema Engine (`rullst-orm`)
 
@@ -4768,6 +5009,25 @@ provider](capital-custom-provider.md)); the
   and a new offender evicts the soonest-expiring jail; expired state is pruned
   in time order on every call, and jail telemetry is emitted only for a jail
   that was actually created.
+* **Honeypot bans:** `HoneypotLayer` refuses every request for an exact trap
+  path. A direct hit bans the socket peer in this process (15 minutes and at
+  most 100,000 bans by default); a load a page initiated, or a navigation the
+  person at the browser started, is refused but not banned. Since
+  13.1.0-rc.2 (security fix) a ban covers the peer's IPv4 address, also when
+  it arrives IPv4-mapped (`::ffff:192.0.2.10`), IPv4-translated
+  (`::ffff:0:192.0.2.10`) or under the well-known NAT64 prefix
+  (`64:ff9b::/96`), or else its whole IPv6 /64, the prefix the rate limiters
+  key IPv6 peers by; 13.0 banned the exact address, so rotating addresses
+  inside a /64 avoided the ban, and one /64's hits could evict other
+  clients' bans from a full ban list. Clients that share a /64, including proxies
+  or load balancer nodes numbered from one /64 whose addresses the
+  application sees, share its ban; the telemetry ban record's `reason` and
+  the `warn` line name the covered range (`2001:db8:1:2::/64` or the IPv4
+  address). Telemetry keeps the
+  exact address. A trap hit sweeps expired records out of the telemetry
+  store's ban table (at most 10,000) at most once per second instead of on
+  every hit; `active_bans`, `active_banned_count` and `snapshot` still sweep
+  on every read.
 
 ### 7.3. MFA and Security Evidence Boundaries
 * **TOTP enrollment:** Secrets contain 160 bits derived from the OS RNG,
@@ -5034,9 +5294,23 @@ provider](capital-custom-provider.md)); the
   remote definition. Such a `]` is one that closes no bracket opened after
   the image (paired with and without backslash escapes, and with and
   without code spans, `<…>` tags and `$…$` hiding brackets), the `]` of a
-  label right after the image's own, and, where those spans are hidden, the
-  first `](` and the first `]` before a `[` after the image in the same
-  paragraph. A nested `]` followed by white space and `(` makes a label
+  label right after the image's own, and every `]` after the image in the
+  same paragraph (up to a blank line), however brackets pair and whatever
+  spans stand between; for this last reading the white space before a
+  target does not cross a blank line, `>` counts only where it opens a
+  line, and an image inside a code span counts unless, from the start of
+  the text, every backtick run has the same length and pairs on its line
+  (U+2028 and U+2029 end a line) and no `[`, `<` or `\` stands outside the
+  spans before it. White space includes U+0002, U+0003 and U+001C to U+001F, and the image
+  readers read the text both with the removed format characters removed
+  and as written. The bracket reader also reads the text without each line
+  that starts like a link reference definition (with a destination or
+  title line after it and the blank lines after them), with those lines
+  kept and only the blank lines after them removed, and without the
+  blank lines that end a list holding a line that starts with `>`, naming
+  labels by the definitions of the whole text; the three image readers
+  also read it without its C0 control characters other than tab and line
+  feed. A nested `]` followed by white space and `(` makes a label
   unclear, and white space between the slashes of a leading `//` counts as
   an address. Since 13.1.0-rc.2 raw HTML `img`, `image`,
   `source`, `input`, `video` and `audio` start tags, which run to where the
@@ -5046,7 +5320,10 @@ provider](capital-custom-provider.md)); the
   a `:` or a `//` or backslash authority, as written or after HTML
   character references (percent-encoding is not decoded). More than 64
   such pairs in a tag, a value over 4 KiB and more than 64 such tags in a
-  text are refused. Other elements,
+  text are refused. Since 13.1.0-rc.2 the image readers read texts of at
+  most 64 KiB, so the check's time stays bounded: a longer text that holds
+  a `![` or such a tag in any of the readings is refused unread, and one
+  that holds neither is accepted by them, as before. Other elements,
   CSS and `<meta>` refresh are not inspected. Invisible controls are refused
   as `invisible_unicode`, except the characters ordinary text uses (removed
   before phrase matching), flag emoji whose tag characters spell an
@@ -5126,7 +5403,13 @@ provider](capital-custom-provider.md)); the
   mismatches, over-return, injection heuristics, empty context, non-finite
   embeddings, and unavailable mandatory audit evidence rather than silently
   generating an ungrounded response. A guardrail block of the assembled prompt
-  is audited as `ContextRejected` before any provider call.
+  is audited as `ContextRejected` before any provider call. Since 13.1.0-rc.2
+  each document is masked whole, cut to its budget and then checked, so only
+  the part that is sent can reject the query. An assembled prompt over the
+  image check's 64 KiB bound that holds an image in any passage is refused
+  (`ContextRejected`); keep the prompt within it (the default 32,768-character
+  context does for one-byte text, not for CJK) or store documents without
+  images.
 * Context limits count Unicode scalar values per document and in total. The
   audit event omits raw question, context, embeddings, provider bodies, and
   answer; its SHA-256 query digest is correlation metadata, not encryption.
@@ -5667,6 +5950,24 @@ a read-only prompt quoting only what the page shows (message, location, the
 first project stack frames, request method and path) and, when `Server`
 records the error, the path of its loopback-only JSON context
 (`/_rullst/errors/{id}`). The retired `POST /_rullst/autofix` points there.
+
+The development error page shows details only for a request that the
+development telemetry rule treats as local: a direct loopback peer that names a
+loopback `Host` (and `Origin`, when sent) without proxy forwarding headers or
+HTTP/1.0 (`server::dev_telemetry::is_local`). `GET /_rullst/errors/{id}` applies
+the same rule and answers `404` otherwise. Any other request (another machine,
+a custom local host name such as `myapp.test`, a spoofed `Host`, a request
+through a proxy) receives a short `500` page with the error ID only, and the
+panic is still recorded. A developer who browses through a custom local host
+name opens `http://localhost:<port>/_rullst/errors/<id>` with the ID from that
+page to read the details. Where `Server` does not record errors (hot reload),
+such a request receives a plain `500`. In-process dispatch without peer
+information (`TestApp`) renders details, and so does a router an application
+serves itself without connect information (`axum::serve(listener, router)`
+rather than `Server`), which cannot tell a local request from a remote one;
+serve it with `into_make_service_with_connect_info::<SocketAddr>()` to apply
+the rule. Production, Staging and Test never
+mount the console; their behaviour is unchanged.
 
 ## 🔄 12. Assisted Framework Upgrade Contract
 

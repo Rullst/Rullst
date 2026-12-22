@@ -50,7 +50,9 @@ const APP_BEHAVIOR_SECTION: &str = r#"[app]
 #   extracts Extension<SecurityConfig> answers 500;
 # - the WAF adds rules in staging and production that also refuse content such as
 #   an inline SVG or `window.onload = init` (see [security] waf_body_exempt_fields);
-# - Server::rate_limit answers 429 before the WAF and CSRF checks run.
+# - Server::rate_limit answers 429 before the WAF and CSRF checks run;
+# - the CSRF cookie is not set on a response that a shared cache may store
+#   (a Cache-Control without no-store or private, such as max-age=300).
 # https://rullst.github.io/Rullst/book/migration-v13.html#what-app-behavior--131-switches
 behavior = "13.1"
 "#;

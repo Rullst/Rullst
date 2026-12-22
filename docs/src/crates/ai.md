@@ -147,16 +147,33 @@ an example is refused. An image is refused when its label, or a label right afte
 link reference definition with a remote destination: labels are compared by their ASCII letters and
 digits, so `vec![a, b]` beside a citation list (`[1]: https://…`) passes and `vec![1]` beside it is
 refused; a label with a non-ASCII character, a backslash, `&`, `%` or a bracket, or a definition
-that does not open its line, could name any image. Text after an image is also judged as its destination or reference: a later `]` that closes no bracket
-opened after the image, a label right after the image's own, and, outside code spans, HTML tags and
-`$…$`, the first `](` and the first `]` before a `[` after the image in the same paragraph, whether
-or not the image has its own local destination. White space, line breaks and block quote markers
-may come before the destination or reference, and brackets are paired with and without backslash
-escapes and with and without code spans, `<…>` tags and `$…$` hiding them. The image is refused
-when that destination is not certainly local or that label could name a remote definition. So
-`[![logo](logo.png)](https://…)`, `[![logo]](https://…)`, `vec![x] (https://…)` and Rust code
-such as `use vec![x] and see [docs](https://…)` in one paragraph are refused, while the same image
-and link in separate paragraphs, or with the code in a code span (`` `vec![x]` ``), pass. Raw HTML is read too: the start tags of `img`,
+that does not open its line, could name any image. Text after an image is also judged as its destination or reference, whether or not the image has
+its own local destination: a later `]` that closes no bracket opened after the image (brackets
+paired with and without backslash escapes, and with and without code spans, `<…>` tags and `$…$`
+hiding them), a label right after the image's own, and every `]` after the image in the same
+paragraph, however the brackets between pair and whatever spans stand between. White space (with
+the control characters U+0002, U+0003 and U+001C to U+001F), line breaks and block quote markers may come before the
+destination or reference; in the same-paragraph reading the white space does not cross a blank line
+and `>` counts only where it opens a line. An image inside a code span is not judged this last way
+only when renderers pair that span alike: from the start of the text every backtick run has the
+same length and pairs on its line, and no `[`, `<` or `\` stands outside the spans before it. The
+image is refused when that destination is not certainly local or that label could name a remote
+definition. So `[![logo](logo.png)](https://…)`, `[![logo]](https://…)`, `vec![x] (https://…)`,
+`![logo](logo.png) and [site](https://…)` and Rust code such as
+`use vec![x] and see [docs](https://…)` in one paragraph are refused, while the same image and link
+in separate paragraphs, or with the code in a code span (`` `vec![x]` ``), pass. Some renderers
+remove parts of the text before reading paragraphs, so since 13.1.0-rc.2 the bracket reader also
+reads the text without each line that starts like a link reference definition (`[label]:`), with a
+destination or title line after it and the blank lines after them, once more with those lines kept
+and only the blank lines after them removed, and without the blank lines that end a list holding a
+line that starts with `>`; the definitions of the whole text still name the labels. All three image readers also read the text without its C0 control characters other than tab
+and line feed, which some renderers delete before parsing. On the Markdown files and Rust sources
+of 1,364 crates.io package versions, judging text after images this way refuses 24 of 48,714
+Markdown sections (split at headings) and 4 of 64,708 rustdoc comment blocks that the guardrail
+accepts without it; read as whole files, it refuses 356 of 5,500 sampled `.rs` files, 344 of them
+generated `web-sys` bindings, whose inner attributes are followed without a blank line by
+`#[doc = "[MDN Documentation](https://…)"]`. The readings without definitions, list ends and
+control characters refuse none of these texts more. Raw HTML is read too: the start tags of `img`,
 `image`, `source`, `input`, `video` and `audio`, anywhere in the text (code and comments included),
 with any quoting, case or line breaks and also when left open, are refused when a `name=value` pair
 in them, also one inside another attribute's value, whose name ends in `src`, `srcset`, `href` or
@@ -166,11 +183,21 @@ written or after HTML character references; percent-encoding is not decoded. Oth
 replies as HTML must still sanitize them, and a renderer that departs from CommonMark, GFM and the
 HTML tokenizer can still differ from these readings. The HTML inspection has no setting to turn it off: an application that must pass text with remote image tags through the guardrail, for example an HTML e-mail relayed to a model, must strip or rewrite those tags before calling it.
 
+Since 13.1.0-rc.2 the image readers read texts of at most 64 KiB (65,536 bytes, the most a reply
+stored for replay holds), so the check's time stays bounded. A longer text that holds a `![` or one
+of these tags in any reading is refused with `data_exfiltration` without its images being read; one
+that holds neither is judged as before. Under the bound the slowest text found takes about 0.15 s,
+and a longer text costs at most about 40 ms per MiB. On the same sources this refuses no Markdown
+section or rustdoc comment block, and 46 of the 5,500 whole `.rs` files: those over 64 KiB that
+hold `#![…]` or `vec![…]`. Send a longer context, such as retrieved passages, as several messages
+of at most 64 KiB each, or remove its images first. `RagPipeline` builds one prompt: when it is over
+64 KiB and a passage holds an image, the query ends with `ContextRejected` (see `RagConfig`).
+
 The invisible controls refused are zero-width spaces, bidirectional embeddings, overrides and
 isolates, word joiners, fillers, Unicode tag characters and the variation selectors supplement. Soft
 hyphens, bidirectional marks, emoji variation selectors and, since 13.1.0, the zero-width joiner and
 non-joiner (emoji sequences, Persian, Indic scripts) are removed before phrase matching instead of
-being blocked. Since 13.1.0 the tag characters of a flag emoji are accepted when they spell a listed
+being blocked; the image checks read the text both with them removed and as written. Since 13.1.0 the tag characters of a flag emoji are accepted when they spell a listed
 ISO 3166-2 subdivision code (England, Scotland, Wales, Texas and about 5,000 others), and one
 ideographic variation selector is accepted directly after a CJK unified ideograph (a Japanese name
 variant). Any number of the removed characters passes, and each accepted flag or variation sequence

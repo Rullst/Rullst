@@ -250,7 +250,11 @@ async fn escaped_panics_show_details_only_to_loopback_peers() {
         panic!("hot swap secret payload");
     }
     let router = axum::Router::new().route("/panic", axum::routing::get(panics));
-    for (peer, visible) in [("192.168.1.7:4000", false), ("127.0.0.1:4000", true)] {
+    for (peer, host, visible) in [
+        ("192.168.1.7:4000", "127.0.0.1:4000", false),
+        ("127.0.0.1:4000", "myapp.test", false),
+        ("127.0.0.1:4000", "127.0.0.1:4000", true),
+    ] {
         let mut connected = ConnectedHotSwap {
             inner: service(router.clone()),
             peer: peer.parse().unwrap(),
@@ -259,6 +263,7 @@ async fn escaped_panics_show_details_only_to_loopback_peers() {
             .call(
                 Request::builder()
                     .uri("/panic")
+                    .header("host", host)
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -270,7 +275,7 @@ async fn escaped_panics_show_details_only_to_loopback_peers() {
                 .await
                 .contains("hot swap secret payload"),
             visible,
-            "{peer}"
+            "{peer} {host}"
         );
     }
 }

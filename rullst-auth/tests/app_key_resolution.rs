@@ -168,7 +168,7 @@ fn app_key_resolution_is_fail_closed_and_durable() {
         )
         .expect("Rullst.toml fixture should be written");
     });
-    // A `key` of another table is not the application key (SEC-AU-02).
+    // A `key` of another table is not the application key.
     run_isolated_case("key_of_another_table_requires_key", |directory| {
         fs::write(
             directory.join("Rullst.toml"),
