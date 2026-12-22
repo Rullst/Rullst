@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797893876960,
+  "lastUpdate": 1797899789326,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -28188,6 +28188,54 @@ window.BENCHMARK_DATA = {
           {
             "name": "ai_pii_masking/mask_pii",
             "value": 381,
+            "range": "± 6",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "070fe38dacb70fbfddb30422f6bb4e515f3ea985",
+          "message": "feat(cli): give the generated credential limit a share per IPv6 /48 (#1084)\n\nThe credential_rate_limit of cargo rullst auth, the SaaS starter and the\nLMS example takes the client's budget, then a share for each IPv6 /48\n(120 a minute), and answers the framework's 429 beyond either. Adds the\nV13-CREDENTIAL-NETWORK-LIMIT review rule, a generated-project contract\nand docs.\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-21T20:40:02-03:00",
+          "tree_id": "4363617cba182bf8fd3cfec24dc6b72329474a6e",
+          "url": "https://github.com/Rullst/Rullst/commit/070fe38dacb70fbfddb30422f6bb4e515f3ea985"
+        },
+        "date": 1797899788537,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1614,
+            "range": "± 21",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 372,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 3,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 385,
             "range": "± 6",
             "unit": "ns/iter"
           }
