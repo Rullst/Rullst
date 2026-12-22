@@ -3,8 +3,8 @@
 
 use super::{
     MAX_INSPECTED_REQUEST_BYTES, MultipartFieldInspection, Rule, Ruleset, blocking::screen_body,
-    body_is_inspected, exempt_fields, mark_multipart_fields, screen_body_headers, screen_head,
-    signed_webhook_policy,
+    body_is_inspected, exempt_fields, in_flight::admit, mark_multipart_fields, screen_body_headers,
+    screen_head, security_config, signed_webhook_policy,
 };
 use axum::{
     body::{Body, Bytes},
@@ -26,6 +26,9 @@ use std::pin::Pin;
 /// in full. A body that fails to arrive gets `400`, as the handler could not
 /// read it either. [`crate::uploads::Multipart`] logs multipart text fields
 /// the same way.
+///
+/// Over `[security] waf_max_bodies_in_flight`, the request is logged as
+/// `body-screening-busy` and passed on with its body not read here.
 ///
 /// The body of a signed-webhook machine endpoint is not inspected, as in
 /// [`super::with_waf`]; here the CSRF layer inside the baseline authenticates
@@ -50,6 +53,13 @@ pub(crate) async fn with_waf_report(
         would_refuse(rule, req.uri().path());
         return next.run(req).await;
     }
+    let slot = match admit(security_config(&req).waf_max_bodies_in_flight) {
+        Ok(slot) => slot,
+        Err(rule) => {
+            would_refuse(rule, req.uri().path());
+            return next.run(req).await;
+        }
+    };
 
     let exempt = exempt_fields(&req).to_vec();
     let (parts, body) = req.into_parts();
@@ -71,6 +81,8 @@ pub(crate) async fn with_waf_report(
             );
         }
     };
+    // The handler holds the body from here; it no longer counts.
+    drop(slot);
     next.run(Request::from_parts(parts, body)).await
 }
 

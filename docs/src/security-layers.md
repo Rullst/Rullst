@@ -147,6 +147,36 @@ seconds of screening work now turns the large bodies behind it into `503`
 where rc.1 only delayed them. Limit request rates, body sizes and body read
 times in the reverse proxy, and set the limits below in `Server`.
 
+### WAF bodies in flight
+
+Each body the WAF reads is held in memory, up to 1 MiB, while it arrives,
+while it waits for a slot and while it is screened, and nothing bounds how
+many are held at once: many clients that send large bodies, or that send all
+of a body but its last byte and then nothing, hold that much memory each.
+Since 13.1.0-rc.2 `[security] waf_max_bodies_in_flight` (unset by default)
+sets one process-wide bound on those bodies:
+
+```toml
+[security]
+waf_max_bodies_in_flight = 64
+
+[server]
+request_body_timeout_seconds = 30
+```
+
+A request whose body the WAF would read while that many are held is refused
+at once, before its body is read, with the same `503`, `Retry-After: 5` and
+rule `body-screening-busy` (development logs the rule and passes the request
+on with its body not inspected). A body gives its place back when its
+screening ends, when it is refused, or when the request is dropped.
+Multipart uploads, which `Multipart` inspects field by field, bodies of
+`waf_body_exempt_paths` routes and signed webhooks are not counted.
+The bound trades memory for availability: while it is full, other clients'
+inspected bodies get `503` too, and requests without a body are not
+affected. A client that stops sending keeps its place until
+`request_body_timeout_seconds` cuts it, so set both. `SecurityConfig::validate`
+accepts 1 to 65,536.
+
 ### Connection and request limits
 
 Since 13.1.0-rc.2 `Server` has five opt-in limits, none set by default.

@@ -229,6 +229,7 @@ fn has_unknown_config(value: &toml::Table) -> bool {
                 "hsts_include_subdomains",
                 "hsts_preload",
                 "rate_limit_ipv6_48_per_minute",
+                "waf_max_bodies_in_flight",
             ],
         ),
     ];
@@ -314,7 +315,7 @@ mod tests {
     #[test]
     fn every_core_security_setting_is_recognized() {
         let document: toml::Table = toml::from_str(
-            "[security]\nwaf_body_exempt_paths = ['/lessons/answers']\nwaf_body_exempt_fields = { '/posts/{id}/edit' = ['body'] }\nhsts_max_age_seconds = 63072000\nhsts_include_subdomains = true\nhsts_preload = true\ntrust_forwarded_proto = false\ncsrf_static_prefixes = ['/static/', '/assets/']\ncsrf_static_paths = ['/robots.txt']\nrate_limit_ipv6_48_per_minute = 960\n",
+            "[security]\nwaf_body_exempt_paths = ['/lessons/answers']\nwaf_body_exempt_fields = { '/posts/{id}/edit' = ['body'] }\nhsts_max_age_seconds = 63072000\nhsts_include_subdomains = true\nhsts_preload = true\ntrust_forwarded_proto = false\ncsrf_static_prefixes = ['/static/', '/assets/']\ncsrf_static_paths = ['/robots.txt']\nrate_limit_ipv6_48_per_minute = 960\nwaf_max_bodies_in_flight = 64\n",
         )
         .unwrap_or_else(|_| panic!("valid TOML"));
         assert!(!has_unknown_config(&document));

@@ -761,6 +761,7 @@ pub rullst_core::SecurityConfig::hsts_max_age_seconds: u64
 pub rullst_core::SecurityConfig::hsts_include_subdomains: bool
 pub rullst_core::SecurityConfig::hsts_preload: bool
 pub rullst_core::SecurityConfig::rate_limit_ipv6_48_per_minute: u64
+pub rullst_core::SecurityConfig::waf_max_bodies_in_flight: core::option::Option<usize>
 impl rullst_core::SecurityConfig
 pub fn rullst_core::SecurityConfig::is_csrf_static_path(&self, path: &str) -> bool
 pub fn rullst_core::SecurityConfig::validate(&self) -> core::result::Result<(), rullst_core::config::ConfigError>

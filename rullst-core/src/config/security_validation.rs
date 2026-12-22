@@ -1,6 +1,7 @@
 //! Validation of the `[security]` table: browser policy, CSRF webhook
 //! exemptions, CSRF static-file paths, HSTS, the trusted-proxy settings and
-//! the IPv6 /48 rate-limit ceiling. The WAF body exemptions are validated in
+//! the IPv6 /48 rate-limit ceiling and the WAF's bound on bodies in flight.
+//! The WAF body exemptions are validated in
 //! `waf_exemptions`.
 
 use super::{ConfigError, SecurityConfig};
@@ -12,12 +13,16 @@ use super::{ConfigError, SecurityConfig};
 /// that middleware's 16,384 keys. `rullst-security` applies the same range.
 const IPV6_48_PER_MINUTE_RANGE: std::ops::RangeInclusive<u64> = 120..=4_096;
 
+/// Accepted `waf_max_bodies_in_flight` values: 65,536 bodies of 1 MiB is
+/// 64 GiB, past what a bound is for.
+const WAF_BODIES_IN_FLIGHT_RANGE: std::ops::RangeInclusive<usize> = 1..=65_536;
+
 impl SecurityConfig {
     /// Validates browser security policy, exact-path CSRF webhook
     /// exemptions, the WAF body exemptions (routes and fields), the CSRF
     /// static-file prefixes and paths, the HSTS preload requirements, the
-    /// IPv6 /48 rate-limit ceiling (120 to 4,096) and the trusted-proxy
-    /// settings.
+    /// IPv6 /48 rate-limit ceiling (120 to 4,096), `waf_max_bodies_in_flight`
+    /// (1 to 65,536 when set) and the trusted-proxy settings.
     pub fn validate(&self) -> Result<(), ConfigError> {
         if !matches!(self.csrf_same_site.as_str(), "Lax" | "Strict" | "None") {
             return Err(ConfigError::InvalidSecurityConfiguration(format!(
@@ -105,6 +110,15 @@ impl SecurityConfig {
                 self.rate_limit_ipv6_48_per_minute,
                 IPV6_48_PER_MINUTE_RANGE.start(),
                 IPV6_48_PER_MINUTE_RANGE.end()
+            )));
+        }
+        if let Some(bodies) = self.waf_max_bodies_in_flight
+            && !WAF_BODIES_IN_FLIGHT_RANGE.contains(&bodies)
+        {
+            return Err(ConfigError::InvalidSecurityConfiguration(format!(
+                "waf_max_bodies_in_flight = {bodies} must be between {} and {}",
+                WAF_BODIES_IN_FLIGHT_RANGE.start(),
+                WAF_BODIES_IN_FLIGHT_RANGE.end()
             )));
         }
         #[cfg(not(target_arch = "wasm32"))]

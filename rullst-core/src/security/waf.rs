@@ -23,6 +23,7 @@ mod detect;
 mod entities;
 mod fields;
 mod first_byte;
+mod in_flight;
 mod json;
 mod report;
 mod rule;
@@ -48,6 +49,9 @@ mod false_positive_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod field_exemption_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod in_flight_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod limits_tests;
@@ -319,6 +323,8 @@ async fn inspect_and_restore_body(req: Request, rules: Ruleset) -> Result<Reques
     if let Some(rule) = screen_body_headers(req.headers()) {
         return Err(rule);
     }
+    // Held until the body is screened, or the request is dropped.
+    let _slot = in_flight::admit(security_config(&req).waf_max_bodies_in_flight)?;
 
     let exempt = exempt_fields(&req).to_vec();
     let (parts, body) = req.into_parts();
@@ -359,6 +365,12 @@ async fn inspect_and_restore_body(req: Request, rules: Ruleset) -> Result<Reques
 /// (`body-inspection-failed`). The body is read before the wait starts:
 /// the limit applies to the wait for a slot, not to a client that sends its
 /// body slowly.
+///
+/// With `[security] waf_max_bodies_in_flight` set (unset by default), a
+/// request whose body would be inspected while that many bodies are being
+/// read, waiting or screened is refused at once with the same `503`, before
+/// its body is read; `[server] request_body_timeout_seconds` bounds how long
+/// a body that stops arriving keeps its place.
 ///
 /// The signatures are those of 13.0.0. The ones added in 13.1.0 (see
 /// [`BehaviorVersion`](crate::config::BehaviorVersion)) also apply when the

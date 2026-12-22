@@ -383,6 +383,21 @@ pub struct SecurityConfig {
     /// limiter does not read it. Added in 13.1.0.
     #[serde(default = "default_rate_limit_ipv6_48_per_minute")]
     pub rate_limit_ipv6_48_per_minute: u64,
+    /// Request bodies the WAF may hold at once, from before it reads one
+    /// until its screening ends: reading it, waiting for a screening slot
+    /// and screening it. Unset (the default) sets no bound, as in 13.0.
+    /// When set, a request whose body the WAF would inspect while this many
+    /// are held is refused at once with `503` and `Retry-After: 5` (rule
+    /// `body-screening-busy`), before its body is read. The count is
+    /// process-wide and covers the bodies the WAF reads (textual, JSON, XML
+    /// and URL-encoded bodies outside `waf_body_exempt_paths`), not
+    /// multipart uploads; in development it logs the request it would
+    /// refuse and passes it on uninspected. [`SecurityConfig::validate`]
+    /// accepts 1 to 65,536. Pair it with `[server]
+    /// request_body_timeout_seconds`, so a client that stops sending its
+    /// body gives its place back. Added in 13.1.0-rc.2.
+    #[serde(default)]
+    pub waf_max_bodies_in_flight: Option<usize>,
 }
 
 /// Strict default CSP template. `{NONCE}` is replaced by the secure headers middleware for each
@@ -459,6 +474,7 @@ impl Default for SecurityConfig {
             hsts_include_subdomains: true,
             hsts_preload: false,
             rate_limit_ipv6_48_per_minute: default_rate_limit_ipv6_48_per_minute(),
+            waf_max_bodies_in_flight: None,
         }
     }
 }
