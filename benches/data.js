@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797934538906,
+  "lastUpdate": 1797938759734,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -45753,6 +45753,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1082,
             "range": "± 9",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8fcafb753ec66d1443c01fe5a6aa920aeb4a40bc",
+          "message": "perf(mail): read PostgreSQL suppression state without the namespace lock (#1100)\n\n* perf(mail): read PostgreSQL suppression state without the namespace lock\n\nlookup reads the recipient row, then the namespace binding and clock, in a\nREAD ONLY transaction: no FOR UPDATE, no clock write, no WAL flush.\nIngestion and retention keep the lock. SuppressionGuard repeats a lookup\nthat returned StorageUnavailable after 200 ms and 1 s, within 15 s.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(mail): say lookups no longer advance the suppression clock mark\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(mail): pin the retry pause at the exact budget boundary\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T07:58:44-03:00",
+          "tree_id": "de8d0af1f0a67cf546da3d48e6737e2f51e8a3f3",
+          "url": "https://github.com/Rullst/Rullst/commit/8fcafb753ec66d1443c01fe5a6aa920aeb4a40bc"
+        },
+        "date": 1797938753063,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 709,
+            "range": "± 19",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 966,
+            "range": "± 22",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 263,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1588,
+            "range": "± 26",
             "unit": "ns/iter"
           }
         ]
