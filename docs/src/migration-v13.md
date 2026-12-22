@@ -2651,7 +2651,19 @@ Most applications have nothing to change.
   inspection has no setting to turn it off: an application that must pass
   text with remote image tags through the guardrail, for example an HTML
   e-mail relayed to a model, must strip or rewrite those tags before calling
-  it. `cargo rullst upgrade` reports each file that names `AiClient`,
+  it. Since 13.1.0-rc.2 a text longer than 64 KiB that holds a `![` or one
+  of those tags is refused the same way without its images being read, so
+  the check's time stays bounded (on the same sources, 46 of the 5,500
+  whole `.rs` files, those over 64 KiB with `#![…]` or `vec![…]`); send a
+  longer context as several messages of at most 64 KiB. `RagPipeline`
+  builds one prompt, so a query whose assembled prompt is over 64 KiB and
+  holds an image in any passage now ends with `ContextRejected`; the
+  default 32,768-character context stays within it for one-byte text but
+  not for CJK text (up to three bytes a character). Lower
+  `max_context_chars` or store documents without images. The pipeline now
+  checks the part of each document it includes, after masking the whole
+  document, so a threat in a part that is never sent no longer rejects the
+  query. `cargo rullst upgrade` reports each file that names `AiClient`,
   `AiGuardrails`, `StatefulChat`, `StreamingAiClient`, `RagPipeline` or a
   built-in provider, at its first such line (`V13-AI-GUARDRAIL-IMAGES`).
   See [Guarded client](crates/ai.md#guarded-client).
