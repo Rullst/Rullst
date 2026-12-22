@@ -3,7 +3,7 @@
 //! of `html!`, where `use`, `type`, `mod` or `async` is a word of a sentence and
 //! hides nothing.
 
-use proc_macro2::{Delimiter, Ident, Literal, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Group, Ident, Literal, TokenStream, TokenTree};
 
 /// Macros that await their arguments without an `await` of their own there,
 /// and the crates they come from. Without its crate, such a name can be the
@@ -38,6 +38,26 @@ const EVALUATING_MACROS: [&str; 23] = [
     "write",
     "writeln",
 ];
+
+/// Where tokens are written.
+#[derive(Clone, Copy, PartialEq)]
+enum Place {
+    Body,
+    /// In a macro of [`EVALUATING_MACROS`]: Rust code.
+    Arguments,
+    /// In `html!`, whose text can hold any word, or in an unknown macro.
+    Text,
+}
+
+impl Place {
+    fn inside(name: &Ident) -> Self {
+        if name != "html" && EVALUATING_MACROS.iter().any(|known| name == known) {
+            Self::Arguments
+        } else {
+            Self::Text
+        }
+    }
+}
 
 /// What to do with a token.
 enum Step<'a> {
@@ -84,19 +104,27 @@ pub(super) fn mentions(tokens: TokenStream, matches: &impl Fn(&str) -> bool) -> 
 /// which cannot use the function's own names. Inside a macro a string may be a
 /// format string, so the names in its `{name}` count too.
 pub(super) fn body_mentions(tokens: TokenStream, matches: &impl Fn(&str) -> bool) -> bool {
-    names_in_body(tokens, false, matches)
+    names_in_body(tokens, Place::Body, matches)
 }
 
-fn names_in_body(tokens: TokenStream, in_macro: bool, matches: &impl Fn(&str) -> bool) -> bool {
+fn names_in_body(tokens: TokenStream, place: Place, matches: &impl Fn(&str) -> bool) -> bool {
     search(tokens, &|token, after| match token {
         TokenTree::Ident(ident) => match macro_arguments(ident, after) {
             _ if matches(&name_of(ident)) => Step::Found,
-            Some((arguments, _)) if names_in_body(arguments.clone(), true, matches) => Step::Found,
+            Some((arguments, _))
+                if names_in_body(arguments.clone(), Place::inside(ident), matches) =>
+            {
+                Step::Found
+            }
             Some((_, after)) => Step::Resume(after),
-            None if !in_macro && starts_item(ident, after) => Step::Resume(after_item(after)),
+            None if place != Place::Text && starts_item(ident, after) => {
+                Step::Resume(after_item(after))
+            }
             None => Step::Enter,
         },
-        TokenTree::Literal(literal) if in_macro && names_inline(literal, matches) => Step::Found,
+        TokenTree::Literal(literal) if place != Place::Body && names_inline(literal, matches) => {
+            Step::Found
+        }
         _ => Step::Enter,
     })
 }
@@ -113,6 +141,14 @@ fn awaits_in(tokens: TokenStream, in_html: bool) -> bool {
             Step::Found
         }
         TokenTree::Ident(_) if in_html => Step::Enter,
+        // Arguments that start with an `async` block or closure are code.
+        TokenTree::Group(group) if in_html && starts_with_async(group) => {
+            if awaits_in(group.stream(), false) {
+                Step::Found
+            } else {
+                Step::Resume(after)
+            }
+        }
         TokenTree::Ident(ident) if ident == "html" => match macro_arguments(ident, after) {
             Some((arguments, _)) if awaits_in(arguments.clone(), true) => Step::Found,
             _ => Step::Enter,
@@ -123,25 +159,30 @@ fn awaits_in(tokens: TokenStream, in_html: bool) -> bool {
     })
 }
 
+fn starts_with_async(group: &Group) -> bool {
+    group.delimiter() == Delimiter::Parenthesis
+        && matches!(group.stream().into_iter().next(), Some(TokenTree::Ident(word)) if word == "async")
+}
+
 /// Whether the function uses its receiver: a `self` outside nested items that
 /// is not a path (`self::helper`) or an import (`use a::{self, B}`).
 pub(super) fn uses_receiver(tokens: TokenStream) -> bool {
-    receiver_in(tokens, false)
+    receiver_in(tokens, Place::Body)
 }
 
-fn receiver_in(tokens: TokenStream, in_macro: bool) -> bool {
+fn receiver_in(tokens: TokenStream, place: Place) -> bool {
     search(tokens, &|token, after| match token {
         TokenTree::Ident(ident) if ident == "self" => match after {
             [first, second, ..] if is_punct(first, ':') && is_punct(second, ':') => Step::Enter,
             _ => Step::Found,
         },
-        TokenTree::Ident(ident) if !in_macro && starts_item(ident, after) => {
+        TokenTree::Ident(ident) if place != Place::Text && starts_item(ident, after) => {
             Step::Resume(after_item(after))
         }
         TokenTree::Ident(ident) => match macro_arguments(ident, after) {
             Some((arguments, after)) => {
                 let evaluated = EVALUATING_MACROS.iter().any(|name| ident == name);
-                if evaluated && receiver_in(arguments, true) {
+                if evaluated && receiver_in(arguments, Place::inside(ident)) {
                     Step::Found
                 } else {
                     Step::Resume(after)
@@ -150,7 +191,7 @@ fn receiver_in(tokens: TokenStream, in_macro: bool) -> bool {
             None => Step::Enter,
         },
         TokenTree::Literal(literal)
-            if in_macro && names_inline(literal, &|name| name == "self") =>
+            if place != Place::Body && names_inline(literal, &|name| name == "self") =>
         {
             Step::Found
         }
@@ -298,6 +339,13 @@ mod tests {
             ("html! { <p>1</p> }", false),
             ("html! { <p>1</p> } fn inner() { own!(x.await) }", false),
             ("html; async { x.await }", false),
+            // Arguments inside `html!`.
+            ("html! { <p>{block(async move { x.await })}</p> }", false),
+            ("html! { <p>{run(f(async |x| x.await), 1)}</p> }", false),
+            ("html! { <p>{run(async { x.await }, y.await)}</p> }", true),
+            ("html! { <p>{run(async { 1 }).await}</p> }", true),
+            ("html! { <p>{async { x.await }}</p> }", true),
+            ("html! { <p>{run(load(a).await)}</p> }", true),
             ("vec![async { x.await }]", false),
             ("run(async |x| -x.await, 1)", false),
             ("run(async |x| -x.await, y.await)", true),
@@ -340,6 +388,14 @@ mod tests {
             ("own!(1); self.x", true),
             ("own!(\"{self}\")", false),
             ("vec![own!(self), 1]", false),
+            (
+                "format!(\"{}\", { impl L { fn g(&self) { self.0 } } 1 })",
+                false,
+            ),
+            (
+                "format!(\"{}\", { impl L { fn g(&self) { self.0 } } self.0 })",
+                true,
+            ),
             ("vec![1, self.x]", true),
             ("if !(self.x) { 1 } else { 2 }", true),
             ("a != (self.x)", true),
@@ -397,6 +453,11 @@ mod tests {
             // Items cannot name what is outside them.
             ("fn g<a>(x: a) -> a { x } 1", false),
             ("fn g() {} a", true),
+            ("vec![{ fn g<a>(t: a) -> a { t } g(1) }]", false),
+            ("vec![{ fn g<a>(t: a) -> a { t } g(a) }]", true),
+            ("html! { <p>{vec![{ fn g<a>(t: a) {} 1 }]}</p> }", false),
+            // The words of an unknown macro.
+            ("own!(The type of {a})", true),
             ("struct S<a>(a); 1", false),
             ("enum E<a> { X(a) } 1", false),
             ("impl<a> S<a> {} 1", false),

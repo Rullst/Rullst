@@ -99,6 +99,50 @@ async fn deferred(count: u32) -> u32 {
     count
 }
 
+/// Runs what a function without `async` builds.
+fn block<T>(future: impl Future<Output = T>) -> T {
+    let runtime = tokio::runtime::Builder::new_current_thread().build();
+    runtime.unwrap().block_on(future)
+}
+
+#[memoize]
+async fn blocking_page(count: u32) -> rullst::html::Markup {
+    rullst::html! { <p>{block(async move { std::future::ready(count).await })}</p> }
+}
+
+#[memoize]
+async fn closure_page(count: u32) -> rullst::html::Markup {
+    fn run<F: Future<Output = u32>>(load: impl FnOnce(u32) -> F, count: u32) -> u32 {
+        block(load(count))
+    }
+    rullst::html! { <p>{run(async |count| std::future::ready(count).await, count)}</p> }
+}
+
+impl Prices {
+    #[memoize]
+    fn formatted(&self, count: u32) -> String {
+        format!("{}", {
+            struct Local(u32);
+            impl Local {
+                fn get(&self) -> u32 {
+                    self.0
+                }
+            }
+            Local(count).get()
+        })
+    }
+}
+
+#[memoize]
+fn listed<T>(count: u32) -> Vec<u32> {
+    vec![{
+        fn same<T>(value: T) -> T {
+            value
+        }
+        same(count)
+    }]
+}
+
 #[test]
 fn a_function_is_called_without_the_parts_it_does_not_use() {
     let _prices = Prices;
@@ -114,5 +158,9 @@ fn a_function_is_called_without_the_parts_it_does_not_use() {
         assert_eq!(wide(1), 1);
         assert_eq!(joined(1), 1);
         assert_eq!(deferred(1), 1);
+        assert_eq!(blocking_page(1), "<p>1</p>");
+        assert_eq!(closure_page(1), "<p>1</p>");
+        assert_eq!(Prices::formatted(1), "1");
+        assert_eq!(listed(1), [1]);
     }
 }
