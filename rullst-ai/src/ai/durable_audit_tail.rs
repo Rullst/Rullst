@@ -36,11 +36,12 @@ pub(crate) fn discard_torn_tail<E: DurableAuditRecord>(
     }
     let kept = torn_from::<E>(&bytes)?;
     let discarded = (bytes.len() - kept) as u64;
-    if discarded > 0 {
-        file.set_len(kept as u64)
-            .and_then(|()| file.sync_all())
-            .map_err(|error| io_failure("truncate", &error))?;
+    if discarded == 0 {
+        return Ok(0);
     }
+    file.set_len(kept as u64)
+        .and_then(|()| file.sync_all())
+        .map_err(|error| io_failure("truncate", &error))?;
     Ok(discarded)
 }
 

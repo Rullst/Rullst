@@ -109,9 +109,16 @@ fn any_other_defect_is_refused_and_the_file_is_left_alone() {
     hole.resize(end + 40, 0);
     hole.extend(&file_with(&["first", "second"])[end..]);
     let foreign = b"notes that are not an audit trail".to_vec();
+    let nearly = b"TESX\0\0".to_vec();
     let foreign_line = b"another format\nmore".to_vec();
 
-    for (bytes, record) in [(damaged, 1), (hole, 2), (foreign, 0), (foreign_line, 0)] {
+    for (bytes, record) in [
+        (damaged, 1),
+        (hole, 2),
+        (foreign, 0),
+        (nearly, 0),
+        (foreign_line, 0),
+    ] {
         let path = scratch();
         std::fs::write(&path, &bytes).expect("write");
         assert!(
@@ -128,6 +135,26 @@ fn any_other_defect_is_refused_and_the_file_is_left_alone() {
         discard_torn_tail::<Note>(&std::env::temp_dir()),
         Err(DurableAuditError::UnsafeFileType)
     );
+}
+
+/// A file that exists but cannot be opened is an error, not a missing file.
+#[test]
+fn a_read_only_file_is_reported() {
+    let path = scratch();
+    std::fs::write(&path, b"TEST-").expect("write");
+    let original = std::fs::metadata(&path).expect("metadata").permissions();
+    let mut read_only = original.clone();
+    read_only.set_readonly(true);
+    std::fs::set_permissions(&path, read_only).expect("read-only");
+    assert_eq!(
+        discard_torn_tail::<Note>(&path),
+        Err(DurableAuditError::Io {
+            operation: "open",
+            kind: ErrorKind::PermissionDenied,
+        })
+    );
+    std::fs::set_permissions(&path, original).expect("writable");
+    std::fs::remove_file(&path).expect("remove");
 }
 
 #[test]
