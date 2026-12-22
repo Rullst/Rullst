@@ -47,8 +47,9 @@ const MAX_JUDGED_BYTES: usize = 65_536;
 /// that could hide one.
 const STYLE_LOADS: [&str; 5] = ["url", "image", "src", "\\", "/*"];
 
-/// Longest attribute name that a list is searched for, and more.
-const MAX_NAME_BYTES: usize = 16;
+/// Longest name read as an attribute's where a list may join it from parts;
+/// the longest event name browsers know has 34.
+const MAX_NAME_BYTES: usize = 48;
 
 /// Starts of the names that a script library on the page reads as code or
 /// as a request.
@@ -310,55 +311,63 @@ impl<'t> Attribute<'t> {
             .strip_suffix(written)
             .is_some_and(|before| before.ends_with('{'));
         self.is_library_name(written, first)
-            || self.loads_as(Loads::by_name(name), stays_open, budget)
+            || self.loads_as(Loads::by_name(name), stays_open, false, budget)
             || (self.list && self.loads_joined(stays_open, budget))
     }
 
     /// [`Self::loads`] for a list whose reader drops marks inside a name.
     fn loads_joined(&self, stays_open: bool, budget: &mut usize) -> bool {
         let marks = |c| is_white(c) || matches!(c, '"' | '\'' | '/' | '>');
+        // What stands after the brace or the last `=`.
         let start = self.before.rfind(['=', '{']).map_or(0, |mark| mark + 1);
         let key = &self.before[start..];
         if !key.contains(marks) {
             return false;
         }
-        // The names that start after each white space, or at the brace.
+        // Where a name can start, after each white space or at the brace, and
+        // the `"` before it.
         let mut joined = String::with_capacity(key.len());
         let mut starts = Vec::new();
         if self.before[..start].ends_with('{') {
-            starts.push(0);
+            starts.push((0, 0));
         }
-        let mut quoted = false;
+        let mut quotes = 0;
         for character in key.chars() {
-            quoted |= character == '"';
+            quotes += usize::from(character == '"');
             if is_white(character) {
                 // A space ends a name unless it stands in quotes.
-                if character == ' ' && !quoted {
+                if character == ' ' && quotes == 0 {
                     starts.clear();
                 }
-                starts.push(joined.len());
+                starts.push((joined.len(), quotes));
             } else if !marks(character) {
                 joined.push(character);
             }
         }
-        // An event name goes on in letters to the end.
-        let letters = joined
-            .rfind(|c: char| !c.is_ascii_lowercase())
-            .map_or(0, |last| last + 1);
         starts.dedup();
-        starts.into_iter().any(|start| {
+        starts.into_iter().any(|(start, before)| {
             let name = joined.get(start..).unwrap_or_default();
             // The `:` a list may start with is not part of the name.
             let plain = name.trim_start_matches(':');
-            let loads = match Loads::by_name(plain.get(..MAX_NAME_BYTES).unwrap_or(plain)) {
-                Some(Loads::Script) if joined.len() - plain.len() < letters => None,
-                loads => loads,
+            let loads = if plain.len() > MAX_NAME_BYTES {
+                None
+            } else {
+                Loads::by_name(plain)
             };
-            self.is_library_name(name, start == 0) || self.loads_as(loads, stays_open, budget)
+            self.is_library_name(name, start == 0)
+                || self.loads_as(loads, stays_open, quotes > before, budget)
         })
     }
 
-    fn loads_as(&self, loads: Option<Loads>, stays_open: bool, budget: &mut usize) -> bool {
+    /// Whether an attribute that `loads` does. A `"` in its name makes it
+    /// `unclear` which braces of its value are quoted.
+    fn loads_as(
+        &self,
+        loads: Option<Loads>,
+        stays_open: bool,
+        unclear: bool,
+        budget: &mut usize,
+    ) -> bool {
         let loads = match loads {
             None => return false,
             Some(Loads::ListAddress) if !self.list => return false,
@@ -387,7 +396,7 @@ impl<'t> Attribute<'t> {
         }
         // A reader of lists may drop the quotes, and read a value that takes
         // several words and lines, and a brace in them.
-        let Some(value) = list_value(rest) else {
+        let Some(value) = list_value(rest, unclear) else {
             return true;
         };
         *budget = budget.saturating_sub(value.len());
@@ -465,12 +474,13 @@ impl Loads {
 
 /// `rest` up to a `}` that no `"` before it quotes, or to the end of the
 /// paragraph; `None` when that is more than [`MAX_SWEPT_VALUE_BYTES`] away.
-fn list_value(rest: &str) -> Option<&str> {
+/// Where it is `unclear` which braces are quoted, none ends it.
+fn list_value(rest: &str, unclear: bool) -> Option<&str> {
     let mut quoted = false;
     let mut before = b' ';
     swept_value(rest, |byte| {
         quoted ^= byte == b'"' && before != b'\\';
-        let ends = (byte == b'}' && !quoted) || (byte == b'\n' && before == b'\n');
+        let ends = (byte == b'}' && !quoted && !unclear) || (byte == b'\n' && before == b'\n');
         before = byte;
         ends
     })
