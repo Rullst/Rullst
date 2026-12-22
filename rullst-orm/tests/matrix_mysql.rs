@@ -128,6 +128,7 @@ async fn test_matrix_mysql_crud() {
     assert!(not_found.is_none());
 
     support::exercise_outbox().await;
+    support::exercise_concurrent_outbox_claims().await;
     support::exercise_large_audit_payload().await;
     support::migrations::exercise_foreign_migrations_table().await;
     support::migrations::exercise_concurrent_migration_runners().await;
@@ -189,6 +190,24 @@ async fn exercise_legacy_outbox_key_collation() {
         .await
         .expect("install converts the legacy outbox");
     assert_eq!(count_columns("rullst_outbox", binary_keys).await, 3);
+    // It also adds the claim indexes the legacy table lacks, once.
+    assert_eq!(count_claim_indexes().await, 2);
+    rullst_orm::Outbox::install()
+        .await
+        .expect("a second install finds the claim indexes");
+    assert_eq!(count_claim_indexes().await, 2);
+}
+
+async fn count_claim_indexes() -> i64 {
+    let (count,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS \
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rullst_outbox' \
+         AND INDEX_NAME IN ('rullst_outbox_claim_idx', 'rullst_outbox_attempts_idx')",
+    )
+    .fetch_one(Orm::pool().expect("MySQL pool"))
+    .await
+    .expect("count the claim indexes");
+    count
 }
 
 /// A v1 audit table gains its v2 columns, with a `LONGTEXT` restore patch.

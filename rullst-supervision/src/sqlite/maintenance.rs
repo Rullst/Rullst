@@ -17,6 +17,9 @@ impl<C: Clock> SqliteSupervision<C> {
     /// Deletes at most `limit` records in the operator's tenant, events first.
     /// Session rows are eligible only after every event is removed. Active
     /// parental enrollment/policies and unexpired authority are never evicted.
+    /// Then, best effort, it truncates the store's write-ahead log, which
+    /// sustained concurrent reads can keep from being reset; run it
+    /// periodically.
     pub async fn purge_expired(
         &self,
         operator: &Operator,
@@ -45,11 +48,25 @@ impl<C: Clock> SqliteSupervision<C> {
             op.next_revision()?;
         }
         op.finish().await?;
+        self.truncate_log().await;
         Ok(PurgeReceipt {
             events,
             sessions,
             grants,
         })
+    }
+}
+
+impl<C: Clock> SqliteSupervision<C> {
+    /// Copies the write-ahead log into the database and truncates it to zero
+    /// bytes (`PRAGMA wal_checkpoint(TRUNCATE)`), waiting up to the lock wait
+    /// for readers of older snapshots to finish. Best effort: the purge has
+    /// committed, and a checkpoint that could not finish is left to the next
+    /// purge or to SQLite's automatic checkpoints.
+    async fn truncate_log(&self) {
+        let _ = sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+            .execute(&self.pool)
+            .await;
     }
 }
 
