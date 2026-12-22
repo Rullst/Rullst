@@ -22,15 +22,19 @@ pub(super) const fn expired_cutoff_bound(now: u64) -> u64 {
 }
 
 /// Whether a subject row with this minimum session version and issue-time
-/// cutoff can be dropped at `now` without accepting any token it rejects.
+/// cutoff (zero for none) can be dropped at `now` without accepting any
+/// token it rejects: a version of at most 1 rejects nothing, because
+/// `ApplicationJwtPolicy` refuses session version 0, so the row matters only
+/// through a cutoff that a live token may still be issued before. The stores
+/// call it with their own clock when they write, never with the `now` that a
+/// caller passes to `is_revoked`.
 pub(super) const fn subject_row_expired(
     minimum_session_version: u64,
     revoked_through_iat: u64,
     now: u64,
 ) -> bool {
     minimum_session_version <= 1
-        && revoked_through_iat > 0
-        && revoked_through_iat < expired_cutoff_bound(now)
+        && (revoked_through_iat == 0 || revoked_through_iat < expired_cutoff_bound(now))
 }
 
 /// Active token revocations one subject may hold before revocation widens.
@@ -69,10 +73,14 @@ mod tests {
         assert!(subject_row_expired(0, 1, now));
         assert!(!subject_row_expired(1, 1_000, now));
         assert!(!subject_row_expired(1, 1_001, now));
-        // No cutoff, or a session-version revocation, is kept.
-        assert!(!subject_row_expired(1, 0, now));
+        // A version-1 row without a cutoff rejects nothing; a session-version
+        // revocation is kept.
+        assert!(subject_row_expired(1, 0, now));
+        assert!(subject_row_expired(1, 0, 0));
+        assert!(!subject_row_expired(2, 0, now));
         assert!(!subject_row_expired(2, 999, now));
         assert!(!subject_row_expired(1, 999, margin));
+        assert!(!subject_row_expired(1, 1, margin));
     }
 
     #[test]

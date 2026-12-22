@@ -14,8 +14,16 @@ use std::sync::{Mutex, MutexGuard};
 /// use at most three quarters of it and 64 per subject; beyond either bound,
 /// `revoke_token` records a subject cutoff that rejects every token of that
 /// subject issued no later than the revoked one. Since 13.1.0 such a
-/// cutoff is dropped once every token it could reject has expired; entries
-/// that raise the session version are retained for the lifetime of the store.
+/// cutoff is dropped, when the store writes and by its own clock, once it is
+/// more than the longest token lifetime (30 days) plus 5 minutes old, and so
+/// is a `revoke_subject_before(subject, 1)` entry without a cutoff, which
+/// rejects nothing. That relies on the tokens being checked by
+/// [`ApplicationJwtPolicy`](crate::ApplicationJwtPolicy), which refuses a
+/// lifetime over 30 days, an expired token, session version 0 and clock skew
+/// over 5 minutes. Entries that raise the session version above 1 are
+/// retained for the lifetime of the store. Since 13.1.0 `is_revoked` only
+/// reads: an expired token entry answers `false` at the `now` it is given,
+/// and is removed by the next write.
 pub struct InMemoryJwtRevocationStore {
     state: Mutex<InMemoryRevocationState>,
     max_entries: usize,
@@ -159,10 +167,15 @@ impl JwtRevocationStore for InMemoryJwtRevocationStore {
         JwtRevocationMode::ProcessLocal
     }
 
+    /// Reads only, as the SQLite store does: entries are pruned when the
+    /// store writes, by its own clock, never at a caller's `now`.
     fn is_revoked(&self, claims: &ApplicationJwtClaims, now: u64) -> Result<bool, JwtError> {
-        let mut state = self.lock_state()?;
-        state.prune(now);
-        if state.revoked_tokens.contains_key(&claims.jti) {
+        let state = self.lock_state()?;
+        if state
+            .revoked_tokens
+            .get(&claims.jti)
+            .is_some_and(|(expires_at, _)| *expires_at > now)
+        {
             return Ok(true);
         }
         Ok(state.subjects.get(&claims.sub).is_some_and(|revocation| {

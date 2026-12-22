@@ -356,7 +356,12 @@ that rejects every token of that subject issued no later than the revoked one,
 so one principal cannot exhaust capacity for others and subject revocations keep
 a reserve. Since 13.1.0 a subject cutoff that `revoke_token` wrote is
 removed once it is older than the longest token lifetime (30 days) plus 5
-minutes, when every token it could reject has expired; entries that
+minutes, when every token it could reject has expired, and so is a
+`revoke_subject_before(subject, 1)` entry without a cutoff, which rejects
+nothing. Both stores prune when they write, by their own clock; the in-memory
+`is_revoked` only reads, as SQLite's does. This relies on
+`ApplicationJwtPolicy` checking the tokens (a lifetime of at most 30 days,
+clock skew of at most 5 minutes). Entries that
 `revoke_subject_before` raised above session version 1 are never pruned. Once token and subject rows fill the
 quota, revoking a token or a subject of an account that has no subject row
 yet fails with `JwtError::RevocationStoreCapacity` and revokes nothing, and its

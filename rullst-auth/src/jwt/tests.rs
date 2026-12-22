@@ -436,3 +436,5 @@ fn widened_cutoffs_that_can_reject_no_live_token_are_pruned() {
 
 #[path = "tests/boundaries.rs"]
 mod boundaries;
+#[path = "tests/caller_clock.rs"]
+mod caller_clock;
