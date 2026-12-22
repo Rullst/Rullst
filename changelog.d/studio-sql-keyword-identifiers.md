@@ -7,7 +7,9 @@
   `1.into`), and the calls `REPLACE(`, `INSERT(` and `TRUNCATE(` with `(`
   straight after the name. A qualified word is read as a name whatever it
   is: `t.into` is a column and `s.load_file(...)` a function of schema `s`
-  (functions are not vetted, as before). Unqualified, a column of that name
-  and every other listed word (`into`, `outfile`, `load_file`, …) are
-  refused as before, and the refusal now suggests qualifying or quoting the
-  column.
+  (functions are not vetted, as before). A word that only starts a statement
+  of its own (`release`, `set`, `commit`, …) is accepted as an unqualified
+  column too (`SELECT id, release FROM builds`), except where a statement
+  could start. The words that act inside a query (`update`, `into`, `lock`,
+  `outfile`, `load_file`, …) are refused unqualified as before, and the
+  refusal now suggests qualifying or quoting the column.

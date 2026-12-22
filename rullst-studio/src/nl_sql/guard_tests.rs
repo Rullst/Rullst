@@ -155,11 +155,11 @@ fn keywords_that_only_look_qualified_or_called_are_still_refused() {
     use SqlGuardError::ForbiddenKeyword;
     let keyword = |word: &str| ForbiddenKeyword(word.to_string());
     for (sql, word) in [
-        // A bare column of that name.
-        ("SELECT id, release FROM builds", "release"),
+        // A bare column named like a word that acts inside a query.
+        ("SELECT id, update FROM builds", "update"),
         // Whitespace between the name, the `.` and the word.
-        ("SELECT b. release FROM builds b", "release"),
-        ("SELECT b .release FROM builds b", "release"),
+        ("SELECT b. into FROM builds b", "into"),
+        ("SELECT b .into FROM builds b", "into"),
         // A number's `.`, or a word glued to a number, qualifies nothing.
         ("SELECT 1.into OUTFILE '/tmp/x'", "into"),
         ("SELECT 1e1.into OUTFILE '/tmp/x'", "into"),
@@ -168,7 +168,7 @@ fn keywords_that_only_look_qualified_or_called_are_still_refused() {
         // A string literal is not a name.
         ("SELECT 'a'.into FROM t", "into"),
         // A non-ASCII name is not followed through.
-        ("SELECT preço.release FROM t", "release"),
+        ("SELECT preço.into FROM t", "into"),
         // Only a call of a function name is accepted, written as a call.
         ("SELECT REPLACE (email, 'a', 'b') FROM users", "replace"),
         ("SELECT * FROM t WHERE x IN (SELECT 1) FOR UPDATE", "update"),
@@ -185,18 +185,55 @@ fn keywords_that_only_look_qualified_or_called_are_still_refused() {
 }
 
 #[test]
+fn columns_named_like_a_statement_are_accepted_unqualified() {
+    for sql in [
+        "SELECT id, release FROM builds",
+        "SELECT release, id FROM builds ORDER BY release DESC",
+        "SELECT set, load, commit FROM builds WHERE set = 1 AND (id > 1 OR call = 2)",
+        "SELECT MAX(release), COUNT( set ), COALESCE(load, 0) FROM builds",
+        "WITH b AS (SELECT release FROM builds) SELECT release FROM b",
+    ] {
+        assert_eq!(validate_read_only_sql(sql).as_deref(), Ok(sql), "{sql}");
+    }
+}
+
+#[test]
+fn a_statement_keyword_is_refused_where_a_statement_can_start() {
+    for (sql, word) in [
+        ("WITH b AS (SELECT 1) CALL refresh()", "call"),
+        ("WITH b AS (SELECT 1)\n\tDROP TABLE users", "drop"),
+        ("WITH b AS (TRUNCATE users) SELECT 1", "truncate"),
+        ("SELECT * FROM (EXPLAIN SELECT 1) x", "explain"),
+        ("SELECT * FROM (ANALYZE) x WHERE (SET x = 1)", "set"),
+        // After `)` a name needs its table, `AS` or quotes.
+        ("SELECT COUNT(id) release FROM builds", "release"),
+        // The words that act inside a query are refused everywhere.
+        ("WITH b AS (SELECT 1) DELETE FROM users", "delete"),
+        ("WITH b AS (UPDATE users SET x = 1) SELECT 1", "update"),
+        ("SELECT id INTO copied FROM users", "into"),
+        ("SELECT merge, replace FROM t", "merge"),
+    ] {
+        assert_eq!(
+            refused(sql),
+            SqlGuardError::ForbiddenKeyword(word.to_string()),
+            "{sql}"
+        );
+    }
+}
+
+#[test]
 fn refusals_say_what_to_change() {
     // The word list does not know a column from a statement.
-    let release = refused("SELECT id, release FROM builds");
+    let update = refused("SELECT id, update FROM builds");
     assert_eq!(
-        release,
-        SqlGuardError::ForbiddenKeyword("release".to_string())
+        update,
+        SqlGuardError::ForbiddenKeyword("update".to_string())
     );
     assert_eq!(
-        release.to_string(),
-        "Keyword `release` is not permitted in a Studio read-only query. Studio compares bare \
+        update.to_string(),
+        "Keyword `update` is not permitted in a Studio read-only query. Studio compares bare \
          words with a list and does not parse SQL, so a column of that name is refused too: \
-         qualify it with its table (`t.release`) or quote it."
+         qualify it with its table (`t.update`) or quote it."
     );
     assert_eq!(
         SqlGuardError::MultipleStatements.to_string(),

@@ -68,6 +68,44 @@ const FORBIDDEN_KEYWORDS: &[&str] = &[
 /// by `(`, no statement starts with them, so the call is accepted.
 const CALLABLE_KEYWORDS: &[&str] = &["replace", "insert", "truncate"];
 
+/// Keywords that only start a statement of their own, which none of the three
+/// engines reads inside one that starts with `SELECT` or `WITH`. After any
+/// other text than `(` or `)` they can only be a name, so an unqualified
+/// column (`SELECT id, release FROM builds`) is accepted there. The words
+/// that act inside a query (`into`, `lock`, a data-modifying CTE's `insert`,
+/// `update`, `delete`, `merge` and `replace`) are not listed.
+const STATEMENT_KEYWORDS: &[&str] = &[
+    "drop",
+    "alter",
+    "create",
+    "truncate",
+    "attach",
+    "detach",
+    "pragma",
+    "vacuum",
+    "reindex",
+    "analyze",
+    "copy",
+    "grant",
+    "revoke",
+    "call",
+    "exec",
+    "execute",
+    "do",
+    "begin",
+    "commit",
+    "rollback",
+    "savepoint",
+    "release",
+    "set",
+    "reset",
+    "unlock",
+    "load",
+    "prepare",
+    "deallocate",
+    "explain",
+];
+
 /// Why a candidate SQL statement was refused by Studio's read-only guard.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -91,11 +129,12 @@ pub enum SqlGuardError {
     /// feed.
     NotReadOnly,
     /// The statement contained a forbidden write, DDL, locking, or session
-    /// keyword as a bare word, whatever its role. Since 13.1.0-rc.2 a name
-    /// qualified by a table or schema (`builds.release`, `"b".set`), a call
-    /// of `replace`, `insert` or `truncate` (`REPLACE(`) and a quoted
-    /// identifier are accepted; an unqualified column of that name is still
-    /// refused.
+    /// keyword as a bare word. Since 13.1.0-rc.2 a name qualified by a table
+    /// or schema (`builds.release`, `"b".set`), a call of `replace`, `insert`
+    /// or `truncate` (`REPLACE(`), a quoted identifier, and an unqualified
+    /// column named like a statement (`SELECT id, release`) are accepted. One
+    /// named `insert`, `update`, `delete`, `merge`, `replace`, `upsert`,
+    /// `into`, `lock`, `outfile`, `dumpfile` or `load_file` is still refused.
     ForbiddenKeyword(String),
 }
 
@@ -238,12 +277,29 @@ struct Word {
     qualified: bool,
     /// Directly followed by `(`.
     called: bool,
+    /// Where no statement can start: not first, not after `)`, and after `(`
+    /// only when the word is all the parentheses hold or a list goes on
+    /// (`MAX(release)`), and not followed by `(`.
+    inside: bool,
 }
 
 impl Word {
     /// Whether the word can only name a column, table or function here.
     fn is_identifier(&self) -> bool {
-        self.qualified || (self.called && CALLABLE_KEYWORDS.contains(&self.text.as_str()))
+        let text = self.text.as_str();
+        self.qualified
+            || (self.called && CALLABLE_KEYWORDS.contains(&text))
+            || (self.inside && STATEMENT_KEYWORDS.contains(&text))
+    }
+}
+
+/// See [`Word::inside`].
+fn stands_inside(before: &[u8], after: &[u8]) -> bool {
+    let next = after.trim_ascii_start().first();
+    match before.trim_ascii_end().last() {
+        None | Some(b')') => false,
+        Some(b'(') => matches!(next, Some(b')' | b',')),
+        Some(_) => next != Some(&b'('),
     }
 }
 
@@ -313,6 +369,7 @@ fn scan_sql_words(bytes: &[u8]) -> Result<Vec<Word>, SqlGuardError> {
                     text,
                     qualified,
                     called: bytes.get(i) == Some(&b'('),
+                    inside: stands_inside(&bytes[..start], &bytes[i..]),
                 });
             }
             _ => i += 1,
