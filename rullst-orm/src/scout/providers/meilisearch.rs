@@ -7,6 +7,7 @@ use super::common::{
     MAX_SEARCH_HITS, client, endpoint, join, json_response, mock_requested, parse_positive_id,
     request_error, validate_credential,
 };
+use super::indexing::{BACKGROUND_WATCHERS, IndexingWait, Plan, TaskPoll, report};
 use crate::Error;
 use crate::scout::{
     MockSearchEngine, SearchEngine, document_with_id, validate_index, validate_query,
@@ -15,6 +16,7 @@ use crate::scout::{
 /// Bounded Meilisearch Scout adapter with a deterministic offline mode.
 pub struct MeilisearchEngine {
     mode: Mode,
+    indexing: IndexingWait,
 }
 
 enum Mode {
@@ -22,6 +24,7 @@ enum Mode {
     Live(Live),
 }
 
+#[derive(Clone)]
 struct Live {
     client: Client,
     endpoint: Url,
@@ -41,6 +44,7 @@ impl MeilisearchEngine {
         }
         validate_credential("Meilisearch API key", &api_key)?;
         Ok(Self {
+            indexing: IndexingWait::Wait,
             mode: Mode::Live(Live {
                 client: client()?,
                 endpoint: endpoint(&endpoint_value)?,
@@ -59,6 +63,7 @@ impl MeilisearchEngine {
             ));
         }
         Ok(Self {
+            indexing: IndexingWait::Wait,
             mode: Mode::Live(Live {
                 client: client()?,
                 endpoint,
@@ -71,7 +76,30 @@ impl MeilisearchEngine {
     pub fn offline() -> Self {
         Self {
             mode: Mode::Offline(MockSearchEngine::new()),
+            indexing: IndexingWait::Wait,
         }
+    }
+
+    /// Returns from `update` and `delete` once Meilisearch has accepted the
+    /// task, without waiting until it is searchable (13.1, opt-in).
+    ///
+    /// Until the task finishes, a search may still miss the write: that is
+    /// the consistency window, usually milliseconds and longer while
+    /// Meilisearch is busy. A refused request or an HTTP error is still
+    /// returned by the call. The task is then watched in the background, at
+    /// most 64 at a time per engine (a call beyond that waits as without this
+    /// setting), and a task that fails or is not done within the 10-second
+    /// budget is logged at `warn` level by `tracing`; nothing retries it. Use
+    /// the transactional outbox when a lost projection must be repaired.
+    #[must_use]
+    pub fn without_indexing_wait(mut self) -> Self {
+        self.indexing = IndexingWait::background(BACKGROUND_WATCHERS);
+        self
+    }
+
+    /// Whether `update` and `delete` wait for indexing (the default).
+    pub fn waits_for_indexing(&self) -> bool {
+        self.indexing.waits()
     }
 
     pub fn is_offline(&self) -> bool {
@@ -90,7 +118,8 @@ impl Live {
 
     async fn wait_for_task(&self, task_uid: u64) -> Result<(), Error> {
         let url = join(&self.endpoint, &format!("tasks/{task_uid}"))?;
-        for _ in 0..100 {
+        let mut poll = TaskPoll::default();
+        loop {
             let response = self
                 .authorize(self.client.get(url.clone()))
                 .send()
@@ -105,7 +134,9 @@ impl Live {
                     ));
                 }
                 Some("enqueued" | "processing") => {
-                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    if !poll.pause().await {
+                        break;
+                    }
                 }
                 _ => {
                     return Err(Error::Validation(
@@ -119,12 +150,29 @@ impl Live {
         ))
     }
 
-    async fn finish_task(&self, payload: &Value) -> Result<(), Error> {
+    async fn finish_task(
+        &self,
+        index: &str,
+        payload: &Value,
+        indexing: &IndexingWait,
+    ) -> Result<(), Error> {
         let task_uid = payload
             .get("taskUid")
             .and_then(Value::as_u64)
             .ok_or_else(|| Error::Validation("Meilisearch response omitted taskUid".to_string()))?;
-        self.wait_for_task(task_uid).await
+        match indexing.plan() {
+            Plan::Inline => self.wait_for_task(task_uid).await,
+            Plan::Background(permit) => {
+                let live = self.clone();
+                let index = index.to_string();
+                tokio::spawn(async move {
+                    let result = live.wait_for_task(task_uid).await;
+                    report("Meilisearch", &index, task_uid, result);
+                    drop(permit);
+                });
+                Ok(())
+            }
+        }
     }
 }
 
@@ -153,7 +201,7 @@ impl SearchEngine for MeilisearchEngine {
             &[StatusCode::OK, StatusCode::ACCEPTED],
         )
         .await?;
-        live.finish_task(&task).await
+        live.finish_task(table, &task, &self.indexing).await
     }
 
     async fn delete(&self, table: &str, id: i32) -> Result<(), Error> {
@@ -181,7 +229,7 @@ impl SearchEngine for MeilisearchEngine {
             &[StatusCode::OK, StatusCode::ACCEPTED],
         )
         .await?;
-        live.finish_task(&task).await
+        live.finish_task(table, &task, &self.indexing).await
     }
 
     async fn search(&self, table: &str, query: &str) -> Result<Vec<i32>, Error> {

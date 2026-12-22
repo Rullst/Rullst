@@ -124,8 +124,28 @@ index, before generated tenant, model-wide and soft-delete scopes. For a model
 with such a scope, an answer of 1,000 IDs is treated as truncated and
 `search()` answers from the SQL fallback instead.
 
-Meilisearch and Algolia asynchronous indexing tasks are awaited with a bounded
-poll loop. Elasticsearch uses `refresh=wait_for` for the adapter operations.
+By default a save or delete returns only once the engine can search the write.
+Meilisearch and Algolia indexing tasks are awaited with a bounded poll loop:
+since 13.1 the polls come 10, 20 and 40 ms apart and then every 50 ms, for
+at most 10 seconds (13.0 polled every 100 ms). Elasticsearch uses
+`refresh=wait_for`, which waits for the next index refresh (one second by
+default). That wait is part of the request: a handler that saves a searchable
+model answers only after the engine has indexed it, and the saves of one
+transaction are indexed one after another when it commits.
+
+To answer sooner, build the engine with `without_indexing_wait()` (13.1):
+
+```rust,ignore
+let engine = MeilisearchEngine::new(url, api_key)?.without_indexing_wait();
+```
+
+A save then returns once the engine has accepted the write, and a search may
+miss it until the engine finishes indexing: milliseconds for an idle
+Meilisearch or Algolia, up to the refresh interval for Elasticsearch. A
+refused request is still reported by the save. Meilisearch and Algolia tasks
+are then watched in the background, at most 64 at a time per engine (a save
+beyond that waits as by default); a task that fails or does not finish within
+10 seconds is logged at `warn` level through `tracing` and is not retried.
 
 ## Choose the durability level
 
