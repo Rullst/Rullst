@@ -496,8 +496,8 @@ UPDATE rullst_consent_meta SET last_now = <now> WHERE id = 1;
 
 Until the repair the store refused withdrawals too, and it kept no record of
 them. Grants from before the wrong time are in force again after the repair, so
-first apply the withdrawals your application saw fail, or move the purpose to a
-new notice version, which asks everyone again.
+before optional processing resumes, repeat the withdrawals your application saw
+fail, or move the purpose to a new notice version, which asks everyone again.
 
 Both repairs also apply to a store that 13.0 or 13.1.0-rc.1 left with a time
 past the year 9999. Claims that expire after second 253402301699 can then be
