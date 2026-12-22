@@ -16,6 +16,7 @@ use subtle::ConstantTimeEq;
 pub struct SharedPasskeyAuth<S> {
     auth: PasskeyAuth,
     store: S,
+    one_pending_per_binding: bool,
 }
 impl<S: PasskeyCeremonyStore> SharedPasskeyAuth<S> {
     pub fn new(config: &PasskeyConfig, store: S) -> Result<Self, Error> {
@@ -26,7 +27,26 @@ impl<S: PasskeyCeremonyStore> SharedPasskeyAuth<S> {
             return Err(Error::Configuration);
         }
         let auth = PasskeyAuth::new(config).map_err(|_| Error::Configuration)?;
-        Ok(Self { auth, store })
+        Ok(Self {
+            auth,
+            store,
+            one_pending_per_binding: false,
+        })
+    }
+
+    /// Keeps at most one pending ceremony per binding and kind: starting a
+    /// registration or authentication removes the binding's earlier pending
+    /// one of that kind, whose challenge then fails with `Rejected`, instead
+    /// of adding another. Off by default. Fails with `Configuration` when the
+    /// store does not implement [`PasskeyCeremonyStore::issue_replacing`].
+    /// The binding includes the session reference: give each browser its own
+    /// so that one client cannot replace another's ceremony.
+    pub fn with_one_pending_per_binding(mut self) -> Result<Self, Error> {
+        if !self.store.replaces_pending_per_binding() {
+            return Err(Error::Configuration);
+        }
+        self.one_pending_per_binding = true;
+        Ok(self)
     }
 
     pub async fn start_register(
@@ -229,7 +249,12 @@ impl<S: PasskeyCeremonyStore> SharedPasskeyAuth<S> {
                 kind,
                 credentials.clone(),
             )?;
-            match self.store.issue(&intent).await {
+            let issued = if self.one_pending_per_binding {
+                self.store.issue_replacing(&intent).await
+            } else {
+                self.store.issue(&intent).await
+            };
+            match issued {
                 Ok(()) => return Ok(challenge),
                 Err(Error::Conflict) => continue,
                 Err(error) => return Err(error),
