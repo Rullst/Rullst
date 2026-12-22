@@ -121,3 +121,31 @@ async fn jobs_with_one_lease_end_are_paged_by_their_identity() {
     assert!(end.unwrap().is_empty());
     f.store.close().await;
 }
+
+#[tokio::test]
+async fn the_documented_walk_reaches_old_and_new_jobs() {
+    // 10 jobs stuck for long, then 32 newly lost ones.
+    let f = Fixture::new(64).await;
+    let expired = claim(&f, 0, 10).await;
+    f.clock.0.store(expired, Ordering::SeqCst);
+    f.store.cleanup_candidates(32).await.unwrap();
+    let expired = claim(&f, 10, 32).await;
+    f.clock.0.store(expired, Ordering::SeqCst);
+    let first = f.store.cleanup_candidates(32).await.unwrap();
+    assert_eq!(first[0].id.as_str(), "job-010");
+    // The walk starts with `None`, not with a job of that call.
+    let mut seen = BTreeSet::new();
+    let mut after = None;
+    loop {
+        let page = f
+            .store
+            .cleanup_candidates_after(after.as_ref(), 32)
+            .await
+            .unwrap();
+        let Some(last) = page.last() else { break };
+        after = Some(last.clone());
+        seen.extend(ids(&page));
+    }
+    assert_eq!(seen.len(), 42);
+    f.store.close().await;
+}

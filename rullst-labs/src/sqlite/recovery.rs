@@ -59,14 +59,17 @@ impl<C: Clock> SqliteLabs<C> {
     ///
     /// Jobs this call fences come first, then the earliest lease end (since
     /// 13.1), so jobs whose teardown stays unconfirmed cannot keep a later
-    /// one `Running`. When more than `limit` jobs wait, read the others with
-    /// [`cleanup_candidates_after`](Self::cleanup_candidates_after).
+    /// one `Running`. When more than `limit` jobs may wait, do not continue
+    /// from this call's jobs: walk every page with
+    /// [`cleanup_candidates_after`](Self::cleanup_candidates_after), starting
+    /// with `None`. That call has another order, so a job returned here is not
+    /// a cursor for it and would skip jobs.
     pub async fn cleanup_candidates(&self, limit: u32) -> Result<Vec<CleanupJob>, Error> {
         self.cleanup_page("SELECT substr(tenant,1,97),substr(course,1,97),substr(id,1,97) FROM labs_jobs WHERE lease_until>0 AND (state<>'Running' OR lease_until<=?1 OR expires_at<=?1) AND (lease_until,tenant,course,id)>(?3,?4,?5,?6) ORDER BY state<>'Running',lease_until,tenant,course,id LIMIT ?2", None, limit).await
     }
     /// [`cleanup_candidates`](Self::cleanup_candidates) in pages (13.1): the
-    /// next `limit` jobs after `after`, the last job of the previous page, or
-    /// the first page for `None`. The order is the lease end, then the scope
+    /// next `limit` jobs after `after`, the last job of the previous page of
+    /// this method, or the first page for `None`. The order is the lease end, then the scope
     /// and ID, whatever the job's state, so a walk until an empty page reaches
     /// every job that was waiting when it began, also while others are
     /// reconciled. Start each periodic walk with `None`.
