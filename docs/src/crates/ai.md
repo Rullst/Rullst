@@ -171,9 +171,14 @@ labels. It also reads the text with the definition expressions of several render
 are written, to the text in its written case: each definition holding a `!` both removed and kept
 (a renderer keeps one whose label is not used), a title after blank lines left as a line of text,
 the removal repeated until no definition is left, and definitions removed inside list items at any
-indentation. A text for which these readings cannot be made within their bounds is refused: more
-than three definitions holding a `!` (every combination of them is read), a removal that would read
-the text again too many times, or readings that together with the text hold more than 256 KiB.
+indentation. One of those renderers sets `<code>` elements and HTML or fenced blocks aside before it
+looks for definitions, so the text is read that way too where that makes a definition. A text for
+which these readings cannot be made within their bounds is refused: more than three definitions
+holding a `!` or following a block on its last line (every combination of them is read), a `<code>`
+element holding the edge of a block in a text with definitions, a removal that would read the text
+again too many times, or readings that together with the text hold more than 256 KiB. A text of
+about 50 KiB or more that holds an image, a definition and a list with a quoted line can reach that
+last bound without any remote image: 1 of 2,740 real Markdown files of up to 64 KiB did.
 U+2424 counts as white space between an image's label and its target. All three image readers also read the text without its C0 control characters other than tab
 and line feed, which some renderers delete before parsing. On the Markdown files and Rust sources
 of 1,364 crates.io package versions, judging text after images this way refuses 24 of 48,714
@@ -188,7 +193,9 @@ changelog section, in three versions of a crate, whose nested list items hold fe
 with any quoting, case or line breaks and also when left open, are refused when a `name=value` pair
 in them, also one inside another attribute's value, whose name ends in `src`, `srcset`, `href` or
 `poster` holds a value with a `:` (a scheme, `data:` included) or a `//` or backslash authority, as
-written or after HTML character references; percent-encoding is not decoded. Other elements (`script`, `iframe`, `link`, `track`, `object`,
+written or after HTML character references; percent-encoding is not decoded. The tags are also
+looked for after decimal references and backslash escapes are decoded in the whole text, as one
+renderer writes them. Other elements (`script`, `iframe`, `link`, `track`, `object`,
 `embed`), CSS `url()` and `<meta>` refresh are not inspected, so an application that renders model
 replies as HTML must still sanitize them, and a renderer that departs from CommonMark, GFM and the
 HTML tokenizer can still differ from these readings. The HTML inspection has no setting to turn it off: an application that must pass text with remote image tags through the guardrail, for example an HTML e-mail relayed to a model, must strip or rewrite those tags before calling it.

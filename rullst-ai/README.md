@@ -245,9 +245,14 @@ labels. It also reads the text with the definition expressions of several render
 are written, to the text in its written case: each definition holding a `!` both removed and kept
 (a renderer keeps one whose label is not used), a title after blank lines left as a line of text,
 the removal repeated until no definition is left, and definitions removed inside list items at any
-indentation. A text for which these readings cannot be made within their bounds is refused: more
-than three definitions holding a `!` (every combination of them is read), a removal that would read
-the text again too many times, or readings that together with the text hold more than 256 KiB.
+indentation. One of those renderers sets `<code>` elements and HTML or fenced blocks aside before it
+looks for definitions, so the text is read that way too where that makes a definition. A text for
+which these readings cannot be made within their bounds is refused: more than three definitions
+holding a `!` or following a block on its last line (every combination of them is read), a `<code>`
+element holding the edge of a block in a text with definitions, a removal that would read the text
+again too many times, or readings that together with the text hold more than 256 KiB. A text of
+about 50 KiB or more that holds an image, a definition and a list with a quoted line can reach that
+last bound without any remote image: 1 of 2,740 real Markdown files of up to 64 KiB did.
 U+2424 counts as white space between an image's label and its target. All three image readers also read the text without its C0 control characters other than tab
 and line feed, which some renderers delete before parsing. On the Markdown files and Rust sources
 of 1,364 crates.io package versions, judging text after images this way refuses 24 of 48,714
@@ -269,7 +274,9 @@ when it never closes, and every `name=value` pair in it whose name ends in `src`
 line breaks around the `=`, after a `/`, and also inside another attribute's value. Such a value is
 refused unless, as written and with HTML character references decoded, it has no `:` (so `data:` URLs
 are refused) and neither it nor any `srcset` candidate starts with a `//` or backslash authority;
-percent-encoding is not decoded, because browsers read `%2F%2Fhost` as a path. More than 64 such
+percent-encoding is not decoded, because browsers read `%2F%2Fhost` as a path. The tags are also
+looked for after decimal references and backslash escapes are decoded in the whole text, as one
+renderer writes them. More than 64 such
 pairs in one tag, a value longer than 4 KiB and more than 64 image tags in one text are refused.
 Since 13.1.0-rc.2 the image readers read texts of at most 64 KiB (65,536 bytes, the most a reply
 stored for replay holds), so the check's time stays bounded. A longer text that holds a `![` or one

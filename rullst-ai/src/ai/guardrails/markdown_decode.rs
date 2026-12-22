@@ -110,6 +110,57 @@ pub(super) fn decode_html(text: &str) -> Option<String> {
     Some(decoded)
 }
 
+/// `text` as one renderer writes it when it leaves raw HTML in place: a
+/// backslash before any character of its line is dropped, and then every
+/// decimal reference with a `;` becomes its character, also where that makes
+/// a tag. The value is taken modulo 65,536. Other references stay as
+/// written there. `None` when nothing changes.
+pub(super) fn decoded_output(text: &str) -> Option<String> {
+    let mut decoded = String::new();
+    let mut copied = 0;
+    let mut at = 0;
+    while let Some(found) = text[at..].find(['\\', '&']) {
+        let start = at + found;
+        let rest = &text[start + 1..];
+        let next = rest.chars().next();
+        at = start + 1;
+        if text[start..].starts_with('\\') {
+            if let Some(next) =
+                next.filter(|next| !matches!(next, '\n' | '\r' | '\u{2028}' | '\u{2029}'))
+            {
+                decoded.push_str(&text[copied..start]);
+                copied = at;
+                at += next.len_utf8();
+            }
+        } else if let Some((character, length)) = decimal_reference(rest) {
+            decoded.push_str(&text[copied..start]);
+            decoded.push(character);
+            at += length;
+            copied = at;
+        }
+    }
+    if copied == 0 && decoded.is_empty() {
+        return None;
+    }
+    decoded.push_str(&text[copied..]);
+    Some(decoded)
+}
+
+/// The character of a decimal reference after its `&` (`#60;`), and its
+/// length.
+fn decimal_reference(rest: &str) -> Option<(char, usize)> {
+    let digits = rest.strip_prefix('#')?;
+    let count = digits.bytes().take_while(u8::is_ascii_digit).count();
+    if count == 0 || !digits[count..].starts_with(';') {
+        return None;
+    }
+    let unit = digits[..count].bytes().fold(0_u32, |value, digit| {
+        (value * 10 + u32::from(digit - b'0')) % 65_536
+    });
+    let character = char::from_u32(unit).unwrap_or(char::REPLACEMENT_CHARACTER);
+    Some((character, count + 2))
+}
+
 /// Decodes the digits after `&#` (`2f;`, `x2F`, `0047`) as `(character, byte
 /// length)`, the `;` included when present. A value that is zero, too large
 /// or not a character becomes U+FFFD. `None` without digits.
@@ -225,6 +276,23 @@ mod tests {
         assert_eq!(decode_html("&unknown;"), None);
         // Backslashes are not escapes in HTML.
         assert_eq!(decode_html("\\/").as_deref(), Some("\\/"));
+    }
+
+    #[test]
+    fn output_decodes_decimal_references_and_drops_backslashes() {
+        let decoded = |text| decoded_output(text);
+        assert_eq!(decoded("a &#60;b&#062;").as_deref(), Some("a <b>"));
+        assert_eq!(decoded("&#65596;x").as_deref(), Some("<x"));
+        assert_eq!(decoded("&#55296;").as_deref(), Some("\u{FFFD}"));
+        assert_eq!(decoded("\\<im\\g \\\\ \\é").as_deref(), Some("<img \\ é"));
+        // What a reference or a backslash gives is not read again.
+        assert_eq!(decoded("&#38;#60;").as_deref(), Some("&#60;"));
+        assert_eq!(decoded("\\&#60;").as_deref(), Some("&#60;"));
+        assert_eq!(decoded("&&#60;").as_deref(), Some("&<"));
+        // Nothing the renderer decodes.
+        for text in ["", "a", "&lt;", "&#x3c;", "&#60", "&#;", "a\\\nb", "a\\"] {
+            assert_eq!(decoded(text), None, "{text:?}");
+        }
     }
 
     #[test]

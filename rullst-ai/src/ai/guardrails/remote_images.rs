@@ -1,5 +1,6 @@
 //! Which readings of a text the image readers judge.
 
+use super::markdown_decode::decoded_output;
 use super::{html_images, markdown_images, markdown_parser};
 
 /// Longest text, in bytes, whose images are read one by one. Reading them
@@ -52,10 +53,15 @@ impl Reader {
 /// lowercased normalized text and, when it differs, the lowercased text as
 /// written. Some renderers delete control characters before parsing, which
 /// can join an image's `!`, brackets and destination, so when the text holds
-/// one the three readers also read it without them.
+/// one the three readers also read it without them. One renderer drops
+/// backslashes and decodes decimal references in the HTML it writes, which
+/// can make a tag, so the HTML reader also reads the text, with and without
+/// those control characters, that way.
 pub(super) struct Readings {
     written_lowercase: Option<String>,
     without_controls: Option<(String, String)>,
+    decoded_lowercase: Option<String>,
+    decoded_without_controls: Option<String>,
 }
 
 impl Readings {
@@ -66,9 +72,16 @@ impl Readings {
             let lowercase = without.to_lowercase();
             (without, lowercase)
         });
+        // Lowercased after decoding: a reference can give a capital.
+        let decoded = |text: &str| decoded_output(text).map(|decoded| decoded.to_lowercase());
+        let decoded_without_controls = without_controls
+            .as_ref()
+            .and_then(|(without, _)| decoded(without));
         Self {
             written_lowercase,
             without_controls,
+            decoded_lowercase: decoded(text),
+            decoded_without_controls,
         }
     }
 
@@ -97,6 +110,8 @@ impl Readings {
             (Reader::Parser, without),
             (Reader::Brackets, without),
             (Reader::Html, without_lowercase),
+            (Reader::Html, self.decoded_lowercase.as_deref()),
+            (Reader::Html, self.decoded_without_controls.as_deref()),
         ]
         .into_iter()
         .filter_map(|(reader, reading)| reading.map(|reading| (reader, reading)))

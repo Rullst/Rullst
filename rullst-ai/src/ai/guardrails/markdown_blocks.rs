@@ -20,7 +20,9 @@ mod definitions;
 #[path = "markdown_line_readings.rs"]
 mod lines;
 
-use definitions::{Unclear, in_lists, is_blank, lenient, prepared, repeated, returning_titles};
+use definitions::{
+    Unclear, in_lists, is_blank, lenient, prepared, repeated, returning_titles, without_code,
+};
 
 /// The lowercased readings of `text`, in its written case, with
 /// definitions removed as each renderer family removes them, and with the
@@ -64,12 +66,19 @@ pub(super) fn joined_readings(text: &str) -> Result<Vec<String>, Unclear> {
 /// Whether a title given back on its own line could end with a `!` and so
 /// join it to a `[` at the start of the next line: the text holds a
 /// definition, and a line that starts with a title delimiter and ends with
-/// a `!` and one.
+/// a `!` and one, as written or with `<code>` elements set aside (or it is
+/// unclear how they are).
 pub(super) fn may_return_image(text: &str) -> bool {
-    text.contains("]:")
-        && text
-            .match_indices('!')
+    let has_title = |text: &str| {
+        text.match_indices('!')
             .any(|(at, _)| ends_a_title_line(text, at))
+    };
+    text.contains("]:")
+        && text.contains('!')
+        && (has_title(text)
+            || without_code(text).map_or(true, |tokens| {
+                tokens.is_some_and(|tokens: String| has_title(&tokens))
+            }))
 }
 
 /// Whether the `!` at `at` is followed by a closing `"`, `'`, `)` or `|`

@@ -5312,10 +5312,14 @@ provider](capital-custom-provider.md)); the
   (each definition holding a `!` both removed and kept, a title after
   blank lines left as text, the removal repeated until none is left,
   definitions removed inside list items at any indentation), naming labels
-  by the definitions of the whole text; a text for which these readings
-  cannot be made within their bounds (more than three definitions holding
-  a `!`, a removal repeated too often, or readings that with the text hold
-  more than 256 KiB) is refused. U+2424 counts as white space
+  by the definitions of the whole text. Where setting `<code>` elements
+  and blocks aside first, as one renderer does, makes a definition, the
+  text is read that way too. A text for which these readings cannot be
+  made within their bounds (more than three definitions holding a `!` or
+  following a block on its last line, a `<code>` element holding the edge
+  of a block in a text with definitions, a removal repeated too often, or
+  readings that with the text hold more than 256 KiB, which a definition
+  plus a quoted list can reach from about 50 KiB) is refused. U+2424 counts as white space
   between an image's label and its target. The three image readers
   also read it without its C0 control characters other than tab and line
   feed. A nested `]` followed by white space and `(` makes a label
@@ -5326,7 +5330,9 @@ provider](capital-custom-provider.md)); the
   `name=value` pair in them, quoted or not and also inside another value,
   whose name ends in `src`, `srcset`, `href` or `poster` holds a value with
   a `:` or a `//` or backslash authority, as written or after HTML
-  character references (percent-encoding is not decoded). More than 64
+  character references (percent-encoding is not decoded); the tags are also
+  looked for with decimal references and backslash escapes decoded in the
+  whole text, as one renderer writes them. More than 64
   such pairs in a tag, a value over 4 KiB and more than 64 such tags in a
   text are refused. Since 13.1.0-rc.2 the image readers read texts of at
   most 64 KiB, so the check's time stays bounded (about 0.11 s in a
