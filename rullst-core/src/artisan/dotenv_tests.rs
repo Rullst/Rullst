@@ -72,7 +72,7 @@ async fn studio_reads_ai_keys_from_dotenv_without_exporting_them() {
 async fn artisan_commands_never_load_dotenv_into_the_process() {
     const PROBE: &str = "RULLST_ARTISAN_DOTENV_EXPORT_PROBE";
     let _lock = crate::server::TEST_ENV_LOCK.lock().await;
-    let _unset = Unset::new(&[PROBE]);
+    let _unset = Unset::new(&[PROBE, "RULLST_ENV", "APP_ENV"]);
     // Holding the Studio port makes `studio` return right after the point
     // where the runner used to export `.env`.
     let Ok(_studio_port) = tokio::net::TcpListener::bind("127.0.0.1:5555").await else {
@@ -89,4 +89,31 @@ async fn artisan_commands_never_load_dotenv_into_the_process() {
     .expect("studio fails to bind instead of serving");
     assert!(matches!(result, Err(ArtisanError::Studio(_))), "{result:?}");
     assert_eq!(std::env::var_os(PROBE), None);
+}
+
+#[tokio::test]
+async fn studio_does_not_start_in_a_deployed_or_unknown_environment() {
+    let _lock = crate::server::TEST_ENV_LOCK.lock().await;
+    let _unset = Unset::new(&["RULLST_ENV", "APP_ENV"]);
+    let args = translate_artisan_args(&["app".to_string(), "studio".to_string()]).unwrap();
+    let start = async |dotenv: &str| {
+        let project = project(dotenv);
+        tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            run_artisan_command("studio", &args, None, None, project.path(), |_| Ok(None)),
+        )
+        .await
+        .expect("the command is refused instead of serving")
+        .unwrap_err()
+    };
+    for name in ["production", "staging"] {
+        let error = start(&format!("RULLST_ENV={name}\n")).await;
+        assert!(
+            matches!(&error, ArtisanError::StudioEnvironment(environment) if environment == name),
+            "{error:?}"
+        );
+        assert!(error.to_string().contains("RULLST_ENV"));
+    }
+    let error = start("RULLST_ENV=prodution\n").await;
+    assert!(matches!(error, ArtisanError::Configuration(_)), "{error:?}");
 }

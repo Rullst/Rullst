@@ -5517,7 +5517,10 @@ provider](capital-custom-provider.md)); the
   production or invalid. A same-host proxy or tunnel that adds no forwarding
   header and speaks HTTP/1.1 or newer is indistinguishable from a local
   browser. This is a local DNS-rebinding/CSRF boundary, not production
-  authentication.
+  authentication. Core's smaller UI behind `cargo rullst studio` applies the
+  same request check since 13.1.0 (`403` otherwise) and does not start when
+  the project resolves to staging, production or an invalid environment; it
+  does start in a release build.
 * Queue, revenue, security and telemetry pages report only values supplied by
   their configured process-local source. The queue page labels its status
   counts as covering only its 50 most recent records; the pending count and
