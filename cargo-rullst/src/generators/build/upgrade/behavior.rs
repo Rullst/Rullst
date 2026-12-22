@@ -238,7 +238,7 @@ impl BehaviorUpgradeSummary {
 }
 
 /// What `behavior = "13.1"` changes, as `cargo rullst upgrade` prints it.
-const OPT_IN_CHANGES: [(&str, &str); 4] = [
+const OPT_IN_CHANGES: [(&str, &str); 5] = [
     (
         "13.1",
         "release builds refuse to start unless RULLST_ENV, APP_ENV, or [app].env is set",
@@ -254,6 +254,10 @@ const OPT_IN_CHANGES: [(&str, &str); 4] = [
     (
         "13.1",
         "Server::rate_limit decides before the WAF and CSRF: a client over its budget gets 429 before its request is screened, and requests that the WAF, CSRF, lifecycle admission or Traffic Shield refuse now take a token too; a custom RateLimiter::with_key_extractor runs before the WAF step and CSRF, so it no longer sees an extension that a MachineRequestVerifier attached, nor CsrfToken; Server::shield admits just before it, so a request it sheds gets 503 before its head is screened or its body read, and an overloaded server that is also draining answers with Traffic Shield's 503 instead of lifecycle admission's",
+    ),
+    (
+        "13.1",
+        "the CSRF middleware no longer sets its rullst_csrf cookie on a response that a shared cache may store, one whose Cache-Control has neither no-store nor private (max-age=300 or no-cache alone, not only public or s-maxage): a page that renders a form for a first-time visitor keeps the default no-store or sets private, or its form is refused with 403",
     ),
 ];
 

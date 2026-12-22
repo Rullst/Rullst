@@ -66,7 +66,9 @@ pub enum SecurityBaselineError {
 /// `Extension(`[`BehaviorVersion::V13_1`](crate::config::BehaviorVersion)`)`
 /// (layered outside the baseline) or, without that extension, when the
 /// process-global configuration has `[app] behavior = "13.1"`, as
-/// [`waf_middleware`](super::waf_middleware) does. [`crate::Server`] passes
+/// [`waf_middleware`](super::waf_middleware) does; the same version decides
+/// which cacheable responses CSRF withholds its cookie from (see
+/// [`csrf_middleware`](super::csrf_middleware)). [`crate::Server`] passes
 /// the project's `[app] behavior` itself.
 pub fn apply_security_baseline(
     app: Router,
@@ -119,8 +121,9 @@ pub(crate) fn apply_server_baseline(
 }
 
 /// [`apply_server_baseline`] honoring `[app] behavior` (`13.1` shares
-/// `Arc<SecurityConfig>` without per-request cloning and adds the WAF rules
-/// of 13.1.0), with `admission`, the server's Traffic Shield and rate limiter
+/// `Arc<SecurityConfig>` without per-request cloning, adds the WAF rules of
+/// 13.1.0 and withholds the CSRF cookie from responses a shared cache may
+/// store), with `admission`, the server's Traffic Shield and rate limiter
 /// when `[app] behavior` places them in the baseline
 /// (`server::traffic::place_traffic_controls`).
 pub(crate) fn apply_server_baseline_with_behavior(
@@ -137,7 +140,7 @@ pub(crate) fn apply_server_baseline_with_behavior(
         environment,
         vary_html,
         !behavior.shares_security_config_extension(),
-        Some(super::Ruleset::of(behavior)),
+        Some(behavior),
         admission,
     )
 }
@@ -148,7 +151,7 @@ fn apply_server_baseline_with_mode(
     environment: Environment,
     vary_html: bool,
     install_owned_security: bool,
-    waf_rules: Option<super::Ruleset>,
+    behavior: Option<crate::config::BehaviorVersion>,
     admission: Option<crate::server::BaselineAdmission>,
 ) -> Result<Router, SecurityBaselineError> {
     security
@@ -176,7 +179,7 @@ fn apply_server_baseline_with_mode(
         } else {
             Waf::Off
         },
-        waf_rules,
+        behavior,
         admission,
         security,
         environment,
@@ -272,10 +275,10 @@ struct Baseline {
     /// production.
     headers_over_http: super::headers::HeaderPlan,
     waf: Waf,
-    /// The WAF rules of the `[app] behavior` that [`crate::Server`] passed,
-    /// or `None` to read them from each request
-    /// ([`super::Ruleset::of_request`]).
-    waf_rules: Option<super::Ruleset>,
+    /// The `[app] behavior` that [`crate::Server`] passed, which chooses the
+    /// WAF's rules and the responses CSRF withholds its cookie from, or
+    /// `None` to read it from each request ([`super::Ruleset::of_request`]).
+    behavior: Option<crate::config::BehaviorVersion>,
     /// The server's Traffic Shield and rate limiter, when they decide before
     /// the WAF and CSRF (`[app] behavior = "13.1"`).
     admission: Option<crate::server::BaselineAdmission>,
@@ -369,10 +372,10 @@ async fn request_checks<S: RouteStep>(
 /// admitted request stays counted by the shield until the checks and routes
 /// inside are done with it.
 async fn with_request_checks(req: Request, baseline: &Baseline, next: impl super::Run) -> Response {
-    let (waf, waf_rules) = (baseline.waf, baseline.waf_rules);
+    let (waf, behavior) = (baseline.waf, baseline.behavior);
     let checks = |req| {
         super::secure_cookies::with_secure_framework_cookies(req, |req| {
-            inspected(req, waf, waf_rules, next)
+            inspected(req, waf, behavior, next)
         })
     };
     match &baseline.admission {
@@ -384,20 +387,23 @@ async fn with_request_checks(req: Request, baseline: &Baseline, next: impl super
 async fn inspected(
     req: Request,
     waf: Waf,
-    waf_rules: Option<super::Ruleset>,
+    behavior: Option<crate::config::BehaviorVersion>,
     next: impl super::Run,
 ) -> Response {
-    let rules = |req: &Request| waf_rules.unwrap_or_else(|| super::Ruleset::of_request(req));
+    let rules = |req: &Request| {
+        behavior.map_or_else(|| super::Ruleset::of_request(req), super::Ruleset::of)
+    };
+    let csrf = |req: Request| super::csrf::with_csrf(req, behavior, next);
     match waf {
         Waf::Enforce => {
             let rules = rules(&req);
-            super::waf::with_waf(req, rules, |req| super::csrf::with_csrf(req, next)).await
+            super::waf::with_waf(req, rules, csrf).await
         }
         Waf::Report => {
             let rules = rules(&req);
-            super::waf::with_waf_report(req, rules, |req| super::csrf::with_csrf(req, next)).await
+            super::waf::with_waf_report(req, rules, csrf).await
         }
-        Waf::Off => super::csrf::with_csrf(req, next).await,
+        Waf::Off => csrf(req).await,
     }
 }
 
