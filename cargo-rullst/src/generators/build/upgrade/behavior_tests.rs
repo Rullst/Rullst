@@ -90,7 +90,7 @@ fn upgrade_reports_include_opt_in_behavior_only_for_13_1_targets() {
     ));
     assert!(text_13_1.contains("RULLST_ENV"));
     // A handler that extracts the owned configuration answers 500 under
-    // the opt-in (RSR-CS-04): the line names the type to extract.
+    // the opt-in: the line names the type to extract.
     assert!(text_13_1.contains(
         "  - 13.1: Server's security baseline installs only Extension<Arc<SecurityConfig>> instead of cloning SecurityConfig on every request: a handler or middleware that extracts Extension<SecurityConfig> must extract Extension<Arc<SecurityConfig>>, or its route answers 500\n"
     ));
