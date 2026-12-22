@@ -6,6 +6,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
+#[path = "ended_transactions/macros.rs"]
+mod macros;
 #[path = "ended_transactions/mysql.rs"]
 mod mysql;
 #[path = "ended_transactions/postgres.rs"]
@@ -122,6 +124,8 @@ pub(super) async fn exercise() {
         each_way_to_see_an_error_is_enough(driver, strict).await;
         clean_save_never_waits_for_a_held_handle(driver).await;
         savepoints_stay_available().await;
+        macros::control_is_reported_at_the_commit(driver, strict).await;
+        macros::other_statements_commit().await;
         if driver == "mysql" {
             mysql::deadlock_victim().await;
             mysql::error_after_an_implicit_commit().await;
@@ -132,6 +136,9 @@ pub(super) async fn exercise() {
     }
     strict_transactions_report_handled_postgres_errors(driver).await;
     own_transaction_control_is_refused(driver).await;
+    if driver == "postgres" {
+        macros::control_after_a_failed_statement_is_reported().await;
+    }
     Orm::set_strict_transactions(false);
     spawned_work_is_outside_the_transaction(driver).await;
 

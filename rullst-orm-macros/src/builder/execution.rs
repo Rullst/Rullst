@@ -358,7 +358,7 @@ fn count_query(row: &syn::Ident) -> TokenStream {
         if rullst_orm::schema::is_query_log_enabled() {
             println!("[SQL Debug] {:?} | Bindings: [{} parameter(s) redacted for security]", query_str, count_bindings.len());
         }
-        let #row: (i64,) = rullst_orm::dispatch_executor!(read_pool, |pool| {
+        let #row: (i64,) = rullst_orm::dispatch_executor!(@orm read_pool, |pool| {
             let mut query = rullst_orm::_sqlx::query_as::<_, (i64,)>(rullst_orm::_sqlx::AssertSqlSafe(query_str.as_str()));
             for binding in &count_bindings {
                 query = rullst_orm::value::BindRullstValue::bind_rullst_value(query, binding);

@@ -4034,7 +4034,7 @@ while portability and semantic review remain the model author's responsibility.
   own. `Orm::raw`, `execute_query!` and `dispatch_executor!` still send
   their statement, which PostgreSQL refuses unless it is a
   `ROLLBACK TO SAVEPOINT`, which repairs the transaction, or ends it. With
-  strict transactions `Orm::raw`, but not the two macros, refuses the latter.
+  strict transactions `Orm::raw` refuses the latter.
   A transaction that SQLx rolled back for a savepoint opened on the shared
   handle fails for every application too. A closure that ignores the error and
   returns `Ok` gets `Ok`, as in 13.0, and since 13.1.0-rc.2 a warning. With strict transactions
@@ -4059,11 +4059,19 @@ while portability and semantic review remain the model author's responsibility.
   deadlock needs none) and one on SQLite and PostgreSQL, where an aborted
   transaction is asked again before each later call that the ORM refuses
   itself. The `#[rullst_orm::test]` sandbox has the same checks.
-* Not detected, with strict transactions either: transaction control (`COMMIT`,
-  `ROLLBACK` and the like) sent through `execute_query!`,
-  `dispatch_executor!` or SQLx on the shared handle, after which later
-  statements commit on their own and the call can return `Ok` (the macros
-  receive an SQLx query, whose text SQLx does not let them read); an error of
+* `execute_query!` and `dispatch_executor!` receive an SQLx query, whose text
+  SQLx does not let them read, so they send transaction control even when
+  transactions are strict. A strict transaction whose closure used one of them
+  therefore asks the database once more before its commit whether the
+  transaction is still open (two round trips on MySQL/MariaDB, one elsewhere).
+  If a `COMMIT`, a `ROLLBACK` or, on MySQL/MariaDB, DDL has ended it, the call
+  returns `DatabaseError` instead of `Ok`; later statements may already be
+  stored on their own. The ORM's own calls and transactions that are not
+  strict have no such cost, and on MySQL/MariaDB a migration with
+  `within_transaction()` is exempt, because its DDL commits.
+* Not detected, with strict transactions either: transaction control sent with
+  SQLx on the shared handle, and `COMMIT AND CHAIN` or `ROLLBACK AND CHAIN`
+  through the two macros, which leave a new transaction open; an error of
   a statement run with SQLx on the shared handle that is never converted to
   `rullst_orm::Error`; a lock wait timeout on MariaDB with
   `innodb_rollback_on_timeout` on (MariaDB still reports an open transaction);

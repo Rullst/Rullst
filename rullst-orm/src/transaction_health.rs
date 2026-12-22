@@ -66,6 +66,9 @@ pub(crate) struct Health(Arc<Shared>);
 #[derive(Default)]
 struct Shared {
     state: AtomicU8,
+    /// The application sent a statement whose text the ORM cannot read, so a
+    /// strict transaction is probed before its commit.
+    unread: AtomicBool,
     cause: Mutex<Cause>,
 }
 
@@ -78,6 +81,8 @@ enum Cause {
     Statement(String),
     /// `Orm::raw` refused this statement.
     Refused(&'static str),
+    /// A statement the ORM could not read ended the transaction.
+    Unread,
 }
 
 impl Health {
@@ -136,6 +141,14 @@ impl Health {
                 .state
                 .store(if open { OPEN } else { ENDED }, Ordering::Release);
         }
+        if before_commit
+            && is_strict()
+            && self.state() == OPEN
+            && self.0.unread.load(Ordering::Acquire)
+            && !probe_boundary(transaction, driver).await
+        {
+            self.raise(ENDED, Some(Cause::Unread));
+        }
         self.outcome(driver, is_strict())
     }
 
@@ -162,6 +175,10 @@ fn ended(cause: &Cause, driver: &str) -> Error {
         Cause::Refused(statement) => Error::Validation(format!(
             "this Orm::transaction was rolled back and nothing in it was stored: its closure went on after Orm::raw refused {statement}; return Ok from the closure to commit or Err to roll back"
         )),
+        Cause::Unread => Error::DatabaseError(
+            "a statement sent through execute_query! or dispatch_executor! ended this Orm::transaction (COMMIT, ROLLBACK, or DDL on MySQL/MariaDB), so what ran before it may be stored or lost and later statements may have been stored on their own; return Ok from the closure to commit or Err to roll back, or use Orm::begin_transaction for a transaction you end yourself"
+                .to_string(),
+        ),
         Cause::Statement(statement) if driver == "postgres" => Error::DatabaseError(format!(
             "PostgreSQL discarded this whole transaction, because its closure went on after a failed statement ({statement}); to go on after an expected error, run that statement in a nested Orm::transaction, whose savepoint undoes only it, or avoid the error (INSERT ... ON CONFLICT DO NOTHING); otherwise return the error from the closure"
         )),
@@ -279,10 +296,26 @@ pub async fn ensure_open(transaction: &mut Transaction) -> Result<(), Error> {
 /// after an error: it refuses all but those that end the transaction or go
 /// back to a savepoint, which are how the application repairs it, and stores
 /// nothing meanwhile.
-// Used by `execute_query!` and `dispatch_executor!`.
+// Used by the ORM's own `execute_query!` and `dispatch_executor!` calls.
 #[doc(hidden)]
 pub async fn ensure_open_for_statement(transaction: &mut Transaction) -> Result<(), Error> {
     ensure(transaction, true).await
+}
+
+/// [`ensure_open_for_statement`] before a statement of the application, whose
+/// text SQLx does not let the macros read: it may end the transaction, so a
+/// strict one is probed before its commit. On MySQL/MariaDB a migration is
+/// exempt, whose DDL commits the runner's transaction by design.
+// Used by the application's `execute_query!` and `dispatch_executor!` calls.
+#[doc(hidden)]
+pub async fn ensure_open_for_application(transaction: &mut Transaction) -> Result<(), Error> {
+    ensure(transaction, true).await?;
+    if is_strict()
+        && !(crate::__transaction_access::in_migration() && crate::Orm::driver()? == "mysql")
+    {
+        let _ = HEALTH.try_with(|health| health.0.unread.store(true, Ordering::Release));
+    }
+    Ok(())
 }
 
 async fn ensure(transaction: &mut Transaction, plain_statement: bool) -> Result<(), Error> {
@@ -374,6 +407,19 @@ async fn probe(transaction: &mut Transaction, driver: &str) -> bool {
             false
         }
     }
+}
+
+/// Whether `transaction`, none of whose statements failed since the last
+/// probe, is still inside a transaction. PostgreSQL's [`probe`] tells only an
+/// aborted transaction from the rest; outside one, its `SAVEPOINT` fails.
+async fn probe_boundary(transaction: &mut Transaction, driver: &str) -> bool {
+    if driver != "postgres" {
+        return probe(transaction, driver).await;
+    }
+    sqlx::raw_sql("SAVEPOINT rullst_probe; RELEASE SAVEPOINT rullst_probe")
+        .execute(&mut **transaction)
+        .await
+        .is_ok()
 }
 
 #[cfg(test)]

@@ -2185,9 +2185,12 @@ exactly six things, five in `rullst-core` and one in `rullst-orm`:
   `ROLLBACK`, `END`, `ABORT`, `PREPARE TRANSACTION` and, on MySQL/MariaDB,
   `BEGIN` and `START TRANSACTION` inside the closure with `Validation`, and
   that transaction does not commit; use `Orm::begin_transaction` for a
-  transaction you end yourself. Without the setting both keep their 13.0.0
-  result and log a `rullst_orm` warning, so the places to change can be found
-  first.
+  transaction you end yourself. If one of these, or DDL on MySQL/MariaDB, was
+  sent through `execute_query!` or `dispatch_executor!` and ended the
+  transaction, `Orm::transaction` returns `DatabaseError`; a migration on
+  MySQL/MariaDB is exempt. Without the setting all keep their 13.0.0 result;
+  the first two log a `rullst_orm` warning, so the places to change can be
+  found first.
 
 `cargo rullst upgrade` lists the six items, and `deploy:doctor` accepts the
 key. It reads `Rullst.toml` at the workspace root and in every package of

@@ -18,7 +18,7 @@ static STREAMING_COUNT: AtomicUsize = AtomicUsize::new(0);
 // Used by `#[derive(Orm)]`.
 #[doc(hidden)]
 pub use crate::transaction_health::{
-    ensure_open, ensure_open_for_statement, note_managed_result, watch,
+    ensure_open, ensure_open_for_application, ensure_open_for_statement, note_managed_result, watch,
 };
 
 type SharedTransaction =
@@ -38,6 +38,12 @@ pub async fn run<F: Future>(callback: F) -> F::Output {
 /// propagate into independently spawned tasks.
 pub(crate) async fn run_migration<F: Future>(name: &'static str, body: F) -> F::Output {
     IN_MIGRATION_TRANSACTION.scope(name, body).await
+}
+
+/// Whether this task runs the body of a migration inside the runner's
+/// transaction.
+pub(crate) fn in_migration() -> bool {
+    IN_MIGRATION_TRANSACTION.try_with(|_| ()).is_ok()
 }
 
 /// Refuses direct pool access from a migration body that runs inside the

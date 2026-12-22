@@ -198,10 +198,15 @@ impl Orm {
     /// - [`Orm::raw`] refuses `COMMIT`, `ROLLBACK`, `END`, `ABORT`, `PREPARE
     ///   TRANSACTION` and, on MySQL/MariaDB, `BEGIN` and `START TRANSACTION`
     ///   inside the closure with `Validation`, and that transaction does not
-    ///   commit. Sent through `execute_query!`, `dispatch_executor!` or SQLx
-    ///   on the shared handle, such a statement is not detected.
+    ///   commit;
+    /// - one sent through `execute_query!` or `dispatch_executor!`, whose
+    ///   text the ORM cannot read, is found before the commit, at the cost
+    ///   of one more question to the database, and the call returns
+    ///   `DatabaseError`; later statements may already be stored. `AND CHAIN`
+    ///   there, and any control sent with SQLx on the shared handle, is not
+    ///   detected.
     ///
-    /// Off, both keep their 13.0 result and log a warning. `Server` and
+    /// Off, all keep their 13.0 result; the first two log a warning. `Server` and
     /// Artisan turn it on for `[app] behavior = "13.1"`
     /// ([`OrmConfig::with_strict_transactions`](super::OrmConfig::with_strict_transactions) in code); a call after they
     /// open the pool replaces that.
