@@ -121,3 +121,43 @@ async fn the_retries_end_within_their_budget() {
     );
     assert_eq!(started.elapsed(), Duration::from_secs(15));
 }
+
+/// Spends `first` on its first lookup and reports the store busy; later
+/// lookups answer `None` at once.
+struct SlowThenFree {
+    first: Duration,
+    lookups: AtomicUsize,
+}
+
+impl SuppressionStore for SlowThenFree {
+    async fn lookup(
+        &self,
+        _recipient: &str,
+    ) -> Result<Option<SuppressionRecord>, SuppressionError> {
+        if self.lookups.fetch_add(1, Ordering::SeqCst) == 0 {
+            tokio::time::sleep(self.first).await;
+            return Err(BUSY);
+        }
+        Ok(None)
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pause_is_taken_only_when_it_ends_before_the_budget() {
+    // The first pause is 200 ms. Ending 1 ms before the 15 s budget, it is
+    // taken and the next lookup answers.
+    let store = SlowThenFree {
+        first: Duration::from_millis(14_799),
+        lookups: AtomicUsize::new(0),
+    };
+    assert_eq!(retry::lookup(&store, "alice@example.com").await, Ok(None));
+    assert_eq!(store.lookups.load(Ordering::SeqCst), 2);
+
+    // Ending exactly at the budget, it is not taken: the busy answer stands.
+    let store = SlowThenFree {
+        first: Duration::from_millis(14_800),
+        lookups: AtomicUsize::new(0),
+    };
+    assert_eq!(retry::lookup(&store, "alice@example.com").await, Err(BUSY));
+    assert_eq!(store.lookups.load(Ordering::SeqCst), 1);
+}
