@@ -1133,8 +1133,9 @@ steps in order.
    Turn each `#[server_function]` into an ordinary handler registered with
    `routes!` inside the CSRF layer, and remove its `<name>_rpc_router()`
    call: return an `html!` fragment that htmx swaps, or
-   `rullst::web::axum::Json` that an Alpine.js component reads with
-   `fetch`, sending the page's CSRF token in the `X-CSRF-Token` header.
+   `rullst::extract::Json` (`rullst::web::axum::Json` before 13.1) that an
+   Alpine.js component reads with `fetch`, sending the page's CSRF token in
+   the `X-CSRF-Token` header.
    Report failures with HTTP status codes instead of `RpcFailure` codes. A
    handler that returned a `rullst::frontend` adapter returns its `Markup` or
    `rullst::response::Html(...)` instead.
