@@ -41,6 +41,9 @@
 //! [`SECURITY.md`](https://github.com/Rullst/Rullst/blob/main/SECURITY.md),
 //! never in a public issue.
 #![cfg_attr(docsrs, feature(doc_cfg))]
+// `println!` and `eprintln!` panic when the stream fails, as when the program
+// that read it has exited.
+#![cfg_attr(not(test), deny(clippy::print_stdout, clippy::print_stderr))]
 
 pub mod error;
 pub use error::*;

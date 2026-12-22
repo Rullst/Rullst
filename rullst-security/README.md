@@ -374,6 +374,10 @@ logger, &tip)` (added in v13), where `tip` is the newest persisted record
 and must verify with the key; otherwise `verify_sequence` rejects the retained
 trail. One writer must own each persisted chain.
 
+When standard output refuses an audit line, for example because the program that
+read it has exited, `record_event` returns an error and the next event takes the
+same sequence number.
+
 ### 5. TOTP Enrollment QR
 
 ```rust

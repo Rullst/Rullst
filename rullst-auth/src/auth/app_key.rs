@@ -4,6 +4,7 @@
 use crate::error::AuthError;
 use std::collections::HashMap;
 use std::fs;
+use std::io::Write;
 
 const MIN_APP_KEY_BYTES: usize = 32;
 const MIN_APP_KEY_ENTROPY_BITS: f64 = 128.0;
@@ -222,14 +223,20 @@ pub fn get_app_key() -> Result<Vec<u8>, AuthError> {
         super::dev_key::resolve().map_err(|error| AuthError::MissingAppKey(error.to_string()))?;
     match origin {
         super::dev_key::Origin::Existing => {}
-        super::dev_key::Origin::Persisted(path) => eprintln!(
+        super::dev_key::Origin::Persisted(path) => warn_line(format_args!(
             "⚠️  Rullst Security Warning: generated a development APP_KEY in {} (outside the project). Set APP_KEY in staging and production.",
             path.display()
-        ),
-        super::dev_key::Origin::NoStateDirectory => eprintln!(
+        )),
+        super::dev_key::Origin::NoStateDirectory => warn_line(format_args!(
             "⚠️  Rullst Security Warning: no user state directory is configured, so this process uses a development APP_KEY of its own; sessions end when it stops. Set APP_KEY to keep them."
-        ),
+        )),
         super::dev_key::Origin::TestHarness => {}
     }
     cache_validated_app_key(key)
+}
+
+/// Writes one line to standard error, or drops it when the stream fails:
+/// `eprintln!` would panic, and the key would never be cached.
+fn warn_line(line: std::fmt::Arguments<'_>) {
+    let _ = writeln!(std::io::stderr(), "{line}");
 }

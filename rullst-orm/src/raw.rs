@@ -1,3 +1,4 @@
+use crate::console::stdout_line;
 use crate::value::BindRullstValue;
 use crate::{Error, RullstValue};
 
@@ -36,7 +37,7 @@ impl RawQueryBuilder {
             + Unpin,
     {
         if crate::schema::is_query_log_enabled() {
-            println!(
+            stdout_line!(
                 "[SQL Debug] {:?} | Bindings: [{} parameter(s)]",
                 self.sql,
                 self.bindings.len()
@@ -65,7 +66,7 @@ impl RawQueryBuilder {
     )]
     pub async fn execute(&self) -> Result<u64, Error> {
         if crate::schema::is_query_log_enabled() {
-            println!(
+            stdout_line!(
                 "[SQL Debug] {:?} | Bindings: [{} parameter(s)]",
                 self.sql,
                 self.bindings.len()

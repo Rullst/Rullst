@@ -259,7 +259,7 @@ pub fn generate_delete_methods(parsed: &ParsedModel) -> TokenStream {
             #audit_pre_image
             #delete_logic
             if rullst_orm::schema::is_query_log_enabled() {
-                println!("[SQL Debug] {:?} | ID: {}", query, self.id);
+                rullst_orm::__stdout_line(::std::format_args!("[SQL Debug] {:?} | ID: {}", query, self.id));
             }
             let exec = rullst_orm::_sqlx::query(rullst_orm::_sqlx::AssertSqlSafe(query.as_str()))
                 .bind(self.id) #tenant_binding;

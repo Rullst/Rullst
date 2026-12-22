@@ -1,6 +1,7 @@
 use super::migration_lock::MigrationLock;
 use super::validation::validate_table_name;
 use crate::Error;
+use crate::console::stdout_line;
 
 #[async_trait::async_trait]
 pub trait Migration: Send + Sync {
@@ -42,14 +43,14 @@ pub async fn run_artisan_with_args(
     seeders: Vec<Box<dyn crate::Seeder>>,
 ) -> Result<(), Error> {
     if args.len() < 2 {
-        println!("Rullst ORM Artisan CLI");
-        println!("Usage:");
-        println!("  make:migration <name>   Generate a new migration");
-        println!("  migrate                  Run all pending migrations");
-        println!("  migrate:rollback         Rollback the last batch of migrations");
-        println!("  status                   Show migrations status");
-        println!("  db:seed                  Populate the database with seeders");
-        println!(
+        stdout_line!("Rullst ORM Artisan CLI");
+        stdout_line!("Usage:");
+        stdout_line!("  make:migration <name>   Generate a new migration");
+        stdout_line!("  migrate                  Run all pending migrations");
+        stdout_line!("  migrate:rollback         Rollback the last batch of migrations");
+        stdout_line!("  status                   Show migrations status");
+        stdout_line!("  db:seed                  Populate the database with seeders");
+        stdout_line!(
             "  sail:install [--force]   Generate a local docker-compose.yml (Laravel Sail style); --force replaces an existing file"
         );
         return Ok(());
@@ -59,7 +60,7 @@ pub async fn run_artisan_with_args(
     match command.as_str() {
         "make:migration" => {
             if args.len() < 3 {
-                println!("Error: migration name is required.");
+                stdout_line!("Error: migration name is required.");
                 return Ok(());
             }
             let name = &args[2];
@@ -76,20 +77,20 @@ pub async fn run_artisan_with_args(
         }
         "db:seed" => {
             ensure_migrated_before_seeding(&migrations).await?;
-            println!("Seeding database...");
+            stdout_line!("Seeding database...");
             crate::Orm::seed(seeders).await?;
-            println!("Database seeded successfully!");
+            stdout_line!("Database seeded successfully!");
         }
         "sail:install" => {
             let force = args.iter().skip(2).any(|argument| argument == "--force");
             let path = super::sail::install(std::path::Path::new("."), force)?;
-            println!(
+            stdout_line!(
                 "{} created successfully! Run `docker compose up -d` to start.",
                 path.display()
             );
         }
         _ => {
-            println!("Unknown command: {}", command);
+            stdout_line!("Unknown command: {}", command);
         }
     }
     Ok(())
@@ -180,8 +181,8 @@ async fn status_migrations(migrations: Vec<Box<dyn Migration>>) -> Result<(), Er
 
     let name_header = "Migration Name";
     let status_header = "Status";
-    println!("{name_header:<40} | {status_header}");
-    println!("{}", "-".repeat(55));
+    stdout_line!("{name_header:<40} | {status_header}");
+    stdout_line!("{}", "-".repeat(55));
     for m in migrations {
         let name = m.name();
         let status = if executed_set.contains(name) {
@@ -189,7 +190,7 @@ async fn status_migrations(migrations: Vec<Box<dyn Migration>>) -> Result<(), Er
         } else {
             "Pending"
         };
-        println!("{:<40} | {}", name, status);
+        stdout_line!("{:<40} | {}", name, status);
     }
 
     Ok(())
@@ -220,7 +221,7 @@ fn create_migration_files(name: &str) -> Result<(), Error> {
 
     fs::write(&new_file_path, migration_code)
         .map_err(|e| Error::Internal(format!("Failed to write migration file: {}", e)))?;
-    println!("Created migration file: {}", new_file_path);
+    stdout_line!("Created migration file: {}", new_file_path);
 
     regenerate_migrations_mod()?;
 
@@ -265,7 +266,7 @@ fn regenerate_migrations_mod() -> Result<(), Error> {
 
     fs::write("src/migrations/mod.rs", mod_content)
         .map_err(|e| Error::Internal(format!("Failed to write mod.rs: {}", e)))?;
-    println!("Regenerated src/migrations/mod.rs");
+    stdout_line!("Regenerated src/migrations/mod.rs");
 
     Ok(())
 }
@@ -335,7 +336,7 @@ async fn run_pending_migrations(
     for m in migrations {
         let name = m.name();
         if !executed_set.contains(name) {
-            println!("Migrating: {}", name);
+            stdout_line!("Migrating: {}", name);
             if m.within_transaction() {
                 // The change and its record commit (or roll back) together.
                 crate::Orm::transaction(move |_| {
@@ -355,13 +356,13 @@ async fn run_pending_migrations(
                     .execute(pool)
                     .await?;
             }
-            println!("Migrated:  {}", name);
+            stdout_line!("Migrated:  {}", name);
             count += 1;
         }
     }
 
     if count == 0 {
-        println!("Nothing to migrate.");
+        stdout_line!("Nothing to migrate.");
     }
 
     Ok(())
@@ -387,7 +388,7 @@ async fn rollback_last_batch(
     let table_exists = migrations_table_exists(pool, driver).await?;
 
     if !table_exists {
-        println!("Nothing to rollback.");
+        stdout_line!("Nothing to rollback.");
         return Ok(());
     }
 
@@ -398,7 +399,7 @@ async fn rollback_last_batch(
     let last_batch = match batch_row.0 {
         Some(b) if b > 0 => b,
         _ => {
-            println!("Nothing to rollback.");
+            stdout_line!("Nothing to rollback.");
             return Ok(());
         }
     };
@@ -426,7 +427,7 @@ async fn rollback_last_batch(
     };
     for (name,) in to_rollback {
         if let Some(m) = rollback_map.remove(&name) {
-            println!("Rolling back: {}", name);
+            stdout_line!("Rolling back: {}", name);
             // Forget each migration as soon as its down() succeeds, so a later
             // failing down() leaves only the migrations that were not reverted
             // recorded as applied; the next rollback resumes from there.
@@ -445,9 +446,9 @@ async fn rollback_last_batch(
                 m.down().await?;
                 sqlx::query(forget_sql).bind(&name).execute(pool).await?;
             }
-            println!("Rolled back:  {}", name);
+            stdout_line!("Rolled back:  {}", name);
         } else {
-            println!(
+            stdout_line!(
                 "Warning: migration {} found in database but not in compiled binary.",
                 name
             );
