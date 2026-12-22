@@ -19,11 +19,11 @@ const INLINE_SCREEN_BYTES: usize = 64 * 1024;
 /// The slowest crafted 1 MiB body found takes about 210 ms to screen under
 /// the 13.1 rules on a laptop CPU: one that needs every pass of the detector
 /// and names a function throughout (`scan_cost_tests`). So five seconds is
-/// the time to screen about 24 of them per permit: a wait that long means the screening slots are
-/// saturated, not that a burst of legitimate uploads is queued. Each waiting
-/// request holds its body (at most 1 MiB) in memory; the bound keeps that
-/// memory from growing while a client keeps sending bodies faster than they
-/// can be screened.
+/// the time to screen about 24 of them per permit: a wait that long means the
+/// screening slots are saturated, not that a burst of legitimate uploads is
+/// queued. Each waiting request holds its body (at most 1 MiB) in memory; the
+/// bound keeps that memory from growing while a client keeps sending bodies
+/// faster than they can be screened.
 pub(super) const SCREENING_WAIT: Duration = Duration::from_secs(5);
 
 /// How many large bodies the process screens at once.
