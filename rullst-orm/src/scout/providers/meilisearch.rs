@@ -84,7 +84,7 @@ impl MeilisearchEngine {
     /// task, without waiting until it is searchable (13.1, opt-in).
     ///
     /// Until the task finishes, a search may still miss the write: that is
-    /// the consistency window, usually milliseconds and longer while
+    /// the consistency window, usually under a second and longer while
     /// Meilisearch is busy. A refused request or an HTTP error is still
     /// returned by the call. The task is then watched in the background, at
     /// most 64 at a time per engine (a call beyond that waits as without this

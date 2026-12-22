@@ -2,8 +2,8 @@
 //!
 //! By default a write returns once the engine reports its task done, as in
 //! 13.0. Status polls start 10 ms after the first answer and double up to
-//! 50 ms, within the same 10-second budget that 13.0's fixed 100 ms polls
-//! had. `without_indexing_wait` returns once the engine has accepted the task
+//! 50 ms, then come every 100 ms, as in 13.0, once 1 second of delay is spent,
+//! within the same 10-second budget. `without_indexing_wait` returns once the engine has accepted the task
 //! and watches it in the background instead.
 
 use std::sync::Arc;
@@ -13,8 +13,12 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 /// First delay between two status polls of one task.
 const FIRST_DELAY: Duration = Duration::from_millis(10);
-/// Longest delay between two status polls of one task.
+/// Longest delay between two status polls of a task that may finish soon.
 const LONGEST_DELAY: Duration = Duration::from_millis(50);
+/// Delay spent on one task after which its engine counts as behind.
+const BEHIND_AFTER: Duration = Duration::from_secs(1);
+/// Delay between polls of an engine that is behind: 13.0's fixed interval.
+const BEHIND_DELAY: Duration = Duration::from_millis(100);
 /// Total time spent sleeping between polls before a task counts as stuck.
 const BUDGET: Duration = Duration::from_secs(10);
 /// Tasks one engine watches in the background at the same time.
@@ -51,7 +55,11 @@ impl TaskPoll {
             return None;
         }
         self.waited = waited;
-        self.next = Some(delay.saturating_mul(2).min(LONGEST_DELAY));
+        self.next = Some(if waited >= BEHIND_AFTER {
+            BEHIND_DELAY
+        } else {
+            delay.saturating_mul(2).min(LONGEST_DELAY)
+        });
         Some(delay)
     }
 

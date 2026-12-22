@@ -4322,8 +4322,9 @@ while portability and semantic review remain the model author's responsibility.
   searchable, so a generated save waits for indexing (inside a transaction,
   each searchable save is indexed in turn at commit). Meilisearch/Algolia
   tasks use bounded polling: since 13.1 the delays between status polls are
-  10, 20 and 40 ms and then 50 ms, until 10 seconds of delay are spent (13.0
-  polled every 100 ms for 100 polls), so at most 202 polls per task; a task
+  10, 20 and 40 ms, then 50 ms, and 100 ms once 1 second of delay is spent,
+  until 10 seconds of delay are spent (13.0 polled every 100 ms for 100
+  polls), so at most 112 polls per task; a task
   still pending then fails the call. Elasticsearch requests use `refresh=wait_for`.
 * `without_indexing_wait()` (13.1, opt-in, on each HTTP engine) returns once
   the engine has accepted the write. Until the engine has indexed it, a search
@@ -4333,7 +4334,10 @@ while portability and semantic review remain the model author's responsibility.
   then polled by a background task, at most 64 per engine at a time (beyond
   that the call waits as by default); a failed, unknown or still-pending task
   is logged at `warn` level through `tracing` with the provider, index and
-  task ID, and is not retried. `waits_for_indexing()` reports the mode.
+  task ID, and is not retried. Tasks still watched when the process or the
+  Tokio runtime stops are dropped without a log line; the engine has already
+  accepted the write, so only the warning about a failed task is lost, and
+  guaranteed handling needs the `Outbox`. `waits_for_indexing()` reports the mode.
 * The repository proves a real Meilisearch lifecycle in a digest-pinned
   container. Elasticsearch and Algolia protocol fixtures prove the documented
   HTTP shape and bounds, not hosted service operation, version-wide

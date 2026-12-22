@@ -18,11 +18,27 @@ fn the_schedule_stops_at_the_ten_second_budget() {
         total += delay;
         polls += 1;
     }
-    // 10 + 20 + 40 ms, then 198 delays of 50 ms: 9,970 ms; one more 50 ms
-    // step would exceed 10 s.
-    assert_eq!(total, Duration::from_millis(9_970));
-    assert_eq!(polls, 201);
+    // 10 + 20 + 40 ms, 19 delays of 50 ms (1,020 ms), then 89 delays of
+    // 100 ms: 9,920 ms; one more 100 ms step would exceed 10 s.
+    assert_eq!(total, Duration::from_millis(9_920));
+    assert_eq!(polls, 111);
     assert_eq!(poll.next_delay(), None);
+}
+
+#[test]
+fn polls_come_every_hundred_milliseconds_once_a_second_is_spent() {
+    let after = |waited: u64| {
+        let mut poll = TaskPoll {
+            budget: BUDGET,
+            waited: Duration::from_millis(waited),
+            next: Some(LONGEST_DELAY),
+        };
+        assert_eq!(poll.next_delay(), Some(Duration::from_millis(50)));
+        poll.next_delay().unwrap().as_millis()
+    };
+    assert_eq!(after(949), 50);
+    assert_eq!(after(950), 100);
+    assert_eq!(after(5_000), 100);
 }
 
 #[test]
