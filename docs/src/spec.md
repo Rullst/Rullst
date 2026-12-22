@@ -2302,7 +2302,8 @@ the same server-authoritative controls.
   baseline before the WAF and CSRF (see WAF Body Screening and Rate-Limit
   Order below), and the CSRF middleware withholds its cookie from every
   response that a shared cache may store (see CSRF Cookie on Cacheable
-  Responses below); `apply_security_baseline_shared`
+  Responses below), and the pool that `Server` or Artisan opens has strict
+  transactions (see ORM Transactions); `apply_security_baseline_shared`
   offers the same shared-`Arc` baseline for custom routers, and removes an
   owned `SecurityConfig` that a layer outside it installed, so the innermost
   baseline's configuration is the one its middlewares read;
@@ -3963,29 +3964,55 @@ while portability and semantic review remain the model author's responsibility.
   `Orm::ensure_in_transaction` returns `Validation` when no managed
   transaction is active on the current task and sends no statement, so code
   that must be atomic with its caller can require one.
-* The database can end the whole transaction because one statement failed:
-  MySQL/MariaDB roll back a deadlock victim (error 1213; a lock wait timeout,
-  1205, undoes only its statement unless `innodb_rollback_on_timeout` is on),
-  SQLite does for `ON CONFLICT ROLLBACK`, a full disk or an I/O error, and
-  PostgreSQL refuses every statement after any error and answers `COMMIT` with
-  a rollback. Since 13.1.0-rc.2 a closure that ignores such an error cannot go
-  on: on MySQL/MariaDB and SQLite the next ORM call fails with
-  `DatabaseError` instead of committing on its own, and on all four backends
-  the call returns that error instead of `Ok` and discards its `after_commit`
-  callbacks. An error rolled back with a savepoint (a nested
-  `Orm::transaction`, a generated save) leaves the transaction usable. A
-  transaction is checked only after one of its statements failed, at two round
-  trips on MySQL/MariaDB (for a lock wait timeout and other `HY000` errors; a
-  deadlock needs none) and one on PostgreSQL (before the commit only). Not
-  detected: an error of a statement run with SQLx on the shared handle that is
-  never converted to `rullst_orm::Error`, a lock wait timeout on MariaDB with
-  `innodb_rollback_on_timeout` on (MariaDB still reports an open transaction),
-  and transactions from `Orm::begin_transaction`, which the caller ends.
-* Since 13.1.0-rc.2 `Orm::raw` returns `Validation` for `COMMIT`, `ROLLBACK`,
-  `END`, `ABORT` and, on MySQL/MariaDB, `BEGIN` and `START TRANSACTION`
-  inside a managed transaction, before sending it: later statements would
-  commit on their own. Savepoint statements stay available. Statements that
-  commit implicitly, such as DDL on MySQL/MariaDB, are not refused.
+* The database can end the whole transaction because one statement failed.
+  MySQL/MariaDB roll back a deadlock victim (error 1213) and MariaDB 11.6.2
+  and later a snapshot conflict (1020); a lock wait timeout (1205) undoes only
+  its statement unless `innodb_rollback_on_timeout` is on. SQLite does it for
+  `ON CONFLICT ROLLBACK`, a full disk or an I/O error. Since 13.1.0-rc.2 a
+  closure that ignores such an error cannot go on: the next ORM call fails
+  with `DatabaseError` instead of committing on its own, and
+  `Orm::transaction` returns that error instead of `Ok` and discards its
+  `after_commit` callbacks. A deadlock is recognized by its error number: a
+  trigger that signals SQLSTATE 40001 leaves the transaction open.
+* Where a later statement could be stored without the work before it, every
+  application gets the error; where the database stores nothing of the
+  transaction, 13.0's `Ok` stays unless transactions are strict.
+* PostgreSQL refuses every statement after any error and answers `COMMIT` with
+  a rollback. Later ORM calls in the closure fail before they are sent: when
+  a `SAVEPOINT` fails, SQLx also rolls back the transaction around it, and
+  later statements would commit on their own. One that SQLx rolled back for a
+  savepoint opened on the shared handle fails for every application too. A closure that ignores the error and returns `Ok` gets `Ok`, as
+  in 13.0, and since 13.1.0-rc.2 a warning. With strict transactions
+  (`[app] behavior = "13.1"`, `OrmConfig::with_strict_transactions(true)` or
+  `Orm::set_strict_transactions(true)`; off by default) it gets
+  `DatabaseError`, which names the constraint or SQLSTATE and the ways to go
+  on after an expected error: a nested `Orm::transaction` or `ON CONFLICT`.
+  An error rolled back with a savepoint (a nested `Orm::transaction`) leaves
+  the transaction usable on every database.
+* Strict transactions also make `Orm::raw` return `Validation` for `COMMIT`,
+  `ROLLBACK`, `END`, `ABORT`, PostgreSQL's `PREPARE TRANSACTION` and, on
+  MySQL/MariaDB, `BEGIN` and `START TRANSACTION` inside a managed transaction,
+  before sending them; that transaction then refuses later ORM calls and rolls
+  back even if the closure returns `Ok`. The statement is found behind
+  comments (nested on PostgreSQL, `#` and `/*! */` on MySQL/MariaDB) and in
+  each statement of a SQLite text. Savepoint statements and MariaDB's
+  `BEGIN NOT ATOMIC` stay available. Without the switch such a statement runs
+  as in 13.0, with one warning for each transaction, whose later statements
+  are no longer checked.
+* A transaction is checked only after one of its statements failed, at two
+  round trips on MySQL/MariaDB (for `HY000` errors and SQLSTATE class 40; a
+  deadlock needs none) and one on SQLite and PostgreSQL, where an aborted
+  transaction is asked again before each later ORM call. The
+  `#[rullst_orm::test]` sandbox has the same checks. Not detected: an error of
+  a statement run with SQLx on the shared handle that is never converted to
+  `rullst_orm::Error`; a lock wait timeout on MariaDB with
+  `innodb_rollback_on_timeout` on (MariaDB still reports an open transaction);
+  and statements that commit implicitly or from inside, such as DDL and
+  `SET autocommit = 1` on MySQL/MariaDB, a compound statement or a `CALL`.
+  After a deadlock, a statement run with SQLx on the shared handle still
+  commits on its own, also when `Orm::transaction` then returns the error.
+  Transactions from `Orm::begin_transaction`, which the caller ends, are not
+  checked; use `Orm::transaction` for these guarantees.
 * Dropping `Orm::begin_transaction`, `Orm::transaction` or a generated
   `save()`/`delete()` while its `BEGIN` waits for the server (a disconnected
   client, a timeout layer, a `select!`) never returns the connection to the

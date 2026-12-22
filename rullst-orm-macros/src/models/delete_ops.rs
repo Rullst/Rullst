@@ -155,13 +155,13 @@ pub fn generate_delete_methods(parsed: &ParsedModel) -> TokenStream {
         &[],
         quote! {
             rullst_orm::__transaction_access::ensure_allowed()?;
-            rullst_orm::__transaction_access::ensure_open().await?;
             let scoped_transaction = rullst_orm::CURRENT_TX
                 .try_with(|transaction| transaction.clone())
                 .ok();
             if let Some(transaction) = scoped_transaction {
                 let mut transaction = transaction.lock().await;
                 if let Some(tx) = transaction.as_mut() {
+                    rullst_orm::__transaction_access::ensure_open(tx).await?;
                     return self.delete_with_tx(tx).await;
                 }
             }

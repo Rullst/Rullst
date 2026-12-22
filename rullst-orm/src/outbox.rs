@@ -149,7 +149,6 @@ impl Outbox {
         payload: &Value,
     ) -> Result<EnqueuedOutboxEvent, Error> {
         crate::__transaction_access::ensure_allowed()?;
-        crate::__transaction_access::ensure_open().await?;
         let stream = stream.into();
         let event_key = event_key.into();
         let event_kind = event_kind.into();
@@ -158,6 +157,7 @@ impl Outbox {
             .map_err(|_| missing_transaction_error())?;
         let mut transaction = transaction.lock().await;
         let transaction = transaction.as_mut().ok_or_else(missing_transaction_error)?;
+        crate::__transaction_access::ensure_open(transaction).await?;
         Self::enqueue_with_tx_inner(transaction, &stream, &event_key, &event_kind, payload).await
     }
 

@@ -15,6 +15,11 @@ impl Orm {
     /// connection to the pool inside a transaction: on PostgreSQL and MySQL
     /// the `BEGIN` round trip runs in its own task, whose transaction is
     /// rolled back when nobody receives it.
+    ///
+    /// The caller ends this transaction, so the checks of
+    /// [`Orm::transaction`] do not cover it: after an ignored deadlock its
+    /// later statements commit on their own, and PostgreSQL's discarded
+    /// commit returns `Ok`. Prefer [`Orm::transaction`].
     #[tracing::instrument(
         name = "rullst.orm.transaction.begin",
         target = "rullst_orm",
@@ -54,14 +59,18 @@ impl Orm {
     ///
     /// The database can end the whole transaction because one statement
     /// failed: MySQL/MariaDB for a deadlock, SQLite for `ON CONFLICT
-    /// ROLLBACK`, PostgreSQL (which then refuses every statement) for any
-    /// error. A closure that ignores such an error cannot go on: later ORM
-    /// calls and the final commit return an error, and nothing is stored.
-    /// `Orm::raw` refuses `COMMIT`, `ROLLBACK` and, on MySQL/MariaDB, `BEGIN`
-    /// inside the closure. Other statements that commit implicitly, such as
-    /// DDL on MySQL/MariaDB, and errors of statements run with SQLx on the
-    /// shared handle that are never converted to [`crate::Error`], are not
-    /// detected.
+    /// ROLLBACK`. A closure that ignores such an error cannot go on: later
+    /// ORM calls and the final commit return an error. On PostgreSQL
+    /// later ORM calls fail after any error and nothing is stored; the call then
+    /// returns `Ok`, as in 13.0, with a warning, or an error once
+    /// [`Orm::set_strict_transactions`] is on. That switch also makes
+    /// `Orm::raw` refuse `COMMIT`, `ROLLBACK` and, on MySQL/MariaDB, `BEGIN`
+    /// inside the closure, which end the transaction behind this call.
+    ///
+    /// Not detected: statements that commit implicitly, such as DDL on
+    /// MySQL/MariaDB, and errors of statements run with SQLx on the shared
+    /// handle. After a deadlock, a statement run with SQLx on that handle
+    /// commits on its own, also when this call then returns an error.
     ///
     /// The returned future is `Send` when `R` and `E` are, so the call can be
     /// nested in another transaction closure or run in a spawned task.
@@ -138,7 +147,6 @@ impl Orm {
     {
         Self::record_driver();
         crate::__transaction_access::ensure_allowed()?;
-        crate::__transaction_access::ensure_open().await?;
         // Lock-holding steps run in non-generic boxed futures: a generic
         // future that awaits a borrowed lock is rejected by rustc as "Send is
         // not general enough", which would forbid nesting this call.
@@ -178,6 +186,26 @@ impl Orm {
         // otherwise the closure's own value or error reaches the caller.
         finished?;
         result
+    }
+
+    /// Makes [`Orm::transaction`] report what 13.0 let pass (off by default;
+    /// added in 13.1.0-rc.2):
+    ///
+    /// - on PostgreSQL, a closure that ignores a failed statement and returns
+    ///   `Ok` gets `DatabaseError` instead of `Ok`, because PostgreSQL
+    ///   stores nothing of that transaction. Run a statement that may fail in
+    ///   a nested `Orm::transaction`, or use `INSERT ... ON CONFLICT`;
+    /// - [`Orm::raw`] refuses `COMMIT`, `ROLLBACK`, `END`, `ABORT`, `PREPARE
+    ///   TRANSACTION` and, on MySQL/MariaDB, `BEGIN` and `START TRANSACTION`
+    ///   inside the closure with `Validation`, and that transaction does not
+    ///   commit.
+    ///
+    /// Off, both keep their 13.0 result and log a warning. `Server` and
+    /// Artisan turn it on for `[app] behavior = "13.1"`
+    /// ([`OrmConfig::with_strict_transactions`](super::OrmConfig::with_strict_transactions) in code); a call after they
+    /// open the pool replaces that.
+    pub fn set_strict_transactions(enabled: bool) {
+        crate::transaction_health::set_strict(enabled);
     }
 
     /// Fails with [`Error::Validation`](crate::Error::Validation) unless this
@@ -236,10 +264,14 @@ fn finish_transaction(
         if failure.is_none()
             && let Err(error) = health.verify(&mut owned, Orm::driver()?, true).await
         {
-            // Dropping `owned` queues the rollback, which ends PostgreSQL's
-            // aborted transaction and does nothing on the other servers.
-            drop(owned);
-            record_outcome("rolled_back_by_database");
+            // Ends an aborted PostgreSQL transaction and one with a refused
+            // statement; the others are over. `error` says nothing was
+            // stored either way: dropping `owned` queues what failed here,
+            // and the pool closes a connection still inside a transaction.
+            if savepoint::unwind_leaked(&mut owned).await.is_ok() {
+                let _ = owned.rollback().await;
+            }
+            record_outcome("rolled_back_unusable");
             return Err(error);
         }
         // SQLx commits or rolls back only the innermost open level, so a

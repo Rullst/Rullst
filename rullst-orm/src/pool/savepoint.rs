@@ -180,6 +180,7 @@ impl ManagedSavepoint {
             let Some(tx) = guard.as_mut() else {
                 return Ok(None);
             };
+            crate::__transaction_access::ensure_open(tx).await?;
             savepoint.depth = current_depth(tx) + 1;
             savepoint.open = true;
             <Manager as TransactionManager>::begin(&mut **tx, None).await?;

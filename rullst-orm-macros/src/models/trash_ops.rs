@@ -45,6 +45,7 @@ fn transactional_entrypoint(with_tx: &syn::Ident, operation: &str) -> TokenStrea
         if let Some(transaction) = scoped_transaction {
             let mut transaction = transaction.lock().await;
             if let Some(tx) = transaction.as_mut() {
+                rullst_orm::__transaction_access::ensure_open(tx).await?;
                 return self.#with_tx(tx).await;
             }
         }
@@ -179,7 +180,6 @@ fn generate_force_delete(parsed: &ParsedModel) -> TokenStream {
         &[],
         quote! {
             rullst_orm::__transaction_access::ensure_allowed()?;
-            rullst_orm::__transaction_access::ensure_open().await?;
             #tenant_guard
             #policy
             #entrypoint
@@ -238,7 +238,6 @@ fn generate_restore(parsed: &ParsedModel) -> TokenStream {
             &[],
             quote! {
                 rullst_orm::__transaction_access::ensure_allowed()?;
-                rullst_orm::__transaction_access::ensure_open().await?;
                 #tenant_guard
                 #policy
                 Ok(())
@@ -335,7 +334,6 @@ fn generate_restore(parsed: &ParsedModel) -> TokenStream {
         &[],
         quote! {
             rullst_orm::__transaction_access::ensure_allowed()?;
-            rullst_orm::__transaction_access::ensure_open().await?;
             #tenant_guard
             #policy
             #entrypoint

@@ -51,9 +51,10 @@ impl RawQueryBuilder {
             query = query.bind_rullst_value(binding);
         }
 
-        control::ensure_transaction_kept(&self.sql)?;
+        let control = control::check(&self.sql)?;
         // `?` maps constraint violations to their typed `Error` variants.
         let results = crate::execute_query!(query, fetch_all, read_pool)?;
+        control::applied(control);
         Ok(results)
     }
 
@@ -80,8 +81,9 @@ impl RawQueryBuilder {
             query = query.bind_rullst_value(binding);
         }
 
-        control::ensure_transaction_kept(&self.sql)?;
+        let control = control::check(&self.sql)?;
         let result = crate::execute_query!(query, execute, pool)?;
+        control::applied(control);
         Ok(result.rows_affected())
     }
 }

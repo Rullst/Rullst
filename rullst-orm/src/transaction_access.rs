@@ -17,7 +17,7 @@ static STREAMING_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 // Used by `#[derive(Orm)]`.
 #[doc(hidden)]
-pub use crate::transaction_health::{ensure_open, note_managed_result};
+pub use crate::transaction_health::{ensure_open, note_managed_result, watch};
 
 type SharedTransaction =
     std::sync::Arc<tokio::sync::Mutex<Option<crate::db::Transaction<'static>>>>;
@@ -203,5 +203,27 @@ mod tests {
             .scope(held, async { ensure_allowed() })
             .await;
         assert!(released.is_ok());
+    }
+
+    #[tokio::test]
+    async fn only_a_live_or_busy_handle_is_a_managed_transaction() {
+        use super::in_managed_transaction;
+
+        let handle: SharedTransaction = std::sync::Arc::new(tokio::sync::Mutex::new(None));
+        assert!(!in_managed_transaction());
+        assert!(crate::Orm::ensure_in_transaction().is_err());
+        // Its transaction was taken out, so nothing is open.
+        let taken = crate::CURRENT_TX
+            .scope(handle.clone(), async { in_managed_transaction() })
+            .await;
+        assert!(!taken);
+        // Another call of the transaction is using the connection.
+        let _busy = handle.lock().await;
+        let ensured = crate::CURRENT_TX
+            .scope(handle.clone(), async {
+                crate::Orm::ensure_in_transaction()
+            })
+            .await;
+        assert!(ensured.is_ok());
     }
 }

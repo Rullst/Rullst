@@ -190,7 +190,6 @@ impl SaveGuards {
         let rollback_failed = format!("{failure}: {{}}; rollback also failed: {{}}");
         quote! {
             rullst_orm::__transaction_access::ensure_allowed()?;
-            rullst_orm::__transaction_access::ensure_open().await?;
             #clean_return
             let scoped_transaction = rullst_orm::CURRENT_TX
                 .try_with(|transaction| transaction.clone())
@@ -198,6 +197,7 @@ impl SaveGuards {
             if let Some(transaction) = scoped_transaction {
                 let mut transaction = transaction.lock().await;
                 if let Some(tx) = transaction.as_mut() {
+                    rullst_orm::__transaction_access::ensure_open(tx).await?;
                     return self.save_with_tx(tx).await;
                 }
             }
@@ -291,7 +291,6 @@ fn revision_restore(
             reason: impl Into<String>,
         ) -> Result<Self, rullst_orm::Error> {
             rullst_orm::__transaction_access::ensure_allowed()?;
-            rullst_orm::__transaction_access::ensure_open().await?;
             let reason = reason.into();
             let scoped_transaction = rullst_orm::CURRENT_TX
                 .try_with(|transaction| transaction.clone())
@@ -299,6 +298,7 @@ fn revision_restore(
             if let Some(transaction) = scoped_transaction {
                 let mut transaction = transaction.lock().await;
                 if let Some(tx) = transaction.as_mut() {
+                    rullst_orm::__transaction_access::ensure_open(tx).await?;
                     return self
                         .restore_revision_with_tx(tx, audit_id, reason)
                         .await;

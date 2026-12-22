@@ -39,7 +39,13 @@ use std::fmt;
 ///   `Cache-Control` has neither `no-store` nor `private`, such as
 ///   `max-age=300` or `no-cache` alone, instead of only from one marked
 ///   `public` or `s-maxage`. A response without `Cache-Control`, which the
-///   secure headers label `no-store`, still gets the cookie.
+///   secure headers label `no-store`, still gets the cookie;
+/// - turns on the ORM's strict transactions
+///   (`Orm::set_strict_transactions`) for the pool that `Server` or Artisan
+///   opens: on PostgreSQL an `Orm::transaction` closure that ignores a failed
+///   statement and returns `Ok` gets an error, because PostgreSQL stored
+///   nothing, and `Orm::raw` refuses `COMMIT`, `ROLLBACK` and the like inside
+///   the closure.
 ///
 /// Outside [`Server`](crate::Server),
 /// [`waf_middleware`](crate::security::waf_middleware) and
@@ -62,8 +68,8 @@ pub enum BehaviorVersion {
     /// without cloning `SecurityConfig` per request (and no owned
     /// `Extension<SecurityConfig>`), the WAF adds the rules introduced in
     /// 13.1.0, `Server::shield` then `Server::rate_limit` decide before
-    /// the WAF and CSRF, and the CSRF cookie is withheld from every response
-    /// that a shared cache may store.
+    /// the WAF and CSRF, the CSRF cookie is withheld from every response
+    /// that a shared cache may store, and the ORM's transactions are strict.
     #[serde(rename = "13.1")]
     V13_1,
 }
@@ -113,6 +119,13 @@ impl BehaviorVersion {
     /// WebAssembly builds have no CSRF middleware.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) const fn withholds_csrf_cookie_from_storable_responses(self) -> bool {
+        matches!(self, Self::V13_1)
+    }
+
+    /// Whether the pool that `Server` or Artisan opens gets
+    /// `OrmConfig::with_strict_transactions`.
+    #[cfg(feature = "orm")]
+    pub(crate) const fn has_strict_transactions(self) -> bool {
         matches!(self, Self::V13_1)
     }
 }

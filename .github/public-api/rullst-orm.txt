@@ -551,6 +551,7 @@ pub fn rullst_orm::Orm::redis_manager() -> core::result::Result<redis::aio::conn
 pub fn rullst_orm::Orm::set_max_query_limit(limit: usize)
 pub fn rullst_orm::Orm::set_query_timeout(secs: u64)
 pub fn rullst_orm::Orm::set_single_statement_save(enabled: bool)
+pub fn rullst_orm::Orm::set_strict_transactions(enabled: bool)
 pub fn rullst_orm::Orm::try_driver() -> core::result::Result<&'static str, rullst_orm::Error>
 pub fn rullst_orm::Orm::try_pool() -> core::result::Result<&'static sqlx_core::any::AnyPool, rullst_orm::Error>
 pub fn rullst_orm::Orm::try_read_pool() -> core::result::Result<&'static sqlx_core::any::AnyPool, rullst_orm::Error>
@@ -566,10 +567,12 @@ pub const fn rullst_orm::OrmConfig::max_connections(&self) -> core::option::Opti
 pub const fn rullst_orm::OrmConfig::query_timeout_secs(&self) -> core::option::Option<u64>
 pub const fn rullst_orm::OrmConfig::single_statement_save(&self) -> core::option::Option<bool>
 pub const fn rullst_orm::OrmConfig::sqlite_journal_mode(&self) -> core::option::Option<rullst_orm::SqliteJournalMode>
+pub const fn rullst_orm::OrmConfig::strict_transactions(&self) -> core::option::Option<bool>
 pub const fn rullst_orm::OrmConfig::with_max_connections(self, max_connections: u32) -> Self
 pub const fn rullst_orm::OrmConfig::with_query_timeout_secs(self, secs: u64) -> Self
 pub const fn rullst_orm::OrmConfig::with_single_statement_save(self, enabled: bool) -> Self
 pub const fn rullst_orm::OrmConfig::with_sqlite_journal_mode(self, mode: rullst_orm::SqliteJournalMode) -> Self
+pub const fn rullst_orm::OrmConfig::with_strict_transactions(self, enabled: bool) -> Self
 impl core::clone::Clone for rullst_orm::OrmConfig
 impl core::cmp::Eq for rullst_orm::OrmConfig
 impl core::cmp::PartialEq for rullst_orm::OrmConfig

@@ -623,14 +623,36 @@ application's own error type when it implements `From<rullst_orm::Error>` and
 `Display`; failures of the transaction itself, such as a commit rejected by a
 deferred constraint, arrive through that conversion.
 
-Return a database error from the closure instead of ignoring it. After a
-deadlock MySQL and MariaDB have already rolled the whole transaction back, and
-PostgreSQL refuses the rest of a transaction after any error. Later ORM calls
-in that closure fail, and `Orm::transaction` returns an error even if the
-closure returns `Ok` (since 13.1.0-rc.2). To retry a deadlock, call
-`Orm::transaction` again. To ignore an expected error such as a duplicate, run
-the statement in a nested `Orm::transaction`, whose savepoint undoes only that
-statement.
+#### Ended transactions
+
+Return a database error from the closure instead of ignoring it: the database
+may have ended the whole transaction.
+
+| After an ignored | Since 13.1.0-rc.2 |
+| :--- | :--- |
+| MySQL/MariaDB deadlock (1213) or MariaDB snapshot conflict (1020), SQLite `ON CONFLICT ROLLBACK` | Later ORM calls in the closure and `Orm::transaction` itself return `DatabaseError`. In 13.0 later statements committed without the earlier ones. |
+| Any PostgreSQL error | Later ORM calls in the closure return `DatabaseError`, and PostgreSQL stores nothing of the transaction. `Orm::transaction` returns `Ok`, as in 13.0, with a warning; with strict transactions it returns `DatabaseError`. |
+
+The error reaches every application where a later statement could be stored
+without the work before it, and only strict transactions where nothing is
+stored.
+
+To retry a deadlock, call `Orm::transaction` again. To go on after an expected
+error such as a duplicate, run that statement in a nested `Orm::transaction`,
+whose savepoint undoes only that statement, or use
+`INSERT ... ON CONFLICT DO NOTHING`.
+
+Strict transactions are on for `[app] behavior = "13.1"` in the pool that
+`Server` or Artisan opens; elsewhere call `Orm::set_strict_transactions(true)`
+or set `OrmConfig::with_strict_transactions(true)`. They also make `Orm::raw`
+refuse `COMMIT`, `ROLLBACK` and, on MySQL/MariaDB, `BEGIN` inside the closure,
+which end the transaction behind the ORM; without them such a statement runs
+as in 13.0 and logs a warning.
+
+After a deadlock, do not go on with SQLx on the shared handle: the ORM does
+not see those statements, and each commits on its own although
+`Orm::transaction` returns an error. A transaction from
+`Orm::begin_transaction` has none of these checks; prefer `Orm::transaction`.
 
 The transaction belongs to the task that runs the closure. A task started with
 `tokio::spawn` commits on its own, even when the transaction rolls back: use
