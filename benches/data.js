@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797980180897,
+  "lastUpdate": 1797982605421,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -46239,6 +46239,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 909,
             "range": "± 8",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "87edb13320aca2d61910b49a00ccf8d1994e993a",
+          "message": "fix(ai): apply renderers' definition steps as written in the image check (#1093)\n\n* fix(ai): refuse a text over 64 KiB that holds an image without reading it\n\nThe image readers take time in proportion to the text, over 1 s per MiB\nfor text written to be slow, on the caller's task. A text longer than\n64 KiB whose readings hold `![` or an image start tag is now refused as\ndata_exfiltration unread; any other text is judged as before.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(ai): apply renderers' definition steps as written in the image check\n\nRead the text with link reference definitions removed as several\nrenderers' own expressions remove them: a definition kept unless its\nlabel is used, a title after blank lines given back as text, removal\nrepeated until none is left, and definitions inside list items. Remove\nthe blank lines between the items of a quoted list, count U+2424 as\nwhite space before a target, and refuse text whose readings exceed\ntheir bounds. Test models gain the repeated removal, loose lists and a\nsecond renderer's definition and image steps.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(ai): read definition destinations in linear time and check RAG context after cutting\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(ai): cover the definition readings' removal modes and pre-checks\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(ai): drop equivalent branches from the definition readings\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(ai): keep earlier readings, read definition steps in written case, read every choice of kept definitions\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(ai): keep earlier readings beside the definition steps and bound their cost\n\nRead the first renderer's step in the written case, every choice of kept\ndefinitions holding a `!` (at most three), list definitions at any\nindentation and lists holding a nested list; refuse readings over 256 KiB.\nLet the size bound find images a returned title makes; add regex to the\nfuzz lock file.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(ai): pin the bound on the bytes the image check judges\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(ai): read a quote line without a definition; lock regex for the Nexus fuzzer\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(ai): cover a definition's destination on the next line in the line readings\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T20:30:11-03:00",
+          "tree_id": "24379a8b55ec15cbd71dbbb6c9097b332f48026f",
+          "url": "https://github.com/Rullst/Rullst/commit/87edb13320aca2d61910b49a00ccf8d1994e993a"
+        },
+        "date": 1797982599063,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 552,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 730,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 188,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1253,
+            "range": "± 9",
             "unit": "ns/iter"
           }
         ]
