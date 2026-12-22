@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797977075223,
+  "lastUpdate": 1797978524540,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -46077,6 +46077,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 851,
             "range": "± 20",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "35da9b63ae3db0aff142eddad844722563b717ff",
+          "message": "fix(orm): claim outbox events on MySQL and MariaDB without range locks (#1124)\n\n* fix(orm): claim outbox events on MySQL without range locks\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(orm): wrap the outbox deadlock notes\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): start a MySQL outbox lease after the exhausted rows are moved\n\nExhausted rows are read 20,000 ids at a time and dead-lettered by primary\nkey 500 at a time, and the clock is read again when the row is claimed.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(orm): name the outbox lease fix in the changelog\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* refactor(orm): move the MySQL claim's server calls to their own file\n\nThe pull-request mutation gate excludes the file by name instead of a skip\nattribute, so the MySQL mutation campaigns see it.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(orm): cover the outbox lease start and the dead-letter recheck\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T19:20:38-03:00",
+          "tree_id": "4156ce33cdeaa168ff7a545ac76bf4b0c0fe2372",
+          "url": "https://github.com/Rullst/Rullst/commit/35da9b63ae3db0aff142eddad844722563b717ff"
+        },
+        "date": 1797978517617,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 568,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 798,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 231,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1253,
+            "range": "± 10",
             "unit": "ns/iter"
           }
         ]
