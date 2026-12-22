@@ -125,6 +125,7 @@ async fn postgres_contract() {
     storage::cross_host_clock_skew(&url).await;
     storage::stored_rows_and_confirmation(&url).await;
     storage::lock_wait_expiry_cancellation_and_process(&url).await;
+    storage::one_pending_per_binding(&url).await;
     transport::stalled_transport_has_a_whole_operation_deadline(&url).await;
     browser::run(&url).await;
     let (raw, a, b, _) = reset(&url).await;
