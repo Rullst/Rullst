@@ -12,7 +12,7 @@
 //! required here.
 
 use super::detect::{
-    SCHEMA_OBJECTS, STATEMENT_VERB_STARTS, is_word_byte, run_end, skip_spaces, word_at,
+    SCHEMA_OBJECTS, STATEMENT_VERB_STARTS, is_word_byte, run_end, skip_spaces, verb_at, word_at,
 };
 use super::separators::{Run, dropped_number, executable_content, is_space};
 
@@ -274,9 +274,6 @@ fn statement(text: &[u8], run: &impl Fn(usize) -> Run, at: usize) -> bool {
         })
 }
 
-/// The longest verb, and one byte to see that it ends there.
-const VERB_WINDOW: usize = 9;
-
 /// Whether a `#` is the first byte but whitespace from `at`.
 fn starts_with_hash(text: &[u8], at: usize) -> bool {
     text.iter().skip(at).find(|byte| !is_space(**byte)) == Some(&b'#')
@@ -291,20 +288,14 @@ fn statement_at(
     at: usize,
     split: bool,
 ) -> bool {
-    let verb = text.get(at..).unwrap_or_default();
-    let length = verb
-        .iter()
-        .take(VERB_WINDOW)
-        .take_while(|byte| is_word_byte(**byte))
-        .count();
-    let end = at + length;
+    let (verb, end) = verb_at(text, at);
     let then = |test: &dyn Fn(usize) -> bool| {
         let gap = Gap::at(text, run, end);
         (split || gap.comment) && gap.leads_to(test)
     };
     let words = |seconds: &[&str]| then(&|at| any_word(text, at, seconds).is_some());
     let byte_of = |at: usize, bytes: &[u8]| text.get(at).is_some_and(|byte| bytes.contains(byte));
-    match &verb[..length] {
+    match verb {
         b"drop" | b"create" | b"alter" => words(SCHEMA_OBJECTS),
         b"truncate" => words(&["table"]),
         b"delete" => words(&["from"]),

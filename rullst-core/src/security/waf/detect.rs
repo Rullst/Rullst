@@ -170,20 +170,15 @@ impl Seen {
         (self.function || self.pair) && refused(text, self.pair)
     }
 
-    /// Records what the 13.1 rules judge in the text before collapsing.
-    fn note(&mut self, text: &[u8], at: usize) {
-        // The first two bytes rule out nearly every offset, and one find is
-        // enough: the look is at the whole text.
-        match (text[at], text.get(at + 1)) {
-            (b's', Some(b'l')) | (b'p', Some(b'g')) | (b'b', Some(b'e')) | (b'l', Some(b'o')) => {
-                self.function = self.function || needs_a_look(text, at);
-            }
-            (b'u', Some(b'&')) => self.function = self.function || needs_a_look(text, at),
-            (b';', _) | (b'u' | b'i', Some(b'n')) | (b'w', Some(b'a')) => {
-                self.pair = self.pair || may_be_split(text, at);
-            }
-            _ => {}
-        }
+    /// Records whether the 13.1 rules judge what stands at `at` in the text
+    /// before collapsing. One find is enough: the look is at the whole text.
+    fn note_function(&mut self, text: &[u8], at: usize, rules: Ruleset) {
+        self.function = self.function || (rules.adds_13_1() && needs_a_look(text, at));
+    }
+
+    /// As [`Self::note_function`], for a pair of words.
+    fn note_pair(&mut self, text: &[u8], at: usize, rules: Ruleset) {
+        self.pair = self.pair || (rules.adds_13_1() && may_be_split(text, at));
     }
 }
 
@@ -225,22 +220,37 @@ pub(super) const STATEMENT_VERB_STARTS: &[u8] = b"acdeistu";
 /// 13.1 rules, one that spaces or character references may split
 /// ([`split_scheme_at`]) and what the `calls` and `pairs` modules judge.
 fn structural_match(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen) -> bool {
-    if rules.adds_13_1() {
-        seen.note(text, at);
-    }
+    let next = text.get(at + 1).copied();
     match text[at] {
         b'j' => {
             seen.scheme |=
                 script_scheme_at(text, at) || (rules.adds_13_1() && split_scheme_at(text, at));
             false
         }
-        b's' if text.get(at + 1) == Some(&b'l') => sleep_probe(&text[at..]),
+        b's' if next == Some(b'l') => {
+            seen.note_function(text, at, rules);
+            sleep_probe(&text[at..])
+        }
+        b'p' | b'b' | b'l' | b'u' if matches!(next, Some(b'g' | b'e' | b'o' | b'&')) => {
+            seen.note_function(text, at, rules);
+            false
+        }
+        b'i' | b'w' if matches!(next, Some(b'n' | b'a')) => {
+            seen.note_pair(text, at, rules);
+            false
+        }
         b'\'' | b'"' => quote_breaks_out(text, at),
-        b';' => chains_statement(text, at + 1) || runs_command(text, at + 1),
+        b';' => {
+            seen.note_pair(text, at, rules);
+            chains_statement(text, at + 1) || runs_command(text, at + 1)
+        }
         b'|' | b'`' => runs_command(text, at + 1),
-        b'&' if text.get(at + 1) == Some(&b'&') => runs_command(text, at + 2),
-        b'$' if text.get(at + 1) == Some(&b'(') => runs_command(text, at + 2),
-        b'u' => (at == 0 || !is_word_byte(text[at - 1])) && unions_select(&text[at..]),
+        b'&' if next == Some(b'&') => runs_command(text, at + 2),
+        b'$' if next == Some(b'(') => runs_command(text, at + 2),
+        b'u' if next == Some(b'n') => {
+            seen.note_pair(text, at, rules);
+            (at == 0 || !is_word_byte(text[at - 1])) && unions_select(&text[at..])
+        }
         b'o' => {
             let rest = &text[at..];
             EVENT_HANDLER_SUBSTRINGS
@@ -328,6 +338,20 @@ fn quote_breaks_out(text: &[u8], quote: usize) -> bool {
     })
 }
 
+/// The longest statement verb, and one byte to see that it ends there.
+const VERB_WINDOW: usize = 9;
+
+/// The word at `at` if a statement verb may be that long, and its end.
+pub(super) fn verb_at(text: &[u8], at: usize) -> (&[u8], usize) {
+    let rest = text.get(at..).unwrap_or_default();
+    let length = rest
+        .iter()
+        .take(VERB_WINDOW)
+        .take_while(|byte| is_word_byte(**byte))
+        .count();
+    (rest.get(..length).unwrap_or_default(), at + length)
+}
+
 /// `; drop table`, `; delete from`, `; select * …`: a second statement after
 /// a `;`, recognised by its verb and the clause that must follow it.
 fn chains_statement(text: &[u8], at: usize) -> bool {
@@ -338,34 +362,20 @@ fn chains_statement(text: &[u8], at: usize) -> bool {
     {
         return false;
     }
-    let verb = |word| word_at(text, at, word);
-    if let Some(end) = verb("drop")
-        .or_else(|| verb("create"))
-        .or_else(|| verb("alter"))
-    {
-        return then_any_word(text, end, SCHEMA_OBJECTS).is_some();
-    }
-    if let Some(end) = verb("truncate") {
-        return then_any_word(text, end, &["table"]).is_some();
-    }
-    if let Some(end) = verb("delete") {
-        return then_any_word(text, end, &["from"]).is_some();
-    }
-    if let Some(end) = verb("insert") {
-        return then_any_word(text, end, &["into"]).is_some();
-    }
-    if let Some(end) = verb("update") {
-        return identifier_end(text, skip_spaces(text, end))
+    let (verb, end) = verb_at(text, at);
+    match verb {
+        b"drop" | b"create" | b"alter" => then_any_word(text, end, SCHEMA_OBJECTS).is_some(),
+        b"truncate" => then_any_word(text, end, &["table"]).is_some(),
+        b"delete" => then_any_word(text, end, &["from"]).is_some(),
+        b"insert" => then_any_word(text, end, &["into"]).is_some(),
+        b"update" => identifier_end(text, skip_spaces(text, end))
             .and_then(|table| then_any_word(text, table, &["set"]))
-            .is_some();
+            .is_some(),
+        b"select" => selects_columns(text, skip_spaces(text, end)),
+        b"declare" => text.get(skip_spaces(text, end)) == Some(&b'@'),
+        b"shutdown" | b"exec" => true,
+        _ => false,
     }
-    if let Some(end) = verb("select") {
-        return selects_columns(text, skip_spaces(text, end));
-    }
-    if let Some(end) = verb("declare") {
-        return text.get(skip_spaces(text, end)) == Some(&b'@');
-    }
-    verb("shutdown").is_some() || verb("exec").is_some()
 }
 
 /// `select *`, `select 1`, `select @@…` or `select a, b from`.

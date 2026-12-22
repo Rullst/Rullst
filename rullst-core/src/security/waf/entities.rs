@@ -9,7 +9,9 @@ pub(super) fn decode_ascii_html_entities(bytes: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(bytes.len());
     let mut rest = bytes;
     while let [byte, tail @ ..] = rest {
-        if let Some((decoded, consumed)) = parse_ascii_entity(rest) {
+        if *byte == b'&'
+            && let Some((decoded, consumed)) = parse_ascii_entity(rest)
+        {
             out.push(decoded);
             rest = rest.get(consumed..).unwrap_or_default();
         } else {

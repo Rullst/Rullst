@@ -187,6 +187,17 @@ fn shapes() -> Vec<(&'static str, &'static str, String)> {
             "text/plain",
             padded(every_pass, "sleep (a+a+a+a+a+a+a+a+%"),
         ),
+        // The dialects read these apart.
+        (
+            "every pass + '#<LF>;/**/*/'",
+            "text/plain",
+            padded(every_pass, "#\n;/**/*/"),
+        ),
+        (
+            "every pass + '<LF>sl;union#;'",
+            "text/plain",
+            padded(every_pass, "\nsl;union#;"),
+        ),
         ("benign json", "application/json", benign_json()),
         (
             "benign text (lorem)",
