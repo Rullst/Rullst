@@ -13,6 +13,7 @@ mod csrf_multipart;
 mod csrf_random;
 mod headers;
 mod machine;
+mod machine_caller;
 mod media_type;
 mod pii;
 mod secure_cookies;
@@ -94,6 +95,7 @@ pub use machine::{
     MachineAuthentication, MachineEndpoint, MachineEndpointError, MachineEndpointPolicy,
     MachineRequestVerifier,
 };
+pub use machine_caller::{MachineCaller, MachineCallerRejection};
 pub use pii::{mask_pii, pii_masking_middleware};
 pub use telemetry::{
     BannedIpRecord, LiveSecurityEvent, SECURITY_EVENT_SCHEMA_VERSION, SecurityStore,

@@ -1,5 +1,6 @@
-//! `V13-OAUTH-START-LIMITS` and `V13-AGE-GATE-ACCOUNT-LIMIT`: two files the
-//! CLI generated before 13.1.0, without the limits the 13.1 CLI generates.
+//! `V13-OAUTH-START-LIMITS`, `V13-AGE-GATE-ACCOUNT-LIMIT` and
+//! `V13-CREDENTIAL-NETWORK-LIMIT`: files the CLI generated before 13.1.0,
+//! without the limits the 13.1 CLI generates.
 //!
 //! - The shared flow of `make:oauth` (`src/controllers/oauth/mod.rs`): a
 //!   flow of the 13.1 CLI passes a budget before it stores a login challenge
@@ -8,6 +9,10 @@
 //! - The controller of `make:age-gate` (`src/controllers/age_controller.rs`):
 //!   a controller of the 13.1 CLI gives each account a budget before it
 //!   assesses a declaration (a `check_and_consume` call).
+//! - The authentication controller of `cargo rullst auth` and the SaaS
+//!   starter (`src/controllers/auth_controller.rs`): the
+//!   `credential_rate_limit` of the 13.1 CLI takes the client's budget and
+//!   the share of its IPv6 /48 (two `check_and_consume` calls).
 //!
 //! Each file is recognized by the names its generator wrote, read as
 //! tokens: comments and string contents never count.
@@ -21,14 +26,16 @@ use std::path::Path;
 pub(super) const OAUTH_FLOW: &str = "src/controllers/oauth/mod.rs";
 /// The controller `make:age-gate` writes.
 pub(super) const AGE_CONTROLLER: &str = "src/controllers/age_controller.rs";
+/// The controller `cargo rullst auth` and the SaaS starter write.
+pub(super) const AUTH_CONTROLLER: &str = "src/controllers/auth_controller.rs";
 
 /// The names of one Rust file.
 #[derive(Default)]
 struct Names {
     /// Every identifier, at any depth.
     idents: BTreeSet<String>,
-    /// The functions the file defines (`fn name`).
-    functions: BTreeSet<String>,
+    /// The first line of each function the file defines (`fn name`).
+    functions: Vec<(String, usize)>,
     /// The first line of each function call `name(..)` that is not a method
     /// call or a definition.
     calls: Vec<(String, usize)>,
@@ -55,7 +62,7 @@ impl Names {
                         if group.delimiter() == Delimiter::Parenthesis);
                     let line = word.span().start().line;
                     if matches!(before, Some(TokenTree::Ident(keyword)) if keyword == "fn") {
-                        self.functions.insert(name.clone());
+                        self.functions.push((name.clone(), line));
                     } else if called
                         && matches!(before, Some(TokenTree::Punct(dot)) if dot.as_char() == '.')
                     {
@@ -77,6 +84,10 @@ impl Names {
 
     fn method_line(&self, name: &str) -> Option<usize> {
         first_line(&self.methods, name)
+    }
+
+    fn definition_line(&self, name: &str) -> Option<usize> {
+        first_line(&self.functions, name)
     }
 }
 
@@ -115,13 +126,28 @@ pub(super) fn age_gate_without_account_limit(package: &Path) -> Option<usize> {
 
 pub(in super::super) fn age_controller_line(text: &str) -> Option<usize> {
     let names = Names::of(text)?;
-    // The generated controller: its gate middleware and its assessment.
+    // The generated controller: its assessment and its gate middleware.
     let assess = names.method_line("assess")?;
-    if !names.functions.contains("with_age_gate") {
-        return None;
-    }
+    names.definition_line("with_age_gate")?;
     names
         .method_line("check_and_consume")
         .is_none()
         .then_some(assess)
+}
+
+/// The line of `fn credential_rate_limit` in the authentication controller
+/// of `package`, when the file makes fewer than two budget checks.
+pub(super) fn credential_limit_without_network_share(package: &Path) -> Option<usize> {
+    auth_controller_line(&read_small(&package.join(AUTH_CONTROLLER))?)
+}
+
+pub(in super::super) fn auth_controller_line(text: &str) -> Option<usize> {
+    let names = Names::of(text)?;
+    let definition = names.definition_line("credential_rate_limit")?;
+    let checks = names
+        .methods
+        .iter()
+        .filter(|(name, _)| name == "check_and_consume")
+        .count();
+    (checks < 2).then_some(definition)
 }
