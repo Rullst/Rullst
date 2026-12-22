@@ -8,15 +8,16 @@
 //! Each models the inline grammar that decides images: code spans, backslash
 //! escapes, reference and inline images, and in markdown-js the links and
 //! autolinks it reads first. Of the block grammar each models paragraphs,
-//! block quotes and link reference definitions, keeping the blank lines
-//! around a definition; lists, headings and code blocks are read as
-//! paragraph text, so what a renderer does when it removes a list or a
-//! definition together with the blank line after it is not modelled.
+//! block quotes and link reference definitions (in Markdown.pl removed with
+//! the blank lines after them, and its lists written without the blank
+//! lines that end them, in `run_on_markdown_pl_blocks.rs`); other blocks
+//! are read as paragraph text.
 
+use super::run_on_markdown_pl_blocks::{do_lists, strip_definitions};
 use std::collections::HashMap;
 
 /// The definitions of `text` by lowercased label, and the text without
-/// their lines.
+/// their lines (markdown-js keeps the blank lines around them).
 pub(super) fn definitions(text: &str) -> (HashMap<String, String>, String) {
     let mut found = HashMap::new();
     let mut rest = Vec::new();
@@ -152,7 +153,21 @@ pub(super) fn is_space_or_tab(character: char) -> bool {
 /// (reference images, then inline images) on each paragraph.
 pub(super) fn markdown_pl_shows_remote(text: &str) -> bool {
     let text = detab(&text.replace("\r\n", "\n").replace('\r', "\n"));
-    let (defined, text) = definitions(&text);
+    // `Markdown` adds two line feeds and empties lines of spaces and tabs
+    // before the block steps.
+    let text = format!("{text}\n\n")
+        .split('\n')
+        .map(|line| {
+            if line.chars().all(is_space_or_tab) {
+                ""
+            } else {
+                line
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let (defined, text) = strip_definitions(&text);
+    let text = do_lists(&text);
     let blocks = Blocks {
         blank: |line| line.chars().all(is_space_or_tab),
         starts: |_| false,

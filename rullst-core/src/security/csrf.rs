@@ -8,6 +8,8 @@ use axum::{
 };
 use rand::distr::{Alphanumeric, SampleString};
 
+use crate::config::BehaviorVersion;
+
 use super::csrf_mask::{csrf_proof_matches, mask_csrf_token, valid_cookie_token};
 use super::waf::security_config;
 
@@ -101,19 +103,37 @@ pub(crate) fn extract_token_from_body(bytes: &[u8]) -> Option<String> {
 /// static. When the browser already sends a valid `rullst_csrf` cookie, a
 /// static path still receives the [`CsrfToken`] from it. These paths do not
 /// affect state-changing requests, which always need the token. Nor is the
-/// cookie set on a response that shared caches may store (a `Cache-Control`
-/// with `public` or `s-maxage` and without `private` or `no-store`, such as
-/// one labelled by [`crate::cache_control::public`]).
+/// cookie set on a response that shared caches may store, so that a cache
+/// never hands one visitor's token to others: under the default
+/// `[app] behavior` (`"13.0"`), a `Cache-Control` with `public` or
+/// `s-maxage` and without `private` or `no-store`, such as one labelled by
+/// [`crate::cache_control::public`]; under `[app] behavior = "13.1"`, any
+/// `Cache-Control` without `no-store` or a `private` that covers
+/// `Set-Cookie` (unqualified, or listing it), so `max-age=300` or
+/// `no-cache` alone also go without the cookie (RFC 9111 section 3). A
+/// response without `Cache-Control` gets the cookie: the secure headers
+/// ([`super::headers_middleware`], part of the security baseline) label it
+/// `no-store`. A page that renders a form for a first-time visitor therefore
+/// keeps the default `no-store` or sets `private`. The middleware reads the
+/// version from a [`BehaviorVersion`](crate::config::BehaviorVersion)
+/// request extension, else from
+/// [`RullstConfig::global`](crate::config::RullstConfig::global);
+/// [`crate::Server`] passes the project's `[app] behavior` itself.
 ///
 /// Applying this middleware more than once to the same request is idempotent. This
 /// matters when an application router adds the explicit development layer and
 /// [`crate::Server`] later composes the production security baseline around it.
 pub async fn csrf_middleware(req: Request, next: Next) -> Response {
-    with_csrf(req, next).await
+    with_csrf(req, None, next).await
 }
 
-/// [`csrf_middleware`] in front of `next`.
-pub(crate) async fn with_csrf(mut req: Request, next: impl super::Run) -> Response {
+/// [`csrf_middleware`] in front of `next`, with the `[app] behavior` that
+/// [`crate::Server`] passed, or `None` to read it from the request.
+pub(crate) async fn with_csrf(
+    mut req: Request,
+    behavior: Option<BehaviorVersion>,
+    next: impl super::Run,
+) -> Response {
     if let Some(policy) = req
         .extensions()
         .get::<super::MachineEndpointPolicy>()
@@ -140,7 +160,7 @@ pub(crate) async fn with_csrf(mut req: Request, next: impl super::Run) -> Respon
     // Axum serves HEAD through the GET handler, so HEAD gets the same token
     // and cookie as GET.
     if method == axum::http::Method::GET || method == axum::http::Method::HEAD {
-        handle_csrf_get(req, next).await
+        handle_csrf_get(req, behavior, next).await
     } else if method == axum::http::Method::OPTIONS || method == axum::http::Method::TRACE {
         next.run(req).await
     } else {
@@ -159,7 +179,11 @@ fn is_signed_webhook_exemption(req: &Request) -> bool {
         .any(|path| path == req.uri().path())
 }
 
-async fn handle_csrf_get(mut req: Request, next: impl super::Run) -> Response {
+async fn handle_csrf_get(
+    mut req: Request,
+    behavior: Option<BehaviorVersion>,
+    next: impl super::Run,
+) -> Response {
     if let Some(token) = csrf_token_from_cookies(req.headers()) {
         let Some(csrf) = CsrfToken::for_response(token) else {
             return refusal(StatusCode::INTERNAL_SERVER_ERROR, MASK_UNAVAILABLE);
@@ -197,18 +221,36 @@ async fn handle_csrf_get(mut req: Request, next: impl super::Run) -> Response {
     // Written before the handler runs, while the configuration is borrowed
     // from the request.
     let cookie = csrf_cookie(&token, same_site, secure_cookie);
+    let storable: fn(&header::HeaderMap) -> bool = if behavior
+        .unwrap_or_else(|| behavior_of(&req))
+        .withholds_csrf_cookie_from_storable_responses()
+    {
+        crate::cache_control::shared_caches_may_store
+    } else {
+        crate::cache_control::allows_shared_caching
+    };
     req.extensions_mut().insert(csrf);
 
     let mut response = next.run(req).await;
     // A response that shared caches may store would hand this visitor's
     // token to others, so it never sets the cookie.
-    if crate::cache_control::allows_shared_caching(response.headers()) {
+    if storable(response.headers()) {
         return response;
     }
     if let Ok(cookie) = header::HeaderValue::from_maybe_shared(axum::body::Bytes::from(cookie)) {
         response.headers_mut().append(header::SET_COOKIE, cookie);
     }
     response
+}
+
+/// The `[app] behavior` of a request that no [`crate::Server`] baseline
+/// passed one for: its [`BehaviorVersion`] extension, else the process-global
+/// configuration, as the WAF's rules are chosen.
+fn behavior_of(req: &Request) -> BehaviorVersion {
+    req.extensions()
+        .get::<BehaviorVersion>()
+        .copied()
+        .unwrap_or_else(|| crate::config::RullstConfig::global().app.behavior)
 }
 
 /// Room for a `Set-Cookie` value of [`csrf_cookie`] with a minted token.
@@ -357,3 +399,7 @@ mod tests;
 #[cfg(test)]
 #[path = "csrf_static_path_tests.rs"]
 mod static_path_tests;
+
+#[cfg(test)]
+#[path = "csrf_cache_tests.rs"]
+mod cache_tests;

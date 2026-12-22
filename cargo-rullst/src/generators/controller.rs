@@ -129,9 +129,13 @@ fn mapping_instructions(snake_name: &str, api: bool) -> Vec<String> {
             "       {method}(\"{path}\" => {snake_name}::{action}),"
         ));
     }
-    lines.push("  3. In staging and production, JSON clients need each write route in".to_string());
     lines.push(
-        "     machine_endpoints() in src/main.rs, as in the Blank JSON API starter:".to_string(),
+        "  3. Register each write route in machine_endpoints() in src/main.rs, as in the"
+            .to_string(),
+    );
+    lines.push(
+        "     Blank JSON API starter; its handler answers 401 to every request until then:"
+            .to_string(),
     );
     for (method, path) in [("POST", &collection), ("PUT", &member), ("DELETE", &member)] {
         lines.push(format!(
@@ -151,13 +155,16 @@ pub fn render_controller_source(camel_name: &str, api: bool) -> String {
     if api {
         format!(
             r#"//! JSON controller. Register each write route in `machine_endpoints()` in
-//! `src/main.rs` (bearer API token). A write route left out of it is guarded
-//! only by the browser CSRF check, which is not authentication: any client
-//! that sends a `rullst_csrf` cookie and the same value in `X-CSRF-Token`
-//! passes it. Authenticate such a route in its handler.
+//! `src/main.rs` (bearer API token). The write handlers take a
+//! `MachineCaller` argument, which refuses (401) every request that a
+//! registered machine endpoint did not authenticate: a write route left out
+//! of `machine_endpoints()` is otherwise guarded only by the browser CSRF
+//! check, which is not authentication (any client that sends a `rullst_csrf`
+//! cookie and the same value in `X-CSRF-Token` passes it).
 
 use rullst::extract::{{Json, Path}};
 use rullst::response::IntoResponse;
+use rullst::security::MachineCaller;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -189,14 +196,21 @@ pub async fn show(Path(id): Path<i32>) -> impl IntoResponse {{
 }}
 
 /// Creates a new resource
-pub async fn store(Json(_payload): Json<CreateDto>) -> impl IntoResponse {{
+pub async fn store(
+    _caller: MachineCaller,
+    Json(_payload): Json<CreateDto>,
+) -> impl IntoResponse {{
     Json(serde_json::json!({{
         "message": "Resource created successfully"
     }}))
 }}
 
 /// Updates an existing resource
-pub async fn update(Path(id): Path<i32>, Json(_payload): Json<UpdateDto>) -> impl IntoResponse {{
+pub async fn update(
+    _caller: MachineCaller,
+    Path(id): Path<i32>,
+    Json(_payload): Json<UpdateDto>,
+) -> impl IntoResponse {{
     Json(serde_json::json!({{
         "id": id,
         "message": "Resource updated successfully"
@@ -204,7 +218,7 @@ pub async fn update(Path(id): Path<i32>, Json(_payload): Json<UpdateDto>) -> imp
 }}
 
 /// Deletes a resource
-pub async fn delete(Path(id): Path<i32>) -> impl IntoResponse {{
+pub async fn delete(_caller: MachineCaller, Path(id): Path<i32>) -> impl IntoResponse {{
     Json(serde_json::json!({{
         "id": id,
         "message": "Resource deleted successfully"
