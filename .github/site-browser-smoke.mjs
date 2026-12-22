@@ -300,8 +300,12 @@ try {
   await layout(320, 740);
   await evaluate("if (!document.documentElement.classList.contains('intro-playing')) document.querySelector('[data-intro-toggle]').click()");
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-  await evaluate("new Promise(resolve => setTimeout(resolve, 100))");
-  assert(await evaluate("document.querySelector('[data-intro-toggle]').hidden && !document.documentElement.classList.contains('intro-playing')"), "Changing reduced-motion preference must stop an active intro");
+  // The media query's change event comes with a rendering update, which a busy
+  // runner can delay: wait for its effect. Only that handler hides the button,
+  // so an intro that ends by itself does not pass.
+  const introStopped = "document.querySelector('[data-intro-toggle]').hidden && !document.documentElement.classList.contains('intro-playing')";
+  await evaluate(`new Promise(resolve => { const end = performance.now() + 5000; (function check() { if ((${introStopped}) || performance.now() > end) resolve(); else setTimeout(check, 25); })(); })`);
+  assert(await evaluate(introStopped), "Changing reduced-motion preference must stop an active intro");
   assert(await evaluate("document.querySelector('[data-academy-wave]').hidden && !document.querySelector('#academy').classList.contains('academy-is-waving')"), "Reduced motion must hide and stop the Academy greeting");
   await navigate();
   assert.equal(await evaluate("document.getAnimations().length"), 0, "Reduced motion must remove entrance animation");

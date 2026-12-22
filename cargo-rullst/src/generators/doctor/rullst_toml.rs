@@ -225,6 +225,16 @@ fn file_checks(shown: &str, text: ConfigText) -> Vec<Check> {
             "Check the spelling against the [server] keys of the configuration reference",
         ));
     }
+    if config.security.waf_max_body_bytes_in_flight.is_some()
+        && config.server.request_body_timeout_seconds.is_none()
+    {
+        checks.push(Check::warn(
+            "config.waf_body_bytes",
+            "WAF body bound",
+            named("waf_max_body_bytes_in_flight is set without [server] request_body_timeout_seconds: a body that stops arriving keeps its bytes counted until its connection closes"),
+            "Set request_body_timeout_seconds under [server], unless the application sets Server::request_body_timeout in code",
+        ));
+    }
     if let Some((detail, fix)) = single_statement_save_advice(&config.database) {
         checks.push(Check::warn(
             "config.single_statement_save",

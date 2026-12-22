@@ -160,9 +160,15 @@ let audit = Arc::new(DurableRagAuditTrail::try_open(
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-The trail synchronously appends a distinct versioned stream, validates every
-event/frame on restart and fails closed on corruption, unsafe file types,
-external length changes and quota exhaustion. The default ceilings are 16 MiB
+The trail appends a distinct versioned stream, validates every event/frame on
+restart and fails closed on corruption, unsafe file types, external length
+changes and quota exhaustion. An append returns only after the file was
+flushed (`sync_data`) through its record; appends that run at the same time
+share one flush. `RagPipeline::answer` writes through
+`RagAuditSink::record_async`, which this trail runs on Tokio's blocking pool,
+so the flush does not hold a runtime worker while other requests wait.
+`entries()` reads and hashes the whole file while appends wait: call it from
+maintenance code, and from async code through `tokio::task::spawn_blocking`. The default ceilings are 16 MiB
 and 4,096 events; `try_open_with_max_bytes` may select a smaller byte quota.
 Its SHA-256 frame digest detects corruption but does not authenticate the
 writer. The host owns trusted directory permissions, exclusive writer access,

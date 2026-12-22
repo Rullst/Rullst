@@ -2614,7 +2614,18 @@ the same server-authoritative controls.
   meanwhile. The wait starts after the body has been read (at most 1 MiB,
   with no time limit). A burst of more than about five seconds of
   screening work turns the large bodies behind it into `503`, where rc.1
-  delayed them. Under `behavior = "13.1"` `Server::rate_limit` (static and
+  delayed them. `[security] waf_max_body_bytes_in_flight` (13.1.0-rc.2, unset
+  by default, 1 MiB to 1 TiB) bounds the bytes of the bodies the WAF holds
+  at once while reading, waiting for a slot or screening them, counted
+  frame by frame as they arrive; a body whose next bytes would exceed it
+  gets the same `503` and the rest is not kept (the development report
+  logs it and passes the body on uninspected). The count is process-wide
+  and excludes multipart, exempt-path and signed-webhook bodies; a body's
+  bytes are given back when its screening ends, it is refused or the
+  request is dropped. `[server] request_body_timeout_seconds` is off by
+  default; without it a body that stops arriving keeps its bytes until its
+  connection closes (`cargo rullst doctor` warns), and under
+  `behavior = "13.0"` the rate limit runs after the WAF. Under `behavior = "13.1"` `Server::rate_limit` (static and
   hot-reload servers) runs inside the security baseline after the secure
   headers and CORS and before the WAF and CSRF, with the same key
   extractor, health-probe and development-poll exemptions: a request over
@@ -3916,14 +3927,14 @@ while portability and semantic review remain the model author's responsibility.
   `restore()`/`force_delete()`, recorded as `restored`/`force_deleted`) write
   their bounded audit entry through the same explicit, implicit, or task-scoped
   transaction as the model mutation. Audit write errors fail the mutation and
-  roll its savepoint back; direct `log_audit` calls also honor a task-scoped
+  roll its transaction or savepoint back; direct `log_audit` calls also honor a task-scoped
   transaction. Every recorded mutation requires an `AuditContext` naming a
   validated user, service, or system principal; the record also carries the
   optional correlation identifier and derives its typed tenant key from the
   active `with_tenant(...)` scope. The host remains responsible for deriving
   both contexts from authenticated authority rather than client assertions.
-  An auditable `save()` reads the pre-image of its diff inside its savepoint
-  with `FOR UPDATE` on PostgreSQL and MySQL/MariaDB, so a concurrent writer
+  An auditable `save()` reads the pre-image of its diff inside its transaction
+  or savepoint with `FOR UPDATE` on PostgreSQL and MySQL/MariaDB, so a concurrent writer
   cannot change the row between that read and the `UPDATE`. The
   old side of a `deleted`, `force_deleted` or `restored` entry is likewise
   the persisted row read the same way just before the statement, not the
@@ -3958,7 +3969,9 @@ while portability and semantic review remain the model author's responsibility.
 ### 5.4.1. Transactional partial-update candidate (source admitted)
 
 * `update_partial().save()` and its new explicit `save_with_tx(...)` variant
-  merge selected typed values into the current persisted row within a savepoint.
+  merge selected typed values into the current persisted row: a direct call in
+  its own transaction, `save_with_tx` and a call joining a task-scoped
+  transaction in one savepoint of that transaction.
   PostgreSQL and MySQL lock that row with `FOR UPDATE`; SQLite retains its
   transaction/locking semantics and can reject contended read-to-write upgrades.
   Missing rows and cross-tenant model handles fail before mutation.
@@ -3980,7 +3993,8 @@ while portability and semantic review remain the model author's responsibility.
   A `PostCommit` failure does not undo a durable direct save. An ambiguous
   database commit error requires reconciliation rather than blind replay.
 * An empty builder remains a no-op. A failed policy, hook, SQL write or audit
-  rolls back the operation's savepoint and discards its pending effects; if
+  rolls back the operation's transaction or savepoint and discards its pending
+  effects; if
   that rollback fails too, the returned `DatabaseError` names both errors. This
   allows a managed outer transaction to catch that failure and continue.
   Strict post-commit timing requires `Orm::transaction` or the owned direct
@@ -4091,7 +4105,7 @@ while portability and semantic review remain the model author's responsibility.
   soft-delete value with `Validation`.
 * `force_delete()` and `restore()` check the tenant and their policy
   (`can_force_delete`/`can_restore`) before the transaction, then run in a
-  savepoint. `force_delete()` runs the `before_delete`/`after_delete` hooks,
+  savepoint of a task-scoped transaction, or in a transaction of their own. `force_delete()` runs the `before_delete`/`after_delete` hooks,
   the `deleting`/`deleted` observers and the same post-commit cache
   invalidation, Redis `deleted` event, `committed(Deleted)` and Scout removal
   as `delete()`; it does not cascade to `cascade_soft_delete` relations.
@@ -4106,7 +4120,8 @@ while portability and semantic review remain the model author's responsibility.
 * A `save()` update, `delete()` or `force_delete()` whose by-ID statement
   matches no row (for example a row deleted since its handle was loaded)
   fails with `RecordNotFound`, or with the tenant-scope `Validation` error on
-  a tenant model, instead of reporting success; it rolls its savepoint back,
+  a tenant model, instead of reporting success; it rolls its transaction or
+  savepoint back,
   so no post-mutation observer, hook, audit entry or post-commit effect runs.
   `restore()` of a missing row remains a no-op, also on tenant models. When
   the COMMIT of a direct `save()` (or the savepoint release of `save_with_tx`)
@@ -4122,6 +4137,16 @@ while portability and semantic review remain the model author's responsibility.
   restores the model's `id`, so a caller that catches the error and commits
   does not persist the failed write. A direct `save()` owns its transaction
   and needs no savepoint.
+* Likewise a direct `delete()`, `force_delete()`, `restore()`,
+  `update_partial().save()`, `restore_revision()` and auditable `save()` owns
+  its transaction, which a failure rolls back as a whole, and opens no
+  savepoint (since 13.1.0-rc.2; before, each also opened one inside that
+  transaction: two more round trips per call, four for `update_partial()` and
+  `restore_revision()`). Joining a caller's transaction, each opens one
+  savepoint; the save inside `update_partial()` and `restore_revision()`
+  writes in it without a second one. Results, rollback and errors are
+  unchanged, except that when both the operation and its rollback fail, the
+  message names the transaction rollback instead of a savepoint rollback.
 * Since 13.1 a direct `save()` that sends one statement can run it without
   `BEGIN`/`COMMIT`, so the statement commits on its own and the save records
   no `rullst.orm.transaction.begin` span. That needs the application's opt-in
@@ -5148,7 +5173,8 @@ provider](capital-custom-provider.md)); the
   reject a replayed code. `verify_totp_step_after` implements RFC 6238
   section 5.2 by accepting only a step newer than the caller-supplied last
   accepted step; the application must persist the returned step per secret
-  atomically before admitting the login.
+  atomically before admitting the login. None of these functions limits
+  attempts; the application must, per account and before verifying.
 * **`cargo rullst make:mfa` (13.0.0-alpha.5):** generates server-side
   enrollment pages (the `build_mfa_qr_svg` QR code labelled with the account
   e-mail, the manual key, confirmation and removal with a current code) and a
@@ -5527,6 +5553,13 @@ provider](capital-custom-provider.md)); the
   development/test implementations. `DurableRagAuditTrail` and
   `DurableToolAuditTrail` add bounded, synchronously persisted, versioned local
   evidence with restart validation and fail-closed corruption/quota handling.
+  An append returns only after a `sync_data` that covers its record, and
+  appends that run at the same time share one flush (since 13.1).
+  `RagPipeline::answer` records through `RagAuditSink::record_async`, whose
+  default calls the synchronous `record` and which `DurableRagAuditTrail`
+  overrides to write and flush on Tokio's blocking pool, so concurrent answers
+  do not hold runtime workers during the flush. `ToolRegistry::execute` and the
+  trails' `entries` stay synchronous.
   They are single-process writers; their SHA-256 frames detect corruption but
   do not authenticate events. Production hosts own authoritative tenant and
   ownership predicates, durable/external vector adapters, ingestion/deletion,

@@ -14,6 +14,7 @@ on:
       - ".github/mutants-pr.sh"
       - ".github/mutants-pr-exclude.txt"
       - ".github/mutants-pr-equivalents.txt"
+      - ".github/test-mutants-pr.sh"
       - ".github/workflows/mutants-pr.yml"
 
 concurrency:
@@ -55,6 +56,9 @@ jobs:
         uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-mutants@27.1.0
+
+      - name: Check the status of the gate script
+        run: bash .github/test-mutants-pr.sh
 
       - name: Split the changed-line mutants into shards
         id: plan
@@ -148,8 +152,10 @@ jobs:
               fi
             done
           } >> "$GITHUB_STEP_SUMMARY"
-          # 0: every mutant caught or unviable. 3: only timeouts, which
-          # also mean the tests noticed the change. 2: missed mutants.
+          # Status of mutants-pr.sh, not of cargo-mutants, which returns 3 for
+          # a timeout even with missed mutants. 0: every mutant caught or
+          # unviable. 3: only timeouts, which also mean the tests noticed the
+          # change. 2: missed mutants.
           case "$status" in
             0|3)
               ;;

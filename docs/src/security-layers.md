@@ -174,6 +174,54 @@ seconds of screening work now turns the large bodies behind it into `503`
 where rc.1 only delayed them. Limit request rates, body sizes and body read
 times in the reverse proxy, and set the limits below in `Server`.
 
+### WAF bodies in flight
+
+The WAF holds each body it inspects in memory, up to 1 MiB, from its first
+byte until its screening ends, and by default sets no bound on how many
+bytes of bodies it holds at once. Since 13.1.0-rc.2
+`[security] waf_max_body_bytes_in_flight` (unset by default) sets one,
+process-wide:
+
+```toml
+[security]
+# 256 MiB for request bodies under inspection.
+waf_max_body_bytes_in_flight = 268435456
+
+[server]
+request_body_timeout_seconds = 30
+```
+
+What it bounds: the bytes of the bodies the WAF is reading, that wait for a
+screening slot and that it is screening. A body is counted frame by frame as
+its bytes arrive, so it costs what it has sent, not the length it declares.
+A body whose next bytes would take the total over the setting is refused
+with `503`, `Retry-After: 5` and rule `body-screening-busy`, and the rest is
+not kept; development logs the rule and passes the request on with its
+body not inspected. A body gives its bytes back when its screening ends,
+when it is refused and when the request is dropped. Multipart uploads
+(inspected field by field by `Multipart`), bodies of
+`waf_body_exempt_paths` routes and verified signed webhooks are not counted.
+
+How to size it: take the memory the process can spend on request bodies
+under inspection, beyond what it needs otherwise. While that much is held,
+every other inspected body that needs more room gets `503`; requests
+without a body are not affected. The process holds more than the setting
+under load, because the HTTP server buffers what arrives on each connection,
+a body still arriving occupies up to about twice the bytes counted for it
+(it is shrunk to its size once it has arrived),
+and screening works on copies, so leave headroom.
+`request_body_timeout_seconds` bounds how long one body that stops arriving
+holds its bytes; it is off by default, and without it a body that stops
+arriving keeps its bytes until its connection closes, so a filled bound
+stays full (`cargo rullst doctor` warns when the bound is set without it).
+Under `behavior = "13.0"` `Server::rate_limit` runs after the WAF, so one
+address with enough connections can fill the bound; `behavior = "13.1"`
+runs the limiter first. The connection limit (`max_connections`) bounds the
+connections themselves.
+`SecurityConfig::validate` accepts 1 MiB (one body of the WAF's limit) to
+1 TiB. Applications in one process share the count, each comparing it with
+its own setting.
+
 ### Connection and request limits
 
 Since 13.1.0-rc.2 `Server` has five opt-in limits, none set by default.
