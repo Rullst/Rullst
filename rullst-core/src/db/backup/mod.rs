@@ -12,12 +12,16 @@
 //!
 //! The snapshot's metadata records the source's journal mode, because
 //! `VACUUM INTO` writes its copy in rollback-journal mode; a restore puts a
-//! WAL database back in WAL mode. Checksums, staged writes and the final
-//! rename run off the async runtime threads.
+//! WAL database back in WAL mode.
 //!
-//! A snapshot is staged locally and held in memory to be checksummed and
-//! uploaded, so its size is bounded: 64 MiB by default, at most 256 MiB
-//! ([`SqliteBackupConfig::with_max_backup_bytes`], `RULLST_BACKUP_MAX_MIB`).
+//! Snapshots are streamed: a backup writes the copy to its staging
+//! directory, hashes it and uploads it in 64 KiB buffers (on S3 and R2, in
+//! parts above 5 GiB with the `storage-multipart` feature), and a restore
+//! writes the snapshot to a temporary file beside the database as it arrives. Memory
+//! use does not grow with the database; checksums and file writes run off
+//! the async runtime threads. The size limit
+//! ([`SqliteBackupConfig::with_max_backup_bytes`], `RULLST_BACKUP_MAX_MIB`)
+//! is 64 MiB by default and can be raised without a ceiling of its own.
 //!
 //! Cloud providers (`storage-s3`) share the explicit credential and loopback
 //! boundary of [`crate::storage`]; S3, R2, and Bunny Storage are verified in CI
@@ -63,6 +67,16 @@ mod snapshot;
 mod staging;
 mod types;
 
+#[cfg(all(
+    test,
+    any(
+        feature = "strict-sqlite",
+        feature = "drivers-all",
+        feature = "queue-sqlite"
+    )
+))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod cancel_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod edge_tests;
@@ -112,6 +126,16 @@ mod restore_safety_tests;
 ))]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod staging_tests;
+#[cfg(all(
+    test,
+    any(
+        feature = "strict-sqlite",
+        feature = "drivers-all",
+        feature = "queue-sqlite"
+    )
+))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod streaming_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests;
@@ -127,6 +151,7 @@ mod tests;
 mod url_tests;
 
 use crate::scheduler::{Scheduler, SchedulerError};
+use crate::storage::stream::StreamError;
 use crate::storage::{Storage, StorageError};
 use std::path::Path;
 
@@ -137,8 +162,6 @@ pub use types::{
 
 /// Default maximum SQLite backup payload size (64 MiB).
 pub(super) const DEFAULT_MAX_BACKUP_BYTES: usize = 64 * 1024 * 1024;
-/// Upper bound enforced on configured backup payloads (256 MiB, aligned with CloudStorageConfig).
-pub(super) const MAX_ALLOWED_BACKUP_BYTES: usize = 256 * 1024 * 1024;
 /// Default retention count when none is overridden.
 const DEFAULT_RETENTION_COUNT: usize = 14;
 /// Maximum retained snapshots tracked in a single backup index.
@@ -195,6 +218,44 @@ pub enum SqliteBackupError {
         "SQLite database `{0}` is in rollback-journal mode, where an idle connection holds no lock, so the restore cannot tell whether the application still has it open; stop the application, then confirm with --app-stopped (SqliteRestoreOptions::with_application_stopped)"
     )]
     InUseUnknown(String),
+    /// The filesystem that would hold the backup's staged copy, the stored
+    /// snapshot or the restore's temporary file has less room available than
+    /// it needs; nothing was written there. Checked on Unix and Windows.
+    #[error(
+        "not enough disk space in `{path}`: {needed_bytes} bytes needed, {available_bytes} available"
+    )]
+    InsufficientSpace {
+        /// Directory whose filesystem was checked.
+        path: String,
+        /// Bytes the step needs.
+        needed_bytes: u64,
+        /// Bytes available to this process there.
+        available_bytes: u64,
+    },
+}
+
+impl SqliteBackupError {
+    /// The error a failed streaming transfer reports.
+    pub(super) fn from_stream(error: StreamError) -> Self {
+        match error {
+            StreamError::Storage(error) => Self::Storage(error),
+            StreamError::TooLarge { at_least, max } => Self::SizeLimit {
+                actual_bytes: at_least,
+                max_bytes: usize::try_from(max).unwrap_or(usize::MAX),
+            },
+            StreamError::InsufficientSpace {
+                path,
+                needed,
+                available,
+            } => Self::InsufficientSpace {
+                path: path.to_string_lossy().into_owned(),
+                needed_bytes: needed,
+                available_bytes: available,
+            },
+            StreamError::Io(message) => Self::Io(message),
+            StreamError::Cancelled => Self::Io("the transfer was cancelled".to_string()),
+        }
+    }
 }
 
 /// Coordinates online SQLite snapshots, scheduled uploads, listing, and safe restores.
@@ -207,26 +268,14 @@ pub struct SqliteBackupManager {
 impl SqliteBackupManager {
     /// Creates a new backup manager with validated configuration.
     ///
-    /// A cloud destination (`storage-s3`) must accept objects of
-    /// `max_backup_bytes`: `CloudStorageConfig::new` keeps 16 MiB, so raise it
-    /// with `CloudStorageConfig::with_limits` (up to 256 MiB, with a deadline
-    /// of at most 120 seconds per request that must fit an upload of that
-    /// size) or lower the backup limit. A smaller cloud limit is
-    /// [`SqliteBackupError::InvalidConfiguration`] here rather than a failed
-    /// upload later. [`SqliteBackupManager::from_project_dir`] sizes its cloud
-    /// destination from the backup limit itself.
+    /// Snapshots are streamed to and from the destination, so a cloud
+    /// destination's object limit (`CloudStorageConfig::with_limits`), which
+    /// bounds the objects `Storage::put` and `Storage::get` hold in memory,
+    /// does not limit them; `max_backup_bytes` does. Each streamed request
+    /// has the cloud client's deadline, or one second per MiB it moves when
+    /// that is longer.
     pub fn new(storage: Storage, config: SqliteBackupConfig) -> Result<Self, SqliteBackupError> {
         config.validate()?;
-        #[cfg(feature = "storage-s3")]
-        if let Some((cloud_max, _)) = storage.cloud_limits()
-            && cloud_max < config.max_backup_bytes
-        {
-            return Err(SqliteBackupError::InvalidConfiguration(format!(
-                "the cloud storage object limit ({cloud_max} bytes) is below max_backup_bytes ({} bytes); \
-                 raise it with CloudStorageConfig::with_limits or lower the backup limit",
-                config.max_backup_bytes
-            )));
-        }
         Ok(Self { storage, config })
     }
 
@@ -268,7 +317,9 @@ impl SqliteBackupManager {
         &self,
         db_path: &Path,
     ) -> Result<SqliteBackupRecord, SqliteBackupError> {
-        snapshot::backup_sqlite_file(self, db_path).await
+        snapshot::backup_sqlite_file(self, db_path)
+            .await
+            .map(|(record, _)| record)
     }
 
     /// Captures an online snapshot using the globally initialized [`rullst_orm::Orm`] pool.
@@ -308,9 +359,16 @@ impl SqliteBackupManager {
     /// restored with `expected_sha256` instead of its metadata) gets the mode
     /// of the database it replaces.
     ///
-    /// The snapshot is checksummed and written to a temporary file in the
-    /// target's directory off the async runtime threads, synced, checked, and
-    /// renamed over the target. The replaced database's `-wal`, `-shm` and
+    /// The snapshot is written to a new temporary file in the target's
+    /// directory as it arrives (a few chunks at a time, never whole in
+    /// memory) and checksummed there, off the async runtime threads; it is synced, checked, and
+    /// renamed over the target. Before the download, the snapshot's size
+    /// (from its metadata, or the storage) must be within `max_backup_bytes`
+    /// and the target's filesystem must have room for it, plus the copy of
+    /// the replaced database when one is kept
+    /// ([`SqliteBackupError::InsufficientSpace`]). A restore whose future is
+    /// dropped removes its temporary file and leaves the target as it was,
+    /// unless the final rename had already started, which then completes. The replaced database's `-wal`, `-shm` and
     /// `-journal` files are set aside first and removed only once the new
     /// file is in place, so no old `-wal` is applied to it; if the rename
     /// fails they are put back and the replaced database is left as it was.

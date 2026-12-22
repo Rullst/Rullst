@@ -1,4 +1,4 @@
-//! Cloud object limits of a backup destination (RSR-CD-01).
+//! Cloud object limits of a backup destination.
 
 use super::*;
 use crate::config::{ConfigError, Environment};
@@ -26,7 +26,7 @@ fn mock_credentials() -> CloudCredentials {
 }
 
 #[test]
-fn settings_path_sizes_the_cloud_destination_from_the_backup_limit() {
+fn settings_path_keeps_small_cloud_limits_and_accepts_any_backup_limit() {
     use std::time::Duration;
 
     for driver in [
@@ -48,11 +48,12 @@ fn settings_path_sizes_the_cloud_destination_from_the_backup_limit() {
             ("RULLST_BACKUP_BUNNY_REGION", "ny"),
         ][..],
     ] {
+        // Above the 256 MiB that 13.1.0-rc.1 allowed, up to 1 TiB.
         for (max_mib, expected) in [
-            (None, (64 * MIB, Duration::from_secs(120))),
-            (Some("120"), (120 * MIB, Duration::from_secs(120))),
-            (Some("121"), (121 * MIB, Duration::from_secs(121))),
-            (Some("256"), (256 * MIB, Duration::from_secs(256))),
+            (None, 64 * MIB),
+            (Some("256"), 256 * MIB),
+            (Some("257"), 257 * MIB),
+            (Some("1048576"), 1024 * 1024 * MIB),
         ] {
             let mut pairs = driver.to_vec();
             if let Some(max_mib) = max_mib {
@@ -61,67 +62,38 @@ fn settings_path_sizes_the_cloud_destination_from_the_backup_limit() {
             let manager =
                 settings::manager_from_settings(Environment::Development, settings(&pairs))
                     .unwrap();
+            assert_eq!(manager.config().max_backup_bytes(), expected, "{pairs:?}");
+            // Snapshots are streamed: the buffered object limit and the
+            // per-request deadline stay small whatever the backup limit.
             assert_eq!(
                 manager.storage().cloud_limits(),
-                Some(expected),
+                Some((16 * MIB, Duration::from_secs(120))),
                 "{pairs:?}"
             );
         }
-        let mut too_large = driver.to_vec();
-        too_large.push(("RULLST_BACKUP_MAX_MIB", "257"));
+        let mut zero = driver.to_vec();
+        zero.push(("RULLST_BACKUP_MAX_MIB", "0"));
         assert!(matches!(
-            settings::manager_from_settings(Environment::Development, settings(&too_large)),
+            settings::manager_from_settings(Environment::Development, settings(&zero)),
             Err(SqliteBackupError::InvalidConfiguration(_))
         ));
     }
-
-    // One second per started MiB, never below 120 seconds.
-    assert_eq!(settings::cloud_deadline(1), Duration::from_secs(120));
-    assert_eq!(
-        settings::cloud_deadline(120 * MIB),
-        Duration::from_secs(120)
-    );
-    assert_eq!(
-        settings::cloud_deadline(120 * MIB + 1),
-        Duration::from_secs(121)
-    );
-    assert_eq!(
-        settings::cloud_deadline(200 * MIB),
-        Duration::from_secs(200)
-    );
 }
 
 #[test]
-fn manager_refuses_a_cloud_destination_smaller_than_the_backup_limit() {
-    // `CloudStorageConfig::new` keeps 16 MiB per object.
+fn manager_accepts_a_cloud_destination_smaller_than_the_backup_limit() {
+    // `CloudStorageConfig::new` keeps 16 MiB per buffered object; snapshots
+    // are streamed and limited by `max_backup_bytes` alone.
     let default_cloud = mock_s3(CloudStorageConfig::new(mock_credentials()));
-    assert!(matches!(
-        SqliteBackupManager::new(default_cloud.clone(), SqliteBackupConfig::new()),
-        Err(SqliteBackupError::InvalidConfiguration(ref message))
-            if message.contains("16777216") && message.contains("67108864")
-    ));
-    assert!(matches!(
-        SqliteBackupManager::new(
-            default_cloud.clone(),
-            SqliteBackupConfig::new().with_max_backup_bytes(16 * MIB + 1)
-        ),
-        Err(SqliteBackupError::InvalidConfiguration(_))
-    ));
-    assert!(
-        SqliteBackupManager::new(
-            default_cloud,
-            SqliteBackupConfig::new().with_max_backup_bytes(16 * MIB)
-        )
-        .is_ok()
-    );
-
-    let raised = mock_s3(
-        CloudStorageConfig::new(mock_credentials())
-            .with_limits(64 * MIB, std::time::Duration::from_secs(120))
-            .unwrap(),
-    );
-    assert!(SqliteBackupManager::new(raised, SqliteBackupConfig::new()).is_ok());
-    // Local storage has no object limit of its own.
+    for max in [16 * MIB, 64 * MIB, 300 * MIB] {
+        assert!(
+            SqliteBackupManager::new(
+                default_cloud.clone(),
+                SqliteBackupConfig::new().with_max_backup_bytes(max)
+            )
+            .is_ok()
+        );
+    }
     assert!(SqliteBackupManager::new(Storage::local("unused"), SqliteBackupConfig::new()).is_ok());
 }
 
@@ -150,7 +122,8 @@ async fn settings_path_backs_up_and_restores_a_database_above_16_mib() {
     pool.close().await;
     assert!(std::fs::metadata(&db_path).unwrap().len() > 17 * 1024 * 1024);
 
-    // No credentials in development: the deterministic offline mock.
+    // No credentials in development: the deterministic offline mock, whose
+    // buffered object limit (16 MiB) is below the snapshot.
     let manager = settings::manager_from_settings(
         Environment::Development,
         settings(&[
@@ -161,6 +134,7 @@ async fn settings_path_backs_up_and_restores_a_database_above_16_mib() {
     )
     .unwrap();
     assert!(manager.storage().is_cloud_mock());
+    assert_eq!(manager.storage().cloud_limits().unwrap().0, 16 * MIB);
 
     let record = manager.backup_sqlite_file(&db_path).await.unwrap();
     assert!(record.size_bytes > 17 * 1024 * 1024);

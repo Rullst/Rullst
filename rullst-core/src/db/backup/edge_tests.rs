@@ -6,7 +6,6 @@ use std::path::Path;
 #[test]
 fn config_constants_builders_getters_and_exact_bounds() {
     assert_eq!(DEFAULT_MAX_BACKUP_BYTES, 67_108_864);
-    assert_eq!(MAX_ALLOWED_BACKUP_BYTES, 268_435_456);
     assert_eq!(index::MAX_INDEX_BYTES, 262_144);
     assert_eq!(MAX_RETENTION_COUNT, 256);
 
@@ -24,9 +23,16 @@ fn config_constants_builders_getters_and_exact_bounds() {
 
     let max_valid = SqliteBackupConfig::new()
         .with_prefix("a".repeat(256))
-        .with_max_backup_bytes(MAX_ALLOWED_BACKUP_BYTES)
+        .with_max_backup_bytes(usize::MAX)
         .with_retention_count(Some(MAX_RETENTION_COUNT));
     assert!(max_valid.validate().is_ok());
+    // No ceiling of its own since snapshots are streamed (256 MiB in 13.1.0-rc.1).
+    assert!(
+        SqliteBackupConfig::new()
+            .with_max_backup_bytes(256 * 1024 * 1024 + 1)
+            .validate()
+            .is_ok()
+    );
 
     let no_retention = SqliteBackupConfig::new().with_retention_count(None);
     assert!(no_retention.validate().is_ok());
@@ -39,7 +45,7 @@ fn config_constants_builders_getters_and_exact_bounds() {
     );
     assert!(
         SqliteBackupConfig::new()
-            .with_max_backup_bytes(MAX_ALLOWED_BACKUP_BYTES + 1)
+            .with_max_backup_bytes(0)
             .validate()
             .is_err()
     );

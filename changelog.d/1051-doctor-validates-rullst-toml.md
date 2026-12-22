@@ -13,7 +13,8 @@
   while the query timeout is on, which keeps every save in its transaction
   (`config.single_statement_save`). In a Cargo workspace it checks the root's
   `Rullst.toml` and each member's, also from a virtual workspace root, and it
-  names a `Rullst.toml` it cannot read instead of skipping it. The
+  names a `Rullst.toml` it cannot read instead of skipping it (one it cannot
+  look up only warns: `Server` starts as if there were none). The
   environment check follows `Server`'s precedence and now also checks
   `[app].env`, and warns when no environment is set under
   `[app] behavior = "13.1"`, where a release build refuses to start

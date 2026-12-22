@@ -8,7 +8,7 @@ use axum::{
 };
 use std::collections::HashSet;
 use std::future::Future;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
@@ -23,6 +23,10 @@ pub const DEFAULT_MAX_HONEYPOT_BANS: usize = 100_000;
 pub const MAX_HONEYPOT_TRAP_PATHS: usize = 1_024;
 
 /// Shared honeypot configuration and bounded, expiring peer bans.
+///
+/// A ban covers the peer's IPv4 address or, for IPv6, its /64, the prefix
+/// one host or subscriber usually holds, so rotating addresses inside it does
+/// not avoid the ban. An IPv4-mapped IPv6 address counts as its IPv4 address.
 ///
 /// A request lookup touches only its own peer entry. Expired bans are pruned in
 /// expiry order when a ban is added or counted, and at capacity the ban that
@@ -132,6 +136,7 @@ impl HoneypotState {
         }
     }
 
+    /// Whether `ip`, or another address of its IPv6 /64, has an active ban.
     pub fn is_banned(&self, ip: &str) -> bool {
         let Ok(ip) = ip.parse::<IpAddr>() else {
             return false;
@@ -144,9 +149,11 @@ impl HoneypotState {
             // A poisoned security state must not silently allow requests.
             return true;
         };
-        bans.is_banned(ip, Instant::now())
+        bans.is_banned(ban_key(ip), Instant::now())
     }
 
+    /// Bans `ip` (for IPv6, its /64) for the configured lifetime. A value
+    /// that is not an IP address is ignored.
     pub fn ban_ip(&self, ip: String) {
         if let Ok(ip) = ip.parse::<IpAddr>() {
             let _ = self.ban_peer(ip);
@@ -162,7 +169,7 @@ impl HoneypotState {
             return None;
         };
         bans.prune_expired(now);
-        bans.insert(ip, expires_at, self.max_bans);
+        bans.insert(ban_key(ip), expires_at, self.max_bans);
         Some(expires_at.saturating_duration_since(now))
     }
 
@@ -187,6 +194,35 @@ impl HoneypotState {
         };
         bans.prune_expired(Instant::now());
         bans.len()
+    }
+}
+
+/// The address a ban is stored under: an IPv4 address as is, also when it
+/// arrives IPv4-mapped (`::ffff:0:0/96`), IPv4-translated (`::ffff:0:0:0/96`)
+/// or under the well-known NAT64 prefix (`64:ff9b::/96`), where each IPv4
+/// client has its own address; any other IPv6 address as its /64.
+fn ban_key(ip: IpAddr) -> IpAddr {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => IpAddr::V4(v4),
+        IpAddr::V6(v6) => match v6.segments() {
+            [0x64, 0xff9b, 0, 0, 0, 0, ..] | [0, 0, 0, 0, 0xffff, 0, ..] => {
+                let [.., a, b, c, d] = v6.octets();
+                IpAddr::V4(Ipv4Addr::new(a, b, c, d))
+            }
+            _ => {
+                let prefix = u128::from(v6) & !(u128::from(u64::MAX));
+                IpAddr::V6(Ipv6Addr::from(prefix))
+            }
+        },
+    }
+}
+
+/// The addresses a ban of `ip` refuses, as text: the IPv4 address, or the
+/// IPv6 /64 (`2001:db8:1:2::/64`).
+fn ban_range(ip: IpAddr) -> String {
+    match ban_key(ip) {
+        IpAddr::V4(v4) => v4.to_string(),
+        IpAddr::V6(prefix) => format!("{prefix}/64"),
     }
 }
 
@@ -327,7 +363,9 @@ where
                 }
                 None => telemetry.record_honeypot_observation(&client_ip, &trap),
             }
-            tracing::warn!(target: "rullst_security::honey", ip = %client_ip, path = %path, trap = %trap, page_initiated, user_navigation, "Honeypot trap triggered");
+            // The addresses the stored ban refuses, when one was stored.
+            let ban_covers = stored_ban.and(peer_ip).map(ban_range).unwrap_or_default();
+            tracing::warn!(target: "rullst_security::honey", ip = %client_ip, path = %path, trap = %trap, page_initiated, user_navigation, ban_covers = %ban_covers, "Honeypot trap triggered");
             let response = (
                 StatusCode::FORBIDDEN,
                 "Access Denied: Honeypot Trap Triggered",
@@ -343,5 +381,7 @@ where
 
 #[cfg(test)]
 mod navigation_tests;
+#[cfg(test)]
+mod prefix_tests;
 #[cfg(test)]
 mod tests;

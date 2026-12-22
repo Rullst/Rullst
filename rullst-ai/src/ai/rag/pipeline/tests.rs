@@ -1,4 +1,5 @@
 use super::*;
+use crate::ai::guardrails::MAX_READ_BYTES;
 use crate::ai::rag::{InMemoryRagAuditTrail, RagAuditError, RagAuditFuture, RagAuditSink};
 use crate::ai::{AiProvider, Message};
 use std::sync::{Arc, Mutex};
@@ -235,4 +236,113 @@ async fn answers_record_through_record_async_also_behind_an_arc() {
         Err(RagError::InvalidQuestion(_))
     ));
     assert_eq!(*sink.recorded.lock().expect("record count"), 2);
+}
+
+/// Records every prompt that reached the provider.
+struct RecordingProvider(Arc<Mutex<Vec<String>>>);
+
+#[async_trait]
+impl AiProvider for RecordingProvider {
+    async fn prompt(&self, text: &str) -> Result<String, AiError> {
+        self.0.lock().expect("prompts").push(text.to_string());
+        Ok("grounded answer".to_string())
+    }
+
+    async fn chat(&self, _messages: &[Message]) -> Result<String, AiError> {
+        Ok("unused".to_string())
+    }
+
+    async fn embed(&self, _text: &str) -> Result<Vec<f32>, AiError> {
+        Ok(vec![1.0, 0.0])
+    }
+}
+
+/// Answers with `contents` as retrieved documents under `config`; returns
+/// the result, the audited outcome and the prompts sent.
+async fn answer_documents(
+    contents: &[String],
+    config: RagConfig,
+) -> (Result<RagAnswer, RagError>, RagAuditOutcome, Vec<String>) {
+    let tenant = TenantContext::try_new("tenant:docs").expect("tenant");
+    let documents = contents
+        .iter()
+        .enumerate()
+        .map(|(index, content)| {
+            RagDocument::try_new(&tenant, format!("doc-{index}"), content.as_str(), 1.0)
+                .expect("doc")
+        })
+        .collect();
+    let prompts = Arc::new(Mutex::new(Vec::new()));
+    let audit = Arc::new(InMemoryRagAuditTrail::new(4).expect("audit"));
+    let pipeline = RagPipeline::new(
+        AiClient::new(RecordingProvider(Arc::clone(&prompts))),
+        FixtureRetriever { documents },
+        Arc::clone(&audit),
+    )
+    .with_config(config);
+    let result = pipeline.answer(&tenant, "How do I add a logo?").await;
+    let outcome = audit.entries().expect("audit")[0].event.outcome;
+    let prompts = prompts.lock().expect("prompts").clone();
+    (result, outcome, prompts)
+}
+
+#[tokio::test]
+async fn the_included_part_of_a_document_is_checked_after_the_whole_is_masked() {
+    // The budget ends inside the card number and before the remote image.
+    let document = "Card: 4242 4242 4242 4242 and ![a](//evil.example/x)".to_string();
+    let config = RagConfig::try_new(2, 16, 1_024).expect("config");
+    let (result, outcome, prompts) = answer_documents(&[document], config).await;
+    let answer = result.expect("the remote image is never sent");
+    assert_eq!(outcome, RagAuditOutcome::Succeeded);
+    assert_eq!(answer.sources()[0].included_chars(), 16);
+    assert!(answer.sources()[0].truncated());
+    // Masked before the cut: the first 16 characters hold no digit.
+    assert_eq!(prompts.len(), 1);
+    assert!(prompts[0].contains("Card: **** **** \n"), "{}", prompts[0]);
+    assert!(!prompts[0].contains("evil"));
+
+    // A remote image inside the included part still rejects the document.
+    let document = "![a](//evil.example/x) and more".to_string();
+    let (result, outcome, prompts) = answer_documents(&[document], config).await;
+    assert!(
+        matches!(result, Err(RagError::UnsafeContext { .. })),
+        "{result:?}"
+    );
+    assert_eq!(outcome, RagAuditOutcome::ContextRejected);
+    assert!(prompts.is_empty());
+}
+
+#[tokio::test]
+async fn an_assembled_prompt_over_the_bound_is_refused_only_with_an_image() {
+    let passage = |head: &str| {
+        let mut text = head.to_string();
+        while text.len() < 30_000 {
+            text.push_str("plain words ");
+        }
+        text
+    };
+    let config = RagConfig::try_new(4, 32 * 1024, 128 * 1024).expect("config");
+    let without = [passage(""), passage(""), passage("")];
+    let (result, outcome, prompts) = answer_documents(&without, config).await;
+    result.expect("no image, so the long prompt is read in full");
+    assert_eq!(outcome, RagAuditOutcome::Succeeded);
+    assert!(prompts[0].len() > MAX_READ_BYTES);
+
+    // Each passage alone is within the bound and accepted; together with a
+    // local image they are over it and refused unread.
+    let with = [
+        passage("![logo](assets/logo.png) "),
+        passage(""),
+        passage(""),
+    ];
+    let (result, outcome, prompts) = answer_documents(&with, config).await;
+    assert!(
+        matches!(
+            &result,
+            Err(RagError::Generation(AiError::BlockedByFirewall(code))) if code == "data_exfiltration"
+        ),
+        "{result:?}"
+    );
+    assert_eq!(outcome, RagAuditOutcome::ContextRejected);
+    assert!(prompts.is_empty());
 }

@@ -2120,7 +2120,7 @@ notice, by crate, with what to do; most applications only change their pins.
 `[app] behavior` in `Rullst.toml` selects the defaults of a release. Without it,
 or with `behavior = "13.0"`, an application keeps the defaults of 13.0.0. New
 projects that the 13.1 CLI creates set `behavior = "13.1"`, which switches
-exactly four things, all in `rullst-core`:
+exactly five things, all in `rullst-core`:
 
 - **Release builds need an explicit environment.** A release build refuses to
   start unless `RULLST_ENV`, `APP_ENV` or `[app] env` selects the environment,
@@ -2141,8 +2141,8 @@ exactly four things, all in `rullst-core`:
   13.1.0-rc.2). The limiter runs inside the security baseline, after the
   secure headers and CORS, so a request it refuses gets its `429` before
   anything of its head or body is screened or read. Requests that the WAF,
-  CSRF, lifecycle admission or Traffic Shield then refuse have taken a token,
-  where 13.0.0 counted only the requests that passed them, and a client over
+  CSRF or lifecycle admission then refuse have taken a token, where 13.0.0
+  counted only the requests that passed them, and a client over
   its budget gets `429` where 13.0.0 answered `403` for a request the WAF or
   CSRF refuses. The default key is derived as before. A custom key
   extractor (`RateLimiter::with_key_extractor`) now runs before the WAF step
@@ -2152,18 +2152,35 @@ exactly four things, all in `rullst-core`:
   on such an extension silently falls back to its own default for every
   request; key on what the client sends instead (the socket peer, which
   `TrustedProxyLayer` resolves first, or a header), or limit verified
-  identities in the handler or a route layer. See
+  identities in the handler or a route layer. Since 13.1.0-rc.2
+  `Server::shield` (Traffic Shield) admits in the same place, just before the
+  limiter: a request it sheds gets `503` before anything of its head or body
+  is screened or read and without taking a token, an admitted request stays
+  counted until the handler is done with it, and lifecycle admission now
+  comes after the shield, so a server that is draining and overloaded at
+  once answers with Traffic Shield's `503` instead of lifecycle's. See
   [the recommended production composition](security-layers.md#recommended-production-composition).
+- **The CSRF cookie leaves every response a shared cache may store** (since
+  13.1.0-rc.2). The `rullst_csrf` cookie that a first `GET` or `HEAD` mints
+  is not set on a response whose `Cache-Control` has neither `no-store` nor
+  `private`, such as `max-age=300` or `no-cache` alone, where 13.0.0 withheld
+  it only from a `public` or `s-maxage` response. A shared cache may store
+  such a response with its `Set-Cookie` and hand one visitor's token to the
+  next (RFC 9111). A response without `Cache-Control` still gets the cookie,
+  since the secure headers label it `no-store`. A page that renders a form
+  for a first-time visitor and sets such a policy now gets no cookie, so its
+  form is refused with `403`: keep the default `no-store` there, or use
+  `private` (`rullst::cache_control::private`).
 
-`cargo rullst upgrade` lists the four items, and `deploy:doctor` accepts the
+`cargo rullst upgrade` lists the five items, and `deploy:doctor` accepts the
 key. It reads `Rullst.toml` at the workspace root and in every package of
 the workspace (a virtual workspace whose application member holds it, for
 example), names the file when it is not the root's own, and says which
 `Rullst.toml` it could not read (not valid, larger than 1 MiB, not UTF-8 or a
 symbolic link), instead of leaving the section out. `rullst-security`, `rullst-ai` and the other crates read no `[app]`
 setting, so their changes below apply whatever `behavior` says. An application
-that mounts `waf_middleware` or `apply_security_baseline` itself, outside
-`Server`, selects the 13.1 WAF rules with
+that mounts `waf_middleware`, `csrf_middleware` or `apply_security_baseline`
+itself, outside `Server`, selects the 13.1 WAF rules and CSRF cookie rule with
 `.layer(Extension(BehaviorVersion::V13_1))` outside them.
 
 ### Code the 13.0 CLI generated
@@ -2282,7 +2299,10 @@ records one you have checked.
 WAF applies the signatures and the single percent-decoding pass of 13.0.0. The
 rules that 13.1.0 adds (inline `<svg`, `onload`/`onerror`/`onfocus`/`onmouseover`
 with spaces before `=`, the decoding of numeric HTML character references, a
-second percent-decoding pass and the content of MySQL executable comments)
+second percent-decoding pass, the content of MySQL executable comments and,
+since 13.1.0-rc.2, `sleep` and `pg_sleep` called with whitespace or a comment
+before the parenthesis, PostgreSQL's `pg_sleep_for` and `pg_sleep_until`, and
+`javascript:` split by a tab or line break)
 apply only with that setting, because they refuse ordinary content that 13.0.0
 accepted: an inline SVG icon in a form field, `window.onload = init` in a code
 sample.
@@ -2562,6 +2582,26 @@ Most applications have nothing to change.
   (`Sec-Fetch-Mode: navigate`, `Sec-Fetch-User: ?1`) is refused and recorded
   but no longer bans the address; requests without these headers ban as
   before.
+- **Honeypot bans cover an IPv6 /64 (security fix).** A `HoneypotLayer` ban
+  of an IPv6 peer refuses every address of its /64, and a peer that arrives
+  IPv4-mapped (`::ffff:192.0.2.10`) shares its IPv4 address's ban. 13.0.0
+  banned the exact address, so a client rotating addresses inside its /64
+  was never refused. Clients that share one /64, such as virtual machines
+  of a hosting provider that numbers them from one /64, or reverse proxies
+  and load balancer nodes numbered from one /64 when the application sees
+  their addresses instead of the clients', now share a ban, as they already
+  share the rate limiters' per-/64 budget. Peers under the well-known NAT64
+  prefix (`64:ff9b::/96`) or in the IPv4-translated form
+  (`::ffff:0:a.b.c.d`) are banned by their IPv4 address, one client at a
+  time, as before; a translator on a network-specific prefix puts its IPv4
+  clients in one /64, which then shares one ban.
+  `HoneypotState::is_banned` answers for the /64 too; telemetry still
+  records the exact address, and its ban record and the `warn` line name
+  the range the ban covers. What to do: behind a reverse proxy or load
+  balancer, set `[security] trusted_proxies` to its address range so bans
+  apply to the visitors' addresses; behind a stateless translator on a
+  network-specific prefix (anything other than `64:ff9b::/96`), do not mount
+  `HoneypotLayer`, because every IPv4 visitor would share one ban.
 - **`FieldEncryptor` errors.** An envelope whose version field is not 1 to 8
   ASCII letters or digits is `VaultError::InvalidEnvelope`; 13.0.0 returned
   `UnsupportedEnvelopeVersion` with the field copied into it.
@@ -2611,7 +2651,19 @@ Most applications have nothing to change.
   inspection has no setting to turn it off: an application that must pass
   text with remote image tags through the guardrail, for example an HTML
   e-mail relayed to a model, must strip or rewrite those tags before calling
-  it. `cargo rullst upgrade` reports each file that names `AiClient`,
+  it. Since 13.1.0-rc.2 a text longer than 64 KiB that holds a `![` or one
+  of those tags is refused the same way without its images being read, so
+  the check's time stays bounded (on the same sources, 46 of the 5,500
+  whole `.rs` files, those over 64 KiB with `#![…]` or `vec![…]`); send a
+  longer context as several messages of at most 64 KiB. `RagPipeline`
+  builds one prompt, so a query whose assembled prompt is over 64 KiB and
+  holds an image in any passage now ends with `ContextRejected`; the
+  default 32,768-character context stays within it for one-byte text but
+  not for CJK text (up to three bytes a character). Lower
+  `max_context_chars` or store documents without images. The pipeline now
+  checks the part of each document it includes, after masking the whole
+  document, so a threat in a part that is never sent no longer rejects the
+  query. `cargo rullst upgrade` reports each file that names `AiClient`,
   `AiGuardrails`, `StatefulChat`, `StreamingAiClient`, `RagPipeline` or a
   built-in provider, at its first such line (`V13-AI-GUARDRAIL-IMAGES`).
   See [Guarded client](crates/ai.md#guarded-client).
