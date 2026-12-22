@@ -45,7 +45,7 @@ fn file_with(texts: &[&str]) -> Vec<u8> {
 fn a_trail_opens_again_after_a_crash_cut_its_last_append_short() {
     let one = file_with(&["first"]);
     let two = file_with(&["first", "second"]);
-    let mut torn: Vec<Vec<u8>> = (one.len() + 1..two.len())
+    let mut torn: Vec<Vec<u8>> = (one.len() + 1..two.len() - 1)
         .map(|length| two[..length].to_vec())
         .collect();
     let mut zeros = one.clone();
@@ -160,14 +160,167 @@ fn a_read_only_file_is_reported() {
 #[test]
 fn a_file_over_the_ceiling_is_refused() {
     let path = scratch();
-    let file = File::create(&path).expect("create");
-    file.set_len(MAX_AI_AUDIT_BYTES + 1).expect("grow");
+    // Closed each time: on Windows an open writer keeps the repair out.
+    let resize = |length| {
+        let file = File::create(&path).expect("create");
+        file.set_len(length).expect("resize");
+    };
+    resize(MAX_AI_AUDIT_BYTES + 1);
     assert_eq!(
         discard_torn_tail::<Note>(&path),
         Err(DurableAuditError::CapacityExceeded)
     );
-    // At the ceiling the zeros are an interrupted creation.
-    file.set_len(MAX_AI_AUDIT_BYTES).expect("shrink");
-    assert_eq!(discard_torn_tail::<Note>(&path), Ok(MAX_AI_AUDIT_BYTES));
+    // At the ceiling it is read, and is no audit file.
+    resize(MAX_AI_AUDIT_BYTES);
+    assert!(matches!(
+        discard_torn_tail::<Note>(&path),
+        Err(DurableAuditError::CorruptRecord { record: 0, .. })
+    ));
+    std::fs::remove_file(&path).expect("remove");
+}
+
+/// Runs the repair on a file of `bytes` and returns its result and the file.
+fn repaired(bytes: &[u8]) -> (Result<u64, DurableAuditError>, Vec<u8>) {
+    let path = scratch();
+    std::fs::write(&path, bytes).expect("write");
+    let result = discard_torn_tail::<Note>(&path);
+    let left = std::fs::read(&path).expect("read");
+    std::fs::remove_file(&path).expect("remove");
+    (result, left)
+}
+
+#[test]
+fn an_intact_last_record_gets_its_newline_back() {
+    let whole = file_with(&["first", "second"]);
+    let without = &whole[..whole.len() - 1];
+    assert_eq!(repaired(without), (Ok(0), whole.clone()));
+    for (rest, removed) in [(&b" "[..], 0), (b"\0", 0), (b"\0\0\0\0", 3)] {
+        let bytes = [without, rest].concat();
+        assert_eq!(repaired(&bytes), (Ok(removed), whole.clone()), "{rest:?}");
+    }
+    // More than its newline differs: that is not one cut append.
+    for rest in [&b"  "[..], b"x\0"] {
+        let bytes = [without, rest].concat();
+        assert_eq!(
+            repaired(&bytes),
+            (Err(not_unfinished(2)), bytes),
+            "{rest:?}"
+        );
+    }
+}
+
+fn not_unfinished(record: usize) -> DurableAuditError {
+    corrupt(record, "not an unfinished record")
+}
+
+#[test]
+fn an_end_that_no_cut_append_leaves_is_refused() {
+    let one = file_with(&["first"]);
+    let frame = file_with(&["first", "sécond"])[one.len()..].to_vec();
+    let changed = |index: usize, byte: u8, length: usize| {
+        let mut frame = frame.clone();
+        frame[index] = byte;
+        frame.truncate(length);
+        frame
+    };
+    let full = frame.len() - 1;
+    let cases = [
+        vec![b'x'; 1_000_000],
+        b"notes".to_vec(),
+        // Both separators and the digits of the length and the digest.
+        changed(8, b'0', 9),
+        changed(73, b'0', 74),
+        changed(0, b'F', 8),
+        changed(40, b'g', 60),
+        // A length no record has, and one that the text already passed.
+        b"00004001".to_vec(),
+        changed(7, b'1', full),
+        // A whole record with another text, or text no record contains.
+        changed(FRAME_PREFIX_BYTES + 1, b'S', full),
+        changed(FRAME_PREFIX_BYTES + 1, 0x1f, full - 1),
+        changed(FRAME_PREFIX_BYTES + 2, b'e', full - 1),
+    ];
+    for tail in cases {
+        let bytes = [&one[..], &tail].concat();
+        let (result, left) = repaired(&bytes);
+        assert_eq!(result, Err(not_unfinished(2)), "{:?}", tail.get(..90));
+        assert_eq!(left, bytes);
+    }
+    // Cut inside a character, and at a length only the largest record has.
+    let inside = FRAME_PREFIX_BYTES + 3;
+    for tail in [&frame[..inside], b"00004000"] {
+        let bytes = [&one[..], tail].concat();
+        assert_eq!(repaired(&bytes), (Ok(tail.len() as u64), one.clone()));
+    }
+}
+
+#[test]
+fn zeros_are_accepted_only_as_long_as_one_record() {
+    let one = file_with(&["first"]);
+    let longest = 74 + 16_384 + 1;
+    for (length, accepted) in [(longest, true), (longest + 1, false)] {
+        let mut bytes = one.clone();
+        bytes.resize(one.len() + length, 0);
+        let (result, left) = repaired(&bytes);
+        assert_eq!(result.is_ok(), accepted, "{length}");
+        assert_eq!(left == one, accepted);
+    }
+    // Before the first record there is only the header to interrupt.
+    assert_eq!(repaired(&vec![0; Note::MAGIC.len()]).0, Ok(13));
+    let zeroed = vec![0; Note::MAGIC.len() + 1];
+    assert_eq!(
+        repaired(&zeroed),
+        (Err(corrupt(0, "unsupported or missing header")), zeroed)
+    );
+}
+
+#[test]
+fn an_open_trail_keeps_the_repair_out() {
+    let path = scratch();
+    let first = DurableAuditLog::<Note>::try_open(&path).expect("open");
+    let second = DurableAuditLog::<Note>::try_open(&path).expect("a second trail opens");
+    for trail in [first, second] {
+        assert_eq!(
+            discard_torn_tail::<Note>(&path),
+            Err(DurableAuditError::InUse)
+        );
+        drop(trail);
+    }
+    assert_eq!(discard_torn_tail::<Note>(&path), Ok(0));
+
+    let repair = open_alone(&path).expect("open");
+    lock_alone(&repair).expect("lock");
+    assert!(matches!(
+        DurableAuditLog::<Note>::try_open(&path),
+        Err(DurableAuditError::InUse)
+    ));
+    drop(repair);
+    assert!(DurableAuditLog::<Note>::try_open(&path).is_ok());
+    std::fs::remove_file(&path).expect("remove");
+}
+
+/// Repairs run in a loop while a trail appends, and no record is lost.
+#[test]
+fn a_repair_during_appends_removes_no_acknowledged_record() {
+    let path = scratch();
+    let text = "z".repeat(15_000);
+    let log = DurableAuditLog::<Note>::try_open(&path).expect("open");
+    std::thread::scope(|scope| {
+        let appends = scope.spawn(|| {
+            for _ in 0..100 {
+                log.append(note(&text)).expect("append");
+            }
+        });
+        while !appends.is_finished() {
+            assert_eq!(
+                discard_torn_tail::<Note>(&path),
+                Err(DurableAuditError::InUse)
+            );
+        }
+    });
+    drop(log);
+    let log = DurableAuditLog::<Note>::try_open(&path).expect("reopen");
+    assert_eq!(log.entries().expect("entries").len(), 100);
+    drop(log);
     std::fs::remove_file(&path).expect("remove");
 }

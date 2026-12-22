@@ -169,14 +169,23 @@ a smaller byte ceiling.
 A crash or power loss during an append can leave an unfinished record at the
 end of the file, and the trail then refuses to open (`CorruptRecord`). Since
 13.1 `DurableToolAuditTrail::discard_torn_tail(path)`, called before
-`try_open`, removes only what follows the last complete record and returns how
-many bytes that was; `DurableRagAuditTrail` has the same function. The
-process stopped before that append returned: a tool whose `Authorized` record
-was cut short did not run, and one whose outcome record was cut short may have.
-Any earlier defect is still refused. Opening does not do this by
-itself, because the end of the file can also be damaged by something other than
-a crash: log a count above 0 and keep a copy of the file if you must
-investigate.
+`try_open`, removes a beginning of one record, or zeros no longer than one
+record, after the last complete one, and returns how many bytes that was;
+`DurableRagAuditTrail` has the same function. An intact last record that lost
+only its newline gets the newline back. Anything else, such as a zeroed file,
+foreign bytes or an earlier defect, is refused with `CorruptRecord`.
+The process stopped before that append returned: a tool whose `Authorized`
+record was cut short did not run, and one whose outcome record was cut short
+may have. Opening does not repair by itself, because damage inside the last
+record can look like a crash: log a count above 0, and keep a copy of the file
+if you must investigate.
+
+A trail holds a shared file lock while it is open, and the repair needs it
+alone, so a repair during a restart that overlaps the old process fails with
+`InUse` instead of removing its records. On Windows the file's sharing mode does
+this. A trail of 13.0 or 13.1.0-rc.1 takes no lock: outside Windows, stop those
+processes before a repair. On a file system without file locks trails work as
+before and the repair is refused.
 
 This is a single-process local writer, not an external audit service. Its
 SHA-256 frames detect accidental or same-length record corruption but are not a

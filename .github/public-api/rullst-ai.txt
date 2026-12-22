@@ -498,6 +498,7 @@ pub rullst_ai::DurableAuditError::DurabilityUncertain
 pub rullst_ai::DurableAuditError::RecoveryFailed
 pub rullst_ai::DurableAuditError::LockUnavailable
 pub rullst_ai::DurableAuditError::AppendInterrupted
+pub rullst_ai::DurableAuditError::InUse
 pub rullst_ai::DurableAuditError::Io { .. }
 pub rullst_ai::DurableAuditError::Io::operation: &'static str
 pub rullst_ai::DurableAuditError::Io::kind: core::io::error::ErrorKind

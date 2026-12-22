@@ -92,6 +92,8 @@ where
         let path = path.into();
         validate_target(&path)?;
         let mut file = open_audit_file(&path)?;
+        // Before the first read, so a repair cannot shorten what is read.
+        tail::share_with_trails(&file)?;
         let metadata = file
             .metadata()
             .map_err(|error| io_failure("metadata", &error))?;
@@ -234,7 +236,7 @@ fn open_audit_file(path: &Path) -> Result<File, DurableAuditError> {
     }
     options
         .open(path)
-        .map_err(|error| io_failure("open", &error))
+        .map_err(|error| tail::open_failure(&error))
 }
 
 /// Moves the Windows write handle to the end before a frame is written, where

@@ -58,6 +58,10 @@ pub enum DurableAuditError {
     /// written and flushed is unknown (13.1).
     #[error("AI audit append was interrupted before its outcome was known")]
     AppendInterrupted,
+    /// The file is open in a trail, so its end cannot be repaired, or it is
+    /// being repaired, so a trail cannot open it (13.1).
+    #[error("AI audit file is in use")]
+    InUse,
     /// A filesystem operation failed. Only the operation and error kind are exposed.
     #[error("AI audit {operation} failed: {kind:?}")]
     Io {

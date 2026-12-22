@@ -3,5 +3,9 @@
 - `rullst-ai`: `DurableToolAuditTrail::discard_torn_tail` and
   `DurableRagAuditTrail::discard_torn_tail` remove an append that a crash or
   power loss cut short, so the audit file opens again without a manual edit.
-  They remove only what follows the last complete record, return its size, and
-  refuse any other defect. Opening still fails closed on such a file.
+  They remove at most one unfinished record, return its size, put back a
+  missing newline after an intact last record, and refuse any other defect.
+  While a trail has the file open they fail with the new
+  `DurableAuditError::InUse`; trails of 13.0 and 13.1.0-rc.1 do not take the
+  file lock this uses outside Windows. Opening still fails closed on such a
+  file.

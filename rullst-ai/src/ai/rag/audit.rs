@@ -177,12 +177,17 @@ impl DurableRagAuditTrail {
     /// file opens again, and returns how many bytes were removed (0 when the
     /// file is complete or missing). Since 13.1.
     ///
-    /// Call it before opening the file, never while a trail writes to it. It
-    /// removes only what follows the last complete record: bytes of an append
-    /// that never returned `Ok`, unless something else damaged the end of the
-    /// file, so keep a copy when the count is not 0 and you need to know. Any
-    /// defect before that is still refused with
-    /// [`DurableAuditError::CorruptRecord`], and the file is left as it was.
+    /// Call it before opening the file. While a trail has the file open it
+    /// fails with [`DurableAuditError::InUse`] and changes nothing. A trail
+    /// of 13.0 or 13.1.0-rc.1 does not take that lock (on Windows it is still
+    /// noticed), so stop those processes first.
+    ///
+    /// It removes only a beginning of one record, or zeros no longer than one
+    /// record, after the last complete one: bytes of an append that never
+    /// returned `Ok`, or damage that looks the same. An intact last record
+    /// that lost only its newline is kept and gets the newline back. Any
+    /// other defect is [`DurableAuditError::CorruptRecord`], and the file is
+    /// left as it was.
     pub fn discard_torn_tail(path: impl Into<PathBuf>) -> Result<u64, DurableAuditError> {
         discard_torn_tail::<RagAuditEvent>(&path.into())
     }
