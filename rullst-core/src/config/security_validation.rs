@@ -1,6 +1,6 @@
 //! Validation of the `[security]` table: browser policy, CSRF webhook
 //! exemptions, CSRF static-file paths, HSTS, the trusted-proxy settings and
-//! the IPv6 /48 rate-limit ceiling and the WAF's bound on bodies in flight.
+//! the IPv6 /48 rate-limit ceiling and the WAF's bound on body bytes in flight.
 //! The WAF body exemptions are validated in
 //! `waf_exemptions`.
 
@@ -13,16 +13,18 @@ use super::{ConfigError, SecurityConfig};
 /// that middleware's 16,384 keys. `rullst-security` applies the same range.
 const IPV6_48_PER_MINUTE_RANGE: std::ops::RangeInclusive<u64> = 120..=4_096;
 
-/// Accepted `waf_max_bodies_in_flight` values: 65,536 bodies of 1 MiB is
-/// 64 GiB, past what a bound is for.
-const WAF_BODIES_IN_FLIGHT_RANGE: std::ops::RangeInclusive<usize> = 1..=65_536;
+/// Accepted `waf_max_body_bytes_in_flight` values: from one body of the
+/// WAF's 1 MiB limit, so every body it accepts can be admitted alone, to
+/// 1 TiB, past any memory a bound is for.
+const WAF_BODY_BYTES_IN_FLIGHT_RANGE: std::ops::RangeInclusive<u64> = 1 << 20..=1 << 40;
 
 impl SecurityConfig {
     /// Validates browser security policy, exact-path CSRF webhook
     /// exemptions, the WAF body exemptions (routes and fields), the CSRF
     /// static-file prefixes and paths, the HSTS preload requirements, the
-    /// IPv6 /48 rate-limit ceiling (120 to 4,096), `waf_max_bodies_in_flight`
-    /// (1 to 65,536 when set) and the trusted-proxy settings.
+    /// IPv6 /48 rate-limit ceiling (120 to 4,096),
+    /// `waf_max_body_bytes_in_flight` (1 MiB to 1 TiB when set) and the
+    /// trusted-proxy settings.
     pub fn validate(&self) -> Result<(), ConfigError> {
         if !matches!(self.csrf_same_site.as_str(), "Lax" | "Strict" | "None") {
             return Err(ConfigError::InvalidSecurityConfiguration(format!(
@@ -112,13 +114,13 @@ impl SecurityConfig {
                 IPV6_48_PER_MINUTE_RANGE.end()
             )));
         }
-        if let Some(bodies) = self.waf_max_bodies_in_flight
-            && !WAF_BODIES_IN_FLIGHT_RANGE.contains(&bodies)
+        if let Some(bytes) = self.waf_max_body_bytes_in_flight
+            && !WAF_BODY_BYTES_IN_FLIGHT_RANGE.contains(&bytes)
         {
             return Err(ConfigError::InvalidSecurityConfiguration(format!(
-                "waf_max_bodies_in_flight = {bodies} must be between {} and {}",
-                WAF_BODIES_IN_FLIGHT_RANGE.start(),
-                WAF_BODIES_IN_FLIGHT_RANGE.end()
+                "waf_max_body_bytes_in_flight = {bytes} must be between {} (1 MiB) and {} (1 TiB)",
+                WAF_BODY_BYTES_IN_FLIGHT_RANGE.start(),
+                WAF_BODY_BYTES_IN_FLIGHT_RANGE.end()
             )));
         }
         #[cfg(not(target_arch = "wasm32"))]

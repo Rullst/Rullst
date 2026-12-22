@@ -2716,7 +2716,7 @@ non-boolean `[database] single_statement_save` are parse errors), a
 `query_timeout_secs` above 86,400), a `[security]` setting Core refuses (CSP,
 COEP, SameSite, CORS origins, CSRF and WAF exemption routes and fields, HSTS
 preload, `rate_limit_ipv6_48_per_minute` outside 120 to 4,096,
-`waf_max_bodies_in_flight` outside 1 to 65,536, trusted proxies), and a `[server]` limit out of range (a timeout outside 1 to 86,400
+`waf_max_body_bytes_in_flight` outside 1 MiB to 1 TiB, trusted proxies), and a `[server]` limit out of range (a timeout outside 1 to 86,400
 seconds, `max_connections` outside 1 to 1,048,576). It uses Core's own
 validation (`RullstConfig::from_toml`, `RullstConfig::validate`,
 `ServerConfig::validate`). A `[server]` value that a `Server` builder method

@@ -56,8 +56,8 @@ fn an_invalid_value_fails_with_the_setting_named() {
             "Rullst.toml: invalid security configuration: rate_limit_ipv6_48_per_minute = 5000 must be between 120 (the per-client limit of rullst_security::rate_limit_middleware) and 4096",
         ),
         (
-            "[security]\nwaf_max_bodies_in_flight = 0\n",
-            "Rullst.toml: invalid security configuration: waf_max_bodies_in_flight = 0 must be between 1 and 65536",
+            "[security]\nwaf_max_body_bytes_in_flight = 65536\n",
+            "Rullst.toml: invalid security configuration: waf_max_body_bytes_in_flight = 65536 must be between 1048576 (1 MiB) and 1099511627776 (1 TiB)",
         ),
         (
             "[server]\nshutdown_drain_timeout_seconds = 86401\n",

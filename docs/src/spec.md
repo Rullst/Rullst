@@ -2555,15 +2555,15 @@ the same server-authoritative controls.
   meanwhile. The wait starts after the body has been read (at most 1 MiB,
   with no time limit). A burst of more than about five seconds of
   screening work turns the large bodies behind it into `503`, where rc.1
-  delayed them. `[security] waf_max_bodies_in_flight` (13.1.0-rc.2, unset
-  by default, 1 to 65,536) bounds the bodies the WAF holds at once while
-  reading, waiting or screening them; over it a request whose body would
-  be read gets the same `503` before its body is read (the development
-  report logs it and passes the body on uninspected). The count is
-  process-wide and excludes multipart, exempt-path and signed-webhook
-  bodies; a place is given back when the screening ends, the request is
-  refused or it is dropped, and `[server] request_body_timeout_seconds`
-  bounds how long a stalled body keeps one. Under `behavior = "13.1"` `Server::rate_limit` (static and
+  delayed them. `[security] waf_max_body_bytes_in_flight` (13.1.0-rc.2, unset
+  by default, 1 MiB to 1 TiB) bounds the bytes of the bodies the WAF holds
+  at once while reading, waiting for a slot or screening them, counted
+  frame by frame as they arrive; a body whose next bytes would exceed it
+  gets the same `503` without the rest being read (the development report
+  logs it and passes the body on uninspected). The count is process-wide
+  and excludes multipart, exempt-path and signed-webhook bodies; a body's
+  bytes are given back when its screening ends, it is refused or the
+  request is dropped. Under `behavior = "13.1"` `Server::rate_limit` (static and
   hot-reload servers) runs inside the security baseline after the secure
   headers and CORS and before the WAF and CSRF, with the same key
   extractor, health-probe and development-poll exemptions: a request over

@@ -1,0 +1,12 @@
+### Added
+
+- `[security] waf_max_body_bytes_in_flight`
+  (`SecurityConfig::waf_max_body_bytes_in_flight`, unset by default) bounds
+  the bytes of the request bodies the WAF holds at once while it reads,
+  waits to screen and screens them. Bodies are counted frame by frame as
+  their bytes arrive; a body whose next bytes would take the total over the
+  setting is refused with `503`, `Retry-After: 5` and rule
+  `body-screening-busy` without the rest being read, and the development
+  report logs it and passes the body on uninspected. Set it to the memory
+  the process can spend on bodies under inspection; `SecurityConfig::validate`
+  accepts 1 MiB to 1 TiB.

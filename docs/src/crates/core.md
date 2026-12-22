@@ -660,9 +660,9 @@ verifier accepted it ([webhook bodies](../security-layers.md#webhook-bodies)). A
 body over 64 KiB is screened on the blocking pool, one per CPU (at least two)
 at a time; one that has waited five seconds when a slot reaches it is
 refused with `503` and `Retry-After: 5` (rule `body-screening-busy`).
-`[security] waf_max_bodies_in_flight` (unset by default) bounds the bodies
-the WAF holds at once and refuses one more with the same `503` before
-reading it; pair it with `[server] request_body_timeout_seconds`
+`[security] waf_max_body_bytes_in_flight` (unset by default) bounds the bytes
+of the bodies the WAF holds at once and refuses a body whose next bytes do
+not fit with the same `503`
 ([WAF bodies in flight](../security-layers.md#waf-bodies-in-flight)).
 
 The CSRF middleware mints a token on the first `GET` of every page except

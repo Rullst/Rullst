@@ -383,21 +383,26 @@ pub struct SecurityConfig {
     /// limiter does not read it. Added in 13.1.0.
     #[serde(default = "default_rate_limit_ipv6_48_per_minute")]
     pub rate_limit_ipv6_48_per_minute: u64,
-    /// Request bodies the WAF may hold at once, from before it reads one
-    /// until its screening ends: reading it, waiting for a screening slot
-    /// and screening it. Unset (the default) sets no bound, as in 13.0.
-    /// When set, a request whose body the WAF would inspect while this many
-    /// are held is refused at once with `503` and `Retry-After: 5` (rule
-    /// `body-screening-busy`), before its body is read. The count is
-    /// process-wide and covers the bodies the WAF reads (textual, JSON, XML
-    /// and URL-encoded bodies outside `waf_body_exempt_paths`), not
-    /// multipart uploads; in development it logs the request it would
-    /// refuse and passes it on uninspected. [`SecurityConfig::validate`]
-    /// accepts 1 to 65,536. Pair it with `[server]
-    /// request_body_timeout_seconds`, so a client that stops sending its
-    /// body gives its place back. Added in 13.1.0-rc.2.
+    /// Bytes of request bodies the WAF may hold at once: the bodies it is
+    /// reading, that wait for a screening slot and that it is screening.
+    /// Unset (the default) sets no bound, as in 13.0. When set, a body is
+    /// counted frame by frame as its bytes arrive, so a body costs what it
+    /// has sent, not what it declares; a body whose next bytes would take
+    /// the total over this many is refused with `503`, `Retry-After: 5`
+    /// (rule `body-screening-busy`) without the rest being read, and a body
+    /// gives its bytes back when its screening ends, it is refused or the
+    /// request is dropped. Set it to the memory the process can spend on
+    /// bodies under inspection: while that much is held, other inspected
+    /// bodies are refused. It covers the bodies the WAF reads (textual,
+    /// JSON, XML and URL-encoded bodies outside `waf_body_exempt_paths`),
+    /// not multipart uploads. The count is process-wide: applications in
+    /// one process share it, each comparing it with its own setting. In
+    /// development the WAF logs the request it would refuse and passes it
+    /// on uninspected. [`SecurityConfig::validate`] accepts 1,048,576 (one
+    /// body of the WAF's 1 MiB limit) to 1,099,511,627,776 (1 TiB). Added
+    /// in 13.1.0-rc.2.
     #[serde(default)]
-    pub waf_max_bodies_in_flight: Option<usize>,
+    pub waf_max_body_bytes_in_flight: Option<u64>,
 }
 
 /// Strict default CSP template. `{NONCE}` is replaced by the secure headers middleware for each
@@ -474,7 +479,7 @@ impl Default for SecurityConfig {
             hsts_include_subdomains: true,
             hsts_preload: false,
             rate_limit_ipv6_48_per_minute: default_rate_limit_ipv6_48_per_minute(),
-            waf_max_bodies_in_flight: None,
+            waf_max_body_bytes_in_flight: None,
         }
     }
 }

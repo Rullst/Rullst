@@ -170,33 +170,43 @@ times in the reverse proxy, and set the limits below in `Server`.
 
 ### WAF bodies in flight
 
-Each body the WAF reads is held in memory, up to 1 MiB, while it arrives,
-while it waits for a slot and while it is screened, and nothing bounds how
-many are held at once: many clients that send large bodies, or that send all
-of a body but its last byte and then nothing, hold that much memory each.
-Since 13.1.0-rc.2 `[security] waf_max_bodies_in_flight` (unset by default)
-sets one process-wide bound on those bodies:
+The WAF holds each body it inspects in memory, up to 1 MiB, from its first
+byte until its screening ends, and by default sets no bound on how many
+bytes of bodies it holds at once. Since 13.1.0-rc.2
+`[security] waf_max_body_bytes_in_flight` (unset by default) sets one,
+process-wide:
 
 ```toml
 [security]
-waf_max_bodies_in_flight = 64
+# 256 MiB for request bodies under inspection.
+waf_max_body_bytes_in_flight = 268435456
 
 [server]
 request_body_timeout_seconds = 30
 ```
 
-A request whose body the WAF would read while that many are held is refused
-at once, before its body is read, with the same `503`, `Retry-After: 5` and
-rule `body-screening-busy` (development logs the rule and passes the request
-on with its body not inspected). A body gives its place back when its
-screening ends, when it is refused, or when the request is dropped.
-Multipart uploads, which `Multipart` inspects field by field, bodies of
-`waf_body_exempt_paths` routes and signed webhooks are not counted.
-The bound trades memory for availability: while it is full, other clients'
-inspected bodies get `503` too, and requests without a body are not
-affected. A client that stops sending keeps its place until
-`request_body_timeout_seconds` cuts it, so set both. `SecurityConfig::validate`
-accepts 1 to 65,536.
+What it bounds: the bytes of the bodies the WAF is reading, that wait for a
+screening slot and that it is screening. A body is counted frame by frame as
+its bytes arrive, so it costs what it has sent, not the length it declares.
+A body whose next bytes would take the total over the setting is refused
+with `503`, `Retry-After: 5` and rule `body-screening-busy`, without the rest
+being read; development logs the rule and passes the request on with its
+body not inspected. A body gives its bytes back when its screening ends,
+when it is refused and when the request is dropped. Multipart uploads
+(inspected field by field by `Multipart`), bodies of
+`waf_body_exempt_paths` routes and verified signed webhooks are not counted.
+
+How to size it: take the memory the process can spend on request bodies
+under inspection, beyond what it needs otherwise. While that much is held,
+every other inspected body that needs more room gets `503`; requests
+without a body are not affected. The process holds more than the setting
+under load, because the HTTP server buffers what arrives on each connection
+and screening works on copies, so leave headroom. `request_body_timeout_seconds`
+bounds how long one body that stops arriving holds its bytes; the
+connection limit (`max_connections`) bounds the connections themselves.
+`SecurityConfig::validate` accepts 1 MiB (one body of the WAF's limit) to
+1 TiB. Applications in one process share the count, each comparing it with
+its own setting.
 
 ### Connection and request limits
 
