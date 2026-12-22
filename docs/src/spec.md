@@ -5433,7 +5433,8 @@ provider](capital-custom-provider.md)); the
   audit event omits raw question, context, embeddings, provider bodies, and
   answer; its SHA-256 query digest is correlation metadata, not encryption.
 * `InMemoryRagRetriever` and `InMemoryRagAuditTrail` are bounded process-local
-  development/test implementations. `DurableRagAuditTrail` and
+  development/test implementations. The retriever scores every document of the
+  tenant and copies only those it returns (since 13.1). `DurableRagAuditTrail` and
   `DurableToolAuditTrail` add bounded, synchronously persisted, versioned local
   evidence with restart validation and fail-closed corruption/quota handling.
   They are single-process writers; their SHA-256 frames detect corruption but
