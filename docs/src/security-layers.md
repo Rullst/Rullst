@@ -695,7 +695,10 @@ path ending in `.txt`, `.xml`, `.ico`, `.json`, `.css`, `.js`, `.png`,
 such pages without a token on a first visit. A file you serve outside these
 paths now gets the `rullst_csrf` cookie when the visitor has none, unless
 its response may be stored by shared caches (`Cache-Control: public`), which
-never carries the cookie. The settings change only token issuance:
+never carries the cookie. With `[app] behavior = "13.1"` that is any
+response whose `Cache-Control` has neither `no-store` nor `private`, such as
+`max-age=300` or `no-cache` alone; a response without `Cache-Control` gets
+`no-store` from the secure headers and keeps the cookie. The settings change only token issuance:
 `POST`, `PUT`, `PATCH` and `DELETE` need the token on every path.
 
 ### Compressed pages and BREACH

@@ -2241,7 +2241,9 @@ the same server-authoritative controls.
   or its route answers `500`, the WAF adds the rules introduced in 13.1.0
   (see WAF Rules by Behavior Version below), and since 13.1.0-rc.2
   `Server::rate_limit` decides inside the security baseline before the WAF
-  and CSRF (see WAF Body Screening and Rate-Limit Order below); `apply_security_baseline_shared`
+  and CSRF (see WAF Body Screening and Rate-Limit Order below), and the
+  CSRF middleware withholds its cookie from every response that a shared
+  cache may store (see CSRF Cookie on Cacheable Responses below); `apply_security_baseline_shared`
   offers the same shared-`Arc` baseline for custom routers, and removes an
   owned `SecurityConfig` that a layer outside it installed, so the innermost
   baseline's configuration is the one its middlewares read;
@@ -2343,6 +2345,29 @@ the same server-authoritative controls.
   CSRF middleware never sets its cookie on a response that shared caches may
   store (a `Cache-Control` with `public` or `s-maxage` and without `private`
   or `no-store`).
+* **CSRF Cookie on Cacheable Responses (13.1):** A first `GET` or `HEAD`
+  without a valid `rullst_csrf` cookie mints a token, and the cookie that
+  carries it must never reach a shared cache, which would serve one
+  visitor's token to others. Under RFC 9111 section 3 a shared cache may
+  store any response with explicit freshness or a heuristically cacheable
+  status unless it has `no-store` or `private`; `no-cache` and
+  `must-revalidate` only require revalidation, after which a `304` without
+  `Set-Cookie` lets the cache serve the stored one. Without
+  `[app] behavior = "13.1"` the cookie is withheld only from a response whose
+  `Cache-Control` has `public` or `s-maxage` and neither `private` nor
+  `no-store`. With `behavior = "13.1"` it is withheld from every response
+  that has a `Cache-Control` naming neither `no-store` nor a `private` that
+  covers `Set-Cookie` (unqualified, or `private="…"` listing `Set-Cookie`;
+  a qualified `private` naming other fields still lets a shared cache store
+  the cookie). A response without `Cache-Control` keeps the cookie, because
+  the secure headers outside CSRF label it `no-store`. The handler still
+  receives `CsrfToken`, so a page that renders a form for a first-time
+  visitor keeps `no-store` or sets `private`; withholding was chosen over
+  adding `private` to such a response because it leaves the application's
+  cache policy as written. `Server` passes the project's `[app] behavior`;
+  `csrf_middleware` and `apply_security_baseline` outside `Server` read a
+  `BehaviorVersion` request extension, else the process-global
+  configuration.
 * **Strict Transport Security (v13):** `headers_middleware` adds
   `Strict-Transport-Security` when the response has none, built from
   `[security]` `hsts_max_age_seconds` (default 31,536,000),
