@@ -369,6 +369,7 @@ mod tests {
 
     #[test]
     fn the_text_and_its_readings_are_judged_up_to_their_bound() {
+        assert_eq!(MAX_JUDGED_BYTES, 262_144);
         let half = "a".repeat(MAX_JUDGED_BYTES / 2);
         let readings = vec![half.clone(), half.clone()];
         assert!(!too_long_to_judge(None, &readings));

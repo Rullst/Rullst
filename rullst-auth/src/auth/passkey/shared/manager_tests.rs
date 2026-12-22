@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex};
 
 #[path = "manager_tests/authentication.rs"]
 mod authentication;
+#[path = "manager_tests/replacement.rs"]
+mod replacement;
 
 use PasskeyCeremonyError as Error;
 
@@ -38,6 +40,7 @@ struct MemoryStore {
     ledger: Arc<Mutex<Ledger>>,
     tamper: Tamper,
     always_conflict: bool,
+    replacing: bool,
 }
 impl MemoryStore {
     fn new() -> Self {
@@ -46,7 +49,11 @@ impl MemoryStore {
             ledger: Arc::default(),
             tamper: Tamper::None,
             always_conflict: false,
+            replacing: true,
         }
+    }
+    fn pending(&self) -> usize {
+        self.ledger.lock().unwrap().pending.len()
     }
     fn tampered(&self, tamper: Tamper) -> Self {
         Self {
@@ -90,6 +97,15 @@ impl PasskeyCeremonyStore for MemoryStore {
         }
         ledger.pending.push(intent.clone());
         Ok(())
+    }
+    fn replaces_pending_per_binding(&self) -> bool {
+        self.replacing
+    }
+    async fn issue_replacing(&self, intent: &CeremonyIntent) -> Result<(), Error> {
+        self.ledger.lock().unwrap().pending.retain(|pending| {
+            pending.binding() != intent.binding() || pending.kind() != intent.kind()
+        });
+        self.issue(intent).await
     }
     async fn consume(
         &self,

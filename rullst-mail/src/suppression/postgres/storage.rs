@@ -18,6 +18,15 @@ fn advance_clock(local: i64, last: i64, minimum: i64) -> Result<i64, Suppression
     Ok(local.max(floor))
 }
 
+/// How [`PostgresSuppressionStore::read_namespace`] reads the namespace row.
+#[derive(Clone, Copy)]
+pub(super) enum NamespaceRead {
+    /// `FOR UPDATE`, for an operation that writes.
+    Lock,
+    /// A plain read, for a lookup that writes nothing.
+    Plain,
+}
+
 const SCHEMA: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS rullst_mail_pg_suppression_control (
         namespace TEXT PRIMARY KEY, binding BYTEA NOT NULL CHECK(octet_length(binding) = 32),
@@ -120,21 +129,51 @@ impl PostgresSuppressionStore {
         let current = self.observe(&mut tx, started).await?;
         Ok((tx, current))
     }
+    /// Locks the namespace row, checks it and records the advanced clock.
     async fn observe(
         &self,
         tx: &mut Transaction<'_, Postgres>,
         minimum: i64,
     ) -> Result<i64, SuppressionError> {
-        self.durable(tx).await?;
-        let row = sqlx::query(
-            "SELECT binding,max_recipients,max_events,last_now
-             FROM rullst_mail_pg_suppression_control WHERE namespace = $1 FOR UPDATE",
+        let current = self
+            .read_namespace(tx, minimum, NamespaceRead::Lock)
+            .await?;
+        sqlx::query(
+            "UPDATE rullst_mail_pg_suppression_control SET last_now = $1 WHERE namespace = $2",
         )
+        .bind(current)
         .bind(&self.config.namespace)
-        .fetch_optional(&mut **tx)
+        .execute(&mut **tx)
         .await
-        .map_err(|_| unavailable("namespace lock"))?
-        .ok_or(SuppressionError::InvalidConfiguration("missing namespace"))?;
+        .map_err(|_| unavailable("record server clock"))?;
+        Ok(current)
+    }
+    /// Checks durability and the namespace binding, and returns the clock
+    /// advanced from the recorded time; `NamespaceRead::Lock` reads the row
+    /// `FOR UPDATE`.
+    pub(super) async fn read_namespace(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        minimum: i64,
+        read: NamespaceRead,
+    ) -> Result<i64, SuppressionError> {
+        self.durable(tx).await?;
+        let statement = match read {
+            NamespaceRead::Lock => {
+                "SELECT binding,max_recipients,max_events,last_now
+                 FROM rullst_mail_pg_suppression_control WHERE namespace = $1 FOR UPDATE"
+            }
+            NamespaceRead::Plain => {
+                "SELECT binding,max_recipients,max_events,last_now
+                 FROM rullst_mail_pg_suppression_control WHERE namespace = $1"
+            }
+        };
+        let row = sqlx::query(statement)
+            .bind(&self.config.namespace)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(|_| unavailable("namespace lock"))?
+            .ok_or(SuppressionError::InvalidConfiguration("missing namespace"))?;
         let binding: Vec<u8> = row
             .try_get("binding")
             .map_err(|_| unavailable("namespace binding"))?;
@@ -160,16 +199,7 @@ impl PostgresSuppressionStore {
         {
             return Err(SuppressionError::InvalidConfiguration("namespace binding"));
         }
-        let current = advance_clock(now()?, last, minimum)?;
-        sqlx::query(
-            "UPDATE rullst_mail_pg_suppression_control SET last_now = $1 WHERE namespace = $2",
-        )
-        .bind(current)
-        .bind(&self.config.namespace)
-        .execute(&mut **tx)
-        .await
-        .map_err(|_| unavailable("record server clock"))?;
-        Ok(current)
+        advance_clock(now()?, last, minimum)
     }
     pub(super) async fn commit(
         &self,
@@ -182,6 +212,27 @@ impl PostgresSuppressionStore {
             .map_err(|_| unavailable("commit operation"))?;
         advance_clock(now()?, finished, finished)?;
         Ok(())
+    }
+    /// Ends a read-only lookup: commits nothing durable and checks the clock
+    /// after the commit, as [`commit`](Self::commit) does.
+    pub(super) async fn finish_read(
+        &self,
+        tx: Transaction<'_, Postgres>,
+        current: i64,
+    ) -> Result<(), SuppressionError> {
+        tx.commit()
+            .await
+            .map_err(|_| unavailable("commit lookup"))?;
+        advance_clock(now()?, current, current)?;
+        Ok(())
+    }
+    /// A read-only transaction, which takes no row lock and whose commit
+    /// writes nothing; each read sees every change committed before it starts.
+    pub(super) async fn begin_read(&self) -> Result<Transaction<'_, Postgres>, SuppressionError> {
+        self.pool
+            .begin_with("BEGIN READ ONLY")
+            .await
+            .map_err(|_| unavailable("begin lookup"))
     }
     async fn durable(&self, tx: &mut Transaction<'_, Postgres>) -> Result<(), SuppressionError> {
         let durable: bool = sqlx::query_scalar(

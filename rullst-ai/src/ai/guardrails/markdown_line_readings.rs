@@ -133,3 +133,14 @@ fn without_quoted_list_ends<'a>(lines: &[&'a str]) -> (Vec<&'a str>, bool) {
     }
     (kept, joined)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::line_readings;
+
+    #[test]
+    fn a_quote_line_is_enough_for_a_reading_without_a_definition() {
+        assert_eq!(line_readings("- a\n> b\n\nc"), ["- a\n> b\nc"]);
+        assert!(line_readings("- a\n\nc").is_empty());
+    }
+}
