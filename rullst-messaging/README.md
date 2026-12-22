@@ -227,10 +227,13 @@ defaults), and a `receive` returns up to 100 messages with no byte cap. Since
 13.1, `BrokerConfig::with_retained_byte_limit` and `with_receive_byte_limit`
 add opt-in byte ceilings: a publication that would exceed the retained bytes
 fails with `CapacityExceeded`, and a batch stops before the message that would
-exceed its byte ceiling (it always carries at least one message). The Redis
-adapter refuses them, because it has fixed ceilings of its own (64 MiB
-retained, 4 MiB per response), which its `mock_*` broker also applies since
-13.1.
+exceed its byte ceiling (it always carries at least one message). Encrypted
+SQLite storage counts each sealed record, which with its headers and encryption
+overhead takes up to 16,650 bytes more than its payload, so `connect_encrypted`
+refuses a retained ceiling too small for one record of the payload limit. The
+Redis adapter refuses both ceilings, because the live adapter has fixed
+ceilings of its own (64 MiB retained, 4 MiB per response); its `mock_*` broker
+has none.
 
 The retained-message limit counts every topic of the namespace, and a message
 is terminal only when every group registered on its topic has finished it, so

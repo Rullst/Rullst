@@ -1405,10 +1405,18 @@ encryption also holds the sealed headers, nonce and tag. The receive ceiling sto
 whose payload would take it above the ceiling, always returning at least one
 message; messages left out stay pending. Neither ceiling is persisted with the
 SQLite namespace limits: each process enforces its own values.
-`RedisBrokerConfig::try_new` refuses both, because the Redis adapter keeps its
-fixed 64 MiB retained and 4 MiB per-response ceilings over encoded envelopes;
-since 13.1 its `mock_*` broker applies the same two numbers to payload bytes,
-so the stand-in refuses what the live adapter refuses at about the same point.
+`RedisBrokerConfig::try_new` refuses both, because the live Redis adapter keeps
+its fixed 64 MiB retained and 4 MiB per-response ceilings over encoded
+envelopes; its `mock_*` broker applies no byte budget, as in 13.0. With
+encrypted SQLite storage a stored record holds, besides the payload, its
+serialized headers (at most 16,545 bytes, because JSON escapes `"` and `\` in
+values), a 4-byte header length, the 8-byte format marker, the primary key ID
+with its length byte (at most 65 bytes), the 12-byte nonce and the 16-byte tag:
+16,586 bytes plus the key ID's length, at most 16,650 bytes beyond the payload.
+`SqliteBroker::connect_encrypted` and `connect_encrypted_with_clock` refuse a
+retained ceiling below the payload limit plus that overhead for the primary key
+(`Invalid { field: "retained byte limit" }`), so the ceiling always holds one
+record of the payload limit.
 
 ### v13 shared-local SQLite bootstrap connections
 

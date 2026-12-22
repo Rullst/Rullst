@@ -93,6 +93,7 @@ impl<C: Clock> SqliteBroker<C> {
         clock: C,
         storage: StorageProfile,
     ) -> Result<Self> {
+        storage.check_retained_limit(&config)?;
         Self::connect_waiting(database_url.into(), config, clock, storage, Waits::BROKER).await
     }
 

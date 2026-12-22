@@ -9,9 +9,6 @@ pub use config::RedisBrokerConfig;
 use std::{fmt, sync::Arc};
 use transport::Remote;
 
-const MOCK_RETAINED_BYTES: usize = 64 * 1024 * 1024;
-const MOCK_RECEIVE_BYTES: usize = 4 * 1024 * 1024;
-
 /// Optional remote broker; clones share bounded connection admission.
 ///
 /// Provision once, then use `connect` on application startup. The caller owns
@@ -43,14 +40,8 @@ impl RedisBroker {
 
     async fn open(config: RedisBrokerConfig, provision: bool) -> Result<Self> {
         if config.is_mock() {
-            // The live adapter's fixed byte ceilings (13.1), counted here in
-            // payload bytes instead of encoded envelope bytes.
-            let broker = config
-                .broker
-                .with_retained_byte_limit(MOCK_RETAINED_BYTES)?
-                .with_receive_byte_limit(MOCK_RECEIVE_BYTES)?;
             return Ok(Self {
-                backend: Backend::Mock(InMemoryBroker::new(broker)),
+                backend: Backend::Mock(InMemoryBroker::new(config.broker)),
             });
         }
         let remote = Remote::open(config, provision).await?;

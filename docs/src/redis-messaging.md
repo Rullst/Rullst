@@ -106,11 +106,10 @@ ceiling. Header/routing overhead counts toward that ceiling. Delivery and DLQ
 responses stop at **4 MiB** of encoded envelopes, so a batch can contain fewer
 than the requested maximum. These ceilings are fixed: a `BrokerConfig` with the
 opt-in byte ceilings of 13.1 (`with_retained_byte_limit`,
-`with_receive_byte_limit`) is refused by `RedisBrokerConfig::try_new`. Since
-13.1 the `mock_*` broker applies the same 64 MiB and 4 MiB ceilings, counted in
-payload bytes rather than encoded envelope bytes. These bounds are not a total Redis or process memory
-quota: indexes, protocol buffers, concurrent calls and separate namespaces also
-consume memory. The server is a trusted authenticated dependency, not an
+`with_receive_byte_limit`) is refused by `RedisBrokerConfig::try_new`. Only the
+live adapter has these ceilings; the `mock_*` broker applies no byte budget.
+These bounds are not a total Redis or process memory quota: indexes, protocol
+buffers, concurrent calls and separate namespaces also consume memory. The server is a trusted authenticated dependency, not an
 untrusted RESP parser sandbox.
 
 At most **eight operations per cloned broker family** are admitted concurrently;

@@ -81,25 +81,65 @@ async fn retained_payload_bytes_are_bounded_and_released_by_purge() {
     cleanup(&path);
 }
 
+/// The most bytes an encrypted record stores beyond its payload with the key
+/// ID `key-1`: 16,586 plus the key ID's 5 bytes.
+const ENCRYPTED_OVERHEAD: usize = 16_586 + 5;
+
+fn keyring() -> MessagingKeyring {
+    MessagingKeyring::new(MessagingStorageKey::try_new("key-1", [3; 32]).expect("key"))
+}
+
+/// A publication of the payload limit whose headers have the longest JSON
+/// encoding validation allows.
+fn largest_publication(key: &str) -> PublishRequest {
+    let mut publication = publication(key, 20);
+    for name in "abcdefghijklmnopqrstuvwxyz012345".chars() {
+        publication = publication
+            .with_header(name.to_string(), "\"".repeat(255))
+            .expect("header");
+    }
+    publication
+}
+
+#[tokio::test]
+async fn encrypted_storage_refuses_a_ceiling_below_one_sealed_record() {
+    let (path, url) = fixture("encrypted-ceiling");
+    let config = limits("encrypted-ceiling")
+        .with_retained_byte_limit(20 + ENCRYPTED_OVERHEAD - 1)
+        .expect("byte limit");
+    assert_eq!(
+        SqliteBroker::connect_encrypted(url, config, keyring())
+            .await
+            .err(),
+        Some(MessagingError::Invalid {
+            field: "retained byte limit",
+            reason: "must hold one encrypted record of the payload byte limit",
+        })
+    );
+    cleanup(&path);
+}
+
 #[tokio::test]
 async fn encrypted_storage_counts_its_stored_payload_column() {
     let (path, url) = fixture("encrypted-retained-bytes");
     let config = limits("encrypted-retained-bytes")
-        .with_retained_byte_limit(20)
+        .with_retained_byte_limit(20 + ENCRYPTED_OVERHEAD)
         .expect("byte limit");
-    let keyring =
-        MessagingKeyring::new(MessagingStorageKey::try_new("key-1", [3; 32]).expect("key"));
-    let broker = SqliteBroker::connect_encrypted(url, config, keyring)
+    let broker = SqliteBroker::connect_encrypted(url, config, keyring())
         .await
         .expect("open");
     subscribed(&broker).await;
-    // The sealed record adds the headers, nonce and tag to the 20 payload
-    // bytes, so it does not fit a 20-byte ceiling.
+    // The largest record fills the ceiling exactly, so it is accepted and
+    // any further record is refused.
+    broker
+        .publish(largest_publication("a"))
+        .await
+        .expect("publish");
     assert_eq!(
-        broker.publish(publication("a", 20)).await,
+        broker.publish(publication("b", 1)).await,
         Err(MessagingError::CapacityExceeded {
             resource: "retained message bytes",
-            limit: 20,
+            limit: 20 + ENCRYPTED_OVERHEAD,
         })
     );
     broker.close().await;

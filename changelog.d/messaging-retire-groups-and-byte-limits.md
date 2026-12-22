@@ -16,5 +16,9 @@
   fails with `CapacityExceeded`) and `with_receive_byte_limit` (a `receive`
   batch stops before the message that would exceed it and always carries at
   least one), enforced by the in-memory and SQLite brokers. Without them the
-  limits count messages only, as before. `RedisBrokerConfig::try_new` refuses
-  them, because the Redis adapter has fixed ceilings of its own.
+  limits count messages only, as before. With encrypted SQLite storage
+  `connect_encrypted` refuses a retained ceiling that cannot hold one record
+  of the payload limit with its headers and encryption overhead (at most
+  16,650 bytes beyond the payload). `RedisBrokerConfig::try_new` refuses
+  them, because the live Redis adapter has fixed ceilings of its own; its
+  `mock_*` broker applies no byte budget.

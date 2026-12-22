@@ -63,10 +63,12 @@ with `CapacityExceeded`, and a batch stops before the message that would take
 it above the second (it always carries at least one message, so a larger
 payload is still delivered on its own). `SqliteBroker` counts its stored
 payload column, which with encryption also holds the sealed headers, nonce and
-tag. Neither ceiling is persisted: each process enforces its own. The Redis
-adapter has fixed byte ceilings of its own and refuses these settings; a
-`RedisBroker` built with `mock_*` credentials applies the same 64 MiB retained
-and 4 MiB per-batch ceilings to payload bytes.
+tag, so with encryption the retained ceiling must also hold one record of the
+payload limit with its headers and encryption overhead. Neither ceiling is
+persisted: each process enforces its own. The live Redis adapter has fixed byte
+ceilings of its own (64 MiB retained, 4 MiB per batch) and refuses these
+settings; a `RedisBroker` built with `mock_*` credentials applies no byte
+budget.
 
 Capacity exhaustion fails closed until terminal messages are explicitly
 purged. The retained-message limit counts every topic of the namespace, and a
