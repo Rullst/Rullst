@@ -68,9 +68,11 @@ include a session token and expiration through `with_session_token`.
 
 Default limits are **16 MiB per object** and **30 seconds per request**. A bounded
 download additionally has a total operation deadline. `with_limits` accepts
-1 byte–256 MiB and 1 millisecond–120 seconds. (A SQLite backup destination
-built from `RULLST_BACKUP_*` settings takes the backup's size limit instead, with
-a deadline of one second per MiB, at least 120 seconds; see
+1 byte–256 MiB and 1 millisecond–120 seconds. (SQLite backup snapshots are
+streamed instead of buffered: the object limit does not apply to them, and each
+streamed request has the configured deadline or one second per MiB it moves,
+whichever is longer; a destination built from `RULLST_BACKUP_*` settings keeps
+16 MiB and 120 seconds for its other requests. See
 [Back up the database volume](vm-deployment.md#8-back-up-the-database-volume).)
 Requests use HTTPS, reject
 redirects and disable transparent content decompression. The caller owns

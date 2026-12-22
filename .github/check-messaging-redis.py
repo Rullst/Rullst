@@ -43,7 +43,8 @@ CONTRACT_TESTS = ["actual_redis_contract_concurrency_and_fenced_redelivery",
                   "ordering::same_time_entries_are_delivered_in_sequence_order",
                   "tls::verified_tls_rejects_untrusted_roots_and_wrong_hostnames",
                   "outbox::remote_outbox_replay_converges_after_publish_before_ack",
-                  "bounds::byte_retention_reply_batches_and_expired_attempts_are_bounded"]
+                  "bounds::byte_retention_reply_batches_and_expired_attempts_are_bounded",
+                  "retire::retired_groups_release_purge_capacity_and_their_keys"]
 RESTART_TEST = "actual_redis_restart_retains_receipts_groups_and_unacked_messages"
 
 

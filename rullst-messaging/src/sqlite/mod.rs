@@ -17,8 +17,8 @@ mod webhooks;
 use crate::{
     AckToken, BrokerConfig, Clock, DeadLetter, DeadLetterQuery, Delivery, FailureCode,
     MessageAdmin, MessageBroker, MessagingError, PublishReceipt, PublishRequest, PurgeReceipt,
-    PurgeRequest, ReceiveRequest, Result, RetryDisposition, SubscriptionReceipt,
-    SubscriptionRequest, SystemClock,
+    PurgeRequest, ReceiveRequest, Result, RetireGroupReceipt, RetireGroupRequest, RetryDisposition,
+    SubscriptionReceipt, SubscriptionRequest, SystemClock,
 };
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
@@ -93,6 +93,7 @@ impl<C: Clock> SqliteBroker<C> {
         clock: C,
         storage: StorageProfile,
     ) -> Result<Self> {
+        storage.check_retained_limit(&config)?;
         Self::connect_waiting(database_url.into(), config, clock, storage, Waits::BROKER).await
     }
 
@@ -319,6 +320,10 @@ impl<C: Clock> MessageAdmin for SqliteBroker<C> {
 
     async fn purge_terminal(&self, request: PurgeRequest) -> Result<PurgeReceipt> {
         self.purge_terminal_inner(request).await
+    }
+
+    async fn retire_group(&self, request: RetireGroupRequest) -> Result<RetireGroupReceipt> {
+        self.retire_group_inner(request).await
     }
 }
 
