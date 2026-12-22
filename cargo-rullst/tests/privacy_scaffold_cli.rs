@@ -61,7 +61,7 @@ fn materialize(root: &Path, workspace: &Path, registry: bool, hot: bool, databas
     success(
         Command::new("cargo")
             .current_dir(root)
-            .args(["fmt", "--all"])
+            .args(["fmt"])
             .output()
             .unwrap(),
     );

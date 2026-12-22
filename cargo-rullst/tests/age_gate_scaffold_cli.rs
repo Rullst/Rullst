@@ -83,7 +83,7 @@ fn generated_age_gate_compiles_and_enforces_the_authenticated_journey() {
     success(
         Command::new("cargo")
             .current_dir(&project)
-            .args(["fmt", "--all"])
+            .args(["fmt"])
             .output()
             .unwrap(),
     );
@@ -154,7 +154,7 @@ fn generated_age_gate_compiles_and_enforces_the_authenticated_journey() {
     success(
         Command::new("cargo")
             .current_dir(&postgres)
-            .args(["fmt", "--all"])
+            .args(["fmt"])
             .output()
             .unwrap(),
     );
