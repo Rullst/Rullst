@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797974166617,
+  "lastUpdate": 1797980878469,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -19525,6 +19525,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 251,
             "range": "± 6",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "42fb6b057b80b0a3eed1d9953378255207f36bef",
+          "message": "fix(cli): mark reviewed generated code, drop the empty rullst.db and polish consumers (#1110)\n\n* fix(cli): mark reviewed generated code, drop the empty rullst.db and polish consumers\n\n- Starters and make:* generators mark lines that already follow an upgrade\n  review rule; a test runs upgrade --all-rules on fresh starters and on a\n  SaaS starter after every code generator.\n- make:oauth puts the Apple callback on its own marked line of\n  csrf_signed_webhook_paths and prints the trusted_proxies and start-budget\n  note.\n- SQLite starters no longer write an empty rullst.db.\n- Privacy consumers write rullst-privacy with version_requirement and name\n  the expected requirement and cargo rullst upgrade when it differs.\n- A failed consumer write removes the empty directories it created.\n- SERVER_FUNCTIONS_REMOVED guidance names rullst::extract::Json.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(changelog): name the marked Apple callback line\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(cli): recognize the Apple callback by its path and keep one prerelease pin rule\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(cli): list only missing directories as created\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ci): run the workspace test shards on bash 3.2\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(cli): format only the generated project\n\n`cargo fmt --all` also passed every file of the path dependencies, which\nexceeds the length of a Windows command line.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T19:43:43-03:00",
+          "tree_id": "530c153cd56d40bc4608550bc20b700aaf3f24ad",
+          "url": "https://github.com/Rullst/Rullst/commit/42fb6b057b80b0a3eed1d9953378255207f36bef"
+        },
+        "date": 1797980877871,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 331,
+            "range": "± 1",
             "unit": "ns/iter"
           }
         ]
