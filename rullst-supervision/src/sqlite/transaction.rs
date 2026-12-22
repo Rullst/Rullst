@@ -157,12 +157,16 @@ impl<'a, C: Clock> Operation<'a, C> {
     /// current. When the clock has moved to a later second, the same
     /// transaction records that second, which takes the write lock: SQLite
     /// grants it only while no other connection holds it and nothing was
-    /// committed after the snapshot, so a result returned at the new second
-    /// never misses a change recorded at an earlier one. Otherwise SQLite
-    /// answers busy: the snapshot is dropped, the second is recorded in a
-    /// transaction of its own, which waits for the writer (and reports any
+    /// committed after the snapshot, so a successful result returned at the
+    /// new second never misses a change recorded at an earlier one. Otherwise
+    /// SQLite answers busy: the snapshot is dropped, the second is recorded in
+    /// a transaction of its own, which waits for the writer (and reports any
     /// other failure), and the read is stale. The time is checked before the
     /// commit and after it, as a write checks it.
+    ///
+    /// An error the read returns before calling this (`Forbidden`,
+    /// `Expired`, `Configuration`, …) skips the check, so it may come from a
+    /// stale snapshot; an error refuses, so that fails closed.
     pub async fn finish_read(mut self) -> Result<bool, Error> {
         self.now = self.check_time()?;
         let (clock, now, deadline) = (self.clock, self.now, self.deadline);

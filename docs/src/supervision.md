@@ -192,7 +192,11 @@ from resetting the write-ahead log, which then grows with the writes until
 one does. The store caps what a reset log keeps at 4 MiB (`PRAGMA
 journal_size_limit`), and `purge_expired` ends with a best-effort `PRAGMA
 wal_checkpoint(TRUNCATE)`, which empties the log once no read still uses an
-older snapshot; between purges the log can still grow with the write rate.
+older snapshot. Between purges, while reads keep overlapping, the log cannot
+reset and grows with the write rate: at about 700 writes a second it reached
+about 60 MB in a minute. On a busy store, run `purge_expired` every few
+seconds to once a minute; a store with pauses in its traffic resets the log
+on its own.
 SQL deletion does not erase copies in WAL, free pages or backups. Operators own
 file permissions, encryption, keys, backups and retention beyond these records.
 Restoring a stale database with its old epoch can restore revoked authority:
