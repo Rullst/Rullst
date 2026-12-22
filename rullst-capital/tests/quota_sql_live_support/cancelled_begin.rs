@@ -44,6 +44,10 @@ pub enum Server {
 /// the number of each run.
 pub const RUNS: usize = 256;
 
+/// Runs to their end that may count an operation's polls before it is
+/// dropped part-way.
+const MEASURING_RUNS: usize = 16;
+
 /// How many times every number of polls is tried: the waits of two runs can
 /// differ by a poll (an answer read in two parts).
 const ROUNDS: usize = 3;
@@ -128,11 +132,24 @@ where
     // The free connection is new to the operation: the probe marks it before
     // the run that prepares its statements.
     assert_outside_transaction(pool, server, &format!("{what}, before its first run")).await;
-    let (total, first) = to_its_end(operation(0), what).await;
-    assert!(total > 1, "{what}: finished without waiting for the server");
+    let (mut total, first) = to_its_end(operation(0), what).await;
     assert_outside_transaction(pool, server, &format!("{what}, run to its end")).await;
-
     let mut run = 1;
+    // SQLite answers from a worker thread, which can finish a statement
+    // before the poll that sent it checks for the answer, so a whole run can
+    // take a single poll. Count the polls of a few more runs and keep the
+    // most, so the drops below stop inside the waits a run can have.
+    while total == 1 && run < MEASURING_RUNS {
+        let (polls, _) = to_its_end(operation(run), what).await;
+        run += 1;
+        total = total.max(polls);
+        assert_outside_transaction(pool, server, &format!("{what}, run {run} to its end")).await;
+    }
+    assert!(
+        total > 1,
+        "{what}: finished without waiting for the server in {run} runs"
+    );
+
     for round in 0..ROUNDS {
         for polls in 1..total {
             let case = format!("{what}, dropped after {polls} of {total} polls (round {round})");

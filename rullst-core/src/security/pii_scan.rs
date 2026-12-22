@@ -40,10 +40,12 @@ fn has_card_run(bytes: &[u8]) -> bool {
             continue;
         }
         let before = bytes.get(..probe).unwrap_or_default();
+        // The other byte before the stretch may stay in the slice: before the
+        // first digit it changes nothing.
         let start = before
             .iter()
             .rposition(|byte| !is_run_byte(*byte))
-            .map_or(0, |other| other + 1);
+            .unwrap_or(0);
         let after = bytes.get(probe..).unwrap_or_default();
         let end = after
             .iter()
@@ -57,7 +59,8 @@ fn has_card_run(bytes: &[u8]) -> bool {
     false
 }
 
-/// Whether a stretch of digits, spaces and hyphens holds a card run, with
+/// Whether a stretch of digits, spaces and hyphens, after at most one other
+/// byte, holds a card run, with
 /// the run rules of `measure_digit_run`: digits separated by at most two
 /// consecutive separators; a third separator ends the run.
 fn stretch_has_card_run(stretch: &[u8]) -> bool {

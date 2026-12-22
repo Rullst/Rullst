@@ -116,6 +116,12 @@ The approval is consumed once. Its approver and bounded reason are recorded in
 authorized/success/failure audit events, while the payload itself is omitted to
 avoid duplicating secrets or personal data in the audit trail.
 
+`execute` is synchronous, and so is each record it makes: with
+`DurableToolAuditTrail` each one waits for a file flush (calls that run at the
+same time share one). From async code, run `execute` with
+`tokio::task::spawn_blocking` so the flush and the tool do not hold a runtime
+worker.
+
 The sink is called before and after execution. If it rejects the `Authorized`
 record, the tool does not run, a matching approval stays in the context for a
 retry after the sink recovers, and the call returns

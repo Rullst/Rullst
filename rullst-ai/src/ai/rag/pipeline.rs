@@ -237,7 +237,8 @@ where
                 0,
                 0,
                 0,
-            )?;
+            )
+            .await?;
             return Err(error);
         }
 
@@ -251,7 +252,8 @@ where
                     0,
                     0,
                     0,
-                )?;
+                )
+                .await?;
                 return Err(RagError::InvalidQuestion(
                     "embedding must contain finite values within the dimension limit".to_string(),
                 ));
@@ -264,7 +266,8 @@ where
                     0,
                     0,
                     0,
-                )?;
+                )
+                .await?;
                 return Err(RagError::Embedding(error));
             }
         };
@@ -283,7 +286,8 @@ where
                     0,
                     0,
                     0,
-                )?;
+                )
+                .await?;
                 return Err(RagError::Retrieval(error));
             }
         };
@@ -296,7 +300,8 @@ where
                 retrieved_count,
                 0,
                 0,
-            )?;
+            )
+            .await?;
             return Err(RagError::InvalidDocument(format!(
                 "retriever returned {retrieved_count} documents, exceeding the requested limit {}",
                 self.config.max_documents
@@ -314,7 +319,8 @@ where
                         retrieved_count,
                         0,
                         0,
-                    )?;
+                    )
+                    .await?;
                     return Err(error);
                 }
             };
@@ -326,7 +332,8 @@ where
                 retrieved_count,
                 0,
                 0,
-            )?;
+            )
+            .await?;
             return Err(RagError::NoContext);
         }
 
@@ -341,7 +348,8 @@ where
                 retrieved_count,
                 sources.len(),
                 context_chars,
-            )?;
+            )
+            .await?;
             return Err(RagError::Generation(error));
         }
         let answer = match self.client.prompt(&prompt).await {
@@ -354,7 +362,8 @@ where
                     retrieved_count,
                     sources.len(),
                     context_chars,
-                )?;
+                )
+                .await?;
                 return Err(RagError::Generation(AiError::ApiError(format!(
                     "provider answer must contain 1-{MAX_ANSWER_BYTES} bytes"
                 ))));
@@ -367,7 +376,8 @@ where
                     retrieved_count,
                     sources.len(),
                     context_chars,
-                )?;
+                )
+                .await?;
                 return Err(RagError::Generation(error));
             }
         };
@@ -379,11 +389,14 @@ where
             retrieved_count,
             sources.len(),
             context_chars,
-        )?;
+        )
+        .await?;
         Ok(RagAnswer { answer, sources })
     }
 
-    fn record(
+    /// Records through [`RagAuditSink::record_async`], so a durable trail's
+    /// write and flush do not hold the runtime worker.
+    async fn record(
         &self,
         tenant: &TenantContext,
         query_sha256: &str,
@@ -393,7 +406,7 @@ where
         context_chars: usize,
     ) -> Result<(), RagError> {
         self.audit
-            .record(RagAuditEvent {
+            .record_async(RagAuditEvent {
                 tenant_id: tenant.tenant_id.clone(),
                 query_sha256: query_sha256.to_string(),
                 retrieved_documents,
@@ -401,6 +414,7 @@ where
                 context_chars,
                 outcome,
             })
+            .await
             .map_err(|error| RagError::AuditUnavailable(error.to_string()))
     }
 }

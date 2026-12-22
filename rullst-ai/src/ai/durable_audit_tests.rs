@@ -231,10 +231,10 @@ fn a_failed_write_is_rolled_back_or_marks_the_writer_unhealthy() {
     };
     assert_eq!(
         recover_partial_write(&mut writable, 6, &failure),
-        Err(DurableAuditError::Io {
+        DurableAuditError::Io {
             operation: "append",
             kind: io::ErrorKind::WriteZero,
-        })
+        }
     );
     assert!(writable.healthy);
     assert_eq!(std::fs::read(&path).expect("read file"), b"header");
@@ -249,7 +249,7 @@ fn a_failed_write_is_rolled_back_or_marks_the_writer_unhealthy() {
     };
     assert_eq!(
         recover_partial_write(&mut read_only, 3, &failure),
-        Err(DurableAuditError::RecoveryFailed)
+        DurableAuditError::RecoveryFailed
     );
     assert!(!read_only.healthy);
     std::fs::remove_file(&path).expect("remove file");
@@ -263,7 +263,7 @@ fn a_partial_write_on_the_opened_file_is_rolled_back_and_the_next_frame_follows(
     let log = DurableAuditLog::<Note>::try_open(&path).expect("open");
     log.append(note(3)).expect("first append");
     {
-        let mut state = log.state.lock().expect("state");
+        let mut state = log.shared.state.lock().expect("state");
         let previous_bytes = state.bytes;
         // What a write that failed half-way through a frame leaves behind.
         state
@@ -273,10 +273,10 @@ fn a_partial_write_on_the_opened_file_is_rolled_back_and_the_next_frame_follows(
         let failure = io::Error::new(io::ErrorKind::WriteZero, "fixture");
         assert_eq!(
             recover_partial_write(&mut state, previous_bytes, &failure),
-            Err(DurableAuditError::Io {
+            DurableAuditError::Io {
                 operation: "append",
                 kind: io::ErrorKind::WriteZero,
-            })
+            }
         );
         assert!(state.healthy);
         let length = std::fs::metadata(&path).expect("metadata").len();

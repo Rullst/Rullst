@@ -71,3 +71,46 @@ fn restore_clears_a_marker_whose_live_value_is_unset() {
         "{generated}"
     );
 }
+
+/// Called directly, `force_delete()` and `restore()` run their body in their
+/// own transaction; joining a task-scoped one, in a savepoint of it.
+#[test]
+fn force_delete_and_restore_open_a_savepoint_only_in_a_callers_transaction() {
+    let generated = generated(parse_quote! {
+        struct Note { id: i32, deleted_at: Option<String> }
+    });
+    assert_eq!(
+        generated
+            .matches("let mut savepoint = (& mut * * tx) . begin () . await ? ;")
+            .count(),
+        2,
+        "{generated}"
+    );
+    for operation in ["force_delete", "restore"] {
+        assert!(
+            generated.contains(&format!(
+                "post_commit . run (self . __rullst_{operation}_in_tx (& mut transaction))"
+            )),
+            "{operation}: {generated}"
+        );
+        let with_tx = generated
+            .split_once(&format!("async fn __rullst_{operation}_with_tx"))
+            .expect("savepoint wrapper")
+            .1
+            .split_once(&format!("async fn __rullst_{operation}_in_tx"))
+            .expect("body")
+            .0;
+        for expected in [
+            "let mut savepoint = (& mut * * tx) . begin () . await ? ;",
+            &format!(". run (self . __rullst_{operation}_in_tx (& mut savepoint))"),
+            "savepoint . rollback () . await",
+            "savepoint . commit () . await ? ;",
+            "operation_callbacks . promote_to_parent () . await ? ;",
+        ] {
+            assert!(
+                with_tx.contains(expected),
+                "{operation} {expected}: {with_tx}"
+            );
+        }
+    }
+}
