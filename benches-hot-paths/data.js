@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797899935553,
+  "lastUpdate": 1797922956951,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst 13.1 Hot Paths Benchmark": [
@@ -8175,6 +8175,288 @@ window.BENCHMARK_DATA = {
             "name": "security_stack/browser_form/13.1",
             "value": 11574,
             "range": "± 235",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "901c61438bfc7b6e088b3c08f7157a470a38c05e",
+          "message": "feat(core): stream SQLite backup snapshots and lift the 256 MiB cap (#1059)\n\n* feat(core): stream SQLite backup snapshots and lift the 256 MiB cap\n\nBackups hash and upload the VACUUM INTO copy in 64 KiB buffers; restores\nwrite the download to their temporary file as it arrives, hashing on the\nblocking pool. S3/R2 PUTs are signed with the precomputed SHA-256, and\nsnapshots above 5 GiB go in parts with storage-multipart. Blocking jobs stop\nat the next chunk when their future is dropped and remove their file; a\ndropped upload in parts is aborted.\n\nmax_backup_bytes has no ceiling (default 64 MiB); backups check the pages\nin use before VACUUM INTO, restores check the recorded size before the\ndownload. Free space is checked before writing (statvfs,\nGetDiskFreeSpaceExW): new SqliteBackupError::InsufficientSpace.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(core): refresh fuzz lockfiles and move streamed copies out of async bodies\n\nThe new direct libc dependency of rullst-core is recorded in the fuzz\nlockfiles. The download copy and a test's polling loop move into plain\nfunctions run by the blocking job.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): cover the mutants the streamed snapshot diff left alive\n\nBoundary tests for the mock and live download limits and the free-space\ncheck, a transport failure kept apart from a changed file, the request\nbody's length and end, and a head recorded from small reads (now sliced\nwith saturating_sub). Variants compiled only without storage-multipart or\noff Linux are skipped by the all-features Linux campaign. Bunny, dropped\nand malformed-answer tests move to stream_more_tests.rs.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): skip the upload size check's delegation in all-features mutation runs\n\nWith storage-multipart, which the campaign always enables, every\ndestination accepts any size, so replacing the delegation with Ok(()) is\nequivalent there; the refusing build is covered by its own test.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(core): state what early answers and runtime shutdown leave, test the mock capacity\n\nThe spec no longer says a partial object never gets a record: a server\nthat answers before the whole body arrived can leave one, which a default\nrestore refuses. A dropped upload in parts is not aborted during runtime\nshutdown or during the abort after a failed part; the lifecycle rule\nremoves those parts. fits_mock is tested with sparse files instead of\nbeing skipped.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(core): let the last cancelled-restore attempt finish on a slow runner\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(core): remove a cancelled restore's temporary file on Windows after SQLite closes it\n\nA restore dropped during PRAGMA integrity_check or the WAL switch dropped\nits cleanup guard while SQLite still held the staged file open, and\nWindows refuses to delete an open file. The checks now run in a task that\nowns the guard, so it is dropped only after the connections are closed.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T03:34:24-03:00",
+          "tree_id": "89a5b05de7fb3da4c17a76f34432351cbdeb1c07",
+          "url": "https://github.com/Rullst/Rullst/commit/901c61438bfc7b6e088b3c08f7157a470a38c05e"
+        },
+        "date": 1797922950605,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "reference/fnv_table_1mib",
+            "value": 1097605,
+            "range": "± 4358",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reference/ascii_lowercase_1mib",
+            "value": 35925,
+            "range": "± 170",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/13.0",
+            "value": 2614,
+            "range": "± 86",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/13.1",
+            "value": 3256,
+            "range": "± 17",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/no_waf",
+            "value": 1088,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_96kib/13.0",
+            "value": 825517,
+            "range": "± 18887",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_96kib/13.1",
+            "value": 869856,
+            "range": "± 27846",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_96kib/13.0",
+            "value": 1806442,
+            "range": "± 61166",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_96kib/13.1",
+            "value": 5086667,
+            "range": "± 98790",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_1mib/13.0",
+            "value": 8427046,
+            "range": "± 13798",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_1mib/13.1",
+            "value": 8999709,
+            "range": "± 75131",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib/13.0",
+            "value": 18635786,
+            "range": "± 86049",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib/13.1",
+            "value": 53688697,
+            "range": "± 297548",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_s/13.0",
+            "value": 21392593,
+            "range": "± 82306",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_s/13.1",
+            "value": 63138915,
+            "range": "± 253110",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_concurrent/8x_crafted_text_1mib/13.0",
+            "value": 72709597,
+            "range": "± 832695",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_concurrent/8x_crafted_text_1mib/13.1",
+            "value": 207441134,
+            "range": "± 1923626",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf/generate_csrf_token",
+            "value": 109,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf/mask_csrf_token",
+            "value": 98,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csp_nonce/generate",
+            "value": 38,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csp_nonce/get_or_insert_and_read",
+            "value": 93,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reference/rng_base64_64b",
+            "value": 69,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/text_mint",
+            "value": 1482,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/text_cookie",
+            "value": 1346,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/post_verify",
+            "value": 1633,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/no_layers",
+            "value": 492,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/13.0",
+            "value": 2721,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/13.1",
+            "value": 2179,
+            "range": "± 16",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/no_layers",
+            "value": 557,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/13.0",
+            "value": 3053,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/13.1",
+            "value": 2574,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/no_layers",
+            "value": 567,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/13.0",
+            "value": 3213,
+            "range": "± 34",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/13.1",
+            "value": 2705,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/no_layers",
+            "value": 659,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/13.0",
+            "value": 3343,
+            "range": "± 25",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/13.1",
+            "value": 2768,
+            "range": "± 19",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/no_layers",
+            "value": 958,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/13.0",
+            "value": 5270,
+            "range": "± 25",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/13.1",
+            "value": 4878,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/no_layers",
+            "value": 1169,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/13.0",
+            "value": 7377,
+            "range": "± 30",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/13.1",
+            "value": 7779,
+            "range": "± 31",
             "unit": "ns/iter"
           }
         ]
