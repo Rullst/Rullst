@@ -278,7 +278,14 @@ fn time_grows_with_the_length_of_the_text() {
         (0..5).map(|_| run()).min().unwrap_or_default()
     };
     for (index, shape) in shapes.iter().enumerate() {
-        let (short, long) = (time(&shape(1 << 16)), time(&shape(1 << 18)));
-        assert!(long < 9 * short, "shape {index}: {short:?}, then {long:?}");
+        // A busy machine can slow one of two measurements down; time that
+        // grows with the square of the length is too long in every round.
+        let (short, long) = (shape(1 << 16), shape(1 << 18));
+        let rounds = std::iter::repeat_with(|| (time(&short), time(&long)));
+        let slow: Vec<_> = rounds
+            .take(5)
+            .take_while(|(short, long)| *long >= 9 * *short)
+            .collect();
+        assert!(slow.len() < 5, "shape {index}: {slow:?}");
     }
 }
