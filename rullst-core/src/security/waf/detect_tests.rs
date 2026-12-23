@@ -51,6 +51,19 @@ fn collapse_merges_whitespace_and_strips_only_closed_comments() {
 }
 
 #[test]
+fn a_comment_starts_with_both_bytes_side_by_side() {
+    for (text, found) in [
+        ("a /* b", true),
+        ("/*", true),
+        ("a / * b", false),
+        ("*/", false),
+        ("", false),
+    ] {
+        assert_eq!(contains(text.as_bytes(), b"/*"), found, "{text:?}");
+    }
+}
+
+#[test]
 fn a_vertical_tab_is_whitespace_under_the_13_1_rules_only() {
     for comments in [Comments::Keep, Comments::Erase, Comments::Unwrap] {
         let text = b"a\x0b\x0bb \x0b/*!c\x0bd*/";

@@ -122,6 +122,8 @@ fn words_alone_are_left_to_what_precedes_the_call() {
 #[test]
 fn numbers_expressions_and_literals_are_calls() {
     for text in [
+        // A `?` behind a value is no parameter, and the rest is still read.
+        "id ? $x)",
         "5)",
         "5",
         "0.5)",
@@ -259,7 +261,7 @@ fn a_benchmark_is_idle_with_small_numbers_only() {
 #[test]
 fn a_cut_argument_is_prose_only_by_what_it_holds() {
     let cut = |text: &str| read(text.as_bytes(), Rest::Cut, false);
-    for text in ["see below and", "5 minutes of", "8h of it"] {
+    for text in ["see below and", "5 minutes of", "8h of it", "/etc/hosts"] {
         assert_eq!(cut(text), Reading::Prose, "{text:?}");
     }
     for text in ["see below", "well", "5", "5 ", "6-8", "8h of", "pi()", ""] {

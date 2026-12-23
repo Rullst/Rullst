@@ -51,6 +51,9 @@ const ADDED: &[&str] = &[
     "1;update--\nx set a=1",
     "1;update x--\nset a=1",
     "1;--\nupdate x set a=1",
+    // Too short for the `statements` module.
+    "1;update--\nx set",
+    "1;update a.docs--\nset it",
     "1 union#&#10;select x",
     "1 union%23%0aselect 1",
     // A server executes such a comment or skips it, by its version.
@@ -206,6 +209,38 @@ fn a_pair_needs_a_comment_and_is_bounded() {
     let update = |length: usize| format!("; update#\n{} set", "a".repeat(length));
     assert!(pair(&update(NAME_WINDOW)));
     assert!(!pair(&update(NAME_WINDOW + 1)));
+}
+
+/// The `statements` module reads most of these as well, at a higher cost.
+#[test]
+fn a_verb_and_its_second_word_are_enough_for_a_statement() {
+    let found = |text: &str| {
+        let separators = Separators::of(text.as_bytes(), 0);
+        let budget = Budget::of(text.len());
+        let source = Source::new(text.as_bytes(), &separators, Dialect::MySql, &budget);
+        statement(source, 1, &Gap::at(source, 1))
+    };
+    for (verb, second) in [
+        ("drop", "table"),
+        ("create", "user"),
+        ("alter", "database"),
+        ("truncate", "table"),
+        ("delete", "from"),
+        ("insert", "into"),
+        ("declare", "@a"),
+        ("select", "*"),
+        ("select", "1"),
+        ("update", "x set"),
+        ("update", "a.x set"),
+    ] {
+        assert!(found(&format!(";{verb}#\n{second}")), "{verb} {second}");
+        assert!(found(&format!(";#\n{verb} {second}")), "{verb} {second}");
+        assert!(!found(&format!(";{verb} {second}")), "{verb} {second}");
+        assert!(
+            !found(&format!(";{verb}#\nthe {second}")),
+            "{verb} {second}"
+        );
+    }
 }
 
 /// The cheap test in the scan misses no pair.
