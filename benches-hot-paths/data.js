@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797988550902,
+  "lastUpdate": 1797989273531,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst 13.1 Hot Paths Benchmark": [
@@ -9867,6 +9867,288 @@ window.BENCHMARK_DATA = {
             "name": "security_stack/browser_form/13.1",
             "value": 11670,
             "range": "± 82",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d1c5812bd0aa161cb8688ed516eb787bab989023",
+          "message": "fix(orm): report a transaction the database ended instead of committing what follows (#1121)\n\n* fix(orm): pre-create the absolute file of a sqlite://// DSN\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): refuse statements after the database ended a managed transaction\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* feat(orm): add Orm::ensure_in_transaction for work that needs a transaction\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): apply the review of ended transactions and add strict transactions\n\n- a refused raw statement also stops the final commit\n- a deadlock is recognized by its error number, not by SQLSTATE 40xxx\n- a PostgreSQL transaction that SQLx rolled back fails for every\n  application; later ORM calls after an error are not sent\n- PostgreSQL's discarded commit and raw COMMIT/ROLLBACK keep their 13.0\n  result, with a warning, unless [app] behavior = \"13.1\",\n  OrmConfig::with_strict_transactions or Orm::set_strict_transactions\n- the scan reads nested, `#` and `/*! */` comments, BEGIN NOT ATOMIC and\n  every statement of a SQLite text\n- #[rullst_orm::test] has the same checks; a held handle no longer hangs\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* chore(core): drop a needless borrow in the pool configuration\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): let raw SQL repair a failed PostgreSQL transaction\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(orm): state when an ended transaction is an error\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(orm): expect PostgreSQL's own refusal of plain statements\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(orm): list transaction control outside Orm::raw as not detected\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* feat(orm): report a strict transaction that a macro statement ended\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ci): run the workspace test shards on bash 3.2\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* refactor(orm): decide the macro check's exemption in one function\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): let MySQL migrations ignore errors after their DDL as in 13.0\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(cli): format only the generated project\n\n`cargo fmt --all` also passed every file of the path dependencies, which\nexceeds the length of a Windows command line.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(orm): name the migration exception in the changelog\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(orm): cover the macro check's switch and the audit insert on PostgreSQL\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(orm): cover dropping a native enum outside a transaction\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(orm): refuse every generated write after a lost transaction\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T22:18:18-03:00",
+          "tree_id": "e99f266e8dbff0d2be56a66c29204577e6f46624",
+          "url": "https://github.com/Rullst/Rullst/commit/d1c5812bd0aa161cb8688ed516eb787bab989023"
+        },
+        "date": 1797989266143,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "reference/fnv_table_1mib",
+            "value": 993406,
+            "range": "± 33200",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reference/ascii_lowercase_1mib",
+            "value": 26617,
+            "range": "± 979",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/13.0",
+            "value": 2213,
+            "range": "± 83",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/13.1",
+            "value": 2682,
+            "range": "± 196",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/no_waf",
+            "value": 970,
+            "range": "± 55",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_96kib/13.0",
+            "value": 660859,
+            "range": "± 7929",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_96kib/13.1",
+            "value": 690879,
+            "range": "± 5789",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_96kib/13.0",
+            "value": 1325855,
+            "range": "± 7781",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_96kib/13.1",
+            "value": 3878512,
+            "range": "± 109834",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_1mib/13.0",
+            "value": 6992948,
+            "range": "± 215594",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_1mib/13.1",
+            "value": 7483646,
+            "range": "± 187933",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib/13.0",
+            "value": 13984510,
+            "range": "± 100425",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib/13.1",
+            "value": 41522623,
+            "range": "± 458895",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_s/13.0",
+            "value": 16307459,
+            "range": "± 174826",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_s/13.1",
+            "value": 50449527,
+            "range": "± 1446875",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_concurrent/8x_crafted_text_1mib/13.0",
+            "value": 58184628,
+            "range": "± 684586",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_concurrent/8x_crafted_text_1mib/13.1",
+            "value": 171489856,
+            "range": "± 1058333",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf/generate_csrf_token",
+            "value": 94,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf/mask_csrf_token",
+            "value": 79,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csp_nonce/generate",
+            "value": 33,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csp_nonce/get_or_insert_and_read",
+            "value": 84,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reference/rng_base64_64b",
+            "value": 67,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/text_mint",
+            "value": 1395,
+            "range": "± 44",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/text_cookie",
+            "value": 1205,
+            "range": "± 32",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/post_verify",
+            "value": 1441,
+            "range": "± 158",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/no_layers",
+            "value": 466,
+            "range": "± 21",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/13.0",
+            "value": 2454,
+            "range": "± 145",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/13.1",
+            "value": 1996,
+            "range": "± 99",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/no_layers",
+            "value": 521,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/13.0",
+            "value": 2618,
+            "range": "± 109",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/13.1",
+            "value": 2271,
+            "range": "± 62",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/no_layers",
+            "value": 543,
+            "range": "± 36",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/13.0",
+            "value": 2754,
+            "range": "± 201",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/13.1",
+            "value": 2367,
+            "range": "± 31",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/no_layers",
+            "value": 599,
+            "range": "± 19",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/13.0",
+            "value": 2909,
+            "range": "± 34",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/13.1",
+            "value": 2494,
+            "range": "± 55",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/no_layers",
+            "value": 896,
+            "range": "± 23",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/13.0",
+            "value": 4301,
+            "range": "± 134",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/13.1",
+            "value": 3959,
+            "range": "± 178",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/no_layers",
+            "value": 1099,
+            "range": "± 40",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/13.0",
+            "value": 5984,
+            "range": "± 189",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/13.1",
+            "value": 6483,
+            "range": "± 74",
             "unit": "ns/iter"
           }
         ]
