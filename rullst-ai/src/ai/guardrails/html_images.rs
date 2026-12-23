@@ -21,6 +21,9 @@
 //! tokenizer reads, and what parsers that read attributes differently could
 //! find.
 //!
+//! An `image` tag that holds an address or a `[` anywhere is refused: a
+//! renderer that finds links in raw tags writes an `href` there.
+//!
 //! A source is local only when, as written and with HTML character
 //! references decoded, it has no `:` (so no scheme: `data:` is refused as a
 //! Markdown destination is) and neither it nor any space- or
@@ -46,37 +49,47 @@ const MAX_SWEPT_VALUES: usize = 64;
 
 /// Longest value the sweep reads; one that does not end within it is
 /// remote.
-const MAX_SWEPT_VALUE_BYTES: usize = 4_096;
+pub(super) const MAX_SWEPT_VALUE_BYTES: usize = 4_096;
 
 /// Whether the lowercased `text` holds an image tag with a source that is
 /// not certainly local.
 pub(super) fn has_remote_image(text: &str) -> bool {
     let mut inspected = 0;
+    // Where the swept text ends. A tag that ends within it needs no sweep of
+    // its own: the pairs after its name were read there, with values that
+    // run at least as far.
+    let mut swept = 0;
     for (start, _) in text.match_indices('<') {
         let rest = &text[start + 1..];
         let Some(name) = opened_element(rest) else {
             continue;
         };
+        // Every pair to the end was read; only the rule for `image` is left.
+        if swept == text.len() && name != "image" {
+            continue;
+        }
         inspected += 1;
         if inspected > MAX_INSPECTED_TAGS {
             return true;
         }
-        match judge_tag(&rest[name.len()..]) {
-            Verdict::Remote => return true,
-            // The sweep of a tag that runs to the end of the text has read
-            // every source pair of the tags after it, whole.
-            Verdict::LocalToEnd => return false,
-            Verdict::Local => {}
+        let tag = &rest[name.len()..];
+        let region = tag_end(tag).max(lenient_end(tag));
+        if name == "image" && holds_link(&tag[..region]) {
+            return true;
+        }
+        let end = text.len() - tag.len() + region;
+        if !(swept..end).is_empty() {
+            if sweep(&tag[..region]) {
+                return true;
+            }
+            swept = end;
+        }
+        if name == "image" && end == text.len() {
+            // The tags after this one stand in it.
+            return false;
         }
     }
     false
-}
-
-enum Verdict {
-    Remote,
-    Local,
-    /// Local, and the tag's reading reached the end of the text.
-    LocalToEnd,
 }
 
 /// Whether the lowercased `text` could hold an image for this reader: a
@@ -101,16 +114,12 @@ fn opens_element(rest: &str, name: &str) -> bool {
     })
 }
 
-/// Judges the tag whose attributes start at `tag`.
-fn judge_tag(tag: &str) -> Verdict {
-    let region = tag_end(tag).max(lenient_end(tag));
-    if sweep(&tag[..region]) {
-        Verdict::Remote
-    } else if region == tag.len() {
-        Verdict::LocalToEnd
-    } else {
-        Verdict::Local
-    }
+/// Whether an address or a `[` stands in `region`: a renderer can write a
+/// link there, whose `href` an SVG image loads.
+fn holds_link(region: &str) -> bool {
+    ["http:", "https:", "ftp:", "www.", "["]
+        .iter()
+        .any(|start| region.contains(start))
 }
 
 fn is_source(name: &str) -> bool {
@@ -118,7 +127,7 @@ fn is_source(name: &str) -> bool {
 }
 
 /// HTML white space; the tokenizer reads a carriage return as a line feed.
-const fn is_space(byte: u8) -> bool {
+pub(super) const fn is_space(byte: u8) -> bool {
     matches!(byte, b'\t' | b'\n' | b'\x0C' | b'\r' | b' ')
 }
 
@@ -126,7 +135,7 @@ fn is_space_char(character: char) -> bool {
     u8::try_from(character).is_ok_and(is_space)
 }
 
-/// The byte index after the `>` that ends a start tag whose attributes
+/// The byte index of the `>` that ends a start tag whose attributes
 /// start at `tag`, as the HTML tokenizer reads them, or the length of `tag`
 /// when it never closes. A quote opens a value only right after an
 /// attribute name's `=`; a `/` between attributes and a first `=` in a name
@@ -148,14 +157,16 @@ fn tag_end(tag: &str) -> usize {
         }
         match byte(index) {
             None => return bytes.len(),
-            Some(b'>') => return index + 1,
+            Some(b'>') => return index,
             Some(_) => {}
         }
         // The name: its first character is part of it even when it is `=`.
-        index += 1;
-        while byte(index).is_some_and(|b| !is_space(b) && !matches!(b, b'/' | b'>' | b'=')) {
-            index += 1;
-        }
+        index = bytes
+            .iter()
+            .enumerate()
+            .skip(index + 1)
+            .find(|(_, b)| is_space(**b) || matches!(b, b'/' | b'>' | b'='))
+            .map_or(bytes.len(), |(end, _)| end);
         index = skip_spaces(index);
         if byte(index) != Some(b'=') {
             continue;
@@ -177,7 +188,7 @@ fn tag_end(tag: &str) -> usize {
 }
 
 /// Where the tag ends for a reader that takes `"`, `'` or a backtick
-/// anywhere as the start of a quoted run: after the first `>` outside such a
+/// anywhere as the start of a quoted run: at the first `>` outside such a
 /// run, or at the end of `tag`.
 fn lenient_end(tag: &str) -> usize {
     let mut quote = None;
@@ -186,7 +197,7 @@ fn lenient_end(tag: &str) -> usize {
             Some(open) if byte == open => quote = None,
             Some(_) => {}
             None if matches!(byte, b'"' | b'\'' | b'`') => quote = Some(byte),
-            None if byte == b'>' => return index + 1,
+            None if byte == b'>' => return index,
             None => {}
         }
     }
@@ -235,7 +246,7 @@ fn sweep(region: &str) -> bool {
 /// The value at the start of `rest`, up to the first byte that `ends` it or
 /// the end of `rest`; `None` when it is longer than
 /// [`MAX_SWEPT_VALUE_BYTES`].
-fn swept_value(rest: &str, ends: impl Fn(u8) -> bool) -> Option<&str> {
+pub(super) fn swept_value(rest: &str, ends: impl FnMut(u8) -> bool) -> Option<&str> {
     match rest.bytes().take(MAX_SWEPT_VALUE_BYTES + 1).position(ends) {
         Some(end) => Some(&rest[..end]),
         None if rest.len() <= MAX_SWEPT_VALUE_BYTES => Some(rest),
@@ -244,7 +255,7 @@ fn swept_value(rest: &str, ends: impl Fn(u8) -> bool) -> Option<&str> {
 }
 
 /// Whether `value` is certainly local, as written and decoded.
-fn local_source(value: &str) -> bool {
+pub(super) fn local_source(value: &str) -> bool {
     local_parts(value) && decode_html(value).is_some_and(|decoded| local_parts(&decoded))
 }
 

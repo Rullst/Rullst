@@ -11,8 +11,11 @@ mod boundary_tests;
 mod html_images;
 #[cfg(test)]
 mod html_tests;
+mod markdown_attribute_values;
+mod markdown_attributes;
 #[cfg(test)]
 mod markdown_blocks_tests;
+mod markdown_code;
 mod markdown_decode;
 mod markdown_images;
 mod markdown_parser;

@@ -2709,7 +2709,19 @@ Most applications have nothing to change.
   refuses 3 Markdown sections more (one changelog section, in three
   versions of a crate). A text for which these readings cannot be made
   within their bounds is refused too, such as one with more than three
-  definitions holding a `!` near an image. It also refuses raw HTML `img`, `image`, `source`,
+  definitions holding a `!` near an image. An attribute that loads an
+  address or runs a script is refused as well where it stands in braces, in
+  a paragraph with a link or image, or on a line that opens a code block,
+  table or directive, because some renderers write such text into HTML
+  attributes. Fenced blocks of backticks at the left margin with a language
+  name or nothing else behind them, and code spans outside brackets, are
+  not judged for it; an indented fenced block, such as one in a list item,
+  is, and so is one where renderers may disagree about where it starts or
+  ends. It refuses 4 of 19,837 Markdown sections from npm packages, none
+  of 48,678 from crates.io and 24 of 5,500 whole `.rs` files that
+  were accepted before, such as text that names an event
+  handler with its value, without code marks, beside a link. It also
+  refuses raw HTML `img`, `image`, `source`,
   `input`, `video` and `audio` tags whose source attributes are not
   certainly local, `data:` URLs included, wherever they stand. Such a text
   that 13.0.0 accepted, such as a prompt or retrieved passage that quotes a
