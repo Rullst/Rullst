@@ -94,7 +94,7 @@ const RARE: &[&[u8]] = &[
     b"xor",
 ];
 
-const LITERALS: &[&[u8]] = &[
+pub(super) const LITERALS: &[&[u8]] = &[
     b"true",
     b"false",
     b"null",

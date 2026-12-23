@@ -26,15 +26,18 @@ mod detect;
 mod entities;
 mod fields;
 mod first_byte;
+mod forms;
 mod head;
 mod in_flight;
 mod json;
 mod pairs;
+mod parts;
 mod prose;
 mod report;
 mod rule;
 mod ruleset;
 mod separators;
+mod statements;
 mod text;
 mod truncate;
 

@@ -11,23 +11,21 @@
 //! Without a comment the detector's own scan judges the pair, so a comment is
 //! required here.
 
+use std::cell::Cell;
+
 use super::clause::is_glued_to_a_value;
 use super::detect::{
     SCHEMA_OBJECTS, STATEMENT_VERB_STARTS, is_word_byte, run_end, skip_spaces, verb_at, word_at,
 };
+use super::forms::{Form, forms_of};
 use super::separators::{Run, dropped_number, executable_content, is_space};
-use super::truncate::empties_tables;
+use super::statements::completes;
 
 /// Whether a comment follows the first word of a pair, or a `;` or the verb
 /// behind it, at `at` in the collapsed text: the cheap test in the detector's
 /// one scan, without which [`pair_at`] finds nothing.
 pub(super) fn may_be_split(text: &[u8], at: usize) -> bool {
-    let comment = |at: usize| {
-        matches!(
-            text.get(skip_spaces(text, at)..),
-            Some([b'/', b'*', ..] | [b'*', b'/', ..] | [b'-', b'-', ..] | [b'#', ..])
-        )
-    };
+    let comment = |at: usize| meets_comment(text, skip_spaces(text, at));
     if !first_word(text, at) {
         return false;
     }
@@ -38,7 +36,8 @@ pub(super) fn may_be_split(text: &[u8], at: usize) -> bool {
             if comment(verb) {
                 return true;
             }
-            // The name after `update` stands between two gaps.
+            // The name after `update` stands between two gaps. Behind other
+            // words the detector looks for a comment as it reads them.
             comment(letters(verb)) || word_at(text, verb, "update").is_some()
         }
         b'u' => {
@@ -52,6 +51,14 @@ pub(super) fn may_be_split(text: &[u8], at: usize) -> bool {
         }
         _ => comment(letters(at)),
     }
+}
+
+/// Whether a comment starts at `at`, or one that a server executes ends there.
+pub(super) fn meets_comment(text: &[u8], at: usize) -> bool {
+    matches!(
+        text.get(at..),
+        Some([b'/', b'*', ..] | [b'*', b'/', ..] | [b'-', b'-', ..] | [b'#', ..])
+    )
 }
 
 /// Whether the first word of a pair, or the `;` before a statement, stands at
@@ -149,7 +156,13 @@ impl Gap {
                     .get(content..text.len().min(content + COMMENT))
                     .and_then(|content| content.windows(2).position(|pair| pair == b"*/"));
                 match end {
-                    Some(end) => push(content + end + 2),
+                    Some(end) => {
+                        push(content + end + 2);
+                        // PostgreSQL ends it behind the comments in it.
+                        if run(content + end + 2).end() != read.end() {
+                            push(read.end());
+                        }
+                    }
                     None => gap.beyond = true,
                 }
             } else if text
@@ -294,19 +307,17 @@ fn statement_at(
     split: bool,
 ) -> bool {
     let (verb, end) = verb_at(text, at);
-    let then = |test: &dyn Fn(usize) -> bool| {
-        let gap = Gap::at(text, run, end);
-        (split || gap.comment) && gap.leads_to(test)
-    };
+    let forms = forms_of(verb);
+    if forms.is_empty() && !matches!(verb, b"declare" | b"exec" | b"shutdown") {
+        return false;
+    }
+    let gap = Gap::at(text, run, end);
+    let then = |test: &dyn Fn(usize) -> bool| (split || gap.comment) && gap.leads_to(test);
     let words = |seconds: &[&str]| then(&|at| any_word(text, at, seconds).is_some());
     let byte_of = |at: usize, bytes: &[u8]| text.get(at).is_some_and(|byte| bytes.contains(byte));
-    match verb {
+    let recognised = match verb {
         b"drop" | b"create" | b"alter" => words(SCHEMA_OBJECTS),
-        b"truncate" => {
-            // The words without a comment are the detector's.
-            let skip = |at: usize| run(at).end();
-            words(&["table"]) || then(&|at| empties_tables(text, &skip, at))
-        }
+        b"truncate" => words(&["table"]),
         b"delete" => words(&["from"]),
         b"insert" => words(&["into"]),
         b"declare" => then(&|at| byte_of(at, b"@")),
@@ -325,8 +336,7 @@ fn statement_at(
                     || word_at(text, next.end(), "with").is_some())
         }
         b"update" => {
-            let table = Gap::at(text, run, end);
-            table.leads_to(|at| {
+            gap.leads_to(|at| {
                 let name = text
                     .iter()
                     .skip(at)
@@ -334,12 +344,130 @@ fn statement_at(
                     .take_while(|byte| is_word_byte(**byte) || **byte == b'.')
                     .count();
                 // Without a name it is empty, and no `set` follows.
-                let gap = Gap::at(text, run, at + name);
-                (split || table.comment || gap.comment)
-                    && gap.leads_to(|at| word_at(text, at, "set").is_some())
+                let set = Gap::at(text, run, at + name);
+                (split || gap.comment || set.comment)
+                    && set.leads_to(|at| word_at(text, at, "set").is_some())
             })
         }
         _ => false,
+    };
+    recognised
+        || ((split || holds_comment(text, end)) && completes_somehow(text, run, &gap, forms, end))
+}
+
+/// How far a comment is looked for in a statement; one that is longer counts as
+/// having one.
+const STATEMENT: usize = 256;
+
+/// Whether the statement that goes on at `at` may hold a comment, or a `;` in
+/// quotes. The detector has read one that does not.
+fn holds_comment(text: &[u8], at: usize) -> bool {
+    let rest = text.get(at..).unwrap_or_default();
+    let rest = rest.get(..STATEMENT).unwrap_or(rest);
+    rest.len() == STATEMENT && !rest.contains(&b';')
+        || rest
+            .iter()
+            .take_while(|byte| **byte != b';')
+            .any(|byte| b"#-/*`\"'".contains(byte))
+}
+
+/// Whether one of the `forms` stands behind the verb that ends at `end`, as one of the servers reads the comments in it.
+fn completes_somehow(
+    text: &[u8],
+    run: &impl Fn(usize) -> Run,
+    gap: &Gap,
+    forms: &[Form],
+    end: usize,
+) -> bool {
+    let undecided = Cell::new(false);
+    let skip = |at: usize| {
+        if !may_separate(text, at) {
+            return at;
+        }
+        let run = run(at);
+        let closes = text
+            .get(run.end()..)
+            .is_some_and(|rest| rest.starts_with(b"*/"));
+        undecided.set(undecided.get() || closes || run.executable().is_some());
+        run.end()
+    };
+    gap.leads_to(|at| completes(text, &skip, forms, at))
+        || (undecided.get()
+            && [Server::MySql, Server::MariaDb]
+                .into_iter()
+                .any(|server| completes(text, &|at| server.skip(text, run, at), forms, end)))
+}
+
+/// Whether separators, or the end of a comment, may start at `at`: at most
+/// places none do.
+fn may_separate(text: &[u8], at: usize) -> bool {
+    text.get(at)
+        .is_some_and(|byte| is_space(*byte) || b"#-/*".contains(byte))
+}
+
+/// Who executes a comment, by its form and version.
+#[derive(Clone, Copy)]
+enum Server {
+    MySql,
+    MariaDb,
+}
+
+impl Server {
+    /// Whether the comment at `opener`, whose content starts at `content`, is
+    /// executed. The versions are those that exist: `/*!99999` is written to
+    /// be skipped by all.
+    fn executes(self, text: &[u8], opener: usize, content: usize) -> bool {
+        let head = text.get(opener..content).unwrap_or_default();
+        let version =
+            head.iter()
+                .filter(|byte| byte.is_ascii_digit())
+                .fold(0_u32, |version, digit| {
+                    version
+                        .saturating_mul(10)
+                        .saturating_add(u32::from(digit - b'0'))
+                });
+        match self {
+            Self::MySql => !head.contains(&b'm') && version < 99_000,
+            Self::MariaDb => {
+                version < 50_700
+                    || (100_000..200_000).contains(&version)
+                    || (head.contains(&b'm') && version < 99_000)
+            }
+        }
+    }
+
+    /// The offset after the separators at `at`, with the comments that this
+    /// server executes read as text.
+    fn skip(self, text: &[u8], run: &impl Fn(usize) -> Run, mut at: usize) -> usize {
+        for _ in 0..PLACES {
+            if !may_separate(text, at) {
+                break;
+            }
+            let read = run(at);
+            at = if let Some(opener) = read.executable()
+                && let Some(content) = executable_content(text, opener)
+            {
+                if self.executes(text, opener, content) {
+                    content
+                } else {
+                    let end = text
+                        .get(content..text.len().min(content + COMMENT))
+                        .and_then(|content| content.windows(2).position(|pair| pair == b"*/"));
+                    match end {
+                        Some(end) => content + end + 2,
+                        None => return read.end(),
+                    }
+                }
+            } else if text
+                .get(read.end()..)
+                .is_some_and(|rest| rest.starts_with(b"*/"))
+            {
+                read.end() + 2
+            } else {
+                return read.end();
+            };
+        }
+        at
     }
 }
 

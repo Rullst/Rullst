@@ -20,9 +20,14 @@ pub(super) fn empties_tables(text: &[u8], skip: &impl Fn(usize) -> usize, at: us
     let mut at = skip(at);
     if let Some(end) = word_at(text, at, "only") {
         at = skip(end);
+        // `only (a)`
+        if text.get(at) == Some(&b'(') {
+            return name_end(text, skip, skip(at + 1))
+                .is_some_and(|(_, end)| text.get(skip(end)) == Some(&b')'));
+        }
     }
     for _ in 0..TABLES {
-        let Some(end) = name_end(text, skip, at) else {
+        let Some((_, end)) = name_end(text, skip, at) else {
             return false;
         };
         // PostgreSQL writes `name *` for a table with its descendants.
@@ -38,20 +43,31 @@ pub(super) fn empties_tables(text: &[u8], skip: &impl Fn(usize) -> usize, at: us
     true
 }
 
-/// The offset after a table name with its qualifiers.
-fn name_end(text: &[u8], skip: &impl Fn(usize) -> usize, at: usize) -> Option<usize> {
+/// Where the last part of a table name with its qualifiers starts, and the
+/// offset after it.
+pub(super) fn name_end(
+    text: &[u8],
+    skip: &impl Fn(usize) -> usize,
+    at: usize,
+) -> Option<(usize, usize)> {
     // MariaDB reads `.a` as a table of the current database.
     let first = text.get(at).filter(|byte| **byte == b'.');
-    let mut end = part_end(text, first.map_or(at, |_| skip(at + 1)))?;
+    let mut last = first.map_or(at, |_| skip(at + 1));
+    let mut end = part_end(text, last)?;
     // A server, a database, a schema and a table at most.
     for _ in 0..3 {
         let dot = skip(end);
         if text.get(dot) != Some(&b'.') {
             break;
         }
-        end = part_end(text, skip(dot + 1))?;
+        let part = skip(dot + 1);
+        // `a.*` ends before the point.
+        let Some(part_end) = part_end(text, part) else {
+            break;
+        };
+        (last, end) = (part, part_end);
     }
-    Some(end)
+    Some((last, end))
 }
 
 /// The offset after one name, in quotes or not. Digits alone are none.
@@ -81,7 +97,7 @@ fn part_end(text: &[u8], at: usize) -> Option<usize> {
 }
 
 /// Whether the statement ends at `at`, behind at most a few options.
-fn ends(text: &[u8], skip: &impl Fn(usize) -> usize, mut at: usize) -> bool {
+pub(super) fn ends(text: &[u8], skip: &impl Fn(usize) -> usize, mut at: usize) -> bool {
     for _ in 0..OPTIONS {
         let option = ["cascade", "restrict", "nowait"]
             .iter()

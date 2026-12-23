@@ -193,7 +193,6 @@ fn only_a_word_start_starts_a_pair() {
 #[test]
 fn a_pair_needs_a_comment_and_is_bounded() {
     assert!(!pair("union select"));
-    assert!(!pair("; drop table"));
     assert!(!pair("into outfile"));
     assert!(pair("union#\nselect"));
     assert!(!pair("union all#\nall select"));

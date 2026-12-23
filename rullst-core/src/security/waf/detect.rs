@@ -19,8 +19,11 @@
 //! matched (the `additions` module) are signatures as well, and so are
 //! function calls and word pairs whose parts whitespace, comments or quotes
 //! keep apart (the `calls` and `pairs` modules), `union` glued to a number and
-//! `truncate` without `table` (the `truncate` module). These additions refuse text
+//! statements with the words that a server
+//! lets stand in them or without those it does not need (the `statements` module). These additions refuse text
 //! 13.0.0 accepted, which is why `[app] behavior` selects them.
+
+use std::cell::Cell;
 
 use super::Ruleset;
 use super::additions::{event_handler_attr, script_scheme, split_scheme_at, svg_tag};
@@ -30,8 +33,9 @@ use super::collapse::{Comments, collapse, contains, needs_whitespace_collapse};
 use super::context::{script_scheme_at, sleep_probe};
 use super::entities::{decode_ascii_html_entities, has_reference};
 use super::first_byte::FirstByteIndex;
-use super::pairs::may_be_split;
-use super::truncate::empties_tables;
+use super::forms::forms_of;
+use super::pairs::{may_be_split, meets_comment};
+use super::statements::completes;
 
 /// Cross-site scripting signatures, matched as substrings. `javascript:` is
 /// one too, where [`has_script_scheme`](super::context::has_script_scheme)
@@ -162,6 +166,9 @@ struct Seen {
     function: bool,
     /// The first word of a pair of the `pairs` module and a comment.
     pair: bool,
+    /// Whether the forms of the `statements` module were judged in the text
+    /// with its comments, as each server reads them.
+    forms_judged: bool,
 }
 
 impl Seen {
@@ -185,9 +192,14 @@ impl Seen {
     }
 }
 
-/// [`scan`] of a text whose `javascript:` is judged in another one.
+/// [`scan`] of a text whose `javascript:` and statement forms are judged in
+/// another one, the same with its comments.
 fn matches_signature(text: &[u8], rules: Ruleset) -> bool {
-    scan(text, rules, &mut Seen::default())
+    let mut seen = Seen {
+        forms_judged: true,
+        ..Seen::default()
+    };
+    scan(text, rules, &mut seen)
 }
 
 /// One scan of `text`: at each offset, the substring signatures and the
@@ -216,7 +228,7 @@ static SHELL_COMMAND_INDEX: FirstByteIndex = FirstByteIndex::of(SHELL_COMMANDS);
 const QUOTE_BREAKOUT_STARTS: &[u8] = b"-/#aox|&";
 
 /// The first bytes of the statements [`chains_statement`] recognises.
-pub(super) const STATEMENT_VERB_STARTS: &[u8] = b"acdeistu";
+pub(super) const STATEMENT_VERB_STARTS: &[u8] = b"acdeirstuw";
 
 /// Checks the structures that start at `at`. What only the text before
 /// collapsing can confirm is recorded in `seen`: `javascript:` and, under the
@@ -244,7 +256,7 @@ fn structural_match(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen) -> 
         (b'\'' | b'"', _) => quote_breaks_out(text, at),
         (b';', _) => {
             seen.note_pair(text, at, rules);
-            chains_statement(text, at + 1, rules) || runs_command(text, at + 1)
+            chains_statement(text, at + 1, rules, seen) || runs_command(text, at + 1)
         }
         (b'|' | b'`', _) => runs_command(text, at + 1),
         (b'&', Some(b'&')) => runs_command(text, at + 2),
@@ -359,7 +371,9 @@ pub(super) fn verb_at(text: &[u8], at: usize) -> (&[u8], usize) {
 
 /// `; drop table`, `; delete from`, `; select * …`: a second statement after
 /// a `;`, recognised by its verb and the clause that must follow it.
-fn chains_statement(text: &[u8], at: usize, rules: Ruleset) -> bool {
+/// Under the 13.1 rules the forms of the `statements` module count too, and
+/// `seen` records whether a comment stands where one of them goes on.
+fn chains_statement(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen) -> bool {
     let at = skip_spaces(text, at);
     if !text
         .get(at)
@@ -368,12 +382,9 @@ fn chains_statement(text: &[u8], at: usize, rules: Ruleset) -> bool {
         return false;
     }
     let (verb, end) = verb_at(text, at);
-    match verb {
+    let recognised = match verb {
         b"drop" | b"create" | b"alter" => then_any_word(text, end, SCHEMA_OBJECTS).is_some(),
-        b"truncate" => {
-            then_any_word(text, end, &["table"]).is_some()
-                || (rules.adds_13_1() && empties_tables(text, &|at| skip_spaces(text, at), end))
-        }
+        b"truncate" => then_any_word(text, end, &["table"]).is_some(),
         b"delete" => then_any_word(text, end, &["from"]).is_some(),
         b"insert" => then_any_word(text, end, &["into"]).is_some(),
         b"update" => identifier_end(text, skip_spaces(text, end))
@@ -383,7 +394,20 @@ fn chains_statement(text: &[u8], at: usize, rules: Ruleset) -> bool {
         b"declare" => text.get(skip_spaces(text, end)) == Some(&b'@'),
         b"shutdown" | b"exec" => true,
         _ => false,
+    };
+    let forms = forms_of(verb);
+    if recognised || forms.is_empty() || seen.forms_judged || !rules.adds_13_1() {
+        return recognised;
     }
+    let comment = Cell::new(false);
+    let skip = |at: usize| {
+        let end = skip_spaces(text, at);
+        comment.set(comment.get() || meets_comment(text, end));
+        end
+    };
+    let completed = completes(text, &skip, forms, end);
+    seen.pair |= comment.get();
+    completed
 }
 
 /// `select *`, `select 1`, `select @@…` or `select a, b from`.
