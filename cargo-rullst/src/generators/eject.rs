@@ -23,7 +23,8 @@ const EJECTED_ENTRY_POINT: &str = r#"// ========================================
 // ==========================================================================
 
 use rullst::RullstConfig;
-use rullst::web::axum::{Router, response::Html, routing::get};
+use rullst::response::Html;
+use rullst::web::axum::{Router, routing::get};
 use std::net::SocketAddr;
 
 /// Mount the application's routes here.

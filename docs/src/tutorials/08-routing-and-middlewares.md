@@ -115,7 +115,7 @@ async fn about(State(state): State<AppState>) -> String {
 #[tokio::main]
 async fn main() -> Result<(), ServerError> {
     let state = AppState { site_name: Arc::from("Rullst") };
-    let stateful = axum::Router::new()
+    let stateful = rullst::web::axum::Router::new()
         .route("/about", get(about))
         .with_state(state.clone());
     let app = Router::new()

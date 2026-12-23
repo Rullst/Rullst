@@ -617,6 +617,12 @@ async fn register(email: String) -> Result<Option<Member>, Error> {
 }
 ```
 
+Raw queries need no `sqlx` dependency of their own: `rullst_orm::Row`
+(SQLx's row trait, for `row.try_get(...)`), `rullst_orm::SqlxError` (SQLx's
+error type) and `rullst_orm::Transaction` (SQLx's transaction on the ORM's
+database type, `RullstDatabase`) are re-exported, as `rullst::orm::{Row, SqlxError,
+Transaction}` in the facade since 13.1.0.
+
 `Orm::transaction` returns its closure's error unchanged after the rollback,
 so a violation inside it keeps its variant too. The closure may return the
 application's own error type when it implements `From<rullst_orm::Error>` and
