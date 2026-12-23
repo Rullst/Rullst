@@ -27,6 +27,7 @@ production stack.
 | **HTML Sanitizer** | 🟢 `[Implemented: allowlist]` | `ammonia`'s default allowlist for user-supplied HTML; `sanitize_text` escapes for HTML text and quoted attributes only. Allowed links and images can still reference external sites. |
 | **JSON Schema Guard** | 🟢 `[Implemented: bounded]` | Rejects malformed, duplicate-key, over-2 MiB and over-32-level JSON; a route-scoped JSON Schema 2020-12 policy checks shape, not business rules. The global guard passes non-JSON media types through. |
 | **Honeypot and Decoy Routes** | 🟢 `[Implemented: local]` | Exact trap paths are refused; `HoneypotLayer` bans the direct peer's IPv4 address, or its whole IPv6 /64 (since 13.1.0; 13.0 banned the exact IPv6 address), for 15 minutes by default, and `deception_trap_middleware` only records. Bans are per process and avoided by rotating across wider ranges or hosts; clients that share an IPv6 /64 (including proxies or load balancer nodes numbered from one /64, when the application sees their addresses) share its ban, while peers under the well-known NAT64 prefix `64:ff9b::/96` are banned per embedded IPv4 address (a translator on any other prefix puts its IPv4 clients in one /64). Behind a reverse proxy, set `[security] trusted_proxies` so bans apply to visitors' addresses; behind a stateless translator on a network-specific prefix, do not mount `HoneypotLayer`, since every IPv4 visitor would share one ban. The telemetry ban record and the `warn` line name the range a ban covers. A hit a page initiated, and a navigation the person at the browser started (a link opened from a mail, a chat or a QR code, a typed address: `Sec-Fetch-Mode: navigate` with `Sec-Fetch-User: ?1`), are refused but not banned. This holds only over HTTPS: over plain HTTP browsers send no `Sec-Fetch-*` headers, so a lure without a referrer bans the visitor. The headers are client-sent: a scanner that sends them, or one that drives a real browser, is refused and recorded but not banned. |
+| **Form Guard** | 🟢 `[Implemented: heuristic]` | Since 13.1.0, opt-in per form. A signed time stamp in a hidden field and a honeypot value show public form submissions that look automated; the guard reports and the application decides. Stateless, so a token can be sent again until it expires; a patient program or a person passes ([form guard](#form-guard)). |
 | **LLM Prompt Filter** | 🟡 `[Implemented: heuristic]` | Fixed English phrase, chat-token, Markdown-beacon and invisible-character checks on `prompt`/`content`/`message` JSON fields. Zero-width joiners and non-joiners (emoji sequences, Persian, Indic scripts) are accepted and removed before matching; flag emoji whose tag characters spell a listed ISO 3166-2 subdivision code (England, Scotland, Wales, Texas and about 5,000 others) and one ideographic variation selector directly after a CJK ideograph (a Japanese name variant) are accepted since 13.1.0; Unicode tag characters and ideographic variation selectors anywhere else, bidirectional overrides, zero-width spaces and the other invisible controls are refused. Rephrased, translated or encoded instructions and indirect injection pass; legitimate text can be refused (any Markdown image beside a web URL). Raw HTML images are not inspected by this filter; `rullst-ai`'s guardrail inspects them. |
 | **Session Fingerprint (`zero_trust`)** | 🟡 `[Implemented: helper]` | HMAC of `User-Agent`, `Accept-Language` and the client /24 or /64. All inputs are client-controlled or shared; expect false mismatches after browser or network changes. Not a zero-trust architecture. |
 | **Timing Guard** | 🟡 `[Implemented: coarse]` | Pads responses to a minimum duration with jitter. Slower paths are not padded and the synthetic CPU work does not match a real password hash. |
@@ -292,6 +293,172 @@ async fn login(
   Replacing the connection after a silent host or a `READONLY` reply is
   tested against an in-process fake server. Failover between real servers,
   Redis Cluster and eviction under memory pressure are not tested.
+
+---
+
+<a id="form-guard"></a>
+
+## 📨 Spam in public forms (since 13.1.0)
+
+A contact, waitlist or feedback form receives messages that CSRF, the WAF and
+rate limits let through, because nothing in the request is an attack.
+`FormGuard` adds two signals without a cookie, JavaScript, a database or
+another service: how long the form was open (a time stamp signed with
+HMAC-SHA256 in a hidden field) and whether a field that people do not see was
+filled in. It is opt-in: no generated project or `Server` setting uses it.
+
+```rust
+use rullst::extract::{Extension, Form};
+use rullst::response::{IntoResponse, Redirect, Response};
+use rullst::security::CsrfToken;
+use rullst::security::runtime::SecurityError;
+use rullst::security::runtime::form_guard::{FormCheck, FormGuard, contains_link};
+use rullst::{Markup, html};
+
+#[derive(serde::Deserialize)]
+struct Contact {
+    message: String,
+    #[serde(default)] // a missing field is an empty string: `Invalid`
+    form_stamp: String,
+    #[serde(default)]
+    leave_empty: String,
+}
+
+/// Call it once at start-up, with `rullst::auth::get_app_key()?` for example,
+/// and add the guard to the routes: `.layer(Extension(guard))`.
+fn contact_guard(app_key: &[u8]) -> Result<FormGuard, SecurityError> {
+    // 3 seconds to 2 hours; change them with `try_with_times(min, max)`.
+    FormGuard::try_new(app_key, "contact")
+}
+
+fn contact_form(csrf: &CsrfToken, stamp: &str, message: &str, notice: &str) -> Markup {
+    html! {
+        <form method="post" action="/contact">
+            <input type="hidden" name="_token" value={csrf.as_str()} />
+            <input type="hidden" name="form_stamp" value={stamp} />
+            <p role="status">{notice}</p>
+            <label for="message">Message</label>
+            <textarea id="message" name="message" required>{message}</textarea>
+            <div class="form-extra" aria-hidden="true">
+                <label for="leave_empty">Leave this field empty</label>
+                <input id="leave_empty" name="leave_empty" tabindex="-1" autocomplete="off" />
+            </div>
+            <button>Send</button>
+        </form>
+    }
+}
+
+async fn show_contact(
+    Extension(csrf): Extension<CsrfToken>,
+    Extension(guard): Extension<FormGuard>,
+) -> Markup {
+    contact_form(&csrf, &guard.issue(), "", "")
+}
+
+async fn send_contact(
+    Extension(csrf): Extension<CsrfToken>,
+    Extension(guard): Extension<FormGuard>,
+    Form(form): Form<Contact>,
+) -> Response {
+    let looks_automated = match guard.check(&form.form_stamp, &form.leave_empty) {
+        FormCheck::Accepted => false,
+        FormCheck::Expired | FormCheck::Invalid => {
+            // Nothing is lost: the text comes back with a new time stamp.
+            let notice = "This page was open for too long. Please send your message again.";
+            return contact_form(&csrf, &guard.issue(), &form.message, notice).into_response();
+        }
+        // `Suspicious`, and any result a later version adds.
+        _ => true,
+    };
+    let marked = looks_automated || contains_link(&form.message);
+    save_message(&form.message, marked).await;
+    Redirect::to("/contact/thanks").into_response()
+}
+
+/// Your storage: a person reviews the marked messages later.
+async fn save_message(message: &str, marked: bool) {
+#   assert_eq!(message, "Hi <there>");
+#   assert!(!marked);
+    // INSERT INTO messages (body, marked_as_spam) …
+}
+#
+# #[rullst::runtime::main]
+# async fn main() -> Result<(), Box<dyn std::error::Error>> {
+#     use rullst::web::axum::{Router, body::Body, http::Request, routing::get};
+#     use rullst::web::tower::ServiceExt;
+#     use std::time::{Duration, SystemTime};
+#     let guard = contact_guard(b"0123456789abcdef0123456789abcdef")?;
+#     let app = Router::new()
+#         .route("/contact", get(show_contact).post(send_contact))
+#         .layer(Extension(guard.clone()))
+#         .layer(rullst::middleware::from_fn(rullst::security::csrf_middleware));
+#     let page = app.clone().oneshot(Request::get("/contact").body(Body::empty())?).await?;
+#     let cookie = page.headers()["set-cookie"].to_str()?.split(';').next().unwrap_or("").to_string();
+#     let token = cookie.split_once('=').ok_or("cookie")?.1.to_string();
+#     let html = rullst::body::to_bytes(page.into_body(), 65_536).await?;
+#     let html = std::str::from_utf8(&html)?;
+#     assert!(html.contains(r#"<input type="hidden" name="form_stamp" value="0"#), "{html}");
+#     assert!(!html.contains("style="));
+#     let post = |stamp: String| {
+#         Request::post("/contact")
+#             .header("cookie", &cookie)
+#             .header("content-type", "application/x-www-form-urlencoded")
+#             .body(Body::from(format!(
+#                 "_token={token}&message=Hi+%3Cthere%3E&form_stamp={stamp}&leave_empty="
+#             )))
+#     };
+#     let ago = |seconds| guard.issue_at(SystemTime::now() - Duration::from_secs(seconds));
+#     let saved = app.clone().oneshot(post(ago(60))?).await?;
+#     assert_eq!(saved.status(), 303);
+#     let again = app.oneshot(post(ago(3 * 60 * 60))?).await?;
+#     assert_eq!(again.status(), 200);
+#     let again = rullst::body::to_bytes(again.into_body(), 65_536).await?;
+#     assert!(std::str::from_utf8(&again)?.contains("Hi &lt;there&gt;"));
+#     Ok(())
+# }
+```
+
+The strict CSP needs no exception. Hide the extra field in your stylesheet:
+
+```css
+.form-extra {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+```
+
+- **The honeypot field.** It is an ordinary text field, because programs skip
+  `type="hidden"`. `aria-hidden` on the wrapper and `tabindex="-1"` keep it
+  from screen readers and the keyboard, the label tells what to do where the
+  stylesheet did not load, and `autocomplete="off"` asks browsers not to fill
+  it in. Some ignore that, so do not call the field `email`, `phone`, `url`
+  or another name they know.
+- **What it stops.** Simple automated submissions: programs that post without
+  loading the form, within seconds or with every field filled in.
+- **What it does not stop.** Nothing is stored, so one token can be sent any
+  number of times until it expires: put a [rate limit](#shared-ipv6-prefixes)
+  on the route too. A program that waits and leaves the field empty, or a
+  person paid to send messages, is `Accepted`.
+- **Keep suspicious messages.** Password managers and autofill can fill in the
+  hidden field or let a person submit within three seconds. `Suspicious` is a
+  reason to mark a message, not to discard it.
+- **Showing the form again.** After `Expired` or `Invalid`, issue a new token;
+  sending that page again within three seconds is `Suspicious(TooFast)`, so
+  the message is stored, marked. After a validation error of another field,
+  send the token that came in back instead of a new one, for the same reason.
+- **Clocks and caches.** A time stamp later than the server's clock (the clock
+  stepped back, or two instances disagree) is `Suspicious(IssuedInFuture)`,
+  and a difference between instances counts towards the age. Do not let a
+  shared cache keep the page: every visitor would get the same old token.
+- **Links.** `contains_link` is a separate function for plain text. It
+  recognises `scheme://…`, `www.…` and a domain followed by a path when it
+  ends in `.com`, `.net`, `.org` or two lowercase letters (`bit.ly/abc`). It
+  does not report `example.com` alone, other endings without a scheme, file
+  names or e-mail addresses; `main.rs/lib.rs` is reported, since it has the
+  form of a domain and a path.
 
 ---
 

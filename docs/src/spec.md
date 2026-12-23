@@ -5417,6 +5417,31 @@ provider](capital-custom-provider.md)); the
   request. Core's `RateLimiter` and `rullst::rate_limit_middleware` do not
   read the setting and have no /48 ceiling.
 
+### 7.9. Public Form Guard (since 13.1.0-rc.2)
+* **Contract:** `FormGuard::try_new(key, form)` builds an opt-in, stateless
+  check for one named public form. A key under 32 bytes, or a form name that
+  is empty, over 128 bytes or has control characters, is
+  `SecurityError::General`. No `Server` setting, default or generated project
+  uses it.
+* **Token:** `issue` returns the Unix time in milliseconds as 16 hexadecimal
+  digits, followed by the 64 of HMAC-SHA256 over the form name, a NUL byte and
+  those 16 digits. The key is HMAC-SHA256 of `rullst.form-guard.v1` under the
+  given key, which is not retained. `check` requires exactly 80 bytes and
+  compares the tag in constant time before it parses the time.
+* **Result:** `check(token, honeypot)` returns, in this order, `Invalid`
+  (missing, altered, another form or key), `Expired` (older than the maximum
+  age), `Suspicious(HoneypotFilled | IssuedInFuture | TooFast)` or
+  `Accepted`. The limits are 3 seconds and 2 hours, both inclusive;
+  `try_with_times` replaces them and refuses a minimum that is not below the
+  maximum. The guard only reports; the application stores a suspicious
+  message marked as such and shows the form again after `Expired` or
+  `Invalid`.
+* **Limits:** a token can be reused until it expires, and a program that waits
+  or a person passes; the route also needs a rate limit.
+* **Links:** `contains_link` reports `scheme://`, `www.` and a domain with a
+  path that ends in `.com`, `.net`, `.org` or two lowercase letters, in time
+  linear in the text. `FormGuard` never calls it.
+
 ---
 
 ## 📡 8. IoT, Firmware Security & Protocol Frames (`rullst-iot`)

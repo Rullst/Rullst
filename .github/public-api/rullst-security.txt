@@ -208,6 +208,49 @@ impl core::marker::Sync for rullst_security::FieldEncryptor
 impl core::marker::Unpin for rullst_security::FieldEncryptor
 impl core::panic::unwind_safe::RefUnwindSafe for rullst_security::FieldEncryptor
 impl core::panic::unwind_safe::UnwindSafe for rullst_security::FieldEncryptor
+#[non_exhaustive] pub enum rullst_security::FormCheck
+pub rullst_security::FormCheck::Accepted
+pub rullst_security::FormCheck::Suspicious(rullst_security::FormSuspicion)
+pub rullst_security::FormCheck::Expired
+pub rullst_security::FormCheck::Invalid
+impl core::clone::Clone for rullst_security::FormCheck
+impl core::cmp::Eq for rullst_security::FormCheck
+impl core::cmp::PartialEq for rullst_security::FormCheck
+impl core::fmt::Debug for rullst_security::FormCheck
+impl core::marker::Copy for rullst_security::FormCheck
+impl core::marker::Send for rullst_security::FormCheck
+impl core::marker::Sync for rullst_security::FormCheck
+impl core::marker::Unpin for rullst_security::FormCheck
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_security::FormCheck
+impl core::panic::unwind_safe::UnwindSafe for rullst_security::FormCheck
+#[non_exhaustive] pub struct rullst_security::FormGuard
+impl rullst_security::FormGuard
+pub fn rullst_security::FormGuard::check(&self, token: &str, honeypot: &str) -> rullst_security::FormCheck
+pub fn rullst_security::FormGuard::issue(&self) -> alloc::string::String
+pub fn rullst_security::FormGuard::issue_at(&self, now: std::time::SystemTime) -> alloc::string::String
+pub fn rullst_security::FormGuard::try_new(key: impl core::convert::AsRef<[u8]>, form: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_security::SecurityError>
+pub fn rullst_security::FormGuard::try_with_times(self, min_time: core::time::Duration, max_age: core::time::Duration) -> core::result::Result<Self, rullst_security::SecurityError>
+impl core::clone::Clone for rullst_security::FormGuard
+impl core::fmt::Debug for rullst_security::FormGuard
+impl core::marker::Send for rullst_security::FormGuard
+impl core::marker::Sync for rullst_security::FormGuard
+impl core::marker::Unpin for rullst_security::FormGuard
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_security::FormGuard
+impl core::panic::unwind_safe::UnwindSafe for rullst_security::FormGuard
+#[non_exhaustive] pub enum rullst_security::FormSuspicion
+pub rullst_security::FormSuspicion::HoneypotFilled
+pub rullst_security::FormSuspicion::TooFast
+pub rullst_security::FormSuspicion::IssuedInFuture
+impl core::clone::Clone for rullst_security::FormSuspicion
+impl core::cmp::Eq for rullst_security::FormSuspicion
+impl core::cmp::PartialEq for rullst_security::FormSuspicion
+impl core::fmt::Debug for rullst_security::FormSuspicion
+impl core::marker::Copy for rullst_security::FormSuspicion
+impl core::marker::Send for rullst_security::FormSuspicion
+impl core::marker::Sync for rullst_security::FormSuspicion
+impl core::marker::Unpin for rullst_security::FormSuspicion
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_security::FormSuspicion
+impl core::panic::unwind_safe::UnwindSafe for rullst_security::FormSuspicion
 pub struct rullst_security::GeneratedRecoveryCodes
 impl rullst_security::GeneratedRecoveryCodes
 pub fn rullst_security::GeneratedRecoveryCodes::into_parts(self) -> (alloc::vec::Vec<alloc::string::String>, alloc::vec::Vec<rullst_security::RecoveryCodeVerifier>)
@@ -361,6 +404,7 @@ pub const rullst_security::MAX_SIEM_SPOOL_RECORDS: usize
 pub const rullst_security::MAX_SRI_ASSET_BYTES: u64
 pub const rullst_security::MIN_AUDIT_KEY_BYTES: usize
 pub const rullst_security::MIN_FINGERPRINT_KEY_BYTES: usize
+pub const rullst_security::MIN_FORM_GUARD_KEY_BYTES: usize
 pub const rullst_security::MIN_TOTP_SECRET_BYTES: usize
 pub struct rullst_security::PeerRateLimiter
 impl rullst_security::PeerRateLimiter
@@ -1125,6 +1169,7 @@ pub fn rullst_security::build_mfa_qr_svg(issuer: &str, account_name: &str, base3
 pub fn rullst_security::build_otpauth_uri(issuer: &str, account_name: &str, base32_secret: &str) -> alloc::string::String
 pub fn rullst_security::compute_sri_hash(content: &[u8]) -> alloc::string::String
 pub fn rullst_security::consume_recovery_code(subject: &str, code: &str, verifiers: &mut alloc::vec::Vec<rullst_security::RecoveryCodeVerifier>, pepper: &[u8]) -> core::result::Result<bool, rullst_security::RecoveryCodeError>
+pub fn rullst_security::contains_link(text: &str) -> bool
 pub mod rullst_security::cswsh
 pub use rullst_security::cswsh::CswsPolicy = struct rullst_security::CswsPolicy
 pub use rullst_security::cswsh::CswsPolicyError = enum rullst_security::CswsPolicyError
@@ -1152,6 +1197,12 @@ pub use rullst_security::dlp::mask_response_payload = function rullst_security::
 pub async fn rullst_security::equalize_response_time<F, Fut, T>(config: rullst_security::TimingGuardConfig, action: F) -> T where F: core::ops::function::FnOnce() -> Fut, Fut: core::future::future::Future<Output = T>
 pub mod rullst_security::error
 pub use rullst_security::error::SecurityError = enum rullst_security::SecurityError
+pub mod rullst_security::form_guard
+pub use rullst_security::form_guard::FormCheck = enum rullst_security::FormCheck
+pub use rullst_security::form_guard::FormGuard = struct rullst_security::FormGuard
+pub use rullst_security::form_guard::FormSuspicion = enum rullst_security::FormSuspicion
+pub use rullst_security::form_guard::MIN_FORM_GUARD_KEY_BYTES = constant rullst_security::MIN_FORM_GUARD_KEY_BYTES
+pub use rullst_security::form_guard::contains_link = function rullst_security::contains_link
 pub fn rullst_security::format_cef_event(event: &rullst_core::security::telemetry::event::LiveSecurityEvent) -> alloc::string::String
 pub fn rullst_security::generate_fingerprint(secret_key: &[u8], user_agent: core::option::Option<&str>, client_ip: core::option::Option<&str>, accept_language: core::option::Option<&str>) -> alloc::string::String
 pub fn rullst_security::generate_mfa_secret() -> alloc::string::String
