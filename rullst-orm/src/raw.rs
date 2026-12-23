@@ -1,3 +1,6 @@
+mod control;
+
+use crate::console::stdout_line;
 use crate::value::BindRullstValue;
 use crate::{Error, RullstValue};
 
@@ -36,7 +39,7 @@ impl RawQueryBuilder {
             + Unpin,
     {
         if crate::schema::is_query_log_enabled() {
-            println!(
+            stdout_line!(
                 "[SQL Debug] {:?} | Bindings: [{} parameter(s)]",
                 self.sql,
                 self.bindings.len()
@@ -49,8 +52,10 @@ impl RawQueryBuilder {
             query = query.bind_rullst_value(binding);
         }
 
+        let control = control::check(&self.sql)?;
         // `?` maps constraint violations to their typed `Error` variants.
-        let results = crate::execute_query!(query, fetch_all, read_pool)?;
+        let results = crate::execute_query!(@orm query, fetch_all, read_pool)?;
+        control::applied(control);
         Ok(results)
     }
 
@@ -65,7 +70,7 @@ impl RawQueryBuilder {
     )]
     pub async fn execute(&self) -> Result<u64, Error> {
         if crate::schema::is_query_log_enabled() {
-            println!(
+            stdout_line!(
                 "[SQL Debug] {:?} | Bindings: [{} parameter(s)]",
                 self.sql,
                 self.bindings.len()
@@ -77,7 +82,9 @@ impl RawQueryBuilder {
             query = query.bind_rullst_value(binding);
         }
 
-        let result = crate::execute_query!(query, execute, pool)?;
+        let control = control::check(&self.sql)?;
+        let result = crate::execute_query!(@orm query, execute, pool)?;
+        control::applied(control);
         Ok(result.rows_affected())
     }
 }

@@ -101,6 +101,7 @@ Three things outside the Rust code change with every upgrade:
 | Generated credential limit per IPv6 /48 | From 13.1.0-rc.2, the `credential_rate_limit` that `cargo rullst auth` and the SaaS starter write takes an attempt from the client's budget (an IPv4 address or an IPv6 /64, ten a minute) and then from a share for the clients of each IPv6 /48 (`NETWORK_CREDENTIAL_ATTEMPTS_PER_MINUTE`, 120 a minute), and answers `429` beyond either. Library defaults are unchanged. `cargo rullst upgrade` reports a limit generated earlier (`V13-CREDENTIAL-NETWORK-LIMIT`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
 | Generated age declarations | From 13.1.0-rc.2, the controller that `cargo rullst make:age-gate` writes limits the declarations assessed for each signed-in account (`DECLARATIONS_PER_MINUTE`, `429` beyond it). `cargo rullst upgrade` reports a controller generated earlier (`V13-AGE-GATE-ACCOUNT-LIMIT`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
 | SQLite advisory exception removed | From 13.1.0-rc.2, Rullst requires `sqlx` 0.9.1, which accepts the `libsqlite3-sys` release (0.39 and later) that fixes `RUSTSEC-2026-0459`, and the CI workflow that `cargo rullst new` writes runs `cargo audit` with no ignore. Cargo keeps the `libsqlite3-sys` that `Cargo.lock` names: run `cargo update -p libsqlite3-sys`, then remove `--ignore RUSTSEC-2026-0459` from the workflow an earlier CLI wrote. `cargo rullst upgrade` reports each workflow, `Makefile`, `justfile`, root shell script, `deny.toml` or `.cargo/audit.toml` line that still ignores the advisory (`V13-AUDIT-IGNORE-SQLITE-ADVISORY`), and a `Cargo.lock` entry or manifest requirement below 0.39 (`V13-LIBSQLITE3-SYS-UPDATE`). |
+| `#[memoize]` keeps `unsafe` and `where` | From 13.1.0-rc.2, `#[memoize]` keeps the parts of a function that 13.0 dropped without a word, so two kinds of call no longer compile: a memoized `unsafe fn` called without `unsafe` (E0133; also when it is stored in a safe `fn` pointer), and a function called against its own `where` clause (E0277). Write `unsafe { .. }` where the call meets the function's safety contract, or remove an `unsafe` or a bound that the function does not need. A few very rare functions stop compiling too. 13.0 left out an `async` whose function awaits nothing, and a `self` or generic parameter that the function does not use. 13.1 still does, but it decides by reading the body, and keeps or refuses a part when the body, or a macro or nested item in it, holds an `.await`, a `self` or a name that could be the function's own, or when another attribute such as `#[tokio::main]` requires the `async`. This is always a compile error, never a changed result. Remove the unused `async`, `self` or parameter from the function, or move the nested item, macro, `async` block or closure that has the same name or word out of it. |
 | Queue worker shutdown | The 13.0 `make:worker` printed `let _worker_handle = workers::start_workers(worker)?;`, which aborts the worker when `main` returns, and the 13.0 Mail guide ended `main` with `worker_handle.shutdown().await?`, which exits with an error after any earlier job failure. Keep the handle and log what `shutdown` returns, as the 13.1 CLI prints; see [Code the 13.0 CLI generated](#code-the-130-cli-generated). `cargo rullst upgrade` reports both (`V13-WORKER-HANDLE-DROPPED`). |
 | Graceful shutdown signals | A `run_with_shutdown` future that waits only for `ctrl_c()`, as tutorial 34 showed in 13.0, replaces the `SIGTERM` handling of `Server::run`; wait for `rullst::server::builder::shutdown_signal()` instead. `cargo rullst upgrade` reports a `run_with_shutdown` call in a file that waits for `ctrl_c` and names neither `shutdown_signal` nor `SignalKind::terminate` (`V13-SHUTDOWN-CTRL-C-ONLY`). |
 | AI guardrail images | From 13.1.0 (security fix), the `rullst-ai` guardrail refuses raw HTML image tags whose source is not certainly local and a Markdown image that text after it could turn into a link to a remote destination, with `AiError::BlockedByFirewall("data_exfiltration")`; the HTML inspection has no setting to turn it off. See [`rullst-security` and the AI guardrail](#rullst-security-and-the-ai-guardrail). `cargo rullst upgrade` reports each file that names the AI client, guardrail or a built-in provider, once (`V13-AI-GUARDRAIL-IMAGES`). |
@@ -2121,7 +2122,7 @@ notice, by crate, with what to do; most applications only change their pins.
 `[app] behavior` in `Rullst.toml` selects the defaults of a release. Without it,
 or with `behavior = "13.0"`, an application keeps the defaults of 13.0.0. New
 projects that the 13.1 CLI creates set `behavior = "13.1"`, which switches
-exactly five things, all in `rullst-core`:
+exactly six things, five in `rullst-core` and one in `rullst-orm`:
 
 - **Release builds need an explicit environment.** A release build refuses to
   start unless `RULLST_ENV`, `APP_ENV` or `[app] env` selects the environment,
@@ -2173,8 +2174,28 @@ exactly five things, all in `rullst-core`:
   (`rullst::cache_control::private`). Under `behavior = "13.0"` too, send
   `private` or `no-store` on every page with a form or a `CsrfToken`; see
   [Static files and the CSRF token](security-layers.md#static-files-and-the-csrf-token).
+- **The ORM's transactions are strict** (since 13.1.0-rc.2), for the pool that
+  `Server` or Artisan opens; an application that opens its own pool calls
+  `Orm::set_strict_transactions(true)` or uses
+  `OrmConfig::with_strict_transactions(true)`. PostgreSQL discards a whole
+  transaction after any failed statement. A closure that ignores the error
+  and returns `Ok`, for example one that maps a caught `UniqueViolation` to a
+  value, gets `DatabaseError` from `Orm::transaction`, where 13.0.0 returned
+  `Ok` although nothing was stored. Run a statement that may fail in a nested
+  `Orm::transaction`, whose savepoint undoes only that statement, or avoid the
+  error with `INSERT ... ON CONFLICT DO NOTHING`. `Orm::raw` refuses `COMMIT`,
+  `ROLLBACK`, `END`, `ABORT`, `PREPARE TRANSACTION` and, on MySQL/MariaDB,
+  `BEGIN` and `START TRANSACTION` inside the closure with `Validation`, and
+  that transaction does not commit; use `Orm::begin_transaction` for a
+  transaction you end yourself. If one of these, or DDL on MySQL/MariaDB, was
+  sent through `execute_query!` or `dispatch_executor!` and ended the
+  transaction, `Orm::transaction` returns `DatabaseError`; a migration with
+  `within_transaction()` is exempt on MySQL/MariaDB, one that opens its own
+  `Orm::transaction` is not. Without the setting all keep their 13.0.0 result;
+  the first two log a `rullst_orm` warning, so the places to change can be
+  found first.
 
-`cargo rullst upgrade` lists the five items, and `deploy:doctor` accepts the
+`cargo rullst upgrade` lists the six items, and `deploy:doctor` accepts the
 key. It reads `Rullst.toml` at the workspace root and in every package of
 the workspace (a virtual workspace whose application member holds it, for
 example), names the file when it is not the root's own, and says which
@@ -2618,6 +2639,7 @@ Most applications have nothing to change.
   (`::ffff:0:a.b.c.d`) are banned by their IPv4 address, one client at a
   time, as before; a translator on a network-specific prefix puts its IPv4
   clients in one /64, which then shares one ban.
+  `HoneypotState::unban_ip` lifts such a ban without a restart, and
   `HoneypotState::is_banned` answers for the /64 too; telemetry still
   records the exact address, and its ban record and the `warn` line name
   the range the ban covers. What to do: behind a reverse proxy or load
@@ -2833,7 +2855,9 @@ Most applications have nothing to change.
   create whose first metadata write failed transiently is sent again after its
   lease by `reconcile`, `retry_failed` or the next management call, instead of
   stopping the asset as `CreationUnconfirmed`. Bunny Stream creates are never
-  sent again.
+  sent again, except one whose connection never opened: `BunnyStream` reports
+  it with the new provided method `create_reporting_unsent`, and the next
+  `create` or `reconcile` sends it.
 - **Failed `initialize` (Media and Labs).** `SqliteMedia::initialize` and
   `SqliteLabs::initialize` remove the database file they created when they
   fail before their schema commits, so the next call can succeed without

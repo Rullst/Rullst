@@ -146,8 +146,8 @@ pub fn raw_element_probe_tokens() -> TokenStream {
             #[deprecated(
                 note = "HTML escaping does not make dynamic values safe inside `<script>` or \
                         `<style>`: write a static string literal, pass data through `data-*` \
-                        attributes or a JSON endpoint, or wrap trusted author-owned content in \
-                        `rullst::html::RawHtml`"
+                        attributes or a JSON endpoint, or wrap the application's own text in \
+                        `rullst::html::Markup::from_trusted(…)` or `rullst::html::RawHtml`"
             )]
             #[inline(always)]
             fn rullst_raw_element_value(&self) {}

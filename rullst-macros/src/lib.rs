@@ -151,6 +151,22 @@ mod require_role_tests;
 /// filter in it as JavaScript. Entity references inside an explicit
 /// `RawHtml` value are not decoded by these checks.
 ///
+/// # Raw-text elements and `srcdoc`
+///
+/// HTML escaping does not make a value safe inside a `<script>` or `<style>`
+/// body, or in `srcdoc`, which the browser decodes and parses as an HTML
+/// document. Since 13.1.0 a `{…}` value in a `<script>` or `<style>` body
+/// (also inside `@if`, `@for` and `@match`) that is not a `Markup` or
+/// `RawHtml`, or a reference to one, raises a `deprecated` warning at the
+/// value, and so does a `srcdoc={…}` value that is not a `Markup` (for
+/// `srcdoc?={…}`, an `Option` of one). The value is still written, escaped; a
+/// build with `-D warnings`, such as the CI `cargo rullst new` writes, fails.
+/// Quoted text (`<style>"p { color: red }"</style>`) does not warn. Pass data
+/// to a script through `data-*` attributes or a JSON endpoint; wrap the
+/// application's own text in `Markup::from_trusted(…)` or `RawHtml`, never
+/// request data; build a `srcdoc` document with `html!` or serve it from a
+/// sandboxed `src` route.
+///
 /// # Control flow
 ///
 /// `@if`/`@else if`/`@else` (including `@if let`), `@for pattern in
@@ -248,19 +264,50 @@ pub fn __i18n_translate(input: TokenStream) -> TokenStream {
 /// It wraps a function, caching the returned output based on the function's arguments.
 /// If the function is called again with the same arguments, it returns the cached HTML immediately.
 ///
-/// Cache keys identify the annotated function by `module_path!()`, its name and
-/// the attribute's `file!()`/`line!()`/`column!()`, so same-named functions in
-/// different modules, crates or `impl` blocks never share cached results.
+/// A cache key identifies the annotated function itself, so same-named
+/// functions in different modules, crates or `impl` blocks never share cached
+/// results, and holds its arguments as JSON. Two arguments with the same JSON
+/// are the same argument: values that differ only in a field marked
+/// `#[serde(skip)]` share an entry, so pass what such a field holds as an
+/// argument of its own when the result depends on it. Maps are compared by
+/// their keys and values: two that differ only in the order of their keys, or
+/// in an earlier value of a key that occurs twice, share an entry too (the
+/// order counts if the application enables `serde_json`'s `preserve_order`).
 ///
 /// Results live in the bounded process-wide `rullst::cache::memory` store
 /// (4,096 entries, 32 MiB, one hour each; oldest evicted first). A call whose
-/// key plus serialized result exceeds 256 KiB, or whose arguments cannot be
+/// key plus stored result exceeds 256 KiB, or whose arguments cannot be
 /// serialized to JSON (e.g. a `u128` above `u64::MAX`), runs uncached.
 ///
 /// JSON writes NaN and infinite floats as `null`, and `Some(())` or
 /// `Some(None)` as `null` too. A call with such an argument runs uncached
 /// rather than sharing another argument's entry, and such a result is not
-/// cached, so a cached call never returns a changed value.
+/// cached. Since 13.1.0-rc.2 a finite float in a cached result is bit for bit
+/// the computed one.
+///
+/// Since 13.1.0-rc.2 the function keeps its attributes and doc comments, its
+/// `where` clause and generic parameters (each instance has its own entries)
+/// and destructured parameters, and may be `async`: calls that miss at the same
+/// time each run the body, and no lock is held while it awaits. A `return` or
+/// `?` in the body leaves the function without storing the result.
+///
+/// A method whose body uses `self` is refused, because the result can depend on
+/// a value outside the key.
+///
+/// # Parts that are left out
+///
+/// As in earlier versions, the function is compiled, and called, without a part
+/// that it does not use, and without a warning:
+///
+/// - `async` when the body awaits nothing. An `.await` counts, and so do
+///   `join!`, `try_join!`, `select!` and `select_biased!` written with their
+///   crate (`tokio::join!`, `futures::select!`);
+/// - `const`, and an ABI such as `extern "C"` with its `no_mangle` or
+///   `export_name`;
+/// - `self`, type and const parameters, and a parameter with a pattern (such as
+///   `_`), when the body does not name them;
+/// - `#[target_feature]`, unless the function is `unsafe`;
+/// - arguments of the attribute: `#[memoize(ttl = 60)]` is `#[memoize]`.
 #[proc_macro_attribute]
 pub fn memoize(_attr: TokenStream, item: TokenStream) -> TokenStream {
     let input_fn = parse_macro_input!(item as syn::ItemFn);

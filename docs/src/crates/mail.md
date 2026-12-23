@@ -181,6 +181,25 @@ sent again only after `Queue::retry_failed_job`. Automate that for transient
 failures, or deliver through an outbox with its own retry policy (as account
 mail does), when provider blips must be retried without an operator.
 
+Each job carries a random delivery ID from the moment it is enqueued, and every
+attempt passes it to the driver (since 13.1). Resend receives it as
+`Idempotency-Key` and keeps keys for 24 hours, so within that time a job
+repeated after a lost response or a stopped worker does not send a second copy.
+While Resend still handles the earlier request, the driver asks again after 1
+and 3 seconds and then returns `MailError::DeliveryInProgress`: transient, so
+retry it later, but never sent to a failover provider, which could deliver a
+second copy.
+SMTP, SES and SendPulse have no such key and stay at-least-once. A tenant's job
+uses `MailDriver::send_for_tenant_with_delivery_id`; a custom driver that does
+not implement it receives `send_for_tenant` as before. Jobs enqueued by 13.0
+carry no ID, and 13.0 workers ignore it.
+
+`PaidInvoiceDelivery` also gets a new ID for each `send`. Call
+`.deduplicated()` to pass its `delivery_key` instead, so that Resend delivers
+that invoice once in 24 hours however often the application sends it. Leave it
+out for a "send my receipt again" action, which Resend would then answer with
+success without delivering anything.
+
 `Mail::enqueue`, and `Mail::send` after `Mail::init_queue`, run the pre-flight
 pipeline and apply the default sender before writing a `rullst_mail_send` job
 whose JSON payload is a versioned envelope (schema version 1) holding the
@@ -442,6 +461,14 @@ Ok(())
 }
 ```
 
+`TrackingVerifier` remembers a consumed token until it expires, in the memory
+of one process. While `max_entries` live tokens are remembered it refuses a new
+one with `TrackingError::ReplayStoreUnavailable`, because forgetting one would
+let it count twice. Choose `max_entries` above the opens and clicks you expect
+within one TTL. A click endpoint should still redirect the reader on
+`ReplayStoreUnavailable` and `ReplayDetected`: take the destination from
+`TrackingEngine::verify_click_token_at` and only leave the click uncounted.
+
 ---
 
 ### 9. Transactional Test Fixtures with `MailFactory`
@@ -552,9 +579,10 @@ content.
 The settings are read on every facade call, but the driver built from them is
 reused while they stay the same, so its HTTP connection pools and native SES
 client survive across messages and queue jobs. The SMTP driver keeps no
-connection: each message opens its own (DNS lookup, TCP, TLS and `AUTH`) and
-closes it after sending, so a relay that limits connections or `AUTH`
-attempts sees one per message. A changed setting builds a new driver
+connection by default: each message opens its own (DNS lookup, TCP, TLS and
+`AUTH`) and closes it after sending, so a relay that limits connections or
+`AUTH` attempts sees one per message, unless
+[connection reuse](#smtp-connection-reuse) is on. A changed setting builds a new driver
 for the next message, `Mail::reset_driver()` drops the reused one, and
 `MAIL_DRIVER=memory` builds a new `MemoryDriver` per message, which delivers
 into the process-wide `MailTrap` store that tests inspect. That store keeps
@@ -593,6 +621,9 @@ Environment variables:
 - `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`: SMTP credentials.
   `MAIL_PORT` defaults to 25 only when unset or empty; any other value must be
   an integer from 1 to 65535, or the facade returns `MailError::ConfigError`.
+- `MAIL_SMTP_REUSE_CONNECTIONS`: `true` keeps SMTP connections open between
+  messages; `false` or unset does not (13.1.0). See
+  [connection reuse](#smtp-connection-reuse) for its three limits.
 - `MAIL_LOG_PATH`: Path for log file (default: `storage/logs/mail.log`).
 
 For Resend, SendPulse and the SES fixture/proxy,
@@ -626,7 +657,9 @@ settings. Transports never invent a sender.
 SMTP selects the offline fallback only explicitly: an empty or `mock_*`
 `MAIL_HOST`, or a `mock_*` username or password. A real host without
 credentials is an unauthenticated relay and receives real delivery, so
-`MAIL_DRIVER=smtp` without `MAIL_HOST` sends to `127.0.0.1:25`. A username
+`MAIL_DRIVER=smtp` without `MAIL_HOST` sends to `127.0.0.1:25`; since
+13.1.0-rc.2 the `Mail` facade logs a warning when it builds that driver in
+staging or production. A username
 without a password, or the reverse (blank values count as missing), returns
 `MailError::ConfigError` instead of falling back to the mock.
 
@@ -635,6 +668,76 @@ default 25 and the usual submission port 587, requires STARTTLS. Plaintext is
 never used: a server that does not offer STARTTLS, or presents a certificate
 that is not valid for `MAIL_HOST`, fails with a typed transport error, so a
 local relay needs a certificate valid for the configured host name.
+
+### SMTP connection reuse
+
+Opt-in since 13.1.0. A connection that delivered a message stays open and
+carries the next one, which saves the DNS lookup, the TCP and TLS handshakes
+and `AUTH`. Set `MAIL_SMTP_REUSE_CONNECTIONS=true` for the `Mail` facade, or
+build and keep a driver:
+
+```rust,no_run
+# fn build() -> Result<(), rullst_mail::MailError> {
+use rullst_mail::{SmtpDriver, SmtpReuse};
+use std::time::Duration;
+
+let limits = SmtpReuse::new()
+    .max_connections(5)?
+    .idle_timeout(Duration::from_secs(20))?;
+let driver = SmtpDriver::try_new(
+    "smtp.example.com",
+    587,
+    Some("user".to_string()),
+    Some("password".to_string()),
+)?
+.with_connection_reuse(limits);
+# let _ = driver;
+# Ok(())
+# }
+```
+
+| Setting | `SmtpReuse` method | Default | Range |
+| :--- | :--- | ---: | :--- |
+| `MAIL_SMTP_MAX_CONNECTIONS` | `max_connections` | 3 | 1 to 100 |
+| `MAIL_SMTP_IDLE_SECONDS` | `idle_timeout` | 30 | 1 to 600 |
+| `MAIL_SMTP_MESSAGES_PER_CONNECTION` | `messages_per_connection` | 100 | 1 to 10,000 |
+
+A value outside its range is `MailError::ConfigError` naming the setting. Keep
+the idle time below the relay's own.
+
+- **Maximum.** It counts busy and idle connections of one driver, so of one
+  process with the facade. When all are busy, `send` waits for one without a
+  time limit of its own; wrap it in `tokio::time::timeout` to bound it.
+- **Lost before the content.** An idle connection is checked with `NOOP`
+  first. If the relay closed it, or ends the session (a dropped connection,
+  `421`, or a `4xx` reply to `MAIL`) before any message content was sent, the
+  message goes once over a new connection. A refused recipient is not retried.
+- **Lost with the content.** Once content was being sent, a lost connection is
+  a `MailError::TransportError` and the driver does not send the message
+  again, because the relay may have accepted it. A caller that retries that
+  error, such as a queue job or `FailoverDriver`, can deliver a second copy,
+  as it can without reuse.
+- **Replies.** Only a `2xx` reply to the content is a delivery. Another reply
+  that is not a refusal is an error, and that connection is closed.
+- **Failures.** A failed connection, TLS handshake or `AUTH`, a refused
+  message and a cancelled `send` never leave a connection in use.
+- **Settings.** A changed host, port, user name or password never uses an
+  earlier connection.
+- **Runtimes.** A connection is reused only on the Tokio runtime that opened
+  it. A send from another runtime opens its own.
+- **Shutdown.** A connection says `QUIT` when its idle time or message count
+  is reached, or after a refused message, and closes without waiting for the
+  reply. When the driver is dropped or the process ends, the idle
+  sockets are closed without `QUIT`; they carry no message.
+
+`SmtpDriver::connections_opened()` counts the connections a driver started to
+open. To compare both modes against your own server, set `SMTP_CHECK_HOST`,
+`SMTP_CHECK_USERNAME`, `SMTP_CHECK_PASSWORD` and `SMTP_CHECK_TO` (your own
+address) and run this in a checkout of the repository:
+
+```bash
+cargo run -p rullst-mail --release --features mail-smtp --example smtp_reuse_check
+```
 
 ---
 
@@ -681,6 +784,16 @@ case-insensitively and key an internationalized domain by its IDNA A-label
 cannot be keyed, so `SuppressionGuard` rejects it with `ValidationError` rather
 than reporting `SuppressionUnavailable`.
 
+The local part is compared exactly, as in 13.0, so a bounce recorded for
+`alice@example.com` does not block `Alice@example.com`. To ignore its case, wrap
+the store in `CaseInsensitiveSuppressionStore::new(store)` (since 13.1) both
+where events are recorded and in the guard. It works with every store and
+leaves stored keys as they are: an event for `Alice@example.com` is recorded
+under that spelling and under `alice@example.com`, which counts twice toward
+the store's limits, and a lookup checks both. An entry recorded without the
+wrapper for a spelling with uppercase letters blocks only that spelling until
+an event for the address is recorded again through the wrapper.
+
 The pre-flight pipeline rejects a subject over 2 KiB, or an HTML or plain-text
 body over 2 MiB each, with `MailError::ValidationError` before any content scan.
 Oversized content is rejected, never truncated. The link, homograph and
@@ -709,6 +822,11 @@ namespace URI anywhere in it, also when written with character references.
 Markup that declares DTD entities, which can assemble a namespace URI from
 pieces, is treated as SVG unless its root is `html`, and a UTF-16 document is
 read by its byte-order mark. (v13)
+
+`LocalAttachmentInspector` copies an attachment of 64 KiB or more and scans it
+on a thread of its own, at most one per CPU at a time, so a large message
+does not hold a runtime worker (since 13.1). Smaller attachments, and calls
+outside a Tokio runtime, are scanned on the calling task.
 
 Attachment limits are 32 items, 20 MiB per item and 25 MiB of raw bytes in
 aggregate before transport encoding. Provider/account limits can be lower. The

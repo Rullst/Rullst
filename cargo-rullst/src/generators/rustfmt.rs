@@ -1,12 +1,18 @@
 //! Normalizes generated Rust with the installed `rustfmt` (edition 2024),
 //! read from stdin, so the files a generator writes are those `cargo fmt`
 //! would write. A `rustfmt` that does not finish within [`TIMEOUT`] is
-//! killed, so a broken toolchain cannot hang a generator.
+//! killed with every process it started, so a broken toolchain can neither
+//! hang a generator nor leave processes behind. An interrupted generator
+//! (Ctrl-C) leaves none either; see `Watchdog` for Unix. On Windows rustfmt
+//! stays in the console's group, which Ctrl-C ends as a whole.
 
+#[cfg(unix)]
+use super::dev::process::configure_group;
+use super::dev::process::group::ProcessGroup;
 use std::ffi::OsStr;
 use std::fmt;
 use std::io::{self, Read, Write};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -70,7 +76,8 @@ pub(crate) fn formatted_with(
     source: &str,
     timeout: Duration,
 ) -> Result<String, FormatError> {
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args([
             "--edition",
             "2024",
@@ -81,19 +88,18 @@ pub(crate) fn formatted_with(
         ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(FormatError::Missing)?;
+        .stderr(Stdio::null());
+    let mut run = Run::start(&mut command).map_err(FormatError::Missing)?;
     // Write and read on their own threads, which report through channels:
     // a child that stops reading, never exits or leaves a descendant holding
     // a pipe must not block this one past the deadline.
-    let input = child.stdin.take();
+    let input = run.child.stdin.take();
     let bytes = source.as_bytes().to_vec();
     let written = in_background(move || match input {
         Some(mut input) => input.write_all(&bytes),
         None => Err(io::Error::other("rustfmt stdin unavailable")),
     });
-    let output = child.stdout.take();
+    let output = run.child.stdout.take();
     let read = in_background(move || {
         let mut text = Vec::new();
         match output {
@@ -103,38 +109,190 @@ pub(crate) fn formatted_with(
     });
     let (written, read) = match (written, read) {
         (Ok(written), Ok(read)) => (written, read),
-        (Err(error), _) | (_, Err(error)) => {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(FormatError::Failed(error.to_string()));
-        }
+        (Err(error), _) | (_, Err(error)) => return Err(FormatError::Failed(error.to_string())),
     };
     let deadline = Instant::now() + timeout;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => thread::sleep(POLL),
-            Ok(None) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(FormatError::TimedOut(timeout));
-            }
-            Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(FormatError::Failed(error.to_string()));
-            }
+    let exited = loop {
+        match run.exited() {
+            Ok(true) => break true,
+            Ok(false) if Instant::now() < deadline => thread::sleep(POLL),
+            Ok(false) => break false,
+            Err(error) => return Err(FormatError::Failed(error.to_string())),
         }
     };
+    if !exited {
+        return Err(FormatError::TimedOut(timeout));
+    }
+    // The pipes close when rustfmt exits; DRAIN covers reading what it
+    // printed just before the deadline. A descendant that still holds one
+    // is stopped with the group when `run` is dropped.
+    let drained = deadline + DRAIN;
+    let text = received(&read, drained, timeout);
+    let written = text
+        .is_ok()
+        .then(|| received(&written, drained, timeout))
+        .transpose();
+    if matches!(&text, Err(error) if error.is_unavailable())
+        || matches!(&written, Err(error) if error.is_unavailable())
+    {
+        run.stop();
+    }
+    let status = run
+        .reap()
+        .map_err(|error| FormatError::Failed(error.to_string()))?;
     if !status.success() {
         return Err(FormatError::Failed(format!("it exited with {status}")));
     }
-    // The pipes close when rustfmt exits; DRAIN covers reading what it
-    // printed just before the deadline.
-    let drained = deadline + DRAIN;
-    let text = received(&read, drained, timeout)?;
-    received(&written, drained, timeout)?;
+    let text = text?;
+    written?;
     String::from_utf8(text).map_err(|error| FormatError::Failed(error.to_string()))
+}
+
+/// A started rustfmt in a process group apart from the generator's. Unless it
+/// was reaped after finishing, dropping it stops the group: rustfmt itself and
+/// every process it started, such as the real rustfmt behind a wrapper script
+/// or, on Windows, behind rustup's proxy.
+///
+/// On Windows the descendants are found through their parent, so one whose
+/// parent already exited is not stopped. A process that leaves the group on
+/// purpose is not stopped anywhere.
+struct Run {
+    child: Child,
+    /// What [`Self::stop`] kills. On Unix the group is the watchdog's, or
+    /// rustfmt's own without one.
+    group: ProcessGroup,
+    #[cfg(unix)]
+    watchdog: Option<Watchdog>,
+    /// The status, once `exited` has reaped rustfmt.
+    status: Option<ExitStatus>,
+}
+
+/// Kills rustfmt when its generator ends first. Outside the terminal's group
+/// rustfmt gets no Ctrl-C, and the generator, which that signal ends, runs no
+/// destructor. So a shell leads the group that rustfmt starts in, and waits on
+/// a pipe that only the generator holds: however the generator ends, the pipe
+/// closes and the shell kills the group. It runs before rustfmt does, and a
+/// rustfmt being started holds the pipe until it is in the group, so there is
+/// no moment at which rustfmt runs unwatched.
+#[cfg(unix)]
+struct Watchdog(Child);
+
+#[cfg(unix)]
+impl Watchdog {
+    /// `None` on a system without `sh`: rustfmt is then stopped at the time
+    /// limit only.
+    fn start() -> Option<Self> {
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", "read -r _; kill -KILL 0", "rustfmt-watchdog"])
+            .current_dir("/")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        configure_group(&mut command);
+        command.spawn().ok().map(Self)
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Watchdog {
+    /// Gives the group ID up, so nothing may signal the group afterwards.
+    fn drop(&mut self) {
+        // `wait` closes the pipe, so the shell must be dead by then.
+        let pipe = self.0.stdin.take();
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+        drop(pipe);
+    }
+}
+
+impl Run {
+    #[cfg(unix)]
+    fn start(command: &mut Command) -> io::Result<Self> {
+        use std::os::unix::process::CommandExt;
+        let watchdog = Watchdog::start();
+        let leader = watchdog.as_ref().map(|watchdog| watchdog.0.id());
+        // Group 0 is a new one, led by rustfmt.
+        command.process_group(leader.map_or(0, u32::cast_signed));
+        let child = command.spawn()?;
+        Ok(Self {
+            group: ProcessGroup::new(leader.unwrap_or_else(|| child.id())),
+            watchdog,
+            child,
+            status: None,
+        })
+    }
+
+    // Windows finds the tree through the parent, without a group of its own.
+    #[cfg(not(unix))]
+    fn start(command: &mut Command) -> io::Result<Self> {
+        let child = command.spawn()?;
+        Ok(Self {
+            group: ProcessGroup::new(child.id()),
+            child,
+            status: None,
+        })
+    }
+
+    /// Whether rustfmt has exited. On Unix it is not reaped yet, so its
+    /// process group ID cannot name another group while [`Self::stop`] may
+    /// still use it.
+    fn exited(&mut self) -> io::Result<bool> {
+        #[cfg(unix)]
+        if let Ok(exited) = ProcessGroup::new(self.child.id()).exit_observed() {
+            return Ok(exited);
+        }
+        self.reap_if_exited()
+    }
+
+    /// [`Self::exited`] where an exit cannot be observed without reaping
+    /// rustfmt. On Unix that gives its group up: only a rustfmt that still
+    /// runs is stopped with the processes it started.
+    fn reap_if_exited(&mut self) -> io::Result<bool> {
+        self.status = self.child.try_wait()?;
+        #[cfg(unix)]
+        if self.status.is_some() {
+            self.watchdog = None;
+            self.group.disarm();
+        }
+        Ok(self.status.is_some())
+    }
+
+    /// Kills the whole group once.
+    fn stop(&mut self) {
+        self.group.finish();
+    }
+
+    /// The status of an exited rustfmt.
+    fn reap(&mut self) -> io::Result<ExitStatus> {
+        #[cfg(unix)]
+        {
+            self.watchdog = None;
+        }
+        if let Some(status) = self.status {
+            self.group.disarm();
+            return Ok(status);
+        }
+        let status = self.child.wait()?;
+        self.group.disarm();
+        Ok(status)
+    }
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        if self.group.is_armed() {
+            self.group.finish();
+            #[cfg(unix)]
+            {
+                self.watchdog = None;
+            }
+            // The group is gone; these cover a system without `kill` or
+            // `taskkill`, where at least rustfmt itself is stopped.
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
 }
 
 /// Runs `work` on its own thread; the receiver gets its result.

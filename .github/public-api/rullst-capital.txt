@@ -662,6 +662,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for rullst_capital::SqlQuotaBackend
 impl core::panic::unwind_safe::UnwindSafe for rullst_capital::SqlQuotaBackend
 #[non_exhaustive] pub struct rullst_capital::SqlQuotaStore
 impl rullst_capital::SqlQuotaStore
+pub async fn rullst_capital::SqlQuotaStore::begin(&self) -> core::result::Result<sqlx_core::transaction::Transaction<'static, sqlx_core::any::database::Any>, rullst_capital::QuotaError>
 pub async fn rullst_capital::SqlQuotaStore::connect(database_url: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_capital::QuotaError>
 pub async fn rullst_capital::SqlQuotaStore::prepare_schema(&self) -> core::result::Result<(), rullst_capital::QuotaError>
 pub async fn rullst_capital::SqlQuotaStore::release_with_transaction(&self, transaction: &mut sqlx_core::transaction::Transaction<'_, sqlx_core::any::database::Any>, grant: &rullst_capital::QuotaGrant) -> core::result::Result<bool, rullst_capital::QuotaError>
@@ -705,6 +706,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for rullst_capital::SqlWebhookBacke
 impl core::panic::unwind_safe::UnwindSafe for rullst_capital::SqlWebhookBackend
 #[non_exhaustive] pub struct rullst_capital::SqlWebhookReplayStore
 impl rullst_capital::SqlWebhookReplayStore
+pub async fn rullst_capital::SqlWebhookReplayStore::begin(&self) -> core::result::Result<sqlx_core::transaction::Transaction<'static, sqlx_core::any::database::Any>, rullst_capital::CapitalError>
 pub async fn rullst_capital::SqlWebhookReplayStore::check_and_record_event_key(&self, provider: &str, event_key: &str) -> core::result::Result<(), rullst_capital::CapitalError>
 pub async fn rullst_capital::SqlWebhookReplayStore::check_and_record_event_key_with_transaction(&self, transaction: &mut sqlx_core::transaction::Transaction<'_, sqlx_core::any::database::Any>, provider: &str, event_key: &str) -> core::result::Result<(), rullst_capital::CapitalError>
 pub async fn rullst_capital::SqlWebhookReplayStore::check_and_record_payload(&self, provider: &str, payload: &[u8]) -> core::result::Result<(), rullst_capital::CapitalError>

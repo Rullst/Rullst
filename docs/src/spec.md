@@ -260,7 +260,10 @@ keep no digest of the deleted title or description. Provider backups/cache erasu
 Creation is journaled before remote dispatch. Bunny's documented creation API
 does not supply an idempotency key: ambiguous creation must reconcile a persisted
 random opaque creation marker, never blindly retry or claim exactly-once remote
-creation. Updates/deletion are reconciled against authoritative reads; a
+creation. A first create whose connection never opened reached no provider, so
+since 13.1 its lease ends at once and the next management call sends it
+(`VideoProvider::create_reporting_unsent`; a provider that does not implement
+it keeps the search-only rule). Updates/deletion are reconciled against authoritative reads; a
 metadata update writes and verifies the same documented `description` meta tag,
 never Bunny's separate top-level Description that Smart Generate may rewrite.
 A create or update that fails for a non-transient reason (definitive refusal,
@@ -680,7 +683,7 @@ documented defaults) and optionally one explicit literal environment file
 `APP_ENV`, `APP_KEY` (`--process-env`), against a `--target` of `production`
 (the default) or `staging`. Never silently combine environment
 sources or search parent dotenv files. Reuse Core environment resolution and
-security validation; report obvious application-key mistakes separately from
+the security, `[database]` and `[server]` validation; report obvious application-key mistakes separately from
 unobserved key generation/custody. Config validity cannot prove mounted middleware,
 webhook verification, proxy trust, shared state, TLS, backups or deployed behavior.
 
@@ -1549,6 +1552,28 @@ external; no exactly-once promise is inferred from a delivery ID. HTTP failures
 omit provider bodies while retaining status and bounded retry metadata. The
 Mailjet and Mailtrap transports added in 12.1 were removed in 13.0.
 
+**13.1 Mail reliability:** `LocalAttachmentInspector` scans an attachment of
+64 KiB or more on a thread of its own, not on Tokio's blocking pool, where a
+caller in `Handle::block_on` could wait for the thread it holds. One permit per
+CPU is held until the scan ends; a scan that cannot finish is `Unavailable`, so the guard refuses
+the message. `TrackingVerifier` drops expired tokens in expiry order instead of
+walking every remembered token on each call; it still refuses a new token while
+`max_entries` live ones are remembered. A queued mail job carries an optional
+`delivery_id`, generated when it is enqueued, in the unchanged schema version 1:
+13.0 workers ignore it and 13.1 workers deliver 13.0 jobs without one. The
+worker passes it to `send_with_delivery_id` or, for a tenant,
+`MailDriver::send_for_tenant_with_delivery_id`, whose default keeps the tenant
+and drops the ID; every built-in wrapper and the tenant resolver forward both.
+Only Resend uses it (`Idempotency-Key`, 24 hours), so delivery stays
+at-least-once elsewhere. While Resend still handles an earlier request with the
+ID (409), the driver repeats after 1 and 3 seconds, then returns the transient,
+never failed-over `MailError::DeliveryInProgress`. `PaidInvoiceDelivery::deduplicated` opts in to sending
+its `delivery_key` as that ID. Suppression keys keep the exact local part;
+`CaseInsensitiveSuppressionStore` opts in to ignoring its ASCII case over any
+store by recording and looking up the lowercase address beside the exact one,
+so existing keys, including PostgreSQL's HMACs, stay valid and hosts without
+the wrapper keep finding their own.
+
 **v13 Mail provider scope:** `rullst-mail` keeps Resend, AWS SES (native SigV4
 behind `aws-ses`, or the offline fixture and explicit bearer proxy), SendPulse
 and SMTP, the `log`, `memory` and offline `mock_*` drivers, and the shared
@@ -1574,6 +1599,19 @@ without it decode unchanged. Applications implement other providers with `MailDr
 `conformance` feature (13.0.0-alpha.5) checks such a transport against the
 built-in drivers' contract with `conformance::check_mail_driver`
 ([Provider conformance kits](provider-conformance.md)).
+
+**13.1 SMTP connection reuse:** `SmtpDriver` opens and closes one connection
+per message unless `with_connection_reuse(SmtpReuse)` or
+`MAIL_SMTP_REUSE_CONNECTIONS=true` turns reuse on. Reuse is bounded by
+`MAIL_SMTP_MAX_CONNECTIONS` (1 to 100, default 3, busy and idle together),
+`MAIL_SMTP_IDLE_SECONDS` (1 to 600, default 30) and
+`MAIL_SMTP_MESSAGES_PER_CONNECTION` (1 to 10,000, default 100); an invalid
+value is `MailError::ConfigError` naming the setting. A reused connection that
+ends before message content was sent is replaced once. After content was being
+sent, the driver must report an error and must not send the message again. A
+failed or cancelled send never returns its connection, changed connection
+settings never use an earlier connection, and a connection is used only on the
+Tokio runtime that opened it.
 
 **12.1 one-time Stripe foundation:** a separate fixed-price `mode=payment`
 contract checks active provider catalog amount/currency before creation and
@@ -1842,6 +1880,9 @@ different provider install it before broker startup; trust and hostname checks
 remain mandatory.
 Lua mutations are isolated but do not roll back on runtime errors: a persistent
 in-progress marker must quarantine partial changes rather than silently continue.
+An operation reads and checks first and sets the marker at its first write
+(since 13.1), so a command that Redis refuses before anything was written leaves
+the namespace usable; damage that a check finds quarantines it in every case.
 Bounded batches, retained bytes, subscriptions, operation deadlines and admission
 limits are required. AOF/no-eviction, clock discipline, credentials/ACLs, backups,
 restore reconciliation, topic authorization and destination idempotency remain
@@ -2340,7 +2381,8 @@ the same server-authoritative controls.
   baseline before the WAF and CSRF (see WAF Body Screening and Rate-Limit
   Order below), and the CSRF middleware withholds its cookie from every
   response that a shared cache may store (see CSRF Cookie on Cacheable
-  Responses below); `apply_security_baseline_shared`
+  Responses below), and the pool that `Server` or Artisan opens has strict
+  transactions (see ORM Transactions); `apply_security_baseline_shared`
   offers the same shared-`Arc` baseline for custom routers, and removes an
   owned `SecurityConfig` that a layer outside it installed, so the innermost
   baseline's configuration is the one its middlewares read;
@@ -2408,6 +2450,9 @@ the same server-authoritative controls.
   generated compose deployment, and since 13.0.0-alpha.5 it says that a
   container sharing the host network (`--network host`, Quadlet
   `Network=host`) behind a proxy on the host still needs `HOST=127.0.0.1`.
+  Since 13.1.0-rc.2 an earlier start-up line names the resolved environment and
+  the setting it came from, never the setting's raw value: `Rullst environment:
+  staging (from RULLST_ENV in the process environment)`.
   The default bind address is unchanged.
 * **Default Dynamic Cache Boundary:** `headers_middleware` supplies
   `Cache-Control: no-store` only when the handler has not already selected an
@@ -2992,17 +3037,32 @@ the same server-authoritative controls.
   (comments, which produce no output, may come first), and other declarations
   are compile-time errors.
 * **Memoize keys:** `#[memoize]` keys its process-local cache entries by the
-  function's `module_path!()`, name and attribute location plus the serialized
-  arguments, so same-named functions in different modules, crates or `impl`
-  blocks never share results. It remains tenant- and invalidation-unaware.
+  annotated function itself plus the serialized arguments, so same-named
+  functions in different modules, crates or `impl`
+  blocks never share results. Since 13.1.0-rc.2 the key also identifies the
+  instance of a generic function, or of a function in a generic `impl` or a
+  trait (its type and const parameters), and the function keeps its attributes,
+  `where` clause, generic and destructured parameters and `async`; no lock is
+  held while the body runs or awaits, and calls that miss at the same time each
+  run it. A method that uses `self` is a compile error, because the result can
+  depend on a value outside the key. Parts the function does not use (`async`
+  without an `await`, `const`, an ABI with its exported name, `self`, generic
+  or unnamed parameters, `target_feature` on a safe function, attribute
+  arguments) are left out without a warning, as in earlier versions, so that
+  callers keep compiling. The key is the arguments' JSON: values that differ
+  only in a `#[serde(skip)]` field share an entry, and so do maps that differ
+  only in the order of their keys (unless `serde_json`'s `preserve_order` is on)
+  or in an earlier value of a repeated key. `#[memoize]` remains tenant-
+  and invalidation-unaware.
   The process-wide store is bounded: at most 4,096 entries and 32 MiB of key
   plus value bytes, each entry at most 256 KiB and one hour old. Oversized
   entries run uncached; otherwise expired and then the oldest entries are
   evicted. Arguments that `serde_json` cannot represent (a failing `Serialize`
   impl, or a `u128`/`i128` outside the 64-bit range) also run uncached instead
   of panicking, as do arguments whose JSON would equal another value's (NaN or
-  infinite floats, `Some(())`, `Some(None)`); such results are never cached. A memoized function may
-  return `Markup`; its HTML is cached and read back as the same `Markup`.
+  infinite floats, `Some(())`, `Some(None)`); such results are never cached.
+  Since 13.1.0-rc.2 every other float in a cached result is bit for bit the
+  computed one. A memoized function may return `Markup`; its HTML is cached and read back as the same `Markup`.
 * **Example:**
   ```rust
   use rullst::html;
@@ -3201,6 +3261,11 @@ the same server-authoritative controls.
   `dispatch_at`, so stored rows and keys are unchanged; Core ships no network
   source and makes no emissions claim. `Scheduler::deferrable_task` applies the
   window rule to each tick within a maximum delay.
+* A waiting scheduler reads the wall clock again at least every 30 seconds
+  (since 13.1), so after a forward clock step or a suspended host a due run
+  starts within 30 seconds; it used to be late by the whole step or pause.
+  After a backward step a task waits for the clock to reach its next tick and
+  repeats none that ran.
 * `Scheduler::task` matches POSIX five-field cron against UTC. Since
   13.0.0-alpha.6 Core evaluates the fields itself instead of with the `cron`
   crate (Messaging's recurring definitions created since then use the same
@@ -4023,6 +4088,91 @@ while portability and semantic review remain the model author's responsibility.
   savepoint rolls back instead of releasing, a managed transaction rolls back
   and returns an error instead of committing, and the ORM pool closes a
   connection returned while SQLx still reports an open transaction.
+* A managed transaction belongs to the task that runs its closure. Work
+  started with `tokio::spawn` or on another thread does not inherit it: its
+  statements commit on their own, also when the transaction rolls back.
+  Concurrent work of one transaction uses `tokio::join!`. Since 13.1.0-rc.2
+  `Orm::ensure_in_transaction` returns `Validation` when no managed
+  transaction is active on the current task and sends no statement, so code
+  that must be atomic with its caller can require one.
+* The database can end the whole transaction because one statement failed.
+  MySQL/MariaDB roll back a deadlock victim (error 1213) and MariaDB 11.6.2
+  and later a snapshot conflict (1020); a lock wait timeout (1205) undoes only
+  its statement unless `innodb_rollback_on_timeout` is on. SQLite does it for
+  `ON CONFLICT ROLLBACK`, a full disk or an I/O error. Since 13.1.0-rc.2 a
+  closure that ignores such an error cannot go on: the next ORM call fails
+  with `DatabaseError` instead of committing on its own, and
+  `Orm::transaction` returns that error instead of `Ok` and discards its
+  `after_commit` callbacks. A deadlock is recognized by its error number: a
+  trigger that signals SQLSTATE 40001 leaves the transaction open.
+* Once the server has already ended the transaction, whether it rolled it back
+  or committed it (MySQL/MariaDB do for DDL), every application gets the
+  error, because later statements would be stored on their own; where the
+  database stores nothing of the transaction, 13.0's `Ok` stays unless
+  transactions are strict.
+* PostgreSQL refuses every statement after any error and answers `COMMIT` with
+  a rollback. Later saves, deletes, restores and nested transactions in the
+  closure fail before they are sent. Each would open a savepoint in the
+  closure's transaction, and when a `SAVEPOINT` fails, SQLx also rolls back
+  the transaction around it, so later statements would commit on their own.
+  `Orm::raw`, `execute_query!` and `dispatch_executor!` still send
+  their statement, which PostgreSQL refuses unless it is a
+  `ROLLBACK TO SAVEPOINT`, which repairs the transaction, or ends it. With
+  strict transactions `Orm::raw` refuses the latter.
+  A transaction that SQLx rolled back for a savepoint opened on the shared
+  handle fails for every application too. A closure that ignores the error and
+  returns `Ok` gets `Ok`, as in 13.0, and since 13.1.0-rc.2 a warning. With strict transactions
+  (`[app] behavior = "13.1"`, `OrmConfig::with_strict_transactions(true)` or
+  `Orm::set_strict_transactions(true)`; off by default) it gets
+  `DatabaseError`, which names the constraint or SQLSTATE and the ways to go
+  on after an expected error: a nested `Orm::transaction` or `ON CONFLICT`.
+  An error rolled back with a savepoint (a nested `Orm::transaction`) leaves
+  the transaction usable on every database.
+* Strict transactions also make `Orm::raw` return `Validation` for `COMMIT`,
+  `ROLLBACK`, `END`, `ABORT`, PostgreSQL's `PREPARE TRANSACTION` and, on
+  MySQL/MariaDB, `BEGIN` and `START TRANSACTION` inside a managed transaction,
+  before sending them; that transaction then refuses later ORM calls and rolls
+  back even if the closure returns `Ok`. The statement is found behind
+  comments (nested on PostgreSQL, `#` and `/*! */` on MySQL/MariaDB) and in
+  each statement of a SQLite text. Savepoint statements and MariaDB's
+  `BEGIN NOT ATOMIC` stay available. Without the switch such a statement runs
+  as in 13.0, with one warning for each transaction, whose later statements
+  are no longer checked.
+* A transaction is checked only after one of its statements failed, at two
+  round trips on MySQL/MariaDB (for `HY000` errors and SQLSTATE class 40; a
+  deadlock needs none) and one on SQLite and PostgreSQL, where an aborted
+  transaction is asked again before each later call that the ORM refuses
+  itself. The `#[rullst_orm::test]` sandbox has the same checks.
+* `execute_query!` and `dispatch_executor!` receive an SQLx query, whose text
+  SQLx does not let them read, so they send transaction control even when
+  transactions are strict. A strict transaction whose closure used one of them
+  therefore asks the database once more before its commit whether the
+  transaction is still open (two round trips on MySQL/MariaDB, one elsewhere).
+  If a `COMMIT`, a `ROLLBACK` or, on MySQL/MariaDB, DDL has ended it, the call
+  returns `DatabaseError` instead of `Ok`; later statements may already be
+  stored on their own. The ORM's own calls and transactions that are not
+  strict have no such cost.
+* On MySQL/MariaDB the DDL of a migration with `within_transaction()` commits
+  the runner's transaction, which looks the same as a lost one. Such a
+  migration is therefore exempt from that question, and an error its `up()`
+  or `down()` ignores counts only if it is a deadlock (1213) or a snapshot
+  conflict (1020). A `COMMIT` or `ROLLBACK` it sends through the two macros is
+  not reported there, even if work before it was lost. A migration without
+  `within_transaction()` that opens its own `Orm::transaction` is not exempt:
+  with strict transactions, DDL through a macro in it returns the error.
+* Not detected, with strict transactions either: transaction control sent with
+  SQLx on the shared handle, and `COMMIT AND CHAIN` or `ROLLBACK AND CHAIN`
+  through the two macros, which leave a new transaction open; an error of
+  a statement run with SQLx on the shared handle that is never converted to
+  `rullst_orm::Error`; a lock wait timeout on MariaDB with
+  `innodb_rollback_on_timeout` on (MariaDB still reports an open transaction);
+  and, until a later statement fails, statements that commit implicitly or
+  from inside, such as DDL through `Schema` or `Orm::raw` and
+  `SET autocommit = 1` on MySQL/MariaDB, a compound statement or a `CALL`.
+  After a deadlock, a statement run with SQLx on the shared handle still
+  commits on its own, also when `Orm::transaction` then returns the error.
+  Transactions from `Orm::begin_transaction`, which the caller ends, are not
+  checked; use `Orm::transaction` for these guarantees.
 * Dropping `Orm::begin_transaction`, `Orm::transaction` or a generated
   `save()`/`delete()` while its `BEGIN` waits for the server (a disconnected
   client, a timeout layer, a `select!`) never returns the connection to the
@@ -4042,7 +4192,9 @@ while portability and semantic review remain the model author's responsibility.
   `SqlStripeEventInbox`, Connect's MySQL `SqlChallengeStore`, Auth's MySQL
   session registry and AI's `SqlChatMemory`. Application code that calls
   `Pool::begin` or `begin_with` on a MySQL pool itself remains exposed; use
-  `Orm::begin_transaction` or `Orm::transaction` there. A second limit of
+  `Orm::begin_transaction` or `Orm::transaction` there, and
+  `SqlQuotaStore::begin` or `SqlWebhookReplayStore::begin` on the pool of a
+  Capital store. A second limit of
   SQLx's MySQL driver (0.9.1): a statement dropped inside a transaction while
   the server answers its first preparation on that connection leaves the
   driver unable to read the answers it still owes, and SQLx's release ping
@@ -4865,8 +5017,12 @@ over-limit creation and compensates an ordinary callback error.
 
 The convenience gate cannot make two unrelated storage systems atomic. A
 relational application that needs exact quota/resource atomicity must open a
-transaction from `SqlQuotaStore::pool`, call `reserve_with_transaction`, perform
-the domain insert through that transaction and commit once. Trusted middleware
+transaction with `SqlQuotaStore::begin` (since 13.1.0), call
+`reserve_with_transaction`, perform the domain insert through that transaction
+and commit once. `begin` returns a `Transaction<'static, Any>` on the store's
+pool or `QuotaError::StorageUnavailable`; unlike `pool().begin()` on
+MySQL/MariaDB, dropping it at any wait never returns the connection to the pool
+inside a transaction. Trusted middleware
 must establish membership and active tenant before constructing the subject.
 Plan/webhook reconciliation, migrations and custom/non-relational stores remain
 explicit application work.
@@ -5049,8 +5205,10 @@ remains for its offline fixtures and has no handle for live operations.
 * SQL-backed middleware admission claims a payload before handler dispatch; it
   is replay protection, not an exactly-once delivery protocol. When billing
   correctness requires atomic domain mutation, the application must verify the
-  provider payload, select the provider's stable event ID, and call
-  `check_and_record_event_key_with_transaction` through the same relational
+  provider payload, select the provider's stable event ID, open a transaction
+  with `SqlWebhookReplayStore::begin` (since 13.1.0; the same guarantee as
+  `SqlQuotaStore::begin`, failing with `WebhookReplayStoreUnavailable`), and
+  call `check_and_record_event_key_with_transaction` through the same
   transaction as the mutation. Cross-system effects still require an outbox,
   idempotent consumers, and reconciliation.
 * The additive `SqlStripeEventInbox` under `webhook-sql` owns the relational
@@ -5162,8 +5320,11 @@ provider](capital-custom-provider.md)); the
   or load balancer nodes numbered from one /64 whose addresses the
   application sees, share its ban; the telemetry ban record's `reason` and
   the `warn` line name the covered range (`2001:db8:1:2::/64` or the IPv4
-  address). Telemetry keeps the
-  exact address. A trap hit sweeps expired records out of the telemetry
+  address). `HoneypotState::unban_ip` (13.1.0-rc.2) lifts the ban that covers
+  an address, in this process and in every clone of the state, and removes its
+  records from the telemetry store (`SecurityStore::forget_ban`) unless another
+  state in the process still bans the peer. Telemetry
+  keeps the exact address. A trap hit sweeps expired records out of the telemetry
   store's ban table (at most 10,000) at most once per second instead of on
   every hit; `active_bans`, `active_banned_count` and `snapshot` still sweep
   on every read.
@@ -5315,13 +5476,41 @@ provider](capital-custom-provider.md)); the
   request. Core's `RateLimiter` and `rullst::rate_limit_middleware` do not
   read the setting and have no /48 ceiling.
 
+### 7.9. Public Form Guard (since 13.1.0-rc.2)
+* **Contract:** `FormGuard::try_new(key, form)` builds an opt-in, stateless
+  check for one named public form. A key under 32 bytes, or a form name that
+  is empty, over 128 bytes or has control characters, is
+  `SecurityError::General`. No `Server` setting, default or generated project
+  uses it.
+* **Token:** `issue` returns the Unix time in milliseconds as 16 letters,
+  followed by the 64 of HMAC-SHA256 over the form name, a NUL byte and those
+  16 letters. A letter is four bits, `a` (0) to `p` (15), most significant
+  first, and only this spelling is accepted. A token has no digits, so Core's
+  PII masking cannot take part of it for a card number. The key is HMAC-SHA256 of `rullst.form-guard.v1` under the
+  given key, which is not retained. `check` requires exactly 80 bytes and
+  compares the tag in constant time before it parses the time.
+* **Result:** `check(token, honeypot)` returns, in this order, `Invalid`
+  (missing, altered, another form or key), `Expired` (older than the maximum
+  age), `Suspicious(HoneypotFilled | IssuedInFuture | TooFast)` or
+  `Accepted`. The limits are 3 seconds and 2 hours, both inclusive;
+  `try_with_times` replaces them and refuses a minimum that is not below the
+  maximum. The guard only reports; the application stores a suspicious
+  message marked as such and shows the form again after `Expired` or
+  `Invalid`.
+* **Limits:** a token can be reused until it expires, and a program that waits
+  or a person passes; the route also needs a rate limit.
+* **Links:** `contains_link` reports `scheme://`, `www.` and a domain with a
+  path that ends in `.com`, `.net`, `.org` or two lowercase letters other than
+  `js` and `ts`, in time linear in the text. What it recognises may change
+  between versions. `FormGuard` never calls it.
+
 ---
 
 ## 📡 8. IoT, Firmware Security & Protocol Frames (`rullst-iot`)
 
 ### 8.1. Ed25519 OTA Firmware Gate
 * **Firmware Verification:** Strict Ed25519 signature validation over a cryptographic manifest `[target, version, rollback_counter, firmware_len, firmware_sha256]`. Since 13.0.0-alpha.5 `OtaManager::begin_update` checks the target, the counter and the signature before any image byte and returns an `OtaImageVerifier` that hashes the image chunk by chunk and checks its length and digest in `finish`; `verify_update` runs the same checks on one slice. A device builds the manifest from received fields (`OtaManifest::new`) or parses the canonical signing bytes (`OtaManifest::from_signing_bytes`), so it hashes the image once and never needs it as one slice.
-* **Anti-Rollback Protection:** Verification rejects any counter lower than or equal to the state loaded into the manager. The recommended `RollbackCounterStore` path additionally performs an exact compare-and-set and may report success only after a strictly increasing value is durably committed across reset. A retry of the same verified manifest after an ambiguous store failure completes only when the store reports, and a fresh load confirms, exactly that manifest's counter; an equal stored counter without such an earlier attempt remains a conflict. Atomicity, integrity, wear-leveling and power-loss behavior are obligations of the caller's platform adapter and require hardware-specific evidence.
+* **Anti-Rollback Protection:** Verification rejects any counter lower than or equal to the state loaded into the manager. The recommended `RollbackCounterStore` path additionally performs an exact compare-and-set and may report success only after a strictly increasing value is durably committed across reset. A retry of the same verified manifest after an ambiguous store failure completes only when the store reports, and a fresh load confirms, exactly that manifest's counter; an equal stored counter without such an earlier attempt remains a conflict, and so does a retry when the store recorded another manifest with that counter (13.1). Since 13.1, a store that also records the committed manifest's SHA-256 in the same transition (`compare_and_set_with_manifest`, `load_committed_manifest`; the defaults record nothing) lets `OtaManager::resume_committed_update` finish, after a power loss before the bootloader switch, exactly that manifest: target, strict signature, counter and image are checked again, and the commit moves no counter. Atomicity, integrity, wear-leveling and power-loss behavior are obligations of the caller's platform adapter and require hardware-specific evidence.
 * **Commit Invariant:** In-memory partition selection and store-backed counter commit are blocked until full cryptographic verification succeeds. `verified_target_partition` exposes the inactive bank (opposite `current_partition`) for platform flash/read-back before commit. The v13 `new_with_running_partition` constructor takes the bank the bootloader started, while the older constructors assume `PartitionA` and require platform code to call `with_running_partition` (13.0.0-alpha.5), which also discards an update verified for the other bank; since 13.0.0-alpha.5 `current_partition()`, `status()` and `firmware_version()` read the manager's state, whose fields are private. A commit selects the other bank for the next boot but does not change `current_partition()`, so an update verified again before reboot never targets the running bank. The compatibility `commit_verified_update` path is process-local and does not claim persistence, flash or bootloader control.
 
 ### 8.2. Embedded Sensor Frames (`#![no_std]`)
@@ -5370,7 +5559,8 @@ provider](capital-custom-provider.md)); the
   metric 1–64 bytes of `[A-Za-z0-9._-]`, finite value, timestamp at most
   5 minutes ahead and 24 hours old (both configurable), per-device fixed-window
   rate (120/min; `429` with `Retry-After`) with state for at most 10,000
-  devices, and an optional `X-Rullst-Firmware` header (1–64 printable ASCII).
+  devices per window (since 13.1 1–100,000 with `with_max_tracked_devices`; a
+  further device gets `429` until a window ends), and an optional `X-Rullst-Firmware` header (1–64 printable ASCII).
   Every refusal is an `IngestError` with a stable code, a JSON body and
   `Cache-Control: no-store`.
 * **Directories:** `MemoryDeviceDirectory` (process memory, for tests and
@@ -5605,7 +5795,8 @@ provider](capital-custom-provider.md)); the
   audit event omits raw question, context, embeddings, provider bodies, and
   answer; its SHA-256 query digest is correlation metadata, not encryption.
 * `InMemoryRagRetriever` and `InMemoryRagAuditTrail` are bounded process-local
-  development/test implementations. `DurableRagAuditTrail` and
+  development/test implementations. The retriever scores every document of the
+  tenant and copies only those it returns (since 13.1). `DurableRagAuditTrail` and
   `DurableToolAuditTrail` add bounded, synchronously persisted, versioned local
   evidence with restart validation and fail-closed corruption/quota handling.
   An append returns only after a `sync_data` that covers its record, and
@@ -5614,7 +5805,14 @@ provider](capital-custom-provider.md)); the
   default calls the synchronous `record` and which `DurableRagAuditTrail`
   overrides to write and flush on Tokio's blocking pool, so concurrent answers
   do not hold runtime workers during the flush. `ToolRegistry::execute` and the
-  trails' `entries` stay synchronous.
+  trails' `entries` stay synchronous. A trail whose last append was cut short
+  by a crash fails to open until the host calls the trail's `discard_torn_tail`
+  (since 13.1), which removes at most one unfinished record, puts back a
+  missing newline after an intact last record, refuses any other defect, and
+  returns which of these it did (`DurableAuditRepair`).
+  An open trail holds a shared file lock (on Windows, the file's sharing mode)
+  that makes the repair fail with `DurableAuditError::InUse`; trails of 13.0
+  and 13.1.0-rc.1 take no lock.
   They are single-process writers; their SHA-256 frames detect corruption but
   do not authenticate events. Production hosts own authoritative tenant and
   ownership predicates, durable/external vector adapters, ingestion/deletion,

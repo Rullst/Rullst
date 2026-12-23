@@ -72,12 +72,11 @@ mod native {
         let day: Date = "2026-02-28".parse().expect("date");
         let local_start: DateTime = "2026-02-28T06:30:00.25".parse().expect("local time");
         let opens: Time = "08:15:30.5".parse().expect("time");
-        // Instant arithmetic is jiff's; its results convert back.
         let plus = |at: Timestamp, duration: SignedDuration| -> Timestamp {
-            at.checked_add(duration).expect("in range").into()
+            at.checked_add(duration).expect("in range")
         };
         let plus_civil = |at: DateTime, duration: SignedDuration| -> DateTime {
-            at.checked_add(duration).expect("in range").into()
+            at.checked_add(duration).expect("in range")
         };
         let before = Timestamp::now();
         let mut entry = CalendarEntry {
@@ -130,7 +129,7 @@ mod native {
             title: "later".to_string(),
             starts_at: plus(starts_at, SignedDuration::from_hours(24)),
             local_start: plus_civil(local_start, SignedDuration::from_hours(1)),
-            day: day.tomorrow().expect("next day").into(),
+            day: day.tomorrow().expect("next day"),
             opens,
             ends_at: Some(plus(starts_at, SignedDuration::from_hours(48))),
             created_at: None,

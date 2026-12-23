@@ -302,6 +302,32 @@ where
     }
 
     async fn send_for_tenant(&self, tenant_id: &str, message: &Message) -> Result<(), MailError> {
+        self.dispatch_for_tenant(tenant_id, message, None).await
+    }
+
+    async fn send_for_tenant_with_delivery_id(
+        &self,
+        tenant_id: &str,
+        message: &Message,
+        delivery_id: &str,
+    ) -> Result<(), MailError> {
+        crate::drivers::traits::validate_delivery_id(delivery_id)?;
+        self.dispatch_for_tenant(tenant_id, message, Some(delivery_id))
+            .await
+    }
+}
+
+impl<D, O> ObservedMailDriver<D, O>
+where
+    D: MailDriver,
+    O: MailDeliveryObserver,
+{
+    async fn dispatch_for_tenant(
+        &self,
+        tenant_id: &str,
+        message: &Message,
+        delivery_id: Option<&str>,
+    ) -> Result<(), MailError> {
         let started = Instant::now();
         let prepared = match DeliveryPipeline::prepare_for_tenant(tenant_id, message) {
             Ok(prepared) => prepared,
@@ -315,14 +341,19 @@ where
                 return Err(error);
             }
         };
-        let result = self
-            .driver
-            .send_for_tenant(tenant_id, prepared.message())
-            .await;
+        let message = prepared.message();
+        let result = match delivery_id {
+            Some(delivery_id) => {
+                self.driver
+                    .send_for_tenant_with_delivery_id(tenant_id, message, delivery_id)
+                    .await
+            }
+            None => self.driver.send_for_tenant(tenant_id, message).await,
+        };
         let outcome = result
             .as_ref()
             .map_or_else(Self::outcome, |_| MailDeliveryOutcome::Delivered);
-        self.observe(started, prepared.message(), true, outcome);
+        self.observe(started, message, true, outcome);
         result
     }
 }

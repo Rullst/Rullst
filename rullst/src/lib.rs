@@ -29,6 +29,27 @@
 //! `strict-*` profiles, and labels each item with the features it needs; the
 //! ORM is shown with `drivers-all`.
 //!
+//! # HTTP types
+//!
+//! Handlers and middleware import their HTTP types from this crate, so an
+//! application needs no `axum` dependency of its own: [`extract`] (`State`,
+//! `Path`, `Query`, `Json`, `Form`, `Extension`, …), [`middleware`]
+//! (`from_fn`, `map_response`, `Next`, …) and [`body`] (`Body`, `Bytes`,
+//! `to_bytes`), added in 13.1.0, beside [`response`] and [`http`]. They are
+//! Axum 0.8's types, re-exported. A plain Axum router and `serve` are under
+//! [`web::axum`].
+//!
+//! ```
+//! use rullst::extract::Path;
+//! use rullst::http::StatusCode;
+//! use rullst::response::IntoResponse;
+//!
+//! async fn show(Path(id): Path<u32>) -> impl IntoResponse {
+//!     (StatusCode::OK, format!("item {id}"))
+//! }
+//! # let _ = show;
+//! ```
+//!
 //! Guides, tutorials and the maturity tiers are in the
 //! [Rullst book](https://rullst.github.io/Rullst/book/).
 //!

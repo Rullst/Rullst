@@ -196,6 +196,19 @@ fn invalid_input_points_to_the_command_help() {
 }
 
 #[test]
+fn an_existing_file_is_kept_and_the_fix_says_how_to_go_on() {
+    let friendly = classify(&Facts {
+        io_kinds: vec![io::ErrorKind::AlreadyExists],
+        command: Some("make:billing".to_string()),
+        ..facts("refusing to overwrite existing billing scaffold: src/billing.rs")
+    });
+    assert_eq!(friendly.title, "A file is already there");
+    assert!(friendly.happened.contains("src/billing.rs"));
+    assert!(friendly.fix.unwrap().contains("commit or move it first"));
+    assert!(friendly.docs.is_some());
+}
+
+#[test]
 fn interrupted_prompts_render_as_cancelled() {
     let error = boxed(dialoguer::Error::IO(io::Error::new(
         io::ErrorKind::Interrupted,

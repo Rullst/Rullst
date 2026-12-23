@@ -21,6 +21,9 @@ impl Parse for CatalogArgs {
         let mut default = None;
         let mut dir = None;
         let mut order = None;
+        // Where a missing `default` is reported: the first argument, or the
+        // whole call when there is none.
+        let start = input.span();
         while !input.is_empty() {
             let name: Ident = input.parse()?;
             input.parse::<Token![=]>()?;
@@ -54,7 +57,7 @@ impl Parse for CatalogArgs {
         }
         let default = default.ok_or_else(|| {
             syn::Error::new(
-                Span::call_site(),
+                start,
                 "missing `default = \"tag\"`, the locale used when negotiation finds no match",
             )
         })?;

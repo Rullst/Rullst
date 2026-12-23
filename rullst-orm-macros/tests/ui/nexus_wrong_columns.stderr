@@ -1,0 +1,23 @@
+error: Nexus primary key `uuid` is not a field on `Account`
+ --> tests/ui/nexus_wrong_columns.rs:4:23
+  |
+4 | #[nexus(primary_key = "uuid")]
+  |                       ^^^^^^
+
+error: Nexus primary key `id` is not a field on `Setting`; name the key column with `#[nexus(primary_key = "...")]` on the struct
+  --> tests/ui/nexus_wrong_columns.rs:10:8
+   |
+10 | struct Setting {
+   |        ^^^^^^^
+
+error: Nexus tenant column `team_id` is not a field on `Invoice`
+  --> tests/ui/nexus_wrong_columns.rs:15:18
+   |
+15 | #[nexus(tenant = "team_id")]
+   |                  ^^^^^^^^^
+
+error: Nexus tenant columns must use a non-optional `String` with text metadata
+  --> tests/ui/nexus_wrong_columns.rs:24:5
+   |
+24 |     team_id: i64,
+   |     ^^^^^^^^^^^^

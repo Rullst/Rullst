@@ -1,6 +1,13 @@
 use std::borrow::Cow;
 
 /// Trait implemented by types that can be rendered safely into HTML.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot be written into `html!`",
+    label = "`{Self}` does not implement `HtmlEscape`",
+    note = "interpolate one of its fields or `value.to_string()`, build a fragment with a \
+            function that returns `rullst::html::Markup` (use `@for` for a list and `@match` \
+            for an `Option` or a `Result`), or implement `rullst::html::HtmlEscape` for your type"
+)]
 pub trait HtmlEscape {
     /// Escapes characters in `self` so they can be rendered safely as HTML.
     fn escape_html(&self) -> Cow<'_, str>;

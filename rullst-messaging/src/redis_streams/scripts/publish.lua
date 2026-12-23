@@ -25,20 +25,25 @@ return mutate(function(timestamp)
     local subscribers = call('SMEMBERS', groups)
     if #subscribers > max_subscriptions then error('group limit corrupt') end
     table.sort(subscribers)
+    local updated = {}
     for _, group in ipairs(subscribers) do
         local data = group_guard(group)
         if not data then error('subscription missing') end
-        local ready = group_keys(group)
-        call('ZADD', ready, timestamp, member(seq))
         data[2] = number(data[2]) + 1
-        call('HSET', subscriptions, group, cjson.encode(data))
+        updated[group] = cjson.encode(data)
     end
-    call('XADD', log, seq .. '-0', 'wire', wire)
-    call('HSET', records, seq, cjson.encode({id, topic, binding, fingerprint, published, #wire}))
-    call('HSET', idem, binding, seq)
-    call('HSET', remaining, seq, #subscribers)
-    call('ZADD', index, sequence, seq)
-    if #subscribers == 0 then call('ZADD', terminal, sequence, seq) end
-    call('HSET', meta, 'sequence', seq, 'count', count + 1, 'bytes', bytes + #wire)
+    -- Everything is read; the writes start here.
+    write('XADD', log, seq .. '-0', 'wire', wire)
+    for _, group in ipairs(subscribers) do
+        local ready = group_keys(group)
+        write('ZADD', ready, timestamp, member(seq))
+        write('HSET', subscriptions, group, updated[group])
+    end
+    write('HSET', records, seq, cjson.encode({id, topic, binding, fingerprint, published, #wire}))
+    write('HSET', idem, binding, seq)
+    write('HSET', remaining, seq, #subscribers)
+    write('ZADD', index, sequence, seq)
+    if #subscribers == 0 then write('ZADD', terminal, sequence, seq) end
+    write('HSET', meta, 'sequence', seq, 'count', count + 1, 'bytes', bytes + #wire)
     return {'ok', id, 0, published}
 end)

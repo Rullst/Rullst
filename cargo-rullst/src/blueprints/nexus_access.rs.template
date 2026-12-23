@@ -2,7 +2,7 @@
 //! login session in release builds; debug builds keep Nexus on loopback.
 use crate::middlewares::auth_middleware::signed_in;
 use rullst::nexus::{NexusAccess, NexusAuthorizer, NexusAuthorizerError};
-use rullst::web::axum::http::request::Parts;
+use rullst::http::request::Parts;
 
 /// Signed-in users whose `is_admin` column is true. Nexus asks on every
 /// request, so signing out, revoking the session in "Your devices", "sign
@@ -27,7 +27,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_request_without_a_session_is_sent_to_sign_in() {
-        let (request, ()) = rullst::web::axum::http::Request::get("/nexus")
+        let (request, ()) = rullst::http::Request::get("/nexus")
             .body(())
             .expect("request")
             .into_parts();

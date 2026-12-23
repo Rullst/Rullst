@@ -114,6 +114,16 @@ where
                     .send_for_tenant(TENANT, &self.message("tenant"))
                     .await,
             ),
+            (
+                "tenant-delivery-id",
+                driver
+                    .send_for_tenant_with_delivery_id(
+                        TENANT,
+                        &self.message("tenant-delivery-id"),
+                        DELIVERY_ID,
+                    )
+                    .await,
+            ),
         ] {
             check.expect(
                 result.is_ok(),
@@ -229,15 +239,30 @@ where
             ("suppressed-send", SUPPRESSED, Path::Send),
             ("suppressed-delivery-id", SUPPRESSED, Path::DeliveryId),
             ("suppressed-tenant", SUPPRESSED, Path::Tenant),
+            (
+                "suppressed-tenant-delivery-id",
+                SUPPRESSED,
+                Path::TenantDeliveryId,
+            ),
             ("allowed-send", RECIPIENT, Path::Send),
             ("allowed-delivery-id", RECIPIENT, Path::DeliveryId),
             ("allowed-tenant", RECIPIENT, Path::Tenant),
+            (
+                "allowed-tenant-delivery-id",
+                RECIPIENT,
+                Path::TenantDeliveryId,
+            ),
         ] {
             let message = self.message(label).to(recipient);
             let result = match path {
                 Path::Send => guard.send(&message).await,
                 Path::DeliveryId => guard.send_with_delivery_id(&message, DELIVERY_ID).await,
                 Path::Tenant => guard.send_for_tenant(TENANT, &message).await,
+                Path::TenantDeliveryId => {
+                    guard
+                        .send_for_tenant_with_delivery_id(TENANT, &message, DELIVERY_ID)
+                        .await
+                }
             };
             if recipient == SUPPRESSED {
                 check.expect(
@@ -320,6 +345,7 @@ enum Path {
     Send,
     DeliveryId,
     Tenant,
+    TenantDeliveryId,
 }
 
 /// A process-local store in which `recipient` is suppressed.
@@ -362,5 +388,16 @@ impl<'a, D: MailDriver + ?Sized> MailDriver for Borrowed<'a, D> {
 
     async fn send_for_tenant(&self, tenant_id: &str, message: &Message) -> Result<(), MailError> {
         self.0.send_for_tenant(tenant_id, message).await
+    }
+
+    async fn send_for_tenant_with_delivery_id(
+        &self,
+        tenant_id: &str,
+        message: &Message,
+        delivery_id: &str,
+    ) -> Result<(), MailError> {
+        self.0
+            .send_for_tenant_with_delivery_id(tenant_id, message, delivery_id)
+            .await
     }
 }

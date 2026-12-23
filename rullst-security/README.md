@@ -209,6 +209,12 @@ how, its known limits and what you must still do.
   paths are not padded, and the synthetic CPU work does not match a real
   password hash; verify against a dummy hash to hide whether an account
   exists.
+- **Form guard (`form_guard`, since 13.1.0):** reports submissions of a public
+  form that look automated, from a signed time stamp in a hidden field and a
+  honeypot value. Nothing is stored, so a token can be sent again until it
+  expires, and a program that waits passes: add a rate limit, and keep
+  suspicious messages marked instead of discarding them. `contains_link` tells
+  whether plain text has a link.
 
 ### 🧩 8. Deterministic Threat Sentinel
 
@@ -373,6 +379,10 @@ restart, continue the persisted trail with `AuditChain::try_resume(secret,
 logger, &tip)` (added in v13), where `tip` is the newest persisted record
 and must verify with the key; otherwise `verify_sequence` rejects the retained
 trail. One writer must own each persisted chain.
+
+When standard output refuses an audit line, for example because the program that
+read it has exited, `record_event` returns an error and the next event takes the
+same sequence number.
 
 ### 5. TOTP Enrollment QR
 

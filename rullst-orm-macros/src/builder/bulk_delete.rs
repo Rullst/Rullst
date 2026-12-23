@@ -94,7 +94,7 @@ pub fn generate_delete_all_methods(parsed: &ParsedModel) -> TokenStream {
         "delete_all",
         &[],
         quote! {
-            rullst_orm::dispatch_executor!(pool, |pool| self.delete_all_with_tx_internal(pool).await)
+            rullst_orm::dispatch_executor!(@orm pool, |pool| self.delete_all_with_tx_internal(pool).await)
         },
     );
     let delete_all_with_tx_traced = instrument_query(
@@ -137,7 +137,7 @@ pub fn generate_delete_all_methods(parsed: &ParsedModel) -> TokenStream {
         let query_str = self.__rullst_delete_all_sql(rullst_orm::Orm::driver().unwrap_or_default());
         let query_bindings = self.scope_bindings.iter().chain(self.bindings.iter());
         if rullst_orm::schema::is_query_log_enabled() {
-            println!("[SQL Debug] {:?} | Bindings: [{} parameter(s) redacted for security]", query_str, self.scope_bindings.len() + self.bindings.len());
+            rullst_orm::__stdout_line(::std::format_args!("[SQL Debug] {:?} | Bindings: [{} parameter(s) redacted for security]", query_str, self.scope_bindings.len() + self.bindings.len()));
         }
         let result = {
             let mut query = rullst_orm::_sqlx::query(rullst_orm::_sqlx::AssertSqlSafe(query_str.as_str()));

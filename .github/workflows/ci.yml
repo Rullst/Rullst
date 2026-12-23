@@ -358,7 +358,7 @@ jobs:
           TESTCONTAINERS_RYUK_DISABLED: "true"
           RULLST_REQUIRE_TESTCONTAINERS: "true"
         run: |
-          cargo test -p rullst-orm --features drivers-all --test matrix_postgres --test matrix_mysql --test matrix_mariadb -- --test-threads=1
+          cargo test -p rullst-orm --features drivers-all --test matrix_postgres --test matrix_mysql --test matrix_mariadb --test matrix_mariadb_snapshot -- --test-threads=1
           cargo test -p rullst-orm --no-default-features --features surrealdb --test matrix_surrealdb --test matrix_document_recovery
           cargo test -p rullst-orm --no-default-features --features turso --test matrix_turso
           cargo test -p rullst-orm --no-default-features --features scout-http --test matrix_meilisearch
@@ -455,6 +455,9 @@ jobs:
               cargo test -p rullst-nexus --no-default-features \
                 --features strict-sqlite --test renderer_escaping \
                 --test ai_assistant_feature --locked
+              # What a method answers without the feature it needs.
+              cargo test -p rullst-orm --no-default-features \
+                --features strict-sqlite --test missing_feature_test --locked
               RULLST_REQUIRE_SQLITE_INBOX=1 cargo test -p rullst-capital \
                 --features webhook-sql,rullst-orm/strict-sqlite --test stripe_inbox_sql --locked
               # --all-features selects the PostgreSQL pool, so the SQLite-backed

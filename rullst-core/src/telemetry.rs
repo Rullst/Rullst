@@ -43,10 +43,10 @@ impl<S: tracing_core::Subscriber> Layer<S> for RedactPersonalDataLayer {
         };
         event.record(&mut visitor);
         if visitor.has_leak {
-            eprintln!(
+            crate::server::console::stderr_line(format_args!(
                 "\n🚨 [RULLST TELEMETRY AUDITOR] Sensitive field name '{}' was logged. This observer cannot redact an event already emitted; remove or redact the value at the call site.\n",
                 visitor.leaked_field
-            );
+            ));
         }
     }
 }

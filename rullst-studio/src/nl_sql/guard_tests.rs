@@ -162,8 +162,8 @@ fn keywords_that_only_look_qualified_or_called_are_still_refused() {
         ("SELECT b .into FROM builds b", "into"),
         // A number's `.`, or a word glued to a number, qualifies nothing.
         ("SELECT 1.into OUTFILE '/tmp/x'", "into"),
-        ("SELECT 1e1.into OUTFILE '/tmp/x'", "into"),
-        ("SELECT x.1e1.into OUTFILE '/tmp/x'", "into"),
+        ("SELECT 2fa.into OUTFILE '/tmp/x'", "into"),
+        ("SELECT x.2fa.into OUTFILE '/tmp/x'", "into"),
         ("SELECT .into FROM t", "into"),
         // A string literal is not a name.
         ("SELECT 'a'.into FROM t", "into"),
@@ -244,7 +244,8 @@ fn refusals_say_what_to_change() {
         SqlGuardError::NotReadOnly.to_string(),
         "Only single read-only SELECT or WITH ... SELECT queries are allowed, without `[`, `]`, \
          a backslash, a `$` other than a numbered parameter, or control characters, inside a \
-         quoted literal too, and with a space between a number and the next word."
+         quoted literal too, with a space between a number and the next word, and with quotes \
+         around a name that starts like `1e5` or `0x1`."
     );
 }
 
@@ -254,7 +255,7 @@ fn a_number_that_runs_into_a_word_is_refused_where_engines_disagree_on_its_end()
         "1e1", "1E1", "12e34", "1e+1", "1e-1", "1.e1", "1.5e1", ".1e1", "1_0e1_0", "0x1F", "0X1f",
         "0o17", "0O7", "0b1", "0B10", "0x_1",
     ] {
-        for word in ["x", "Z", "_", "name"] {
+        for word in ["x", "Z", "_", "name", ".", ".5", ".x"] {
             for sql in [
                 format!("SELECT {number}{word} FROM t"),
                 format!("SELECT a FROM t WHERE a = {number}{word}"),
@@ -281,7 +282,7 @@ fn names_that_contain_digits_and_words_after_plain_numbers_are_read_as_before() 
         "SELECT _utf8mb4'x', $1, $2, :p1, :p1e1x, ?1 FROM t",
         "SELECT 2fa_codes, t.2fa_codes, 1e, 1ex, 1.5e, 0x, 0xg, 0box, 0ox FROM t",
         "SELECT 1, 1., 1.5, .5, 1_000, 1_000.000_1, 007 FROM t",
-        "SELECT 1e1.release FROM t WHERE id IN (1e1, 2e2)",
+        "SELECT `1e1`.release FROM t WHERE id IN (1e1, 2e2)",
     ] {
         assert_eq!(validate_read_only_sql(sql).as_deref(), Ok(sql));
     }
@@ -292,7 +293,6 @@ fn names_that_contain_digits_and_words_after_plain_numbers_are_read_as_before() 
         ("SELECT .5into x", "into"),
         ("SELECT $1into x", "into"),
         ("SELECT 1e into x", "into"),
-        ("SELECT 1e1.into x", "into"),
         ("SELECT 1e1 into x", "into"),
         ("SELECT 0x1F into x", "into"),
         ("SELECT 1 for share", "for share"),

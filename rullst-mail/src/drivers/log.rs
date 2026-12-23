@@ -5,6 +5,7 @@ use crate::error::MailError;
 use crate::message::Message;
 use crate::pipeline::DeliveryPipeline;
 use async_trait::async_trait;
+use std::io::Write;
 
 /// A driver that outputs emails to the terminal and logs to storage/logs/mail.log
 ///
@@ -45,7 +46,9 @@ impl MailDriver for LogDriver {
             message.attachments.len(),
             message.send_at.is_some(),
         );
-        println!(
+        // `println!` would panic when the standard output is closed.
+        let _ = writeln!(
+            std::io::stdout(),
             "[MAIL LOGGED] {} | Target: {}",
             local_now(),
             log_path.display()
@@ -54,7 +57,6 @@ impl MailDriver for LogDriver {
         let log_path_owned = log_path.clone();
         let formatted_clone = formatted.clone();
         tokio::task::spawn_blocking(move || {
-            use std::io::Write;
             let mut file = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)

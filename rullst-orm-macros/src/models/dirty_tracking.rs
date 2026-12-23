@@ -366,7 +366,7 @@ pub(crate) fn tracked_update(parsed: &ParsedModel, update: &TrackedUpdate<'_>) -
             final_sql = rullst_orm::replace_placeholders(&final_sql);
         }
         if rullst_orm::schema::is_query_log_enabled() {
-            println!("[SQL Debug] {:?} | ID: {}", final_sql, self.id);
+            rullst_orm::__stdout_line(::std::format_args!("[SQL Debug] {:?} | ID: {}", final_sql, self.id));
         }
         let mut query = rullst_orm::_sqlx::query(rullst_orm::_sqlx::AssertSqlSafe(final_sql.as_str()));
         #(

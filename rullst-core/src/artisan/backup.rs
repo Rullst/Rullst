@@ -4,6 +4,7 @@ use crate::db::backup::{
     sqlite_path_from_url,
 };
 use crate::server::ServerError;
+use crate::server::console::stdout_line;
 use crate::server::database_url::resolve_project_database;
 use std::path::Path;
 
@@ -55,7 +56,7 @@ pub(crate) async fn run_db_backup(
         }
     };
 
-    println!("{}", backup_summary(&manager, &record));
+    stdout_line(format_args!("{}", backup_summary(&manager, &record)));
     Ok(())
 }
 
@@ -110,7 +111,7 @@ pub(crate) async fn run_db_restore(
             .map_err(|error| ArtisanError::Command(error.to_string()))?,
     };
 
-    println!("{}", restore_summary(&report));
+    stdout_line(format_args!("{}", restore_summary(&report)));
     Ok(())
 }
 

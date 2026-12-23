@@ -1,0 +1,17 @@
+error: expected string literal
+ --> tests/ui/personal_data_table.rs:4:15
+  |
+4 | #[orm(table = 5)]
+  |               ^
+
+error: cannot find attribute `orm` in this scope
+ --> tests/ui/personal_data_table.rs:4:3
+  |
+4 | #[orm(table = 5)]
+  |   ^^^
+  |
+help: `orm` is an attribute that can be used by the derive macros `Orm` and `TursoModel`, you might be missing a `derive` attribute
+  |
+5 + #[derive(Orm, TursoModel)]
+6 | struct Account {
+  |

@@ -387,6 +387,7 @@ pub rullst_iot::OtaError::RollbackCounterStore(rullst_iot::RollbackCounterError)
 pub rullst_iot::OtaError::NoVerifiedUpdate
 pub rullst_iot::OtaError::AllocationFailed
 pub rullst_iot::OtaError::MalformedManifest
+pub rullst_iot::OtaError::NotTheCommittedUpdate
 impl core::clone::Clone for rullst_iot::OtaError
 impl core::cmp::Eq for rullst_iot::OtaError
 impl core::cmp::PartialEq for rullst_iot::OtaError
@@ -423,6 +424,7 @@ pub fn rullst_iot::OtaManager::new_with_counter_store<S: rullst_iot::RollbackCou
 pub fn rullst_iot::OtaManager::new_with_running_partition<S: rullst_iot::RollbackCounterStore>(target: impl core::convert::Into<alloc::string::String>, current_version: impl core::convert::Into<alloc::string::String>, running_partition: rullst_iot::BootPartition, trusted_public_key: [u8; 32], counter_store: &mut S) -> core::result::Result<Self, rullst_iot::OtaError>
 pub fn rullst_iot::OtaManager::new_with_trusted_key(target: impl core::convert::Into<alloc::string::String>, current_version: impl core::convert::Into<alloc::string::String>, rollback_counter: u64, trusted_public_key: [u8; 32]) -> core::result::Result<Self, rullst_iot::OtaError>
 pub fn rullst_iot::OtaManager::pending_manifest(&self) -> core::option::Option<&rullst_iot::OtaManifest>
+pub fn rullst_iot::OtaManager::resume_committed_update<S: rullst_iot::RollbackCounterStore>(&mut self, manifest: &rullst_iot::OtaManifest, signature: &[u8], counter_store: &mut S) -> core::result::Result<rullst_iot::OtaImageVerifier<'_>, rullst_iot::OtaError>
 pub fn rullst_iot::OtaManager::rollback_counter(&self) -> u64
 pub fn rullst_iot::OtaManager::status(&self) -> rullst_iot::OtaStatus
 pub fn rullst_iot::OtaManager::verified_target_partition(&self) -> core::result::Result<rullst_iot::BootPartition, rullst_iot::OtaError>
@@ -548,7 +550,9 @@ impl core::panic::unwind_safe::RefUnwindSafe for rullst_iot::RollbackCounterErro
 impl core::panic::unwind_safe::UnwindSafe for rullst_iot::RollbackCounterError
 pub trait rullst_iot::RollbackCounterStore
 pub fn rullst_iot::RollbackCounterStore::compare_and_set(&mut self, expected: u64, proposed: u64) -> core::result::Result<(), rullst_iot::RollbackCounterError>
+pub fn rullst_iot::RollbackCounterStore::compare_and_set_with_manifest(&mut self, expected: u64, proposed: u64, manifest_sha256: &[u8; 32]) -> core::result::Result<(), rullst_iot::RollbackCounterError>
 pub fn rullst_iot::RollbackCounterStore::load(&mut self) -> core::result::Result<u64, rullst_iot::RollbackCounterError>
+pub fn rullst_iot::RollbackCounterStore::load_committed_manifest(&mut self) -> core::result::Result<core::option::Option<[u8; 32]>, rullst_iot::RollbackCounterError>
 #[non_exhaustive] pub struct rullst_iot::SensorTelemetry
 pub rullst_iot::SensorTelemetry::device_id: alloc::string::String
 pub rullst_iot::SensorTelemetry::metric: alloc::string::String

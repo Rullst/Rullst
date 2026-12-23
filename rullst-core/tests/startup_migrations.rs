@@ -98,7 +98,8 @@ async fn applied() -> Vec<String> {
 async fn startup_migrations_run_only_when_enabled_and_failures_stop_startup() {
     let dir = tempfile::tempdir().unwrap();
     let database = dir.path().join("app.db");
-    let url = format!("sqlite://{}?mode=rwc", database.display());
+    // `sqlite:<path>` keeps a Windows drive letter; `sqlite://C:…` reads it as a host.
+    let url = format!("sqlite:{}?mode=rwc", database.display());
 
     // Registered but not enabled: nothing runs.
     start(&url, Some(vec![Box::new(CreateNotes)]), None)

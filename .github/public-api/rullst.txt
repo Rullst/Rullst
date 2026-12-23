@@ -190,6 +190,7 @@ pub fn rullst::iot_ingest::TelemetryReceiverConfig::channel(&self) -> &str
 pub fn rullst::iot_ingest::TelemetryReceiverConfig::event(&self) -> &str
 pub fn rullst::iot_ingest::TelemetryReceiverConfig::max_body_bytes(&self) -> usize
 pub fn rullst::iot_ingest::TelemetryReceiverConfig::max_readings(&self) -> usize
+pub fn rullst::iot_ingest::TelemetryReceiverConfig::max_tracked_devices(&self) -> usize
 pub fn rullst::iot_ingest::TelemetryReceiverConfig::new() -> Self
 pub fn rullst::iot_ingest::TelemetryReceiverConfig::requests_per_window(&self) -> u32
 pub fn rullst::iot_ingest::TelemetryReceiverConfig::window(&self) -> core::time::Duration
@@ -197,6 +198,7 @@ pub fn rullst::iot_ingest::TelemetryReceiverConfig::with_channel(self, channel: 
 pub fn rullst::iot_ingest::TelemetryReceiverConfig::with_event(self, event: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst::iot_ingest::TelemetryReceiverConfig::with_max_body_bytes(self, bytes: usize) -> Self
 pub fn rullst::iot_ingest::TelemetryReceiverConfig::with_max_readings(self, readings: usize) -> Self
+pub fn rullst::iot_ingest::TelemetryReceiverConfig::with_max_tracked_devices(self, devices: usize) -> Self
 pub fn rullst::iot_ingest::TelemetryReceiverConfig::with_rate_limit(self, requests: u32, window: core::time::Duration) -> Self
 pub fn rullst::iot_ingest::TelemetryReceiverConfig::with_timestamp_window(self, max_skew: core::time::Duration, max_age: core::time::Duration) -> Self
 impl core::clone::Clone for rullst::iot_ingest::TelemetryReceiverConfig

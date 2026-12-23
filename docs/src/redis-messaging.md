@@ -122,9 +122,17 @@ may establish a fresh connection to the same endpoint and must recheck persisted
 namespace state.
 
 Redis scripts provide isolation, not rollback after an execution error. Every
-mutation writes a persistent in-progress marker first and clears it only after
-all commands succeed. A partial failure leaves the namespace quarantined;
-subsequent operations and startup reject it. There is deliberately no public
+mutation reads and checks first, sets a persistent in-progress marker at its
+first write and clears it only after all commands succeed. A command that Redis
+refuses before anything was written, for example because the ACL lacks it, is
+reported as `StorageUnavailable` and leaves the namespace usable (since 13.1;
+before, it could quarantine it). A refused creation leaves nothing behind either;
+only if Redis refuses both `HSET` and `DEL` does an empty stream `<prefix>log`
+remain, which provisioning reports as `CorruptStorage` until it is deleted. A partial failure, or damage that a check finds,
+leaves the namespace quarantined;
+the call that caused it and all subsequent operations and startup report
+`CorruptStorage`. Until 13.1 the first call reported `StorageUnavailable`, which
+means an unknown outcome or a server that cannot serve the call now. There is deliberately no public
 “clear dirty” repair helper. Recover to a reviewed consistent snapshot or rebuild
 in a separately provisioned namespace from authoritative source events, checking
 already-completed effects. Keep the original evidence for diagnosis. The marker

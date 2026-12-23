@@ -113,6 +113,9 @@ and the side stores have their own APIs, as
 - **Native Redis structures:** `redis` adds an immutable namespace and bounded
   Hash, Set and Sorted Set operations in addition to `.remember`; remote
   endpoints require TLS and live evidence covers isolation and native commands.
+  Without `redis` or `ai`, a call to a method that the derive generates only
+  with it fails to compile with an error that names the feature (since
+  13.1.0-rc.2).
 - **Portable document recovery:** SurrealDB and the deterministic store
   expose identifier-preserving inventory (an application's own store, such as
   the [MongoDB recipe](../recipes/mongodb.md)'s, can too). An application-operated,
@@ -324,6 +327,11 @@ and MySQL URLs, and an in-memory SQLite database, ignore the setting.
 `synchronous` stays SQLite's `FULL`, so a committed transaction survives a
 power loss as before, and the busy timeout stays SQLx's 5 seconds (writers
 still take turns).
+
+A relative path such as `sqlite://db.sqlite` works on every system. Write an
+absolute Windows path without slashes after the scheme:
+`sqlite:C:/data/app.db`. In `sqlite://C:/data/app.db` the drive letter is read
+as a host name, and connecting fails.
 
 What WAL changes:
 
@@ -617,11 +625,62 @@ async fn register(email: String) -> Result<Option<Member>, Error> {
 }
 ```
 
+Raw queries need no `sqlx` dependency of their own: `rullst_orm::Row`
+(SQLx's row trait, for `row.try_get(...)`), `rullst_orm::SqlxError` (SQLx's
+error type) and `rullst_orm::Transaction` (SQLx's transaction on the ORM's
+database type, `RullstDatabase`) are re-exported, as `rullst::orm::{Row, SqlxError,
+Transaction}` in the facade since 13.1.0.
+
 `Orm::transaction` returns its closure's error unchanged after the rollback,
 so a violation inside it keeps its variant too. The closure may return the
 application's own error type when it implements `From<rullst_orm::Error>` and
 `Display`; failures of the transaction itself, such as a commit rejected by a
 deferred constraint, arrive through that conversion.
+
+#### Ended transactions
+
+Return a database error from the closure instead of ignoring it: the database
+may have ended the whole transaction.
+
+| After an ignored | Since 13.1.0-rc.2 |
+| :--- | :--- |
+| MySQL/MariaDB deadlock (1213) or MariaDB snapshot conflict (1020), an `HY000` error after DDL has committed the transaction there, SQLite `ON CONFLICT ROLLBACK` | Later ORM calls in the closure and `Orm::transaction` itself return `DatabaseError`. In 13.0 later statements committed without the earlier ones. |
+| Any PostgreSQL error | Later ORM calls in the closure return `DatabaseError`, and PostgreSQL stores nothing of the transaction. `Orm::transaction` returns `Ok`, as in 13.0, with a warning; with strict transactions it returns `DatabaseError`. |
+
+The error reaches every application once the server has already ended the
+transaction, rolled back or committed, because later statements would be
+stored on their own; where nothing is stored, only strict transactions get it.
+
+On PostgreSQL, `Orm::raw("ROLLBACK TO SAVEPOINT …")` to a savepoint of your own
+repairs the transaction after a failed statement.
+
+To retry a deadlock, call `Orm::transaction` again. To go on after an expected
+error such as a duplicate, run that statement in a nested `Orm::transaction`,
+whose savepoint undoes only that statement, or use
+`INSERT ... ON CONFLICT DO NOTHING`.
+
+Strict transactions are on for `[app] behavior = "13.1"` in the pool that
+`Server` or Artisan opens; elsewhere call `Orm::set_strict_transactions(true)`
+or set `OrmConfig::with_strict_transactions(true)`. They also make `Orm::raw`
+refuse `COMMIT`, `ROLLBACK` and, on MySQL/MariaDB, `BEGIN` inside the closure,
+which end the transaction behind the ORM; without them such a statement runs
+as in 13.0 and logs a warning. The ORM
+cannot read the text of a statement sent through `execute_query!` or
+`dispatch_executor!`: a strict transaction that used them asks the database
+before its commit and returns `DatabaseError` if such a statement ended it, when
+later statements may already be stored. `AND CHAIN`, and any control sent with
+SQLx on the shared handle, is not detected.
+
+After a deadlock, do not go on with SQLx on the shared handle: the ORM does
+not see those statements, and each commits on its own although
+`Orm::transaction` returns an error. A transaction from
+`Orm::begin_transaction` has none of these checks; prefer `Orm::transaction`.
+
+The transaction belongs to the task that runs the closure. A task started with
+`tokio::spawn` commits on its own, even when the transaction rolls back: use
+`tokio::join!` inside the closure, and call `Orm::ensure_in_transaction()?`
+(since 13.1.0-rc.2) at the start of code that must be part of its caller's
+transaction.
 
 ### Query values
 
