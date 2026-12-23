@@ -606,6 +606,68 @@ let scheduler = Scheduler::new().deferrable_task_in_tz(
 )?;
 ```
 
+### HTTP types
+
+Handlers and middleware take their HTTP types from `rullst`, so an
+application needs no `axum` dependency of its own (generated projects have
+none). They are Axum 0.8's types, re-exported, so they mix with Axum code:
+
+| Module | Items | Since |
+| :--- | :--- | :--- |
+| `rullst::extract` | `State`, `Path`, `Query`, `Json`, `Form`, `Extension`, `ConnectInfo`, `WebSocketUpgrade`, `Request`, `FromRequest`, `FromRequestParts` | 13.1.0 |
+| `rullst::middleware` | `from_fn`, `from_fn_with_state`, `Next`; `map_response`, `map_response_with_state` | 13.1.0 |
+| `rullst::body` | `Body`, `Bytes`, `to_bytes` (reads a whole body up to a byte limit) | 13.1.0 |
+| `rullst::response` | `Html`, `IntoResponse`, `Redirect`, `Response` | before 13.0 |
+| `rullst::http` | the `http` crate: `StatusCode`, `HeaderMap`, `Method`, `header`, `Request`, … | before 13.0 |
+
+Routing has no alias: use `rullst::Router` with `routes!`, or
+`rullst::web::axum::{Router, routing, serve}` for a plain Axum router. With the
+`orm` feature, `rullst::orm` also re-exports SQLx's `Row` and error type
+(`SqlxError`) and the ORM's `Transaction` (see the ORM page).
+
+```rust
+use rullst::body::{Body, to_bytes};
+use rullst::extract::{Path, Request};
+use rullst::http::{StatusCode, header};
+use rullst::middleware::{Next, from_fn, map_response};
+use rullst::response::{IntoResponse, Response};
+use rullst::web::axum::{Router, routing::get};
+
+async fn show(Path(id): Path<u32>) -> impl IntoResponse {
+    (StatusCode::OK, format!("item {id}"))
+}
+
+/// Refuses requests without an `Accept` header.
+async fn require_accept(request: Request, next: Next) -> Response {
+    if request.headers().contains_key(header::ACCEPT) {
+        next.run(request).await
+    } else {
+        StatusCode::NOT_ACCEPTABLE.into_response()
+    }
+}
+
+/// Marks every response as private.
+async fn private(mut response: Response) -> Response {
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static("private"),
+    );
+    response
+}
+
+# async fn run() -> Result<(), Box<dyn std::error::Error>> {
+let app: Router = Router::new()
+    .route("/items/{id}", get(show))
+    .layer(from_fn(require_accept))
+    .layer(map_response(private));
+// In a test, read a response body with a limit.
+let body = to_bytes(Body::from("item 7"), 1024).await?;
+assert_eq!(&body[..], b"item 7");
+# let _ = app;
+# Ok(())
+# }
+```
+
 ### Axum First-Class Escape Hatches & Tower Interoperability
 
 `rullst::Router` provides bidirectional conversion with `axum::Router` and
@@ -613,18 +675,18 @@ accepts compatible `tower::Layer` values:
 
 ```rust
 use rullst::Router;
-use axum::routing::get;
-use tower_http::cors::CorsLayer;
+use rullst::web::axum::routing::get;
+use rullst::web::tower_http::cors::CorsLayer;
 
 async fn handler() -> &'static str { "ok" }
 
 let mut router = Router::new()
     .route("/hello", get(handler))
-    .fallback(|| async { (axum::http::StatusCode::NOT_FOUND, "not found") })
+    .fallback(|| async { (rullst::http::StatusCode::NOT_FOUND, "not found") })
     .layer(CorsLayer::permissive());
 
 // Direct conversion to raw axum::Router
-let axum_app: axum::Router = router.into();
+let axum_app: rullst::web::axum::Router = router.into();
 
 // Or wrap an existing Axum router
 let rullst_app: Router = axum_app.into();

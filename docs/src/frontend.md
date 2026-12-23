@@ -819,7 +819,7 @@ Rullst's default policy is
 - `<script src="/static/…">` and `<link rel="stylesheet" href="/static/…">`:
   same-origin files, the form every generated tag uses;
 - inline `<script>` or `<style>` only with `nonce={nonce}` from the request's
-  `CspNonce`;
+  `CspNonce`, and with text `html!` does not warn about (below);
 - no `style="…"` attributes and no `onclick="…"` handlers in markup; Alpine's
   `x-show` and transitions set styles through the CSSOM, which the policy
   allows;
@@ -830,3 +830,37 @@ A unit test of the CLI renders a page with the generated tags through the real
 security baseline and checks that the policy has no `'unsafe-eval'` or
 `'unsafe-inline'` and that the page has no inline script or style without the
 nonce.
+
+### Raw-text elements and `srcdoc` in `html!`
+
+HTML escaping does not make a value safe inside a `<script>` or `<style>`
+body, or in `srcdoc`, which the browser decodes and parses as an HTML
+document. Since 13.1.0 a `{…}` value in a `<script>` or `<style>` body (also
+inside `@if`, `@for` and `@match`) that is not a `Markup` or `RawHtml`, or a
+reference to one, raises a `deprecated` warning at the value, and so does a
+`srcdoc={…}` value that is not a `Markup` (for `srcdoc?={…}`, an `Option` of
+one). The value is still written, escaped; a build with `-D warnings`, such as
+the CI `cargo rullst new` writes, fails. Quoted text does not warn. Pass data
+to a script through `data-*` attributes or a JSON endpoint; wrap the
+application's own text in `Markup::from_trusted(…)` or `RawHtml`, never
+request data; build a `srcdoc` document with `html!` or serve it from a
+sandboxed `src` route.
+
+```rust
+use rullst::html;
+use rullst::html::Markup;
+
+const STYLES: &str = "p { color: #334155 }";
+
+fn chart(nonce: &str, points: &str) -> Markup {
+    html! {
+        <style nonce={nonce}>{Markup::from_trusted(STYLES)}</style>
+        <style nonce={nonce}>"canvas { width: 100% }"</style>
+        // The script reads the request's data from the attribute.
+        <canvas id="chart" data-points={points}></canvas>
+        <script nonce={nonce} src="/static/chart.js"></script>
+    }
+}
+# let page = chart("abc123", "[1,2,3]").into_string();
+# assert!(page.contains("data-points=\"[1,2,3]\""));
+```

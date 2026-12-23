@@ -47,7 +47,7 @@ constructors. The host application initializes it explicitly and mounts only
 the capabilities it intends to trust:
 
 ```rust
-use axum::Router;
+use rullst::web::axum::Router;
 
 # fn community_router() -> Router { Router::new() }
 fn application_router() -> Router {

@@ -31,7 +31,7 @@ fn verified(provider: &StripeProvider, body: &[u8], headers: &HashMap<String, St
 }
 
 pub(in super::super) async fn webhook(config: &BillingConfig, request: Request) -> Result<Response> {
-    if request.method() != rullst::web::axum::http::Method::POST { return Err(StatusCode::METHOD_NOT_ALLOWED); }
+    if request.method() != rullst::http::Method::POST { return Err(StatusCode::METHOD_NOT_ALLOWED); }
     let (namespace, account, mode) = scope(config)?;
     let provider = provider(config);
     let mut headers = HashMap::new();
@@ -39,7 +39,7 @@ pub(in super::super) async fn webhook(config: &BillingConfig, request: Request) 
     let signature = signatures.next().ok_or(StatusCode::BAD_REQUEST)?.to_str().map_err(|_| StatusCode::BAD_REQUEST)?;
     if signatures.next().is_some() { return Err(StatusCode::BAD_REQUEST); }
     headers.insert("stripe-signature".into(), signature.into());
-    let body = rullst::web::axum::body::to_bytes(request.into_body(), 2 * 1024 * 1024).await
+    let body = rullst::body::to_bytes(request.into_body(), 2 * 1024 * 1024).await
         .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
     let notice = verified(&provider, &body, &headers, mode)?;
     process(config, &provider, &namespace, &account, mode, notice).await

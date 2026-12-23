@@ -132,8 +132,8 @@ process, or `SqlChallengeStore` over the application's own SQLx pool with the
 `rullst_connect_login_challenges`, when it is missing.
 
 ```rust
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Redirect, Response};
+use rullst::http::{HeaderMap, HeaderValue, StatusCode, header};
+use rullst::response::{IntoResponse, Redirect, Response};
 use rullst_connect::challenge::{
     ChallengeCookie, LoginOptions, MemoryChallengeStore, begin_login, finish_login,
 };
@@ -289,7 +289,7 @@ Use this path for providers such as GitHub where the application is using an
 OAuth authorization-code flow without an ID token:
 
 ```rust
-use axum::response::Redirect;
+use rullst::response::Redirect;
 use rullst_connect::prelude::*;
 use tower_sessions::Session;
 
@@ -362,7 +362,7 @@ store_apple_challenge(&state, &nonce, &code_verifier).await?;
 
 // Callback: `POST /auth/apple/callback` with a small body limit.
 async fn apple_callback(
-    axum::Form(callback): axum::Form<AuthCallback>,
+    rullst::extract::Form(callback): rullst::extract::Form<AuthCallback>,
 ) -> Result<ConnectUser, ConnectError> {
     // Application-provided: atomically remove the challenge named by the
     // `apple_challenge` cookie, failing if it is missing or expired.

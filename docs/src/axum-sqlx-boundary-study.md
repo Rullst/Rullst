@@ -80,11 +80,11 @@ Because Tier A types from `axum 0.8` and `sqlx 0.9` appear in public trait bound
   2. `cargo rullst upgrade` (`cargo-rullst/src/generators/build/upgrade/rules/`) can mechanically rewrite legacy `axum::` / `sqlx::` imports in application source to `rullst::` paths during `13.x`.
   3. If an upstream major eventually forces a `14.0` (under the rule in `ROADMAP.md`), `cargo rullst upgrade` already owns the AST rewrite rules to carry signature moves automatically, while Tier C domain crates will already be insulated.
 
-## 5. Phased Execution Plan (No Code in This Study)
+## 5. Phased Execution Plan
 
-1. **Phase 1 (`13.1`, additive):**
-   - `rullst::extract` (`State`, `Path`, `Query`, `Json`, `Form`, `Extension`, `ConnectInfo`, `WebSocketUpgrade`, `Request`, `FromRequest`, `FromRequestParts`), `rullst::middleware` (`Next`, `from_fn`, `from_fn_with_state`), and `rullst::orm::{Row, SqlxError, Transaction}` added without deprecating or altering any existing `13.0` path.
-   - Completed in this phase (`13.1`): updated `cargo-rullst` standalone starter and scaffold templates (`blank`, `security_tests`, `make:controller`, `make:middleware`, JWT, billing, and OAuth accounts) to emit canonical `rullst::extract`, `rullst::middleware`, `rullst::response`, and `rullst::orm::SqlxError` imports while preserving existing `13.0` route anchors.
+1. **Phase 1 (`13.1`, additive, done):**
+   - `rullst::extract` (`State`, `Path`, `Query`, `Json`, `Form`, `Extension`, `ConnectInfo`, `WebSocketUpgrade`, `Request`, `FromRequest`, `FromRequestParts`), `rullst::middleware` (`Next`, `from_fn`, `from_fn_with_state`, `map_response`, `map_response_with_state`), `rullst::body` (`Body`, `Bytes`, `to_bytes`) and `rullst::orm::{Row, SqlxError, Transaction}` added without deprecating or altering any existing `13.0` path.
+   - The `cargo-rullst` starters and generators (`blank`, `security_tests`, `make:controller`, `make:middleware`, `make:chat`, `make:billing`, JWT, OAuth accounts, Nexus access and `eject`) emit these paths with `rullst::response` and `rullst::http`; they keep `rullst::web::axum` only for `Router`, `routing` and `serve`, which have no alias. `docs/src/crates/core.md` lists the modules (HTTP types).
 2. **Phase 2 (`13.2`, additive):**
    - Add `cargo rullst upgrade` rules that rewrite direct `axum::` / `sqlx::` imports in application crates to the canonical `rullst::` re-exports.
    - Add crate-owned error/pool wrappers for Tier C leaks (`rullst-connect`, `rullst-auth`, `rullst-studio`) while keeping existing `13.0` signatures intact.
