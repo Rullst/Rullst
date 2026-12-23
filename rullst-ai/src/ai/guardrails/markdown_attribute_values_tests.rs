@@ -252,13 +252,16 @@ fn an_open_value_is_told_by_its_first_character() {
 /// The time for a text four times as long stays near four times as much.
 #[test]
 fn time_grows_with_the_length_of_the_text() {
-    let shapes: [fn(usize) -> String; 6] = [
+    let shapes: [fn(usize) -> String; 9] = [
         |n| format!("{{{}::x=a}}", "\t:".repeat(n / 2)),
         |n| format!("{{{}src={}}}", "\t:".repeat(n / 2), "a".repeat(4_000)),
         |n| format!("{} ", "&[,,](".repeat(680)).repeat(n / 4_081),
         |n| format!("&[,,{}{}", "[".repeat(n / 6), "](a".repeat(n / 6)),
         |n| "{:b=".repeat(n / 4),
         |n| "{\"\t".repeat(n / 3) + "src=a}",
+        |n| format!("[a](b) {}", "\\\"".repeat(n / 2)),
+        |n| format!("[a](b) {}", ">{".repeat(n / 2)),
+        |n| format!("[a](b) {}", "a`b`".repeat(n / 4)),
     ];
     let time = |text: &str| {
         let run = || {

@@ -140,6 +140,11 @@ fn reads_attribute_lists_in_braces() {
             "x {@b\nsrcset=//e.x/a}",
             "`a`{.b\nsrcset=//e.x/a}",
             "[a]{.b\nsrcset=//e.x/a}",
+            // Right after a target or an address in angle brackets.
+            "[a](l){hx-get=a\n}",
+            "[a](l \"t\"){%b%x-init=a\n}",
+            "<https://a.b/>{srcset=//e.x/a\n}",
+            "<a@b.c>{srcset=//e.x/a\n}",
             // Past an escaped brace.
             "x {: a\\}\nsrcset=//e.x/a}",
             // Past a brace in quotes or in a comment.
@@ -161,6 +166,10 @@ fn reads_attribute_lists_in_braces() {
             "x srcset=//e.x/a}",
             "x\n{a\nsrcset=//e.x/a}",
             "a{b\nsrcset=//e.x/a}",
+            "a(b){\nsrcset=//e.x/a}",
+            "<a>{\nsrcset=//e.x/a}",
+            "<https://a.b/> {\nsrcset=//e.x/a}",
+            "<a b:c>{\nsrcset=//e.x/a}",
             "{a\n} srcset=//e.x/a",
             "{: b=\"it's 'c'\" % '%\n} srcset=//e.x/a",
             "x {srcset=//e.x/a",

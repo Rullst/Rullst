@@ -74,6 +74,11 @@ fn a_plain_fence_stands_after_fences_that_ended() {
         "  ```\n  ```a",
         "  ```\n  ````",
         "> ```\n  ```",
+        // Not a name for every renderer.
+        "```a,b\nc\n```",
+        "```a \nc\n```",
+        "``` a\nc\n```",
+        "```a b=\"c\"\nd\n```",
     ] {
         let text = format!("{before}{plain}");
         assert_eq!(without_plain_code(&text), text);
@@ -111,6 +116,12 @@ fn drops_the_content_of_simple_code_spans() {
         "\\`a`",
         "\\`a` b `c`",
         "`a\n`b` c",
+        // Where a block between them could part the backticks.
+        "`a\n> b` `c`",
+        "`a\n1. b` `c`",
+        "`a\n  # b` `c`",
+        "`a\n<p> b` `c`",
+        "```a,b\nc\n```\n`d`",
         // In a label, a target, a definition, a list or a tag.
         "[a `b`](c)",
         "[a\n\n`b`",
@@ -142,6 +153,8 @@ fn drops_the_content_of_simple_code_spans() {
 fn judges_a_construct_around_code_as_before() {
     for (text, loads) in [
         ("[a](l) `onload=x`", false),
+        ("[a](l) b `onload=x` [c](l)", false),
+        ("[a](l) [b `onload=x` [c](l)", true),
         ("[a](l)\n\n```\nonload=x\n```", false),
         ("```js onload=x\na\n```", true),
         ("```js\" onload=x\na\n```", true),

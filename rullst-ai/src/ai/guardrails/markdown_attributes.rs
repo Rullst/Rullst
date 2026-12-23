@@ -13,8 +13,8 @@
 //! - in a paragraph that holds a label with a destination, reference or
 //!   definition, anywhere after the paragraph's first `[`;
 //! - in braces, from the first `{` of a line to its last `}`, or up to the
-//!   `}` that ends the list after `{:`, `{@`, a `{` right after a code span
-//!   or label and one that starts a paragraph;
+//!   `}` that ends the list after `{:`, `{@`, a `{` right after a code span,
+//!   label, target or address in `<…>` and one that starts a paragraph;
 //! - in a paragraph that holds an address with a code span right after it,
 //!   anywhere after that address;
 //! - on the line that opens a code fence or a directive, on a directive's
@@ -37,7 +37,7 @@
 //! first, as renderers do. A tag the text itself holds is judged here only
 //! where it stands near a construct (see `html_images.rs` for image tags).
 
-use super::html_images::{local_source, swept_value};
+use super::html_images::{is_space, local_source, swept_value};
 use super::markdown_attribute_values::{Attribute, is_white, loads_style};
 use super::markdown_code::without_plain_code;
 use super::markdown_decode::{decoded_output, decoded_output_with};
@@ -170,6 +170,7 @@ pub(super) fn line_content(line: &str) -> &str {
 /// Reads a text of [`line_content`] lines.
 fn read_lines(text: &str) -> Reading {
     let mut paragraph = Paragraph::default();
+    let mut word = Word::default();
     let mut open = false;
     let mut budget = value_budget(text);
     let (mut start, mut before) = (0, "");
@@ -233,7 +234,11 @@ fn read_lines(text: &str) -> Reading {
                         paragraph.target = text.len() - target.len();
                     }
                 }
-                b'`' | b'"' if after_address(&text[..at], byte) => {
+                // Some renderers read a code span that follows an address
+                // directly, or a quote after a backslash, as part of it.
+                b'`' | b'"'
+                    if word.is_address() && (byte == b'`' || text[..at].ends_with('\\')) =>
+                {
                     paragraph.label = true;
                     paragraph.linked = true;
                 }
@@ -241,7 +246,7 @@ fn read_lines(text: &str) -> Reading {
                     paragraph.frame = paragraph.frame.map(|(depth, commas)| (depth, commas + 1))
                 }
                 b'"' => paragraph.tag = paragraph.tag.map(|_| true),
-                b'{' if opens_list(&text[..at], &text[at + 1..]) => {
+                b'{' if opens_list(&text[..at], &text[at + 1..], paragraph.linked, &word) => {
                     paragraph.list.get_or_insert_default();
                 }
                 b'}' if !text[..at].ends_with('\\') => {
@@ -262,6 +267,7 @@ fn read_lines(text: &str) -> Reading {
                 }
                 _ => {}
             }
+            word.read(&text.as_bytes()[..at], byte);
         }
         if paragraph.linked {
             if paragraph.loads {
@@ -336,25 +342,55 @@ pub(super) fn option_value(line: &str) -> Option<&str> {
     is_name.then_some(value)
 }
 
-/// Whether an address could end `before`.
-pub(super) fn in_address(before: &str) -> bool {
-    let end = before.rsplit(|c| is_white(c) || c == '`').next();
-    end.is_some_and(|end| {
-        end.contains("://") || end.contains("www.") || (end.contains('<') && end.contains(':'))
-    })
+/// What stands since the last white space or backtick. It is kept from byte to
+/// byte, so that no mark makes the reader go back over the text.
+#[derive(Default)]
+pub(super) struct Word {
+    /// It holds a `<`.
+    angle: bool,
+    /// It holds a `:` or an `@`.
+    mark: bool,
+    /// It holds `://` or `www.`.
+    address: bool,
 }
 
-/// Whether the `mark` after `before` could stand in the link of an address:
-/// some renderers read a code span that follows one directly, or a quote
-/// after a backslash, as part of it.
-fn after_address(before: &str, mark: u8) -> bool {
-    (mark == b'`' || before.ends_with('\\')) && in_address(before)
+impl Word {
+    pub(super) fn of(text: &str) -> Self {
+        let end = text.rsplit(|c| is_white(c) || c == '`').next();
+        let end = end.unwrap_or_default();
+        let mut word = Self::default();
+        for (at, byte) in end.bytes().enumerate() {
+            word.read(&end.as_bytes()[..at], byte);
+        }
+        word
+    }
+
+    fn read(&mut self, before: &[u8], byte: u8) {
+        match byte {
+            b'`' => *self = Self::default(),
+            b'<' => self.angle = true,
+            b':' | b'@' => self.mark = true,
+            b'/' => self.address |= before.ends_with(b":/"),
+            b'.' => self.address |= before.ends_with(b"www"),
+            _ if is_space(byte) => *self = Self::default(),
+            _ => {}
+        }
+    }
+
+    /// Whether an address could end here.
+    pub(super) fn is_address(&self) -> bool {
+        self.address || (self.angle && self.mark)
+    }
 }
 
 /// Whether the `{` between `before` and `after` opens a list that may go on
-/// over lines wherever it stands.
-fn opens_list(before: &str, after: &str) -> bool {
-    after.starts_with([':', '@']) || before.ends_with(['`', ']'])
+/// over lines wherever it stands: right after a code span, a label, a target
+/// in a `linked` paragraph, or an address in `<…>` that ends the `word`.
+fn opens_list(before: &str, after: &str, linked: bool, word: &Word) -> bool {
+    after.starts_with([':', '@'])
+        || before.ends_with(['`', ']'])
+        || (linked && before.ends_with(')'))
+        || (before.ends_with('>') && word.is_address())
 }
 
 /// Whether the `(…)` at the start of `after` is a frame's source that is

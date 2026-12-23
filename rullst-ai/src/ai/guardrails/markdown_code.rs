@@ -18,12 +18,15 @@
 use super::html_images::is_space;
 use super::markdown_attribute_values::is_white;
 use super::markdown_attributes::{
-    after_marks, in_address, is_divider, line_content, opened_block, option_value,
+    Word, after_marks, is_divider, line_content, opened_block, option_value,
 };
 
 /// The mark of the one kind of fence every renderer reads as code or leaves
 /// in backticks.
 const FENCE: &str = "```";
+
+/// Marks no run of backticks pairs with.
+const UNPAIRED: usize = usize::MAX;
 
 /// What the scan has open where it stands.
 #[derive(Default)]
@@ -80,22 +83,29 @@ pub(super) fn without_plain_code(text: &str) -> String {
     let mut open = Open::default();
     let mut fence = Fence::Closed;
     let mut empty = true;
-    let mut rest = text;
-    while !rest.is_empty() {
-        if empty
-            && open.labels == 0
-            && fence == Fence::Closed
-            && let Some((opening, closing)) = plain_fence(rest)
-        {
-            outside.push_str(opening);
-            let (line, next) = first_line(closing);
+    let mut start = 0;
+    // Where the last line of a plain fence starts.
+    let mut closing = None;
+    for line in text.split_inclusive('\n') {
+        let at = start;
+        start += line.len();
+        if closing.is_some_and(|closing| at < closing) {
+            continue;
+        }
+        if closing.take().is_some() {
             outside.push_str(line);
-            rest = next;
             empty = false;
             continue;
         }
-        let (line, next) = first_line(rest);
-        rest = next;
+        if empty
+            && open.labels == 0
+            && fence == Fence::Closed
+            && let Some(code) = plain_fence(&text[at..])
+        {
+            outside.push_str(line);
+            closing = Some(start + code.len());
+            continue;
+        }
         empty = line == "\n";
         if empty {
             open = Open {
@@ -107,10 +117,21 @@ pub(super) fn without_plain_code(text: &str) -> String {
             continue;
         }
         fence = fence.after(line);
-        let judged = line.contains('`') && writes_attributes(line, next);
+        if open.backticks.is_some() && may_open_block(line) {
+            open.backticks = Some(UNPAIRED);
+        }
+        let judged = line.contains('`') && writes_attributes(line, &text[start..]);
         push_line(&mut outside, line, &mut open, judged);
     }
     outside
+}
+
+/// Whether `line` could start a block, so that no code goes on over it.
+fn may_open_block(line: &str) -> bool {
+    let content = line.trim_start_matches(is_white);
+    after_marks(content) != content
+        || content.starts_with(FENCE)
+        || content.starts_with(['#', '=', '_', '|', '<', '~'])
 }
 
 /// Whether a renderer writes what `line`, before `next`, holds into an
@@ -122,18 +143,14 @@ fn writes_attributes(line: &str, next: &str) -> bool {
         || is_divider(line_content(next.split('\n').next().unwrap_or_default()))
 }
 
-fn first_line(text: &str) -> (&str, &str) {
-    text.split_at(text.find('\n').map_or(text.len(), |end| end + 1))
-}
-
 /// Which fence that is not plain stands open.
 #[derive(Clone, Copy, PartialEq)]
 enum Fence<'t> {
     Closed,
     /// The part of its opening line before its mark, and the mark.
     Open(&'t str, &'t str),
-    /// Renderers may differ in where the last one ended, so a mark further on
-    /// may open or end one.
+    /// Renderers may differ in where the last one started or ended, so a mark
+    /// further on may open or end one.
     Unclear,
 }
 
@@ -148,7 +165,7 @@ impl<'t> Fence<'t> {
             return self;
         }
         match self {
-            Self::Closed => Self::Open(before, mark),
+            Self::Closed if is_name(info) => Self::Open(before, mark),
             Self::Open(opening, opened)
                 if opened == mark
                     && info.chars().all(is_white)
@@ -161,23 +178,22 @@ impl<'t> Fence<'t> {
     }
 }
 
-/// The opening line of the plain fence `text` starts with, and the text from
-/// its closing line on.
-fn plain_fence(text: &str) -> Option<(&str, &str)> {
+/// Whether every renderer that knows fences reads the `info` after a mark as
+/// the name of a language, or it is empty.
+fn is_name(info: &str) -> bool {
+    let is_part = |c: char| c.is_ascii_alphanumeric() || "+#-_.".contains(c);
+    info.strip_suffix('\n').unwrap_or(info).chars().all(is_part)
+}
+
+/// The code of the plain fence `text` starts with.
+fn plain_fence(text: &str) -> Option<&str> {
     let info = text.strip_prefix(FENCE)?.trim_start_matches('`');
     let mark = &text[..text.len() - info.len()];
-    let body = &info[info.find('\n')? + 1..];
-    let (opening, _) = text.split_at(text.len() - body.len());
-    let is_name = |c: char| c.is_ascii_alphanumeric() || "+#-_.\n".contains(c);
-    if !opening[mark.len()..].chars().all(is_name) {
-        return None;
-    }
-    let (code, _) = body.split_at(body.find(FENCE)?);
-    let closing = &body[code.len()..];
-    let after = closing.strip_prefix(mark)?;
-    let ends = after.split('\n').next().unwrap_or_default();
-    let closes = (code.is_empty() || code.ends_with('\n')) && ends.chars().all(is_white);
-    (closes && !quotes_target(code)).then_some((opening, closing))
+    let (name, body) = info.split_once('\n')?;
+    let code = &body[..body.find(FENCE)?];
+    let end = body[code.len()..].strip_prefix(mark)?.split('\n').next()?;
+    let closes = (code.is_empty() || code.ends_with('\n')) && end.chars().all(is_white);
+    (is_name(name) && closes && !quotes_target(code)).then_some(code)
 }
 
 /// Whether `code` holds a label with a target that has a quote and a `=` in
@@ -220,7 +236,7 @@ fn push_line(outside: &mut String, line: &str, open: &mut Open, judged: bool) {
         let marks = line[end..].bytes().take_while(|byte| *byte == b'`').count();
         if before.ends_with('\\') {
             // Renderers may differ in the pairs after it.
-            open.backticks = Some(usize::MAX);
+            open.backticks = Some(UNPAIRED);
         } else if marks != run {
             open.backticks = Some(run);
         }
@@ -229,7 +245,7 @@ fn push_line(outside: &mut String, line: &str, open: &mut Open, judged: bool) {
             continue;
         }
         let code = &line[start..end];
-        let simple = !judged && !code.contains(['[', ']']) && !in_address(before);
+        let simple = !judged && !code.contains(['[', ']']) && !Word::of(before).is_address();
         if simple && open.is_clear() && !(label && start < last_target) {
             outside.push_str(&line[copied..start]);
             copied = end;
