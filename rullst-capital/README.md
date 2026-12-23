@@ -692,9 +692,11 @@ checking the application's own record.
 The always-available `InMemoryQuotaStore` is deterministic and process-local.
 With `quota-sql`, `SqlQuotaStore` persists a unique event claim and conditionally
 increments the shared counter on SQLite, PostgreSQL, MySQL or MariaDB. For a
-relational create that must be atomic with accounting, open a transaction from
-`store.pool()`, call `reserve_with_transaction`, execute the domain insert on
-that same transaction and commit once. See the
+relational create that must be atomic with accounting, open a transaction with
+`store.begin()` (since 13.1.0), call `reserve_with_transaction`, execute the
+domain insert on that same transaction and commit once. Prefer `begin` to
+`store.pool().begin()`: on MySQL and MariaDB, dropping that call while it waits
+for the server returns the connection to the pool inside a transaction. See the
 [SaaS billing tutorial](https://rullst.github.io/Rullst/book/tutorials/19-saas-billing-capital.html#8-enforce-one-shared-workspace-quota-before-creation)
 for the complete flow.
 
@@ -980,7 +982,8 @@ never remove it.
 
 When a verified provider protocol supplies a stable event ID, prefer
 `check_and_record_event_key` over payload-only replay detection. A relational
-handler that uses the provider's low-level signature contract can call
+handler that uses the provider's low-level signature contract can open a
+transaction with the store's `begin()` (since 13.1.0), call
 `check_and_record_event_key_with_transaction` and write its domain mutation
 through the same transaction before one commit. The claim may follow earlier
 reads in that transaction: on MySQL/MariaDB a duplicate committed after the

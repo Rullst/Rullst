@@ -111,9 +111,29 @@ impl SqlWebhookReplayStore {
         self.backend
     }
 
-    /// Returns the pool for health checks and caller-owned transactions.
+    /// Returns the pool, for health checks and the application's own
+    /// statements. Open a transaction with [`Self::begin`].
     pub fn pool(&self) -> &AnyPool {
         &self.pool
+    }
+
+    /// Begins a transaction on the store's pool, for
+    /// [`Self::check_and_record_event_key_with_transaction`],
+    /// [`Self::check_and_record_payload_with_transaction`] and the
+    /// application's own statements.
+    ///
+    /// Use it instead of `store.pool().begin()`: with SQLx 0.9.1 on MySQL and
+    /// MariaDB, dropping that future while the server answers `BEGIN` (a
+    /// client that disconnected, a timeout) returns the connection to the pool
+    /// inside a transaction. Dropping this one does not, on any backend. A
+    /// transaction dropped before its commit is rolled back.
+    ///
+    /// Fails with [`CapitalError::WebhookReplayStoreUnavailable`] when no
+    /// connection is available or the database refuses to begin.
+    pub async fn begin(&self) -> Result<Transaction<'static, Any>, CapitalError> {
+        rullst_orm::__begin_on(&self.pool)
+            .await
+            .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)
     }
 
     /// Closes the underlying pool and waits for its connections to finish.
@@ -167,9 +187,7 @@ impl SqlWebhookReplayStore {
         provider: &str,
         payload: &[u8],
     ) -> Result<(String, u64), CapitalError> {
-        let mut transaction = rullst_orm::__begin_on(&self.pool)
-            .await
-            .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)?;
+        let mut transaction = self.begin().await?;
         let accepted_at = self.database_timestamp(&mut transaction).await?;
         let result = self
             .check_and_record_at(&mut transaction, provider, payload, accepted_at)
@@ -199,8 +217,8 @@ impl SqlWebhookReplayStore {
 
     /// Persists a replay claim in a caller-owned transaction.
     ///
-    /// The transaction must originate from this store's pool and use its selected
-    /// dialect. An application may write its domain side effects through the same
+    /// The transaction must originate from this store's pool, as one opened with
+    /// [`Self::begin`] does, and use its selected dialect. An application may write its domain side effects through the same
     /// transaction before committing, which removes the claim/side-effect crash
     /// window for one relational database. Cross-system effects still require an
     /// outbox and reconciliation.
@@ -227,9 +245,7 @@ impl SqlWebhookReplayStore {
         validate_replay_provider(provider)?;
         validate_replay_event_key(event_key)?;
         let key = event_key_hash(provider, event_key);
-        let mut transaction = rullst_orm::__begin_on(&self.pool)
-            .await
-            .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)?;
+        let mut transaction = self.begin().await?;
         let accepted_at = self.database_timestamp(&mut transaction).await?;
         let result = self
             .check_and_record_key_at(&mut transaction, provider, &key, accepted_at)
@@ -237,7 +253,8 @@ impl SqlWebhookReplayStore {
         finish_transaction(transaction, result).await
     }
 
-    /// Persists a stable provider event ID with domain effects in one transaction.
+    /// Persists a stable provider event ID with domain effects in one
+    /// transaction, opened with [`Self::begin`].
     pub async fn check_and_record_event_key_with_transaction(
         &self,
         transaction: &mut Transaction<'_, Any>,
