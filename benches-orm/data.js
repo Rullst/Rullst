@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797988581966,
+  "lastUpdate": 1797989425431,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst ORM Benchmark": [
@@ -132197,6 +132197,210 @@ window.BENCHMARK_DATA = {
             "name": "orm_comparison/sqlite/insert_delete/seaorm",
             "value": 187985,
             "range": "± 12955",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d1c5812bd0aa161cb8688ed516eb787bab989023",
+          "message": "fix(orm): report a transaction the database ended instead of committing what follows (#1121)\n\n* fix(orm): pre-create the absolute file of a sqlite://// DSN\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): refuse statements after the database ended a managed transaction\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* feat(orm): add Orm::ensure_in_transaction for work that needs a transaction\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): apply the review of ended transactions and add strict transactions\n\n- a refused raw statement also stops the final commit\n- a deadlock is recognized by its error number, not by SQLSTATE 40xxx\n- a PostgreSQL transaction that SQLx rolled back fails for every\n  application; later ORM calls after an error are not sent\n- PostgreSQL's discarded commit and raw COMMIT/ROLLBACK keep their 13.0\n  result, with a warning, unless [app] behavior = \"13.1\",\n  OrmConfig::with_strict_transactions or Orm::set_strict_transactions\n- the scan reads nested, `#` and `/*! */` comments, BEGIN NOT ATOMIC and\n  every statement of a SQLite text\n- #[rullst_orm::test] has the same checks; a held handle no longer hangs\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* chore(core): drop a needless borrow in the pool configuration\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): let raw SQL repair a failed PostgreSQL transaction\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(orm): state when an ended transaction is an error\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(orm): expect PostgreSQL's own refusal of plain statements\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(orm): list transaction control outside Orm::raw as not detected\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* feat(orm): report a strict transaction that a macro statement ended\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ci): run the workspace test shards on bash 3.2\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* refactor(orm): decide the macro check's exemption in one function\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): let MySQL migrations ignore errors after their DDL as in 13.0\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(cli): format only the generated project\n\n`cargo fmt --all` also passed every file of the path dependencies, which\nexceeds the length of a Windows command line.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(orm): name the migration exception in the changelog\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(orm): cover the macro check's switch and the audit insert on PostgreSQL\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(orm): cover dropping a native enum outside a transaction\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(orm): refuse every generated write after a lost transaction\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T22:18:18-03:00",
+          "tree_id": "e99f266e8dbff0d2be56a66c29204577e6f46624",
+          "url": "https://github.com/Rullst/Rullst/commit/d1c5812bd0aa161cb8688ed516eb787bab989023"
+        },
+        "date": 1797989424199,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "cpu/validate_identifier/short",
+            "value": 10,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/qualified",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/invalid",
+            "value": 34,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/to_json/user",
+            "value": 220,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/from_json/user",
+            "value": 275,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/query_builder/build",
+            "value": 249,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/save/insert",
+            "value": 2046079,
+            "range": "± 1478711",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/find_by_id",
+            "value": 35882,
+            "range": "± 1281",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/where_eq_first",
+            "value": 38350,
+            "range": "± 524",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/count",
+            "value": 34283,
+            "range": "± 552",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/all_limit_10",
+            "value": 45239,
+            "range": "± 2075",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/1",
+            "value": 36453,
+            "range": "± 1544",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/10",
+            "value": 44554,
+            "range": "± 779",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/50",
+            "value": 124973,
+            "range": "± 2360",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/100",
+            "value": 228889,
+            "range": "± 7527",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/rullst",
+            "value": 58203,
+            "range": "± 929",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/diesel",
+            "value": 2711,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/seaorm",
+            "value": 79689,
+            "range": "± 4177",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/rullst",
+            "value": 59567,
+            "range": "± 7721",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/diesel",
+            "value": 3036,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/seaorm",
+            "value": 81059,
+            "range": "± 3157",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/rullst",
+            "value": 58076,
+            "range": "± 1859",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/diesel",
+            "value": 2251,
+            "range": "± 18",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/seaorm",
+            "value": 72646,
+            "range": "± 2267",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/rullst",
+            "value": 63766,
+            "range": "± 1986",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/diesel",
+            "value": 4918,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/seaorm",
+            "value": 80804,
+            "range": "± 5850",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/rullst",
+            "value": 296088,
+            "range": "± 77712",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/diesel",
+            "value": 97334,
+            "range": "± 40151",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/seaorm",
+            "value": 268504,
+            "range": "± 135311",
             "unit": "ns/iter"
           }
         ]
