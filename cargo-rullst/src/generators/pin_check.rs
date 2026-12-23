@@ -63,6 +63,22 @@ impl OlderRullstPin {
         )
     }
 
+    /// The release the generated code needs: the CLI's minor, or the CLI's
+    /// own version when the project is on an earlier prerelease of that minor.
+    fn needed(&self) -> String {
+        let minor = self.target();
+        let on_minor = |version: &str| {
+            version
+                .trim_start_matches(['=', '^', '~', ' '])
+                .starts_with(&format!("{minor}."))
+        };
+        if on_minor(&self.requirement) || self.locked.as_deref().is_some_and(on_minor) {
+            self.cli_version.clone()
+        } else {
+            minor
+        }
+    }
+
     /// The requirement to pin instead (exact for a prerelease CLI).
     pub(crate) fn suggested_requirement(&self) -> String {
         crate::generators::project::cargo_toml::version_requirement(&self.cli_version)
@@ -91,9 +107,9 @@ impl fmt::Display for OlderRullstPin {
             "the project's rullst requirement \"{}\"{locked} admits a release older than {}, \
              and cargo-rullst {} generates code that uses items added in {}; nothing was written",
             self.requirement,
-            self.target(),
+            self.needed(),
             self.cli_version,
-            self.target()
+            self.needed()
         )
     }
 }
@@ -126,9 +142,22 @@ fn lowest_minor(requirement: &VersionReq) -> (u64, u64) {
         .unwrap_or((0, 0))
 }
 
+/// The prerelease a requirement pins exactly (`=13.1.0-rc.1`).
+fn pinned_prerelease(requirement: &VersionReq) -> Option<Version> {
+    let [only] = requirement.comparators.as_slice() else {
+        return None;
+    };
+    (only.op == Op::Exact && !only.pre.is_empty()).then(|| Version {
+        pre: only.pre.clone(),
+        ..Version::new(only.major, only.minor.unwrap_or(0), only.patch.unwrap_or(0))
+    })
+}
+
 /// Compares a project's `rullst` `requirement` (as
 /// [`rullst_requirement`] reads it) and locked version with `cli_version`.
-/// Only major and minor count: `=13.1.0-rc.1` is current for a 13.1 CLI.
+/// Major and minor count, and an earlier prerelease of the CLI's minor, which
+/// may lack items the generated code uses: `=13.1.0-rc.1` is older for a
+/// 13.1.0-rc.2 or 13.1.0 CLI, while 13.1.0 is current for a 13.1.1 CLI.
 pub(crate) fn verdict(
     requirement: Option<&str>,
     locked: Option<&str>,
@@ -146,13 +175,18 @@ pub(crate) fn verdict(
         return Verdict::NotCompared;
     };
     let target = (cli.major, cli.minor);
-    if lowest_minor(&parsed) >= target {
-        return Verdict::Current;
-    }
     let locked = locked.and_then(|version| Version::parse(version).ok());
-    if locked
+    let earlier_prerelease = pinned_prerelease(&parsed)
         .as_ref()
-        .is_some_and(|version| (version.major, version.minor) >= target)
+        .or(locked.as_ref())
+        .is_some_and(|version| {
+            !version.pre.is_empty() && (version.major, version.minor) == target && *version < cli
+        });
+    if !earlier_prerelease
+        && (lowest_minor(&parsed) >= target
+            || locked
+                .as_ref()
+                .is_some_and(|version| (version.major, version.minor) >= target))
     {
         return Verdict::Current;
     }

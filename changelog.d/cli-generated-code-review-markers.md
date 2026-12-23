@@ -1,7 +1,7 @@
 ### Fixed
 
 - `cargo rullst upgrade --all-rules` no longer asks for a review of code that
-  the same CLI just generated. The starters and the `make:*` generators mark
+  the starters and `make:*` generators of the same CLI just wrote. The starters and the `make:*` generators mark
   the lines that already follow a review rule with
   `rullst-upgrade: reviewed <code>` and a short reason: the `no-referrer`
   pages, the `Mail` sends, the signed or token-checked

@@ -160,6 +160,26 @@ fn the_saas_starter_is_wired_end_to_end() {
 }
 
 #[test]
+fn the_smoke_test_lists_the_security_page_only_when_it_is_mounted() {
+    // `cargo rullst auth` in a Blank project prints its routes instead of
+    // mounting them, so the page would answer 404.
+    let temporary = tempfile::tempdir().unwrap();
+    let root = saas(temporary.path(), false);
+    let router = root.join("src/main.rs");
+    let without = read(&root, "src/main.rs").replace(
+        "rullst::routing::post(controllers::auth_controller::login_submit)",
+        "rullst::routing::post(login)",
+    );
+    fs::write(&router, without).unwrap();
+    let before = read(&root, "src/security_tests.rs");
+    let planned = plan(&root, TIMESTAMP).unwrap();
+    assert_eq!(planned.accounts, Accounts::Starter);
+    writes::apply(&planned.edits).unwrap();
+    assert!(!read(&root, "src/main.rs").contains("/account/security"));
+    assert_eq!(read(&root, "src/security_tests.rs"), before);
+}
+
+#[test]
 fn an_application_with_its_own_sign_in_uses_the_contract() {
     let temporary = tempfile::tempdir().unwrap();
     let root = own_sign_in(temporary.path(), true);

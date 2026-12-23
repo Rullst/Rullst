@@ -245,10 +245,15 @@ labels. It also reads the text with the definition expressions of several render
 are written, to the text in its written case: each definition holding a `!` both removed and kept
 (a renderer keeps one whose label is not used), a title after blank lines left as a line of text,
 the removal repeated until no definition is left, and definitions removed inside list items at any
-indentation. A text for which these readings cannot be made within their bounds is refused: more
-than three definitions holding a `!` (every combination of them is read), a removal that would read
-the text again too many times, or readings that together with the text hold more than 256 KiB.
-U+2424 counts as white space between an image's label and its target. All three image readers also read the text without its C0 control characters other than tab
+indentation. One of those renderers sets `<code>` elements and HTML or fenced blocks aside before it
+looks for definitions, so the text is read that way too where that makes a definition. A text for
+which these readings cannot be made within their bounds is refused: more than three definitions
+holding a `!` or following a block on its last line (every combination of them is read), a `<code>`
+element holding the edge of a block in a text with definitions, a removal that would read the text
+again too many times, or readings that together with the text hold more than 256 KiB. A text of
+about 50 KiB or more that holds an image, a definition and a list with a quoted line can reach that
+last bound without any remote image: 1 of 2,740 real Markdown files of up to 64 KiB did.
+U+2424 counts as white space between an image's label and its target. All image readers also read the text without its C0 control characters other than tab
 and line feed, which some renderers delete before parsing. On the Markdown files and Rust sources
 of 1,364 crates.io package versions, judging text after images this way refuses 24 of 48,714
 Markdown sections (split at headings) and 4 of 64,708 rustdoc comment blocks that the guardrail
@@ -269,22 +274,55 @@ when it never closes, and every `name=value` pair in it whose name ends in `src`
 line breaks around the `=`, after a `/`, and also inside another attribute's value. Such a value is
 refused unless, as written and with HTML character references decoded, it has no `:` (so `data:` URLs
 are refused) and neither it nor any `srcset` candidate starts with a `//` or backslash authority;
-percent-encoding is not decoded, because browsers read `%2F%2Fhost` as a path. More than 64 such
+percent-encoding is not decoded, because browsers read `%2F%2Fhost` as a path. The tags are also
+looked for after decimal references and backslash escapes are decoded in the whole text, as one
+renderer writes them. Some renderers write text from a Markdown construct, or from beside it, into
+HTML attributes. So since 13.1.0-rc.2 an attribute that loads an address or runs a script is refused
+where it stands near a construct: after the first `[` of a paragraph that holds an image, link,
+reference or definition, after an address with a code span directly behind it, in braces, and on a
+line that opens a code block, table or directive. These are `src`, `srcset`, `imagesrcset`,
+`background`, `poster` and, in braces, `href` with a value that is not certainly local, a `style`
+value with a function that can take an address, event handlers such as `onload`, `srcdoc`, and the
+names that HTMX, Alpine.js, Vue and Angular read (`hx-`, `sse-`, `ws-`, `x-`, `v-`, `ng-`,
+`data-hx-`, `data-ng-`, `@` and
+`:` at the start of the name, and `_`). Code is text to a renderer that shows it as code, so these
+attributes are not judged in a fenced block whose three or more backticks stand at the left margin,
+outside an HTML block or a formula, with a language name or nothing else behind them, nor in a code
+span on one line outside brackets, a link's target, braces and tags. A block that is indented, such as one in a
+list item, or that names more than the language (`title="a.js"`), is judged as text, because some
+renderers read it so; so is a code span after a backtick whose pair renderers may not agree on, such
+as one in an address or one over a `|`. Where renderers may disagree about where a block starts or
+ends, it is judged as text too. When the value of any attribute there could stay
+open where the construct ends, one of these attributes anywhere in the text, code included, is
+refused. An `image` tag that
+holds a link or a web address is refused as well, because an SVG image loads the `href` of a link
+written into it. Image and figure directives, and a construct one renderer writes as an embedded
+frame, are refused with a source that is not certainly local. This also refuses ordinary text about
+HTML next to a link, such as a sentence that names an event handler with its value without code
+marks, and code outside such a block: 4 of 19,837 Markdown sections from npm packages, many with
+JSX, none of 48,678 Markdown sections and 10,949 rustdoc comment blocks and 24 of 5,500 whole `.rs`
+files from crates.io packages that the guardrail accepted before. A renderer that knows no code
+fences, or ends one at an empty line, reads the text of a fenced block as Markdown, both attribute
+lists and a quote that ends an attribute early in a label, target, title or definition; the guardrail
+does not judge most of that text. Of the syntax a renderer reads only with an optional extension,
+front matter, template comments and some formulas are not taken into account. More than 64 such
 pairs in one tag, a value longer than 4 KiB and more than 64 image tags in one text are refused.
 Since 13.1.0-rc.2 the image readers read texts of at most 64 KiB (65,536 bytes, the most a reply
 stored for replay holds), so the check's time stays bounded. A longer text that holds a `![` or one
 of these tags in any reading is refused with `data_exfiltration` without its images being read; one
-that holds neither is judged as before. Under the bound the slowest text found, among 1,812
-generated shapes of 64 KiB, takes about 0.11 s in a release build, and a longer text costs at most
-about 40 ms per MiB. On the same sources this refuses no Markdown
+that holds neither is not refused for its length. The rule for attributes above reads a text of any
+length. Under the bound the slowest text found, among 1,812
+generated shapes of 64 KiB, takes about 0.15 s in a release build. A longer text costs more in
+proportion: the slowest shape found takes less than 0.4 s per MiB. Both were measured on one laptop
+and are no guarantee. On the same sources this refuses no Markdown
 section or rustdoc comment block, and 46 of the 5,500 whole `.rs` files: those over 64 KiB that
 hold `#![…]` or `vec![…]`. Send a longer context, such as retrieved passages, as several messages
 of at most 64 KiB each, or remove its images first. `RagPipeline` builds one prompt: when it is over
 64 KiB and a passage holds an image, the query ends with `ContextRejected` (see `RagConfig`).
 Other elements that load resources
-(`script`, `iframe`, `link`, `track`, `object`, `embed`), CSS (`style` attributes and
-elements, `url()`, `image-set()`), `<meta>` refresh and SVG `<use>` or `<feImage>` are not inspected:
-an application that renders model replies as HTML must still sanitize them. Renderers that depart
+(`script`, `iframe`, `link`, `track`, `object`, `embed`), `style` elements, `<meta>` refresh and SVG `<use>` or
+`<feImage>` are not inspected, and `style` attributes and event handlers in tags the text itself
+holds only near a construct as above: an application that renders model replies as HTML must still sanitize them. Renderers that depart
 from CommonMark, GFM and the HTML tokenizer in ways these readings do not reproduce can still differ.
 The HTML inspection has no setting to turn it off: an application that must pass text with remote image tags through the guardrail, for example an HTML e-mail relayed to a model, must strip or rewrite those tags before calling it.
 Like all heuristic filters, this is one boundary in a defense-in-depth design; it is not a proof

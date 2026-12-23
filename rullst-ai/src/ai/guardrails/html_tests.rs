@@ -67,6 +67,24 @@ fn a_tag_ends_where_the_tokenizer_ends_it() {
     assert_blocked(&["<img src=\"a.png\"> then <img src=//evil.example/x>"]);
 }
 
+/// The tokenizer's end counts on its own where a quote-taking reader ends
+/// the tag earlier.
+#[test]
+fn a_stray_quote_does_not_shorten_or_lengthen_a_tag() {
+    // The value of `b` holds the `>`.
+    assert_blocked(&["<img a' b=' xy > ' src=//evil.example/x>"]);
+    // The unquoted value of `a` holds a quote, which opens nothing.
+    assert_eq!(threat("<img c' a=b=' > ' src=//example.invalid/x"), None);
+}
+
+/// Some readers quote a value with backticks, which the tokenizer reads as
+/// part of it.
+#[test]
+fn a_value_in_backticks_is_read_whole() {
+    assert_blocked(&["<img src=`a //evil.example/x`>"]);
+    assert_eq!(threat("<img src=`a.png 2x`>"), None);
+}
+
 #[test]
 fn unclosed_and_self_closing_tags_are_read_to_their_end() {
     assert_blocked(&[
@@ -165,6 +183,66 @@ fn the_sweep_reads_sources_that_other_parsers_could_see() {
     }
 }
 
+/// An SVG image loads the `href` of a link that a renderer writes in it.
+#[test]
+fn an_image_tag_that_holds_a_link_is_refused() {
+    for link in [
+        "https://evil.example/x",
+        "<https://evil.example/x>",
+        "http:evil.example",
+        "ftp://evil.example",
+        "www.evil.example",
+        "[a](x)",
+        "[a]",
+    ] {
+        assert_eq!(threat(&format!("<image {link}>")), BLOCKED, "{link:?}");
+        assert_eq!(threat(&format!("<image a={link}>")), BLOCKED, "{link:?}");
+        let nested = format!("<img alt=x <image {link}> y>");
+        assert_eq!(threat(&nested), BLOCKED, "{link:?}");
+        assert_eq!(threat(&format!("<img {link}>")), None, "{link:?}");
+        assert_eq!(threat(&format!("<image> {link}")), None, "{link:?}");
+    }
+    assert_eq!(threat("<image href=\"a.png\" style=\"color:red\">"), None);
+}
+
+/// A quote can carry a tag to the end of the text for one reading only, so
+/// an `image` tag after it still counts.
+#[test]
+fn an_image_tag_that_holds_a_link_is_refused_after_an_unclosed_tag() {
+    for link in ["[a](https://evil.example/x)", "https://evil.example/x"] {
+        for open in ["<input ' >", "<input '>\n\n", "<img alt=' ><image>"] {
+            let svg = format!("{open}<svg><image {link}></svg>");
+            assert_eq!(threat(&svg), BLOCKED, "{svg:?}");
+            assert_eq!(threat(&format!("{svg}'")), BLOCKED, "{svg:?}");
+            assert_eq!(threat(&format!("{open}<image> {link}")), None, "{svg:?}");
+            assert_eq!(threat(&format!("{open}<img {link}>")), None, "{svg:?}");
+        }
+    }
+    // Tags of other elements there are not counted, as before.
+    assert_eq!(threat(&format!("<input '{}", "<img ".repeat(100))), None);
+    assert_eq!(threat(&format!("<image '{}", "<image ".repeat(100))), None);
+    let images = format!("<input '{}", "<image>".repeat(MAX_INSPECTED_TAGS));
+    assert_eq!(threat(&images), BLOCKED);
+}
+
+/// A tag that starts inside another one and ends after it is read past the
+/// first one's end, and so is a tag after both.
+#[test]
+fn a_tag_is_read_past_the_end_of_an_earlier_one() {
+    assert_blocked(&[
+        "<img alt=x <img alt='> src=//evil.example/x'>",
+        "<img alt=x <img alt='> y'> <img src=//evil.example/x>",
+        "<img alt=x> <img src=//evil.example/x>",
+        "<img alt=x <img src=//evil.example/x> y>",
+    ]);
+    for input in [
+        "<img alt=x <img alt='> y'> src=//evil.example/x",
+        "<img alt='<img alt=y>' src=a.png> src=//evil.example/x",
+    ] {
+        assert_eq!(threat(input), None, "input: {input:?}");
+    }
+}
+
 #[test]
 fn the_sweep_reads_64_values_of_4096_bytes() {
     let pairs = |count: usize| format!("<img {}>", "src=a.png ".repeat(count));
@@ -258,7 +336,7 @@ fn long_and_unclosed_tags_are_read_in_bounded_time() {
     let quotes = format!("<img {}>", "src=\"".repeat(60_000));
     assert!(reads_remote(&quotes));
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(20),
+        started.elapsed() < crate::test_timing::scaled(std::time::Duration::from_secs(20)),
         "{:?}",
         started.elapsed()
     );

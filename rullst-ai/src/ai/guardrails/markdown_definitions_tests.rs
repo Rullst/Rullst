@@ -10,7 +10,7 @@ fn removed(reading: Result<Option<String>, Unclear>) -> Option<String> {
 
 #[test]
 fn every_expression_builds() {
-    assert!(MAIN.is_some() && DATA.is_some());
+    assert!(WRITTEN.is_some() && SET_ASIDE.is_some());
     assert_eq!(removed(repeated("[l]: /u\nx")), Some("x\n\n".to_string()));
     assert_eq!(removed(lenient("[l]: /u\nx")), Some("x\n\n".to_string()));
     assert_eq!(removed(in_lists("[l]: /u\nx")), Some("\nx".to_string()));

@@ -458,7 +458,7 @@ pub(super) fn wire(root: &Path, accounts: Accounts, changes: &mut Changes) -> Re
     // The smoke test of `cargo rullst new` checks the security page too
     // (signed out, it redirects to the sign-in).
     let smoke = root.join(crate::generators::smoke_pages::FILE);
-    if accounts == Accounts::Starter && smoke.try_exists()? {
+    if mounted && smoke.try_exists()? {
         changes.change(&smoke, |source| {
             Ok(crate::generators::smoke_pages::with_pages(
                 source,

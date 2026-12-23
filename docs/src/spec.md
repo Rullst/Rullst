@@ -5677,11 +5677,15 @@ provider](capital-custom-provider.md)); the
   (each definition holding a `!` both removed and kept, a title after
   blank lines left as text, the removal repeated until none is left,
   definitions removed inside list items at any indentation), naming labels
-  by the definitions of the whole text; a text for which these readings
-  cannot be made within their bounds (more than three definitions holding
-  a `!`, a removal repeated too often, or readings that with the text hold
-  more than 256 KiB) is refused. U+2424 counts as white space
-  between an image's label and its target. The three image readers
+  by the definitions of the whole text. Where setting `<code>` elements
+  and blocks aside first, as one renderer does, makes a definition, the
+  text is read that way too. A text for which these readings cannot be
+  made within their bounds (more than three definitions holding a `!` or
+  following a block on its last line, a `<code>` element holding the edge
+  of a block in a text with definitions, a removal repeated too often, or
+  readings that with the text hold more than 256 KiB, which a definition
+  plus a quoted list can reach from about 50 KiB) is refused. U+2424 counts as white space
+  between an image's label and its target. The image readers
   also read it without its C0 control characters other than tab and line
   feed. A nested `]` followed by white space and `(` makes a label
   unclear, and white space between the slashes of a leading `//` counts as
@@ -5691,15 +5695,51 @@ provider](capital-custom-provider.md)); the
   `name=value` pair in them, quoted or not and also inside another value,
   whose name ends in `src`, `srcset`, `href` or `poster` holds a value with
   a `:` or a `//` or backslash authority, as written or after HTML
-  character references (percent-encoding is not decoded). More than 64
-  such pairs in a tag, a value over 4 KiB and more than 64 such tags in a
+  character references (percent-encoding is not decoded); the tags are also
+  looked for with decimal references and backslash escapes decoded in the
+  whole text, as one renderer writes them. Since 13.1.0-rc.2 an attribute
+  is refused near a construct whose text a renderer could write into an
+  HTML attribute: after the first `[` of a paragraph that holds a label
+  with a destination, reference or definition, after an address with a
+  code span directly behind it, in braces, and on a line that opens a
+  code fence, table or directive. It is refused when it is `src`,
+  `srcset`, `imagesrcset`, `background`, `poster` or, in braces, `href`
+  with a value that is not certainly local, a `style` value with a function that can
+  take an address, an event handler, `srcdoc`, or a name that starts with
+  `hx-`, `data-hx-`, `sse-`, `ws-`, `x-`, `v-`, `ng-`, `data-ng-`, `@` or
+  `:` (or a
+  quoted `_`), which a script library on the page reads. A fenced block
+  that three or more backticks open at the left margin, outside an HTML
+  block or a formula, with a language name or nothing else behind them, and a code span
+  on one line outside brackets, a target, braces and tags are not judged
+  for these attributes; an indented block (a list item's), one that names
+  more than the language, one after a mark that renderers may read
+  differently, and a code span after a backtick whose pair renderers may
+  not agree on are. A renderer that knows no code fences
+  reads attribute lists, and quotes that end an attribute early, in a
+  fenced block too, and front matter, template comments and some formulas
+  that need an optional extension are not taken into account. When the value of any
+  attribute near a construct could stay open where the construct ends, one
+  of these attributes anywhere in the text, code included, is refused. An
+  `image` tag that
+  holds a link or a web address is refused as well, because an SVG image
+  loads the `href` of a link written into it. Image and figure
+  directives, and a construct one renderer writes as an embedded frame,
+  are refused with a source that is not certainly local. This also
+  refuses text about HTML beside a link and code that builds HTML (4 of
+  19,837 Markdown sections from npm packages, none of 48,678 Markdown
+  sections and 24 of 5,500 `.rs` files from crates.io).
+  More than 64 such pairs in a tag, a value over 4 KiB and more than 64
+  such tags in a
   text are refused. Since 13.1.0-rc.2 the image readers read texts of at
-  most 64 KiB, so the check's time stays bounded (about 0.11 s in a
+  most 64 KiB, so the check's time stays bounded (about 0.15 s in a
   release build for the slowest of 1,812 generated 64 KiB shapes): a
   longer text that holds
   a `![` or such a tag in any of the readings is refused unread, and one
-  that holds neither is accepted by them, as before. Other elements,
-  CSS and `<meta>` refresh are not inspected. Invisible controls are refused
+  that holds neither is not refused for its length; the rule for
+  attributes reads a text of any length. Other elements
+  and `<meta>` refresh are not inspected, and CSS and event handlers in tags the text
+  itself holds only near a construct as above. Invisible controls are refused
   as `invisible_unicode`, except the characters ordinary text uses (removed
   before phrase matching), flag emoji whose tag characters spell an
   ISO 3166-2 subdivision code of the built-in table, and one ideographic

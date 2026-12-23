@@ -25,12 +25,15 @@
 //! - [`repeated`], [`lenient`] and [`in_lists`]
 //!   (`markdown_definitions_loop.rs`).
 //!
-//! The renderers' earlier steps that set code and HTML aside are not
-//! otherwise followed: a definition inside them is removed here too, which
-//! only joins more.
+//! The renderer of the first reading sets code and HTML blocks aside
+//! before this step. A definition inside them is removed here too, which
+//! only joins more; a definition that setting them aside creates is found by
+//! a second reading of the same step (see `markdown_set_aside.rs`).
 
 #[path = "markdown_definitions_loop.rs"]
 mod definitions_loop;
+#[path = "markdown_set_aside.rs"]
+mod set_aside;
 #[cfg(test)]
 #[path = "markdown_definitions_tests.rs"]
 mod tests;
@@ -39,14 +42,15 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 pub(super) use definitions_loop::{in_lists, lenient, repeated};
+pub(super) use set_aside::without_code;
 
 /// The text could not be read within its bounds, or an expression did not
 /// build: the caller treats it as unclear.
 #[derive(Debug, PartialEq, Eq)]
 pub(in super::super) struct Unclear;
 
-/// Most definitions holding a `!` that [`returning_titles`] reads both kept
-/// and removed, in every combination, counted over both passes (one the
+/// Most definitions, holding a `!` or standing after a block's end, that
+/// [`returning_titles`] reads both kept and removed, in every combination, counted over both passes (one the
 /// first pass keeps is found again by the second); a text with more is
 /// unclear.
 const MAX_MARKED: usize = 3;
@@ -65,60 +69,63 @@ fn script_tail() -> String {
     )
 }
 
-/// The definition expression. A JavaScript `^` also matches after U+2028
-/// and U+2029, which the first group takes and the replacement gives back.
-/// Groups: line start, label, destination, blank lines, title.
-static MAIN: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    let pattern = format!(
-        r"(?m)(^|[\u{{2028}}\u{{2029}}]) {{0,3}}\[([^\]]+)\]:[ \t]*\n?[ \t]*<?([^>{SCRIPT_SPACE}]+){}(?:\n+|\z)",
-        script_tail()
-    );
-    Regex::new(&pattern).ok()
-});
+/// Where a definition starts. A JavaScript `^` also matches after U+2028
+/// and U+2029, which the group takes and the replacement gives back.
+const LINE_START: &str = r"^|[\u{2028}\u{2029}]";
 
-/// The expression applied first, to `data:` destinations. Its end may look
-/// ahead to a line break and `[`, which the sixth group takes; the match
-/// then ends before them.
-static DATA: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    let pattern = format!(
-        r"(?m)(^|[\u{{2028}}\u{{2029}}]) {{0,3}}\[([^\]]+)\]:[ \t]*\n?[ \t]*<?(data:{SCRIPT_DOT}+?/{SCRIPT_DOT}+?;base64,[A-Za-z0-9+/=\n]+?){}(?:\n\n|\z|(\n)\[)",
-        script_tail()
-    );
-    Regex::new(&pattern).ok()
-});
+/// The definition expression and the one applied before it, to `data:`
+/// destinations.
+struct Step {
+    data: Regex,
+    main: Regex,
+}
+
+impl Step {
+    /// The step for definitions that start at `start`. Groups: start,
+    /// label, destination, blank lines, title. The end of the `data:`
+    /// expression may look ahead to a line break and `[`, which the sixth
+    /// group takes; the match then ends before them.
+    fn new(start: &str) -> Option<Self> {
+        let head = format!(r"(?m)({start}) {{0,3}}\[([^\]]+)\]:[ \t]*\n?[ \t]*<?");
+        let tail = script_tail();
+        let data = format!(
+            r"{head}(data:{SCRIPT_DOT}+?/{SCRIPT_DOT}+?;base64,[A-Za-z0-9+/=\n]+?){tail}(?:\n\n|\z|(\n)\[)"
+        );
+        let main = format!(r"{head}([^>{SCRIPT_SPACE}]+){tail}(?:\n+|\z)");
+        Some(Self {
+            data: Regex::new(&data).ok()?,
+            main: Regex::new(&main).ok()?,
+        })
+    }
+}
+
+/// The step on the text as written.
+static WRITTEN: LazyLock<Option<Step>> = LazyLock::new(|| Step::new(LINE_START));
+
+/// The step on the text with code and blocks set aside: a definition also
+/// starts where a block ends.
+static SET_ASIDE: LazyLock<Option<Step>> =
+    LazyLock::new(|| Step::new(&format!("{LINE_START}|{}", set_aside::block_end())));
 
 /// The readings of `text`, in its written case, that remove a definition:
 /// one for each choice of keeping or removing the definitions holding a
-/// `!`. Equal readings are given once.
+/// `!`, on the text as written and, where setting code and blocks aside
+/// makes another definition, with them set aside. Equal readings are given
+/// once.
 pub(super) fn returning_titles(text: &str) -> Result<Vec<String>, Unclear> {
-    let (Some(data), Some(main)) = (DATA.as_ref(), MAIN.as_ref()) else {
+    let (Some(written), Some(aside)) = (WRITTEN.as_ref(), SET_ASIDE.as_ref()) else {
         return Err(Unclear);
     };
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
     let text = format!("\n\n{}\n\n", text.replace('\u{A0}', "&nbsp;"));
     let text = emptied(&detab(&text), &['\n', '\u{2028}', '\u{2029}']);
-    let first = Pass::new(data, &text, 0)?;
-    // Without `data:` definitions the second pass reads the same text in
-    // every reading.
-    let shared = first
-        .found
-        .is_empty()
-        .then(|| Pass::new(main, &text, 0))
-        .transpose()?;
-    let mut readings: Vec<String> = Vec::new();
-    for kept in 0..first.choices() {
-        let (after_data, removed_data) = first.apply(&text, kept);
-        let own;
-        let second = match &shared {
-            Some(shared) => shared,
-            None => {
-                own = Pass::new(main, &after_data, first.marked)?;
-                &own
-            }
-        };
-        for also_kept in 0..second.choices() {
-            let (reading, removed) = second.apply(&after_data, also_kept);
-            if (removed_data || removed) && !readings.contains(&reading) {
+    let mut readings = Vec::new();
+    written.read(&text, &mut readings)?;
+    let tokens = without_code(&text)?;
+    let mut others = Vec::new();
+    if aside.read(tokens.as_deref().unwrap_or(&text), &mut others)? {
+        for reading in others {
+            if !readings.contains(&reading) {
                 readings.push(reading);
             }
         }
@@ -126,8 +133,43 @@ pub(super) fn returning_titles(text: &str) -> Result<Vec<String>, Unclear> {
     Ok(readings)
 }
 
+impl Step {
+    /// Adds the readings of the prepared `text` to `readings`. Whether a
+    /// definition was found that only setting code or a block aside makes.
+    fn read(&self, text: &str, readings: &mut Vec<String>) -> Result<bool, Unclear> {
+        let first = Pass::new(&self.data, text, 0)?;
+        // Without `data:` definitions the second pass reads the same text
+        // in every reading.
+        let shared = first
+            .found
+            .is_empty()
+            .then(|| Pass::new(&self.main, text, 0))
+            .transpose()?;
+        let mut made = first.made;
+        for kept in 0..first.choices() {
+            let (after_data, removed_data) = first.apply(text, kept);
+            let own;
+            let second = match &shared {
+                Some(shared) => shared,
+                None => {
+                    own = Pass::new(&self.main, &after_data, first.marked)?;
+                    &own
+                }
+            };
+            made |= second.made;
+            for also_kept in 0..second.choices() {
+                let (reading, removed) = second.apply(&after_data, also_kept);
+                if (removed_data || removed) && !readings.contains(&reading) {
+                    readings.push(reading);
+                }
+            }
+        }
+        Ok(made)
+    }
+}
+
 /// A definition one pass found: the span it replaces, what it gives back,
-/// and, when it holds a `!`, its place among those that do.
+/// and, when it is read both kept and removed, its place among those.
 struct Found {
     span: std::ops::Range<usize>,
     returned: String,
@@ -137,16 +179,20 @@ struct Found {
 /// The definitions one expression finds in one text.
 struct Pass {
     found: Vec<Found>,
-    /// How many of them hold a `!`.
+    /// How many of them are read both kept and removed: those holding a
+    /// `!`, and those after a block's end, which may not be one.
     marked: usize,
+    /// Whether one holds a token or stands after a block's end.
+    made: bool,
 }
 
 impl Pass {
     /// The definitions `pattern` finds in `text`, in one pass, after an
-    /// earlier pass found `before` holding a `!`.
+    /// earlier pass found `before` to read both kept and removed.
     fn new(pattern: &Regex, text: &str, before: usize) -> Result<Self, Unclear> {
         let mut found = Vec::new();
         let mut marked = 0;
+        let mut made = false;
         let mut at = 0;
         while let Some(captures) = pattern.captures_at(text, at) {
             let (Some(whole), Some(start)) = (captures.get(0), captures.get(1)) else {
@@ -162,7 +208,10 @@ impl Pass {
                 }
                 _ => String::new(),
             };
-            let place = text[start.end()..end].contains('!').then_some(marked);
+            let definition = &text[start.end()..end];
+            let after_block = start.as_str().starts_with(['<', '-', '`', '~']);
+            made |= after_block || definition.contains(set_aside::TOKEN);
+            let place = (after_block || definition.contains('!')).then_some(marked);
             if place.is_some() {
                 marked += 1;
                 if before + marked > MAX_MARKED {
@@ -176,17 +225,20 @@ impl Pass {
             });
             at = end;
         }
-        Ok(Self { found, marked })
+        Ok(Self {
+            found,
+            marked,
+            made,
+        })
     }
 
-    /// The number of choices of keeping or removing the definitions that
-    /// hold a `!`.
+    /// The number of choices of keeping or removing the marked definitions.
     fn choices(&self) -> usize {
         1 << self.marked
     }
 
-    /// `text` with the definitions replaced, but for those holding a `!`
-    /// whose bit is set in `kept`. Whether one was removed.
+    /// `text` with the definitions replaced, but for the marked ones whose
+    /// bit is set in `kept`. Whether one was removed.
     fn apply(&self, text: &str, kept: usize) -> (String, bool) {
         let mut out = String::with_capacity(text.len());
         let mut copied = 0;

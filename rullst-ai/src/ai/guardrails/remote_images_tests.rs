@@ -65,10 +65,10 @@ fn an_image_in_any_reading_refuses_a_long_text() {
 }
 
 #[test]
-fn a_long_text_without_an_image_is_judged_as_before() {
+fn a_long_text_without_an_image_is_not_refused_for_its_length() {
     for head in [
         "[link](https://example.invalid/x) and [r]\n\n[r]: https://example.invalid/r",
-        "! [not an image](https://example.invalid/x) <imgx src=//example.invalid/x>",
+        "! [not an image](https://example.invalid/x)\n\n<imgx src=//example.invalid/x>",
         "<b>bold</b> <i mg src=//example.invalid/x> `code` and `vec ! [x]`",
     ] {
         let text = padded(head, 4 * MAX_READ_BYTES);
@@ -119,6 +119,68 @@ fn a_long_text_whose_image_only_a_reading_shows_is_refused() {
     assert!(!markdown_images::could_hold_image("\"!\"\n[a](b)"));
 }
 
+/// Definitions that exist only once a renderer has set code elements or
+/// blocks aside.
+const SET_ASIDE: &[&str] = &[
+    "[l]: <code>x y</code>\n\n\"!\"\n[a](https://evil.example/x)",
+    "[l]: /u<code> </code>\n\n\"!\"\n[a](https://evil.example/x)\n\n[l]",
+    "[l]: <CODE class=\"a\">x\n\ny</CODE>\n\n'!'\n[a](https://evil.example/x)",
+    "[l]: <code>x <code>y</code> z</code>\n\n|!|\n[a](https://evil.example/x)",
+    "![a]\n[l]: <code>\n\n</code>\n[r]\n\n[r]: https://evil.example/x",
+    "![a]\n[l]: <code>x\n\ny</code>\n[r]\n\n[r]: https://evil.example/x",
+    "```\nx\n```[l]: /u\n\n\"!\"\n[a](https://evil.example/x)",
+    "<div>x</div>[l]: /u\n\n\"!\"\n[a](https://evil.example/x)",
+    "<!-- x -->[l]: /u\n\n\"!\"\n[a](https://evil.example/x)",
+    "<pre><code>x</code></pre>[l]: /u\n\n\"!\"\n[a](https://evil.example/x)",
+    "~~~\nx\n~~~ [l]: /u\n\n(!)\n[a](https://evil.example/x)",
+    "<div>x</div>[l]: /u\n\n\"![a]\"\n[r]\n\n[r]: https://evil.example/x",
+    "[l]: /u\n\n\"<code>\n</code>!\"\n[a](https://evil.example/x)",
+    "![a]\n[l]: /u \"<code>\n</code>\"\n[r]\n\n[r]: https://evil.example/x",
+    "<div>x</div>[l]: /u\n\n\"![a]\"\n[m]: /v\n[r]\n\n[r]: https://evil.example/x",
+    "<div markdown=\"1\">[l]: /u\n\n\"!\"\n[a](https://evil.example/x)</div>",
+    "<div>x</div>[l]: data:a/b;base64,AA\n\n\"!\"\n\n[a](https://evil.example/x)",
+    "![a]\n[l]: <code>\n<div></code></div>\n</code>\n[r]\n\n[r]: https://evil.example/x",
+    "![a]\n[l]: <code>\n```\n</code>\n```\n</code>\n[r]\n\n[r]: https://evil.example/x",
+];
+
+/// Tags a renderer writes when it decodes decimal references and drops
+/// backslashes in its output.
+const DECODED: &[&str] = &[
+    "&#60;img src=//evil.example/x>",
+    "&#060;IMG src=//evil.example/x>",
+    "&#65596;img src=//evil.example/x>",
+    "<&#105;mg src=//evil.example/x>",
+    "&#60;&#73;MG &#83;RC=//evil.example/x>",
+    "<im\\g s\\rc=//evil.example/x>",
+    "<img s&#114;c=//evil.example/x>",
+    "&#60;im\u{b}g src=//evil.example/x>",
+];
+
+#[test]
+fn text_a_renderer_sets_aside_or_decodes_is_read_as_it_leaves_it() {
+    for text in SET_ASIDE.iter().chain(DECODED) {
+        assert_eq!(threat(text), BLOCKED, "{text:?}");
+        let long = padded(text, MAX_READ_BYTES + 1);
+        assert_eq!(threat(&long), BLOCKED, "padded {text:?}");
+    }
+    for text in [
+        // The same shapes with local targets, and code that makes no
+        // definition.
+        "[l]: <code>x y</code>\n\n\"!\"\n[a](local.png)",
+        "<div>x</div>[l]: /u\n\nSee [docs](https://example.com)",
+        "![a](a.png)\n\n<code>x y</code>\n\n[l]: https://example.com\n\n[docs][l]",
+        // References no renderer turns into a tag, and local sources.
+        "&lt;img src=//example.com/x>",
+        "&#x3c;img src=//example.com/x>",
+        "&#60img src=//example.com/x>",
+        "&#38;#60;img src=//example.com/x>",
+        "&#60;img src=a.png>",
+        "\\[docs\\] &#60;b>",
+    ] {
+        assert_eq!(threat(text), None, "{text:?}");
+    }
+}
+
 #[test]
 fn the_html_reader_names_the_tags_it_judges() {
     for text in [
@@ -151,7 +213,7 @@ fn definitions_without_white_space_are_read_in_linear_time() {
         let _ = threat(&text);
     }
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(10),
+        started.elapsed() < crate::test_timing::scaled(std::time::Duration::from_secs(10)),
         "{:?}",
         started.elapsed()
     );
@@ -218,6 +280,13 @@ const PIECES: &[&str] = &[
     "[l]: /u\n\n",
     "\"!\"\n",
     "|!|\n",
+    // Set aside before definitions are read, or decoded in the output.
+    "<code>",
+    "</code>",
+    "</div>",
+    "[l]: <code>\n</code>\n\n",
+    "\"<code>\n</code>!\"\n",
+    "&#60;",
     "[a](https://evil.example/x)",
 ];
 
@@ -244,4 +313,26 @@ proptest! {
             );
         }
     }
+}
+
+/// The attribute reader sees the written, normalized, control-free and
+/// decoded readings, short and too long to parse.
+#[test]
+fn an_attribute_written_from_a_label_is_refused_in_every_reading() {
+    for head in [
+        "[x\" SRCSET=\"//example.invalid/x](l)",
+        "[x\" src\u{ad}set=\"//example.invalid/x](l)",
+        "[x\" src\u{2}set=\"//example.invalid/x](l)",
+        "[x&#34; srcset=&#34;//example.invalid/x](l)",
+        "[x\" src\\set=\"//example.invalid/x](l)",
+        "[x&#34; src\u{2}set=&#34;//example.invalid/x](l)",
+        "[x\" srcset=\u{f8ff}//example.invalid/x](l)",
+        "![x](\u{f8ff}//example.invalid/x)",
+    ] {
+        for bytes in [256, MAX_READ_BYTES + 1] {
+            assert_eq!(threat(&padded(head, bytes)), BLOCKED, "{head:?} {bytes}");
+        }
+    }
+    let local = "[x\" srcset=\"l.png](l)";
+    assert_eq!(threat(&padded(local, 256)), None);
 }

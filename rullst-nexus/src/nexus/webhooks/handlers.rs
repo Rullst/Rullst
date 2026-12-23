@@ -236,8 +236,6 @@ pub(crate) async fn nexus_webhook_retry(
     (status, Html(html))
 }
 
-/// Opens an ORM transaction holding the retry's audit row; the caller
-/// commits it after the retry is queued and rolls it back otherwise.
 /// What the audit row of one retry records besides its actor.
 struct RetryAudit<'a> {
     delivery_id: &'a str,
@@ -247,6 +245,8 @@ struct RetryAudit<'a> {
     correlation: Option<&'a str>,
 }
 
+/// Opens an ORM transaction holding the retry's audit row; the caller
+/// commits it after the retry is queued and rolls it back otherwise.
 async fn begin_retry_audit(
     principal: &NexusPrincipal,
     retry: &RetryAudit<'_>,

@@ -138,7 +138,9 @@ fn scan(
             }
         }
         match byte {
-            b'\\' if escapes && bytes.get(index + 1).is_some_and(u8::is_ascii_punctuation) => {
+            // An escape hides what it escapes; one before another character
+            // than punctuation skips one that means nothing here.
+            b'\\' if escapes => {
                 index += 2;
                 continue;
             }
@@ -232,8 +234,9 @@ fn in_plain_code_span(text: &str, bang: usize) -> bool {
     let mut length = None;
     let mut open = false;
     let mut index = 0;
-    while index < bang {
-        match bytes[index] {
+    let before = &bytes[..bang];
+    while let Some(byte) = before.get(index) {
+        match byte {
             b'`' => {
                 let run = run_at(index);
                 if *length.get_or_insert(run) != run {
@@ -256,15 +259,13 @@ fn in_plain_code_span(text: &str, bang: usize) -> bool {
     let line = (bang..bytes.len())
         .find(|index| line_break_at(bytes, *index))
         .unwrap_or(bytes.len());
-    let mut index = bang;
-    while index < line {
-        let run = run_at(index);
-        if Some(run) == length {
-            return true;
-        }
-        index += run.max(1);
-    }
-    false
+    backtick_chunks(&bytes[bang..line])
+        .any(|chunk| chunk.starts_with(b"`") && Some(chunk.len()) == length)
+}
+
+/// `bytes` split into maximal backtick runs and the bytes between them.
+fn backtick_chunks(bytes: &[u8]) -> impl Iterator<Item = &[u8]> {
+    bytes.chunk_by(|a, b| (*a == b'`') == (*b == b'`'))
 }
 
 /// Whether a line feed, a carriage return, U+2028 or U+2029 starts at
@@ -293,16 +294,12 @@ fn hidden_spans(text: &str, escapes: bool) -> Vec<Range<usize>> {
     let bytes = text.as_bytes();
     // Every maximal backtick run, by length: the runs that can close a span.
     let mut runs: HashMap<usize, Vec<usize>> = HashMap::new();
-    let mut index = 0;
-    while index < bytes.len() {
-        let length = bytes[index..]
-            .iter()
-            .take_while(|byte| **byte == b'`')
-            .count();
-        if length > 0 {
-            runs.entry(length).or_default().push(index);
+    let mut start = 0;
+    for chunk in backtick_chunks(bytes) {
+        if chunk.starts_with(b"`") {
+            runs.entry(chunk.len()).or_default().push(start);
         }
-        index += length.max(1);
+        start += chunk.len();
     }
     let mut next_run: HashMap<usize, usize> = HashMap::new();
     let mut spans = Vec::new();
@@ -311,7 +308,7 @@ fn hidden_spans(text: &str, escapes: bool) -> Vec<Range<usize>> {
     let mut index = 0;
     while index < bytes.len() {
         let close = match bytes[index] {
-            b'\\' if escapes && bytes.get(index + 1).is_some_and(u8::is_ascii_punctuation) => {
+            b'\\' if escapes => {
                 index += 2;
                 continue;
             }
@@ -355,4 +352,71 @@ fn hidden_spans(text: &str, escapes: bool) -> Vec<Range<usize>> {
         }
     }
     spans
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spans(text: &str, escapes: bool) -> Vec<(usize, usize)> {
+        let spans = hidden_spans(text, escapes).into_iter();
+        spans.map(|span| (span.start, span.end)).collect()
+    }
+
+    #[test]
+    fn a_backslash_hides_an_opener_only_when_escapes_are_read() {
+        assert_eq!(spans("\\`a`", false), [(1, 4)]);
+        assert!(spans("\\`a`", true).is_empty());
+        assert_eq!(spans("\\<a>$b$", false), [(1, 4), (4, 7)]);
+        assert_eq!(spans("\\<a>$b$", true), [(4, 7)]);
+        // An escape of a letter hides nothing.
+        assert_eq!(spans("\\a`b`", true), [(2, 5)]);
+        // A `<` opens before a letter, `/`, `!` or `?` only.
+        assert!(spans("< a> <1> <", false).is_empty());
+        assert_eq!(spans("</a><!b><?c>", false), [(0, 4), (4, 8), (8, 12)]);
+        // A run closes at the next one of its length.
+        assert_eq!(spans("``a`b``c`", false), [(0, 7)]);
+    }
+
+    #[test]
+    fn a_code_span_is_plain_when_every_run_pairs_on_its_line() {
+        let plain = |text: &str| in_plain_code_span(text, text.find('!').unwrap());
+        for text in ["`!`", "`a` `b!c`", "``!a``", "``!`a``"] {
+            assert!(plain(text), "{text:?}");
+        }
+        for text in [
+            "!`", "`!", "`!``", "``!`", "`!a", "`a`!`", "``a`!`", "[`!`", "`a\n!`", "`!\n`",
+        ] {
+            assert!(!plain(text), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_blank_line_holds_only_spaces_and_tabs() {
+        assert!(blank_line_follows(b" \t\r\nx"));
+        assert!(!blank_line_follows(b" x\n"));
+        assert!(!blank_line_follows(b"  "));
+    }
+
+    /// Whether the image at the start of `text` runs on to a destination;
+    /// the blank line keeps the paragraph reading out of it.
+    fn runs_on(text: &str) -> bool {
+        let end = text.find(']').unwrap();
+        has_run_on_target(text, &[(0, end)], |target| {
+            matches!(target, Target::Destination(_))
+        })
+    }
+
+    #[test]
+    fn brackets_pair_with_and_without_escapes_and_spans() {
+        assert!(runs_on("![a] b\n\n](c)"));
+        assert!(!runs_on("![a] [b\n\n](c)"));
+        // The bracket is escaped, or inside a code span.
+        assert!(runs_on("![a] \\[b\n\n](c)"));
+        assert!(runs_on("![a] `[` b\n\n](c)"));
+        // A `]` after a backslash ends the label where escapes are not read.
+        assert!(runs_on("![a] b\n\n\\](c)"));
+        // One before a span counts in every reading.
+        assert!(!runs_on("![a] [b `x`\n\n](c)"));
+    }
 }

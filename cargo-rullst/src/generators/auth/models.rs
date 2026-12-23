@@ -18,6 +18,8 @@ pub struct User {
     pub id: i32,
     pub name: String,
     pub email: String,
+    // Left out of `to_json()`, and so of audit rows and model events.
+    #[orm(hidden)]
     pub password_hash: Option<String>,
     pub oauth_provider: Option<String>,
     pub oauth_id: Option<String>,
@@ -274,6 +276,8 @@ mod tests {
         assert!(model.contains("    #[sqlx(skip)]\n    pub snapshot: RowSnapshot,\n}"));
         assert!(model.contains("    #[orm(db_default)]\n    pub is_admin: bool,\n"));
         assert!(!model.contains("#[orm(skip)]"));
+        // `to_json()` feeds audit rows and model events; it omits only hidden fields.
+        assert!(model.contains("    #[orm(hidden)]\n    pub password_hash: Option<String>,\n"));
         assert!(model.contains("#[derive(Debug, Clone, Default, Orm)]"));
         assert!(model.contains("pub fn current_session_epoch(&self) -> Option<u64> {"));
         assert!(

@@ -232,7 +232,7 @@ mod tests {
         let many = "123.456.789-09 ".repeat(20_000);
         assert_eq!(mask_tax_ids(&many), "***.***.***-** ".repeat(20_000));
         assert!(
-            started.elapsed() < Duration::from_secs(5),
+            started.elapsed() < crate::test_timing::scaled(Duration::from_secs(5)),
             "tax-ID masking took {:?}",
             started.elapsed()
         );

@@ -2729,7 +2729,19 @@ Most applications have nothing to change.
   refuses 3 Markdown sections more (one changelog section, in three
   versions of a crate). A text for which these readings cannot be made
   within their bounds is refused too, such as one with more than three
-  definitions holding a `!` near an image. It also refuses raw HTML `img`, `image`, `source`,
+  definitions holding a `!` near an image. An attribute that loads an
+  address or runs a script is refused as well where it stands in braces, in
+  a paragraph with a link or image, or on a line that opens a code block,
+  table or directive, because some renderers write such text into HTML
+  attributes. Fenced blocks of backticks at the left margin with a language
+  name or nothing else behind them, and code spans outside brackets, are
+  not judged for it; an indented fenced block, such as one in a list item,
+  is, and so is one where renderers may disagree about where it starts or
+  ends. It refuses 4 of 19,837 Markdown sections from npm packages, none
+  of 48,678 from crates.io and 24 of 5,500 whole `.rs` files that
+  were accepted before, such as text that names an event
+  handler with its value, without code marks, beside a link. It also
+  refuses raw HTML `img`, `image`, `source`,
   `input`, `video` and `audio` tags whose source attributes are not
   certainly local, `data:` URLs included, wherever they stand. Such a text
   that 13.0.0 accepted, such as a prompt or retrieved passage that quotes a
@@ -2930,6 +2942,23 @@ Most applications have nothing to change.
   grant first removes a bounded batch of expired grants of any tenant, so
   `authority` returns `None` for a removed grant instead of the expired
   record. An expired grant authorized nothing before either.
+
+### `rullst-capital`, `rullst-privacy` and `rullst-messaging`
+
+- **InfinitePay (security fix).** `confirm_one_off_payment` refuses with
+  `InvalidCharge` a transaction that this process already confirmed paid for
+  another order (since 13.1.0-rc.2). Confirming the same order again still
+  works.
+- **Privacy stores and a clock in milliseconds.** Since 13.1.0-rc.2 the replay
+  and consent stores refuse a time past the year 9999. With the built-in clock
+  nothing changes. An application whose own clock reports milliseconds, which
+  the consent stores accepted before, gets `ConsentError::ClockRollback` until
+  the clock reports seconds; the crate's README describes the repair of a
+  store that kept such a time.
+- **Redis broker errors.** Since 13.1.0-rc.2 the call that quarantines a
+  namespace returns `CorruptStorage`; before, it returned `StorageUnavailable`
+  and only the next call said `CorruptStorage`. Code that retries on
+  `StorageUnavailable` now stops one call earlier.
 
 ### `cargo-rullst`
 
