@@ -9,9 +9,11 @@ use rullst_orm::RullstValue;
 use rullst_orm::value::BindRullstValue;
 
 use super::dialect::{ValueSql, driver_value, placeholder, tenant_predicate, write_value_sql};
+use super::form::RecordFormError;
 use super::handlers::tenant_for_entry;
 use super::input::{FormInputError, FormMode, ValidatedFieldValue, validate_form_values};
 use super::key::{RecordKey, key_predicate, record_address};
+use super::masked::{MASKED_KEY, ReviewError, drop_masked_values, is_masked_address};
 use super::query::sanitize_identifier;
 use crate::nexus::audit::{MutationAudit, append_mutation, auditable_record_key, correlation_id};
 use crate::nexus::{NexusPrincipal, NexusState, RegistryEntry};
@@ -95,19 +97,36 @@ pub(super) async fn update_record(
     principal: &NexusPrincipal,
     tenant: Option<&TenantContext>,
     headers: &HeaderMap,
-    data_vec: Vec<(String, String)>,
+    mut data_vec: Vec<(String, String)>,
 ) -> Response {
     let tenant_id = match tenant_for_entry(entry, tenant) {
         Ok(value) => value,
         Err(error) => return error.into_response(),
     };
+    if is_masked_address(id) {
+        return masked_key();
+    }
     let Some(key) = RecordKey::parse(entry, id) else {
         return record_not_found();
+    };
+    // Before validation: a masked number is not a number.
+    let kept_masked = match drop_masked_values(entry, id, tenant_id, &mut data_vec).await {
+        Ok(kept) => kept,
+        Err(ReviewError::Input(error)) => return invalid_form_response(entry, error),
+        Err(ReviewError::Record(RecordFormError::NotFound)) => return record_not_found(),
+        Err(ReviewError::Record(_)) => return database_failure("update", entry.table),
     };
     let data = match validate_form_values(entry, data_vec, FormMode::Update) {
         Ok(data) => data,
         Err(error) => return invalid_form_response(entry, error),
     };
+    if data.is_empty() && kept_masked {
+        return Html(
+            "<div class=\"nexus-toast nexus-toast-success\" hx-swap-oob=\"true\" \
+             id=\"nexus-toast\">No changes to save.</div>",
+        )
+        .into_response();
+    }
     if data.is_empty() {
         return (StatusCode::BAD_REQUEST, "No writable fields were provided.").into_response();
     }
@@ -209,6 +228,9 @@ pub(super) async fn delete_record(
         Ok(value) => value,
         Err(error) => return error.into_response(),
     };
+    if is_masked_address(id) {
+        return masked_key();
+    }
     let Some(key) = RecordKey::parse(entry, id) else {
         return record_not_found();
     };
@@ -406,6 +428,11 @@ fn tenant_scope(
 
 fn record_not_found() -> Response {
     (StatusCode::NOT_FOUND, "Record not found.").into_response()
+}
+
+/// The answer to a record address read from a masked page.
+pub(super) fn masked_key() -> Response {
+    (StatusCode::UNPROCESSABLE_ENTITY, MASKED_KEY).into_response()
 }
 
 /// A plain-text `422`: `nexus.js` shows error bodies as text, so markup

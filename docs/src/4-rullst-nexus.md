@@ -126,6 +126,29 @@ Record keys follow the registered primary-key kind: a `number`, `integer` (or
 relation) key must be a canonical integer, so `+1`, `01` or `1e3` name no record, and any
 other kind is compared as text, even when it looks numeric.
 
+### Response masking
+
+With `[security] enable_pii_masking = true`, e-mail addresses and long numbers
+reach the panel as asterisks, in the list and in the edit form. Since
+13.1.0-rc.2:
+
+- A value submitted as the masked form showed it keeps the stored value. When
+  nothing else was submitted, nothing is written or audited.
+- An edited value that still holds masked text, such as a note with an address
+  in it, is refused with `422` and nothing is saved: enter the full address or
+  number, or remove it. So is new text that looks like masked text.
+- A number that is masked is shown in a text input; a number input would show
+  it as empty.
+- A record whose key has 13 or more digits cannot be opened, changed, deleted
+  or selected for a bulk action from the panel: its links hold asterisks and
+  are answered with `422`, never with another record. A record whose key is an
+  e-mail address can be opened and changed, because masking does not recognize
+  the URL-encoded address in the link, but not deleted or selected.
+
+See
+[masked edit forms and identifiers](security-layers.md#masked-edit-forms-and-identifiers)
+for the application's own forms.
+
 ### Composite primary keys
 
 A table keyed by several columns, such as `lesson_progress (user_id,
