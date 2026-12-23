@@ -4,9 +4,9 @@
 #![allow(clippy::unwrap_used)]
 
 use super::super::Ruleset;
-use super::super::budget::LOOKUP;
 use super::super::budget::refused_as_read;
 use super::super::separators::Dialect;
+use super::super::separators::READ;
 use super::super::text::contains_malicious_pattern;
 use super::*;
 
@@ -267,7 +267,7 @@ fn prose_is_decided_once_at_its_first_bytes() {
     let source = Source::new(text, &separators, Dialect::MySql, &budget);
     assert_eq!(argument(source, 0, false), Reading::Prose);
     // Behind each of three words.
-    assert_eq!(budget.taken(), 3 * LOOKUP);
+    assert_eq!(budget.taken(), 3 * READ);
 }
 
 #[test]

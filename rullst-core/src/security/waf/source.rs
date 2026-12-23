@@ -1,6 +1,6 @@
 //! A text as one [`Dialect`] reads it, with what reading it costs.
 
-use super::budget::{Budget, LOOKUP};
+use super::budget::{Budget, START};
 use super::separators::{self, Dialect, Run, Separators};
 
 #[derive(Clone, Copy)]
@@ -29,8 +29,9 @@ impl<'a> Source<'a> {
     /// The separators at `at`, which must not lie behind a whitespace byte;
     /// at the end of the text once the budget is spent.
     pub(super) fn run(self, at: usize) -> Run {
-        if self.budget.charge(LOOKUP) {
-            self.separators.at(self.dialect, at)
+        let (run, steps) = self.separators.at(self.dialect, at);
+        if self.budget.charge(steps) {
+            run
         } else {
             Run::none(self.text.len())
         }
@@ -71,7 +72,7 @@ impl<'a> Source<'a> {
             .windows(2)
             .take(self.budget.left())
             .position(|pair| pair == b"*/" || (opens && pair == b"/*"));
-        self.budget.charge(found.unwrap_or(rest.len()) + 1);
+        self.budget.charge(found.unwrap_or(rest.len()) + START);
         let start = at + found?;
         Some((self.text.get(start..start + 2)?, start + 2))
     }

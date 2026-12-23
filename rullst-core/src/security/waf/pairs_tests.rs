@@ -3,8 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::super::Ruleset;
-use super::super::budget::Budget;
-use super::super::budget::refused_as_read;
+use super::super::budget::{Budget, START, refused_as_read};
 use super::super::separators::{Dialect, Separators};
 use super::super::text::contains_malicious_pattern;
 use super::*;
@@ -285,6 +284,8 @@ fn a_statement_is_read_as_each_server_executes_its_comments() {
         // One comment is executed by a server that skips the other.
         "1; insert /*!80000 users*/ /*m! x y*/ values (1)",
         "1; insert /*!100100 users*/ /*!80000 x y*/ values (1)",
+        // MySQL skips the second one from 8.1 on.
+        "1; insert /*!80000 users*/ /*!100100 x y*/ values (1)",
         "1; insert /*!100100 users*/ /*!50699 values*/ (1)",
         "1; insert /*m! users*/ /*!80000 x y*/ values (1)",
         // MariaDB has no version that is not executed in its own comments.
@@ -308,8 +309,8 @@ fn a_statement_is_read_as_each_server_executes_its_comments() {
         "1; insert /*!80000 users*//*!99999 /* */ values (1)",
         &format!("1; insert users /*!99999 {long}*/ below"),
         "1; insert /*!80000 x y*/ (1)",
-        // MySQL reads version 10010 and then `0 x y`.
-        "1; insert /*!80000 users*/ /*!100100 x y*/ values (1)",
+        // No version of a server skips the second one and reads the first.
+        "1; insert /*!80100 users*/ /*!80000 x y*/ values (1)",
     ] {
         assert!(
             !contains_malicious_pattern(text, Ruleset::V13_1),
@@ -328,7 +329,7 @@ fn a_statement_without_a_comment_is_only_passed() {
         assert!(!pair_at(source, 0), "{text}");
         budget.taken()
     };
-    assert_eq!(taken("; insert x; #\n"), " insert x".len());
-    assert_eq!(taken("; insert x"), " insert x".len());
+    assert_eq!(taken("; insert x; #\n"), " insert x".len() + START);
+    assert_eq!(taken("; insert x"), " insert x".len() + START);
     assert!(taken("; insert #\nx") > 100);
 }

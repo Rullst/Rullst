@@ -8,7 +8,7 @@
 //! ordinary text shares ("; insert a value") is read further, until what
 //! follows is SQL and no sentence.
 
-use super::budget::LOOKUP;
+use super::budget;
 use super::detect::is_word_byte;
 use super::forms::{ENGLISH, Form, Then, forms_of};
 use super::parts::{Sql, bare};
@@ -175,7 +175,7 @@ impl<S: Fn(usize) -> usize> Sql<'_, S> {
         } else {
             Rest::Cut
         };
-        self.budget.charge(LOOKUP);
+        self.budget.charge(budget::VALUE);
         let reading = read(bytes.get(..length).unwrap_or_default(), rest, false);
         (reading, at)
     }

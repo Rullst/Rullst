@@ -68,7 +68,7 @@ fn agrees(text: &[u8]) {
         }
         for dialect in DIALECTS {
             assert_eq!(
-                separators.at(dialect, at),
+                separators.at(dialect, at).0,
                 plain(text, at, dialect),
                 "{dialect:?} {:?} at {at}",
                 String::from_utf8_lossy(text)
@@ -121,11 +121,31 @@ fn a_dialect_differs_only_where_a_comment_may_start() {
     let separators = Separators::of(b"a  b #c\nd", 0);
     separators.at(Dialect::MySql, 1);
     assert!(separators.same_for_all());
-    assert_eq!(separators.at(Dialect::MySql, 4).end(), 8);
+    assert_eq!(separators.at(Dialect::MySql, 4).0.end(), 8);
     assert!(!separators.same_for_all());
-    assert_eq!(separators.at(Dialect::PostgreSql, 4).end(), 5);
+    assert_eq!(separators.at(Dialect::PostgreSql, 4).0.end(), 5);
     assert!(!separators.same_for_all());
     assert!(separators.same_for_all());
+}
+
+/// A run that is read where it stands takes the same steps in every text, and
+/// one that is searched for takes more in a text with more of them.
+#[test]
+fn a_search_takes_steps_by_what_is_stored() {
+    let steps = |text: &str, dialect| Separators::of(text.as_bytes(), 0).at(dialect, 1).1;
+    assert_eq!(steps("a  b", Dialect::MySql), READ);
+    assert_eq!(steps("a b /*x*/ c /*y*/ d", Dialect::MySql), READ);
+    assert_eq!(steps("a/*x*/", Dialect::MySql), READ);
+    assert_eq!(steps(&"a#\n".repeat(16), Dialect::MySql), READ + 4 * SEARCH);
+    assert_eq!(
+        steps(&"a/*x*/".repeat(16), Dialect::MySql),
+        READ + 4 * SEARCH
+    );
+    // Only PostgreSQL reads a comment in these.
+    assert_eq!(
+        steps(&"a--b\n".repeat(16), Dialect::MySql),
+        READ + 4 * SEARCH
+    );
 }
 
 #[test]
@@ -133,6 +153,7 @@ fn the_first_executable_comment_and_its_content_are_found() {
     let first = |text: &str| {
         Separators::of(text.as_bytes(), 0)
             .at(Dialect::MySql, 0)
+            .0
             .executable()
     };
     assert_eq!(first("/*!x*/ y"), Some(0));

@@ -5,7 +5,7 @@
 //! from the [`Budget`]: each reads a fixed number of bytes, or charges for
 //! them. A budget that is spent puts every part at the end of the text.
 
-use super::budget::Budget;
+use super::budget::{Budget, PART};
 use super::detect::{is_word_byte, verb_at, word_at};
 use super::forms::{is_article, is_reserved};
 use super::separators::is_space;
@@ -130,6 +130,7 @@ impl<'a, S: Fn(usize) -> usize> Sql<'a, S> {
 
     /// The offset after one name, in quotes or not. Digits alone are none.
     fn part_end(&self, at: usize) -> Option<usize> {
+        self.budget.charge(PART);
         let start = if self.starts_with(at, b"u&\"") {
             at + 2
         } else {

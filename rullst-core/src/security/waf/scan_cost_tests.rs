@@ -45,8 +45,9 @@ fn benign_json() -> String {
 
 fn shapes() -> Vec<(&'static str, &'static str, String)> {
     let audit = "%25 /*x*/ &#65; \u{e9}";
-    // Decodes to another text twice, and holds an executable comment.
-    let every_pass = "%2541 /*x*/ /*!x*/ &#65; \u{e9}";
+    // Decodes to another text twice, and holds an executable comment and both
+    // kinds of character reference.
+    let every_pass = "%2541 /*x*/ /*!x*/ &#65; &tab; \u{e9}";
     vec![
         ("audit: prefix + ';'", "text/plain", padded(audit, ";")),
         ("prefix + '|'", "text/plain", padded(audit, "|")),
@@ -202,6 +203,24 @@ fn shapes() -> Vec<(&'static str, &'static str, String)> {
             "every pass + '&&<quote>'",
             "text/plain",
             padded(every_pass, "&&'"),
+        ),
+        // Takes nearly the whole budget and is accepted.
+        (
+            "every pass + 'sleep#' x 150 + a long number + '&&<quote>'",
+            "text/plain",
+            {
+                let (names, number) = ("sleep#".repeat(150), "1".repeat(68_000));
+                padded(&format!("{every_pass}{names}\n{number}"), "&&'")
+            },
+        ),
+        // The same shape as one string that never ends: it is read twice.
+        (
+            "broken JSON: <quote> + every pass + calls + '&&<quote>'",
+            "application/json",
+            {
+                let (names, number) = ("sleep#".repeat(150), "1".repeat(33_000));
+                padded(&format!("\"{every_pass}{names}\n{number}"), "&&'")
+            },
         ),
         // Statements that read one tail: they spend the budget.
         (

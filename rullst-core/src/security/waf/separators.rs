@@ -115,6 +115,11 @@ pub(super) fn dropped_number(text: &[u8], at: usize) -> Option<usize> {
 /// being stored, unless a comment follows them.
 const SHORT: usize = 16;
 
+/// The steps of reading a run where it stands, and of each time that a search
+/// among the stored ones halves them.
+pub(super) const READ: usize = 24;
+const SEARCH: usize = 6;
+
 /// The runs of a text, as each [`Dialect`] reads them, from the last to the
 /// first: those with a comment and the long ones.
 pub(super) struct Separators<'a> {
@@ -174,8 +179,9 @@ impl<'a> Separators<'a> {
         }
     }
 
-    /// The run at `at`, which must not lie behind a whitespace byte.
-    pub(super) fn at(&self, dialect: Dialect, at: usize) -> Run {
+    /// The run at `at`, which must not lie behind a whitespace byte, and the
+    /// steps of finding it.
+    pub(super) fn at(&self, dialect: Dialect, at: usize) -> (Run, usize) {
         let spaces = self
             .text
             .iter()
@@ -189,7 +195,7 @@ impl<'a> Separators<'a> {
             Some([b'/', b'*', ..] | [b'-', b'-', ..] | [b'#', ..])
         );
         if spaces <= SHORT && !opens_comment {
-            return short;
+            return (short, READ);
         }
         let other = find(&self.others, at);
         self.met_other.set(self.met_other.get() || other.is_some());
@@ -197,7 +203,9 @@ impl<'a> Separators<'a> {
             (Dialect::PostgreSql, Some(other)) => other,
             _ => find(&self.runs, at),
         };
-        run.unwrap_or(short)
+        let stored = self.runs.len().max(self.others.len());
+        let halves = stored.checked_ilog2().unwrap_or(0) as usize;
+        (run.unwrap_or(short), READ + SEARCH * halves)
     }
 }
 

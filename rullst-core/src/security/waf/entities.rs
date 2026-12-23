@@ -1,16 +1,27 @@
 //! Numeric HTML character references (`&#106;`, `&#x6a;`), decoded so that
 //! entity-obfuscated signatures stay visible to the 13.1 rules.
 
+/// What [`decode_ascii_html_entities`] does with the references to tab, line
+/// feed, vertical tab, form feed and carriage return: `&#9;`, `&tab;`,
+/// `&newline;`. The rules of 13.1.0-rc.1 left them as they are, and a strict
+/// reader leaves the named ones, whose names have a capital (`&Tab;`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Whitespace {
+    Keep,
+    Decode,
+}
+
 /// Decodes the numeric character references of printable ASCII characters
-/// into their lowercase bytes, and those of tab, line feed, vertical tab, form
-/// feed and carriage return, `&tab;` and `&newline;` included; everything else
-/// is copied unchanged.
-pub(super) fn decode_ascii_html_entities(bytes: &[u8]) -> Vec<u8> {
+/// into their lowercase bytes, and those to whitespace if `whitespace` says
+/// so; everything else is copied unchanged.
+pub(super) fn decode_ascii_html_entities(bytes: &[u8], whitespace: Whitespace) -> Vec<u8> {
     let mut out = Vec::with_capacity(bytes.len());
     let mut rest = bytes;
     while let [byte, tail @ ..] = rest {
         if *byte == b'&'
-            && let Some((decoded, consumed)) = parse_ascii_entity(rest)
+            && let Some((decoded, consumed)) =
+                named_space(rest).or_else(|| parse_ascii_entity(rest))
+            && (whitespace == Whitespace::Decode || decoded >= b' ')
         {
             out.push(decoded);
             rest = rest.get(consumed..).unwrap_or_default();
@@ -41,8 +52,8 @@ fn named_space(rest: &[u8]) -> Option<(u8, usize)> {
         .map(|(byte, name)| (byte, name.len()))
 }
 
-/// The lowercased printable ASCII character or the whitespace that the reference at the start
-/// of `rest` names, and the reference's length.
+/// The lowercased printable ASCII character or the whitespace that the
+/// reference at the start of `rest` names, and the reference's length.
 ///
 /// As a browser reads it: any number of leading zeros (`&#0000000106;`),
 /// then every following digit, and a `;` that is consumed when present but
@@ -50,9 +61,6 @@ fn named_space(rest: &[u8]) -> Option<(u8, usize)> {
 /// needs at most three decimal or two hexadecimal digits after the zeros, so
 /// a longer run names another character and is left alone.
 fn parse_ascii_entity(rest: &[u8]) -> Option<(u8, usize)> {
-    if let Some(space) = named_space(rest) {
-        return Some(space);
-    }
     let after_prefix = rest.strip_prefix(b"&#")?;
     let (radix, digits, most_digits) = match after_prefix.strip_prefix(b"x") {
         Some(hexadecimal) => (16_u32, hexadecimal, 2_usize),

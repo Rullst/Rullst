@@ -5,7 +5,11 @@
 use super::*;
 
 fn decoded(text: &str) -> String {
-    String::from_utf8(decode_ascii_html_entities(text.as_bytes())).unwrap()
+    String::from_utf8(decode_ascii_html_entities(
+        text.as_bytes(),
+        Whitespace::Decode,
+    ))
+    .unwrap()
 }
 
 #[test]
@@ -47,6 +51,14 @@ fn references_to_whitespace_decode_to_it() {
         assert!(!has_reference(text.as_bytes()), "{text}");
     }
     assert!(has_reference(b"& &amp; &#65;"));
+}
+
+#[test]
+fn references_to_whitespace_are_kept_on_demand() {
+    let kept = |text: &[u8]| decode_ascii_html_entities(text, Whitespace::Keep);
+    assert_eq!(kept(b"&tab;&#97;&newline;&#9;"), b"&tab;a&newline;&#9;");
+    // A space is a printable character.
+    assert_eq!(kept(b"&#x0d;&#31;&#32;&#x41"), b"&#x0d;&#31; a");
 }
 
 #[test]

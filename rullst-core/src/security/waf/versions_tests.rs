@@ -1,8 +1,13 @@
-//! Which comments each server reads as SQL, as MySQL 8.0 and MariaDB 11.3 do.
+//! Which comments each server reads as SQL, as MySQL 8.0 and 8.4 and MariaDB
+//! 11.3 do.
 
-use super::super::budget::{Budget, refused_as_read};
+#![allow(clippy::unwrap_used)]
+
+use super::super::budget::{Budget, START, refused_as_read};
 use super::super::separators::Separators;
 use super::*;
+
+const SERVERS: [Server; 3] = [Server::MySql, Server::MySql81, Server::MariaDb];
 
 /// The version of a comment and its content, for one server.
 fn read(text: &str, server: Server) -> Option<(u32, &str)> {
@@ -11,17 +16,35 @@ fn read(text: &str, server: Server) -> Option<(u32, &str)> {
 }
 
 #[test]
-fn a_version_has_five_digits_or_six_for_mariadb() {
-    for (text, mysql, mariadb) in [
-        ("/*!x", (0, "x"), (0, "x")),
-        ("/*!5000x", (0, "5000x"), (0, "5000x")),
-        ("/*!50001x", (50_001, "x"), (50_001, "x")),
-        ("/*!050001x", (5_000, "1x"), (50_001, "x")),
-        ("/*!1002003x", (10_020, "03x"), (100_200, "3x")),
-        ("/*m!100200x", (10_020, "0x"), (100_200, "x")),
+fn a_version_has_five_digits_or_six() {
+    // MySQL, MySQL from 8.1 on and MariaDB.
+    for (text, versions) in [
+        ("/*!x", [(0, "x"); 3]),
+        ("/*!5000x", [(0, "5000x"); 3]),
+        ("/*!50001x", [(50_001, "x"); 3]),
+        ("/*!50001 2", [(50_001, " 2"); 3]),
+        ("/*!050001x", [(5_000, "1x"), (5_000, "1x"), (50_001, "x")]),
+        (
+            "/*!050001 x",
+            [(5_000, "1 x"), (50_001, " x"), (50_001, " x")],
+        ),
+        (
+            "/*!050001\n",
+            [(5_000, "1\n"), (50_001, "\n"), (50_001, "\n")],
+        ),
+        ("/*!050001", [(5_000, "1"), (5_000, "1"), (50_001, "")]),
+        (
+            "/*!1002003 ",
+            [(10_020, "03 "), (10_020, "03 "), (100_200, "3 ")],
+        ),
+        (
+            "/*m!100200 x",
+            [(10_020, "0 x"), (100_200, " x"), (100_200, " x")],
+        ),
     ] {
-        assert_eq!(read(text, Server::MySql), Some(mysql), "{text}");
-        assert_eq!(read(text, Server::MariaDb), Some(mariadb), "{text}");
+        for (server, version) in SERVERS.into_iter().zip(versions) {
+            assert_eq!(read(text, server), Some(version), "{text}");
+        }
     }
     for text in ["/*x", "/* !x", "/*mx", "!", ""] {
         assert_eq!(read(text, Server::MySql), None, "{text}");
@@ -30,28 +53,33 @@ fn a_version_has_five_digits_or_six_for_mariadb() {
 
 #[test]
 fn some_versions_are_for_one_server_only() {
-    for (text, mysql, mariadb) in [
-        ("/*!x", true, true),
-        ("/*!50699x", true, true),
-        ("/*!50700x", true, false),
-        ("/*!98999x", true, false),
-        ("/*!99000x", false, false),
-        ("/*!99999x", false, false),
-        ("/*!100000x", true, true),
-        ("/*!199999x", true, true),
-        ("/*!200000x", true, false),
-        ("/*m!x", false, true),
-        ("/*m!50700x", false, true),
-        ("/*m!99999x", false, true),
+    // As in [`SERVERS`]; then which of the last two are
+    // read as well.
+    for (text, executes, read) in [
+        ("/*!x", [true, true, true], [false, false]),
+        ("/*!50699x", [true, true, true], [false, false]),
+        ("/*!50700x", [true, true, false], [false, true]),
+        ("/*!98999x", [true, true, false], [false, true]),
+        ("/*!99000x", [false, false, false], [false, true]),
+        ("/*!99999x", [false, false, false], [false, true]),
+        ("/*!080000 x", [true, true, false], [true, true]),
+        ("/*!100000 x", [true, false, true], [true, true]),
+        ("/*!100000x", [true, true, true], [false, true]),
+        ("/*!199999 x", [true, false, true], [true, true]),
+        ("/*!200000 x", [true, false, false], [true, true]),
+        ("/*m!x", [false, false, true], [false, true]),
+        ("/*m!50700x", [false, false, true], [false, true]),
+        ("/*m!99999x", [false, false, true], [false, true]),
     ] {
-        let executes = |server: Server| {
-            Versioned::at(text.as_bytes(), 0, server)
-                .is_some_and(|comment| server.may_execute(&comment))
-        };
-        assert_eq!(executes(Server::MySql), mysql, "{text}");
-        assert_eq!(executes(Server::MariaDb), mariadb, "{text}");
-        let apart = Versioned::at(text.as_bytes(), 0, Server::MySql).map(|comment| comment.apart);
-        assert_eq!(apart, Some(!matches!(text, "/*!x" | "/*!50699x")), "{text}");
+        let comment = |server| Versioned::at(text.as_bytes(), 0, server);
+        let found = SERVERS.map(|server| comment(server).is_some_and(|it| server.may_execute(&it)));
+        assert_eq!(found, executes, "{text}");
+        let met = Met::default();
+        met.note(&comment(Server::MySql).unwrap());
+        assert_eq!([met.spaced.get(), met.mariadb.get()], read, "{text}");
+        // What was met stays.
+        met.note(&Versioned::at(b"/*!x", 0, Server::MySql).unwrap());
+        assert_eq!([met.spaced.get(), met.mariadb.get()], read, "{text}");
     }
 }
 
@@ -66,6 +94,9 @@ fn each_version_is_read_by_itself() {
         "1; insert/*!800451users*/ values (1)",
         "1; insert/*!500users*/ values (1)",
         "1; insert/*!0500001users*/ values (1)",
+        // A sixth digit, as MySQL reads it from 8.1 on.
+        "1; insert users/*!080000 values*/ (1)",
+        "1; insert/*!100000 into*/ users/*!80000 values*/ (1)",
         "1; insert/*!99999 /* */ x*/users values (1)",
         "1; insert/*!99999 /*a*//*b*/ x*/users values (1)",
         "1; insert/*!99999 a*//*!99999 b*//*!99999 c*//*!99999 d*//*!99999 e*/ u/*!80000 values*/ (1)",
@@ -105,12 +136,12 @@ fn a_skipped_comment_ends_behind_those_in_it() {
         let source = Source::new(text.as_bytes(), &separators, Dialect::MySql, &budget);
         (source.behind_skipped(0), budget.taken())
     };
-    assert_eq!(behind("ab*/c"), (4, 3));
-    assert_eq!(behind("a/*b*/c*/d"), (9, 2 + 2 + 2));
-    assert_eq!(behind("/*/**/*/d"), (8, 1 + 3 + 1));
+    assert_eq!(behind("ab*/c"), (4, 2 + START));
+    assert_eq!(behind("a/*b*/c*/d"), (9, 1 + 1 + 1 + 3 * START));
+    assert_eq!(behind("/*/**/*/d"), (8, 2 + 3 * START));
     // Without an end, it is the end of the text.
-    assert_eq!(behind("abc"), (3, 4));
-    assert_eq!(behind("/*abc"), (5, 1 + 4));
+    assert_eq!(behind("abc"), (3, 3 + START));
+    assert_eq!(behind("/*abc"), (5, 3 + 2 * START));
 }
 
 #[test]
@@ -129,9 +160,9 @@ fn the_digits_that_are_read_are_paid_for() {
     let number = |source: Source<'_>| {
         source.dropped_number(0);
     };
-    assert_eq!(taken("12.5 x", &number), "12.5".len());
+    assert_eq!(taken("12.5 x", &number), "12.5".len() + START);
     let content = |source: Source<'_>| {
         source.executable_content(0);
     };
-    assert_eq!(taken("/*!50000 x*/", &content), "50000".len());
+    assert_eq!(taken("/*!50000 x*/", &content), "50000".len() + START);
 }

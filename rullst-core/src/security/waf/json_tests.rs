@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+use super::super::text::contains_malicious_pattern;
 use super::*;
 
 /// The body rules without an exempt field, which `fields_tests` covers.
@@ -303,4 +304,15 @@ fn the_strings_of_a_body_share_one_budget() {
             "{rules:?}"
         );
     }
+}
+
+/// Text that is no document is read as a whole and string by string, for one
+/// budget: each reading of this one takes more than half of it.
+#[test]
+fn both_readings_of_a_broken_document_share_one_budget() {
+    let string = format!("{}\n{}", ";insert u(#".repeat(20), "a,".repeat(40));
+    let text = format!("\"{string}\"");
+    assert!(!contains_malicious_pattern(&text, Ruleset::V13_1));
+    assert!(json_contains_malicious_pattern(&text, Ruleset::V13_1));
+    assert!(!json_contains_malicious_pattern(&text, Ruleset::V13_0));
 }

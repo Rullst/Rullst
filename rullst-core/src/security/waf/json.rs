@@ -4,7 +4,7 @@
 use super::Ruleset;
 use super::budget::Budget;
 use super::fields::inspected_json_fields;
-use super::text::{contains_malicious_pattern, inspect};
+use super::text::inspect;
 
 /// Whether a key or a string of the JSON document `payload` carries a
 /// signature. The strings of the top-level `exempt` fields are not read
@@ -22,6 +22,7 @@ pub(super) fn json_contains_malicious_pattern(
     exempt: &[String],
 ) -> bool {
     // One for all strings: each on its own could spend that of a short text.
+    // Text that is no document is read twice for it.
     let budget = Budget::of(payload.len());
     if let Some(fields) = inspected_json_fields(payload, exempt) {
         return fields.iter().any(|(key, value)| {
@@ -32,7 +33,7 @@ pub(super) fn json_contains_malicious_pattern(
         });
     }
     let Ok(document) = serde_json::from_str::<serde_json::Value>(payload) else {
-        return contains_malicious_pattern(payload, rules)
+        return inspect(payload, rules, &budget)
             || any_string(payload, |text| inspect(text, rules, &budget));
     };
     value_carries_signature(&document, rules, &budget)

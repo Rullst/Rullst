@@ -20,8 +20,7 @@
 //! matched (the `additions` module) are signatures as well, and so are
 //! function calls and word pairs whose parts whitespace, comments or quotes
 //! keep apart (the `calls` and `pairs` modules), `union` glued to a number and
-//! statements with the words that a server
-//! lets stand in them or without those it does not need (the `statements` module). These additions refuse text
+//! more statements (the `statements` module). These additions refuse text
 //! 13.0.0 accepted, which is why `[app] behavior` selects them.
 
 use std::cell::Cell;
@@ -33,7 +32,7 @@ use super::calls::{needs_a_look, refused};
 use super::clause::is_glued_to_a_value;
 use super::collapse::{Comments, collapse, contains, needs_whitespace_collapse};
 use super::context::{script_scheme_at, sleep_probe};
-use super::entities::{decode_ascii_html_entities, has_reference};
+use super::entities::{Whitespace, decode_ascii_html_entities, has_reference};
 use super::first_byte::FirstByteIndex;
 use super::forms::forms_of;
 use super::pairs::{may_be_split, meets_comment};
@@ -85,7 +84,7 @@ const SHELL_COMMANDS: &[&str] = &[
     "cmd",
 ];
 
-/// Bytes that may end a command name: the end of a shell word.
+/// Bytes that may end a command name.
 const COMMAND_END: &[u8] = b" ;|&`)<>$'\"";
 
 /// Objects a chained `drop`, `create` or `alter` statement names.
@@ -135,26 +134,29 @@ pub(super) fn is_injection(text: &str, rules: Ruleset, budget: &Budget) -> bool 
             return true;
         }
         // MySQL runs what an executable comment holds.
-        if executable_comment && rules.adds_13_1() {
-            // The calls and pairs in one were judged above: `seen` reads such
-            // a comment both as executed and as skipped.
-            if matches_signature(&collapse(bytes, Comments::Unwrap, rules).0, rules) {
-                return true;
-            }
-        }
-    }
-    if rules.adds_13_1() && has_reference(bytes) {
-        let decoded = decode_ascii_html_entities(bytes);
-        let mut seen = Seen::new(budget);
-        if decoded.as_slice() != bytes
-            && (scan(
-                &collapse(&decoded, Comments::Keep, rules).0,
-                rules,
-                &mut seen,
-            ) || seen.confirmed_in(&decoded, rules))
+        // The calls and pairs in one were judged above, read both ways.
+        if executable_comment
+            && rules.adds_13_1()
+            && matches_signature(&collapse(bytes, Comments::Unwrap, rules).0, rules)
         {
             return true;
         }
+    }
+    if rules.adds_13_1() && has_reference(bytes) {
+        let collapsed = |text: &[u8]| collapse(text, Comments::Keep, rules).0;
+        let decoded = decode_ascii_html_entities(bytes, Whitespace::Decode);
+        let mut seen = Seen::new(budget);
+        if decoded.as_slice() != bytes
+            && (scan(&collapsed(&decoded), rules, &mut seen) || seen.confirmed_in(&decoded, rules))
+        {
+            return true;
+        }
+        // As 13.1.0-rc.1: the `;` of a `&tab;` may start a statement.
+        let kept = decode_ascii_html_entities(bytes, Whitespace::Keep);
+        let mut seen = Seen::without_forms(budget);
+        return kept != decoded
+            && (scan(&collapsed(&kept), rules, &mut seen)
+                || (seen.scheme && script_scheme(&kept, rules)));
     }
     false
 }
@@ -184,6 +186,14 @@ impl<'a> Seen<'a> {
         }
     }
 
+    /// For a text whose statement forms are judged in another reading.
+    fn without_forms(budget: &'a Budget) -> Self {
+        Self {
+            forms_judged: true,
+            ..Self::new(budget)
+        }
+    }
+
     fn confirmed_in(&self, text: &[u8], rules: Ruleset) -> bool {
         (self.scheme && script_scheme(text, rules)) || self.calls_in(text)
     }
@@ -207,10 +217,7 @@ impl<'a> Seen<'a> {
 /// [`scan`] of a text whose `javascript:` and statement forms are judged in
 /// another one, the same with its comments.
 fn matches_signature(text: &[u8], rules: Ruleset) -> bool {
-    let budget = Budget::of(0);
-    let mut seen = Seen::new(&budget);
-    seen.forms_judged = true;
-    scan(text, rules, &mut seen)
+    scan(text, rules, &mut Seen::without_forms(&Budget::of(0)))
 }
 
 /// One scan of `text`: at each offset, the substring signatures and the
@@ -328,12 +335,8 @@ fn then_any_word(text: &[u8], at: usize, words: &[&str]) -> Option<usize> {
 
 /// The offset after an identifier (letters, digits, `_` and `.`) at `at`.
 fn identifier_end(text: &[u8], at: usize) -> Option<usize> {
-    let length = text
-        .get(at..)?
-        .iter()
-        .take_while(|byte| is_word_byte(**byte) || **byte == b'.')
-        .count();
-    (length > 0).then_some(at + length)
+    let end = run_end(text, at, |byte| is_word_byte(byte) || byte == b'.');
+    (end > at).then_some(end)
 }
 
 /// `' or '1'='1`, `" or ""="`, `admin'--`, `admin'#`: a quote followed by a
@@ -358,11 +361,12 @@ fn quote_breaks_out(text: &[u8], quote: usize) -> bool {
         .or_else(|| (rest.starts_with(b"||") || rest.starts_with(b"&&")).then_some(at + 2));
     operator.is_some_and(|end| {
         let window = &text[end..text.len().min(end + OPERATOR_WINDOW)];
-        window
-            .iter()
-            .any(|byte| matches!(byte, b'=' | b'<' | b'>' | b'#'))
-            || contains(window, b"--")
-            || contains(window, b"like")
+        window.iter().enumerate().any(|(at, byte)| match byte {
+            b'=' | b'<' | b'>' | b'#' => true,
+            b'-' => window.get(at + 1) == Some(&b'-'),
+            b'l' => window[at..].starts_with(b"like"),
+            _ => false,
+        })
     })
 }
 

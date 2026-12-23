@@ -45,17 +45,14 @@ fn chain(
     budget: &Budget,
 ) -> bool {
     let back = |end: usize| back_over_separators(text, end, line_comments, budget);
+    let name_start = |end: usize| name_start(text, end, budget);
     let mut end = at;
     // Whether an operator stands between `end` and what was read before.
     let mut joined = false;
-    let mut read = at;
     for _ in 0..PIECES {
-        // What was read of the last piece.
-        budget.charge(read - end);
         let Some(before) = back(end) else {
             return true;
         };
-        read = before;
         end = before;
         let Some(last) = end.checked_sub(1) else {
             return false;
@@ -64,7 +61,7 @@ fn chain(
             b'(' => {
                 // An open group, or the call whose argument this is.
                 end = last;
-                let name = name_start(text, end);
+                let name = name_start(end);
                 if !operator(&text[name..end]) && &text[name..end] != b"select" {
                     end = name;
                 }
@@ -83,7 +80,7 @@ fn chain(
                     let Some(name_end) = back(open) else {
                         return true;
                     };
-                    let name = name_start(text, name_end);
+                    let name = name_start(name_end);
                     if name == name_end || operator(&text[name..name_end]) {
                         if text[open..last].iter().any(u8::is_ascii_digit) {
                             return true;
@@ -104,7 +101,7 @@ fn chain(
                 None => return true,
             },
             byte if is_word_byte(byte) => {
-                let start = name_start(text, end);
+                let start = name_start(end);
                 let word = &text[start..end];
                 let variable = text[..start].ends_with(b"@")
                     && !text[..start - 1]
@@ -123,7 +120,7 @@ fn chain(
                     joined = true;
                 } else if !joined {
                     return false;
-                } else if numeric && !follows_prose(&back, text, start) {
+                } else if numeric && !follows_prose(&back, &name_start, text, start) {
                     return true;
                 } else {
                     joined = false;
@@ -162,7 +159,12 @@ fn operator(word: &[u8]) -> bool {
 
 /// Whether what stands before the number at `at` makes it no SQL: a word, as
 /// in "phase 2" and "covid-19", or the colon of "22:30".
-fn follows_prose(back: &impl Fn(usize) -> Option<usize>, text: &[u8], at: usize) -> bool {
+fn follows_prose(
+    back: &impl Fn(usize) -> Option<usize>,
+    name_start: &impl Fn(usize) -> usize,
+    text: &[u8],
+    at: usize,
+) -> bool {
     let end = match text.get(..at) {
         Some([.., letter, b'-']) if letter.is_ascii_alphabetic() => at - 1,
         Some([.., b'0'..=b'9', b':']) => return true,
@@ -171,20 +173,15 @@ fn follows_prose(back: &impl Fn(usize) -> Option<usize>, text: &[u8], at: usize)
             None => return false,
         },
     };
-    let start = name_start(text, end);
+    let start = name_start(end);
     text.get(start)
         .is_some_and(|first| start < end && !first.is_ascii_digit())
         && !operator(&text[start..end])
         && &text[start..end] != b"select"
 }
 
-fn name_start(text: &[u8], end: usize) -> usize {
-    let length = text[..end]
-        .iter()
-        .rev()
-        .take_while(|byte| is_word_byte(**byte) || **byte == b'.')
-        .count();
-    end - length
+fn name_start(text: &[u8], end: usize, budget: &Budget) -> usize {
+    end - budget.run_back(&text[..end], |byte| is_word_byte(byte) || byte == b'.')
 }
 
 /// The `(` that the `)` at `close` closes, if it is near.
@@ -211,13 +208,10 @@ fn back_over_separators(
 ) -> Option<usize> {
     loop {
         let start = end;
-        let mut lines = false;
-        while let Some(byte) = end.checked_sub(1).map(|last| text[last])
-            && is_space(byte)
-        {
-            lines |= matches!(byte, b'\n' | b'\r');
-            end -= 1;
-        }
+        end -= budget.run_back(&text[..end], is_space);
+        let lines = text[end..start]
+            .iter()
+            .any(|byte| matches!(byte, b'\n' | b'\r'));
         if lines
             && line_comments
             && let Some(comment) = line_comment(text, end, budget)
@@ -244,11 +238,11 @@ fn back_over_separators(
         if before.ends_with(b"/*!") || before.ends_with(b"/*m!") {
             return None;
         }
+        if budget.is_spent() {
+            return None;
+        }
         if end == start {
             return Some(end);
-        }
-        if !budget.charge(start - end) {
-            return None;
         }
     }
 }

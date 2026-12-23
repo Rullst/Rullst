@@ -313,7 +313,7 @@ fn variants(text: &str, rules: Ruleset) -> Vec<Vec<u8>> {
         for comments in [Comments::Keep, Comments::Erase, Comments::Unwrap] {
             variants.push(collapse(bytes, comments, rules).0);
         }
-        variants.push(decode_ascii_html_entities(bytes));
+        variants.push(decode_ascii_html_entities(bytes, Whitespace::Decode));
         variants.push(bytes.to_vec());
     }
     variants

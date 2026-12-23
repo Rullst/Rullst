@@ -36,6 +36,13 @@ const SHARED_TAILS: &[(&str, &str, &str)] = &[
     ("sleep#", "\n", "1"),
     ("union#", "\n/*!50000*/", "1"),
     ("; insert#", "\n/*!50000 u*/", "(#\n"),
+    // Runs that are empty, between two quotes or two signs.
+    (";with #", "\n\"", "\"\""),
+    (";update #", "\n`", "``"),
+    (";delete#", "\n'", "''"),
+    (";select distinct #", "\n$", "="),
+    (";select distinct #", "\n", "!"),
+    (";select distinct #", "\n", "("),
 ];
 
 /// Reading a tail again is paid for: with a budget without end the steps grow
@@ -55,6 +62,20 @@ fn a_tail_read_again_is_paid_for_until_the_budget_is_spent() {
         );
         assert!(budget.is_spent(), "{first:?} {last:?}");
     }
+}
+
+/// So is what is read backward, before a call.
+#[test]
+fn a_word_before_many_calls_is_paid_for() {
+    let taken = |calls: usize| {
+        steps(&format!(
+            "{} 5 {}",
+            "a".repeat(8 * 1024),
+            "/*\nsleep (w)*/".repeat(calls)
+        ))
+    };
+    let (some, more) = (taken(50), taken(100));
+    assert!(more > some + 50 * 8 * 1024, "{some} {more}");
 }
 
 /// A statement is read once for each version that its comments name, not once
@@ -99,8 +120,22 @@ fn a_budget_is_spent_at_its_last_step() {
     assert!(budget.charge(PER_TEXT - 1));
     assert!(!budget.is_spent());
     assert_eq!(budget.left(), 1);
-    assert_eq!(budget.run_length(b"aaa", |byte| byte == b'a'), 1);
+    // The run ends with the text then.
+    assert_eq!(budget.run_length(b"aab", |byte| byte == b'a'), 3);
     assert!(budget.is_spent());
     assert!(!budget.charge(1));
     assert_eq!(Budget::of(10).left(), PER_TEXT + 10 * PER_BYTE);
+}
+
+/// A run takes steps beside those of its length, so that none is free.
+#[test]
+fn an_empty_run_is_paid_for() {
+    let is_a = |byte: u8| byte == b'a';
+    for (bytes, forward, back) in [("aab", 2, 0), ("b", 0, 0), ("baaa", 0, 3), ("", 0, 0)] {
+        let budget = Budget::endless();
+        assert_eq!(budget.run_length(bytes.as_bytes(), is_a), forward);
+        assert_eq!(budget.taken(), forward + START);
+        assert_eq!(budget.run_back(bytes.as_bytes(), is_a), back);
+        assert_eq!(budget.taken(), forward + back + 2 * START);
+    }
 }

@@ -7,8 +7,13 @@
 //! each, one long name behind them all. So one budget is granted per screened
 //! text (a JSON body has one for all its strings), in proportion to its
 //! length, and all that reads on takes from it. A text that spends it is
-//! refused: in 440 MiB of source code, documentation and web pages, line by
-//! line, none took more than a fifth.
+//! refused.
+//!
+//! The invariant: a loop or a search that reads on from a place in the text
+//! has a constant bound, or each of its turns takes at least one step, for an
+//! empty run too. So bytes are run over with [`Budget::run_length`] or
+//! [`Budget::run_back`], a search charges for what it read, and once the
+//! budget is spent every run ends where the text does.
 
 use std::cell::Cell;
 
@@ -17,9 +22,14 @@ use std::cell::Cell;
 const PER_BYTE: usize = 40;
 const PER_TEXT: usize = 8 * 1024;
 
-/// The steps of finding the end of the separators at an offset, or of judging
-/// how a value reads.
-pub(super) const LOOKUP: usize = 48;
+/// The steps of starting on a run or a search, beside those of the bytes read.
+pub(super) const START: usize = 2;
+
+/// The steps of judging how a value reads.
+pub(super) const VALUE: usize = 48;
+
+/// The steps of looking for a name or a constant, beside the bytes it has.
+pub(super) const PART: usize = 4;
 
 pub(super) struct Budget {
     left: Cell<usize>,
@@ -64,16 +74,33 @@ impl Budget {
         self.left.get()
     }
 
-    /// The length of the run of `bytes` that `include` accepts, or of as much
-    /// of it as can be paid for.
+    /// The length of the run at the start of `bytes` that `include` accepts,
+    /// for [`START`] steps more than that: a loop over empty runs is paid for
+    /// as well. All of `bytes` once the budget is spent.
     pub(super) fn run_length(&self, bytes: &[u8], include: impl Fn(u8) -> bool) -> usize {
+        self.pay_for_run(bytes.iter(), include)
+    }
+
+    /// [`Self::run_length`] of the run at the end of `bytes`.
+    pub(super) fn run_back(&self, bytes: &[u8], include: impl Fn(u8) -> bool) -> usize {
+        self.pay_for_run(bytes.iter().rev(), include)
+    }
+
+    fn pay_for_run<'a>(
+        &self,
+        bytes: impl ExactSizeIterator<Item = &'a u8>,
+        include: impl Fn(u8) -> bool,
+    ) -> usize {
+        let all = bytes.len();
         let length = bytes
-            .iter()
             .take(self.left.get())
             .take_while(|byte| include(**byte))
             .count();
-        self.charge(length);
-        length
+        if self.charge(length + START) {
+            length
+        } else {
+            all
+        }
     }
 }
 

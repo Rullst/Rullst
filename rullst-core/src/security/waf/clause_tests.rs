@@ -1,5 +1,6 @@
 //! Text before a call whose argument is a word.
 
+use super::super::budget::START;
 use super::*;
 
 fn condition(before: &str) -> bool {
@@ -147,8 +148,8 @@ fn separators_are_passed_backward_one_comment_at_a_time() {
     assert_eq!(line_comment(b"#\nx#y", 5, &budget), Some(3));
 }
 
-/// Each byte that is passed is paid for, and those of a comment twice: to find
-/// where it starts, and as passed.
+/// Each byte that is passed is paid for, and those of a comment where its start
+/// is looked for.
 #[test]
 fn what_is_read_backward_is_charged() {
     let taken = |text: &[u8]| {
@@ -156,14 +157,16 @@ fn what_is_read_backward_is_charged() {
         back_over_separators(text, text.len(), true, &budget);
         budget.taken()
     };
-    assert_eq!(taken(b"a  "), 2);
-    assert_eq!(taken(b" /*abc*/ "), 6 + 8 + 1);
+    // Each run takes some steps more, and one is empty at the end.
+    assert_eq!(taken(b"a  "), 2 + 2 * START);
+    assert_eq!(taken(b" /*abc*/ "), 1 + 6 + 1 + 3 * START);
     // Behind the `*/` of another one.
-    assert_eq!(taken(b"*//*abc*/"), 5 + 7);
+    assert_eq!(taken(b"*//*abc*/"), 5 + 2 * START);
     // The line is read for a comment.
-    assert_eq!(taken(b"ab\n"), 2 + 1);
+    assert_eq!(taken(b"ab\n"), 1 + 2 + 2 * START);
     let budget = Budget::endless();
     assert!(continues_a_condition(b"1 and sleep", 6, None, &budget));
-    // Two spaces and `and`.
-    assert_eq!(budget.taken(), 5);
+    // Two spaces, `and` and `1`: the runs of them, and of the spaces and the
+    // words that do not stand before each.
+    assert_eq!(budget.taken(), 2 + 3 + 1 + 8 * START);
 }

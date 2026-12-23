@@ -3,13 +3,15 @@
 //! PostgreSQL and SQLite skip every comment. MySQL executes the content of
 //! `/*!80000 … */` from that version on, and of `/*! … */` always; MariaDB does
 //! so except for the versions that only MySQL has had, and also executes
-//! `/*m! … */`. So one text is as many statements as it names versions, and one
+//! `/*m! … */`. A sixth digit belongs to the version for MariaDB, and for MySQL
+//! from 8.1 on (8.4 and 9 included) if whitespace follows it; else it is
+//! content. So one text is as many statements as it names versions, and one
 //! server never mixes them.
 
 use std::cell::Cell;
 
 use super::parts::Sql;
-use super::separators::Dialect;
+use super::separators::{Dialect, is_space};
 use super::source::Source;
 
 /// The versions up to here are executed by every server in use.
@@ -20,7 +22,10 @@ const ONLY_MYSQL: u32 = 50_700;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Server {
+    /// Up to 8.0.
     MySql,
+    /// From 8.1 on.
+    MySql81,
     MariaDb,
 }
 
@@ -29,15 +34,17 @@ struct Versioned {
     /// Whether it is written for MariaDB only.
     mariadb: bool,
     version: u32,
-    /// Whether MySQL and MariaDB read it otherwise.
-    apart: bool,
+    /// Whether it has a sixth digit, and whether whitespace follows that: the
+    /// servers read these otherwise.
+    sixth: bool,
+    spaced: bool,
     /// Where its content starts.
     content: usize,
 }
 
 impl Versioned {
     /// The one that starts at `opener`, as `server` reads its version: five
-    /// digits, or six for MariaDB. Fewer are no version but content.
+    /// digits, or six where they count. Fewer are no version but content.
     fn at(text: &[u8], opener: usize, server: Server) -> Option<Self> {
         let rest = text.get(opener..)?.strip_prefix(b"/*")?;
         let (mariadb, rest) = match rest.strip_prefix(b"m") {
@@ -50,9 +57,12 @@ impl Versioned {
             .take(6)
             .take_while(|byte| byte.is_ascii_digit())
             .count();
+        let sixth = found == 6;
+        let spaced = sixth && rest.get(6).is_some_and(|byte| is_space(*byte));
         let digits = match (found, server) {
             (0..=4, _) => 0,
             (6, Server::MariaDb) => 6,
+            (6, Server::MySql81) if spaced => 6,
             _ => 5,
         };
         let version = rest
@@ -61,10 +71,9 @@ impl Versioned {
             .fold(0, |version, digit| version * 10 + u32::from(digit - b'0'));
         Some(Self {
             mariadb,
-            // Six digits are another version for MySQL, and those from 5.7 on
-            // are not executed by MariaDB.
-            apart: mariadb || found == 6 || version >= ONLY_MYSQL,
             version,
+            sixth,
+            spaced,
             content: text.len() - rest.len() + digits,
         })
     }
@@ -75,7 +84,7 @@ impl Server {
     /// is written to be skipped by all.
     const fn beyond(self) -> u32 {
         match self {
-            Self::MySql => 99_000,
+            Self::MySql | Self::MySql81 => 99_000,
             Self::MariaDb => 200_000,
         }
     }
@@ -84,11 +93,29 @@ impl Server {
     fn may_execute(self, comment: &Versioned) -> bool {
         comment.version < self.beyond()
             && match self {
-                Self::MySql => !comment.mariadb,
+                Self::MySql | Self::MySql81 => !comment.mariadb,
                 Self::MariaDb => {
                     comment.mariadb || !(ONLY_MYSQL..=99_999).contains(&comment.version)
                 }
             }
+    }
+}
+
+/// What the comments that were read hold for the servers read next.
+#[derive(Default)]
+struct Met {
+    /// A version that MySQL reads otherwise from 8.1 on.
+    spaced: Cell<bool>,
+    /// One that MariaDB reads otherwise than MySQL.
+    mariadb: Cell<bool>,
+}
+
+impl Met {
+    fn note(&self, comment: &Versioned) {
+        // MariaDB does not execute those from 5.7 on.
+        let mariadb = comment.mariadb || comment.sixth || comment.version >= ONLY_MYSQL;
+        self.spaced.set(self.spaced.get() || comment.spaced);
+        self.mariadb.set(self.mariadb.get() || mariadb);
     }
 }
 
@@ -99,8 +126,7 @@ struct Reader<'a> {
     version: u32,
     /// The next version that reads a comment otherwise.
     next: Cell<Option<u32>>,
-    /// Whether the other server may read a comment otherwise.
-    apart: &'a Cell<bool>,
+    met: &'a Met,
 }
 
 impl Reader<'_> {
@@ -112,9 +138,7 @@ impl Reader<'_> {
             at = if let Some(opener) = read.executable()
                 && let Some(comment) = Versioned::at(self.source.text, opener, self.server)
             {
-                if comment.apart {
-                    self.apart.set(true);
-                }
+                self.met.note(&comment);
                 if !self.server.may_execute(&comment) {
                     self.source.behind_skipped(comment.content)
                 } else if comment.version <= self.version {
@@ -150,16 +174,17 @@ pub(super) fn starts_statement(source: Source<'_>, at: usize) -> bool {
     if Sql::new(source.text, &skip, source.budget).starts_statement(at) {
         return true;
     }
-    let apart = Cell::new(false);
+    let met = Met::default();
     source.dialect == Dialect::MySql
         && versioned.get()
-        && (reads_as(source, Server::MySql, &apart, at)
-            || (apart.get() && reads_as(source, Server::MariaDb, &apart, at)))
+        && (reads_as(source, Server::MySql, &met, at)
+            || (met.spaced.get() && reads_as(source, Server::MySql81, &met, at))
+            || (met.mariadb.get() && reads_as(source, Server::MariaDb, &met, at)))
 }
 
 /// [`starts_statement`] for each version of `server` that reads the text
 /// otherwise than the one before.
-fn reads_as(source: Source<'_>, server: Server, apart: &Cell<bool>, at: usize) -> bool {
+fn reads_as(source: Source<'_>, server: Server, met: &Met, at: usize) -> bool {
     let mut next = Some(OLDEST);
     while let Some(version) = next
         && !source.budget.is_spent()
@@ -169,7 +194,7 @@ fn reads_as(source: Source<'_>, server: Server, apart: &Cell<bool>, at: usize) -
             server,
             version,
             next: Cell::new(None),
-            apart,
+            met,
         };
         let skip = |at: usize| reader.skip(at);
         let sql = Sql::new(source.text, &skip, source.budget).with_executed_comment();

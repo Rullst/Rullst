@@ -344,3 +344,27 @@ fn quote_breakouts_accept_symbolic_operators_and_like() {
         "rock' or roll, and that is the whole story = done"
     ));
 }
+
+/// `&tab;` and `&#9;` may be a tab or stay as they are, so the text is judged as
+/// both; it holds a reference to another character too.
+#[test]
+fn a_reference_to_whitespace_is_read_both_ways() {
+    for text in [
+        "1 &tab;drop&#32;table a",
+        "1 &#9;drop&#32;table a",
+        "1 union&tab;&#115;elect 1",
+        "1 union&#9;&#115;elect 1",
+        "in j&#97;vascript:&tab;x",
+    ] {
+        assert!(detects_with(text, Ruleset::V13_1), "{text}");
+        assert!(!is_injection(text), "{text}");
+    }
+    for text in [
+        "Tom &#38; Jerry",
+        "Tom &tab; Jerry",
+        "Tom&tab;&#38; Jerry",
+        "learn javascript: the&tab;good parts",
+    ] {
+        assert!(!detects_with(text, Ruleset::V13_1), "{text}");
+    }
+}

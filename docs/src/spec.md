@@ -2581,10 +2581,10 @@ the same server-authoritative controls.
   block, `copy` with a program and `values row`, each read until what follows
   is SQL where a sentence may start the same way; what is read on from a place
   in the text is paid from one budget of steps in proportion to its length
-  (one for all strings of a JSON body), and a text that spends it is refused
-  under the rule of its place; numeric references to whitespace, `&tab;`
-  and `&newline;` decoded like the printable ones; a vertical tab read as a
-  space by
+  (one for all readings of a JSON body and its strings), and a text that
+  spends it is refused under the rule of its place; references to whitespace
+  (`&#9;`, `&tab;`, `&newline;`) decoded like the printable ones, and the text
+  also judged with them as they stand; a vertical tab read as a space by
   every signature; and `javascript:` with its colon as `&colon;` or with
   tabs, line feeds or carriage returns between its characters, raw or as
   character references

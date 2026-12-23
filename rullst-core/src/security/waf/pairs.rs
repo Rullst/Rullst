@@ -294,8 +294,9 @@ fn statement(source: Source<'_>, at: usize, before: &Gap) -> bool {
 }
 
 /// Whether a `#` is the first byte but whitespace from `at`.
-fn starts_with_hash(text: &[u8], at: usize) -> bool {
-    text.iter().skip(at).find(|byte| !is_space(**byte)) == Some(&b'#')
+fn starts_with_hash(source: Source<'_>, at: usize) -> bool {
+    let rest = source.text.get(at..).unwrap_or_default();
+    rest.get(source.budget.run_length(rest, is_space)) == Some(&b'#')
 }
 
 /// The statement whose verb starts at `at`, behind a `;` before `from`;
@@ -320,7 +321,7 @@ fn statement_at(source: Source<'_>, from: usize, at: usize, split: bool) -> bool
         // Neither of these is prose, but a shell script holds `; # …` and
         // then `exec`, and C and Perl `shutdown` with an argument. Only SQL
         // Server knows `exec`, and it has no `#` comment.
-        b"exec" => split && !starts_with_hash(text, from),
+        b"exec" => split && !starts_with_hash(source, from),
         b"shutdown" => {
             let next = source.run(end);
             split

@@ -20,6 +20,4 @@
   and a comment line between two SQL statements are now refused under that
   setting. What these rules read is paid from one budget of steps in
   proportion to the length of the text, and a text that spends it is refused.
-  Because `&tab;` is now decoded, its `;` no longer counts as the start of a
-  chained statement when a numeric character reference follows it; such a
-  text is no SQL as sent or decoded. Under `behavior = "13.0"` the verdicts are unchanged.
+  Under `behavior = "13.0"` the verdicts are unchanged.
