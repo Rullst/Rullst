@@ -68,8 +68,7 @@ enum Piece {
 }
 
 const INFIX: &[&[u8]] = &[
-    b"and", b"as", b"at", b"between", b"else", b"from", b"in", b"is", b"like", b"or", b"then",
-    b"when",
+    b"and", b"as", b"between", b"else", b"from", b"in", b"is", b"like", b"or", b"then", b"when",
 ];
 
 const COMMON: &[&[u8]] = &[b"all", b"any", b"end", b"not", b"some"];
@@ -236,14 +235,20 @@ pub(super) fn read(argument: &[u8], after: Rest, benchmark: bool) -> Reading {
     if proof && !rare {
         Reading::Prose
     } else if words {
-        Reading::Words
+        if !benchmark && digits_like_a_number(argument) {
+            Reading::Call
+        } else {
+            Reading::Words
+        }
     } else if rare {
         Reading::Call
     } else {
         let harmless = match first {
             // One argument is too few.
             None => benchmark || held.rises(),
-            Some(count) => count.small_number() && (held.one_number() || held.only_words()),
+            // The second one may be a column that costs a lot to compute.
+            Some(count) if count.small_number() && held.only_words() => return Reading::Words,
+            Some(count) => count.small_number() && held.one_number(),
         };
         if harmless {
             Reading::Prose
@@ -251,6 +256,18 @@ pub(super) fn read(argument: &[u8], after: Rest, benchmark: bool) -> Reading {
             Reading::Call
         }
     }
+}
+
+/// One name of digits and the letters of a hexadecimal number ("3d", "10x"),
+/// which is refused like a number, whatever stands before the call.
+fn digits_like_a_number(argument: &[u8]) -> bool {
+    let argument = argument.strip_prefix(b" ").unwrap_or(argument);
+    let length = count(argument, |byte| {
+        byte.is_ascii_hexdigit() || matches!(byte, b'.' | b'x')
+    });
+    let (name, rest) = argument.split_at(length);
+    name.first().is_some_and(u8::is_ascii_digit)
+        && rest.strip_prefix(b" ").unwrap_or(rest).starts_with(b")")
 }
 
 /// The piece at the start of `text`, which follows `before`, and its length.
@@ -261,6 +278,8 @@ fn piece(text: &[u8], before: Option<Piece>) -> (Piece, usize) {
         [b',', ..] => (Piece::Comma, 1),
         [b':', b'/', b'/', ..] => (Piece::Proof, 3),
         [b':', b':', ..] => (Piece::Proof, 2),
+        // A parameter of a prepared statement, but not behind a value.
+        [b'?', ..] if !behind_value => (Piece::Word, 1),
         [b':' | b';' | b'?' | b'[' | b']' | b'#', ..] => (Piece::Proof, 1),
         [b'!', next, ..] if behind_value && *next != b'=' => (Piece::Proof, 1),
         [b'<' | b'>', b'0'..=b'9' | b' ', ..] if before.is_none() => (Piece::Proof, 1),
@@ -292,6 +311,13 @@ fn number(text: &[u8]) -> (Piece, usize) {
     let points = number.iter().filter(|byte| **byte == b'.').count();
     let unit = &rest[..count(rest, is_name_byte)];
     let length = digits + unit.len();
+    let name = |kind| {
+        if points == 0 {
+            word(text)
+        } else {
+            (kind, length)
+        }
+    };
     if unit.is_empty() {
         return match rest.first() {
             _ if points > 1 => (Piece::Proof, length),
@@ -301,15 +327,15 @@ fn number(text: &[u8]) -> (Piece, usize) {
     }
     // `6–8`, `5º`: names, also with a digit first.
     if !unit[0].is_ascii() {
-        return (Piece::Word, length);
+        return name(Piece::Word);
     }
     if dropped_number(text, 0).is_some() {
         return (Piece::Unknown, length);
     }
     let letters = count(unit, |byte| byte.is_ascii_alphabetic());
-    let (name, tail) = unit.split_at(letters);
+    let (letters_only, tail) = unit.split_at(letters);
     let unit_like = (1..=8).contains(&letters)
-        && !keyword(name)
+        && !keyword(letters_only)
         && tail.len() <= 2
         && tail.iter().all(u8::is_ascii_digit);
     // `1e6`, `1e-6`, `0xff` and `0b11` are numbers.
@@ -317,10 +343,16 @@ fn number(text: &[u8]) -> (Piece, usize) {
         || (unit == b"e" && matches!(rest.get(1), Some(b'+' | b'-')))
         || (number == b"0" && matches!(unit[0], b'x' | b'b'));
     if unit_like && !notation {
-        (Piece::Word, length)
+        name(Piece::Word)
     } else {
         (Piece::Unknown, length)
     }
+}
+
+/// `t. 12a` is a column.
+fn name_after_digits(text: &[u8]) -> bool {
+    text.get(count(text, |byte| byte.is_ascii_digit()))
+        .is_some_and(|byte| is_name_byte(*byte))
 }
 
 fn keyword(name: &[u8]) -> bool {
@@ -347,7 +379,11 @@ fn word(text: &[u8]) -> (Piece, usize) {
     match rest {
         [b'\'', tail @ ..] => {
             let end = count(tail, is_name_byte);
-            if kind == Piece::Word && name.len() > 1 && CONTRACTIONS.contains(&&tail[..end]) {
+            if kind == Piece::Word
+                && name.len() > 1
+                && name[0] != b'_'
+                && CONTRACTIONS.contains(&&tail[..end])
+            {
                 (kind, length + 1 + end)
             } else if name.len() == 1 && !matches!(name, b"n" | b"x" | b"b") && end > 0 {
                 // "i'm", "d'agua".
@@ -369,7 +405,7 @@ fn word(text: &[u8]) -> (Piece, usize) {
             let kind = match (dots, rest.get(1..3)) {
                 (0, _) => Piece::Word,
                 // `t. id` is a column, "p. 12" is not.
-                (1, Some([b' ', b'0'..=b'9'])) => Piece::Proof,
+                (1, Some([b' ', b'0'..=b'9'])) if !name_after_digits(&rest[2..]) => Piece::Proof,
                 (1, _) => Piece::Open,
                 _ => Piece::Proof,
             };

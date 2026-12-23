@@ -100,13 +100,18 @@ fn words_alone_are_left_to_what_precedes_the_call() {
         "$5)",
         "6\u{2013}8)",
         "5\u{ba})",
-        "5e)",
         "x.5h)",
         "r$50)",
         "a$b)",
         "abcd$5)",
         "$50.00)",
         "$5$)",
+        "5h.1a)",
+        "p. 1a)",
+        "at)",
+        "0+at)",
+        // A parameter of a prepared statement.
+        "?)",
     ] {
         assert_eq!(argument(text), Reading::Words, "{text:?}");
     }
@@ -162,6 +167,13 @@ fn numbers_expressions_and_literals_are_calls() {
         "5$)",
         "5$5)",
         "8h$5)",
+        // Digits with the letters of a hexadecimal number.
+        "5e)",
+        "1a)",
+        " 3d )",
+        "10x)",
+        "5x.1a)",
+        "_utf8't see me'+1)",
         "`a`)",
         "{fn pi()})",
         "\\n)",
@@ -212,7 +224,6 @@ fn a_benchmark_is_idle_with_small_numbers_only() {
         "3, 4)",
         "3.5, 4)",
         "99999, 1)",
-        "2023, sorted)",
         "1000000 rows)",
         "1000000, 4 threads)",
         "3, see below)",
@@ -222,7 +233,9 @@ fn a_benchmark_is_idle_with_small_numbers_only() {
     ] {
         assert_eq!(counted(text), Reading::Prose, "{text:?}");
     }
-    assert_eq!(counted("fast, slow)"), Reading::Words);
+    for text in ["fast, slow)", "2023, sorted)", "99999,b)"] {
+        assert_eq!(counted(text), Reading::Words, "{text:?}");
+    }
     for text in [
         "100000, 1)",
         "1e5, 1)",

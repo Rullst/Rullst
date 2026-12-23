@@ -2600,7 +2600,8 @@ the same server-authoritative controls.
   or is a range that rises ("sleep (6-8)"); for `benchmark` also two small
   numbers. Words alone pass unless a SQL condition or `select` precedes the
   name, and so do a number with something glued to it ("sleep (8h)") and an
-  amount ("sleep ($5)"), which MySQL and MariaDB can read as column names. Everything else is refused, "sleep (7/10)"
+  amount ("sleep ($5)"), which MySQL and MariaDB can read as column names; a
+  unit of the letters a to f and x alone ("sleep (3d)") is always refused. Everything else is refused, "sleep (7/10)"
   and "sleep (5)" included;
   `pg_sleep`, `pg_sleep_for` and `pg_sleep_until` before a parenthesis with
   any separators and any argument, also in double quotes (in backticks by
