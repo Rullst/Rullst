@@ -1,8 +1,9 @@
 ### Changed
 
 - `rullst-orm`, `rullst-core`: `[app] behavior = "13.1"` turns on strict
-  transactions (`OrmConfig::with_strict_transactions` and
-  `Orm::set_strict_transactions` in code). On PostgreSQL, `Orm::transaction`
+  transactions for the pool that `Server` or an Artisan command opens; an
+  application that calls `Orm::init` itself sets them in code
+  (`OrmConfig::with_strict_transactions` or `Orm::set_strict_transactions`). On PostgreSQL, `Orm::transaction`
   then returns `DatabaseError` instead of `Ok` when its closure ignored a
   failed statement, because PostgreSQL stored nothing, and `Orm::raw` refuses
   `COMMIT`, `ROLLBACK`, `END`, `ABORT`, `PREPARE TRANSACTION` and, on

@@ -2923,6 +2923,23 @@ Most applications have nothing to change.
   `authority` returns `None` for a removed grant instead of the expired
   record. An expired grant authorized nothing before either.
 
+### `rullst-capital`, `rullst-privacy` and `rullst-messaging`
+
+- **InfinitePay (security fix).** `confirm_one_off_payment` refuses with
+  `InvalidCharge` a transaction that this process already confirmed paid for
+  another order (since 13.1.0-rc.2). Confirming the same order again still
+  works.
+- **Privacy stores and a clock in milliseconds.** Since 13.1.0-rc.2 the replay
+  and consent stores refuse a time past the year 9999. With the built-in clock
+  nothing changes. An application whose own clock reports milliseconds, which
+  the consent stores accepted before, gets `ConsentError::ClockRollback` until
+  the clock reports seconds; the crate's README describes the repair of a
+  store that kept such a time.
+- **Redis broker errors.** Since 13.1.0-rc.2 the call that quarantines a
+  namespace returns `CorruptStorage`; before, it returned `StorageUnavailable`
+  and only the next call said `CorruptStorage`. Code that retries on
+  `StorageUnavailable` now stops one call earlier.
+
 ### `cargo-rullst`
 
 - `cargo rullst audit` lists each advisory that cargo-audit reports (ID,
