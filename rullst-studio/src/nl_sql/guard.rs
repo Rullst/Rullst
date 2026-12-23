@@ -126,8 +126,8 @@ pub enum SqlGuardError {
     /// or used text the scanner does not model: `[`, `]` or a backslash
     /// anywhere (inside a quoted literal too), a `$` that does not start a
     /// numbered parameter, a control character other than tab and line feed,
-    /// or, since 13.1.0-rc.2, a letter or `_` directly after a number with an
-    /// exponent or a `0x`, `0o` or `0b` prefix.
+    /// or, since 13.1.0-rc.2, a letter, `_` or `.` directly after a number with
+    /// an exponent or a `0x`, `0o` or `0b` prefix.
     NotReadOnly,
     /// The statement contained a forbidden write, DDL, locking, or session
     /// keyword as a bare word. Since 13.1.0-rc.2 a name qualified by a table
@@ -155,8 +155,8 @@ impl fmt::Display for SqlGuardError {
             Self::NotReadOnly => f.write_str(
                 "Only single read-only SELECT or WITH ... SELECT queries are allowed, without \
                  `[`, `]`, a backslash, a `$` other than a numbered parameter, or control \
-                 characters, inside a quoted literal too, and with a space between a number and \
-                 the next word.",
+                 characters, inside a quoted literal too, with a space between a number and the \
+                 next word, and with quotes around a name that starts like `1e5` or `0x1`.",
             ),
             Self::ForbiddenKeyword(word) => write!(
                 f,
@@ -307,8 +307,8 @@ fn stands_inside(before: &[u8], after: &[u8]) -> bool {
 
 /// The end of the number that starts with the digit at `start`: decimal, with
 /// or without a fraction and an exponent, or `0x`, `0o` and `0b`, and with `_`
-/// between digits. Engines disagree on where a number ends when a letter or
-/// `_` stands directly after its exponent or its prefixed digits, so that is
+/// between digits. Engines disagree on where a number ends when a letter, `_`
+/// or `.` stands directly after its exponent or its prefixed digits, so that is
 /// refused. Digits that end before a letter are only passed over: the scanner
 /// reads the word there. Some engines read the two as one name (`2fa_codes`),
 /// and none reads the word as anything the scanner does not see.
@@ -326,7 +326,7 @@ fn number_end(bytes: &[u8], start: usize) -> Result<usize, SqlGuardError> {
         }
         at
     };
-    let whole = |end: usize| match word_byte(end) {
+    let whole = |end: usize| match word_byte(end) || bytes.get(end) == Some(&b'.') {
         true => Err(SqlGuardError::NotReadOnly),
         false => Ok(end),
     };

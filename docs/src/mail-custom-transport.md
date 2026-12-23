@@ -72,7 +72,10 @@ Points that matter for security and testing:
   a 2xx without one is a `SendError`. Acceptance is not proof of inbox
   delivery.
 - **Idempotency.** `send_with_delivery_id` defaults to at-least-once. Override
-  it only when the provider deduplicates by a key you forward.
+  it only when the provider deduplicates by a key you forward. The queue worker
+  sends through it, and a tenant's job through
+  `send_for_tenant_with_delivery_id` (since 13.1), whose default keeps the
+  tenant and drops the ID.
 
 ## 2. Install it
 

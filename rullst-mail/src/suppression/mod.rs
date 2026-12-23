@@ -7,7 +7,9 @@ use async_trait::async_trait;
 use std::fmt;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod local_part;
 mod memory;
+pub use local_part::CaseInsensitiveSuppressionStore;
 pub use memory::InMemorySuppressionStore;
 #[cfg(feature = "postgres")]
 mod postgres;
@@ -368,6 +370,20 @@ where
             .await
     }
 
+    async fn send_for_tenant_with_delivery_id(
+        &self,
+        tenant_id: &str,
+        message: &Message,
+        delivery_id: &str,
+    ) -> Result<(), MailError> {
+        crate::drivers::traits::validate_delivery_id(delivery_id)?;
+        let prepared = DeliveryPipeline::prepare_for_tenant(tenant_id, message)?;
+        self.enforce(&prepared.message().to).await?;
+        self.driver
+            .send_for_tenant_with_delivery_id(tenant_id, prepared.message(), delivery_id)
+            .await
+    }
+
     async fn send_with_delivery_id(
         &self,
         message: &Message,
@@ -389,7 +405,8 @@ where
 ///
 /// The domain is compared case-insensitively, and an internationalized domain
 /// is keyed by its IDNA A-label (`bücher.de` and `xn--bcher-kva.de` share one
-/// entry). The local part stays exact and must be ASCII: Unicode
+/// entry). The local part stays exact (`CaseInsensitiveSuppressionStore`
+/// looks up its lowercase form too) and must be ASCII: Unicode
 /// normalization variants of one internationalized mailbox would otherwise
 /// get different keys.
 pub(crate) fn normalize_recipient(recipient: &str) -> Result<String, SuppressionError> {

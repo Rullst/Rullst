@@ -181,6 +181,25 @@ sent again only after `Queue::retry_failed_job`. Automate that for transient
 failures, or deliver through an outbox with its own retry policy (as account
 mail does), when provider blips must be retried without an operator.
 
+Each job carries a random delivery ID from the moment it is enqueued, and every
+attempt passes it to the driver (since 13.1). Resend receives it as
+`Idempotency-Key` and keeps keys for 24 hours, so within that time a job
+repeated after a lost response or a stopped worker does not send a second copy.
+While Resend still handles the earlier request, the driver asks again after 1
+and 3 seconds and then returns `MailError::DeliveryInProgress`: transient, so
+retry it later, but never sent to a failover provider, which could deliver a
+second copy.
+SMTP, SES and SendPulse have no such key and stay at-least-once. A tenant's job
+uses `MailDriver::send_for_tenant_with_delivery_id`; a custom driver that does
+not implement it receives `send_for_tenant` as before. Jobs enqueued by 13.0
+carry no ID, and 13.0 workers ignore it.
+
+`PaidInvoiceDelivery` also gets a new ID for each `send`. Call
+`.deduplicated()` to pass its `delivery_key` instead, so that Resend delivers
+that invoice once in 24 hours however often the application sends it. Leave it
+out for a "send my receipt again" action, which Resend would then answer with
+success without delivering anything.
+
 `Mail::enqueue`, and `Mail::send` after `Mail::init_queue`, run the pre-flight
 pipeline and apply the default sender before writing a `rullst_mail_send` job
 whose JSON payload is a versioned envelope (schema version 1) holding the
@@ -441,6 +460,14 @@ let _ = (tracked_msg, event, PIXEL_1X1_GIF);
 Ok(())
 }
 ```
+
+`TrackingVerifier` remembers a consumed token until it expires, in the memory
+of one process. While `max_entries` live tokens are remembered it refuses a new
+one with `TrackingError::ReplayStoreUnavailable`, because forgetting one would
+let it count twice. Choose `max_entries` above the opens and clicks you expect
+within one TTL. A click endpoint should still redirect the reader on
+`ReplayStoreUnavailable` and `ReplayDetected`: take the destination from
+`TrackingEngine::verify_click_token_at` and only leave the click uncounted.
 
 ---
 
@@ -755,6 +782,16 @@ case-insensitively and key an internationalized domain by its IDNA A-label
 cannot be keyed, so `SuppressionGuard` rejects it with `ValidationError` rather
 than reporting `SuppressionUnavailable`.
 
+The local part is compared exactly, as in 13.0, so a bounce recorded for
+`alice@example.com` does not block `Alice@example.com`. To ignore its case, wrap
+the store in `CaseInsensitiveSuppressionStore::new(store)` (since 13.1) both
+where events are recorded and in the guard. It works with every store and
+leaves stored keys as they are: an event for `Alice@example.com` is recorded
+under that spelling and under `alice@example.com`, which counts twice toward
+the store's limits, and a lookup checks both. An entry recorded without the
+wrapper for a spelling with uppercase letters blocks only that spelling until
+an event for the address is recorded again through the wrapper.
+
 The pre-flight pipeline rejects a subject over 2 KiB, or an HTML or plain-text
 body over 2 MiB each, with `MailError::ValidationError` before any content scan.
 Oversized content is rejected, never truncated. The link, homograph and
@@ -783,6 +820,11 @@ namespace URI anywhere in it, also when written with character references.
 Markup that declares DTD entities, which can assemble a namespace URI from
 pieces, is treated as SVG unless its root is `html`, and a UTF-16 document is
 read by its byte-order mark. (v13)
+
+`LocalAttachmentInspector` copies an attachment of 64 KiB or more and scans it
+on a thread of its own, at most one per CPU at a time, so a large message
+does not hold a runtime worker (since 13.1). Smaller attachments, and calls
+outside a Tokio runtime, are scanned on the calling task.
 
 Attachment limits are 32 items, 20 MiB per item and 25 MiB of raw bytes in
 aggregate before transport encoding. Provider/account limits can be lower. The

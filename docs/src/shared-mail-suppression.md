@@ -33,7 +33,8 @@ when composing failover/retry transports, so a retry does not reuse an earlier
 suppression decision.
 
 The guard checks authoritative SQL state immediately before `send`,
-`send_for_tenant` and `send_with_delivery_id`. The normal Mail pipeline still
+`send_for_tenant`, `send_with_delivery_id` and
+`send_for_tenant_with_delivery_id`. The normal Mail pipeline still
 validates messages. `Mail::enqueue_for_tenant` preserves the trusted tenant
 context; `register_mail_handler` resolves the current driver when the worker
 dispatches. Feedback received after enqueue can therefore block delivery.
@@ -58,7 +59,9 @@ recipient parser: `Name <address>` and `<address>` reduce to the bare address,
 and lists, groups, comments, padding or other unparsable forms are rejected so
 the guard fails closed. It then preserves the local part, which must be ASCII,
 lowercases the domain and keys an internationalized domain by its IDNA A-label,
-matching the existing stores; it does not infer aliases.
+matching the existing stores; it does not infer aliases. The opt-in
+`CaseInsensitiveSuppressionStore` (13.1) also records and looks up the lowercase
+form of the address; the stored HMAC keys of existing entries do not change.
 
 The database stores HMAC-derived recipient/event identifiers and fingerprints,
 the authoritative bounded provider/reason and first/last observation times.

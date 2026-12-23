@@ -4,7 +4,7 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::BTreeSet;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -211,10 +211,19 @@ impl TrackingEngine {
 }
 
 /// Stateful verifier for endpoints that require one-time token consumption.
+///
+/// It remembers each consumed token until the token expires and refuses a new
+/// one with [`TrackingError::ReplayStoreUnavailable`] while `max_entries` live
+/// tokens are remembered, because forgetting a token would let it count twice.
+/// Choose `max_entries` above the opens and clicks expected within one `ttl`.
+/// A click endpoint can still redirect on that error, without counting the
+/// click, to the `target_url` of [`TrackingEngine::verify_click_token_at`].
 pub struct TrackingVerifier {
     ttl: Duration,
     max_entries: usize,
-    seen: Mutex<HashMap<[u8; 32], u64>>,
+    /// `(expiry, token digest)`, soonest expiry first. The TTL is fixed, so
+    /// one token always has the same expiry and the pair identifies it.
+    seen: Mutex<BTreeSet<(u64, [u8; 32])>>,
 }
 
 impl TrackingVerifier {
@@ -226,7 +235,7 @@ impl TrackingVerifier {
         Ok(Self {
             ttl,
             max_entries,
-            seen: Mutex::new(HashMap::new()),
+            seen: Mutex::new(BTreeSet::new()),
         })
     }
 
@@ -260,14 +269,20 @@ impl TrackingVerifier {
             .seen
             .lock()
             .map_err(|_| TrackingError::ReplayStoreUnavailable)?;
-        seen.retain(|_, expires_at| *expires_at >= now);
-        if seen.contains_key(&key) {
+        while seen
+            .first()
+            .is_some_and(|(expires_at, _)| *expires_at < now)
+        {
+            seen.pop_first();
+        }
+        let entry = (issued_at.saturating_add(self.ttl.as_secs()), key);
+        if seen.contains(&entry) {
             return Err(TrackingError::ReplayDetected);
         }
         if seen.len() >= self.max_entries {
             return Err(TrackingError::ReplayStoreUnavailable);
         }
-        seen.insert(key, issued_at.saturating_add(self.ttl.as_secs()));
+        seen.insert(entry);
         Ok(())
     }
 }

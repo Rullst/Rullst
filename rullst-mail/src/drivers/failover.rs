@@ -130,12 +130,15 @@ enum Route<'a> {
     Plain,
     DeliveryId(&'a str),
     Tenant(&'a str),
+    TenantDeliveryId(&'a str, &'a str),
 }
 
 impl FailoverDriver {
     async fn dispatch(&self, message: &Message, route: Route<'_>) -> Result<(), MailError> {
         let prepared = match route {
-            Route::Tenant(tenant_id) => DeliveryPipeline::prepare_for_tenant(tenant_id, message)?,
+            Route::Tenant(tenant_id) | Route::TenantDeliveryId(tenant_id, _) => {
+                DeliveryPipeline::prepare_for_tenant(tenant_id, message)?
+            }
             Route::Plain | Route::DeliveryId(_) => DeliveryPipeline::prepare(message)?,
         };
         let message = prepared.message();
@@ -242,6 +245,11 @@ async fn dispatch_to(
         Route::Plain => driver.send(message).await,
         Route::DeliveryId(id) => driver.send_with_delivery_id(message, id).await,
         Route::Tenant(tenant_id) => driver.send_for_tenant(tenant_id, message).await,
+        Route::TenantDeliveryId(tenant_id, id) => {
+            driver
+                .send_for_tenant_with_delivery_id(tenant_id, message, id)
+                .await
+        }
     }
 }
 
@@ -266,6 +274,17 @@ impl MailDriver for FailoverDriver {
     // receive the tenant rather than their default no-tenant route.
     async fn send_for_tenant(&self, tenant_id: &str, message: &Message) -> Result<(), MailError> {
         self.dispatch(message, Route::Tenant(tenant_id)).await
+    }
+
+    async fn send_for_tenant_with_delivery_id(
+        &self,
+        tenant_id: &str,
+        message: &Message,
+        delivery_id: &str,
+    ) -> Result<(), MailError> {
+        super::traits::validate_delivery_id(delivery_id)?;
+        self.dispatch(message, Route::TenantDeliveryId(tenant_id, delivery_id))
+            .await
     }
 }
 

@@ -264,10 +264,11 @@ accepts a statement that starts with `SELECT`, or with `WITH` and contains
   identifiers with `[...]`, MySQL reads `\'` as an escaped quote, PostgreSQL
   reads `$tag$...$tag$` as a string), so Studio refuses them instead of
   guessing;
-- a letter or `_` directly after a number with an exponent or a `0x`, `0o` or
-  `0b` prefix (since 13.1.0-rc.2): the engines disagree on where such a number
-  ends, so write a space there. Names that contain digits (`t1`, `utf8mb4`,
-  `2fa_codes`) and numbers followed by anything else are accepted;
+- a letter, `_` or `.` directly after a number with an exponent or a `0x`, `0o`
+  or `0b` prefix (since 13.1.0-rc.2): the engines disagree on where such a
+  number ends, so write a space there, and quote a name that starts like one
+  (`4e10s`). Names such as `t1`, `utf8mb4` and `2fa_codes` are accepted
+  unquoted;
 - every bare word of its list of write, DDL, transaction, locking and session
   keywords (`insert`, `update`, `delete`, `replace`, `set`, `lock`, `release`,
   `into`, `pragma`, …).

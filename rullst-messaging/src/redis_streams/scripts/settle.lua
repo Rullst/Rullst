@@ -19,11 +19,11 @@ return mutate(function(timestamp)
             if expired then return {'expired'} end
             return {'ok', 'dead', '0'}
         end
-        call('HDEL', tokens, token)
+        write('HDEL', tokens, token)
         data[2], data[3] = '', 0
-        call('HSET', state, seq, cjson.encode(data))
+        write('HSET', state, seq, cjson.encode(data))
         local available = timestamp + (expired and 0 or delay)
-        call('ZADD', ready, available, member(seq))
+        write('ZADD', ready, available, member(seq))
         if expired then return {'expired'} end
         return {'ok', 'retry', text(available)}
     end

@@ -148,16 +148,20 @@ impl TenantMailResolver {
         let message = prepared.message();
         // The selected driver keeps the tenant context, so tenant-aware
         // wrappers and nested resolvers do not fall back to their global path.
-        if let Some(driver) = self.get_driver(tenant_id)? {
-            driver.send_for_tenant(tenant_id, message).await
-        } else if let Some(ref default) = self.default_driver {
-            default.send_for_tenant(tenant_id, message).await
-        } else {
-            Err(MailError::ConfigError(format!(
-                "No mail driver registered for tenant '{}' and no default fallback driver configured",
-                tenant_id
-            )))
-        }
+        self.driver_for_tenant(tenant_id)?
+            .send_for_tenant(tenant_id, message)
+            .await
+    }
+
+    /// The tenant's driver, or the default driver when it has none.
+    fn driver_for_tenant(&self, tenant_id: &str) -> Result<Arc<dyn MailDriver>, MailError> {
+        self.get_driver(tenant_id)?
+            .or_else(|| self.default_driver.clone())
+            .ok_or_else(|| {
+                MailError::ConfigError(format!(
+                    "No mail driver registered for tenant '{tenant_id}' and no default fallback driver configured"
+                ))
+            })
     }
 
     /// Dispatches with credentials selected directly from a trusted tenant context.
@@ -213,6 +217,19 @@ impl MailDriver for TenantMailResolver {
 
     async fn send_for_tenant(&self, tenant_id: &str, message: &Message) -> Result<(), MailError> {
         TenantMailResolver::send_for_tenant(self, tenant_id, message).await
+    }
+
+    async fn send_for_tenant_with_delivery_id(
+        &self,
+        tenant_id: &str,
+        message: &Message,
+        delivery_id: &str,
+    ) -> Result<(), MailError> {
+        crate::drivers::traits::validate_delivery_id(delivery_id)?;
+        let prepared = DeliveryPipeline::prepare_for_tenant(tenant_id, message)?;
+        self.driver_for_tenant(tenant_id)?
+            .send_for_tenant_with_delivery_id(tenant_id, prepared.message(), delivery_id)
+            .await
     }
 }
 

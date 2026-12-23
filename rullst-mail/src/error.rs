@@ -65,6 +65,16 @@ pub enum MailError {
         /// Delta-seconds `Retry-After`, capped at one day when supplied.
         retry_after: Option<Duration>,
     },
+    /// The provider is still handling an earlier request with the same
+    /// delivery ID, so whether that one succeeds is not known yet (13.1).
+    ///
+    /// Classified as transient so a caller retries later with the same ID,
+    /// but never failover eligible: another provider would send a second copy
+    /// if the earlier request succeeds.
+    DeliveryInProgress {
+        /// Stable provider label.
+        provider: &'static str,
+    },
     /// Delivery was blocked before transport by authoritative suppression state.
     SuppressedRecipient {
         /// Stable reason label; the recipient address is deliberately omitted.
@@ -93,6 +103,7 @@ impl MailError {
         match self {
             Self::TransportError { .. }
             | Self::DriverError(_)
+            | Self::DeliveryInProgress { .. }
             | Self::SuppressionUnavailable
             | Self::AttachmentInspectionUnavailable => MailFailureClass::Transient,
             Self::RateLimited { .. } => MailFailureClass::RateLimited,
@@ -110,10 +121,13 @@ impl MailError {
     ///
     /// Suppression and attachment-inspection outages are retryable but not
     /// eligible: the guard that failed closed may not wrap the next provider.
+    /// Neither is a delivery that this provider may still complete.
     pub const fn is_failover_eligible(&self) -> bool {
         !matches!(
             self,
-            Self::SuppressionUnavailable | Self::AttachmentInspectionUnavailable
+            Self::SuppressionUnavailable
+                | Self::AttachmentInspectionUnavailable
+                | Self::DeliveryInProgress { .. }
         ) && matches!(
             self.failure_class(),
             MailFailureClass::Transient | MailFailureClass::RateLimited
@@ -187,6 +201,12 @@ impl std::fmt::Display for MailError {
                 }
                 Ok(())
             }
+            MailError::DeliveryInProgress { provider } => {
+                write!(
+                    f,
+                    "{provider} is still handling an earlier request with this delivery ID"
+                )
+            }
             MailError::SuppressedRecipient { reason } => {
                 write!(f, "Recipient is suppressed ({reason})")
             }
@@ -233,13 +253,8 @@ pub(crate) async fn provider_http_error(
     // Provider errors can echo addresses, action URLs and arbitrary message
     // content. Consume only bounded chunks under the client deadline, then
     // retain status/retry metadata instead of trying to recognize every secret.
-    let mut received = 0usize;
-    while received < MAX_ERROR_MESSAGE_LEN {
-        match response.chunk().await {
-            Ok(Some(chunk)) => received = received.saturating_add(chunk.len()),
-            Ok(None) => break,
-            Err(_) => return MailError::transport(provider, "failed to read provider response"),
-        }
+    if let Err(error) = bounded_error_body(provider, &mut response).await {
+        return error;
     }
     MailError::from_provider_response(
         provider,
@@ -247,6 +262,28 @@ pub(crate) async fn provider_http_error(
         "provider response body omitted [REDACTED]",
         retry_after,
     )
+}
+
+/// Reads the first 4 KiB of an error response, or the chunk that passes them.
+/// Only fixed names may be looked for in it; it never reaches an error text.
+pub(crate) async fn bounded_error_body(
+    provider: &'static str,
+    response: &mut reqwest::Response,
+) -> Result<Vec<u8>, MailError> {
+    let mut body = Vec::new();
+    while body.len() < MAX_ERROR_MESSAGE_LEN {
+        match response.chunk().await {
+            Ok(Some(chunk)) => body.extend_from_slice(&chunk),
+            Ok(None) => break,
+            Err(_) => {
+                return Err(MailError::transport(
+                    provider,
+                    "failed to read provider response",
+                ));
+            }
+        }
+    }
+    Ok(body)
 }
 
 #[cfg(test)]
@@ -260,6 +297,9 @@ mod tests {
         for error in [
             MailError::SuppressionUnavailable,
             MailError::AttachmentInspectionUnavailable,
+            MailError::DeliveryInProgress {
+                provider: "fixture",
+            },
         ] {
             assert_eq!(error.failure_class(), MailFailureClass::Transient);
             assert!(!error.is_failover_eligible());

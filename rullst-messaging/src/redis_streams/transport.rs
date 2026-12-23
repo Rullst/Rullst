@@ -101,6 +101,13 @@ impl Remote {
                 .await;
             match response {
                 Ok(value) => self.decode(value),
+                Err(error) if self.damaged(&error, &mut connection).await => {
+                    tracing::error!(
+                        code = error.code(),
+                        "a messaging script failed on corrupt Redis state"
+                    );
+                    Err(corrupt())
+                }
                 Err(_) => {
                     *self.connection.lock().await = None;
                     Err(unavailable())
@@ -119,6 +126,36 @@ impl Remote {
                 Err(unavailable())
             }
         }
+    }
+
+    /// Whether a failed script left, or found, state that no retry can use.
+    ///
+    /// Only an error the server answered with can say so; a lost connection
+    /// stays an unknown outcome. The marker is checked first, because an error
+    /// of any kind after a mutation began quarantines the namespace. With the
+    /// marker clear nothing was changed, and only a check the script made
+    /// itself or a key of another type says that the stored state is corrupt.
+    /// The server prefixes the script's own errors with their position and
+    /// not its refusals inside a script, such as a denied command.
+    async fn damaged(
+        &self,
+        error: &redis::RedisError,
+        connection: &mut MultiplexedConnection,
+    ) -> bool {
+        let Some(code) = error.code() else {
+            return false;
+        };
+        let marker: redis::RedisResult<Option<String>> = redis::cmd("HGET")
+            .arg(format!("{}meta", self.prefix))
+            .arg("dirty")
+            .query_async(connection)
+            .await;
+        marker.is_ok_and(|marker| marker.as_deref() == Some("1"))
+            || code == "WRONGTYPE"
+            || (code == "ERR"
+                && error
+                    .detail()
+                    .is_some_and(|detail| detail.starts_with("user_script:")))
     }
 
     fn decode(&self, value: Value) -> Result<Vec<Value>> {

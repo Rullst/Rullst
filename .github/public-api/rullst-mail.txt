@@ -141,6 +141,19 @@ impl core::marker::Sync for rullst_mail::BoundedMailObserver
 impl core::marker::Unpin for rullst_mail::BoundedMailObserver
 impl core::panic::unwind_safe::RefUnwindSafe for rullst_mail::BoundedMailObserver
 impl core::panic::unwind_safe::UnwindSafe for rullst_mail::BoundedMailObserver
+pub struct rullst_mail::CaseInsensitiveSuppressionStore<S>
+impl<S> rullst_mail::CaseInsensitiveSuppressionStore<S>
+pub const fn rullst_mail::CaseInsensitiveSuppressionStore::new(store: S) -> Self
+pub const fn rullst_mail::CaseInsensitiveSuppressionStore::store(&self) -> &S
+impl<S: core::clone::Clone> core::clone::Clone for rullst_mail::CaseInsensitiveSuppressionStore<S>
+impl<S: core::fmt::Debug> core::fmt::Debug for rullst_mail::CaseInsensitiveSuppressionStore<S>
+impl<S: rullst_mail::MutableSuppressionStore> rullst_mail::MutableSuppressionStore for rullst_mail::CaseInsensitiveSuppressionStore<S>
+impl<S: rullst_mail::SuppressionStore> rullst_mail::SuppressionStore for rullst_mail::CaseInsensitiveSuppressionStore<S>
+impl<S> core::marker::Send for rullst_mail::CaseInsensitiveSuppressionStore<S> where S: core::marker::Send
+impl<S> core::marker::Sync for rullst_mail::CaseInsensitiveSuppressionStore<S> where S: core::marker::Sync
+impl<S> core::marker::Unpin for rullst_mail::CaseInsensitiveSuppressionStore<S> where S: core::marker::Unpin
+impl<S> core::panic::unwind_safe::RefUnwindSafe for rullst_mail::CaseInsensitiveSuppressionStore<S> where S: core::panic::unwind_safe::RefUnwindSafe
+impl<S> core::panic::unwind_safe::UnwindSafe for rullst_mail::CaseInsensitiveSuppressionStore<S> where S: core::panic::unwind_safe::UnwindSafe
 #[non_exhaustive] pub struct rullst_mail::ClickEvent
 pub rullst_mail::ClickEvent::email: alloc::string::String
 pub rullst_mail::ClickEvent::target_url: alloc::string::String
@@ -340,6 +353,7 @@ impl core::panic::unwind_safe::UnwindSafe for rullst_mail::MailDeliveryOutcome
 pub trait rullst_mail::MailDriver: core::marker::Send + core::marker::Sync
 pub fn rullst_mail::MailDriver::send<'life0, 'life1, 'async_trait>(&'life0 self, message: &'life1 rullst_mail::Message) -> core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = core::result::Result<(), rullst_mail::MailError>> + core::marker::Send + 'async_trait>> where Self: 'async_trait, 'life0: 'async_trait, 'life1: 'async_trait
 pub fn rullst_mail::MailDriver::send_for_tenant<'life0, 'life1, 'life2, 'async_trait>(&'life0 self, tenant_id: &'life1 str, message: &'life2 rullst_mail::Message) -> core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = core::result::Result<(), rullst_mail::MailError>> + core::marker::Send + 'async_trait>> where Self: 'async_trait, 'life0: 'async_trait, 'life1: 'async_trait, 'life2: 'async_trait
+pub fn rullst_mail::MailDriver::send_for_tenant_with_delivery_id<'life0, 'life1, 'life2, 'life3, 'async_trait>(&'life0 self, tenant_id: &'life1 str, message: &'life2 rullst_mail::Message, delivery_id: &'life3 str) -> core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = core::result::Result<(), rullst_mail::MailError>> + core::marker::Send + 'async_trait>> where Self: 'async_trait, 'life0: 'async_trait, 'life1: 'async_trait, 'life2: 'async_trait, 'life3: 'async_trait
 pub fn rullst_mail::MailDriver::send_with_delivery_id<'life0, 'life1, 'life2, 'async_trait>(&'life0 self, message: &'life1 rullst_mail::Message, delivery_id: &'life2 str) -> core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = core::result::Result<(), rullst_mail::MailError>> + core::marker::Send + 'async_trait>> where Self: 'async_trait, 'life0: 'async_trait, 'life1: 'async_trait, 'life2: 'async_trait
 #[non_exhaustive] pub enum rullst_mail::MailError
 pub rullst_mail::MailError::ConfigError(alloc::string::String)
@@ -357,6 +371,8 @@ pub rullst_mail::MailError::RateLimited { .. }
 pub rullst_mail::MailError::RateLimited::provider: &'static str
 pub rullst_mail::MailError::RateLimited::message: alloc::string::String
 pub rullst_mail::MailError::RateLimited::retry_after: core::option::Option<core::time::Duration>
+pub rullst_mail::MailError::DeliveryInProgress { .. }
+pub rullst_mail::MailError::DeliveryInProgress::provider: &'static str
 pub rullst_mail::MailError::SuppressedRecipient { .. }
 pub rullst_mail::MailError::SuppressedRecipient::reason: &'static str
 pub rullst_mail::MailError::SuppressionUnavailable
@@ -642,6 +658,7 @@ impl rullst_mail::PaidInvoiceDelivery
 pub async fn rullst_mail::PaidInvoiceDelivery::send(&self) -> core::result::Result<(), rullst_mail::MailError>
 pub async fn rullst_mail::PaidInvoiceDelivery::send_for_tenant(&self, tenant_id: impl core::convert::Into<alloc::string::String>) -> core::result::Result<(), rullst_mail::MailError>
 pub async fn rullst_mail::PaidInvoiceDelivery::send_with<D: rullst_mail::MailDriver>(&self, driver: &D) -> core::result::Result<(), rullst_mail::MailError>
+pub fn rullst_mail::PaidInvoiceDelivery::deduplicated(self) -> Self
 pub fn rullst_mail::PaidInvoiceDelivery::delivery_key(&self) -> &str
 pub fn rullst_mail::PaidInvoiceDelivery::filename(self, filename: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_mail::MailError>
 pub fn rullst_mail::PaidInvoiceDelivery::from(self, sender: impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, rullst_mail::MailError>
@@ -1158,6 +1175,7 @@ pub use rullst_mail::smtp::SmtpDriver = struct rullst_mail::SmtpDriver
 pub use rullst_mail::smtp::SmtpReuse = struct rullst_mail::SmtpReuse
 pub fn rullst_mail::strip_html_to_plain_text(html: &str) -> alloc::string::String
 pub mod rullst_mail::suppression
+pub use rullst_mail::suppression::CaseInsensitiveSuppressionStore = struct rullst_mail::CaseInsensitiveSuppressionStore
 pub use rullst_mail::suppression::InMemorySuppressionStore = struct rullst_mail::InMemorySuppressionStore
 pub use rullst_mail::suppression::MutableSuppressionStore = trait rullst_mail::MutableSuppressionStore
 pub use rullst_mail::suppression::PostgresSuppressionConfig = struct rullst_mail::PostgresSuppressionConfig

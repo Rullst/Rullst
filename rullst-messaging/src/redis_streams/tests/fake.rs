@@ -1,6 +1,6 @@
 //! In-process loopback server speaking just enough RESP2 for the adapter:
-//! `AUTH` succeeds and each `EVAL` is answered by the next queued responder,
-//! so a test can return replies that the real scripts never produce.
+//! `AUTH` succeeds and each `EVAL` or `HGET` is answered by the next queued
+//! responder, so a test can return replies that the real scripts never produce.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -68,7 +68,10 @@ impl FakeRedis {
                     let (read, mut write) = stream.into_split();
                     let mut reader = BufReader::new(read);
                     while let Some(command) = read_command(&mut reader).await {
-                        let reply = if command[0].eq_ignore_ascii_case(b"EVAL") {
+                        let queued = [b"EVAL", b"HGET"]
+                            .iter()
+                            .any(|name| command[0].eq_ignore_ascii_case(*name));
+                        let reply = if queued {
                             let responder = queue.lock().unwrap().pop_front();
                             responder.map_or_else(
                                 || b"-ERR no queued reply\r\n".to_vec(),
@@ -91,7 +94,7 @@ impl FakeRedis {
         }
     }
 
-    /// Answers the next `EVAL` with `respond(command)`.
+    /// Answers the next `EVAL` or `HGET` with `respond(command)`.
     pub(super) fn reply(&self, respond: impl Fn(&[Vec<u8>]) -> Vec<u8> + Send + 'static) {
         self.responders.lock().unwrap().push_back(Box::new(respond));
     }
