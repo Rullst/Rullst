@@ -3,6 +3,7 @@
 use crate::artisan::studio_server::start_studio_server;
 use crate::server::ServerError;
 use crate::server::builder::read_optional_environment_variable;
+use crate::server::console::stderr_line;
 use crate::server::database_url::resolve_project_database;
 use rullst_orm::Seeder;
 use rullst_orm::schema::{Migration, run_artisan_with_args};
@@ -138,7 +139,9 @@ pub(crate) async fn intercept_artisan_command(
     match result {
         Ok(()) => std::process::exit(0),
         Err(error) => {
-            eprintln!("❌ Error: Executing artisan command failed: {error}");
+            stderr_line(format_args!(
+                "❌ Error: Executing artisan command failed: {error}"
+            ));
             std::process::exit(1);
         }
     }
@@ -194,9 +197,9 @@ pub(crate) async fn run_artisan_command(
             .map_err(|error| ArtisanError::Database(error.to_string()))?,
         None if pool_ready => {}
         None if command == "studio" => {
-            eprintln!(
+            stderr_line(format_args!(
                 "⚠️  Rullst Studio: no database is configured; database tools are unavailable."
-            );
+            ));
         }
         None => return Err(ArtisanError::DatabaseNotConfigured(command.to_string())),
     }

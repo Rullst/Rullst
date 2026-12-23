@@ -60,7 +60,7 @@ fn run_isolated_case(case: &str, setup: impl FnOnce(&Path)) {
 /// Runs `case` in a child process. With `application`, the child is a copy
 /// of this test binary outside the directory where Cargo writes it, which
 /// `rullst-auth` treats as an application rather than a test harness.
-fn run_child(case: &str, directory: &IsolatedDirectory, application: bool) {
+fn run_child(case: &str, directory: &IsolatedDirectory, application: bool) -> Output {
     let mut executable = std::env::current_exe().expect("test executable should exist");
     if application {
         let copy = directory
@@ -107,6 +107,13 @@ fn run_child(case: &str, directory: &IsolatedDirectory, application: bool) {
         command.env("APP_ENV", OsString::from_vec(vec![0xff]));
     }
 
+    #[cfg(target_os = "linux")]
+    if case == "development_key_with_a_failing_stderr" {
+        // Every write to `/dev/full` fails.
+        let full = fs::OpenOptions::new().write(true).open("/dev/full");
+        command.stderr(full.expect("/dev/full should open"));
+    }
+
     let output = output_retrying_busy_executable(&mut command);
 
     assert!(
@@ -115,6 +122,7 @@ fn run_child(case: &str, directory: &IsolatedDirectory, application: bool) {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
+    output
 }
 
 /// Runs `command`, retrying while Linux reports the executable as busy.
@@ -197,10 +205,24 @@ fn app_key_resolution_is_fail_closed_and_durable() {
 // The development key never enters the source tree (13.0.0-alpha.5).
 fn an_application_keeps_its_development_key_in_the_user_state_directory() {
     let directory = IsolatedDirectory::new("state");
-    run_child("development_key_is_created_privately", &directory, true);
+    let created = run_child("development_key_is_created_privately", &directory, true);
+    let warning = String::from_utf8_lossy(&created.stderr);
+    let start = "⚠️  Rullst Security Warning: generated a development APP_KEY in ";
+    let end = ".key (outside the project). Set APP_KEY in staging and production.\n";
+    assert!(
+        warning.starts_with(start) && warning.ends_with(end),
+        "{warning}"
+    );
     run_child("state_key_survives_restarts", &directory, true);
     let concurrent = IsolatedDirectory::new("concurrent");
     run_child("concurrent_first_calls_agree_on_one_key", &concurrent, true);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_development_key_is_created_when_stderr_fails() {
+    let directory = IsolatedDirectory::new("failing-stderr");
+    run_child("development_key_with_a_failing_stderr", &directory, true);
 }
 
 fn write_malformed_dotenv(directory: &Path) {
@@ -386,6 +408,13 @@ fn app_key_resolution_child() {
                 assert_eq!(mode(&file), 0o600);
                 assert_eq!(mode(file.parent().unwrap()), 0o700);
             }
+        }
+        #[cfg(target_os = "linux")]
+        "development_key_with_a_failing_stderr" => {
+            use std::io::Write;
+            assert!(writeln!(std::io::stderr(), "probe").is_err());
+            let generated = get_app_key().expect("development key should be generated");
+            assert!(state_key(&state_key_file()) == generated);
         }
         "state_key_survives_restarts" => {
             let file = state_key_file();

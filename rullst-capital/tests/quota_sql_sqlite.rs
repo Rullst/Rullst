@@ -14,10 +14,12 @@ async fn caller_transactions_leave_the_sqlite_pool_clean() {
         std::process::id(),
         jiff::Timestamp::now().as_nanosecond()
     ));
-    let url = format!(
-        "sqlite://{}?mode=rwc",
-        path.to_string_lossy().replace('\\', "/")
-    );
+    let portable_path = path.to_string_lossy().replace('\\', "/");
+    // `sqlite://C:/…` loses its colon when it is parsed as a URL.
+    #[cfg(windows)]
+    let url = format!("sqlite:///{portable_path}?mode=rwc");
+    #[cfg(not(windows))]
+    let url = format!("sqlite://{portable_path}?mode=rwc");
 
     let quotas = SqlQuotaStore::connect(url.as_str())
         .await

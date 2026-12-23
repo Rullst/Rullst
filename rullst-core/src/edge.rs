@@ -141,10 +141,10 @@ where
     pub async fn run(self) -> Result<(), Box<dyn std::error::Error>> {
         let host = emulator_host(crate::server::builder::read_optional_environment_variable)?;
         let listener = tokio::net::TcpListener::bind((host.as_str(), self.port)).await?;
-        println!(
+        crate::server::console::stdout_line(format_args!(
             "🚀 Edge local emulator running on http://{}",
             listener.local_addr()?
-        );
+        ));
 
         axum::serve(listener, emulator_router(self.handler)).await?;
         Ok(())

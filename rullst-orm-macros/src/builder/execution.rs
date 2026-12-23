@@ -240,7 +240,7 @@ pub fn generate_execution_methods(
             #cache_read
 
             if rullst_orm::schema::is_query_log_enabled() {
-                println!("[SQL Debug] {:?} | Bindings: [{} parameter(s) redacted for security]", query_str, query_bindings.len());
+                rullst_orm::__stdout_line(::std::format_args!("[SQL Debug] {:?} | Bindings: [{} parameter(s) redacted for security]", query_str, query_bindings.len()));
             }
             let mut results: Vec<#name> = {
                 let mut query = rullst_orm::_sqlx::query_as::<_, #name>(rullst_orm::_sqlx::AssertSqlSafe(query_str.as_str()));
@@ -305,7 +305,7 @@ pub fn generate_execution_methods(
                 let query_str = self.to_sql();
                 let query_bindings = self.select_bindings();
                 if rullst_orm::schema::is_query_log_enabled() {
-                    println!("[SQL Debug] {:?} | Bindings: [{} parameter(s) redacted for security]", query_str, query_bindings.len());
+                    rullst_orm::__stdout_line(::std::format_args!("[SQL Debug] {:?} | Bindings: [{} parameter(s) redacted for security]", query_str, query_bindings.len()));
                 }
 
                 let pool = rullst_orm::Orm::try_read_pool()?;
@@ -331,7 +331,7 @@ pub fn generate_execution_methods(
                 let query_str = self.to_sql();
                 let query_bindings = self.select_bindings();
                 if rullst_orm::schema::is_query_log_enabled() {
-                    println!("[SQL Debug] {:?} | Bindings: [{} parameter(s) redacted for security]", query_str, query_bindings.len());
+                    rullst_orm::__stdout_line(::std::format_args!("[SQL Debug] {:?} | Bindings: [{} parameter(s) redacted for security]", query_str, query_bindings.len()));
                 }
 
                 #stream_tx_rows
@@ -356,7 +356,7 @@ fn count_query(row: &syn::Ident) -> TokenStream {
         let query_str = self.to_count_sql();
         let count_bindings = self.__rullst_count_query_bindings();
         if rullst_orm::schema::is_query_log_enabled() {
-            println!("[SQL Debug] {:?} | Bindings: [{} parameter(s) redacted for security]", query_str, count_bindings.len());
+            rullst_orm::__stdout_line(::std::format_args!("[SQL Debug] {:?} | Bindings: [{} parameter(s) redacted for security]", query_str, count_bindings.len()));
         }
         let #row: (i64,) = rullst_orm::dispatch_executor!(@orm read_pool, |pool| {
             let mut query = rullst_orm::_sqlx::query_as::<_, (i64,)>(rullst_orm::_sqlx::AssertSqlSafe(query_str.as_str()));
