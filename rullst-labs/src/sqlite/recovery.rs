@@ -56,30 +56,89 @@ impl<C: Clock> SqliteLabs<C> {
     /// Dedicated controller only. Fences expired leases before asking the runner
     /// to kill/reap its owned cgroup and remove the disposable workspace. Finding
     /// an item here does not prove cleanup and never itself permits a retry.
+    ///
+    /// Jobs this call fences come first, then the earliest lease end (since
+    /// 13.1), so jobs whose teardown stays unconfirmed cannot keep a later
+    /// one `Running`. When more than `limit` jobs may wait, do not continue
+    /// from this call's jobs: walk every page with
+    /// [`cleanup_candidates_after`](Self::cleanup_candidates_after), starting
+    /// with `None`. That call has another order, so a job returned here is not
+    /// a cursor for it and would skip jobs.
     pub async fn cleanup_candidates(&self, limit: u32) -> Result<Vec<CleanupJob>, Error> {
+        self.cleanup_page("SELECT substr(tenant,1,97),substr(course,1,97),substr(id,1,97) FROM labs_jobs WHERE lease_until>0 AND (state<>'Running' OR lease_until<=?1 OR expires_at<=?1) AND (lease_until,tenant,course,id)>(?3,?4,?5,?6) ORDER BY state<>'Running',lease_until,tenant,course,id LIMIT ?2", None, limit).await
+    }
+    /// [`cleanup_candidates`](Self::cleanup_candidates) in pages (13.1): the
+    /// next `limit` jobs after `after`, the last job of the previous page of
+    /// this method, or the first page for `None`. The order is the lease end, then the scope
+    /// and ID, whatever the job's state, so a walk until an empty page reaches
+    /// every job that was waiting when it began, also while others are
+    /// reconciled. Start each periodic walk with `None`.
+    pub async fn cleanup_candidates_after(
+        &self,
+        after: Option<&CleanupJob>,
+        limit: u32,
+    ) -> Result<Vec<CleanupJob>, Error> {
+        self.cleanup_page("SELECT substr(tenant,1,97),substr(course,1,97),substr(id,1,97) FROM labs_jobs WHERE lease_until>0 AND (state<>'Running' OR lease_until<=?1 OR expires_at<=?1) AND (lease_until,tenant,course,id)>(?3,?4,?5,?6) ORDER BY lease_until,tenant,course,id LIMIT ?2", after, limit).await
+    }
+    /// One page of `query`, whose parameters are the time, the limit and the
+    /// key of `after`; without it, the key before every job's.
+    async fn cleanup_page(
+        &self,
+        query: &'static str,
+        after: Option<&CleanupJob>,
+        limit: u32,
+    ) -> Result<Vec<CleanupJob>, Error> {
         if !(1..=32).contains(&limit) {
             return Err(Error::InvalidInput);
         }
+        let (lease, tenant, course, id) = after.map_or((0, "", "", ""), |job| {
+            (
+                job.lease_until,
+                job.scope.tenant.as_str(),
+                job.scope.course.as_str(),
+                job.id.as_str(),
+            )
+        });
         bounded(async {
-            let mut tx=Operation::begin(self,None).await?;
-            let keys:Vec<(String,String,String)>=sqlx::query_as("SELECT substr(tenant,1,97),substr(course,1,97),substr(id,1,97) FROM labs_jobs WHERE lease_until>0 AND (state<>'Running' OR lease_until<=? OR expires_at<=?) ORDER BY lease_until,tenant,course,id LIMIT ?")
-                .bind(tx.now).bind(tx.now).bind(limit).fetch_all(&mut *tx.tx).await.map_err(storage)?;
-            let mut jobs=Vec::with_capacity(keys.len());
-            for (tenant,course,id) in keys {
-                let scope=Scope::new(tenant,course).map_err(|_|Error::Integrity)?;
-                let id=Reference::new(id).map_err(|_|Error::Integrity)?;
-                let (mut record,content)=self.load_job(&mut tx,&scope,&id).await?;
-                let revision=record.view.revision;
-                if record.view.state==JobState::Running {
-                    record.view.state=if record.view.expires_at<=tx.now {JobState::Expired} else {JobState::Uncertain};
+            let mut tx = Operation::begin(self, None).await?;
+            let keys: Vec<(String, String, String)> = sqlx::query_as(query)
+                .bind(tx.now)
+                .bind(limit)
+                .bind(lease)
+                .bind(tenant)
+                .bind(course)
+                .bind(id)
+                .fetch_all(&mut *tx.tx)
+                .await
+                .map_err(storage)?;
+            let mut jobs = Vec::with_capacity(keys.len());
+            for (tenant, course, id) in keys {
+                let scope = Scope::new(tenant, course).map_err(|_| Error::Integrity)?;
+                let id = Reference::new(id).map_err(|_| Error::Integrity)?;
+                let (mut record, content) = self.load_job(&mut tx, &scope, &id).await?;
+                let revision = record.view.revision;
+                if record.view.state == JobState::Running {
+                    record.view.state = if record.view.expires_at <= tx.now {
+                        JobState::Expired
+                    } else {
+                        JobState::Uncertain
+                    };
                     record.next(tx.now)?;
-                    self.save_job(&mut tx,&record,content.as_deref(),revision).await?;
+                    self.save_job(&mut tx, &record, content.as_deref(), revision)
+                        .await?;
                 }
-                let lease=record.lease.as_ref().ok_or(Error::Integrity)?;
-                jobs.push(CleanupJob {scope,id,binding:record.binding()?,lease_until:lease.until});
+                let lease = record.lease.as_ref().ok_or(Error::Integrity)?;
+                jobs.push(CleanupJob {
+                    scope,
+                    id,
+                    binding: record.binding()?,
+                    lease_until: lease.until,
+                });
             }
-            tx.commit().await?;Ok(jobs)
-        }).await
+            tx.commit().await?;
+            Ok(jobs)
+        })
+        .await
     }
     /// Only a controller-signed worker-loss receipt with confirmed teardown may
     /// reconcile a real abandoned attempt. It never awards a grade. Retrying a

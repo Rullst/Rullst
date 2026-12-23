@@ -39,7 +39,7 @@ impl TelemetryReceiverConfig {
     /// The defaults: channel `iot.telemetry`, event `telemetry`, 16 KiB
     /// bodies, 64 readings per request, 120 requests per device per minute,
     /// timestamps at most 5 minutes ahead and 24 hours old, and rate state
-    /// for at most 10,000 devices.
+    /// for at most 10,000 devices per window.
     pub fn new() -> Self {
         Self::default()
     }
@@ -98,6 +98,18 @@ impl TelemetryReceiverConfig {
         self
     }
 
+    /// Most devices with rate state at once, clamped to 1–100,000 (13.1); the
+    /// default is 10,000. State lasts one window, so this is also how many
+    /// devices one receiver serves per window: beyond it, a device without
+    /// state receives `429 Too Many Requests` until another device's window
+    /// ends. Set it above the number of devices that report within one
+    /// window, or shorten the window of [`Self::with_rate_limit`]. Each
+    /// tracked device costs its id and about 200 bytes of memory.
+    pub fn with_max_tracked_devices(mut self, devices: usize) -> Self {
+        self.max_tracked_devices = devices.clamp(1, 100_000);
+        self
+    }
+
     /// The channel batches are published to.
     pub fn channel(&self) -> &str {
         &self.channel
@@ -126,6 +138,11 @@ impl TelemetryReceiverConfig {
     /// The rate-limit window.
     pub fn window(&self) -> Duration {
         self.window
+    }
+
+    /// Most devices with rate state at once.
+    pub fn max_tracked_devices(&self) -> usize {
+        self.max_tracked_devices
     }
 }
 

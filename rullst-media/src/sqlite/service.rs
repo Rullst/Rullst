@@ -118,6 +118,8 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
     /// Idempotent local creation ID, bound to the original owner and metadata.
     /// Ambiguous provider creation is never retried as a new request, unless
     /// the provider's create is idempotent (`VideoProvider::create_is_idempotent`).
+    /// A create whose connection never opened is not ambiguous (13.1): the next
+    /// `create` or `reconcile` sends it.
     pub async fn create<A: Authorization>(
         &self,
         auth: &A,

@@ -42,6 +42,28 @@ impl<P: VideoProvider, C: Clock> MediaService<P, C> {
         tx.commit().await
     }
 
+    /// Returns a first create that never reached the provider to its state
+    /// before `claim`, under the same fence as `finish`: the next management
+    /// call sends it, without waiting for the lease of a request that does
+    /// not exist. Never for a create that an earlier attempt may have sent.
+    pub(super) async fn release_unsent(&self, lease: Lease) -> Result<(), Error> {
+        let mut tx = Operation::begin(&self.store).await?;
+        let previous = &lease.record.asset;
+        let mut record = tx.get(&previous.scope, &previous.id).await?;
+        let revision = record.asset.revision;
+        let pending = record.pending.as_mut().ok_or(Error::Conflict)?;
+        tx.until(Some(pending.until))?;
+        if revision != previous.revision || pending.nonce.as_deref() != Some(&lease.nonce) {
+            return Err(Error::Conflict);
+        }
+        pending.nonce = None;
+        pending.until = 0;
+        pending.dispatched = false;
+        record.next(tx.now)?;
+        tx.save(&record, previous.revision).await?;
+        tx.commit().await
+    }
+
     /// Explicitly resumes a create or metadata update stopped with
     /// `Asset::failure`. A refused creation sends a new create request; an
     /// unconfirmed creation only repeats the persisted marker search and never
