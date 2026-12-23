@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797996737960,
+  "lastUpdate": 1797999423880,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -46725,6 +46725,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1571,
             "range": "± 21",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e96ab22006ed932e956851666b827bcb243de3a8",
+          "message": "feat(security): add an opt-in anti-spam check for public forms (#1135)\n\n* feat(security): add an opt-in form guard for public HTML forms\n\nFormGuard signs the time a form was rendered (HMAC-SHA256, bound to the\nform name) and reports submissions that are too fast, expired, altered or\nfill in the honeypot field. contains_link detects links in plain text.\nNothing mounts or calls either by default.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(security): stop the form guard linear-time test at the first slow text\n\nA quadratic scan then fails after about 20 seconds instead of minutes.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(security): write form guard tokens as letters and tighten contains_link\n\nCore's PII masking took 13 digits in a row of a hexadecimal token for a\ncard number, so about 5 % of forms were Invalid with it enabled. Tokens now\nuse the letters a to p. contains_link leaves out .js and .ts and accepts\n+, ? and # after the slash. The module example issues the token at the\ncurrent time, and the guide states what masking does to the text shown again.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(security): describe the digit runs that masking rewrites\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T01:12:35-03:00",
+          "tree_id": "2902ad84c6ead4a2fe0681ccdccde0d87239a4cd",
+          "url": "https://github.com/Rullst/Rullst/commit/e96ab22006ed932e956851666b827bcb243de3a8"
+        },
+        "date": 1797999417762,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 575,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 746,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 194,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1257,
+            "range": "± 14",
             "unit": "ns/iter"
           }
         ]
