@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797993196867,
+  "lastUpdate": 1797996096072,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -28717,6 +28717,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 469,
             "range": "± 2",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d06ede735369256b0b2a0d169453ab78f5369d35",
+          "message": "feat(capital): add begin to the SQL quota and webhook replay stores (#1133)\n\nSqlQuotaStore::begin and SqlWebhookReplayStore::begin open the transaction\ntheir *_with_transaction methods take through the ORM's begin helper, so a\ncaller dropped during BEGIN on MySQL or MariaDB does not return the\nconnection inside a transaction. The guides use them instead of\npool().begin(), and the LMS example uses Orm::begin_transaction.\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T00:00:14-03:00",
+          "tree_id": "133d6a2383f093527f15e22710cf07de31916059",
+          "url": "https://github.com/Rullst/Rullst/commit/d06ede735369256b0b2a0d169453ab78f5369d35"
+        },
+        "date": 1797996095011,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1419,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 255,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 367,
+            "range": "± 7",
             "unit": "ns/iter"
           }
         ]
