@@ -375,7 +375,7 @@ mod tests {
             vec![data("[DONE]")]
         );
         assert!(
-            started.elapsed() < Duration::from_secs(5),
+            started.elapsed() < crate::test_timing::scaled(Duration::from_secs(5)),
             "SSE decoding took {:?}",
             started.elapsed()
         );

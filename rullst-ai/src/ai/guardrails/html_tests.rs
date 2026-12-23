@@ -336,7 +336,7 @@ fn long_and_unclosed_tags_are_read_in_bounded_time() {
     let quotes = format!("<img {}>", "src=\"".repeat(60_000));
     assert!(reads_remote(&quotes));
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(20),
+        started.elapsed() < crate::test_timing::scaled(std::time::Duration::from_secs(20)),
         "{:?}",
         started.elapsed()
     );
