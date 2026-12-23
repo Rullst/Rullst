@@ -485,45 +485,47 @@ def restart(engine: Engine, vm: Path) -> None:
     engine.compose(vm, "up", "-d", timeout=600)
 
 
-def port_holders() -> str:
-    """The sockets on the host's ports 80 and 443, with their processes."""
-    return run(["sudo", "ss", "-Hanptu", "sport = :80 or sport = :443"],
-               capture=True, quiet=True, timeout=30).stdout.strip()
+LOOPBACK_PORTS = """\
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+      - "127.0.0.1:443:443/udp"
+"""
 
 
-def start_first(engine: Engine, vm: Path) -> None:
-    """The guide's first `up -d --build`.
+def port_listeners() -> list[tuple[str, str]]:
+    """The host address and the `ss` line of each listener on ports 80 and 443."""
+    lines = run(["sudo", "ss", "-Hlnptu", "sport = :80 or sport = :443"],
+                capture=True, quiet=True, timeout=30).stdout.splitlines()
+    return [(line.split()[4].rsplit(":", 1)[0], line) for line in lines if line.strip()]
 
-    Since 21 December 2026 some hosted runners have had port 443 taken for a
-    moment by something that is not this check (three nights, Docker and Podman;
-    not seen in nine watched runs). Only that error is tried again, once, after
-    the sockets are logged and the ports are free. Every other error fails."""
-    result = engine.compose(vm, "up", "-d", "--build", capture=True, check=False,
-                            timeout=25 * 60)
-    log(result.stdout)
-    if result.returncode == 0:
+
+def share_ports(vm: Path) -> None:
+    """Some hosted runners run GitHub's `outbound-proxy` on 127.0.0.2:443 (seen
+    since 21 December 2026), and nothing can listen on every address of a port
+    that one address holds. There, and only there, an override file publishes
+    Caddy on 127.0.0.1; the generated compose.yaml is used as it is. A listener
+    on 127.0.0.1 or on every address fails the check with its name."""
+    listeners = port_listeners()
+    if not listeners:
         return
-    failure = Failure(f"`{engine.name} compose up` exited with {result.returncode}")
-    if "address already in use" not in result.stdout:
-        raise failure
-    log(f"Sockets on ports 80 and 443 after the failure:\n{port_holders() or '(none)'}")
-    engine.compose(vm, "down", check=False, timeout=300)
-    deadline = time.monotonic() + 120
-    while holders := port_holders():
-        if time.monotonic() > deadline:
-            log(f"Still held after two minutes:\n{holders}")
-            raise failure
-        time.sleep(2)
-    log("::warning title=Host port taken::another process held port 80 or 443 of this runner "
-        "for a moment (sockets above); the containers start once more")
-    engine.compose(vm, "up", "-d", timeout=600)
+    found = "\n".join(line for _, line in listeners)
+    log(f"Listeners on ports 80 and 443 before the start:\n{found}")
+    others = all(address.startswith("127.") and address != "127.0.0.1" for address, _ in listeners)
+    expect(others, "the runner leaves 127.0.0.1:80 and 127.0.0.1:443 free")
+    (vm / "compose.override.yaml").write_text(LOOPBACK_PORTS)
+    log("::notice title=Ports on 127.0.0.1 only::another program of this runner listens on port 80 "
+        "or 443 of another loopback address; Caddy is published on 127.0.0.1 in this run")
 
 
 def deploy(engine: Engine, starter: str, vm: Path, work: Path) -> None:
     binary = tomllib.loads((vm / MANIFEST).read_text())["package"]["name"]
     password = secrets.token_urlsafe(18)
     with step(f"{starter}: build the image and start compose.yaml with {engine.name}"):
-        start_first(engine, vm)
+        share_ports(vm)
+        engine.compose(vm, "up", "-d", "--build", timeout=25 * 60)
     with step(f"{starter}: wait for the health check and check the deployment"):
         app_id, caddy_id = wait_until_healthy(engine, first_start=True)
         app = check_hardening(engine, app_id, "app", 0)
