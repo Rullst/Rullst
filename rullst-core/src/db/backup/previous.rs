@@ -197,24 +197,25 @@ fn publish(partial: &Path, copy: &Path) -> std::io::Result<()> {
 }
 
 /// Copies the database and its sidecar files, byte for byte, to new files.
-/// The database comes last, so the `.bak` name means that all are there.
 async fn copy_raw(target: &Path, copy: &Path) -> Result<(), SqliteBackupError> {
     let (target, copy) = (target.to_path_buf(), copy.to_path_buf());
-    blocking(move || {
-        for suffix in SIDECARS {
-            let from = with_suffix(&target, suffix);
-            if from.exists() {
-                copy_new(&from, &with_suffix(&copy, suffix))?;
-            }
+    blocking(move || copy_files(&target, &copy)).await
+}
+
+/// The database comes last, so the `.bak` name means that all are there.
+fn copy_files(target: &Path, copy: &Path) -> std::io::Result<()> {
+    for suffix in SIDECARS {
+        let from = with_suffix(target, suffix);
+        if from.exists() {
+            copy_new(&from, &with_suffix(copy, suffix))?;
         }
-        let partial = with_suffix(&copy, PARTIAL);
-        let finished = copy_new(&target, &partial).and_then(|()| publish(&partial, &copy));
-        if finished.is_err() {
-            let _ = std::fs::remove_file(&partial);
-        }
-        finished
-    })
-    .await
+    }
+    let partial = with_suffix(copy, PARTIAL);
+    let finished = copy_new(target, &partial).and_then(|()| publish(&partial, copy));
+    if finished.is_err() {
+        let _ = std::fs::remove_file(&partial);
+    }
+    finished
 }
 
 /// A new owner-only file; fails if anything exists at `path`.
