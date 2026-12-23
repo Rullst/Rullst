@@ -13,16 +13,25 @@ pub struct AgeGateState {
     binding_key: hmac::Key,
 }
 
+/// Reads a required variable; one that is not set is named on standard error,
+/// because `AgeError` does not say which setting is wrong.
+fn setting(name: &str) -> Result<String, AgeError> {
+    std::env::var(name).map_err(|_| {
+        eprintln!("{name} is not set; see AGE_GATE.md");
+        AgeError::InvalidConfiguration
+    })
+}
+
 impl AgeGateState {
     pub(super) async fn from_env() -> Result<Self, AgeError> {
-        let encoded = std::env::var("RULLST_AGE_KEY_HEX").map_err(|_| AgeError::InvalidConfiguration)?;
+        let encoded = setting("RULLST_AGE_KEY_HEX")?;
         if encoded.len() != 64 {
             return Err(AgeError::InvalidConfiguration);
         }
         let key = hex::decode(encoded).map_err(|_| AgeError::InvalidConfiguration)?;
-        let key_id = std::env::var("RULLST_AGE_KEY_ID").map_err(|_| AgeError::InvalidConfiguration)?;
+        let key_id = setting("RULLST_AGE_KEY_ID")?;
         let tokens = ChallengeTokens::new(key_id, &key)?;
-        let database = std::env::var("RULLST_AGE_REPLAY_DATABASE").map_err(|_| AgeError::InvalidConfiguration)?;
+        let database = setting("RULLST_AGE_REPLAY_DATABASE")?;
         let store = __STORE_OPEN__;
         Ok(Self {
             policy: AgePolicy::new(__POLICY_VERSION__, RiskLevel::Low, __MINIMUM_AGE__ )?,

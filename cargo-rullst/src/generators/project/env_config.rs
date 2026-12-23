@@ -41,7 +41,7 @@ pub(crate) const SQLITE_WAL_SETTING: &str = r#"# WAL: reads stop locking the fil
 sqlite_journal_mode = "wal"
 "#;
 
-/// The `[app]` section of a new `Rullst.toml`: the four changes
+/// The `[app]` section of a new `Rullst.toml`: the changes
 /// `behavior = "13.1"` switches on, as `cargo rullst upgrade` lists them.
 const APP_BEHAVIOR_SECTION: &str = r#"[app]
 # Opts in to the Rullst 13.1 defaults:
@@ -52,7 +52,9 @@ const APP_BEHAVIOR_SECTION: &str = r#"[app]
 #   an inline SVG or `window.onload = init` (see [security] waf_body_exempt_fields);
 # - Server::rate_limit answers 429 before the WAF and CSRF checks run;
 # - the CSRF cookie is not set on a response that a shared cache may store
-#   (a Cache-Control without no-store or private, such as max-age=300).
+#   (a Cache-Control without no-store or private, such as max-age=300);
+# - transactions are strict: Orm::transaction reports a failed statement its
+#   closure ignored (PostgreSQL), and Orm::raw refuses COMMIT and ROLLBACK there.
 # https://rullst.github.io/Rullst/book/migration-v13.html#what-app-behavior--131-switches
 behavior = "13.1"
 "#;

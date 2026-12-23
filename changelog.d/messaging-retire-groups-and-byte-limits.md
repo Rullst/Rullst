@@ -8,8 +8,9 @@
   `publish` fail with `CapacityExceeded`. Retiring drops the group's pending,
   in-flight and dead-letter state, revokes its outstanding acknowledgement
   tokens (`LeaseNotFound`) and frees its subscription slot; `purge_terminal`
-  can then remove the messages it held back. Retiring an unknown group changes
-  nothing. The method has a default body returning the new
+  can then remove the messages it held back, once the topic has another group
+  (if the retired group was its last, register one that starts at the latest
+  message first). Retiring an unknown group changes nothing. The method has a default body returning the new
   `MessagingError::Unsupported`, so other implementations still compile.
 - `rullst-messaging`: opt-in byte ceilings,
   `BrokerConfig::with_retained_byte_limit` (a publication that would exceed it

@@ -13,7 +13,3 @@
   line, where it panicked before. `AuditChain::record_event` returns that error
   and does not use up the sequence number. A line reported as lost does not
   appear later.
-- `#[memoize]` again compiles two kinds of function that 13.0 accepted: one
-  whose const parameter is hidden by a `const` item of the same name in its
-  body, and an `async` one that awaits only in an `async` closure whose body has
-  a comma in `::<..>`.

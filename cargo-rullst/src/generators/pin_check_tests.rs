@@ -54,20 +54,19 @@ fn requirements_on_13_1_or_newer_are_current() {
             "{requirement}"
         );
     }
-    // A release candidate pin of the same minor is current, also when the
-    // CLI is a later candidate or the final release.
-    for requirement in ["=13.1.0-rc.1", "=13.1.0-rc.2", "13.1.0-rc.1"] {
+    // The CLI's own release candidate, or a requirement that admits it.
+    for requirement in ["=13.1.0-rc.2", "=13.1.0-rc.3", "13.1.0-rc.1"] {
         assert_eq!(
             verdict(Some(requirement), None, CLI_RC),
             Verdict::Current,
             "{requirement}"
         );
-        assert_eq!(
-            verdict(Some(requirement), None, CLI),
-            Verdict::Current,
-            "{requirement}"
-        );
     }
+    // A patch release adds no items: 13.1.0 is current for a 13.1.1 CLI.
+    assert_eq!(
+        verdict(Some("=13.1.0"), Some("13.1.0"), "13.1.1"),
+        Verdict::Current
+    );
     // `>13.0.0` admits 13.0.1.
     assert!(older(">13.0.0", None, CLI));
 }
@@ -79,7 +78,7 @@ fn a_lock_file_on_the_cli_minor_makes_a_caret_pin_current() {
         Verdict::Current
     );
     assert_eq!(
-        verdict(Some("13"), Some("13.1.0-rc.1"), CLI_RC),
+        verdict(Some("13"), Some("13.1.0-rc.2"), CLI_RC),
         Verdict::Current
     );
     let Verdict::Older(pin) = verdict(Some("13.0.0"), Some("13.0.4"), CLI) else {
@@ -88,6 +87,24 @@ fn a_lock_file_on_the_cli_minor_makes_a_caret_pin_current() {
     assert_eq!(pin.locked.as_deref(), Some("13.0.4"));
     // An unparsable lock version does not count.
     assert!(older("13.0.0", Some("not a version"), CLI));
+}
+
+#[test]
+fn an_earlier_prerelease_of_the_cli_minor_is_older() {
+    // A later candidate may generate code that uses items it added.
+    for cli in [CLI_RC, CLI] {
+        assert!(older("=13.1.0-rc.1", None, cli), "{cli}");
+        assert!(older("=13.1.0-rc.1", Some("13.1.0-rc.1"), cli), "{cli}");
+        assert!(older("13.1.0-rc.1", Some("13.1.0-rc.1"), cli), "{cli}");
+    }
+    let Verdict::Older(pin) = verdict(Some("=13.1.0-rc.1"), None, CLI_RC) else {
+        panic!("an earlier candidate is older");
+    };
+    assert!(
+        pin.to_string()
+            .contains("admits a release older than 13.1.0-rc.2, "),
+        "{pin}"
+    );
 }
 
 #[test]
