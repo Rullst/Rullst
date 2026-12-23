@@ -31,10 +31,6 @@ pub enum AgeError {
     StoreTimeout,
     #[error("replay protection capacity reached")]
     StoreCapacity,
-    /// The store's [`SubjectLimit`](super::SubjectLimit) (13.1.0): this
-    /// subject already holds as many unexpired claims as one may.
-    #[error("this subject holds as many live age claims as one may")]
-    SubjectCapacity,
     #[error("replay protection configuration or schema does not match")]
     StoreConfiguration,
     #[error("server clock moved backwards across age verification")]
@@ -43,4 +39,8 @@ pub enum AgeError {
     MockInProduction,
     #[error("operating-system randomness is unavailable")]
     EntropyUnavailable,
+    /// The store's [`SubjectLimit`](super::SubjectLimit) (13.1.0): this
+    /// subject already holds as many unexpired claims as one may.
+    #[error("this subject holds as many live age claims as one may")]
+    SubjectCapacity,
 }
