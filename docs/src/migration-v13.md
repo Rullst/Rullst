@@ -2239,6 +2239,12 @@ records one you have checked.
   list the path in `waf_body_exempt_paths` as well
   (`V13-SIGNED-WEBHOOK-WAF-BODY`). With the machine endpoint, an unsigned or
   wrongly signed delivery gets `401` before it reaches the billing code.
+  `main` then reads the billing settings before `Server` starts, so in a
+  controller generated before 13.1.0-rc.2 also replace
+  `rullst::RullstConfig::global().environment()` with
+  `rullst::config::project_environment()`: incomplete production settings are
+  then refused at start-up also when only `.env` or `Rullst.toml` selects
+  production.
 - **Provider sign-in of `make:oauth` (review).** Since 13.1.0-rc.2 the
   generated flow stores a challenge only after two budgets in `start`, one
   for all clients together (sized from `MAX_LIVE_CHALLENGES` in
