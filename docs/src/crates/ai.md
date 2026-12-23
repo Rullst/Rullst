@@ -355,7 +355,8 @@ bounded even history, calls the guarded client, and atomically appends the user
 and assistant halves after successful generation. A new message or a response
 that the guardrail refuses is rejected as
 `StatefulChatError::Generation(AiError::BlockedByFirewall(_))`, and neither half
-is stored. `InMemoryChatMemory` is a bounded deterministic offline store.
+is stored: the application would render the response, and a remote image in it
+would load there. `InMemoryChatMemory` is a bounded deterministic offline store.
 
 The stored history passes the guardrail again on every turn, each message on its
 own. An entry it refuses, such as one that an earlier version accepted and
@@ -386,9 +387,12 @@ async fn next_turn(
 
 `StreamingAiClient::stream_chat` and the providers read the mark too, and
 `ChatMemoryEntry::message()` returns messages that carry it. It never applies to
-the last `user` message and what follows it: those fail the call when refused.
-Leave instructions the application writes itself unmarked, so that a refusal of
-one is an error and not an answer given without it. The mark is not serialized.
+the last `user` message and what follows it: those fail the call when refused. Nor
+does it apply to a `system` message: a refused instruction fails the call, marked
+or not, because the model must not answer without it. An application that stores
+its instructions rewrites such a row or sends them from code, and keeps values a
+user chose out of them. The mark is not serialized, and a custom provider that
+rebuilds messages with `Message::new` before it passes them on loses it.
 
 With the opt-in umbrella `ai-sql-memory` feature, `SqlChatMemory` supplies a
 dedicated SQLx Any pool and fixed schema for SQLite, PostgreSQL, MySQL, and

@@ -105,7 +105,8 @@ fn the_service_checks_new_text_before_saving_it_and_marks_replayed_messages() {
     for backend in [ProjectOrmBackend::Sqlx, ProjectOrmBackend::Turso] {
         let service = render_chat_service(backend);
         let order = [
-            "AiGuardrails::prepare(text)?;",
+            "let masked = AiGuardrails::prepare(text)?;",
+            "AiGuardrails::prepare(&masked)?;",
             "self.session.history().await?;",
             "builder = builder.message(message.stored());",
             "builder = builder.user(text);",
@@ -116,6 +117,6 @@ fn the_service_checks_new_text_before_saving_it_and_marks_replayed_messages() {
         .map(|step| only(service, step));
         assert!(order.is_sorted(), "{backend:?}: {order:?}");
         // Replies are saved as received, so nothing judges them.
-        assert_eq!(service.matches("AiGuardrails::").count(), 1);
+        assert_eq!(service.matches("AiGuardrails::").count(), 2);
     }
 }

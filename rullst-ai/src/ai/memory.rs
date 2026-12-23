@@ -455,8 +455,10 @@ where
     /// A user message or a provider response that the guardrail refuses is
     /// rejected with [`StatefulChatError::Generation`] carrying
     /// [`AiError::BlockedByFirewall`], and neither half of the exchange is
-    /// persisted. An empty or oversized response is likewise a `Generation`
-    /// failure.
+    /// persisted. The response is judged although a refused one could now be
+    /// stored and replaced on replay: the application would render it, and a
+    /// remote image in it would load there. An empty or oversized response is
+    /// likewise a `Generation` failure.
     ///
     /// Stored history passes the guardrail again on every turn. An entry it
     /// refuses, such as one an earlier version stored, is replaced in the

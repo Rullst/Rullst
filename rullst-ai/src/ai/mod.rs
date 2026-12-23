@@ -237,11 +237,14 @@ impl Message {
     /// `rullst_ai::guardrail` gives the reason code and the number of
     /// messages replaced, without their text.
     ///
-    /// The mark never applies to the new part of a request: the last `user`
-    /// message and everything after it still fail the call when refused, and
-    /// so does the whole request when it holds no `user` message. Do not mark
-    /// instructions the application writes itself; a refusal of those should
-    /// be an error.
+    /// The mark has no effect on a `system` message: a refused instruction
+    /// fails the call, because the model must not answer without it. It has
+    /// none on the new part of a request either: the last `user` message and
+    /// everything after it fail the call when refused, and so does any refused
+    /// message of a request without a `user` message.
+    ///
+    /// A custom [`AiProvider`] that rebuilds messages with [`Message::new`]
+    /// before it passes them to another provider loses the mark.
     ///
     /// ```
     /// use rullst_ai::Message;

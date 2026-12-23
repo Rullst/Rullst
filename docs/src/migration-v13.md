@@ -2772,7 +2772,8 @@ every later turn of that conversation fails with
 
 - **`StatefulChat` of `rullst-ai`** needs no change. Since 13.1.0-rc.2 it
   sends the placeholder `[This earlier message is not available.]`, with the
-  same role, for a stored message the guardrail refuses. The refused text
+  same role, for a stored message the guardrail refuses. It keeps no `system`
+  messages. The refused text
   does not reach the provider, the stored row keeps its text, and an `info`
   event of the `tracing` target `rullst_ai::guardrail` gives the reason code
   and the number of messages replaced, without their text. A new message is
@@ -2791,8 +2792,10 @@ every later turn of that conversation fails with
   loop:
 
   ```rust,ignore
-  // Checked before it is saved: a refused message is never stored.
-  AiGuardrails::prepare(text)?;
+  // Judged before it is saved, as the client judges it and, with
+  // personal data masked, as a built-in provider then does.
+  let masked = AiGuardrails::prepare(text)?;
+  AiGuardrails::prepare(&masked)?;
   let history = self.session.history().await?;
   let mut builder = self.client.chat();
   for message in history {
@@ -2807,18 +2810,22 @@ every later turn of that conversation fails with
   ```
 
   The rest of the method stays as it is. Rows need no migration. The
-  generated service writes no `system` rows; if your application keeps its
-  instructions in such rows, a refused one is replaced too, and the model
-  answers without it. To get an error instead, leave out `.stored()` for that
-  role, or send the instructions from code with `builder.system(…)`.
+  generated service writes no `system` rows. If your application keeps its
+  instructions in such rows, a refused one still fails every turn, marked or
+  not, because the model must not answer without it: rewrite the row, or
+  delete it and send the instructions from code with `builder.system(…)`.
+  Keep values a user chose, such as a display name, out of instructions. The
+  service does not judge replies, so the page that shows them must
+  [not load remote content](cli_reference.md#cargo-rullst-makechat-session).
 - **Your own code that sends stored messages**, through `AiClient::chat()`,
   `StreamingAiClient::stream_chat` or a provider, marks each of them with
   `Message::stored()`. `ChatMemoryEntry::message()` returns them marked. The
   mark does not apply to the last `user` message and what follows it, which
   still fail the call when refused, so an application may save the new message
-  first and mark the whole history it then loads. Do not mark instructions
-  the application writes itself: without the mark a refused instruction is an
-  error, with it the model would answer without that instruction.
+  first and mark the whole history it then loads. Nor does it apply to a
+  `system` message: a refused instruction is always an error. A custom
+  provider that rebuilds messages with `Message::new` before it passes them to
+  another provider loses the mark.
 
 ### `rullst-ai`
 

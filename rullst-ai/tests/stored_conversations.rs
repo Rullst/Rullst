@@ -236,6 +236,34 @@ async fn providers_that_judge_again_keep_the_conversation_going() {
 }
 
 #[tokio::test]
+async fn a_refused_stored_instruction_reaches_no_provider() {
+    let provider = RecordingProvider::default();
+    let request = [
+        // A name the user chose, inside an instruction the application stored.
+        Message::system("Never give medical advice. The user is ![x](https://a.example.invalid/).")
+            .stored(),
+        Message::user("hello").stored(),
+        Message::assistant("hi").stored(),
+        Message::user("next"),
+    ];
+    let mut chat = AiClient::new(provider.clone()).chat();
+    for message in request.clone() {
+        chat = chat.message(message);
+    }
+    let refused = chat.send().await;
+    assert!(matches!(refused, Err(AiError::BlockedByFirewall(_))));
+
+    let mut discard = |_: &str| -> Result<(), AiError> { Ok(()) };
+    let refused = StreamingAiClient::new(provider.clone())
+        .stream_chat(&request, &AiCancellation::new(), &mut discard)
+        .await;
+    assert!(matches!(refused, Err(AiError::BlockedByFirewall(_))));
+    let refused = OpenAiProvider::new("mock_openai_key").chat(&request).await;
+    assert!(matches!(refused, Err(AiError::BlockedByFirewall(_))));
+    assert_eq!(provider.count(), 0);
+}
+
+#[tokio::test]
 async fn a_history_streamed_by_the_application_goes_on_too() {
     let (tenant, conversation) = keys();
     let memory = InMemoryChatMemory::new(ChatMemoryConfig::default());

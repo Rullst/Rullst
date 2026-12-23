@@ -329,8 +329,10 @@ impl StatefulChat {
     pub async fn send(&self, text: &str) -> Result<String, StatefulChatError> {
         let _send_guard = self.send_lock.lock().await;
         if self.session.id == 0 { return Err(StatefulChatError::UnsavedSession); }
-        // Checked before it is saved: a refused message is never stored.
-        AiGuardrails::prepare(text)?;
+        // Judged before it is saved, as the client judges it and, with
+        // personal data masked, as a built-in provider then does.
+        let masked = AiGuardrails::prepare(text)?;
+        AiGuardrails::prepare(&masked)?;
         let history = self.session.history().await?;
         let mut builder = self.client.chat();
         for message in history {
@@ -341,7 +343,8 @@ impl StatefulChat {
                 role => return Err(StatefulChatError::InvalidHistoryRole(role.to_string())),
             };
             // `stored()`: the request carries a placeholder for an earlier
-            // message the guardrail refuses, so the conversation goes on.
+            // user or assistant message the guardrail refuses, so the
+            // conversation goes on. A refused `system` message is an error.
             builder = builder.message(message.stored());
         }
         builder = builder.user(text);
@@ -354,6 +357,8 @@ impl StatefulChat {
             snapshot: rullst::db::RowSnapshot::default(),
         };
         user_message.save().await?;
+        // The reply is saved and returned without a check: the page that
+        // shows it must escape it, or sanitize it and drop remote images.
         let response = builder.send().await?;
         let mut assistant_message = ChatMessage {
             id: 0,
@@ -414,8 +419,10 @@ impl StatefulChat {
     pub async fn send(&self, text: &str) -> Result<String, StatefulChatError> {
         let _send_guard = self.send_lock.lock().await;
         if self.session.id == 0 { return Err(StatefulChatError::UnsavedSession); }
-        // Checked before it is saved: a refused message is never stored.
-        AiGuardrails::prepare(text)?;
+        // Judged before it is saved, as the client judges it and, with
+        // personal data masked, as a built-in provider then does.
+        let masked = AiGuardrails::prepare(text)?;
+        AiGuardrails::prepare(&masked)?;
         let history = self.session.history().await?;
         let mut builder = self.client.chat();
         for message in history {
@@ -426,7 +433,8 @@ impl StatefulChat {
                 role => return Err(StatefulChatError::InvalidHistoryRole(role.to_string())),
             };
             // `stored()`: the request carries a placeholder for an earlier
-            // message the guardrail refuses, so the conversation goes on.
+            // user or assistant message the guardrail refuses, so the
+            // conversation goes on. A refused `system` message is an error.
             builder = builder.message(message.stored());
         }
         builder = builder.user(text);
@@ -438,6 +446,8 @@ impl StatefulChat {
             created_at: unix_timestamp(),
         };
         user_message.save().await?;
+        // The reply is saved and returned without a check: the page that
+        // shows it must escape it, or sanitize it and drop remote images.
         let response = builder.send().await?;
         let mut assistant_message = ChatMessage {
             id: 0,

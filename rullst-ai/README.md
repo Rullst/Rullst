@@ -471,7 +471,8 @@ message is stored. Stored history passes the guardrail again on every turn;
 since 13.1.0-rc.2 an entry it refuses, such as one an earlier version stored, is
 replaced in the request by a fixed placeholder with the same role and the turn
 goes on. An application that keeps its own history marks the messages it sends
-again with `Message::stored()` for the same behaviour.
+again with `Message::stored()` for the same behaviour; a refused `system`
+message still fails the call.
 
 `InMemoryChatMemory` is a deterministic bounded offline implementation. The
 opt-in `sql-memory` feature adds `SqlChatMemory` for SQLite, PostgreSQL, MySQL,
