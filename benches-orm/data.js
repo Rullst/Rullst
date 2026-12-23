@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798049965331,
+  "lastUpdate": 1798054029886,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst ORM Benchmark": [
@@ -135869,6 +135869,210 @@ window.BENCHMARK_DATA = {
             "name": "orm_comparison/sqlite/insert_delete/seaorm",
             "value": 398071,
             "range": "± 97920",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b2281ad05c23117664e7cc8998c18c3c4c2bc62f",
+          "message": "fix(security): exact MFA attempt limit, connect errors without body values, stricter ID tokens (#1151)\n\n* fix(cli): issue one reset token per cooldown under parallel requests\n\nThe generated `issue` read the last request and then replaced its row; on\nMySQL and MariaDB parallel requests all passed the read. A conditional DELETE\nand the primary key now decide.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): make the make:mfa attempt limit exact under parallel requests\n\nA new sign-in changes the live challenge with one conditional UPDATE that\nwrites neither attempts nor expiry. The disable form and the new\n`verify_step_up` count in the same row, and a challenge ends with the\naccount's session epoch. The relational CLI check runs the generated handlers\nunder parallel requests.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(connect): check nbf and require a single issuer in ID tokens\n\nnbf is optional and gets the 60-second leeway of exp and iat.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(connect): keep response body values out of errors\n\nA body in no recognized error format is described by its field names or its\nkind and size; a decoding error names the field or the expected type.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(security): say how a cached single-page app gets the CSRF cookie\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(connect): do not quote an unknown ID token algorithm\n\nThe error for an ID token header that cannot be read has a fixed text. An\nOAuth error without a description says so, and tests cover a null nbf.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): bind the second sign-in step to the checked account row\n\nThe generated sign-ins call second_step_at with the session epoch of the row\nwhose password or provider identity was checked. A statement that the database\nundid to end a deadlock or serialization conflict runs once more.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* feat(cli): report earlier MFA and reset limits in cargo rullst upgrade\n\nAdds V13-MFA-ATTEMPT-LIMIT and V13-PASSWORD-RESET-COOLDOWN and updates the\nmanual steps of the migration guide to the final generated code.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(migration): complete the by-hand steps of the MFA attempt limit\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(connect): build the JSON error constructor only where it is used\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T16:16:52-03:00",
+          "tree_id": "372df0505a563c8ebce593624a88c520251fc82f",
+          "url": "https://github.com/Rullst/Rullst/commit/b2281ad05c23117664e7cc8998c18c3c4c2bc62f"
+        },
+        "date": 1798054028633,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "cpu/validate_identifier/short",
+            "value": 10,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/qualified",
+            "value": 15,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/invalid",
+            "value": 35,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/to_json/user",
+            "value": 216,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/from_json/user",
+            "value": 273,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/query_builder/build",
+            "value": 262,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/save/insert",
+            "value": 1799875,
+            "range": "± 2380860",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/find_by_id",
+            "value": 35388,
+            "range": "± 585",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/where_eq_first",
+            "value": 38653,
+            "range": "± 318",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/count",
+            "value": 33997,
+            "range": "± 1324",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/all_limit_10",
+            "value": 45051,
+            "range": "± 1216",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/1",
+            "value": 35963,
+            "range": "± 486",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/10",
+            "value": 45154,
+            "range": "± 477",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/50",
+            "value": 127428,
+            "range": "± 1960",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/100",
+            "value": 233427,
+            "range": "± 11684",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/rullst",
+            "value": 58721,
+            "range": "± 922",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/diesel",
+            "value": 2635,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/seaorm",
+            "value": 78406,
+            "range": "± 2073",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/rullst",
+            "value": 59196,
+            "range": "± 1910",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/diesel",
+            "value": 2920,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/seaorm",
+            "value": 80692,
+            "range": "± 3225",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/rullst",
+            "value": 58215,
+            "range": "± 1029",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/diesel",
+            "value": 2246,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/seaorm",
+            "value": 72951,
+            "range": "± 2256",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/rullst",
+            "value": 62525,
+            "range": "± 1163",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/diesel",
+            "value": 4972,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/seaorm",
+            "value": 80812,
+            "range": "± 6834",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/rullst",
+            "value": 269917,
+            "range": "± 39994",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/diesel",
+            "value": 84996,
+            "range": "± 65008",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/seaorm",
+            "value": 240364,
+            "range": "± 37247",
             "unit": "ns/iter"
           }
         ]
