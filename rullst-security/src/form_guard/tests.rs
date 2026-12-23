@@ -323,10 +323,11 @@ fn text_shaped_like_a_domain_with_a_path_is_reported() {
 
 #[test]
 fn long_text_is_read_in_linear_time() {
-    let start = std::time::Instant::now();
     for unit in ["a", ".", "/", "a.", "a/", "www", "://", "a.b/", "@a.me/"] {
-        assert!(!contains_link(&unit.repeat(200_000)), "{unit}");
+        let text = unit.repeat(50_000);
+        let start = std::time::Instant::now();
+        assert!(!contains_link(&text), "{unit}");
+        // Milliseconds when linear; a quadratic scan takes over ten seconds.
+        assert!(start.elapsed() < Duration::from_secs(3), "{unit}");
     }
-    // Quadratic scans of these texts take minutes.
-    assert!(start.elapsed() < Duration::from_secs(20));
 }
