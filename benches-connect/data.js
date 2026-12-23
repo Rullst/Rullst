@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798037375587,
+  "lastUpdate": 1798038579444,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -20004,6 +20004,36 @@ window.BENCHMARK_DATA = {
           {
             "name": "github_provider_creation",
             "value": 252,
+            "range": "± 7",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f9bd6f36e07aeb7acd5807284a31e1b483e2a6d2",
+          "message": "test(ai): measure the growth of a check again when a busy machine slows it (#1148)\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T11:52:58-03:00",
+          "tree_id": "879e5a3116e363f60edefab4a590472a9dc95885",
+          "url": "https://github.com/Rullst/Rullst/commit/f9bd6f36e07aeb7acd5807284a31e1b483e2a6d2"
+        },
+        "date": 1798038578322,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 270,
             "range": "± 7",
             "unit": "ns/iter"
           }
