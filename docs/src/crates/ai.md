@@ -391,7 +391,10 @@ the last `user` message and what follows it: those fail the call when refused. N
 does it apply to a `system` message: a refused instruction fails the call, marked
 or not, because the model must not answer without it. An application that stores
 its instructions rewrites such a row or sends them from code, and keeps values a
-user chose out of them. The mark is not serialized, and a custom provider that
+user chose out of them. Code is the better place: a stored instruction is sent
+only while it is in the history window. The service of `make:chat-session` sends
+the newest 100 rows, so a `system` row, refused or not, is no longer sent once
+100 newer rows exist. The mark is not serialized, and a custom provider that
 rebuilds messages with `Message::new` before it passes them on loses it.
 
 With the opt-in umbrella `ai-sql-memory` feature, `SqlChatMemory` supplies a

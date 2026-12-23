@@ -1136,7 +1136,7 @@ persists it before provider dispatch and persists the assistant response only
 after success. A message this check refuses is returned as an error and not
 persisted; an earlier user or assistant message that the guardrail refuses when
 it is sent again is replaced in the request by a fixed placeholder, and a
-refused `system` row fails the call (since 13.1.0-rc.2; a service generated
+refused `system` row fails the call before anything is saved (since 13.1.0-rc.2; a service generated
 earlier needs [an edit](migration-v13.md#stored-conversations)). Database and
 provider failures are returned as `StatefulChatError`; they are never silently
 discarded. Multi-process ordering, tenant authorization, retention and deletion

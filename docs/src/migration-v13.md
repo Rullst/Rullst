@@ -2782,25 +2782,36 @@ every later turn of that conversation fails with
   code and is not rewritten. It also saves the user's message before the
   guardrail sees it (13.0.0 did too), so a refused message stays in the
   history. Edit `src/ai/chat_service.rs` in two places. Import
-  `AiGuardrails` and `Message`:
+  `AiGuardrails` and `Message`, and add a function:
 
   ```rust,ignore
   use rullst::ai::{AiClient, AiError, AiGuardrails, Message};
+
+  /// Judges a text as the client does and, with personal data masked, as a
+  /// built-in provider then does.
+  fn judge(text: &str) -> Result<(), AiError> {
+      let masked = AiGuardrails::prepare(text)?;
+      AiGuardrails::prepare(&masked)?;
+      Ok(())
+  }
   ```
 
   and in `send` replace the lines from `let history` to the end of the `for`
   loop:
 
   ```rust,ignore
-  // Judged before it is saved, as the client judges it and, with
-  // personal data masked, as a built-in provider then does.
-  let masked = AiGuardrails::prepare(text)?;
-  AiGuardrails::prepare(&masked)?;
+  // Judged before it is saved: a refused message leaves no row.
+  judge(text)?;
   let history = self.session.history().await?;
   let mut builder = self.client.chat();
   for message in history {
       let message = match message.role.as_str() {
-          "system" => Message::system(message.content),
+          "system" => {
+              // A refused instruction is an error, and no row is saved
+              // that would move it out of the newest 100.
+              judge(&message.content)?;
+              Message::system(message.content)
+          }
           "user" => Message::user(message.content),
           "assistant" => Message::assistant(message.content),
           role => return Err(StatefulChatError::InvalidHistoryRole(role.to_string())),
@@ -2811,9 +2822,12 @@ every later turn of that conversation fails with
 
   The rest of the method stays as it is. Rows need no migration. The
   generated service writes no `system` rows. If your application keeps its
-  instructions in such rows, a refused one still fails every turn, marked or
-  not, because the model must not answer without it: rewrite the row, or
-  delete it and send the instructions from code with `builder.system(…)`.
+  instructions in such rows, a refused one in the window fails every turn,
+  before the user's message is saved, because the model must not answer
+  without it: rewrite the row, or delete it and send the instructions from
+  code. Instructions belong in code in any case: the service sends the newest
+  100 rows, so any `system` row, refused or not, is no longer sent once 100
+  newer rows exist. Add them with `builder.system(…)` before the loop.
   Keep values a user chose, such as a display name, out of instructions. The
   service does not judge replies, so the page that shows them must
   [not load remote content](cli_reference.md#cargo-rullst-makechat-session).

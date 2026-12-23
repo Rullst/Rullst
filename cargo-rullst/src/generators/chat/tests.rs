@@ -107,7 +107,9 @@ fn the_service_checks_new_text_before_saving_it_and_marks_replayed_messages() {
         let order = [
             "let masked = AiGuardrails::prepare(text)?;",
             "AiGuardrails::prepare(&masked)?;",
+            "judge(text)?;",
             "self.session.history().await?;",
+            "judge(&message.content)?;",
             "builder = builder.message(message.stored());",
             "builder = builder.user(text);",
             "user_message.save().await?;",
