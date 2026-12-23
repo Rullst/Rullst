@@ -319,17 +319,18 @@ fn after_expression(mut tokens: &[TokenTree]) -> &[TokenTree] {
 /// What follows the `>` that closes the generics that `tokens` start in, or
 /// `tokens` themselves when nothing closes them. The `>` of `->` does not.
 fn after_generics(tokens: &[TokenTree]) -> &[TokenTree] {
-    let (mut open, mut arrow) = (1, false);
-    for (index, token) in tokens.iter().enumerate() {
+    let (mut open, mut arrow, mut rest) = (1, false, tokens);
+    while let Some((token, after)) = rest.split_first() {
         if is_punct(token, '<') {
             open += 1;
         } else if is_punct(token, '>') && !arrow {
             open -= 1;
         }
         if open == 0 {
-            return &tokens[index + 1..];
+            return after;
         }
         arrow = is_punct(token, '-');
+        rest = after;
     }
     tokens
 }
@@ -379,6 +380,7 @@ mod tests {
             ("run(async |x| own::<A<u8, B<u8>>, u8>(x).await, 1)", false),
             ("run(async |x| own::<A<u8>, u8>(x), y.await)", true),
             ("run(async |x| own::<fn(u8) -> u8, u8>(x).await, 1)", false),
+            ("run(async |x| own::<u8,>(x).await, 1)", false),
             ("run(async |x| own::<u8>(x); y.await)", true),
             ("run(async |x| x::<u8, y.await)", true),
             ("run(async |x| x < 1, y.await > 2)", true),
