@@ -93,3 +93,29 @@ fn sqlx_chat_models_track_dirty_columns_and_turso_models_declare_full_row_saves(
     );
     assert!(!render_chat_service(ProjectOrmBackend::Turso).contains("RowSnapshot"));
 }
+
+/// The byte offset of `needle`, which `service` holds exactly once.
+fn only(service: &str, needle: &str) -> usize {
+    assert_eq!(service.matches(needle).count(), 1, "{needle}");
+    service.find(needle).unwrap_or_default()
+}
+
+#[test]
+fn the_service_checks_new_text_before_saving_it_and_marks_replayed_messages() {
+    for backend in [ProjectOrmBackend::Sqlx, ProjectOrmBackend::Turso] {
+        let service = render_chat_service(backend);
+        let order = [
+            "AiGuardrails::prepare(text)?;",
+            "self.session.history().await?;",
+            "builder = builder.message(message.stored());",
+            "builder = builder.user(text);",
+            "user_message.save().await?;",
+            "let response = builder.send().await?;",
+            "assistant_message.save().await?;",
+        ]
+        .map(|step| only(service, step));
+        assert!(order.is_sorted(), "{backend:?}: {order:?}");
+        // Replies are saved as received, so nothing judges them.
+        assert_eq!(service.matches("AiGuardrails::").count(), 1);
+    }
+}

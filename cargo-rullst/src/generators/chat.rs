@@ -286,7 +286,7 @@ pub fn unix_timestamp() -> i64 {
 
 const SQLX_SERVICE: &str = r#"use crate::models::chat::{ChatMessage, ChatSession, unix_timestamp};
 // rullst-upgrade: reviewed V13-AI-GUARDRAIL-IMAGES: a refused message reaches the caller as `AiError`
-use rullst::ai::{AiClient, AiError};
+use rullst::ai::{AiClient, AiError, AiGuardrails, Message};
 
 pub struct StatefulChat {
     session: ChatSession,
@@ -329,15 +329,20 @@ impl StatefulChat {
     pub async fn send(&self, text: &str) -> Result<String, StatefulChatError> {
         let _send_guard = self.send_lock.lock().await;
         if self.session.id == 0 { return Err(StatefulChatError::UnsavedSession); }
+        // Checked before it is saved: a refused message is never stored.
+        AiGuardrails::prepare(text)?;
         let history = self.session.history().await?;
         let mut builder = self.client.chat();
         for message in history {
-            builder = match message.role.as_str() {
-                "system" => builder.system(message.content),
-                "user" => builder.user(message.content),
-                "assistant" => builder.assistant(message.content),
+            let message = match message.role.as_str() {
+                "system" => Message::system(message.content),
+                "user" => Message::user(message.content),
+                "assistant" => Message::assistant(message.content),
                 role => return Err(StatefulChatError::InvalidHistoryRole(role.to_string())),
             };
+            // `stored()`: the request carries a placeholder for an earlier
+            // message the guardrail refuses, so the conversation goes on.
+            builder = builder.message(message.stored());
         }
         builder = builder.user(text);
         let mut user_message = ChatMessage {
@@ -366,7 +371,7 @@ impl StatefulChat {
 
 const TURSO_SERVICE: &str = r#"use crate::models::chat::{ChatMessage, ChatSession, unix_timestamp};
 // rullst-upgrade: reviewed V13-AI-GUARDRAIL-IMAGES: a refused message reaches the caller as `AiError`
-use rullst::ai::{AiClient, AiError};
+use rullst::ai::{AiClient, AiError, AiGuardrails, Message};
 
 pub struct StatefulChat {
     session: ChatSession,
@@ -409,15 +414,20 @@ impl StatefulChat {
     pub async fn send(&self, text: &str) -> Result<String, StatefulChatError> {
         let _send_guard = self.send_lock.lock().await;
         if self.session.id == 0 { return Err(StatefulChatError::UnsavedSession); }
+        // Checked before it is saved: a refused message is never stored.
+        AiGuardrails::prepare(text)?;
         let history = self.session.history().await?;
         let mut builder = self.client.chat();
         for message in history {
-            builder = match message.role.as_str() {
-                "system" => builder.system(message.content),
-                "user" => builder.user(message.content),
-                "assistant" => builder.assistant(message.content),
+            let message = match message.role.as_str() {
+                "system" => Message::system(message.content),
+                "user" => Message::user(message.content),
+                "assistant" => Message::assistant(message.content),
                 role => return Err(StatefulChatError::InvalidHistoryRole(role.to_string())),
             };
+            // `stored()`: the request carries a placeholder for an earlier
+            // message the guardrail refuses, so the conversation goes on.
+            builder = builder.message(message.stored());
         }
         builder = builder.user(text);
         let mut user_message = ChatMessage {

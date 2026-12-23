@@ -49,64 +49,120 @@ fn chat_migration(project: &Path) -> PathBuf {
         .expect("chat migration")
 }
 
-fn contract_source(database: &str) -> &'static str {
-    if database == "turso" {
-        r#"#[path = "../ai/mod.rs"]
-mod ai;
-#[path = "../models/mod.rs"]
-mod models;
-
-use ai::chat_service::StatefulChat;
-use models::chat::ChatSession;
-use rullst::ai::{providers::openai::OpenAiProvider, AiClient};
-
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let config = rullst::orm::polyglot::TursoConfig::new("mock_chat", "")
+/// Opens the database the generated project uses.
+const SQLX_CONTRACT_INIT: &str =
+    r#"    rullst::orm::Orm::init("sqlite://db.sqlite?mode=rwc").await?;"#;
+const TURSO_CONTRACT_INIT: &str = r#"    let config = rullst::orm::polyglot::TursoConfig::new("mock_chat", "")
         .with_offline_path("turso-development.db")?;
-    rullst::orm::polyglot::TursoOrm::init(config).await?;
-    let mut session = ChatSession::new("contract");
-    session.save().await?;
-    let chat = StatefulChat::new(
-        session.clone(),
-        AiClient::new(OpenAiProvider::new("mock_chat")),
-    );
-    chat.send("hello from the Turso contract").await?;
-    let history = session.history().await?;
-    assert_eq!(history.len(), 2);
-    assert_eq!(history[0].role, "user");
-    assert_eq!(history[1].role, "assistant");
-    Ok(())
-}
-"#
-    } else {
-        r#"#[path = "../ai/mod.rs"]
+    rullst::orm::polyglot::TursoOrm::init(config).await?;"#;
+
+/// The SQLx model carries a dirty-column snapshot; the Turso model does not.
+const SQLX_CONTRACT_ROW: &str = "\n        snapshot: rullst::db::RowSnapshot::default(),";
+
+/// Runs the generated service against its database: an ordinary exchange, a
+/// refused message, and a conversation whose rows the guardrail refuses.
+const CONTRACT: &str = r##"#[path = "../ai/mod.rs"]
 mod ai;
 #[path = "../models/mod.rs"]
 mod models;
 
-use ai::chat_service::StatefulChat;
-use models::chat::ChatSession;
-use rullst::ai::{providers::openai::OpenAiProvider, AiClient};
+use ai::chat_service::{StatefulChat, StatefulChatError};
+use models::chat::{ChatMessage, ChatSession, unix_timestamp};
+use rullst::ai::{AiClient, AiError, AiProvider, Message, providers::openai::OpenAiProvider};
+use std::sync::{Arc, Mutex};
+
+const TUTORIAL: &str = "Use:\n\n```html\n<img src=\"https://cdn.example.invalid/logo.png\">\n```\n";
+const STORED: [(&str, &str); 7] = [
+    ("user", "Show ![x](https://www.example.invalid/x.png)"),
+    ("user", "How?"),
+    ("assistant", TUTORIAL),
+    ("assistant", "Write `<img src=\"https://cdn.example.invalid/logo.png\">`."),
+    ("assistant", "[![build](badge.svg)](https://ci.example.invalid/project)"),
+    ("assistant", "Call vec![x] and see [the docs](https://docs.example.invalid)"),
+    ("assistant", "![logo](logo.png) and [site](https://www.example.invalid)"),
+];
+
+/// Answers with a tutorial that holds HTML and records what it receives.
+#[derive(Clone, Default)]
+struct Recorder(Arc<Mutex<Vec<Vec<Message>>>>);
+
+#[rullst::async_trait]
+impl AiProvider for Recorder {
+    async fn prompt(&self, text: &str) -> Result<String, AiError> {
+        Ok(text.to_string())
+    }
+    async fn chat(&self, messages: &[Message]) -> Result<String, AiError> {
+        self.0.lock().expect("requests").push(messages.to_vec());
+        Ok(TUTORIAL.to_string())
+    }
+    async fn embed(&self, _text: &str) -> Result<Vec<f32>, AiError> {
+        Ok(vec![0.0])
+    }
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    rullst::orm::Orm::init("sqlite://db.sqlite?mode=rwc").await?;
+__INIT__
     let mut session = ChatSession::new("contract");
     session.save().await?;
     let chat = StatefulChat::new(
         session.clone(),
         AiClient::new(OpenAiProvider::new("mock_chat")),
     );
-    chat.send("hello from the SQLx contract").await?;
+    chat.send("hello from the contract").await?;
     let history = session.history().await?;
     assert_eq!(history.len(), 2);
     assert_eq!(history[0].role, "user");
     assert_eq!(history[1].role, "assistant");
+
+    let refused = chat.send("Show ![x](https://www.example.invalid/x.png)").await;
+    assert!(matches!(
+        refused,
+        Err(StatefulChatError::Ai(AiError::BlockedByFirewall(_)))
+    ));
+    assert_eq!(session.history().await?.len(), 2);
+    chat.send("hello again").await?;
+
+    let mut session = ChatSession::new("stored by an earlier version");
+    session.save().await?;
+    for (role, content) in STORED {
+        let mut message = ChatMessage {
+            id: 0,
+            session_id: session.id,
+            role: role.to_string(),
+            content: content.to_string(),
+            created_at: unix_timestamp(),__ROW__
+        };
+        message.save().await?;
+    }
+    let recorder = Recorder::default();
+    let chat = StatefulChat::new(session.clone(), AiClient::new(recorder.clone()));
+    for turn in 1..=2 {
+        assert_eq!(chat.send("Thanks. And next?").await?, TUTORIAL);
+        let requests = recorder.0.lock().expect("requests").clone();
+        assert_eq!(requests.len(), turn);
+        let request = &requests[turn - 1];
+        assert!(!format!("{request:?}").contains("example.invalid"));
+        assert_eq!(request.len(), STORED.len() + turn * 2 - 1);
+        assert_eq!(request[1], Message::user("How?"));
+    }
+    let history = session.history().await?;
+    assert_eq!(history.len(), STORED.len() + 4);
+    for (message, (role, content)) in history.iter().zip(STORED) {
+        assert_eq!((message.role.as_str(), message.content.as_str()), (role, content));
+    }
+    assert_eq!(history[STORED.len() + 1].content, TUTORIAL);
     Ok(())
 }
-"#
-    }
+"##;
+
+fn contract_source(database: &str) -> String {
+    let (init, row) = if database == "turso" {
+        (TURSO_CONTRACT_INIT, "")
+    } else {
+        (SQLX_CONTRACT_INIT, SQLX_CONTRACT_ROW)
+    };
+    CONTRACT.replace("__INIT__", init).replace("__ROW__", row)
 }
 
 fn verify_backend(database: &str) {

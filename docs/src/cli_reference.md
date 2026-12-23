@@ -1131,8 +1131,12 @@ cargo rullst db:migrate
 
 Save the generated `ChatSession` before constructing `StatefulChat`. Each
 service instance serializes concurrent sends, restores at most the newest 100
-messages in chronological order, persists the user message before provider
-dispatch and persists the assistant response only after success. Database and
+messages in chronological order, checks the user message with the AI guardrail,
+persists it before provider dispatch and persists the assistant response only
+after success. A refused message is returned as an error and not persisted; an
+earlier message that the guardrail refuses when it is sent again is replaced in
+the request by a fixed placeholder (since 13.1.0-rc.2; a service generated
+earlier needs [an edit](migration-v13.md#stored-conversations)). Database and
 provider failures are returned as `StatefulChatError`; they are never silently
 discarded. Multi-process ordering, tenant authorization, retention and deletion
 remain application responsibilities. The command refuses to overwrite an
