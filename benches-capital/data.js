@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797990003435,
+  "lastUpdate": 1797993259950,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -24654,6 +24654,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/parse_status_past_due",
             "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 5,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2ebccb8458a879596a3465a476cb5c039ff902e5",
+          "message": "docs: teach the 13.1 HTTP re-exports and describe the html! raw-text guards one way (#1106)\n\n* docs: teach the 13.1 HTTP re-exports and describe the html! raw-text guards one way\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(frontend): use a plain nonce value in the html! example\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(ci): run the workspace test shards on bash 3.2\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(cli): format only the generated project\n\n`cargo fmt --all` also passed every file of the path dependencies, which\nexceeds the length of a Windows command line.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T22:45:43-03:00",
+          "tree_id": "d55eebab5610aeb26a1ef45e93a29bb9c0b050c6",
+          "url": "https://github.com/Rullst/Rullst/commit/2ebccb8458a879596a3465a476cb5c039ff902e5"
+        },
+        "date": 1797993259175,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 16,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 17,
             "range": "± 0",
             "unit": "ns/iter"
           },
