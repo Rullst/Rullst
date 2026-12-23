@@ -94,7 +94,7 @@ pub fn generate_delete_all_methods(parsed: &ParsedModel) -> TokenStream {
         "delete_all",
         &[],
         quote! {
-            rullst_orm::dispatch_executor!(pool, |pool| self.delete_all_with_tx_internal(pool).await)
+            rullst_orm::dispatch_executor!(@orm pool, |pool| self.delete_all_with_tx_internal(pool).await)
         },
     );
     let delete_all_with_tx_traced = instrument_query(

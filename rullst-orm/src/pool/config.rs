@@ -77,6 +77,7 @@ pub struct OrmConfig {
     max_connections: Option<u32>,
     query_timeout_secs: Option<u64>,
     single_statement_save: Option<bool>,
+    strict_transactions: Option<bool>,
 }
 
 /// Largest query timeout [`OrmConfig::with_query_timeout_secs`] accepts: one
@@ -142,6 +143,21 @@ impl OrmConfig {
         self.single_statement_save
     }
 
+    /// Turns strict transactions on or off, as
+    /// [`Orm::set_strict_transactions`] does, once the pool has connected.
+    /// Without it the switch stays as it is (off unless the application
+    /// changed it). `Server` and Artisan turn it on for
+    /// `[app] behavior = "13.1"`. Added in 13.1.0-rc.2.
+    pub const fn with_strict_transactions(mut self, enabled: bool) -> Self {
+        self.strict_transactions = Some(enabled);
+        self
+    }
+
+    /// The choice of [`Self::with_strict_transactions`], if any.
+    pub const fn strict_transactions(&self) -> Option<bool> {
+        self.strict_transactions
+    }
+
     /// Fails with `Error::Validation` when a chosen value is out of range.
     pub(super) fn validate(&self) -> Result<(), crate::Error> {
         if self.max_connections == Some(0) {
@@ -180,10 +196,11 @@ impl Orm {
     /// while the mode changes, or the filesystem or VFS has no shared memory.
     ///
     /// A pool size or query timeout out of range fails with
-    /// `Error::Validation` before connecting. The query timeout and the
-    /// single-statement save are set only once the pool is initialized, so a
-    /// later [`Orm::set_query_timeout`] or [`Orm::set_single_statement_save`]
-    /// call replaces them.
+    /// `Error::Validation` before connecting. The query timeout, the
+    /// single-statement save and strict transactions are set only once the
+    /// pool is initialized, so a later [`Orm::set_query_timeout`],
+    /// [`Orm::set_single_statement_save`] or
+    /// [`Orm::set_strict_transactions`] call replaces them.
     pub async fn init_with_config(
         database_url: &str,
         config: OrmConfig,
@@ -216,6 +233,9 @@ impl Orm {
         }
         if let Some(enabled) = config.single_statement_save {
             crate::schema::set_single_statement_save(enabled);
+        }
+        if let Some(enabled) = config.strict_transactions {
+            Self::set_strict_transactions(enabled);
         }
         Ok(())
     }

@@ -622,6 +622,7 @@ pub async fn rullst_labs::sqlite::SqliteLabs::abandon_attempt(&self, job: &rulls
 pub async fn rullst_labs::sqlite::SqliteLabs::cancel<A: rullst_labs::Authorization>(&self, auth: &A, actor: &rullst_labs::Reference, scope: &rullst_labs::Scope, id: &rullst_labs::Reference, revision: i64) -> core::result::Result<rullst_labs::sqlite::JobView, rullst_labs::LabError>
 pub async fn rullst_labs::sqlite::SqliteLabs::claim_next(&self) -> core::result::Result<core::option::Option<rullst_labs::sqlite::LeasedJob>, rullst_labs::LabError>
 pub async fn rullst_labs::sqlite::SqliteLabs::cleanup_candidates(&self, limit: u32) -> core::result::Result<alloc::vec::Vec<rullst_labs::sqlite::CleanupJob>, rullst_labs::LabError>
+pub async fn rullst_labs::sqlite::SqliteLabs::cleanup_candidates_after(&self, after: core::option::Option<&rullst_labs::sqlite::CleanupJob>, limit: u32) -> core::result::Result<alloc::vec::Vec<rullst_labs::sqlite::CleanupJob>, rullst_labs::LabError>
 pub async fn rullst_labs::sqlite::SqliteLabs::close(&self)
 pub async fn rullst_labs::sqlite::SqliteLabs::complete(&self, scope: &rullst_labs::Scope, id: &rullst_labs::Reference, signed: &rullst_labs::SignedReceipt) -> core::result::Result<rullst_labs::sqlite::JobView, rullst_labs::LabError>
 pub async fn rullst_labs::sqlite::SqliteLabs::complete_simulation(&self, scope: &rullst_labs::Scope, id: &rullst_labs::Reference, output: &rullst_labs::WorkerOutput) -> core::result::Result<rullst_labs::sqlite::JobView, rullst_labs::LabError>

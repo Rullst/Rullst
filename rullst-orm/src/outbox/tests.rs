@@ -64,3 +64,16 @@ fn claimed_events_debug_without_keys_or_payload() {
         Err(crate::Error::SerializationError(_))
     ));
 }
+
+#[tokio::test]
+async fn lease_operations_are_refused_inside_a_managed_transaction() {
+    let handle = std::sync::Arc::new(tokio::sync::Mutex::new(None));
+    assert!(super::ensure_outside_managed_transaction().is_ok());
+    let _busy = handle.lock().await;
+    let inside = crate::CURRENT_TX
+        .scope(handle.clone(), async {
+            super::ensure_outside_managed_transaction()
+        })
+        .await;
+    assert!(matches!(inside, Err(crate::Error::Validation(_))));
+}

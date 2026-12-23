@@ -151,6 +151,22 @@ mod require_role_tests;
 /// filter in it as JavaScript. Entity references inside an explicit
 /// `RawHtml` value are not decoded by these checks.
 ///
+/// # Raw-text elements and `srcdoc`
+///
+/// HTML escaping does not make a value safe inside a `<script>` or `<style>`
+/// body, or in `srcdoc`, which the browser decodes and parses as an HTML
+/// document. Since 13.1.0 a `{…}` value in a `<script>` or `<style>` body
+/// (also inside `@if`, `@for` and `@match`) that is not a `Markup` or
+/// `RawHtml`, or a reference to one, raises a `deprecated` warning at the
+/// value, and so does a `srcdoc={…}` value that is not a `Markup` (for
+/// `srcdoc?={…}`, an `Option` of one). The value is still written, escaped; a
+/// build with `-D warnings`, such as the CI `cargo rullst new` writes, fails.
+/// Quoted text (`<style>"p { color: red }"</style>`) does not warn. Pass data
+/// to a script through `data-*` attributes or a JSON endpoint; wrap the
+/// application's own text in `Markup::from_trusted(…)` or `RawHtml`, never
+/// request data; build a `srcdoc` document with `html!` or serve it from a
+/// sandboxed `src` route.
+///
 /// # Control flow
 ///
 /// `@if`/`@else if`/`@else` (including `@if let`), `@for pattern in

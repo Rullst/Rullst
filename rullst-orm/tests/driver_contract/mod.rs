@@ -11,6 +11,7 @@ mod cancelled_begin;
 mod column_types;
 mod constraint_violations;
 mod dirty_tracking;
+mod ended_transactions;
 mod id_only_rows;
 mod jiff_temporal;
 mod missing_rows;
@@ -54,4 +55,5 @@ pub async fn exercise() {
     save_commit_failures::exercise().await;
     own_transaction_savepoints::exercise().await;
     cancelled_begin::exercise().await;
+    ended_transactions::exercise().await;
 }

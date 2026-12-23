@@ -147,3 +147,27 @@ async fn sandboxed_writes_discard_their_post_commit_effects() {
     assert!(event.id > 0);
     assert_eq!(COMMITTED_EVENTS.load(Ordering::SeqCst), 0);
 }
+
+/// A statement that ends the sandbox transaction leaves no later row behind.
+#[rullst_orm::test]
+async fn an_ended_sandbox_transaction_refuses_later_statements() {
+    init_db();
+    for sql in [
+        "CREATE TABLE sandbox_unique (name TEXT UNIQUE)",
+        "INSERT INTO sandbox_unique (name) VALUES ('taken')",
+    ] {
+        rullst_orm::Orm::raw(sql).execute().await.unwrap();
+    }
+    let duplicate =
+        rullst_orm::Orm::raw("INSERT OR ROLLBACK INTO sandbox_unique (name) VALUES ('taken')")
+            .execute()
+            .await;
+    assert!(duplicate.is_err());
+    let later = rullst_orm::Orm::raw("CREATE TABLE sandbox_leaked (n INT)")
+        .execute()
+        .await;
+    assert!(
+        matches!(&later, Err(rullst_orm::Error::DatabaseError(message)) if message.contains("ended this whole transaction")),
+        "{later:?}"
+    );
+}

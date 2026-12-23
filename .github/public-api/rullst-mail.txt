@@ -728,14 +728,34 @@ pub rullst_mail::SmtpDriver::port: u16
 pub rullst_mail::SmtpDriver::username: core::option::Option<alloc::string::String>
 pub rullst_mail::SmtpDriver::password: core::option::Option<alloc::string::String>
 impl rullst_mail::SmtpDriver
+pub fn rullst_mail::SmtpDriver::connections_opened(&self) -> u64
 pub fn rullst_mail::SmtpDriver::delivery_mode(&self) -> rullst_mail::DeliveryMode
 pub fn rullst_mail::SmtpDriver::try_new(host: impl core::convert::Into<alloc::string::String>, port: u16, username: core::option::Option<alloc::string::String>, password: core::option::Option<alloc::string::String>) -> core::result::Result<Self, rullst_mail::MailError>
+pub fn rullst_mail::SmtpDriver::with_connection_reuse(self, limits: rullst_mail::SmtpReuse) -> Self
 impl rullst_mail::MailDriver for rullst_mail::SmtpDriver
 impl core::marker::Send for rullst_mail::SmtpDriver
 impl core::marker::Sync for rullst_mail::SmtpDriver
 impl core::marker::Unpin for rullst_mail::SmtpDriver
 impl core::panic::unwind_safe::RefUnwindSafe for rullst_mail::SmtpDriver
 impl core::panic::unwind_safe::UnwindSafe for rullst_mail::SmtpDriver
+pub struct rullst_mail::SmtpReuse
+impl rullst_mail::SmtpReuse
+pub fn rullst_mail::SmtpReuse::idle_timeout(self, timeout: core::time::Duration) -> core::result::Result<Self, rullst_mail::MailError>
+pub fn rullst_mail::SmtpReuse::max_connections(self, connections: u32) -> core::result::Result<Self, rullst_mail::MailError>
+pub fn rullst_mail::SmtpReuse::messages_per_connection(self, messages: u32) -> core::result::Result<Self, rullst_mail::MailError>
+pub fn rullst_mail::SmtpReuse::new() -> Self
+impl core::clone::Clone for rullst_mail::SmtpReuse
+impl core::cmp::Eq for rullst_mail::SmtpReuse
+impl core::cmp::PartialEq for rullst_mail::SmtpReuse
+impl core::default::Default for rullst_mail::SmtpReuse
+impl core::fmt::Debug for rullst_mail::SmtpReuse
+impl core::hash::Hash for rullst_mail::SmtpReuse
+impl core::marker::Copy for rullst_mail::SmtpReuse
+impl core::marker::Send for rullst_mail::SmtpReuse
+impl core::marker::Sync for rullst_mail::SmtpReuse
+impl core::marker::Unpin for rullst_mail::SmtpReuse
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_mail::SmtpReuse
+impl core::panic::unwind_safe::UnwindSafe for rullst_mail::SmtpReuse
 pub struct rullst_mail::SqliteSuppressionStore
 impl rullst_mail::SqliteSuppressionStore
 pub async fn rullst_mail::SqliteSuppressionStore::close(self)
@@ -1037,6 +1057,7 @@ pub use rullst_mail::drivers::OfflineMockDelivery = struct rullst_mail::OfflineM
 pub use rullst_mail::drivers::ResendDriver = struct rullst_mail::ResendDriver
 pub use rullst_mail::drivers::SendPulseDriver = struct rullst_mail::SendPulseDriver
 pub use rullst_mail::drivers::SmtpDriver = struct rullst_mail::SmtpDriver
+pub use rullst_mail::drivers::SmtpReuse = struct rullst_mail::SmtpReuse
 pub use rullst_mail::drivers::aws_ses = module rullst_mail::aws_ses
 pub use rullst_mail::drivers::aws_ses::AwsSesDriver = struct rullst_mail::AwsSesDriver
 pub use rullst_mail::drivers::credential_mode = function rullst_mail::credential_mode
@@ -1054,6 +1075,7 @@ pub use rullst_mail::drivers::sendpulse = module rullst_mail::sendpulse
 pub use rullst_mail::drivers::sendpulse::SendPulseDriver = struct rullst_mail::SendPulseDriver
 pub use rullst_mail::drivers::smtp = module rullst_mail::smtp
 pub use rullst_mail::drivers::smtp::SmtpDriver = struct rullst_mail::SmtpDriver
+pub use rullst_mail::drivers::smtp::SmtpReuse = struct rullst_mail::SmtpReuse
 pub use rullst_mail::drivers::traits = module rullst_mail::traits
 pub use rullst_mail::drivers::traits::MailDriver = trait rullst_mail::MailDriver
 pub mod rullst_mail::error
@@ -1133,6 +1155,7 @@ pub mod rullst_mail::sendpulse
 pub use rullst_mail::sendpulse::SendPulseDriver = struct rullst_mail::SendPulseDriver
 pub mod rullst_mail::smtp
 pub use rullst_mail::smtp::SmtpDriver = struct rullst_mail::SmtpDriver
+pub use rullst_mail::smtp::SmtpReuse = struct rullst_mail::SmtpReuse
 pub fn rullst_mail::strip_html_to_plain_text(html: &str) -> alloc::string::String
 pub mod rullst_mail::suppression
 pub use rullst_mail::suppression::InMemorySuppressionStore = struct rullst_mail::InMemorySuppressionStore

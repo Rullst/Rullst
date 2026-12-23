@@ -74,6 +74,7 @@ async fn claims_keep_their_order_and_skip_locked_rows_on_postgres() {
     holder.rollback().await.unwrap();
 
     a_new_event_takes_one_statement().await;
+    a_view_over_the_table_takes_events().await;
     triggers_on_the_table_keep_their_say().await;
 }
 
@@ -100,6 +101,31 @@ async fn a_new_event_takes_one_statement() {
         let seen = recorder.take().statements;
         assert_eq!(seen.len(), statements, "{seen:?}");
     }
+}
+
+/// A view has no `tableoid` and its table's triggers are not its own, so its
+/// rows are always read back.
+async fn a_view_over_the_table_takes_events() {
+    execute("ALTER TABLE rullst_outbox RENAME TO stored_outbox").await;
+    execute("CREATE VIEW rullst_outbox AS SELECT * FROM stored_outbox").await;
+    let event = enqueue("viewed").await.unwrap();
+    assert!(event.inserted);
+    let replayed = enqueue("viewed").await.unwrap();
+    assert_eq!((replayed.id, replayed.inserted), (event.id, false));
+    let stored: Vec<(i64, String, String)> = sqlx::query_as(
+        "SELECT id, event_kind, payload_json FROM stored_outbox WHERE stream = 'viewed'",
+    )
+    .fetch_all(Orm::pool().unwrap())
+    .await
+    .unwrap();
+    let sent = (
+        event.id,
+        "test.created".to_string(),
+        r#"{"n":1}"#.to_string(),
+    );
+    assert_eq!(stored, [sent]);
+    execute("DROP VIEW rullst_outbox").await;
+    execute("ALTER TABLE stored_outbox RENAME TO rullst_outbox").await;
 }
 
 /// The row is read back when the table has a trigger, before or after the

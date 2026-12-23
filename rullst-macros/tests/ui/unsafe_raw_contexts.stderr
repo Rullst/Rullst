@@ -1,4 +1,4 @@
-error: use of deprecated method `main::RullstUntrustedRawElementValue::rullst_raw_element_value`: HTML escaping does not make dynamic values safe inside `<script>` or `<style>`: write a static string literal, pass data through `data-*` attributes or a JSON endpoint, or wrap trusted author-owned content in `rullst::html::RawHtml`
+error: use of deprecated method `main::RullstUntrustedRawElementValue::rullst_raw_element_value`: HTML escaping does not make dynamic values safe inside `<script>` or `<style>`: write a static string literal, pass data through `data-*` attributes or a JSON endpoint, or wrap the application's own text in `rullst::html::Markup::from_trusted(…)` or `rullst::html::RawHtml`
   --> tests/ui/unsafe_raw_contexts.rs:52:18
    |
 52 |         <script>{script_data}</script>
@@ -10,7 +10,7 @@ note: the lint level is defined here
  1 | #![deny(deprecated)]
    |         ^^^^^^^^^^
 
-error: use of deprecated method `main::RullstUntrustedRawElementValue::rullst_raw_element_value`: HTML escaping does not make dynamic values safe inside `<script>` or `<style>`: write a static string literal, pass data through `data-*` attributes or a JSON endpoint, or wrap trusted author-owned content in `rullst::html::RawHtml`
+error: use of deprecated method `main::RullstUntrustedRawElementValue::rullst_raw_element_value`: HTML escaping does not make dynamic values safe inside `<script>` or `<style>`: write a static string literal, pass data through `data-*` attributes or a JSON endpoint, or wrap the application's own text in `rullst::html::Markup::from_trusted(…)` or `rullst::html::RawHtml`
   --> tests/ui/unsafe_raw_contexts.rs:53:28
    |
 53 |         <style>@if flag { {css_data} }</style>

@@ -45,7 +45,9 @@ pub(crate) fn expand(input_fn: &syn::ItemFn) -> TokenStream {
             // discarded with the scope, as a rollback discards them.
             let __rullst_post_commit = ::rullst_orm::post_commit::PostCommitScope::new();
             let __rullst_test_result = __rullst_post_commit
-                .run(::rullst_orm::CURRENT_TX.scope(tx_arc.clone(), __rullst_test_body()))
+                .run(::rullst_orm::__transaction_access::watch(
+                    ::rullst_orm::CURRENT_TX.scope(tx_arc.clone(), __rullst_test_body()),
+                ))
                 .await;
 
             // Automatic Rollback
@@ -92,7 +94,7 @@ mod tests {
         };
         let expanded = super::expand(&input).to_string();
         assert!(
-            expanded.contains("__rullst_post_commit . run (:: rullst_orm :: CURRENT_TX . scope")
+            expanded.contains("__rullst_post_commit . run (:: rullst_orm :: __transaction_access :: watch (:: rullst_orm :: CURRENT_TX . scope")
         );
         assert!(expanded.contains("drop (__rullst_post_commit)"));
         assert!(!expanded.contains("__rullst_post_commit . commit"));

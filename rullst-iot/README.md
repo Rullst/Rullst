@@ -195,9 +195,16 @@ a completed write whose acknowledgement was lost. A retry of
 commit when the store reports, and a fresh `load` confirms, exactly its
 counter. An equal stored counter reached any other way remains a conflict:
 a stale manager or a different image carrying the same counter is refused.
-Advancing the counter before a later bootloader failure is security-safe but
-can require platform recovery and a newer signed counter; the framework cannot
-make counter storage and boot selection one hardware-atomic operation.
+A store that keeps only the counter cannot see that another manager committed
+a different image with it between the two attempts; one that records the
+manifest (below) refuses that retry (13.1).
+The framework cannot make counter storage and boot selection one
+hardware-atomic operation. A power loss between them leaves the old firmware
+running with the new counter; since 13.1
+`OtaManager::resume_committed_update` finishes that same update when the store
+also records the committed manifest (`compare_and_set_with_manifest` and
+`load_committed_manifest`, both optional). Without them the device needs a
+newer signed counter.
 `commit_verified_update` remains available for process-local state, but it does
 not provide persistent anti-rollback protection.
 

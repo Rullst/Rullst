@@ -161,6 +161,7 @@ pub fn generate_delete_methods(parsed: &ParsedModel) -> TokenStream {
             if let Some(transaction) = scoped_transaction {
                 let mut transaction = transaction.lock().await;
                 if let Some(tx) = transaction.as_mut() {
+                    rullst_orm::__transaction_access::ensure_open(tx).await?;
                     return self.delete_with_tx(tx).await;
                 }
             }

@@ -210,7 +210,7 @@ not pre-claim it through SQL middleware. Cross-system effects still require an
 outbox, idempotent consumers, and reconciliation.
 
 ```rust,no_run
-use axum::{routing::post, Router};
+use rullst::web::axum::{routing::post, Router};
 use rullst_capital::verify_webhook;
 
 async fn billing_webhook() {
@@ -219,7 +219,7 @@ async fn billing_webhook() {
 
 let router: Router = Router::new()
     .route("/webhooks/billing", post(billing_webhook))
-    .layer(axum::middleware::from_fn(verify_webhook));
+    .layer(rullst::middleware::from_fn(verify_webhook));
 ```
 
 ## Operational checklist

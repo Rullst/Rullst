@@ -2122,7 +2122,7 @@ notice, by crate, with what to do; most applications only change their pins.
 `[app] behavior` in `Rullst.toml` selects the defaults of a release. Without it,
 or with `behavior = "13.0"`, an application keeps the defaults of 13.0.0. New
 projects that the 13.1 CLI creates set `behavior = "13.1"`, which switches
-exactly five things, all in `rullst-core`:
+exactly six things, five in `rullst-core` and one in `rullst-orm`:
 
 - **Release builds need an explicit environment.** A release build refuses to
   start unless `RULLST_ENV`, `APP_ENV` or `[app] env` selects the environment,
@@ -2174,8 +2174,28 @@ exactly five things, all in `rullst-core`:
   (`rullst::cache_control::private`). Under `behavior = "13.0"` too, send
   `private` or `no-store` on every page with a form or a `CsrfToken`; see
   [Static files and the CSRF token](security-layers.md#static-files-and-the-csrf-token).
+- **The ORM's transactions are strict** (since 13.1.0-rc.2), for the pool that
+  `Server` or Artisan opens; an application that opens its own pool calls
+  `Orm::set_strict_transactions(true)` or uses
+  `OrmConfig::with_strict_transactions(true)`. PostgreSQL discards a whole
+  transaction after any failed statement. A closure that ignores the error
+  and returns `Ok`, for example one that maps a caught `UniqueViolation` to a
+  value, gets `DatabaseError` from `Orm::transaction`, where 13.0.0 returned
+  `Ok` although nothing was stored. Run a statement that may fail in a nested
+  `Orm::transaction`, whose savepoint undoes only that statement, or avoid the
+  error with `INSERT ... ON CONFLICT DO NOTHING`. `Orm::raw` refuses `COMMIT`,
+  `ROLLBACK`, `END`, `ABORT`, `PREPARE TRANSACTION` and, on MySQL/MariaDB,
+  `BEGIN` and `START TRANSACTION` inside the closure with `Validation`, and
+  that transaction does not commit; use `Orm::begin_transaction` for a
+  transaction you end yourself. If one of these, or DDL on MySQL/MariaDB, was
+  sent through `execute_query!` or `dispatch_executor!` and ended the
+  transaction, `Orm::transaction` returns `DatabaseError`; a migration with
+  `within_transaction()` is exempt on MySQL/MariaDB, one that opens its own
+  `Orm::transaction` is not. Without the setting all keep their 13.0.0 result;
+  the first two log a `rullst_orm` warning, so the places to change can be
+  found first.
 
-`cargo rullst upgrade` lists the five items, and `deploy:doctor` accepts the
+`cargo rullst upgrade` lists the six items, and `deploy:doctor` accepts the
 key. It reads `Rullst.toml` at the workspace root and in every package of
 the workspace (a virtual workspace whose application member holds it, for
 example), names the file when it is not the root's own, and says which
@@ -2822,7 +2842,9 @@ Most applications have nothing to change.
   create whose first metadata write failed transiently is sent again after its
   lease by `reconcile`, `retry_failed` or the next management call, instead of
   stopping the asset as `CreationUnconfirmed`. Bunny Stream creates are never
-  sent again.
+  sent again, except one whose connection never opened: `BunnyStream` reports
+  it with the new provided method `create_reporting_unsent`, and the next
+  `create` or `reconcile` sends it.
 - **Failed `initialize` (Media and Labs).** `SqliteMedia::initialize` and
   `SqliteLabs::initialize` remove the database file they created when they
   fail before their schema commits, so the next call can succeed without

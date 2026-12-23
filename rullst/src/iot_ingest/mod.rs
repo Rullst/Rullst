@@ -51,6 +51,7 @@ mod directory;
 mod error;
 mod receiver;
 mod token;
+mod windows;
 
 pub use config::TelemetryReceiverConfig;
 pub use directory::{

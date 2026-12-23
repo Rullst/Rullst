@@ -70,6 +70,11 @@ it is returned. Withdrawing an exercise changes no job record: the controller
 that owns a lease sees it as `Stop` from `lease_status` (and `complete` returns
 `Denied`), while a withdrawn job whose controller was lost is returned only
 once its lease runs out, at most the wall limit plus 15 seconds after the claim.
+Jobs fenced by the call come first, then the earliest lease end (since 13.1),
+so jobs whose teardown stays unconfirmed never keep a later lost job `Running`.
+When more than one page may wait, walk them all with
+`cleanup_candidates_after(after, limit)` (13.1), passing the last `CleanupJob`
+of the previous page (`None` first) until a page is empty.
 For each `CleanupJob`, tear down everything your runner owns for
 `binding.nonce`, then attest it as described in step 7. Recovery never releases
 source and can never award a grade.
