@@ -62,6 +62,14 @@ pub(super) async fn restore(
             target_path.to_string_lossy().into_owned(),
         ));
     }
+    // The link stays, and the database it leads to is replaced.
+    let requested = target_path;
+    let resolved = if replacing {
+        behind_link(target_path).await?
+    } else {
+        None
+    };
+    let target_path = resolved.as_deref().unwrap_or(target_path);
     let target_mode = if replacing {
         Some(journal::file_mode(target_path).await?)
     } else {
@@ -164,7 +172,7 @@ pub(super) async fn restore(
 
     let report = SqliteRestoreReport {
         object_key: object_key.to_string(),
-        target_path: target_path.to_path_buf(),
+        target_path: requested.to_path_buf(),
         sha256: actual_sha256,
         size_bytes: received.len,
         previous_backup_is_raw: previous.as_ref().is_some_and(|copy| copy.raw),
@@ -181,6 +189,22 @@ async fn check_staged(staged: &Path, wal: bool) -> Result<(), SqliteBackupError>
         journal::switch_to_wal(staged).await?;
     }
     Ok(())
+}
+
+/// The file a symbolic link at `path` leads to, or `None` when `path` is not
+/// a link. Renaming over a link replaces the link and leaves its database as
+/// it was; SQLite too keeps the `-wal` beside the file and not the link.
+async fn behind_link(path: &Path) -> Result<Option<PathBuf>, SqliteBackupError> {
+    let failed =
+        |error| SqliteBackupError::Io(format!("resolve the restore target's link: {error}"));
+    let metadata = tokio::fs::symlink_metadata(path).await.map_err(failed)?;
+    if !metadata.file_type().is_symlink() {
+        return Ok(None);
+    }
+    tokio::fs::canonicalize(path)
+        .await
+        .map(Some)
+        .map_err(failed)
 }
 
 pub(super) fn restore_parent_dir(target_path: &Path) -> &Path {

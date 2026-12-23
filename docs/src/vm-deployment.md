@@ -385,7 +385,12 @@ writes a copy of the database it replaces, with every committed transaction
 overwritten, so delete them yourself once you no longer need them. A file
 SQLite cannot read (not a database, or damaged) is copied unchanged instead,
 with its `-wal`, `-shm` and `-journal` files beside the copy, and the command
-says so. The restored file keeps the permissions of the file it replaces.
+says so. The copy gets its `.bak` name only once it is complete: a
+`….bak.partial` left by a killed restore can be deleted. The restored file
+keeps the permissions of the file it replaces. If the database path is a
+symbolic link (a release directory that links to a shared one, for example),
+the database it leads to is replaced, the link stays, and the copy is beside
+that database.
 
 **Journal mode and how the file is replaced.** `VACUUM INTO` writes its copy
 in rollback-journal mode, so each backup records the source's journal mode in

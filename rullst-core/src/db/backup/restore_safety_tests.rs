@@ -292,3 +292,84 @@ async fn restored_file_keeps_the_previous_permissions() {
 
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// A release directory whose `app.db` links to a shared database.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_restore_through_a_link_replaces_the_database_behind_it() {
+    let root = super::tests::temp_dir("safety-link");
+    let (manager, key) = manager_with_snapshot(&root).await;
+    let (shared, release) = (root.join("shared"), root.join("release"));
+    std::fs::create_dir_all(&shared).unwrap();
+    std::fs::create_dir_all(&release).unwrap();
+    let database = shared.join("app.db");
+    let link = release.join("app.db");
+    std::os::unix::fs::symlink("../shared/app.db", &link).unwrap();
+
+    // Committed rows that are only in the `-wal` beside the shared database.
+    let live = root.join("live.db");
+    let mut conn = open(&live).await;
+    for statement in [
+        "PRAGMA journal_mode = WAL",
+        "PRAGMA wal_autocheckpoint = 0",
+        "CREATE TABLE orders (id INTEGER PRIMARY KEY)",
+        "INSERT INTO orders (id) VALUES (1), (2)",
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(&mut conn)
+            .await
+            .unwrap();
+    }
+    std::fs::copy(&live, &database).unwrap();
+    std::fs::copy(sidecar(&live, "-wal"), sidecar(&database, "-wal")).unwrap();
+    conn.close().await.unwrap();
+
+    let report = manager.restore_key(&key, &link, &force()).await.unwrap();
+
+    assert_eq!(report.target_path, link);
+    assert_eq!(
+        std::fs::read_link(&link).unwrap(),
+        Path::new("../shared/app.db")
+    );
+    assert_eq!(count(&database, "marker").await, 1);
+    let kept = report.previous_backup_path.unwrap();
+    assert_eq!(
+        kept.parent().unwrap(),
+        std::fs::canonicalize(&shared).unwrap()
+    );
+    assert_eq!(count(&kept, "orders").await, 2);
+    // Nothing but the link in the release directory, and no temporary file.
+    let names = |dir: &Path| {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(names(&release), ["app.db"]);
+    let kept_name = kept.file_name().unwrap().to_string_lossy().into_owned();
+    assert_eq!(names(&shared), ["app.db".to_string(), kept_name]);
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// A link that leads nowhere is not a missing database.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_restore_refuses_a_link_that_leads_nowhere() {
+    let root = super::tests::temp_dir("safety-dangling");
+    let (manager, key) = manager_with_snapshot(&root).await;
+    let link = root.join("app.db");
+    std::os::unix::fs::symlink("missing.db", &link).unwrap();
+
+    let result = manager.restore_key(&key, &link, &force()).await;
+    assert!(
+        matches!(result, Err(SqliteBackupError::TargetExists(_))),
+        "{result:?}"
+    );
+    assert!(std::fs::read_link(&link).is_ok());
+    assert!(!root.join("missing.db").exists());
+
+    let _ = std::fs::remove_dir_all(root);
+}

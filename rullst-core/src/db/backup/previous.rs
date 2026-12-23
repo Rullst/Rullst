@@ -15,14 +15,21 @@
 //! one), the files are copied unchanged instead: the database to the `.bak`
 //! name and each `-wal`, `-shm` or `-journal` file beside it under the same
 //! name plus its suffix, so SQLite applies them when it opens the copy.
+//!
+//! The `.bak` name is given last, to a complete and synced file. A process
+//! killed before that leaves `….bak.partial`, which can be deleted.
 
 use super::SqliteBackupError;
-use super::restore::{SIDECARS, with_suffix};
+use super::install::{InstallFs as _, RealFs};
+use super::restore::{SIDECARS, restore_parent_dir, with_suffix};
 use super::snapshot::compact_utc_stamp;
 use sqlx::Connection as _;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqliteLockingMode};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+/// Ends the name of a copy that is still being written.
+const PARTIAL: &str = ".partial";
 
 /// The copy kept of a replaced database.
 pub(super) struct PreviousCopy {
@@ -147,24 +154,28 @@ async fn vacuum_into(
     target: &Path,
     copy: &Path,
 ) -> Result<(), SqliteBackupError> {
-    let path = copy
+    let partial = with_suffix(copy, PARTIAL);
+    let path = partial
         .to_str()
         .ok_or_else(|| SqliteBackupError::Io("safety copy path is not valid UTF-8".to_string()))?;
-    let empty = copy.to_path_buf();
+    let empty = partial.clone();
     blocking(move || create_private(&empty).map(drop)).await?;
     if let Err(error) = sqlx::query("VACUUM INTO ?")
         .bind(path)
         .execute(&mut *conn)
         .await
     {
-        let _ = tokio::fs::remove_file(copy).await;
+        let _ = tokio::fs::remove_file(&partial).await;
         return Err(SqliteBackupError::Database(error.to_string()));
     }
-    let (target, written) = (target.to_path_buf(), copy.to_path_buf());
-    let finished = blocking(move || finish_copy(&target, &written)).await;
+    let (target, written, copy) = (target.to_path_buf(), partial.clone(), copy.to_path_buf());
+    let finished = blocking(move || {
+        finish_copy(&target, &written)?;
+        publish(&written, &copy)
+    })
+    .await;
     if finished.is_err() {
-        // Leaves the name free for the unchanged copy the caller makes next.
-        let _ = tokio::fs::remove_file(copy).await;
+        let _ = tokio::fs::remove_file(&partial).await;
     }
     finished
 }
@@ -179,18 +190,29 @@ fn finish_copy(target: &Path, copy: &Path) -> std::io::Result<()> {
     std::fs::set_permissions(copy, std::fs::metadata(target)?.permissions())
 }
 
+/// Gives a complete copy its final name.
+fn publish(partial: &Path, copy: &Path) -> std::io::Result<()> {
+    std::fs::rename(partial, copy)?;
+    RealFs.sync_dir(restore_parent_dir(copy))
+}
+
 /// Copies the database and its sidecar files, byte for byte, to new files.
+/// The database comes last, so the `.bak` name means that all are there.
 async fn copy_raw(target: &Path, copy: &Path) -> Result<(), SqliteBackupError> {
     let (target, copy) = (target.to_path_buf(), copy.to_path_buf());
     blocking(move || {
-        copy_new(&target, &copy)?;
         for suffix in SIDECARS {
             let from = with_suffix(&target, suffix);
             if from.exists() {
                 copy_new(&from, &with_suffix(&copy, suffix))?;
             }
         }
-        Ok(())
+        let partial = with_suffix(&copy, PARTIAL);
+        let finished = copy_new(&target, &partial).and_then(|()| publish(&partial, &copy));
+        if finished.is_err() {
+            let _ = std::fs::remove_file(&partial);
+        }
+        finished
     })
     .await
 }
