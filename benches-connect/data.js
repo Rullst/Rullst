@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797989716607,
+  "lastUpdate": 1797992923932,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -19615,6 +19615,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 376,
             "range": "± 5",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2ebccb8458a879596a3465a476cb5c039ff902e5",
+          "message": "docs: teach the 13.1 HTTP re-exports and describe the html! raw-text guards one way (#1106)\n\n* docs: teach the 13.1 HTTP re-exports and describe the html! raw-text guards one way\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* docs(frontend): use a plain nonce value in the html! example\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(ci): run the workspace test shards on bash 3.2\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(cli): format only the generated project\n\n`cargo fmt --all` also passed every file of the path dependencies, which\nexceeds the length of a Windows command line.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T22:45:43-03:00",
+          "tree_id": "d55eebab5610aeb26a1ef45e93a29bb9c0b050c6",
+          "url": "https://github.com/Rullst/Rullst/commit/2ebccb8458a879596a3465a476cb5c039ff902e5"
+        },
+        "date": 1797992923156,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 488,
+            "range": "± 2",
             "unit": "ns/iter"
           }
         ]
