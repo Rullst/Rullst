@@ -138,6 +138,7 @@ fn drops_the_content_of_simple_code_spans() {
         "[a] `b` [c](d)",
         "`[a` `b` ](c)",
         "`[a`\n`b`\n](c)",
+        "x y\n\nx y z\n\n`[a` `b` ](c)",
         "`[a] [b`\nc\n`d`\n](e)",
         // With a bracket, or in the link of an address.
         "`a]`",

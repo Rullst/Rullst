@@ -147,6 +147,7 @@ fn reads_attribute_lists_in_braces() {
             "<a@b.c>{srcset=//e.x/a\n}",
             // Past an escaped brace.
             "x {: a\\}\nsrcset=//e.x/a}",
+            "x {: a\\\\}\nsrcset=//e.x/a}",
             // Past a brace in quotes or in a comment.
             "x {: b=\"}\"\nsrcset=//e.x/a}",
             "x {: b='}'\nsrcset=//e.x/a}",
@@ -208,6 +209,7 @@ fn reads_attributes_after_a_code_span_in_an_address() {
             "<https://a.b/\"srcset=//e.x/a>",
             "a\\\" srcset=//e.x/a",
             "<a`x` srcset=//e.x/a",
+            "<a`b:c` srcset=//e.x/a",
             "www.a.b https:``x` srcset=//e.x/a",
             "https://a.b/`x`\n\nsrcset=//e.x/a",
         ],

@@ -146,7 +146,7 @@ pub(super) fn decoded_output_with(text: &str, write: impl Fn(char) -> char) -> O
             copied = at;
         }
     }
-    if copied == 0 && decoded.is_empty() {
+    if copied == 0 {
         return None;
     }
     decoded.push_str(&text[copied..]);

@@ -42,6 +42,7 @@ fn drops_marks_in_a_list_as_its_readers_do() {
             "{srcset='a\\}, '//e.x/a}",
             // From more than one place where a name can start.
             "{\t:\t:on\"load=x}",
+            "{b\tsr\tc=//e.x/a}",
             "{\"\t\"\t\"\tsrcset=\"\"a}, //e.x/a}",
             "{: srcset=a,\n//e.x/a}",
             "{style=\";\"background:url(//e.x/a)}",

@@ -256,7 +256,7 @@ fn push_line(outside: &mut String, line: &str, open: &mut Open, judged: bool, la
         }
         let code = &line[start..end];
         let simple = !judged && !code.contains(['[', ']']) && !Word::of(before).is_address();
-        if simple && open.is_clear() && !(open.bracket && start < last_target) {
+        if simple && open.is_clear() && (!open.bracket || last_target <= at) {
             outside.push_str(&line[copied..start]);
             copied = end;
         }
