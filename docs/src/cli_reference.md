@@ -988,8 +988,9 @@ upgrade --dry-run`, then `cargo rullst upgrade`, which moves every Rullst pin
 to the CLI's version, or a `rullst = "<version>"` pin (`=13.1.0-rc.2` for a
 release candidate CLI) followed by `cargo update`.
 
-Only the major and minor numbers are compared, so `=13.1.0-rc.1` is current
-for a 13.1.0-rc.2 or 13.1.0 CLI. A `path`, `git` or workspace-inherited
+An earlier prerelease of the CLI's minor counts as older too, since a later
+one may add items: `=13.1.0-rc.1` is stopped by the 13.1.0-rc.2 and 13.1.0
+CLIs. A patch release is not: 13.1.0 is current for a 13.1.1 CLI. A `path`, `git` or workspace-inherited
 (`workspace = true`) `rullst` dependency is not compared, since its version is
 not in the project's `Cargo.toml`, and neither is a requirement that does not
 parse. Outside a project the generator reports that itself. To generate

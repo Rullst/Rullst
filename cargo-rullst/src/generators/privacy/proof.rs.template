@@ -7,7 +7,10 @@ pub(super) struct ProofKey(hmac::Key);
 
 impl ProofKey {
     pub(super) fn from_env() -> Result<Self, ConsentError> {
-        let encoded = std::env::var("RULLST_PRIVACY_FORM_KEY_HEX").map_err(|_| ConsentError::InvalidConfiguration)?;
+        let encoded = std::env::var("RULLST_PRIVACY_FORM_KEY_HEX").map_err(|_| {
+            eprintln!("RULLST_PRIVACY_FORM_KEY_HEX is not set; see PRIVACY.md");
+            ConsentError::InvalidConfiguration
+        })?;
         if encoded.len() != 64 { return Err(ConsentError::InvalidConfiguration); }
         let bytes = hex::decode(encoded).map_err(|_| ConsentError::InvalidConfiguration)?;
         if bytes.len() != 32 || bytes.iter().all(|byte| *byte == 0) { return Err(ConsentError::InvalidConfiguration); }

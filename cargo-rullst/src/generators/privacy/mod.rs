@@ -155,14 +155,14 @@ impl Store {
         let (store, open, init, setup) = match self {
             Self::Sqlite => (
                 "SqliteConsentStore",
-                "let database = std::env::var_os(\"RULLST_PRIVACY_DATABASE\")\n            .filter(|value| !value.is_empty()).ok_or(ConsentError::InvalidConfiguration)?;\n        let store = SqliteConsentStore::open(std::path::Path::new(&database), 10_000).await?;",
-                "let database = std::env::var_os(\"RULLST_PRIVACY_DATABASE\")\n        .filter(|value| !value.is_empty()).ok_or(ConsentError::InvalidConfiguration)?;\n    let store = SqliteConsentStore::initialize(std::path::Path::new(&database), 10_000).await?;\n    store.close().await;\n    println!(\"Initialized the private local consent store. Keep all application processes on this same file.\");",
+                "let database = std::env::var_os(\"RULLST_PRIVACY_DATABASE\")\n            .filter(|value| !value.is_empty()).ok_or_else(|| { eprintln!(\"RULLST_PRIVACY_DATABASE is not set; see PRIVACY.md\"); ConsentError::InvalidConfiguration })?;\n        let store = SqliteConsentStore::open(std::path::Path::new(&database), 10_000).await?;",
+                "let database = std::env::var_os(\"RULLST_PRIVACY_DATABASE\")\n        .filter(|value| !value.is_empty()).ok_or_else(|| { eprintln!(\"RULLST_PRIVACY_DATABASE is not set; see PRIVACY.md\"); ConsentError::InvalidConfiguration })?;\n    let store = SqliteConsentStore::initialize(std::path::Path::new(&database), 10_000).await?;\n    store.close().await;\n    println!(\"Initialized the private local consent store. Keep all application processes on this same file.\");",
                 include_str!("store_sqlite.md.template"),
             ),
             Self::Postgres => (
                 "PostgresConsentStore",
-                "let database = std::env::var(\"RULLST_PRIVACY_DATABASE\")\n            .ok().filter(|value| !value.is_empty()).ok_or(ConsentError::InvalidConfiguration)?;\n        let store = PostgresConsentStore::connect(database, 10_000).await?;",
-                "let database = std::env::var(\"RULLST_PRIVACY_DATABASE\")\n        .ok().filter(|value| !value.is_empty()).ok_or(ConsentError::InvalidConfiguration)?;\n    let store = PostgresConsentStore::initialize(database, 10_000).await?;\n    store.close().await;\n    println!(\"Initialized (or validated) the PostgreSQL consent store. Application startup only connects to it.\");",
+                "let database = std::env::var(\"RULLST_PRIVACY_DATABASE\")\n            .ok().filter(|value| !value.is_empty()).ok_or_else(|| { eprintln!(\"RULLST_PRIVACY_DATABASE is not set; see PRIVACY.md\"); ConsentError::InvalidConfiguration })?;\n        let store = PostgresConsentStore::connect(database, 10_000).await?;",
+                "let database = std::env::var(\"RULLST_PRIVACY_DATABASE\")\n        .ok().filter(|value| !value.is_empty()).ok_or_else(|| { eprintln!(\"RULLST_PRIVACY_DATABASE is not set; see PRIVACY.md\"); ConsentError::InvalidConfiguration })?;\n    let store = PostgresConsentStore::initialize(database, 10_000).await?;\n    store.close().await;\n    println!(\"Initialized (or validated) the PostgreSQL consent store. Application startup only connects to it.\");",
                 include_str!("store_postgres.md.template"),
             ),
         };

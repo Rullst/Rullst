@@ -34,10 +34,11 @@
   overwrite them.
 - `make:age-gate --help` explains `--minimum-age` (whole years, your policy
   decision) and `--policy-version` (recorded with every age decision).
-- The `Rullst.toml` of a new project names the four changes that
+- The `Rullst.toml` of a new project names the changes that
   `[app] behavior = "13.1"` switches on (`RULLST_ENV` required in release
   builds, `Extension<Arc<SecurityConfig>>`, the added WAF rules, the rate
-  limiter before the WAF and CSRF) and links the migration guide, instead
+  limiter before the WAF and CSRF, the CSRF cookie left off shared-cacheable
+  responses, strict transactions) and links the migration guide, instead
   of only the first.
 - `cargo rullst doctor` run by a prerelease CLI suggests the exact version
   (`rullst = "=13.1.0-rc.2"`) for a project pinned to an older minor, as
