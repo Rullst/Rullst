@@ -148,10 +148,10 @@ fn opens_quote(line: &str) -> bool {
 
 /// `_DoLists` at the top level, after `strip_definitions`. A list starts at
 /// an item at the start of the text or after a blank line and ends at blank
-/// lines followed by a line that starts with neither white space nor an
-/// item, or at the end. Each item is written on lines of its own, without
-/// the blank lines between items or after the list (`</ul>` follows the
-/// last item). An item with a blank line before, inside or after it (short
+/// lines followed by a line that starts with neither white space (`\s`, so
+/// not U+00A0) nor an item, or at the end. Each item is written on lines of
+/// its own, without the blank lines between items or after the list (`</ul>`
+/// follows the last item). An item with a blank line before, inside or after it (short
 /// of the list's end) is loose: its paragraphs are written apart and a
 /// quote in it is read inside it. A tight item is written as it is (its
 /// first line after `<li>`), so the block quote step, which runs before HTML
@@ -175,8 +175,7 @@ pub(super) fn do_lists(text: &str) -> String {
             .find_map(|blank| {
                 let next = (blank..lines.len()).find(|at| !lines[*at].is_empty())?;
                 let line = lines[next];
-                (!line.starts_with(char::is_whitespace) && item(line, None).is_none())
-                    .then_some((blank, next))
+                (!line.starts_with(is_space) && item(line, None).is_none()).then_some((blank, next))
             });
         let (last, next) = end.unwrap_or_else(|| {
             let last = (index..lines.len())
@@ -251,6 +250,15 @@ fn the_model_agrees_with_the_renderer_on_known_texts() {
         (
             "- ![a] x\n\n  more\n> q\n\n[b](https://evil.example/x)",
             false,
+        ),
+        // U+00A0 is no white space to Perl, so its line ends the list.
+        (
+            "- y\n\n\u{a0}![a]\n\n- y\n\n\n- $[$](https://evil.example/x)",
+            false,
+        ),
+        (
+            "- y\n\n\u{a0}![a]\n- y\n- $[$](https://evil.example/x)",
+            true,
         ),
     ] {
         assert_eq!(markdown_pl_shows_remote(text), shown, "{text:?}");
