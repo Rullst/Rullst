@@ -15,6 +15,7 @@ use crate::nexus::crud::input::{
     datetime_local_value, is_local_date, time_input_value, zoned_input_value,
 };
 use crate::nexus::crud::key::{RecordKey, key_predicate};
+use crate::nexus::crud::masked::{MASKED_KEY, is_masked_address, shown_field};
 use crate::nexus::crud::query::sanitize_identifier;
 use crate::nexus::types::{FieldKind, FieldMeta, NexusState, RegistryEntry};
 use rullst_core::html::escape_str;
@@ -33,7 +34,17 @@ pub(super) enum StoredValue {
     Value(String),
 }
 
-type StoredRow = <rullst_orm::RullstDatabase as rullst_orm::_sqlx::Database>::Row;
+impl StoredValue {
+    /// The text the form shows; empty when there is no readable value.
+    pub(super) fn text(&self) -> &str {
+        match self {
+            Self::Value(value) => value,
+            _ => "",
+        }
+    }
+}
+
+pub(super) type StoredRow = <rullst_orm::RullstDatabase as rullst_orm::_sqlx::Database>::Row;
 
 /// Why an edit form could not be rendered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +53,8 @@ pub(crate) enum RecordFormError {
     NotFound,
     /// The database is not configured or the query failed.
     Unavailable,
+    /// The address was read from a masked page (`enable_pii_masking`).
+    MaskedKey,
 }
 
 impl RecordFormError {
@@ -49,6 +62,7 @@ impl RecordFormError {
         match self {
             Self::NotFound => "Record not found.",
             Self::Unavailable => "The record could not be loaded.",
+            Self::MaskedKey => MASKED_KEY,
         }
     }
 }
@@ -61,6 +75,7 @@ impl IntoResponse for RecordFormError {
         let status = match self {
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::Unavailable => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::MaskedKey => StatusCode::UNPROCESSABLE_ENTITY,
         };
         (status, axum::response::Html(self.message())).into_response()
     }
@@ -92,11 +107,14 @@ pub async fn render_record_form(
 /// Loads the columns the edit form shows: registered fields that are neither
 /// hidden nor `Password`, so undeclared columns and stored secrets are never
 /// read.
-async fn load_record(
+pub(super) async fn load_record(
     entry: &RegistryEntry,
     id: &str,
     tenant_id: Option<&str>,
 ) -> Result<StoredRow, RecordFormError> {
+    if is_masked_address(id) {
+        return Err(RecordFormError::MaskedKey);
+    }
     let key = RecordKey::parse(entry, id).ok_or(RecordFormError::NotFound)?;
     let pool = rullst_core::db::safe_pool().ok_or(RecordFormError::Unavailable)?;
     let driver = rullst_core::db::safe_driver().unwrap_or("sqlite");
@@ -171,6 +189,40 @@ pub(crate) async fn record_form(
     Ok(form_html(entry, record_id, row.as_ref(), zone))
 }
 
+/// Reads the column of `field` from a loaded record.
+pub(super) fn stored_value(row: &StoredRow, field: &FieldMeta) -> StoredValue {
+    use rullst_orm::_sqlx::{Row, ValueRef};
+
+    // The stored secret or hash never reaches the browser.
+    if matches!(field.kind, FieldKind::Password) {
+        return StoredValue::Absent;
+    }
+    let name = field.name;
+    match row.try_get_raw(name) {
+        Err(_) => return StoredValue::Unreadable,
+        Ok(raw) if raw.is_null() => return StoredValue::Null,
+        Ok(_) => {}
+    }
+    let decoded = match &field.kind {
+        FieldKind::Boolean => row
+            .try_get::<bool, _>(name)
+            .or_else(|_| row.try_get::<i64, _>(name).map(|v| v != 0))
+            // An `INTEGER` column on the strict PostgreSQL pool.
+            .or_else(|_| row.try_get::<i32, _>(name).map(|v| v != 0))
+            .ok()
+            .map(|b| if b { "1" } else { "0" }.to_string()),
+        FieldKind::Number | FieldKind::Integer { .. } | FieldKind::ForeignKey { .. } => row
+            .try_get::<i32, _>(name)
+            .map(|v| v.to_string())
+            .or_else(|_| row.try_get::<i64, _>(name).map(|v| v.to_string()))
+            .or_else(|_| row.try_get::<f64, _>(name).map(|v| v.to_string()))
+            .or_else(|_| row.try_get::<String, _>(name))
+            .ok(),
+        _ => row.try_get::<String, _>(name).ok(),
+    };
+    decoded.map_or(StoredValue::Unreadable, StoredValue::Value)
+}
+
 /// Renders the form for `record_id` from its loaded `row`.
 pub(super) fn form_html(
     entry: &RegistryEntry,
@@ -187,49 +239,22 @@ pub(super) fn form_html(
 
     let t = entry.table;
 
-    use rullst_orm::_sqlx::{Row, ValueRef};
-
     let fields_html =
         entry
             .fields
             .iter()
             .filter(|field| !field.hidden)
             .fold(String::new(), |mut acc, f| {
-                let fname = f.name;
-                let stored = match row_data {
-                    None => StoredValue::Absent,
-                    // The stored secret or hash never reaches the browser.
-                    Some(_) if matches!(f.kind, FieldKind::Password) => StoredValue::Absent,
-                    Some(r) => match r.try_get_raw(fname) {
-                        Err(_) => StoredValue::Unreadable,
-                        Ok(raw) if raw.is_null() => StoredValue::Null,
-                        Ok(_) => {
-                            let decoded = match &f.kind {
-                                FieldKind::Boolean => r
-                                    .try_get::<bool, _>(fname)
-                                    .or_else(|_| r.try_get::<i64, _>(fname).map(|v| v != 0))
-                                    // An `INTEGER` column on the strict PostgreSQL pool.
-                                    .or_else(|_| r.try_get::<i32, _>(fname).map(|v| v != 0))
-                                    .ok()
-                                    .map(|b| if b { "1" } else { "0" }.to_string()),
-                                FieldKind::Number
-                                | FieldKind::Integer { .. }
-                                | FieldKind::ForeignKey { .. } => r
-                                    .try_get::<i32, _>(fname)
-                                    .map(|v| v.to_string())
-                                    .or_else(|_| r.try_get::<i64, _>(fname).map(|v| v.to_string()))
-                                    .or_else(|_| r.try_get::<f64, _>(fname).map(|v| v.to_string()))
-                                    .or_else(|_| r.try_get::<String, _>(fname))
-                                    .ok(),
-                                _ => r.try_get::<String, _>(fname).ok(),
-                            };
-                            decoded.map_or(StoredValue::Unreadable, StoredValue::Value)
-                        }
-                    },
-                };
+                let stored = row_data.map_or(StoredValue::Absent, |row| stored_value(row, f));
+                let shown = shown_field(f, stored.text());
 
-                let input_widget =
-                    render_field_widget(f, &stored, is_edit, entry.key_columns(), zone);
+                let input_widget = render_field_widget(
+                    shown.as_ref().unwrap_or(f),
+                    &stored,
+                    is_edit,
+                    entry.key_columns(),
+                    zone,
+                );
                 // The picker shows the wall time in the panel's zone; name it.
                 let zone_label = if matches!(f.kind, FieldKind::DateTimeUtc) {
                     format!(" ({})", escape_str(zone.name()))
@@ -299,10 +324,7 @@ pub(super) fn render_field_widget(
     } else {
         format!(" name=\"{safe_fname}\"")
     };
-    let text = match stored {
-        StoredValue::Value(value) => value.as_str(),
-        _ => "",
-    };
+    let text = stored.text();
     let placeholder = match stored {
         StoredValue::Null => " placeholder=\"NULL\"",
         StoredValue::Unreadable => {

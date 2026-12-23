@@ -292,6 +292,10 @@ pub struct SecurityConfig {
     #[serde(default = "default_user_agent_blocklist")]
     pub user_agent_blocklist: Vec<String>,
     /// Enable global automatic PII masking middleware on all textual responses (heavy performance cost).
+    ///
+    /// Masking also changes the values of edit forms and identifiers of 13 or
+    /// more digits; a handler that saves a form checks its values with
+    /// [`PiiMasking::review`](crate::security::PiiMasking::review).
     #[serde(default = "default_false")]
     pub enable_pii_masking: bool,
     /// Exact POST paths that are exempt from browser CSRF tokens because a mandatory signed

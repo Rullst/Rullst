@@ -55,10 +55,10 @@ fn setting(name: &str) -> Result<Option<String>, BillingConfigError> {
 }
 
 /// The environment `Server` enforces: the process `RULLST_ENV`, then `APP_ENV`,
-/// then the `.env` value a started server read, then `[app].env`. An invalid
-/// value fails closed as production.
+/// then either one from `.env`, then `[app].env`; the same before `Server`
+/// starts. An invalid value fails closed as production.
 fn is_production() -> bool {
-    match rullst::RullstConfig::global().environment() {
+    match rullst::config::project_environment() {
         Ok(environment) => environment == rullst::config::Environment::Production,
         Err(_) => true,
     }
@@ -67,7 +67,7 @@ fn is_production() -> bool {
 /// Staging or production, resolved as [`is_production`] does; an invalid
 /// value fails closed.
 fn requires_secure_defaults() -> bool {
-    match rullst::RullstConfig::global().environment() {
+    match rullst::config::project_environment() {
         Ok(environment) => environment.requires_secure_defaults(),
         Err(_) => true,
     }

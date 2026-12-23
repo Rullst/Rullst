@@ -705,7 +705,9 @@ let rullst_app: Router = axum_app.into();
 13.0.0-alpha.6; the WAF refusing requests in staging and production): secure
 headers with a per-request CSP nonce, an exact
 CORS allowlist, a bounded WAF, double-submit CSRF and, when
-`enable_pii_masking` is set, response PII masking. `rullst-security` adds
+`enable_pii_masking` is set, response PII masking, which also changes the
+values of edit forms ([what to do](../security-layers.md#masked-edit-forms-and-identifiers)).
+`rullst-security` adds
 opt-in layers that overlap some of these. See
 [which security layer to use, and when](../security-layers.md) before you
 combine them.

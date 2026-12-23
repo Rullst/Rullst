@@ -2239,6 +2239,12 @@ records one you have checked.
   list the path in `waf_body_exempt_paths` as well
   (`V13-SIGNED-WEBHOOK-WAF-BODY`). With the machine endpoint, an unsigned or
   wrongly signed delivery gets `401` before it reaches the billing code.
+  `main` then reads the billing settings before `Server` starts, so in a
+  controller generated before 13.1.0-rc.2 also replace
+  `rullst::RullstConfig::global().environment()` with
+  `rullst::config::project_environment()`: incomplete production settings are
+  then refused at start-up also when only `.env` or `Rullst.toml` selects
+  production.
 - **Provider sign-in of `make:oauth` (review).** Since 13.1.0-rc.2 the
   generated flow stores a challenge only after two budgets in `start`, one
   for all clients together (sized from `MAX_LIVE_CHALLENGES` in
@@ -2484,6 +2490,17 @@ These WAF changes apply to every application, whatever `behavior` says:
   delivery. Register such a route as a `MachineEndpoint::signed_webhook`
   first. The machine layer's own `401` now also carries
   `WWW-Authenticate: Bearer`.
+- **`PiiMasking` (new, since 13.1.0-rc.2).** Only for applications that set
+  `[security] enable_pii_masking = true`: masking also changes the values of
+  edit forms, and a handler that saves them stores the asterisks. Nexus now
+  handles its own forms. In your own update handlers take
+  `Option<Extension<PiiMasking>>` and call `review` for each e-mail address,
+  long number or free text, and in create handlers with `""` as the stored
+  text, as in
+  [masked edit forms](security-layers.md#masked-edit-forms-and-identifiers).
+  Check rows edited while masking was on for values such as
+  `a**@example.com` or `*********0123`: the original value is not recoverable
+  from them.
 
 ### `html!` (`rullst-macros`)
 

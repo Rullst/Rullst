@@ -8,8 +8,10 @@ fn generated_billing_binds_signed_events_to_authenticated_owners() {
     let source = render_billing_controller("workspace_id");
     syn::parse_file(&source).expect("billing controller must parse");
     // Production follows the environment `Server` enforces and fails closed.
-    assert!(source.contains("match rullst::RullstConfig::global().environment() {"));
+    assert!(source.contains("match rullst::config::project_environment() {"));
     assert!(source.contains("Err(_) => true,"));
+    // `main` reads it before `Server` starts, when the global has no Rullst.toml.
+    assert!(!source.contains("RullstConfig::global()"));
     assert!(source.contains("rullst::config::project_setting(name)"));
     assert!(source.contains("workspace_id: identity.owner_id"));
     assert!(source.contains("Extension(identity): Extension<BillingIdentity>"));

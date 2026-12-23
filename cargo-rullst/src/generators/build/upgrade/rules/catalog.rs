@@ -272,7 +272,7 @@ rules! {
         "Remove the dependency and deploy an application-owned runner against the labs controller contract.";
     BILLING_SETTINGS: "V13-BILLING-PROJECT-SETTINGS", Review, "13.0.0-alpha.1", "Generated billing settings",
         "generated billing code read `BILLING_*` from the process environment only",
-        "Read `BILLING_*` with `rullst::config::project_setting` and check production with `RullstConfig::global().environment()`.";
+        "Read `BILLING_*` with `rullst::config::project_setting` and check production with `rullst::config::project_environment()`.";
     SQLITE_SEED_TIME: "V13-SQLITE-ONLY-SEED-TIME", Review, "13.0.0-alpha.1", "Starter migrations",
         "this seed uses SQLite-only `datetime('now')`, which PostgreSQL, MySQL and MariaDB reject",
         "Bind a UTC timestamp from Rust (or use `CURRENT_TIMESTAMP`) and advance PostgreSQL sequences after explicit ids.";

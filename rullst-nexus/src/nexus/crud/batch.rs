@@ -12,6 +12,8 @@ use crate::nexus::audit::{MutationAudit, append_mutation, auditable_record_key, 
 use crate::nexus::crud::dialect::{placeholder, tenant_predicate};
 use crate::nexus::crud::handlers::tenant_for_entry;
 use crate::nexus::crud::key::{RecordKey, keys_predicate};
+use crate::nexus::crud::masked::is_masked_address;
+use crate::nexus::crud::mutation::masked_key;
 use crate::nexus::crud::query::{BatchActionForm, find_entry, sanitize_identifier};
 use crate::nexus::types::{FieldKind, NexusAuditPolicy, NexusState, RegistryEntry};
 use rullst_core::security::TenantContext;
@@ -193,6 +195,10 @@ pub async fn nexus_batch_action(
             "Too many records selected for one batch operation",
         )
             .into_response();
+    }
+
+    if form.selected_ids.iter().any(|id| is_masked_address(id)) {
+        return masked_key();
     }
 
     // Every key must be valid for the primary-key kind; a numeric key is a

@@ -3030,6 +3030,33 @@ impl core::marker::Sync for rullst_core::security::MachineEndpointPolicy
 impl core::marker::Unpin for rullst_core::security::MachineEndpointPolicy
 pub trait rullst_core::security::MachineRequestVerifier: core::marker::Send + core::marker::Sync
 pub fn rullst_core::security::MachineRequestVerifier::verify<'life0, 'async_trait>(&'life0 self, request: axum_core::extract::Request) -> core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = core::result::Result<axum_core::extract::Request, rullst_core::security::MachineEndpointError>> + core::marker::Send + 'async_trait>> where Self: 'async_trait, 'life0: 'async_trait
+pub enum rullst_core::security::MaskedInput
+pub rullst_core::security::MaskedInput::Store
+pub rullst_core::security::MaskedInput::KeepStored
+pub rullst_core::security::MaskedInput::Refuse
+impl core::clone::Clone for rullst_core::security::MaskedInput
+impl core::cmp::Eq for rullst_core::security::MaskedInput
+impl core::cmp::PartialEq for rullst_core::security::MaskedInput
+impl core::fmt::Debug for rullst_core::security::MaskedInput
+impl core::marker::Copy for rullst_core::security::MaskedInput
+impl core::marker::Send for rullst_core::security::MaskedInput
+impl core::marker::Sync for rullst_core::security::MaskedInput
+impl core::marker::Unpin for rullst_core::security::MaskedInput
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_core::security::MaskedInput
+impl core::panic::unwind_safe::UnwindSafe for rullst_core::security::MaskedInput
+#[non_exhaustive] pub struct rullst_core::security::PiiMasking;
+impl rullst_core::security::PiiMasking
+pub fn rullst_core::security::PiiMasking::review(&self, stored: &str, submitted: &str) -> rullst_core::security::MaskedInput
+impl core::clone::Clone for rullst_core::security::PiiMasking
+impl core::cmp::Eq for rullst_core::security::PiiMasking
+impl core::cmp::PartialEq for rullst_core::security::PiiMasking
+impl core::fmt::Debug for rullst_core::security::PiiMasking
+impl core::marker::Copy for rullst_core::security::PiiMasking
+impl core::marker::Send for rullst_core::security::PiiMasking
+impl core::marker::Sync for rullst_core::security::PiiMasking
+impl core::marker::Unpin for rullst_core::security::PiiMasking
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_core::security::PiiMasking
+impl core::panic::unwind_safe::UnwindSafe for rullst_core::security::PiiMasking
 pub const rullst_core::security::SECURITY_EVENT_SCHEMA_VERSION: u16
 pub use rullst_core::security::SecurityBaselineError = enum rullst_core::SecurityBaselineError
 pub struct rullst_core::security::SecurityHeadersApplied;
