@@ -148,6 +148,12 @@ What it does:
   the collected list items are inserted into the page as HTML, and the
   handlers return the page directly.
 
+If you later set `[security] enable_pii_masking = true` (it is off by
+default), the edit form shows asterisks instead of e-mail addresses and long
+numbers, and `update` needs
+[one more check](../security-layers.md#masked-edit-forms-and-identifiers) so
+that it does not save them.
+
 Now mount the routes in the `router()` function of `src/main.rs`, next to the
 starter's own routes, and wrap each one in the starter's `auth_middleware`.
 `Server` checks the CSRF token that the pages include on every form post:
