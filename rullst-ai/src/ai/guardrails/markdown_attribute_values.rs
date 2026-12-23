@@ -61,8 +61,11 @@ impl<'t> Attribute<'t> {
             .trim_start_matches(|c: char| !c.is_ascii_alphabetic());
         // A library may read a name with brackets in it, too.
         let bracketed = self.name(|c| is_part(c) || matches!(c, '[' | ']'));
+        // And one with any other character that does not end it.
+        let whole = self.name(|c| !is_white(c) && !"\"'/=<>{}".contains(c));
         self.starts_library_name(self.name(is_part))
             || self.starts_library_name(bracketed)
+            || self.starts_library_name(whole)
             || self.loads_as(Loads::by_name(name), stays_open, false, budget)
             || (self.list && self.loads_joined(stays_open, budget))
     }

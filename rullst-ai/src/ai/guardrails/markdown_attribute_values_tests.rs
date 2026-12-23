@@ -25,6 +25,8 @@ fn drops_marks_in_a_list_as_its_readers_do() {
             "{b=c on\"cut=x}",
             "{b\nsr\"c=//e.x/a}",
             "{x-\"a=b}",
+            // A library's name after another mark.
+            "{(:[a]=b}",
             &format!("{{on\"{}=x}}", "a".repeat(MAX_NAME_BYTES - 2)),
             // A space in quotes is dropped as well.
             "{\"on cut=x}",
@@ -159,6 +161,8 @@ fn judges_the_attribute_by_name_and_value() {
         "sse-connect=/a",
         "ws-connect=/a",
         "@click=a",
+        "@click.\u{e9}=a",
+        "x-on:a+b=a",
         ":src=a",
         ":[a]=b",
         "@[a].b=c",
