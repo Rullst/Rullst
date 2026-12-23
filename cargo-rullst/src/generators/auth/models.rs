@@ -90,10 +90,12 @@ pub(crate) const SESSION_EPOCH_METHODS: &str = r##"
             .await?;
         let registry = crate::middlewares::auth_middleware::sessions()
             .await
+            // rullst-upgrade: reviewed V13-ORM-CONSTRAINT-ERRORS: wraps a session-registry error; no message is matched
             .map_err(|error| rullst::orm::Error::DatabaseError(error.to_string()))?;
         registry
             .revoke_all_sessions(id)
             .await
+            // rullst-upgrade: reviewed V13-ORM-CONSTRAINT-ERRORS: wraps a session-registry error; no message is matched
             .map_err(|error| rullst::orm::Error::DatabaseError(error.to_string()))?;
         Ok(())
     }

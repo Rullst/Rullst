@@ -208,7 +208,12 @@ pub(super) async fn finish_assessment<S: ReplayStore>(
     let mut retries = 0;
     let claimed = loop {
         match store
-            .claim(challenge.0.nonce, challenge.expires_at(), now)
+            .claim_for(
+                &challenge.0.binding,
+                challenge.0.nonce,
+                challenge.expires_at(),
+                now,
+            )
             .await
         {
             // The sample was taken before the store's serialized lock wait, so

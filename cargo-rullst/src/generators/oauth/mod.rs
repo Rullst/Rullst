@@ -114,7 +114,7 @@ pub(crate) fn render_controller(provider: &str, database: &str, second_step: boo
 /// In a starter that registers its sessions, the password removal also
 /// deletes the account's sessions, in the same transaction.
 const REGISTERED_DOC: &str = " The same transaction deletes\n/// its registered sessions, so they also leave \"Your devices\".";
-const REVOKE_REGISTERED_SESSIONS: &str = "    crate::middlewares::auth_middleware::Sessions::revoke_all_sessions_on(&mut **transaction, user_id)\n        .await\n        .map_err(|error| rullst::orm::Error::DatabaseError(error.to_string()))?;\n";
+const REVOKE_REGISTERED_SESSIONS: &str = "    crate::middlewares::auth_middleware::Sessions::revoke_all_sessions_on(&mut **transaction, user_id)\n        .await\n        // rullst-upgrade: reviewed V13-ORM-CONSTRAINT-ERRORS: wraps a session-registry error; no message is matched\n        .map_err(|error| rullst::orm::Error::DatabaseError(error.to_string()))?;\n";
 
 /// The identity model and migration for `accounts` (`registered` when the
 /// starter registers its sessions).
@@ -144,6 +144,21 @@ fn render_identity(accounts: Accounts, registered: bool, migration: &str) -> (St
         .replace("__SCHEMA_IMPORTS__", imports)
         .replace("__USER_ID_COLUMN__", column);
     (identity, migration)
+}
+
+/// Whether `path` is the callback `make:oauth` lists for a provider that
+/// answers with a form POST (Apple), in a project that has that provider's
+/// module. It is exempt from CSRF without being a signed webhook.
+pub(crate) fn is_form_post_callback(root: &Path, path: &str) -> bool {
+    path.strip_prefix("/auth/")
+        .and_then(|rest| rest.strip_suffix("/callback"))
+        .and_then(providers::find)
+        .is_some_and(|provider| {
+            provider.form_post
+                && root
+                    .join(format!("src/controllers/oauth/{}.rs", provider.name))
+                    .is_file()
+        })
 }
 
 pub(crate) fn command() -> Command {
@@ -308,8 +323,12 @@ fn plan(root: &Path, name: &str, timestamp: &str) -> Result<Plan, Box<dyn std::e
             Accounts::Contract => "Run `cargo rullst db:migrate` to create the oauth_identities table. New provider accounts come from auth_contract::create_account; a verified provider email that already belongs to an account is refused (src/controllers/oauth/mod.rs).",
         }.to_owned());
     }
+    notes.push(PROXY_AND_BUDGETS.to_owned());
     Ok(Plan { edits, notes })
 }
+
+/// Printed after every provider: the start budgets count clients by address.
+const PROXY_AND_BUDGETS: &str = "Behind a reverse proxy, set `[security] trusted_proxies` in Rullst.toml, or every visitor shares the proxy's address and its sign-in budget. All clients together may start STARTS_PER_MINUTE sign-ins per minute, and one IPv6 /48 NETWORK_STARTS_PER_MINUTE; both are in src/controllers/oauth/mod.rs.";
 
 /// The provider module for the shared flow of this CLI, or (`current_flow`
 /// false) for one of an earlier CLI, whose `start` takes no client address.

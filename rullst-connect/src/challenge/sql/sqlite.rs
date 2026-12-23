@@ -1,7 +1,8 @@
 //! SQLite: `BEGIN IMMEDIATE` saves and `DELETE … RETURNING` consumption.
 
 use super::{
-    ChallengeDatabase, ChallengeRow, count_from, decode, finish, sealed, seconds, unavailable,
+    ChallengeDatabase, ChallengeRow, EntryLimit, count_from, decode, finish, sealed, seconds,
+    unavailable,
 };
 use crate::challenge::{ChallengeError, LoginChallenge};
 use sqlx::{Sqlite, SqliteConnection, SqlitePool};
@@ -12,6 +13,8 @@ const SCHEMA: [&str; 2] = [
 ];
 const COUNT: &str = "SELECT COUNT(*) FROM rullst_connect_login_challenges";
 const DELETE_EXPIRED: &str = "DELETE FROM rullst_connect_login_challenges WHERE expires_at <= ?";
+/// Whether they have expired or not: the ones that have are deleted before.
+const DELETE_OLDEST: &str = "DELETE FROM rullst_connect_login_challenges WHERE id_key IN (SELECT id_key FROM rullst_connect_login_challenges ORDER BY expires_at LIMIT ?)";
 const INSERT: &str = "INSERT INTO rullst_connect_login_challenges (id_key, provider, state, nonce, code_verifier, return_to, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
 const TAKE: &str = "DELETE FROM rullst_connect_login_challenges WHERE id_key = ? RETURNING provider, state, nonce, code_verifier, return_to, created_at, expires_at";
 const PURGE: &str = "DELETE FROM rullst_connect_login_challenges WHERE id_key IN (SELECT id_key FROM rullst_connect_login_challenges WHERE expires_at <= ? ORDER BY expires_at LIMIT ?)";
@@ -41,7 +44,7 @@ impl sealed::Sealed for Sqlite {
         pool: &SqlitePool,
         key: &str,
         challenge: &LoginChallenge,
-        max_entries: u32,
+        limit: EntryLimit,
     ) -> Result<(), ChallengeError> {
         let mut transaction = pool
             .begin_with("BEGIN IMMEDIATE")
@@ -49,14 +52,18 @@ impl sealed::Sealed for Sqlite {
             .map_err(|_| unavailable("begin challenge insert"))?;
         let result = async {
             let connection = &mut *transaction;
-            if count(connection).await? >= u64::from(max_entries) {
+            if limit.is_reached(count(connection).await?) {
                 sqlx::query(DELETE_EXPIRED)
                     .bind(seconds(challenge.created_at()))
                     .execute(&mut *connection)
                     .await
                     .map_err(|_| unavailable("purge expired challenges"))?;
-                if count(connection).await? >= u64::from(max_entries) {
-                    return Err(ChallengeError::CapacityExceeded);
+                if let Some(surplus) = limit.surplus(count(connection).await?)? {
+                    sqlx::query(DELETE_OLDEST)
+                        .bind(surplus)
+                        .execute(&mut *connection)
+                        .await
+                        .map_err(|_| unavailable("replace the oldest challenge"))?;
                 }
             }
             sqlx::query(INSERT)

@@ -55,8 +55,19 @@ const MAX_SWEPT_DESTINATIONS: usize = 1_024;
 /// within it is treated as remote.
 const MAX_SWEPT_DESTINATION_BYTES: usize = 4_096;
 
-/// Whether the lowercased `text` contains a Markdown image that may load a
-/// remote resource, or one this check cannot classify. Code is not exempt.
+/// Most bytes one call judges, the text and its readings together: four
+/// readings of a text of
+/// [`MAX_READ_BYTES`](super::remote_images::MAX_READ_BYTES). A text whose
+/// readings would take more is refused without being judged, so that the
+/// time a text takes stays bounded however many readings its definitions
+/// and lists make.
+const MAX_JUDGED_BYTES: usize = 4 * super::remote_images::MAX_READ_BYTES;
+
+/// Whether `text`, in its written case or lowercased, contains a Markdown
+/// image that may load a remote resource, or one this check cannot
+/// classify. Code is not exempt. The images are read in the lowercased
+/// text; the renderers' definition steps run on the written text, as their
+/// expressions are case-sensitive.
 ///
 /// An image is refused when its label, or a label right after it, could
 /// name a link reference definition, or text shaped like one, whose
@@ -65,23 +76,48 @@ const MAX_SWEPT_DESTINATION_BYTES: usize = 4_096;
 /// A label that never closes, and an unclear label, are remote when the text
 /// holds such a definition or names a remote destination; an unclear label
 /// is also remote when any `](` destination in the text is not certainly
-/// local.
+/// local. A text whose readings cannot be made within their bounds, or
+/// would make the bytes judged with the text more than
+/// [`MAX_JUDGED_BYTES`], is refused.
 pub(super) fn has_remote_image(text: &str) -> bool {
     if !could_hold_image(text) {
         return false;
     }
-    let definitions = remote_definitions(text);
-    has_remote_image_in(text, text, &definitions)
-        || blocks::joined_readings(text)
+    let images = text.contains("![");
+    let Ok(readings) = blocks::joined_readings(text) else {
+        return true;
+    };
+    if !images && !readings.iter().any(|reading| reading.contains("![")) {
+        return false;
+    }
+    if too_long_to_judge(images.then_some(text), &readings) {
+        return true;
+    }
+    let text = text.to_lowercase();
+    let definitions = remote_definitions(&text);
+    (images && has_remote_image_in(&text, &text, &definitions))
+        || readings
             .iter()
-            .any(|reading| has_remote_image_in(reading, text, &definitions))
+            .any(|reading| has_remote_image_in(reading, &text, &definitions))
 }
 
-/// Whether the lowercased `text` could hold an image for this reader: every
-/// image it judges starts at a `![`. [`has_remote_image`] is false for a
-/// text where this is false.
+/// Whether `text`, when it is judged, and `readings` hold more than
+/// [`MAX_JUDGED_BYTES`] together.
+fn too_long_to_judge(text: Option<&str>, readings: &[String]) -> bool {
+    readings
+        .iter()
+        .map(String::as_str)
+        .chain(text)
+        .map(str::len)
+        .fold(0, usize::saturating_add)
+        > MAX_JUDGED_BYTES
+}
+
+/// Whether `text` could hold an image for this reader: an image starts at
+/// a `![`, or at a `!` that a title given back on its own line joins to a
+/// `[`. [`has_remote_image`] is false for a text where this is false.
 pub(super) fn could_hold_image(text: &str) -> bool {
-    text.contains("![")
+    text.contains("![") || blocks::may_return_image(text)
 }
 
 /// The images of `reading` judged with the `definitions` of `text`, which
@@ -329,7 +365,20 @@ pub(super) fn without_scheme_or_authority(destination: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::definition_destination;
+    use super::{MAX_JUDGED_BYTES, definition_destination, too_long_to_judge};
+
+    #[test]
+    fn the_text_and_its_readings_are_judged_up_to_their_bound() {
+        assert_eq!(MAX_JUDGED_BYTES, 262_144);
+        let half = "a".repeat(MAX_JUDGED_BYTES / 2);
+        let readings = vec![half.clone(), half.clone()];
+        assert!(!too_long_to_judge(None, &readings));
+        assert!(!too_long_to_judge(Some(""), &readings));
+        assert!(too_long_to_judge(Some("a"), &readings));
+        assert!(too_long_to_judge(None, &[half.clone(), format!("{half}a")]));
+        assert!(!too_long_to_judge(Some(&half), std::slice::from_ref(&half)));
+        assert!(!too_long_to_judge(None, &[]));
+    }
 
     #[test]
     fn a_definition_destination_ends_at_its_first_colon() {

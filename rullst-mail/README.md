@@ -598,8 +598,10 @@ silently omitted; use SMTP for those message shapes. Disable security-mail
 tracking in the provider account. See [authentication](https://sendpulse.com/integrations/api)
 and the [transactional API](https://sendpulse.com/integrations/api/smtp).
 
-Protocol/offline tests cover this contract. Actual account/domain activation,
-deliverability, limits and live acceptance remain deployment work. Free-plan
+Protocol/offline tests cover this contract, and a manual run on 22 December 2026
+sent a plain message and one with an attachment through SendPulse's demo plan;
+both arrived. Actual account/domain activation, deliverability and limits remain
+deployment work. Free-plan
 quotas can change; consult the providers rather than relying on SDK constants.
 
 ## ⚙️ Configuration (`Rullst.toml` or Environment Variables)
