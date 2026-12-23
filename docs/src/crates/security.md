@@ -460,8 +460,9 @@ The strict CSP needs no exception. Hide the extra field in your stylesheet:
   again (13 or more digits with at most two spaces or hyphens between them,
   which includes `+55 11 99999-0000`), and the person must type them again. To
   refuse a message that still holds the masked form instead of storing it,
-  call `PiiMasking::review("", &form.message)` and show the form again for
-  `MaskedInput::Refuse`
+  take `Option<Extension<PiiMasking>>` as a handler argument, call
+  `masking.review("", &form.message)` when it is present, and show the form
+  again for `MaskedInput::Refuse`
   ([masked edit forms](../security-layers.md#masked-edit-forms-and-identifiers)).
   The token has no digits, so masking leaves it unchanged.
 - **Clocks and caches.** A time stamp later than the server's clock (the clock

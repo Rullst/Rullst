@@ -87,8 +87,8 @@ impl PiiMasking {
     ///
     /// A masked value of which the user deleted or replaced so much that
     /// neither shape is left, such as `a**nna@example.com` or `********0123`,
-    /// is `Store`. For a field that holds one address or number and no
-    /// asterisk, also refuse a submitted value that contains `*`. For a new
+    /// is `Store`. For a field that holds one address or number, also refuse a
+    /// submitted value with more asterisks than the stored one. For a new
     /// value, with nothing stored, pass `""`.
     pub fn review(&self, stored: &str, submitted: &str) -> MaskedInput {
         if !submitted.contains('*') {

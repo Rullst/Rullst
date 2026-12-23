@@ -93,6 +93,9 @@ pub async fn asterisks_beside_a_masked_value_are_ordinary_text(pool: &RullstPool
     // The stored value has an asterisk of its own.
     let sql = format!("UPDATE masked_customers SET name = '* ana@example.com' WHERE id = {id}");
     execute(pool, &sql).await;
+    let (status, text) = send(&app, "POST", &record(id), "name=*+a**nna%40example.com").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{text}");
+    assert_eq!(stored(pool, id).await, original("* ana@example.com"));
     let submitted = "name=*+bia%40example.org";
     let (status, text) = send(&app, "POST", &record(id), submitted).await;
     assert_eq!(status, StatusCode::OK, "{text}");

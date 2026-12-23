@@ -820,15 +820,17 @@ match review {
 before the `@` of an address, or at least nine asterisks and four digits.
 While masking is active such text cannot be told from text the user typed on
 purpose, so a new value like `a**@example.com` is refused. Asterisks that the
-stored value already holds are accepted only while they can be told from
-masked text: if the page showed the same masked text more often than the
+stored value already holds are accepted, except where they may be masked
+text: if the page showed the same masked text more often than the
 stored value contains it, an edited value that holds it is refused.
 
 If a user deletes or replaces so much of a masked value that less than that is
 left (`a**nna@example.com`, `a**@localhost`, `********0123`), `review` answers
-`Store`. For a field that holds one address or number and no asterisk of its
-own, also refuse a submitted value that contains `*`. Nexus does so for every
-field except textarea and JSON fields.
+`Store`. For a field that holds one address or number, also refuse a submitted
+value with more asterisks than the stored one. Nexus does so for every field
+except textarea, JSON and enum fields. A stored text that holds both a value
+and a masked copy of it can still lose the value: an edit may shorten the
+masked text to exactly the copy that was stored.
 
 **Identifiers.** Any 13 or more digits with at most two spaces or hyphens
 between them match, whatever they mean: row IDs of 13 digits or more, and by

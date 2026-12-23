@@ -138,8 +138,8 @@ reach the panel as asterisks, in the list and in the edit form. Since
   in it, is refused with `422` and nothing is saved: enter the full address or
   number, or remove it. So is text in a new record that looks like masked
   text, the key included and a password field excepted.
-- In a single-line field, any asterisk is refused when the stored value has
-  none and was masked, for example `a**nna@example.com` or `********0123`.
+- In a single-line field whose stored value was masked, a value with more
+  asterisks than the stored one is refused, for example `a**nna@example.com` or `********0123`.
   Textarea and JSON fields are free text, so they refuse only what still looks
   masked: asterisks directly before the `@` of an address, or at least nine
   asterisks and four digits. **If an administrator deletes or replaces so much

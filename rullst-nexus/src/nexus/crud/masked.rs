@@ -125,9 +125,10 @@ fn review_change(
         // Text around the masked part may hold any asterisk, and validation
         // accepts only a registered option.
         (FieldKind::Textarea | FieldKind::Json | FieldKind::Enum { .. }, _) => false,
-        // One address or number: an asterisk it lacks is a rest of the mask.
+        // One address or number: an asterisk more is a rest of the mask.
         (_, MaskedInput::Store) => {
-            submitted.contains('*') && !stored.contains('*') && mask_pii(stored) != stored
+            submitted.matches('*').count() > stored.matches('*').count()
+                && mask_pii(stored) != stored
         }
         _ => false,
     };
