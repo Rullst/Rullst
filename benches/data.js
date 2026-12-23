@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798013235142,
+  "lastUpdate": 1798016070601,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -46995,6 +46995,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 912,
             "range": "± 5",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "40429cff5cdaa8ed8ee4c9d456c3aa1f47e1c9be",
+          "message": "fix(nexus): keep stored values that a masked edit form sends back (#1138)\n\n* fix(nexus): keep stored values that a masked edit form sends back\n\nWith enable_pii_masking the edit form shows asterisks for e-mail addresses\nand long numbers, and an update could store them. pii_masking_middleware\nnow adds a PiiMasking request extension whose review() recognizes such\nvalues. Nexus drops a value sent back as shown, refuses edited values and\nrecord keys that still hold masked text, and shows a masked number in a\ntext input.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(nexus): run the masked form scenarios on every database\n\nThe scenarios move to the shared SQL matrix, so PostgreSQL, MySQL and\nMariaDB run them as well as SQLite, and mutation testing, which builds the\nPostgreSQL pool, measures the masked form code.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(nexus): refuse partly edited, new and ambiguous masked values\n\n- PiiMasking::review counts masked fragments instead of comparing sets, so a\n  stored literal no longer admits a masked address or number.\n- Single-line fields refuse any asterisk that the masked stored value lacks.\n- Creating a record refuses masked text, keys included.\n- A masked enum option is kept only when it names the stored one alone.\n- Test a batch selection that mixes a normal and a masked key.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(nexus): refuse the rest of a mask beside a stored asterisk\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T05:49:44-03:00",
+          "tree_id": "365ad191c264066f9210b3e5b7a4d72edf21c54f",
+          "url": "https://github.com/Rullst/Rullst/commit/40429cff5cdaa8ed8ee4c9d456c3aa1f47e1c9be"
+        },
+        "date": 1798016063274,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 608,
+            "range": "± 30",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 798,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 220,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1448,
+            "range": "± 24",
             "unit": "ns/iter"
           }
         ]
