@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798037911137,
+  "lastUpdate": 1798044653638,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -47427,6 +47427,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 937,
             "range": "± 40",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cfab077dacec627f45596e98eab4864e1560663e",
+          "message": "fix(core): restore the database behind a symbolic link (#1146)\n\n* fix(core): restore the database behind a symbolic link\n\nThe rename replaced the link and left the real database as it was. The\nsafety copy now gets its final name only once it is complete.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* refactor(core): copy the raw safety files in one blocking function\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): drop a safety copy whose directory could not be synced\n\nAlso tests that an unfinished copy never has the final name, and runs the\nlink tests on Windows.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T13:44:55-03:00",
+          "tree_id": "0d12f1fcb7119f24913879c22c971763eb3e6afc",
+          "url": "https://github.com/Rullst/Rullst/commit/cfab077dacec627f45596e98eab4864e1560663e"
+        },
+        "date": 1798044646142,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 696,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 948,
+            "range": "± 17",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 260,
+            "range": "± 19",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1608,
+            "range": "± 18",
             "unit": "ns/iter"
           }
         ]
