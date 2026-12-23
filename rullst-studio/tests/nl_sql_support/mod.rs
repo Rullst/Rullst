@@ -330,8 +330,39 @@ async fn mysql_stops_a_statement_studio_gave_up_on(app: &axum::Router) {
         "expected a server-side limit within 5 seconds, got {variable} = {shown:?}"
     );
 
+    // Would run for hours. `SLEEP()` checks for the server's limit only every
+    // 5 s and can miss the moment it expires, so it does not show whether a
+    // statement that works is stopped.
+    let busy = "SELECT SUM(a.id + b.id + c.id + d.id + e.id + f.id) AS rullst_busy \
+                FROM items a, items b, items c, items d, items e, items f";
+    for statement in ["SELECT SLEEP(30)", busy] {
+        studio_gives_up_on(app, statement).await;
+    }
+
+    let give_up = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let running = sqlx::query_scalar::<_, String>(
+            "SELECT CONCAT_WS(' ', command, time, state) \
+             FROM information_schema.processlist \
+             WHERE id <> CONNECTION_ID() AND info LIKE '%rullst_busy%'",
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        if running.is_empty() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < give_up,
+            "{version} still runs the statement Studio stopped waiting for: {running:?}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+}
+
+async fn studio_gives_up_on(app: &axum::Router, statement: &str) {
     let started = std::time::Instant::now();
-    let (status, html) = draft_and_execute(app, "SELECT SLEEP(30) AS rullst_slept").await;
+    let (status, html) = draft_and_execute(app, statement).await;
     // The server's limit never expires before Studio's deadline, and rows
     // that arrive after it are refused, so the answer is the deadline's even
     // when the server stops the statement first (MySQL then ends the
@@ -343,25 +374,6 @@ async fn mysql_stops_a_statement_studio_gave_up_on(app: &axum::Router) {
         refusal(&html)
     );
     assert!(started.elapsed() < std::time::Duration::from_secs(15));
-
-    let give_up = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    loop {
-        let running = sqlx::query_scalar::<_, i64>(
-            "SELECT COUNT(*) FROM information_schema.processlist \
-             WHERE id <> CONNECTION_ID() AND info LIKE '%rullst_slept%'",
-        )
-        .fetch_one(pool)
-        .await
-        .unwrap();
-        if running == 0 {
-            break;
-        }
-        assert!(
-            std::time::Instant::now() < give_up,
-            "{version} still runs the statement Studio stopped waiting for"
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-    }
 }
 
 pub async fn exercise_nl_sql_flow(db_url: &str, backend: Backend) {
