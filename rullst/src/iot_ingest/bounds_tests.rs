@@ -84,8 +84,9 @@ fn receiver_with(config: TelemetryReceiverConfig) -> TelemetryReceiver<MemoryDev
 
 #[tokio::test]
 async fn rate_state_is_bounded_by_the_tracked_device_limit() {
-    let mut config = TelemetryReceiverConfig::new().with_rate_limit(2, Duration::from_secs(10));
-    config.max_tracked_devices = 2;
+    let config = TelemetryReceiverConfig::new()
+        .with_rate_limit(2, Duration::from_secs(10))
+        .with_max_tracked_devices(2);
     let receiver = receiver(config);
     for id in ["uno-b", "uno-c"] {
         receiver.directory().register(id, id).unwrap();

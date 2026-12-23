@@ -390,17 +390,20 @@ fn every_limit_is_clamped_and_names_are_checked() {
     assert_eq!(defaults.max_readings(), 64);
     assert_eq!(defaults.requests_per_window(), 120);
     assert_eq!(defaults.window(), Duration::from_secs(60));
+    assert_eq!(defaults.max_tracked_devices(), 10_000);
 
     let low = TelemetryReceiverConfig::new()
         .with_max_body_bytes(0)
         .with_max_readings(0)
         .with_rate_limit(0, Duration::ZERO)
+        .with_max_tracked_devices(0)
         .with_channel("bad channel")
         .with_event("");
     assert_eq!(low.max_body_bytes(), 256);
     assert_eq!(low.max_readings(), 1);
     assert_eq!(low.requests_per_window(), 1);
     assert_eq!(low.window(), Duration::from_secs(1));
+    assert_eq!(low.max_tracked_devices(), 1);
     assert_eq!(low.channel(), "iot.telemetry");
     assert_eq!(low.event(), "telemetry");
 
@@ -408,12 +411,14 @@ fn every_limit_is_clamped_and_names_are_checked() {
         .with_max_body_bytes(usize::MAX)
         .with_max_readings(usize::MAX)
         .with_rate_limit(u32::MAX, Duration::MAX)
+        .with_max_tracked_devices(usize::MAX)
         .with_channel("plant/line-1")
         .with_event("reading.v1");
     assert_eq!(high.max_body_bytes(), 1024 * 1024);
     assert_eq!(high.max_readings(), 1024);
     assert_eq!(high.requests_per_window(), 100_000);
     assert_eq!(high.window(), Duration::from_secs(3600));
+    assert_eq!(high.max_tracked_devices(), 100_000);
     assert_eq!(high.channel(), "plant/line-1");
     assert_eq!(high.event(), "reading.v1");
 }

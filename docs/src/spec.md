@@ -260,7 +260,10 @@ keep no digest of the deleted title or description. Provider backups/cache erasu
 Creation is journaled before remote dispatch. Bunny's documented creation API
 does not supply an idempotency key: ambiguous creation must reconcile a persisted
 random opaque creation marker, never blindly retry or claim exactly-once remote
-creation. Updates/deletion are reconciled against authoritative reads; a
+creation. A first create whose connection never opened reached no provider, so
+since 13.1 its lease ends at once and the next management call sends it
+(`VideoProvider::create_reporting_unsent`; a provider that does not implement
+it keeps the search-only rule). Updates/deletion are reconciled against authoritative reads; a
 metadata update writes and verifies the same documented `description` meta tag,
 never Bunny's separate top-level Description that Smart Generate may rewrite.
 A create or update that fails for a non-transient reason (definitive refusal,
@@ -5334,7 +5337,7 @@ provider](capital-custom-provider.md)); the
 
 ### 8.1. Ed25519 OTA Firmware Gate
 * **Firmware Verification:** Strict Ed25519 signature validation over a cryptographic manifest `[target, version, rollback_counter, firmware_len, firmware_sha256]`. Since 13.0.0-alpha.5 `OtaManager::begin_update` checks the target, the counter and the signature before any image byte and returns an `OtaImageVerifier` that hashes the image chunk by chunk and checks its length and digest in `finish`; `verify_update` runs the same checks on one slice. A device builds the manifest from received fields (`OtaManifest::new`) or parses the canonical signing bytes (`OtaManifest::from_signing_bytes`), so it hashes the image once and never needs it as one slice.
-* **Anti-Rollback Protection:** Verification rejects any counter lower than or equal to the state loaded into the manager. The recommended `RollbackCounterStore` path additionally performs an exact compare-and-set and may report success only after a strictly increasing value is durably committed across reset. A retry of the same verified manifest after an ambiguous store failure completes only when the store reports, and a fresh load confirms, exactly that manifest's counter; an equal stored counter without such an earlier attempt remains a conflict. Atomicity, integrity, wear-leveling and power-loss behavior are obligations of the caller's platform adapter and require hardware-specific evidence.
+* **Anti-Rollback Protection:** Verification rejects any counter lower than or equal to the state loaded into the manager. The recommended `RollbackCounterStore` path additionally performs an exact compare-and-set and may report success only after a strictly increasing value is durably committed across reset. A retry of the same verified manifest after an ambiguous store failure completes only when the store reports, and a fresh load confirms, exactly that manifest's counter; an equal stored counter without such an earlier attempt remains a conflict, and so does a retry when the store recorded another manifest with that counter (13.1). Since 13.1, a store that also records the committed manifest's SHA-256 in the same transition (`compare_and_set_with_manifest`, `load_committed_manifest`; the defaults record nothing) lets `OtaManager::resume_committed_update` finish, after a power loss before the bootloader switch, exactly that manifest: target, strict signature, counter and image are checked again, and the commit moves no counter. Atomicity, integrity, wear-leveling and power-loss behavior are obligations of the caller's platform adapter and require hardware-specific evidence.
 * **Commit Invariant:** In-memory partition selection and store-backed counter commit are blocked until full cryptographic verification succeeds. `verified_target_partition` exposes the inactive bank (opposite `current_partition`) for platform flash/read-back before commit. The v13 `new_with_running_partition` constructor takes the bank the bootloader started, while the older constructors assume `PartitionA` and require platform code to call `with_running_partition` (13.0.0-alpha.5), which also discards an update verified for the other bank; since 13.0.0-alpha.5 `current_partition()`, `status()` and `firmware_version()` read the manager's state, whose fields are private. A commit selects the other bank for the next boot but does not change `current_partition()`, so an update verified again before reboot never targets the running bank. The compatibility `commit_verified_update` path is process-local and does not claim persistence, flash or bootloader control.
 
 ### 8.2. Embedded Sensor Frames (`#![no_std]`)
@@ -5383,7 +5386,8 @@ provider](capital-custom-provider.md)); the
   metric 1–64 bytes of `[A-Za-z0-9._-]`, finite value, timestamp at most
   5 minutes ahead and 24 hours old (both configurable), per-device fixed-window
   rate (120/min; `429` with `Retry-After`) with state for at most 10,000
-  devices, and an optional `X-Rullst-Firmware` header (1–64 printable ASCII).
+  devices per window (since 13.1 1–100,000 with `with_max_tracked_devices`; a
+  further device gets `429` until a window ends), and an optional `X-Rullst-Firmware` header (1–64 printable ASCII).
   Every refusal is an `IngestError` with a stable code, a JSON body and
   `Cache-Control: no-store`.
 * **Directories:** `MemoryDeviceDirectory` (process memory, for tests and
