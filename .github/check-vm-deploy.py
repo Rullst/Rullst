@@ -485,10 +485,46 @@ def restart(engine: Engine, vm: Path) -> None:
     engine.compose(vm, "up", "-d", timeout=600)
 
 
+LOOPBACK_PORTS = """\
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+      - "127.0.0.1:443:443/udp"
+"""
+
+
+def port_listeners() -> list[tuple[str, str]]:
+    """The host address and the `ss` line of each listener on ports 80 and 443."""
+    lines = run(["sudo", "ss", "-Hlnptu", "sport = :80 or sport = :443"],
+                capture=True, quiet=True, timeout=30).stdout.splitlines()
+    return [(line.split()[4].rsplit(":", 1)[0], line) for line in lines if line.strip()]
+
+
+def share_ports(vm: Path) -> None:
+    """Some hosted runners run GitHub's `outbound-proxy` on 127.0.0.2:443 (seen
+    since 21 December 2026), and nothing can listen on every address of a port
+    that one address holds. There, and only there, an override file publishes
+    Caddy on 127.0.0.1; the generated compose.yaml is used as it is. A listener
+    on 127.0.0.1 or on every address fails the check with its name."""
+    listeners = port_listeners()
+    if not listeners:
+        return
+    found = "\n".join(line for _, line in listeners)
+    log(f"Listeners on ports 80 and 443 before the start:\n{found}")
+    others = all(address.startswith("127.") and address != "127.0.0.1" for address, _ in listeners)
+    expect(others, "the runner leaves 127.0.0.1:80 and 127.0.0.1:443 free")
+    (vm / "compose.override.yaml").write_text(LOOPBACK_PORTS)
+    log("::notice title=Ports on 127.0.0.1 only::another program of this runner listens on port 80 "
+        "or 443 of another loopback address; Caddy is published on 127.0.0.1 in this run")
+
+
 def deploy(engine: Engine, starter: str, vm: Path, work: Path) -> None:
     binary = tomllib.loads((vm / MANIFEST).read_text())["package"]["name"]
     password = secrets.token_urlsafe(18)
     with step(f"{starter}: build the image and start compose.yaml with {engine.name}"):
+        share_ports(vm)
         engine.compose(vm, "up", "-d", "--build", timeout=25 * 60)
     with step(f"{starter}: wait for the health check and check the deployment"):
         app_id, caddy_id = wait_until_healthy(engine, first_start=True)
