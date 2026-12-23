@@ -258,7 +258,8 @@ handler keeps failing, a captured signed body can then be delivered again and
 runs the handler each time, so enable it only when a 5xx answer means nothing
 was applied. For an
 atomic relational state change, verify the exact payload through the selected
-provider, obtain its stable event identifier, then call
+provider, obtain its stable event identifier, open a transaction with the
+store's `begin()` (since 13.1.0), then call
 `check_and_record_event_key_with_transaction` inside the same transaction as
 the domain mutation. Provider API calls, e-mail, queues, and other systems still
 need an outbox, idempotent consumers, and reconciliation.

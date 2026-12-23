@@ -160,8 +160,12 @@ compensates an ordinary callback error.
 `InMemoryQuotaStore` provides deterministic process-local behavior. Enable
 `quota-sql` directly or `capital-quota-sql` on the umbrella crate for a durable
 unique-claim and conditional-counter implementation on SQLite, PostgreSQL,
-MySQL and MariaDB. Use `reserve_with_transaction` and perform the domain insert
-in that same transaction whenever quota and creation must commit atomically.
+MySQL and MariaDB. Whenever quota and creation must commit atomically, open a
+transaction with `SqlQuotaStore::begin` (since 13.1.0), call
+`reserve_with_transaction` and perform the domain insert in that same
+transaction. Prefer `begin` to `pool().begin()`: on MySQL and MariaDB, a request
+dropped while `pool().begin()` waits for the server returns its connection to
+the pool inside a transaction.
 The [complete tutorial](tutorials/19-saas-billing-capital.md#8-enforce-one-shared-workspace-quota-before-creation)
 shows this path and its replay semantics.
 
@@ -204,8 +208,9 @@ The default store is process-local. The opt-in `webhook-sql` feature
 bounded provider-scoped payload digests or stable event IDs across SQLite,
 PostgreSQL, MySQL, and MariaDB processes. SQL-backed middleware is a replay
 firewall that claims before dispatch, not exactly-once delivery. For an atomic
-relational business transition, use the verified provider event ID with
-`check_and_record_event_key_with_transaction` in the domain transaction and do
+relational business transition, open the domain transaction with
+`SqlWebhookReplayStore::begin`, use the verified provider event ID with
+`check_and_record_event_key_with_transaction` in it and do
 not pre-claim it through SQL middleware. Cross-system effects still require an
 outbox, idempotent consumers, and reconciliation.
 

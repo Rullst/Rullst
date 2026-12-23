@@ -251,7 +251,7 @@ async fn caller_transaction_rolls_quota_and_domain_write_back_together() {
     let workspace = subject("atomic-workspace");
     let quota_request = request(&workspace, "atomic-project", 1, 1);
 
-    let mut transaction = store.pool().begin().await.expect("begin transaction");
+    let mut transaction = store.begin().await.expect("begin transaction");
     store
         .reserve_with_transaction(&mut transaction, &quota_request)
         .await
@@ -405,6 +405,19 @@ async fn sql_store_debug_shows_only_the_backend() {
     assert!(debug.starts_with("SqlQuotaStore"), "{debug}");
     assert!(debug.contains("backend: Sqlite"), "{debug}");
     store.pool().close().await;
+}
+
+#[cfg(feature = "quota-sql")]
+#[tokio::test]
+async fn begin_on_a_closed_pool_is_storage_unavailable() {
+    let store = SqlQuotaStore::connect("sqlite::memory:")
+        .await
+        .expect("SQLite quota store");
+    store.pool().close().await;
+    assert_eq!(
+        store.begin().await.map(|_| ()),
+        Err(QuotaError::StorageUnavailable)
+    );
 }
 
 #[test]
