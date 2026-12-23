@@ -14,6 +14,9 @@
   and figure directives, and a construct that one renderer writes as an
   embedded frame, are refused with a source that is not certainly local,
   and so is an `image` tag that holds a link or a web address.
-  Text about HTML beside a link and code that builds HTML can be refused
-  as well: 9 of 48,678 Markdown sections and 26 of 5,500 whole `.rs` files
-  from crates.io packages that the guardrail accepted before.
+  Fenced blocks at the left margin and code spans outside brackets are not
+  judged for these attributes. Text about HTML beside a link and code
+  outside such a block can be refused as well: 4 of 19,837 Markdown
+  sections from npm packages, none of 48,678 Markdown sections and 24 of
+  5,500 whole `.rs` files from crates.io packages that the guardrail
+  accepted before.

@@ -5482,24 +5482,33 @@ provider](capital-custom-provider.md)); the
   `srcset`, `imagesrcset`, `background`, `poster` or, in braces, `href`
   with a value that is not certainly local, a `style` value with a function that can
   take an address, an event handler, `srcdoc`, or a name that starts with
-  `hx-`, `data-hx-`, `sse-`, `ws-`, `x-`, `v-`, `ng-`, `@` or `:` (or a
-  quoted `_`), which a script library on the page reads. When the value of
-  any attribute there could stay open where the construct ends, one of
-  these attributes anywhere in the text is refused. An `image` tag that
+  `hx-`, `data-hx-`, `sse-`, `ws-`, `x-`, `v-`, `ng-`, `data-ng-`, `@` or
+  `:` (or a
+  quoted `_`), which a script library on the page reads. A fenced block
+  that three or more backticks open at the left margin after an empty
+  line, with a language name or nothing behind them, and a code span on
+  one line outside brackets, a target, braces and tags are not judged for
+  these attributes; a renderer that reads attribute lists but knows no
+  code fences reads the lists in such a block. When the value of any
+  attribute near a construct could stay open where the construct ends, one
+  of these attributes anywhere in the text, code included, is refused. An
+  `image` tag that
   holds a link or a web address is refused as well, because an SVG image
   loads the `href` of a link written into it. Image and figure
   directives, and a construct one renderer writes as an embedded frame,
   are refused with a source that is not certainly local. This also
-  refuses text about HTML beside a link and code that builds HTML (9 of
-  48,678 Markdown sections and 26 of 5,500 `.rs` files from crates.io).
+  refuses text about HTML beside a link and code that builds HTML (4 of
+  19,837 Markdown sections from npm packages, none of 48,678 Markdown
+  sections and 24 of 5,500 `.rs` files from crates.io).
   More than 64 such pairs in a tag, a value over 4 KiB and more than 64
   such tags in a
   text are refused. Since 13.1.0-rc.2 the image readers read texts of at
-  most 64 KiB, so the check's time stays bounded (about 0.13 s in a
+  most 64 KiB, so the check's time stays bounded (about 0.12 s in a
   release build for the slowest of 1,812 generated 64 KiB shapes): a
   longer text that holds
   a `![` or such a tag in any of the readings is refused unread, and one
-  that holds neither is accepted by them, as before. Other elements
+  that holds neither is not refused for its length; the rule for
+  attributes reads a text of any length. Other elements
   and `<meta>` refresh are not inspected, and CSS and event handlers in tags the text
   itself holds only near a construct as above. Invisible controls are refused
   as `invisible_unicode`, except the characters ordinary text uses (removed
