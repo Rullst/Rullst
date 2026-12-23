@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797983900907,
+  "lastUpdate": 1797987761796,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -46347,6 +46347,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1577,
             "range": "± 20",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "73a5de57256995723f80a9315530758bf5b082c7",
+          "message": "perf(mail): add opt-in reuse of SMTP connections (#1113)\n\n* feat(mail): add opt-in SMTP connection reuse\n\nSmtpDriver keeps its one connection per message by default. SmtpReuse and\nthe MAIL_SMTP_* settings keep a bounded number of connections open. A\nconnection that ends before message content was sent is replaced once; a\nmessage whose content was being sent is never sent again by the driver.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(mail): count only a 2xx content reply as SMTP delivery and never wait for QUIT\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(mail): cover closing the other idle SMTP connections with an ended one\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(mail): keep the concurrent test messages alive\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ci): run the workspace test shards on bash 3.2\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(cli): format only the generated project\n\n`cargo fmt --all` also passed every file of the path dependencies, which\nexceeds the length of a Windows command line.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* ci: list the mail driver's SMTP fixture as test-only\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T21:57:10-03:00",
+          "tree_id": "a17e1a712da0b9e0682a24dcab7ed275112ff781",
+          "url": "https://github.com/Rullst/Rullst/commit/73a5de57256995723f80a9315530758bf5b082c7"
+        },
+        "date": 1797987754810,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 468,
+            "range": "± 38",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 640,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 178,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 973,
+            "range": "± 23",
             "unit": "ns/iter"
           }
         ]
