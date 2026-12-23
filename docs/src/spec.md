@@ -1943,12 +1943,13 @@ native-presenter list while `aud` stays exact, `exp`/`iat`,
 nonce) and never call userinfo. Since 13.1.0-rc.2 every ID-token check of
 Connect also requires `iss` to be one string and refuses an `nbf`, when
 present, more than 60 seconds ahead of the clock, the leeway of `exp` and
-`iat`.
+`iat`. An `nbf` of `null` is refused, as an `azp` of `null` is.
 
 An error built from a provider's response carries the OAuth `error` code (128
 bytes) and the provider's `error_description` or `message` (512 bytes). Since
 13.1.0-rc.2 any other body is described by its field names, or its kind and
-size, never by its values, because it can hold a token.
+size, never by its values, because it can hold a token. The error for an
+ID-token header that cannot be read does not quote the header.
 
 ### Shared-local facade composition invariant
 

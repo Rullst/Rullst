@@ -13,7 +13,7 @@ mod tests;
 mod authorization_tests;
 
 #[cfg(test)]
-mod id_token_tests;
+pub(crate) mod id_token_tests;
 
 #[cfg(test)]
 mod lifetime_tests;

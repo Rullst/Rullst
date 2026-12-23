@@ -127,8 +127,8 @@ impl OidcProvider {
         id_token: &str,
         expected_nonce: Option<&str>,
     ) -> Result<Value, ConnectError> {
-        let header = jsonwebtoken::decode_header(id_token).map_err(|e| {
-            ConnectError::Provider(format!("Failed to decode OIDC id_token header: {}", e))
+        let header = crate::provider::id_token::decode_header(id_token).map_err(|reason| {
+            ConnectError::Provider(format!("Failed to decode OIDC id_token header: {reason}"))
         })?;
         let jwks;
         let jwk = match header.kid.as_deref() {

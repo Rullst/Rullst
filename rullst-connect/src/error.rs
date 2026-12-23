@@ -200,7 +200,13 @@ pub(crate) fn describe_body(body: &serde_json::Value) -> String {
         .take(MAX_DESCRIBED_FIELDS)
         .map(String::as_str)
         .collect::<Vec<_>>();
-    let mut description = "unrecognized response body: JSON object".to_owned();
+    // An OAuth `error` alone is a complete answer: its code is in `code`.
+    let described = if fields.get("error").is_some_and(Value::is_string) {
+        "no error description; the response is a JSON object"
+    } else {
+        "unrecognized response body: JSON object"
+    };
+    let mut description = described.to_owned();
     if !names.is_empty() {
         description.push_str(" with ");
         description.push_str(&names.join(", "));

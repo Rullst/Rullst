@@ -178,7 +178,9 @@ impl MicrosoftOidcProvider {
         id_token: &str,
         expected_nonce: Option<&str>,
     ) -> Result<Value, ConnectError> {
-        let header = jsonwebtoken::decode_header(id_token).map_err(ConnectError::jwt)?;
+        let header = crate::provider::id_token::decode_header(id_token).map_err(|reason| {
+            ConnectError::Jwt(format!("failed to decode the ID token header: {reason}"))
+        })?;
         if header.alg != jsonwebtoken::Algorithm::RS256 {
             return Err(rejected("unsupported ID token algorithm"));
         }

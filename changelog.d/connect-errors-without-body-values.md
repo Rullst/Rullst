@@ -6,4 +6,5 @@
   the wrong shape by the missing field or the expected type. Before, such a
   body, which can hold an access token, was copied into `ConnectError` (up to
   512 bytes for an error status). Plain-text error bodies are described by
-  their size only.
+  their size only, and an unknown `alg` in an ID token header is no longer
+  quoted.

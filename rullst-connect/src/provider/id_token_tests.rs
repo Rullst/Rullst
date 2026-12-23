@@ -101,12 +101,21 @@ fn claims(kind: &str) -> Value {
         "exp":now+3600, "nonce":"challenge-nonce", "name":"User"})
 }
 async fn provider(kind: &str, payload: Option<&Value>) -> (Box<dyn Provider>, Arc<SignedClient>) {
+    provider_answering(kind, payload.map(sign)).await
+}
+fn sign(claims: &Value) -> String {
     let mut header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::RS256);
     header.kid = Some("audit-key".into());
     let key = jsonwebtoken::EncodingKey::from_rsa_pem(RSA_KEY).unwrap();
+    jsonwebtoken::encode(&header, claims, &key).unwrap()
+}
+async fn provider_answering(
+    kind: &str,
+    id_token: Option<String>,
+) -> (Box<dyn Provider>, Arc<SignedClient>) {
     let client = Arc::new(SignedClient {
         issuer: issuer(kind),
-        id_token: payload.map(|claims| jsonwebtoken::encode(&header, claims, &key).unwrap()),
+        id_token,
         userinfo_calls: AtomicUsize::new(0),
         token_forms: std::sync::Mutex::new(Vec::new()),
     });
@@ -196,6 +205,7 @@ async fn signed_id_tokens_require_identity_claims_and_authorized_party() {
                 json!(valid["iat"].as_u64().unwrap() + 120),
             ),
             ("malformed not-before", "nbf", json!("soon")),
+            ("null not-before", "nbf", Value::Null),
         ] {
             let mut payload = valid.clone();
             payload[claim] = value;
@@ -222,8 +232,8 @@ async fn signed_id_tokens_require_identity_claims_and_authorized_party() {
             multiple
         }]
         .into_iter()
-        // Google and Microsoft send `nbf` at or before `iat`; it may lead the
-        // clock by the same minute as `iat`.
+        // `nbf` is usually at or before `iat`; it may lead the clock by the
+        // same minute as `iat`.
         .chain([-300, 0, 55].map(|offset| {
             let mut not_before = claims(kind);
             not_before["nbf"] = json!(not_before["iat"].as_i64().unwrap() + offset);
@@ -240,6 +250,31 @@ async fn signed_id_tokens_require_identity_claims_and_authorized_party() {
                 .unwrap();
             assert_eq!(user.id, "subject-1");
         }
+    }
+}
+/// The header of a token whose `alg` no algorithm has; the text can be
+/// anything, a code or another token included.
+pub(crate) fn token_with_unknown_algorithm() -> String {
+    use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+    let header = json!({"alg": "secret-algorithm", "kid": "audit-key"}).to_string();
+    format!("{}.e30.c2ln", URL_SAFE_NO_PAD.encode(header))
+}
+#[tokio::test]
+#[cfg_attr(miri, ignore)]
+async fn an_unknown_algorithm_is_refused_without_its_text() {
+    for kind in ["google", "apple", "oidc"] {
+        let (provider, _) = provider_answering(kind, Some(token_with_unknown_algorithm())).await;
+        let error = provider
+            .get_user(ExchangeParams {
+                auth_code: "code",
+                expected_nonce: Some("challenge-nonce"),
+                ..Default::default()
+            })
+            .await
+            .unwrap_err();
+        let shown = format!("{error} {error:?}");
+        assert!(shown.contains("names an unknown algorithm"), "{shown}");
+        assert!(!shown.contains("secret-algorithm"), "{shown}");
     }
 }
 #[tokio::test]

@@ -77,6 +77,21 @@ fn an_unrecognized_body_is_described_without_its_values() {
         assert_eq!(code, "HTTP_502");
         assert_eq!(message, expected);
     }
+    // An OAuth error without a description is not an unknown format.
+    for (body, expected) in [
+        (
+            json!({ "error": "invalid_grant" }),
+            "no error description; the response is a JSON object with error",
+        ),
+        (
+            json!({ "error": "invalid_grant", "hint": "secret-code" }),
+            "no error description; the response is a JSON object with error, hint",
+        ),
+    ] {
+        let (code, message) = provider_api_error(400, body);
+        assert_eq!(code, "invalid_grant");
+        assert_eq!(message, expected);
+    }
     // Only the first eight names, none longer than 40 bytes.
     let mut body = serde_json::Map::new();
     for letter in 'a'..='j' {
