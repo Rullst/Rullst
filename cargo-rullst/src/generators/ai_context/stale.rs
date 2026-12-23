@@ -12,7 +12,11 @@ const LISTED: usize = 10;
 /// current inventory. Names come from the project and are printed escaped;
 /// configuration values are in neither side.
 pub(super) fn differences(root: &Path) -> Vec<String> {
-    let Ok((_, json, text)) = outputs(root) else {
+    // As the check does: a link above the project is no link inside it.
+    let Ok(root) = std::fs::canonicalize(root) else {
+        return Vec::new();
+    };
+    let Ok((_, json, text)) = outputs(&root) else {
         return Vec::new();
     };
     let mut lines = Vec::new();
@@ -137,6 +141,17 @@ mod tests {
             differences(dir.path()),
             [".llms.txt: missing", ".rullst/context-map.json: missing"]
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_project_below_a_linked_directory_is_compared_too() {
+        let dir = project();
+        let links = tempfile::tempdir().unwrap();
+        let linked = links.path().join("app");
+        std::os::unix::fs::symlink(dir.path(), &linked).unwrap();
+        fs::remove_file(dir.path().join(".llms.txt")).unwrap();
+        assert_eq!(differences(&linked), [".llms.txt: missing"]);
     }
 
     #[test]
