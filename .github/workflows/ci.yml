@@ -358,7 +358,7 @@ jobs:
           TESTCONTAINERS_RYUK_DISABLED: "true"
           RULLST_REQUIRE_TESTCONTAINERS: "true"
         run: |
-          cargo test -p rullst-orm --features drivers-all --test matrix_postgres --test matrix_mysql --test matrix_mariadb -- --test-threads=1
+          cargo test -p rullst-orm --features drivers-all --test matrix_postgres --test matrix_mysql --test matrix_mariadb --test matrix_mariadb_snapshot -- --test-threads=1
           cargo test -p rullst-orm --no-default-features --features surrealdb --test matrix_surrealdb --test matrix_document_recovery
           cargo test -p rullst-orm --no-default-features --features turso --test matrix_turso
           cargo test -p rullst-orm --no-default-features --features scout-http --test matrix_meilisearch

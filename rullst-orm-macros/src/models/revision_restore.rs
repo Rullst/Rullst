@@ -27,6 +27,7 @@ pub(super) fn generate(
             if let Some(transaction) = scoped_transaction {
                 let mut transaction = transaction.lock().await;
                 if let Some(tx) = transaction.as_mut() {
+                    rullst_orm::__transaction_access::ensure_open(tx).await?;
                     return self
                         .restore_revision_with_tx(tx, audit_id, reason)
                         .await;

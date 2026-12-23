@@ -159,6 +159,9 @@ impl Migration for AtomicMigration {
             table.id();
         })
         .await?;
+        // On MySQL the DDL has committed; a strict transaction accepts that
+        // in a migration.
+        rullst_orm::execute_query!(sqlx::query("SELECT 1"), execute, pool)?;
         if self.break_record {
             let sql = if Orm::driver()? == "postgres" {
                 "INSERT INTO migrations (migration, batch) VALUES ($1, 0)"
@@ -225,6 +228,14 @@ async fn atomic_state() -> (i64, i64) {
 /// successful apply/rollback round trip is asserted.
 #[allow(dead_code)]
 pub async fn exercise_transactional_migrations() {
+    for strict in [false, true] {
+        Orm::set_strict_transactions(strict);
+        apply_and_roll_back_transactional_migrations().await;
+    }
+    Orm::set_strict_transactions(false);
+}
+
+async fn apply_and_roll_back_transactional_migrations() {
     let transactional_ddl = Orm::driver().expect("driver") != "mysql";
     if transactional_ddl {
         run_artisan_with_args(&artisan("migrate"), atomic(true, false), Vec::new())

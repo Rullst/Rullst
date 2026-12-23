@@ -15,6 +15,12 @@ tokio::task_local! {
 static STREAMING_TRANSACTIONS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
 static STREAMING_COUNT: AtomicUsize = AtomicUsize::new(0);
 
+// Used by `#[derive(Orm)]`.
+#[doc(hidden)]
+pub use crate::transaction_health::{
+    ensure_open, ensure_open_for_application, ensure_open_for_statement, note_managed_result, watch,
+};
+
 type SharedTransaction =
     std::sync::Arc<tokio::sync::Mutex<Option<crate::db::Transaction<'static>>>>;
 
@@ -32,6 +38,12 @@ pub async fn run<F: Future>(callback: F) -> F::Output {
 /// propagate into independently spawned tasks.
 pub(crate) async fn run_migration<F: Future>(name: &'static str, body: F) -> F::Output {
     IN_MIGRATION_TRANSACTION.scope(name, body).await
+}
+
+/// Whether this task runs the body of a migration inside the runner's
+/// transaction.
+pub(crate) fn in_migration() -> bool {
+    IN_MIGRATION_TRANSACTION.try_with(|_| ()).is_ok()
 }
 
 /// Refuses direct pool access from a migration body that runs inside the
@@ -93,6 +105,18 @@ impl Drop for StreamHold {
     }
 }
 
+/// Whether a transaction of `Orm::transaction` (or the test sandbox) is active
+/// on this task.
+pub(crate) fn in_managed_transaction() -> bool {
+    crate::CURRENT_TX
+        .try_with(|transaction| match transaction.try_lock() {
+            Ok(guard) => guard.is_some(),
+            // A held handle belongs to a transaction that is still running.
+            Err(_) => true,
+        })
+        .unwrap_or(false)
+}
+
 fn transaction_key(transaction: &SharedTransaction) -> usize {
     std::sync::Arc::as_ptr(transaction).addr()
 }
@@ -135,6 +159,13 @@ mod tests {
             crate::Orm::try_pool(),
             Err(crate::Error::NotInitialized)
         ));
+        assert!(!super::in_migration());
+        assert!(
+            run_migration("m20261022_000001_create_widgets", async {
+                super::in_migration()
+            })
+            .await
+        );
         let spawned = run_migration("m20261022_000001_create_widgets", async {
             tokio::spawn(async { ensure_pool_allowed() }).await
         })
@@ -187,5 +218,27 @@ mod tests {
             .scope(held, async { ensure_allowed() })
             .await;
         assert!(released.is_ok());
+    }
+
+    #[tokio::test]
+    async fn only_a_live_or_busy_handle_is_a_managed_transaction() {
+        use super::in_managed_transaction;
+
+        let handle: SharedTransaction = std::sync::Arc::new(tokio::sync::Mutex::new(None));
+        assert!(!in_managed_transaction());
+        assert!(crate::Orm::ensure_in_transaction().is_err());
+        // Its transaction was taken out, so nothing is open.
+        let taken = crate::CURRENT_TX
+            .scope(handle.clone(), async { in_managed_transaction() })
+            .await;
+        assert!(!taken);
+        // Another call of the transaction is using the connection.
+        let _busy = handle.lock().await;
+        let ensured = crate::CURRENT_TX
+            .scope(handle.clone(), async {
+                crate::Orm::ensure_in_transaction()
+            })
+            .await;
+        assert!(ensured.is_ok());
     }
 }
