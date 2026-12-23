@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798030795409,
+  "lastUpdate": 1798036680265,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -47319,6 +47319,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1320,
             "range": "± 93",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6d631b3f2589ae5be76e080acf4a07e6481bbeb0",
+          "message": "ci: run the deployment check beside the runner's own proxy (#1147)\n\n* ci: name and outwait a host port that is briefly taken in the deployment check\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* ci: publish the deployment check's Caddy beside the runner's own proxy\n\nThe first diagnosis named it: outbound-proxy listens on 127.0.0.2:443 of\nsome hosted runners and stays, so waiting for the port could not help.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T11:33:04-03:00",
+          "tree_id": "e17dc04d0678bb77fabbda8cd62afd107c7b17e1",
+          "url": "https://github.com/Rullst/Rullst/commit/6d631b3f2589ae5be76e080acf4a07e6481bbeb0"
+        },
+        "date": 1798036675261,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 388,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 543,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 143,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 833,
+            "range": "± 13",
             "unit": "ns/iter"
           }
         ]
