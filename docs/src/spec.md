@@ -4144,7 +4144,9 @@ while portability and semantic review remain the model author's responsibility.
   `SqlStripeEventInbox`, Connect's MySQL `SqlChallengeStore`, Auth's MySQL
   session registry and AI's `SqlChatMemory`. Application code that calls
   `Pool::begin` or `begin_with` on a MySQL pool itself remains exposed; use
-  `Orm::begin_transaction` or `Orm::transaction` there. A second limit of
+  `Orm::begin_transaction` or `Orm::transaction` there, and
+  `SqlQuotaStore::begin` or `SqlWebhookReplayStore::begin` on the pool of a
+  Capital store. A second limit of
   SQLx's MySQL driver (0.9.1): a statement dropped inside a transaction while
   the server answers its first preparation on that connection leaves the
   driver unable to read the answers it still owes, and SQLx's release ping
@@ -4967,8 +4969,12 @@ over-limit creation and compensates an ordinary callback error.
 
 The convenience gate cannot make two unrelated storage systems atomic. A
 relational application that needs exact quota/resource atomicity must open a
-transaction from `SqlQuotaStore::pool`, call `reserve_with_transaction`, perform
-the domain insert through that transaction and commit once. Trusted middleware
+transaction with `SqlQuotaStore::begin` (since 13.1.0), call
+`reserve_with_transaction`, perform the domain insert through that transaction
+and commit once. `begin` returns a `Transaction<'static, Any>` on the store's
+pool or `QuotaError::StorageUnavailable`; unlike `pool().begin()` on
+MySQL/MariaDB, dropping it at any wait never returns the connection to the pool
+inside a transaction. Trusted middleware
 must establish membership and active tenant before constructing the subject.
 Plan/webhook reconciliation, migrations and custom/non-relational stores remain
 explicit application work.
@@ -5151,8 +5157,10 @@ remains for its offline fixtures and has no handle for live operations.
 * SQL-backed middleware admission claims a payload before handler dispatch; it
   is replay protection, not an exactly-once delivery protocol. When billing
   correctness requires atomic domain mutation, the application must verify the
-  provider payload, select the provider's stable event ID, and call
-  `check_and_record_event_key_with_transaction` through the same relational
+  provider payload, select the provider's stable event ID, open a transaction
+  with `SqlWebhookReplayStore::begin` (since 13.1.0; the same guarantee as
+  `SqlQuotaStore::begin`, failing with `WebhookReplayStoreUnavailable`), and
+  call `check_and_record_event_key_with_transaction` through the same
   transaction as the mutation. Cross-system effects still require an outbox,
   idempotent consumers, and reconciliation.
 * The additive `SqlStripeEventInbox` under `webhook-sql` owns the relational

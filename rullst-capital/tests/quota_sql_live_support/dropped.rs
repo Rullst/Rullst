@@ -6,13 +6,28 @@ use rullst_capital::{
     BillingSubject, QuotaRequest, QuotaStore as _, SqlQuotaBackend, SqlQuotaStore,
 };
 
-pub async fn exercise_quota(store: &SqlQuotaStore) {
-    let server = match store.backend() {
+pub fn quota_server(store: &SqlQuotaStore) -> Server {
+    match store.backend() {
         SqlQuotaBackend::Postgres => Server::Postgres,
         SqlQuotaBackend::Mysql => Server::MySql,
         SqlQuotaBackend::Sqlite => Server::Sqlite,
         backend => panic!("no transaction probe for {backend:?}"),
-    };
+    }
+}
+
+#[cfg(feature = "webhook-sql")]
+pub fn webhook_server(backend: rullst_capital::SqlWebhookBackend) -> Server {
+    use rullst_capital::SqlWebhookBackend;
+    match backend {
+        SqlWebhookBackend::Postgres => Server::Postgres,
+        SqlWebhookBackend::Mysql => Server::MySql,
+        SqlWebhookBackend::Sqlite => Server::Sqlite,
+        backend => panic!("no transaction probe for {backend:?}"),
+    }
+}
+
+pub async fn exercise_quota(store: &SqlQuotaStore) {
+    let server = quota_server(store);
     let subject = BillingSubject::try_new("workspace", "dropped-team").expect("subject");
     let request = |key: String| {
         QuotaRequest::try_new(subject.clone(), "projects", key, 1, 1_000_000).expect("request")
@@ -76,13 +91,7 @@ pub async fn exercise_quota(store: &SqlQuotaStore) {
 
 #[cfg(feature = "webhook-sql")]
 pub async fn exercise_webhook_replay(store: &rullst_capital::SqlWebhookReplayStore) {
-    use rullst_capital::SqlWebhookBackend;
-    let server = match store.backend() {
-        SqlWebhookBackend::Postgres => Server::Postgres,
-        SqlWebhookBackend::Mysql => Server::MySql,
-        SqlWebhookBackend::Sqlite => Server::Sqlite,
-        backend => panic!("no transaction probe for {backend:?}"),
-    };
+    let server = webhook_server(store.backend());
     // A full store refuses a claim after the same statements, so the store's
     // small capacity does not matter here.
     let keys: Vec<_> = (0..RUNS).map(|run| format!("evt_dropped_{run}")).collect();
@@ -114,13 +123,8 @@ pub async fn exercise_stripe_inbox(
     backend: rullst_capital::SqlWebhookBackend,
 ) {
     use super::stripe_inbox_support::{inbox, snapshot, verify};
-    use rullst_capital::{SqlWebhookBackend, StripeInboxOutcome};
-    let server = match backend {
-        SqlWebhookBackend::Postgres => Server::Postgres,
-        SqlWebhookBackend::Mysql => Server::MySql,
-        SqlWebhookBackend::Sqlite => Server::Sqlite,
-        backend => panic!("no transaction probe for {backend:?}"),
-    };
+    use rullst_capital::StripeInboxOutcome;
+    let server = webhook_server(backend);
     let store = inbox(pool, backend, "dropped", 1_000);
     store.prepare_schema().await.expect("inbox schema");
     cancelled_begin::assert_dropping_leaves_no_transaction(

@@ -203,7 +203,7 @@ async fn caller_transaction_commits_or_rolls_back_claim_with_domain_effect() {
         .await
         .expect("domain fixture schema");
 
-    let mut rolled_back = store.pool().begin().await.expect("rollback transaction");
+    let mut rolled_back = store.begin().await.expect("rollback transaction");
     store
         .check_and_record_event_key_with_transaction(
             &mut rolled_back,
@@ -219,7 +219,7 @@ async fn caller_transaction_commits_or_rolls_back_claim_with_domain_effect() {
         .expect("transactional domain effect");
     rolled_back.rollback().await.expect("explicit rollback");
 
-    let mut committed = store.pool().begin().await.expect("commit transaction");
+    let mut committed = store.begin().await.expect("commit transaction");
     store
         .check_and_record_event_key_with_transaction(&mut committed, "stripe", "evt_transaction_1")
         .await
@@ -366,12 +366,24 @@ async fn a_released_payload_claim_is_accepted_again() {
 }
 
 #[tokio::test]
+async fn begin_on_a_closed_pool_is_replay_store_unavailable() {
+    let store = SqlWebhookReplayStore::connect("sqlite::memory:", 4, Duration::from_secs(60))
+        .await
+        .expect("SQLite replay store");
+    store.close().await;
+    assert_eq!(
+        store.begin().await.map(|_| ()),
+        Err(CapitalError::WebhookReplayStoreUnavailable)
+    );
+}
+
+#[tokio::test]
 async fn caller_transaction_records_a_payload_claim() {
     let store = SqlWebhookReplayStore::connect("sqlite::memory:", 4, Duration::from_secs(60))
         .await
         .expect("SQLite replay store");
     store.prepare_schema().await.expect("replay schema");
-    let mut transaction = store.pool().begin().await.expect("transaction");
+    let mut transaction = store.begin().await.expect("transaction");
     store
         .check_and_record_payload_with_transaction(&mut transaction, "stripe", b"in-transaction")
         .await
