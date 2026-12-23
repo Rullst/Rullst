@@ -336,9 +336,10 @@ fn contact_form(csrf: &CsrfToken, stamp: &str, message: &str, notice: &str) -> M
         <form method="post" action="/contact">
             <input type="hidden" name="_token" value={csrf.as_str()} />
             <input type="hidden" name="form_stamp" value={stamp} />
-            <p role="status">{notice}</p>
+            <p id="contact-notice">{notice}</p>
             <label for="message">Message</label>
-            <textarea id="message" name="message" required>{message}</textarea>
+            <textarea id="message" name="message" required
+                aria-describedby="contact-notice" autofocus?={!notice.is_empty()}>{message}</textarea>
             <div class="form-extra" aria-hidden="true">
                 <label for="leave_empty">Leave this field empty</label>
                 <input id="leave_empty" name="leave_empty" tabindex="-1" autocomplete="off" />
@@ -363,7 +364,7 @@ async fn send_contact(
     let looks_automated = match guard.check(&form.form_stamp, &form.leave_empty) {
         FormCheck::Accepted => false,
         FormCheck::Expired | FormCheck::Invalid => {
-            // Nothing is lost: the text comes back with a new time stamp.
+            // The text comes back with a new time stamp.
             let notice = "This page was open for too long. Please send your message again.";
             return contact_form(&csrf, &guard.issue(), &form.message, notice).into_response();
         }
@@ -397,7 +398,7 @@ async fn save_message(message: &str, marked: bool) {
 #     let token = cookie.split_once('=').ok_or("cookie")?.1.to_string();
 #     let html = rullst::body::to_bytes(page.into_body(), 65_536).await?;
 #     let html = std::str::from_utf8(&html)?;
-#     assert!(html.contains(r#"<input type="hidden" name="form_stamp" value="0"#), "{html}");
+#     assert!(html.contains(r#"<input type="hidden" name="form_stamp" value="aaaa"#), "{html}");
 #     assert!(!html.contains("style="));
 #     let post = |stamp: String| {
 #         Request::post("/contact")
@@ -413,7 +414,9 @@ async fn save_message(message: &str, marked: bool) {
 #     let again = app.oneshot(post(ago(3 * 60 * 60))?).await?;
 #     assert_eq!(again.status(), 200);
 #     let again = rullst::body::to_bytes(again.into_body(), 65_536).await?;
-#     assert!(std::str::from_utf8(&again)?.contains("Hi &lt;there&gt;"));
+#     let again = std::str::from_utf8(&again)?;
+#     assert!(again.contains("autofocus>Hi &lt;there&gt;</textarea>"), "{again}");
+#     assert!(!html.contains("autofocus"));
 #     Ok(())
 # }
 ```
@@ -430,8 +433,8 @@ The strict CSP needs no exception. Hide the extra field in your stylesheet:
 }
 ```
 
-- **The honeypot field.** It is an ordinary text field, because programs skip
-  `type="hidden"`. `aria-hidden` on the wrapper and `tabindex="-1"` keep it
+- **The honeypot field.** It is an ordinary text field, because many
+  programs skip `type="hidden"`. `aria-hidden` on the wrapper and `tabindex="-1"` keep it
   from screen readers and the keyboard, the label tells what to do where the
   stylesheet did not load, and `autocomplete="off"` asks browsers not to fill
   it in. Some ignore that, so do not call the field `email`, `phone`, `url`
@@ -449,13 +452,21 @@ The strict CSP needs no exception. Hide the extra field in your stylesheet:
   sending that page again within three seconds is `Suspicious(TooFast)`, so
   the message is stored, marked. After a validation error of another field,
   send the token that came in back instead of a new one, for the same reason.
+  The notice describes the message field, which receives the focus, because a
+  live region such as `role="status"` that is already filled when a page loads
+  is usually not announced. This form was not tested with screen readers.
+- **PII masking.** With `[security] enable_pii_masking = true`, staging and
+  production also mask e-mail addresses and runs of 13 to 19 digits in the
+  text shown again: the person must type them again, or the masked form is
+  what you store. The token has no digits, so masking leaves it unchanged.
 - **Clocks and caches.** A time stamp later than the server's clock (the clock
   stepped back, or two instances disagree) is `Suspicious(IssuedInFuture)`,
   and a difference between instances counts towards the age. Do not let a
   shared cache keep the page: every visitor would get the same old token.
 - **Links.** `contains_link` is a separate function for plain text. It
   recognises `scheme://…`, `www.…` and a domain followed by a path when it
-  ends in `.com`, `.net`, `.org` or two lowercase letters (`bit.ly/abc`). It
+  ends in `.com`, `.net`, `.org` or two lowercase letters other than `js` and
+  `ts` (`bit.ly/abc`). What it recognises may change between versions. It
   does not report `example.com` alone, other endings without a scheme, file
   names or e-mail addresses; `main.rs/lib.rs` is reported, since it has the
   form of a domain and a path.

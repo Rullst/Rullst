@@ -122,7 +122,7 @@ fn a_changed_time_stamp_or_tag_is_invalid() {
     assert_eq!(token.len(), 80);
     for index in 0..token.len() {
         let mut changed = token.clone().into_bytes();
-        changed[index] = if changed[index] == b'0' { b'1' } else { b'0' };
+        changed[index] = if changed[index] == b'a' { b'b' } else { b'a' };
         let changed = String::from_utf8(changed).expect("ASCII");
         assert_eq!(
             guard.check_at(&changed, "", at(5_000)),
@@ -162,23 +162,36 @@ fn a_token_fits_only_its_form_and_key() {
 fn the_token_is_the_documented_hmac() {
     assert_eq!(
         guard().issue_at(at(0)),
-        "000001a3185c500093644c4112595df2aec76c6683397038fc75b074b610cdbfba03f926c05ee9ed"
+        "aaaaabkdbifmfaaaijlhhgfamamdhhekdbnphbbacjcjhdhjhjcabcepcljophkinjomgdkdjdmhelon"
     );
+}
+
+/// Core's PII masking rewrites HTML pages. It takes 13 digits in a row for a
+/// card number, which about 5 % of hexadecimal tokens have; letters cannot.
+#[test]
+fn filters_leave_every_token_unchanged() {
+    let guard = guard();
+    for step in 0..30_000 {
+        let token = guard.issue_at(at(step * 977));
+        assert!(token.bytes().all(|byte| (b'a'..=b'p').contains(&byte)));
+        assert_eq!(rullst_core::security::mask_pii(&token), token);
+        assert!(!crate::RaspInspector::inspect_text(&token), "{token}");
+    }
 }
 
 #[test]
 fn malformed_and_oversized_tokens_are_invalid() {
     let guard = guard();
     let token = guard.issue_at(at(0));
-    let huge = "0".repeat(5_000_000);
-    let multibyte = format!("{}é{}", "0".repeat(15), "0".repeat(63));
+    let huge = "a".repeat(5_000_000);
+    let multibyte = format!("{}é{}", "a".repeat(15), "a".repeat(63));
     assert_eq!(multibyte.len(), 80);
     for malformed in [
         "",
         " ",
-        "0",
+        "a",
         &token[..79],
-        &format!("{token}0"),
+        &format!("{token}a"),
         &format!(" {token}"),
         &format!("{token}\n"),
         &huge,
@@ -262,6 +275,9 @@ fn links_are_recognised() {
         "(example.org/a)",
         "- item\n-www.example.com",
         "-bit.ly/3xYzAb",
+        "entre no grupo t.me/+AbCdEf",
+        "loja.com/?ref=1",
+        "exemplo.com.br/#precos",
         "and/or example.co.uk/a",
     ] {
         assert!(contains_link(text), "{text}");
@@ -281,6 +297,9 @@ fn ordinary_text_is_not_a_link() {
         "obrigado.com certeza volto",
         "See report.pdf and notes.txt",
         "arquivo.pdf/arquivo.doc",
+        "Trabalho com Node.js/React",
+        "main.ts/index.js/x",
+        "example.com/, example.com/.",
         "open src/lib.rs/tests",
         "C:\\temp\\main.rs/x",
         "my_main.rs/x",

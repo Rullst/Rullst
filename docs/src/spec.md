@@ -5431,9 +5431,11 @@ provider](capital-custom-provider.md)); the
   is empty, over 128 bytes or has control characters, is
   `SecurityError::General`. No `Server` setting, default or generated project
   uses it.
-* **Token:** `issue` returns the Unix time in milliseconds as 16 hexadecimal
-  digits, followed by the 64 of HMAC-SHA256 over the form name, a NUL byte and
-  those 16 digits. The key is HMAC-SHA256 of `rullst.form-guard.v1` under the
+* **Token:** `issue` returns the Unix time in milliseconds as 16 letters,
+  followed by the 64 of HMAC-SHA256 over the form name, a NUL byte and those
+  16 letters. A letter is four bits, `a` (0) to `p` (15), most significant
+  first, and only this spelling is accepted. A token has no digits, so Core's
+  PII masking cannot take part of it for a card number. The key is HMAC-SHA256 of `rullst.form-guard.v1` under the
   given key, which is not retained. `check` requires exactly 80 bytes and
   compares the tag in constant time before it parses the time.
 * **Result:** `check(token, honeypot)` returns, in this order, `Invalid`
@@ -5447,8 +5449,9 @@ provider](capital-custom-provider.md)); the
 * **Limits:** a token can be reused until it expires, and a program that waits
   or a person passes; the route also needs a rate limit.
 * **Links:** `contains_link` reports `scheme://`, `www.` and a domain with a
-  path that ends in `.com`, `.net`, `.org` or two lowercase letters, in time
-  linear in the text. `FormGuard` never calls it.
+  path that ends in `.com`, `.net`, `.org` or two lowercase letters other than
+  `js` and `ts`, in time linear in the text. What it recognises may change
+  between versions. `FormGuard` never calls it.
 
 ---
 

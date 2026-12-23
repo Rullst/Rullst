@@ -32,15 +32,17 @@
 //!
 //! ```
 //! use rullst_security::form_guard::{FormCheck, FormGuard};
-//! use std::time::{Duration, SystemTime};
+//! # use std::time::{Duration, SystemTime};
 //!
 //! # fn main() -> Result<(), rullst_security::SecurityError> {
 //! # let app_key = b"0123456789abcdef0123456789abcdef";
 //! // `app_key`: at least 32 secret bytes, such as the application's APP_KEY.
 //! let guard = FormGuard::try_new(app_key, "contact")?;
 //!
-//! // GET: the value of a hidden field. A test can issue it in the past.
-//! let token = guard.issue_at(SystemTime::now() - Duration::from_secs(20));
+//! // GET: the value of the form's hidden field.
+//! let token = guard.issue();
+//! # // The rest of this example is the submission of a form opened 20 seconds ago.
+//! # let token = guard.issue_at(SystemTime::now() - Duration::from_secs(20));
 //!
 //! // POST: the token field and the honeypot field, as received.
 //! let mark_as_spam = match guard.check(&token, "") {
@@ -71,8 +73,9 @@ const MAX_FORM_NAME_BYTES: usize = 128;
 const DOMAIN: &[u8] = b"rullst.form-guard.v1";
 const DEFAULT_MIN_TIME: Duration = Duration::from_secs(3);
 const DEFAULT_MAX_AGE: Duration = Duration::from_secs(2 * 60 * 60);
-/// A token is the Unix time in milliseconds as 16 hexadecimal digits, then the
-/// tag as 64.
+/// A token is the Unix time in milliseconds as 16 letters, then the tag as 64.
+/// Each letter is four bits, `a` (0) to `p` (15). There are no digits, because
+/// Core's PII masking would take some runs of them for a card number.
 const STAMP_CHARS: usize = 16;
 const TOKEN_CHARS: usize = STAMP_CHARS + 64;
 
@@ -204,7 +207,7 @@ impl FormGuard {
         Ok(self)
     }
 
-    /// Returns a token for the form's hidden field: 80 hexadecimal digits.
+    /// Returns a token for the form's hidden field: 80 letters from `a` to `p`.
     ///
     /// Issue it when the form is rendered. When the same person gets the form
     /// again because another field failed validation, send back the token that
@@ -218,7 +221,7 @@ impl FormGuard {
     /// so that a test of a handler needs no waiting. A time before 1970
     /// counts as 1970.
     pub fn issue_at(&self, now: SystemTime) -> String {
-        let stamp = format!("{:0STAMP_CHARS$x}", unix_millis(now));
+        let stamp = letters(&unix_millis(now).to_be_bytes());
         let tag = self.tag(&stamp);
         stamp + &tag
     }
@@ -258,18 +261,30 @@ impl FormGuard {
         if !bool::from(self.tag(stamp).as_bytes().ct_eq(tag.as_bytes())) {
             return None;
         }
-        u64::from_str_radix(stamp, 16).ok()
+        stamp.bytes().try_fold(0_u64, |millis, letter| {
+            let nibble = u64::from(letter.checked_sub(b'a')?);
+            millis.checked_mul(16)?.checked_add(nibble)
+        })
     }
 
     fn tag(&self, stamp: &str) -> String {
         let mac = self.mac.clone().chain_update(stamp);
-        hex::encode(mac.finalize().into_bytes())
+        letters(&mac.finalize().into_bytes())
     }
 }
 
 fn keyed(key: &[u8]) -> Result<HmacSha256, SecurityError> {
     HmacSha256::new_from_slice(key)
         .map_err(|_| SecurityError::General("form guard HMAC key is invalid".to_string()))
+}
+
+/// Writes each four bits as one letter, `a` to `p`.
+fn letters(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .flat_map(|byte| [byte >> 4, byte & 15])
+        .map(|nibble| char::from(b'a' + nibble))
+        .collect()
 }
 
 fn unix_millis(time: SystemTime) -> u64 {
@@ -284,9 +299,10 @@ fn unix_millis(time: SystemTime) -> u64 {
 /// - an address with any scheme: a letter or digit, `://`, then a letter or
 ///   digit (`https://example.com`, `ftp://…`);
 /// - `www.` in any case at the start of a word, followed by a letter or digit;
-/// - a domain without a scheme only when a path follows it and it ends in
-///   lowercase `.com`, `.net`, `.org` or a two-letter country code:
-///   `example.com/offer`, `bit.ly/abc`.
+/// - a domain without a scheme only when it ends in lowercase `.com`, `.net`,
+///   `.org` or two letters other than `js` and `ts`, and a slash with a
+///   letter, a digit, `@`, `+`, `?` or `#` follows: `example.com/offer`,
+///   `bit.ly/abc`.
 ///
 /// It does not report a domain on its own (`example.com`), because it cannot
 /// be told from a missing space after a full stop; nor other endings without
@@ -294,7 +310,8 @@ fn unix_millis(time: SystemTime) -> u64 {
 /// addresses, or links disguised with spaces or words ("example dot com").
 /// Text such as `main.rs/lib.rs` or `Ex.mo/a` has the form of the third case
 /// and is reported. A link is a reason to look at a message, not proof of
-/// spam. The time is linear in the length of the text.
+/// spam. What it recognises may change between versions. The time is linear
+/// in the length of the text.
 pub fn contains_link(text: &str) -> bool {
     let named = |rest: &str| rest.starts_with(char::is_alphanumeric);
     text.match_indices("://").any(|(at, _)| {
@@ -304,7 +321,7 @@ pub fn contains_link(text: &str) -> bool {
         .any(|(at, _)| ends_with_www(&text[..at]) && named(&text[at + 1..]))
         || text.match_indices('/').any(|(at, _)| {
             ends_with_domain(&text[..at])
-                && text[at + 1..].starts_with(|c: char| c == '@' || c.is_alphanumeric())
+                && text[at + 1..].starts_with(|c: char| c.is_alphanumeric() || "@+?#".contains(c))
         })
 }
 
@@ -325,6 +342,7 @@ fn ends_with_domain(head: &str) -> bool {
             name.split('.').all(|label| !label.is_empty())
                 && ending.bytes().all(|byte| byte.is_ascii_lowercase())
                 && (ending.len() == 2 || matches!(ending, "com" | "net" | "org"))
+                && !matches!(ending, "js" | "ts")
         })
 }
 
