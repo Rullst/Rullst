@@ -139,6 +139,8 @@ const ADDED: &[&str] = &[
     "select distinct id, name from users",
     "select distinct (name) from users",
     "select distinct name * id from users",
+    "select distinct -id from users",
+    "select distinct + ~id from users",
     "select distinct 1, name from users",
     "select distinct 'x', name from users",
     "select distinct name from (select 1) x",
@@ -214,6 +216,11 @@ const PASSES: &[&str] = &[
     "select all box(es)",
     "select distinct colors from the palette",
     "select all @mentions",
+    "select option(b) below",
+    "select distinct %s from albums",
+    "select distinct photos taken from albums",
+    "delete photos from photos album",
+    "update photos you set aside: the old ones",
     "select unique @handles",
     "select distinct values (no repeats)",
     "select unique (one per user) names",
@@ -222,7 +229,7 @@ const PASSES: &[&str] = &[
     "with care as always",
     "with or without you",
     "with (obj) { x = 1 }",
-    "delete itens da pasta",
+    "delete arquivos da pasta",
     "insert os valores (1, 2)",
     "insert valores (nome, idade)",
     "update o registro e set x = 1",
@@ -281,7 +288,9 @@ fn long_statements_are_refused() {
             "1; update users join x on {} set id = 1",
             "1 and ".repeat(JOINED)
         ),
+        format!("1; update users join x on {}", "1 and ".repeat(JOINED)),
         "1; update users join x on ';' set id = 1".to_owned(),
+        r#"1; update users join x on "'" = ";" set id = 1"#.to_owned(),
         "1; delete `a;b`#\n from users".replace("`a;b`", "`u;v`, users"),
     ] {
         assert!(refused(&text), "{text:?}");
@@ -290,6 +299,22 @@ fn long_statements_are_refused() {
     assert!(!refused(
         "Open it; update users join \"us\"; then set x = 1"
     ));
+}
+
+/// The parts are read where they stand, whatever the text starts with and the
+/// comments hold.
+#[test]
+fn the_parts_are_read_in_place() {
+    for text in [
+        "x; insert users select distinct 1",
+        "1; insert users values (x #)\n, 1*2)",
+        "1; delete users.*/*x*/ from users",
+    ] {
+        assert!(
+            contains_malicious_pattern(text, Ruleset::V13_1),
+            "13.1 should refuse: {text:?}"
+        );
+    }
 }
 
 /// A comment may stand at every gap, in any form a server reads as one.

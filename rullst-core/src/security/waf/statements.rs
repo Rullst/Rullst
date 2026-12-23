@@ -4,8 +4,9 @@
 //! (`insert users values (1)`). For
 //! [`Ruleset::V13_1`](super::Ruleset::V13_1) only.
 //!
-//! The `forms` module lists them. A form that ordinary text shares ("; insert a value") is
-//! read further, until what follows is SQL and no sentence.
+//! The `forms` module lists them and `parts` reads their words. A form that
+//! ordinary text shares ("; insert a value") is read further, until what
+//! follows is SQL and no sentence.
 
 use super::detect::is_word_byte;
 use super::forms::{ENGLISH, Form, Then, forms_of};
@@ -164,7 +165,7 @@ impl<S: Fn(usize) -> usize> Sql<'_, S> {
         {
             let next = (self.skip)(at);
             if let Some(place) = bytes.get_mut(length) {
-                *place = if next > at { b' ' } else { byte };
+                *place = byte;
                 length += 1;
             }
             at = if next > at { next } else { at + 1 };
@@ -229,6 +230,9 @@ impl<S: Fn(usize) -> usize> Sql<'_, S> {
             if self.word(at, "select").is_some() {
                 return Some(true);
             }
+            while b"+-~!".contains(&self.byte(at)) {
+                at = (self.skip)(at + 1);
+            }
             let start = at;
             let end = self.operand(at)?;
             let name = self.text.get(start..end)?;
@@ -247,7 +251,7 @@ impl<S: Fn(usize) -> usize> Sql<'_, S> {
                 at = (self.skip)(at + 1);
                 at = self.operand(at).map_or(at, self.skip);
             }
-            if sure && self.word(at, "from").is_none() {
+            if sure {
                 at = self.alias(at).map_or(at, |(_, end)| end);
             }
             if let Some(end) = self.word(at, "from") {
@@ -318,7 +322,7 @@ impl<S: Fn(usize) -> usize> Sql<'_, S> {
             if self.join(end) || self.join(behind) {
                 return Some(true);
             }
-            if (targets.contains(&table) && (goes_on(end) || goes_on(behind)))
+            if (targets.contains(&table) && goes_on(end))
                 || (targets.contains(&alias) && goes_on(behind))
             {
                 return Some(true);

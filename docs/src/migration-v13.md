@@ -2308,7 +2308,9 @@ since 13.1.0-rc.2, `sleep`, `pg_sleep`, `benchmark` and `load_file` called with
 whitespace, a comment or identifier quotes before the parenthesis, PostgreSQL's
 `pg_sleep_for` and `pg_sleep_until`, comments between the words of a SQL
 signature, `union` glued to a number, `truncate` with a table name but without
-the word `table`, `javascript:` split by a tab or line break or with its colon
+the word `table`, the other chained statements with the optional words a
+database server allows behind the verb (`create temporary table`,
+`insert ignore into`), `javascript:` split by a tab or line break or with its colon
 as `&colon;`, and a vertical tab or a character reference to whitespace read as a
 space)
 apply only with that setting, because they refuse ordinary content that 13.0.0
@@ -2331,8 +2333,9 @@ the ORM, which binds values), with this setting or without it.
 For the same reason a few ordinary phrases are refused under `"13.1"`: the
 words "sleep", "benchmark" and "load_file" followed by a number, a ratio, a
 date or an equation in parentheses ("sleep (7/10)", "sleep (30/12)",
-"benchmark (n = 1000)"), and a text that ends with "; truncate" and a single
-name. A field that takes such text, in a health journal for example, is a
+"benchmark (n = 1000)"), a text that ends with "; truncate" or "; drop
+tables" and a single name, and notes about a database such as "fix the schema;
+create unique index on email". A field that takes such text, in a health journal for example, is a
 case for the exemption below.
 
 Before opting in, run the application in development with `behavior = "13.1"`

@@ -259,3 +259,52 @@ fn a_gap_is_read_in_a_bounded_number_of_steps() {
     assert!(!beyond(2 * PLACES - 3));
     assert!(beyond(2 * PLACES - 2));
 }
+
+/// MySQL and MariaDB each execute the comments of their versions, so what one
+/// of them reads is a statement when it is none with all comments skipped.
+#[test]
+fn a_statement_is_read_as_each_server_executes_its_comments() {
+    let long = "x".repeat(COMMENT);
+    for text in [
+        "1; insert /*!80000 users*/ values (1)",
+        "1; insert /*!80000 users*/values (1)",
+        "1; insert /*!80000 users */ /*!80000 values*/ (1)",
+        "1; insert /*!98999 users*/ values (1)",
+        "1; insert /*!100100 users*/ values (1)",
+        "1; insert /*m!100100 users*/ values (1)",
+        "1; insert /*m! users*/ values (1)",
+        "1; insert /*m!98999 users*/ values (1)",
+        // One comment is executed by a server that skips the other.
+        "1; insert /*!80000 users*/ /*!100100 x y*/ values (1)",
+        "1; insert /*!80000 users*/ /*m! x y*/ values (1)",
+        "1; insert /*!100100 users*/ /*!80000 x y*/ values (1)",
+        "1; insert /*!100100 users*/ /*!50699 values*/ (1)",
+        "1; insert /*m! users*/ /*!80000 x y*/ values (1)",
+        // The skipped comment ends at the first `*/`.
+        "1; insert /*!80000 users*//*!99999 /* */ values (1)",
+        &format!("1; insert /*!80000 users*/ /*!99999 /*{long}*/ values (1)"),
+    ] {
+        assert!(
+            contains_malicious_pattern(text, Ruleset::V13_1),
+            "13.1 should refuse: {text:?}"
+        );
+        assert!(
+            !contains_malicious_pattern(text, Ruleset::V13_0),
+            "{text:?}"
+        );
+    }
+    // No server reads a statement in these.
+    for text in [
+        "1; insert /*!99999 users*/ values (1)",
+        "1; insert /*!99000 users*/ values (1)",
+        "1; insert /*m!99000 users*/ values (1)",
+        "1; insert /*!100100 users*/ /*!50700 values*/ (1)",
+        "1; insert /*m!99000 users*/ /*!100100 values*/ (1)",
+        "1; insert /*!80000 x y*/ (1)",
+    ] {
+        assert!(
+            !contains_malicious_pattern(text, Ruleset::V13_1),
+            "{text:?}"
+        );
+    }
+}

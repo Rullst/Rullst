@@ -9,7 +9,8 @@
 //! So does a number that MySQL drops (`union 1.e(select 1)`).
 //!
 //! Without a comment the detector's own scan judges the pair, so a comment is
-//! required here.
+//! required here. The forms of the `statements` module are read again when a
+//! statement may hold one: a comment that one server skips another executes.
 
 use std::cell::Cell;
 
@@ -351,27 +352,17 @@ fn statement_at(
         }
         _ => false,
     };
-    recognised
-        || ((split || holds_comment(text, end)) && completes_somehow(text, run, &gap, forms, end))
+    // The detector has read a statement without a comment, but not a `;` in
+    // quotes, up to which one is looked for.
+    let may_hold_comment = || {
+        let rest = text.iter().skip(end).take_while(|byte| **byte != b';');
+        split || rest.copied().any(|byte| b"#-/*`\"'".contains(&byte))
+    };
+    recognised || (may_hold_comment() && completes_somehow(text, run, &gap, forms, end))
 }
 
-/// How far a comment is looked for in a statement; one that is longer counts as
-/// having one.
-const STATEMENT: usize = 256;
-
-/// Whether the statement that goes on at `at` may hold a comment, or a `;` in
-/// quotes. The detector has read one that does not.
-fn holds_comment(text: &[u8], at: usize) -> bool {
-    let rest = text.get(at..).unwrap_or_default();
-    let rest = rest.get(..STATEMENT).unwrap_or(rest);
-    rest.len() == STATEMENT && !rest.contains(&b';')
-        || rest
-            .iter()
-            .take_while(|byte| **byte != b';')
-            .any(|byte| b"#-/*`\"'".contains(byte))
-}
-
-/// Whether one of the `forms` stands behind the verb that ends at `end`, as one of the servers reads the comments in it.
+/// Whether one of the `forms` stands behind the verb that ends at `end`, as one
+/// of the servers reads the comments in it.
 fn completes_somehow(
     text: &[u8],
     run: &impl Fn(usize) -> Run,
@@ -381,10 +372,9 @@ fn completes_somehow(
 ) -> bool {
     let undecided = Cell::new(false);
     let skip = |at: usize| {
-        if !may_separate(text, at) {
+        let Some(run) = separators(text, run, at) else {
             return at;
-        }
-        let run = run(at);
+        };
         let closes = text
             .get(run.end()..)
             .is_some_and(|rest| rest.starts_with(b"*/"));
@@ -393,16 +383,24 @@ fn completes_somehow(
     };
     gap.leads_to(|at| completes(text, &skip, forms, at))
         || (undecided.get()
-            && [Server::MySql, Server::MariaDb]
-                .into_iter()
-                .any(|server| completes(text, &|at| server.skip(text, run, at), forms, end)))
+            && [Server::MySql, Server::MariaDb].into_iter().any(|server| {
+                // As in a [`Gap`], a longer comment is no prose.
+                let beyond = Cell::new(false);
+                let skip = |at: usize| {
+                    server.skip(text, run, at).unwrap_or_else(|| {
+                        beyond.set(true);
+                        at
+                    })
+                };
+                completes(text, &skip, forms, end) || beyond.get()
+            }))
 }
 
-/// Whether separators, or the end of a comment, may start at `at`: at most
-/// places none do.
-fn may_separate(text: &[u8], at: usize) -> bool {
-    text.get(at)
-        .is_some_and(|byte| is_space(*byte) || b"#-/*".contains(byte))
+/// The separators at `at`, or nothing where neither one nor the end of a
+/// comment may start, as at most offsets.
+fn separators(text: &[u8], run: &impl Fn(usize) -> Run, at: usize) -> Option<Run> {
+    let byte = text.get(at)?;
+    (is_space(*byte) || b"#-/*".contains(byte)).then(|| run(at))
 }
 
 /// Who executes a comment, by its form and version.
@@ -437,13 +435,13 @@ impl Server {
     }
 
     /// The offset after the separators at `at`, with the comments that this
-    /// server executes read as text.
-    fn skip(self, text: &[u8], run: &impl Fn(usize) -> Run, mut at: usize) -> usize {
+    /// server executes read as text; nothing if a comment that it does not is
+    /// longer than [`COMMENT`].
+    fn skip(self, text: &[u8], run: &impl Fn(usize) -> Run, mut at: usize) -> Option<usize> {
         for _ in 0..PLACES {
-            if !may_separate(text, at) {
+            let Some(read) = separators(text, run, at) else {
                 break;
-            }
-            let read = run(at);
+            };
             at = if let Some(opener) = read.executable()
                 && let Some(content) = executable_content(text, opener)
             {
@@ -453,10 +451,7 @@ impl Server {
                     let end = text
                         .get(content..text.len().min(content + COMMENT))
                         .and_then(|content| content.windows(2).position(|pair| pair == b"*/"));
-                    match end {
-                        Some(end) => content + end + 2,
-                        None => return read.end(),
-                    }
+                    content + end? + 2
                 }
             } else if text
                 .get(read.end()..)
@@ -464,10 +459,10 @@ impl Server {
             {
                 read.end() + 2
             } else {
-                return read.end();
+                return Some(read.end());
             };
         }
-        at
+        Some(at)
     }
 }
 

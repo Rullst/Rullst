@@ -2556,7 +2556,12 @@ the same server-authoritative controls.
   a statement chained behind `;`, with an executable comment read both as
   executed and as skipped; `union` directly behind a number; `truncate`
   chained behind `;` with table names and options up to the end of the
-  statement, without the word `table`; numeric references to whitespace, `&tab;`
+  statement, without the word `table`; the chained forms of `insert`,
+  `replace`, `update`, `delete`, `select`, `with`, `drop`, `create` and
+  `alter` in which the grammar of MySQL, MariaDB, PostgreSQL or SQLite lets
+  optional words stand between the verb and what follows, or does not need
+  the word that the 13.0 signature expects, each read until what follows is
+  SQL where a sentence may start the same way; numeric references to whitespace, `&tab;`
   and `&newline;` decoded like the printable ones; a vertical tab read as a
   space by
   every signature; and `javascript:` with its colon as `&colon;` or with

@@ -196,8 +196,10 @@ impl Seen {
 /// another one, the same with its comments.
 fn matches_signature(text: &[u8], rules: Ruleset) -> bool {
     let mut seen = Seen {
+        scheme: false,
+        function: false,
+        pair: false,
         forms_judged: true,
-        ..Seen::default()
     };
     scan(text, rules, &mut seen)
 }
@@ -395,8 +397,7 @@ fn chains_statement(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen) -> 
         b"shutdown" | b"exec" => true,
         _ => false,
     };
-    let forms = forms_of(verb);
-    if recognised || forms.is_empty() || seen.forms_judged || !rules.adds_13_1() {
+    if recognised || seen.forms_judged || !rules.adds_13_1() {
         return recognised;
     }
     let comment = Cell::new(false);
@@ -405,7 +406,7 @@ fn chains_statement(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen) -> 
         comment.set(comment.get() || meets_comment(text, end));
         end
     };
-    let completed = completes(text, &skip, forms, end);
+    let completed = completes(text, &skip, forms_of(verb), end);
     seen.pair |= comment.get();
     completed
 }

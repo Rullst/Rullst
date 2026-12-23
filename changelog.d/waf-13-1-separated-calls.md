@@ -9,7 +9,10 @@
   parenthesis; the SQL word pairs it knows with a line or nested comment
   between them, also when a comment that MySQL or MariaDB may execute holds
   one of them; `union` glued to a number and a chained `truncate` without the
-  word `table`; a `javascript:` scheme whose colon is `&colon;`; and, for every
+  word `table`; chained `insert`, `replace`, `update`, `delete`, `select`,
+  `with`, `drop`, `create` and `alter` statements with the optional words that
+  MySQL, MariaDB, PostgreSQL or SQLite allow behind the verb, such as `create
+  temporary table`; a `javascript:` scheme whose colon is `&colon;`; and, for every
   signature, words separated by a vertical tab or a character reference to
   whitespace. MariaDB's `/*M! … */` comments are read like MySQL's `/*! … */`.
   "sleep (1/2)", "sleep (7/10)" and a comment line between two SQL statements
