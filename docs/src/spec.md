@@ -5503,7 +5503,7 @@ provider](capital-custom-provider.md)); the
   More than 64 such pairs in a tag, a value over 4 KiB and more than 64
   such tags in a
   text are refused. Since 13.1.0-rc.2 the image readers read texts of at
-  most 64 KiB, so the check's time stays bounded (about 0.12 s in a
+  most 64 KiB, so the check's time stays bounded (about 0.15 s in a
   release build for the slowest of 1,812 generated 64 KiB shapes): a
   longer text that holds
   a `![` or such a tag in any of the readings is refused unread, and one

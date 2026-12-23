@@ -105,7 +105,9 @@ fn drops_the_content_of_simple_code_spans() {
         ("https://a.b `c`", "https://a.b ``"),
         // After a label with no target, and no target further on.
         ("[a](b) [c] `d`", "[a](b) [c] ``"),
-        ("[a] `b`\n[c](d) `e`", "[a] ``\n[c](d) ``"),
+        ("[a] `b`\n\n[c](d) `e`", "[a] ``\n\n[c](d) ``"),
+        ("[a](b) `c`\n[d](e) `f`", "[a](b) ``\n[d](e) ``"),
+        ("`[a]`\n`b`\n[c](d)", "`[a]`\n``\n[c](d)"),
     ] {
         assert_eq!(without_plain_code(text), outside, "{text:?}");
     }
@@ -135,6 +137,8 @@ fn drops_the_content_of_simple_code_spans() {
         // Between any `[` and a target.
         "[a] `b` [c](d)",
         "`[a` `b` ](c)",
+        "`[a`\n`b`\n](c)",
+        "`[a] [b`\nc\n`d`\n](e)",
         // With a bracket, or in the link of an address.
         "`a]`",
         "`[a`",

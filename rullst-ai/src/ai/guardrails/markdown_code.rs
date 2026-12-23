@@ -46,6 +46,10 @@ struct Open {
     /// How many backticks await their pair, which did not stand next on
     /// their line.
     backticks: Option<usize>,
+    /// The line holds a `[`, in code too, with no `](` after it, or a line
+    /// before it one with no `]`. Some renderers read a label from it to the
+    /// next `](`.
+    bracket: bool,
 }
 
 impl Open {
@@ -86,6 +90,8 @@ pub(super) fn without_plain_code(text: &str) -> String {
     let mut start = 0;
     // Where the last line of a plain fence starts.
     let mut closing = None;
+    // Where the paragraph ends, and its last `](` starts.
+    let (mut end, mut last_target) = (0, 0);
     for line in text.split_inclusive('\n') {
         let at = start;
         start += line.len();
@@ -116,12 +122,18 @@ pub(super) fn without_plain_code(text: &str) -> String {
             outside.push_str(line);
             continue;
         }
+        if at >= end {
+            let paragraph = text[at..].split("\n\n").next().unwrap_or_default();
+            end = at + paragraph.len();
+            last_target = at + paragraph.rfind("](").unwrap_or_default();
+        }
         fence = fence.after(line);
         if open.backticks.is_some() && may_open_block(line) {
             open.backticks = Some(UNPAIRED);
         }
         let judged = line.contains('`') && writes_attributes(line, &text[start..]);
-        push_line(&mut outside, line, &mut open, judged);
+        let last_target = last_target.saturating_sub(at);
+        push_line(&mut outside, line, &mut open, judged, last_target);
     }
     outside
 }
@@ -207,17 +219,15 @@ fn quotes_target(code: &str) -> bool {
 }
 
 /// Adds `line` to `outside`, without the content of its simple code spans
-/// unless it is `judged` whole.
-fn push_line(outside: &mut String, line: &str, open: &mut Open, judged: bool) {
-    // One renderer reads a label from any `[` of a line, in code too, to the
-    // next `](`.
-    let mut label = false;
-    let last_target = line.rfind("](").unwrap_or_default();
+/// unless it is `judged` whole. The last `](` of its paragraph stands at
+/// `last_target`, counted from its start.
+fn push_line(outside: &mut String, line: &str, open: &mut Open, judged: bool, last_target: usize) {
     let mut copied = 0;
     let mut at = 0;
     while let Some(byte) = line.as_bytes().get(at) {
         if *byte != b'`' {
-            label = *byte == b'[' || (label && !line.as_bytes()[at..].starts_with(b"]("));
+            open.bracket =
+                *byte == b'[' || (open.bracket && !line.as_bytes()[at..].starts_with(b"]("));
             open.read(*byte, line.as_bytes().get(at + 1) == Some(&b':'));
             at += 1;
             continue;
@@ -246,14 +256,18 @@ fn push_line(outside: &mut String, line: &str, open: &mut Open, judged: bool) {
         }
         let code = &line[start..end];
         let simple = !judged && !code.contains(['[', ']']) && !Word::of(before).is_address();
-        if simple && open.is_clear() && !(label && start < last_target) {
+        if simple && open.is_clear() && !(open.bracket && start < last_target) {
             outside.push_str(&line[copied..start]);
             copied = end;
         }
-        label |= code.contains('[');
+        open.bracket |= code.contains('[');
         at = end + marks;
     }
     outside.push_str(&line[copied..]);
+    let closed = line
+        .rfind(']')
+        .is_some_and(|end| !line[end..].contains('['));
+    open.bracket &= !closed;
 }
 
 #[cfg(test)]

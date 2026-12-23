@@ -159,6 +159,9 @@ fn judges_the_attribute_by_name_and_value() {
         "ws-connect=/a",
         "@click=a",
         ":src=a",
+        ":[a]=b",
+        "@[a].b=c",
+        "v-bind:[a]=b",
         "_=\"on load\"",
     ];
     let accepted = [

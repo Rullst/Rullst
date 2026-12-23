@@ -306,8 +306,8 @@ stored for replay holds), so the check's time stays bounded. A longer text that 
 of these tags in any reading is refused with `data_exfiltration` without its images being read; one
 that holds neither is not refused for its length. The rule for attributes above reads a text of any
 length. Under the bound the slowest text found, among 1,812
-generated shapes of 64 KiB, takes about 0.12 s in a release build, and a longer text costs at most
-about 150 ms per MiB. On the same sources this refuses no Markdown
+generated shapes of 64 KiB, takes about 0.15 s in a release build, and a longer text costs at most
+about 200 ms per MiB. On the same sources this refuses no Markdown
 section or rustdoc comment block, and 46 of the 5,500 whole `.rs` files: those over 64 KiB that
 hold `#![…]` or `vec![…]`. Send a longer context, such as retrieved passages, as several messages
 of at most 64 KiB each, or remove its images first. `RagPipeline` builds one prompt: when it is over

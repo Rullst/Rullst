@@ -58,11 +58,21 @@ impl<'t> Attribute<'t> {
     /// when its value `stays_open`, could with what follows it. The bytes of
     /// the value are taken from `budget`.
     pub(super) fn loads(&self, stays_open: bool, budget: &mut usize) -> bool {
-        let written =
-            self.name(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':' | '@'));
+        let is_part = |c: char| c.is_ascii_alphanumeric() || "-_.:@".contains(c);
         let name = self
             .name(|c| c.is_ascii_alphanumeric() || (!self.apart && matches!(c, '-' | '_' | '.')))
             .trim_start_matches(|c: char| !c.is_ascii_alphabetic());
+        // A library may read a name with brackets in it, too.
+        let bracketed = self.name(|c| is_part(c) || matches!(c, '[' | ']'));
+        self.starts_library_name(self.name(is_part))
+            || self.starts_library_name(bracketed)
+            || self.loads_as(Loads::by_name(name), stays_open, false, budget)
+            || (self.list && self.loads_joined(stays_open, budget))
+    }
+
+    /// Whether `written`, the end of the text before the `=`, is a name that
+    /// starts there and that a script library reads.
+    fn starts_library_name(&self, written: &str) -> bool {
         let ahead = &self.before[..self.before.len() - written.len()];
         let is_break = |c| is_white(c) || matches!(c, '"' | '\'' | '/');
         // The `:~:text=` of an address is no name.
@@ -71,9 +81,7 @@ impl<'t> Attribute<'t> {
         } else {
             ahead.is_empty() || ahead.ends_with(is_break)
         };
-        (is_name && self.is_library_name(written, ahead.ends_with('{')))
-            || self.loads_as(Loads::by_name(name), stays_open, false, budget)
-            || (self.list && self.loads_joined(stays_open, budget))
+        is_name && self.is_library_name(written, ahead.ends_with('{'))
     }
 
     /// [`Self::loads`] for a list whose reader drops marks inside a name.
