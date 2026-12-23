@@ -5832,9 +5832,28 @@ provider](capital-custom-provider.md)); the
 * `StatefulChat<M>` uses static dispatch over `ChatMemory`, requires a trusted
   `TenantContext` and validated `ConversationId`, loads only the configured even
   number of recent messages, applies the guarded `AiClient`, and persists the
-  user/assistant exchange only after generation succeeds. A response that the
-  guardrail would block on replay, or that is empty or larger than 64 KiB, is
-  rejected as a generation failure and not persisted.
+  user/assistant exchange only after generation succeeds. A new message or a
+  response that the guardrail refuses, or a response that is empty or larger
+  than 64 KiB, is rejected as a generation failure and not persisted.
+* Replayed history (since 13.1.0-rc.2): the guardrail judges each message of a
+  request on its own. A refused `user` or `assistant` message marked with
+  `Message::stored()` that stands before the last `user` message is replaced in the request by the fixed
+  text `[This earlier message is not available.]` with the same role; every
+  other refused message fails the request with `AiError::BlockedByFirewall`,
+  marked or not: a `system` message always, since the model must not answer
+  without an instruction, and every message of a request without a `user`
+  message. The marked history is judged after the rest of the request. The
+  client, the streaming client and the built-in providers apply this rule. The stored
+  text is neither changed nor sent. An `info` event of target
+  `rullst_ai::guardrail` carries `reason` (the threat code) and `replaced` (a
+  count), and no text. `ChatMemoryEntry::message()` returns marked messages;
+  `ChatBuilder::message` adds a message with its mark; the mark is not part of
+  equality or of the serialized form. The service of `make:chat-session`
+  checks the user's text before saving it, as written and with personal data
+  masked, and marks its history. It judges the `system` rows of its window the
+  same way before it saves anything, so a refused one fails every turn. It does not judge replies; the page that shows
+  them must not load remote content. `StatefulChat` of the crate does judge
+  them, because the application would render them.
 * `InMemoryChatMemory` is deterministic, tenant-partitioned, cardinality-bound,
   and intended for tests/local use. The opt-in `sql-memory` adapter supports
   SQLite, PostgreSQL, MySQL, and MariaDB through a dedicated SQLx Any pool.

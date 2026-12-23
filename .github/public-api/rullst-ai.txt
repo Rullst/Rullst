@@ -359,6 +359,7 @@ impl rullst_ai::ChatBuilder
 pub async fn rullst_ai::ChatBuilder::send(self) -> core::result::Result<alloc::string::String, rullst_ai::AiError>
 pub async fn rullst_ai::ChatBuilder::send_with_usage(self) -> core::result::Result<rullst_ai::ChatCompletion, rullst_ai::AiError>
 pub fn rullst_ai::ChatBuilder::assistant(self, content: impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rullst_ai::ChatBuilder::message(self, message: rullst_ai::Message) -> Self
 pub fn rullst_ai::ChatBuilder::new(provider: alloc::sync::Arc<dyn rullst_ai::AiProvider>) -> Self
 pub fn rullst_ai::ChatBuilder::system(self, content: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst_ai::ChatBuilder::user(self, content: impl core::convert::Into<alloc::string::String>) -> Self
@@ -751,6 +752,7 @@ pub rullst_ai::Message::content: alloc::string::String
 impl rullst_ai::Message
 pub fn rullst_ai::Message::assistant(content: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst_ai::Message::new(role: impl core::convert::Into<alloc::string::String>, content: impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rullst_ai::Message::stored(self) -> Self
 pub fn rullst_ai::Message::system(content: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst_ai::Message::user(content: impl core::convert::Into<alloc::string::String>) -> Self
 impl core::clone::Clone for rullst_ai::Message

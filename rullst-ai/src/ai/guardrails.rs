@@ -3,7 +3,7 @@
 //! Passing these checks means only that the implemented patterns did not match.
 //! It is not a proof that a prompt, model response, or tool decision is safe.
 
-use super::{AiError, Message};
+use super::AiError;
 use rullst_core::security::mask_pii;
 
 #[cfg(test)]
@@ -25,6 +25,9 @@ mod markdown_parser_tests;
 mod markdown_run_on_tests;
 #[cfg(test)]
 mod markdown_tests;
+mod messages;
+#[cfg(test)]
+mod messages_tests;
 #[cfg(test)]
 mod property_tests;
 mod remote_images;
@@ -45,6 +48,7 @@ mod unicode;
 #[cfg(test)]
 mod unicode_tests;
 
+pub(crate) use messages::prepare_messages;
 #[cfg(test)]
 pub(crate) use remote_images::MAX_READ_BYTES;
 use remote_images::has_remote_image;
@@ -188,22 +192,6 @@ impl AiGuardrails {
 /// characters.
 pub(crate) fn redact_pii(text: &str) -> String {
     mask_pii(&tax_ids::mask_tax_ids(text))
-}
-
-pub(crate) fn prepare_messages(messages: &[Message]) -> Result<Vec<Message>, AiError> {
-    messages
-        .iter()
-        .map(|message| {
-            if !matches!(message.role.as_str(), "system" | "user" | "assistant") {
-                return Err(AiError::InvalidMessageRole(message.role.clone()));
-            }
-
-            Ok(Message {
-                role: message.role.clone(),
-                content: AiGuardrails::prepare(&message.content)?,
-            })
-        })
-        .collect()
 }
 
 fn detect_threat(text: &str) -> Option<PromptThreat> {
@@ -471,17 +459,5 @@ mod tests {
 
         let invalid = "Pedido 123.456.789-00 e protocolo 12345678900";
         assert_eq!(AiGuardrails::inspect(invalid).redacted_text(), invalid);
-    }
-
-    #[test]
-    fn rejects_unrecognized_message_roles() {
-        let messages = [Message {
-            role: "developer".to_string(),
-            content: "hidden override".to_string(),
-        }];
-        assert!(matches!(
-            prepare_messages(&messages),
-            Err(AiError::InvalidMessageRole(role)) if role == "developer"
-        ));
     }
 }

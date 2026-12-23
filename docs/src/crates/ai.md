@@ -352,10 +352,50 @@ may now run until the stream total timeout.
 `StatefulChat<M>` is a static-dispatch orchestration boundary over
 `ChatMemory`. It binds every conversation to trusted `TenantContext`, loads a
 bounded even history, calls the guarded client, and atomically appends the user
-and assistant halves after successful generation. A response that the guardrail
-would block when the history is replayed is rejected as
-`StatefulChatError::Generation(AiError::BlockedByFirewall(_))` and is not
-stored. `InMemoryChatMemory` is a bounded deterministic offline store.
+and assistant halves after successful generation. A new message or a response
+that the guardrail refuses is rejected as
+`StatefulChatError::Generation(AiError::BlockedByFirewall(_))`, and neither half
+is stored: the application would render the response, and a remote image in it
+would load there. `InMemoryChatMemory` is a bounded deterministic offline store.
+
+The stored history passes the guardrail again on every turn, each message on its
+own. An entry it refuses, such as one that an earlier version accepted and
+stored, does not fail the turn: since 13.1.0-rc.2 the request carries
+`[This earlier message is not available.]` with the same role in its place. The
+refused text does not reach the provider and the stored row is unchanged. An
+`info` event of the `tracing` target `rullst_ai::guardrail` gives the `reason`
+code and the number of messages `replaced`, without their text.
+
+An application that keeps its own history gets the same behaviour by marking
+what it sends again with `Message::stored()`:
+
+```rust,no_run
+use rullst_ai::{AiClient, AiError, Message};
+
+async fn next_turn(
+    client: &AiClient,
+    history: Vec<Message>,
+    question: &str,
+) -> Result<String, AiError> {
+    let mut chat = client.chat().system("Answer concisely.");
+    for message in history {
+        chat = chat.message(message.stored());
+    }
+    chat.user(question).send().await
+}
+```
+
+`StreamingAiClient::stream_chat` and the providers read the mark too, and
+`ChatMemoryEntry::message()` returns messages that carry it. It never applies to
+the last `user` message and what follows it: those fail the call when refused. Nor
+does it apply to a `system` message: a refused instruction fails the call, marked
+or not, because the model must not answer without it. An application that stores
+its instructions rewrites such a row or sends them from code, and keeps values a
+user chose out of them. Code is the better place: a stored instruction is sent
+only while it is in the history window. The service of `make:chat-session` sends
+the newest 100 rows, so a `system` row, refused or not, is no longer sent once
+100 newer rows exist. The mark is not serialized, and a custom provider that
+rebuilds messages with `Message::new` before it passes them on loses it.
 
 With the opt-in umbrella `ai-sql-memory` feature, `SqlChatMemory` supplies a
 dedicated SQLx Any pool and fixed schema for SQLite, PostgreSQL, MySQL, and

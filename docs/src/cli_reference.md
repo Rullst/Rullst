@@ -1131,12 +1131,24 @@ cargo rullst db:migrate
 
 Save the generated `ChatSession` before constructing `StatefulChat`. Each
 service instance serializes concurrent sends, restores at most the newest 100
-messages in chronological order, persists the user message before provider
-dispatch and persists the assistant response only after success. Database and
+messages in chronological order, checks the user message with the AI guardrail,
+persists it before provider dispatch and persists the assistant response only
+after success. A message this check refuses is returned as an error and not
+persisted; an earlier user or assistant message that the guardrail refuses when
+it is sent again is replaced in the request by a fixed placeholder, and a
+refused `system` row fails the call before anything is saved (since 13.1.0-rc.2; a service generated
+earlier needs [an edit](migration-v13.md#stored-conversations)). Database and
 provider failures are returned as `StatefulChatError`; they are never silently
 discarded. Multi-process ordering, tenant authorization, retention and deletion
 remain application responsibilities. The command refuses to overwrite an
 existing chat scaffold.
+
+The service returns and stores replies without judging them, so that a paid
+reply holding an HTML example is kept. The command generates no page: the page
+that shows a reply must not load remote content from it. `html!` escapes a
+`String` such as `{reply}`; a page that renders the reply's Markdown must
+sanitize the HTML and drop images from other origins (Core's default CSP allows
+images from the same origin and `data:` URLs only).
 
 ### `cargo rullst make:middleware <name>`
 Generates a standard Axum/Rullst Middleware struct in `src/middlewares/`. Perfect for injecting headers, checking authentication, rate limiting, or logging.

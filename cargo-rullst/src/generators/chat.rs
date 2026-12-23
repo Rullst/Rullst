@@ -286,7 +286,7 @@ pub fn unix_timestamp() -> i64 {
 
 const SQLX_SERVICE: &str = r#"use crate::models::chat::{ChatMessage, ChatSession, unix_timestamp};
 // rullst-upgrade: reviewed V13-AI-GUARDRAIL-IMAGES: a refused message reaches the caller as `AiError`
-use rullst::ai::{AiClient, AiError};
+use rullst::ai::{AiClient, AiError, AiGuardrails, Message};
 
 pub struct StatefulChat {
     session: ChatSession,
@@ -321,6 +321,14 @@ impl From<AiError> for StatefulChatError {
     fn from(error: AiError) -> Self { Self::Ai(error) }
 }
 
+/// Judges a text as the client does and, with personal data masked, as a
+/// built-in provider then does.
+fn judge(text: &str) -> Result<(), AiError> {
+    let masked = AiGuardrails::prepare(text)?;
+    AiGuardrails::prepare(&masked)?;
+    Ok(())
+}
+
 impl StatefulChat {
     pub fn new(session: ChatSession, client: AiClient) -> Self {
         Self { session, client, send_lock: tokio::sync::Mutex::new(()) }
@@ -329,15 +337,26 @@ impl StatefulChat {
     pub async fn send(&self, text: &str) -> Result<String, StatefulChatError> {
         let _send_guard = self.send_lock.lock().await;
         if self.session.id == 0 { return Err(StatefulChatError::UnsavedSession); }
+        // Judged before it is saved: a refused message leaves no row.
+        judge(text)?;
         let history = self.session.history().await?;
         let mut builder = self.client.chat();
         for message in history {
-            builder = match message.role.as_str() {
-                "system" => builder.system(message.content),
-                "user" => builder.user(message.content),
-                "assistant" => builder.assistant(message.content),
+            let message = match message.role.as_str() {
+                "system" => {
+                    // A refused instruction is an error, and no row is saved
+                    // that would move it out of the newest 100.
+                    judge(&message.content)?;
+                    Message::system(message.content)
+                }
+                "user" => Message::user(message.content),
+                "assistant" => Message::assistant(message.content),
                 role => return Err(StatefulChatError::InvalidHistoryRole(role.to_string())),
             };
+            // `stored()`: the request carries a placeholder for an earlier
+            // user or assistant message the guardrail refuses, so the
+            // conversation goes on.
+            builder = builder.message(message.stored());
         }
         builder = builder.user(text);
         let mut user_message = ChatMessage {
@@ -349,6 +368,8 @@ impl StatefulChat {
             snapshot: rullst::db::RowSnapshot::default(),
         };
         user_message.save().await?;
+        // The reply is saved and returned without a check: the page that
+        // shows it must escape it, or sanitize it and drop remote images.
         let response = builder.send().await?;
         let mut assistant_message = ChatMessage {
             id: 0,
@@ -366,7 +387,7 @@ impl StatefulChat {
 
 const TURSO_SERVICE: &str = r#"use crate::models::chat::{ChatMessage, ChatSession, unix_timestamp};
 // rullst-upgrade: reviewed V13-AI-GUARDRAIL-IMAGES: a refused message reaches the caller as `AiError`
-use rullst::ai::{AiClient, AiError};
+use rullst::ai::{AiClient, AiError, AiGuardrails, Message};
 
 pub struct StatefulChat {
     session: ChatSession,
@@ -401,6 +422,14 @@ impl From<AiError> for StatefulChatError {
     fn from(error: AiError) -> Self { Self::Ai(error) }
 }
 
+/// Judges a text as the client does and, with personal data masked, as a
+/// built-in provider then does.
+fn judge(text: &str) -> Result<(), AiError> {
+    let masked = AiGuardrails::prepare(text)?;
+    AiGuardrails::prepare(&masked)?;
+    Ok(())
+}
+
 impl StatefulChat {
     pub fn new(session: ChatSession, client: AiClient) -> Self {
         Self { session, client, send_lock: tokio::sync::Mutex::new(()) }
@@ -409,15 +438,26 @@ impl StatefulChat {
     pub async fn send(&self, text: &str) -> Result<String, StatefulChatError> {
         let _send_guard = self.send_lock.lock().await;
         if self.session.id == 0 { return Err(StatefulChatError::UnsavedSession); }
+        // Judged before it is saved: a refused message leaves no row.
+        judge(text)?;
         let history = self.session.history().await?;
         let mut builder = self.client.chat();
         for message in history {
-            builder = match message.role.as_str() {
-                "system" => builder.system(message.content),
-                "user" => builder.user(message.content),
-                "assistant" => builder.assistant(message.content),
+            let message = match message.role.as_str() {
+                "system" => {
+                    // A refused instruction is an error, and no row is saved
+                    // that would move it out of the newest 100.
+                    judge(&message.content)?;
+                    Message::system(message.content)
+                }
+                "user" => Message::user(message.content),
+                "assistant" => Message::assistant(message.content),
                 role => return Err(StatefulChatError::InvalidHistoryRole(role.to_string())),
             };
+            // `stored()`: the request carries a placeholder for an earlier
+            // user or assistant message the guardrail refuses, so the
+            // conversation goes on.
+            builder = builder.message(message.stored());
         }
         builder = builder.user(text);
         let mut user_message = ChatMessage {
@@ -428,6 +468,8 @@ impl StatefulChat {
             created_at: unix_timestamp(),
         };
         user_message.save().await?;
+        // The reply is saved and returned without a check: the page that
+        // shows it must escape it, or sanitize it and drop remote images.
         let response = builder.send().await?;
         let mut assistant_message = ChatMessage {
             id: 0,

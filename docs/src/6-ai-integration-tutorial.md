@@ -292,7 +292,10 @@ async fn chat_service(
 
 `service.send(&tenant, &conversation, text).await` loads only the configured
 recent message pairs, applies the ordinary AI guardrails, and stores the user
-and assistant messages in one transaction. If another process committed from
+and assistant messages in one transaction. A stored message that the guardrail
+refuses when it is sent again is replaced in the request by a fixed placeholder,
+and the turn goes on ([details](crates/ai.md#tenant-aware-chat-memory)); a
+refused new message is an error and is not stored. If another process committed from
 the same observed revision, the slower `StatefulChat` call receives
 `StatefulChatError::Memory(ChatMemoryError::RevisionConflict)`. Decide
 explicitly whether the UI asks the user to retry; the library will not repeat a
