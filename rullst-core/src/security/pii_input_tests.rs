@@ -50,6 +50,8 @@ fn values_without_masked_text_are_stored() {
         "@example.com",
         // Eight asterisks, three digits, or a gap the masker never leaves.
         "********1234",
+        "x********1234",
+        "* bia@example.org",
         "*********123",
         "*********123x4",
         "*********   1234",
@@ -89,6 +91,7 @@ fn stored_asterisks_are_not_masked_text() {
     assert_eq!(review(stored, stored), Store);
     assert_eq!(review(stored, "deny a**@example.com."), Store);
     assert_eq!(review(stored, "deny *********1234!"), Store);
+    assert_eq!(review(stored, "*********1234"), Store);
     assert_eq!(review(stored, "deny a***@example.com"), Refuse);
     assert_eq!(review(stored, "deny *********1235"), Refuse);
     // A stored value the masker leaves unchanged is stored like any other.

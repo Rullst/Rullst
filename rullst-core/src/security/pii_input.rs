@@ -150,7 +150,7 @@ fn masked_cards(chars: &[char]) -> HashSet<String> {
                 digits += 1;
                 separators = 0;
             }
-            ' ' | '-' if stars > 0 && separators < 2 => separators += 1,
+            ' ' | '-' if separators < 2 => separators += 1,
             // Ends the run; an asterisk also starts the next one.
             _ => {
                 fragment.clear();
