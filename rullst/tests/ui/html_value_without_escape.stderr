@@ -1,0 +1,17 @@
+error[E0277]: `T` cannot be written into `html!`
+ --> tests/ui/html_value_without_escape.rs:7:5
+  |
+7 |     html! { <p>{value}</p> }
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^ `T` does not implement `HtmlEscape`
+  |
+  = note: interpolate one of its fields or `value.to_string()`, build a fragment with a function that returns `rullst::html::Markup` (use `@for` for a list and `@match` for an `Option` or a `Result`), or implement `rullst::html::HtmlEscape` for your type
+note: required by a bound in `rullst::html::push_escaped`
+ --> $WORKSPACE/rullst-core/src/html.rs
+  |
+  | pub fn push_escaped<T: HtmlEscape + ?Sized>(out: &mut String, val: &T) {
+  |                        ^^^^^^^^^^ required by this bound in `push_escaped`
+  = note: this error originates in the macro `html` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: consider restricting type parameter `T` with trait `HtmlEscape`
+  |
+6 | fn row<T: rullst::html::HtmlEscape>(value: T) -> Markup {
+  |         ++++++++++++++++++++++++++

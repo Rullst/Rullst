@@ -161,7 +161,7 @@ fn generate_force_delete(parsed: &ParsedModel) -> TokenStream {
         #pre_image
         let query = Self::__rullst_force_delete_sql(rullst_orm::Orm::driver()?);
         if rullst_orm::schema::is_query_log_enabled() {
-            println!("[SQL Debug] {:?} | ID: {}", query, self.id);
+            rullst_orm::__stdout_line(::std::format_args!("[SQL Debug] {:?} | ID: {}", query, self.id));
         }
         let exec = rullst_orm::_sqlx::query(rullst_orm::_sqlx::AssertSqlSafe(query.as_str()))
             .bind(self.id) #tenant_binding;
@@ -313,7 +313,7 @@ fn generate_restore(parsed: &ParsedModel) -> TokenStream {
         #pre_image
         let query = Self::__rullst_restore_sql(rullst_orm::Orm::driver()?);
         if rullst_orm::schema::is_query_log_enabled() {
-            println!("[SQL Debug] {:?} | ID: {}", query, self.id);
+            rullst_orm::__stdout_line(::std::format_args!("[SQL Debug] {:?} | ID: {}", query, self.id));
         }
         let exec = rullst_orm::_sqlx::query(rullst_orm::_sqlx::AssertSqlSafe(query.as_str()))
             .bind(self.id) #tenant_binding;

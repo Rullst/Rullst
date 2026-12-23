@@ -170,6 +170,11 @@ so the flush does not hold a runtime worker while other requests wait.
 `entries()` reads and hashes the whole file while appends wait: call it from
 maintenance code, and from async code through `tokio::task::spawn_blocking`. The default ceilings are 16 MiB
 and 4,096 events; `try_open_with_max_bytes` may select a smaller byte quota.
+After a crash that cut an append short the file does not open; call
+`DurableRagAuditTrail::discard_torn_tail(path)` before `try_open` to remove
+that unfinished record (since 13.1). It refuses while a trail has the file
+open; a trail of 13.0 or 13.1.0-rc.1 does not take the lock this relies on, so
+stop such a process first.
 Its SHA-256 frame digest detects corruption but does not authenticate the
 writer. The host owns trusted directory permissions, exclusive writer access,
 rotation, retention, backup and export. Multi-instance deployments should

@@ -18,7 +18,7 @@
 //!
 //! | Case | What a conforming driver does |
 //! | --- | --- |
-//! | `delivery.accepted` | a valid message is delivered once through `send`, `send_with_delivery_id` and `send_for_tenant` |
+//! | `delivery.accepted` | a valid message is delivered once through `send`, `send_with_delivery_id`, `send_for_tenant` and `send_for_tenant_with_delivery_id` |
 //! | `headers.crlf_refused` | CR or LF in the subject, recipient, sender or Reply-To is a `ValidationError` and nothing is delivered |
 //! | `attachments.limits_enforced` | too many, too large or badly named attachments are a `ValidationError` and nothing is delivered |
 //! | `suppression.respected` | behind a [`SuppressionGuard`](crate::SuppressionGuard), a suppressed recipient gets `SuppressedRecipient` on every path and nothing is delivered |

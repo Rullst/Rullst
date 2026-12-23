@@ -96,7 +96,7 @@ pub use machine::{
     MachineRequestVerifier,
 };
 pub use machine_caller::{MachineCaller, MachineCallerRejection};
-pub use pii::{mask_pii, pii_masking_middleware};
+pub use pii::{MaskedInput, PiiMasking, mask_pii, pii_masking_middleware};
 pub use telemetry::{
     BannedIpRecord, LiveSecurityEvent, SECURITY_EVENT_SCHEMA_VERSION, SecurityStore,
     TelemetrySnapshot, normalize_ip,

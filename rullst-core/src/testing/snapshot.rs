@@ -115,7 +115,10 @@ pub fn __assert_html_snapshot(
     let update = update_requested(std::env::var(UPDATE_SNAPSHOTS_ENV).ok().as_deref());
     match check_snapshot(&path, name, &actual, options, update) {
         Ok(Outcome::Matched) => {}
-        Ok(Outcome::Written) => eprintln!("wrote HTML snapshot {}", path.display()),
+        Ok(Outcome::Written) => crate::server::console::stderr_line(format_args!(
+            "wrote HTML snapshot {}",
+            path.display()
+        )),
         Err(message) => panic!("{message}"),
     }
 }

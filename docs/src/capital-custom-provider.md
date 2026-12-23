@@ -104,7 +104,8 @@ oversized body and 503 when the replay store is full or unavailable.
 The in-memory replay store is process-local. With several processes, use the
 `webhook-sql` feature: `SqlWebhookReplayStore` shares replay claims, and its
 `check_and_record_event_key_with_transaction` claims the gateway's stable event
-ID inside your own database transaction. Body-hash replay protection
+ID inside your own database transaction, opened with the store's `begin()`
+(since 13.1.0). Body-hash replay protection
 does not stop a gateway from resending the same event with a different body;
 prefer the stable event ID when the gateway provides one.
 

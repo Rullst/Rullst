@@ -128,14 +128,15 @@ impl RagRetriever for InMemoryRagRetriever {
         let mut matches = documents
             .iter()
             .filter(|((tenant_id, _), _)| tenant_id == &tenant.tenant_id)
-            .map(|(_, indexed)| {
-                let score = cosine_similarity(query_embedding, &indexed.vector);
-                indexed.document.clone().with_score(score)
-            })
+            .map(|(_, indexed)| (cosine_similarity(query_embedding, &indexed.vector), indexed))
             .collect::<Vec<_>>();
-        matches.sort_by(|left, right| right.score().total_cmp(&left.score()));
-        matches.truncate(limit);
-        Ok(matches)
+        matches.sort_by(|(left, _), (right, _)| right.total_cmp(left));
+        // Only the passages returned are copied, each up to 64 KiB.
+        Ok(matches
+            .into_iter()
+            .take(limit)
+            .map(|(score, indexed)| indexed.document.clone().with_score(score))
+            .collect())
     }
 }
 

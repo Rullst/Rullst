@@ -1,0 +1,11 @@
+error: no rules expected `,`
+  --> tests/ui/routes_wrong_separator.rs:10:23
+   |
+10 |         post("/upload", page),
+   |                       ^ no rules expected this token in macro call
+   |
+note: while trying to match `=>`
+  --> $WORKSPACE/rullst-core/src/routing.rs
+   |
+   |     ( $($method:ident ( $path:expr => $handler:expr )),* $(,)? ) => {
+   |                                    ^^

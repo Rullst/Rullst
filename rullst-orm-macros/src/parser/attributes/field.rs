@@ -1,4 +1,5 @@
 use super::common::*;
+use crate::option_hint::{ORM_FIELD_OPTIONS, SQLX_FIELD_OPTIONS, unsupported};
 use crate::parser::ParsedRelation;
 use proc_macro2::Span;
 use std::collections::HashSet;
@@ -155,7 +156,7 @@ impl FieldAttributes {
             "embedding_for" => {
                 self.embedding_for = Some(identifier_value(&meta, seen, "embedding_for")?);
             }
-            _ => return Err(meta.error(format!("unsupported ORM field option `{key}`"))),
+            _ => return Err(meta.error(unsupported("ORM field option", &key, ORM_FIELD_OPTIONS))),
         }
         Ok(())
     }
@@ -198,7 +199,9 @@ impl FieldAttributes {
                     "#[sqlx({key})] is not supported by #[derive(Orm)]; use matching persisted field names and types"
                 )));
             }
-            _ => return Err(meta.error(format!("unsupported SQLx field option `{key}`"))),
+            _ => {
+                return Err(meta.error(unsupported("SQLx field option", &key, SQLX_FIELD_OPTIONS)));
+            }
         }
         Ok(())
     }

@@ -47,7 +47,9 @@ differently: the report does not observe that process.
 Core's configuration validator checks browser-policy syntax, exact CORS
 origins/signed-webhook paths and `[security]` trusted-proxy networks, and the
 ranges of `[database] max_connections` and `query_timeout_secs` (a separate
-`database_configuration` failure). A zero TOML port is reported. Custom CSP, explicit browser-policy exceptions, CSRF webhook
+`database_configuration` failure) and of the `[server]` limits (a separate
+`server_configuration` failure; a limit that a `Server` builder method replaces
+is reported too, because code is not inspected). A zero TOML port is reported. Custom CSP, explicit browser-policy exceptions, CSRF webhook
 exemptions and configured trusted-proxy networks are flagged for application
 review; a syntactically valid CSP may still be weak. Unknown Core configuration
 fields receive a typo/application-specific-setting review note.

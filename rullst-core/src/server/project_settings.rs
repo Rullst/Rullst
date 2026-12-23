@@ -142,6 +142,38 @@ pub(super) fn resolve_environment_for_startup(
     )
 }
 
+/// Which setting [`resolve_environment`] took the environment from. Only the
+/// setting is named, never its value.
+fn environment_source(
+    process: impl Fn(&str) -> bool,
+    dotenv: &HashMap<String, String>,
+    configured: Option<&str>,
+) -> &'static str {
+    if process("RULLST_ENV") {
+        "RULLST_ENV in the process environment"
+    } else if process("APP_ENV") {
+        "APP_ENV in the process environment"
+    } else if dotenv.contains_key("RULLST_ENV") {
+        "RULLST_ENV in .env"
+    } else if dotenv.contains_key("APP_ENV") {
+        "APP_ENV in .env"
+    } else if configured.is_some() {
+        "[app] env in Rullst.toml"
+    } else {
+        "the default: RULLST_ENV, APP_ENV and [app] env are not set"
+    }
+}
+
+/// The start-up line that names the resolved environment and its source.
+pub(super) fn environment_notice(
+    environment: Environment,
+    dotenv: &HashMap<String, String>,
+    configured: Option<&str>,
+) -> String {
+    let source = environment_source(|name| std::env::var_os(name).is_some(), dotenv, configured);
+    format!("Rullst environment: {environment} (from {source})")
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -183,6 +215,72 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The named source is the one resolution uses, for every combination.
+    #[test]
+    fn the_notice_names_the_setting_that_decided() {
+        let names = ["test", "staging", "production", "test", "staging"];
+        for present in 0_u8..32 {
+            let set = |index: usize| (present & (1 << index) != 0).then_some(names[index]);
+            let mut dotenv = HashMap::new();
+            for (index, key) in [(2, "RULLST_ENV"), (3, "APP_ENV")] {
+                if let Some(value) = set(index) {
+                    dotenv.insert(key.to_string(), value.to_string());
+                }
+            }
+            let configured = set(4);
+            let source = environment_source(
+                |name| match name {
+                    "RULLST_ENV" => set(0).is_some(),
+                    _ => set(1).is_some(),
+                },
+                &dotenv,
+                configured,
+            );
+            let fallback = dotenv
+                .get("RULLST_ENV")
+                .or_else(|| dotenv.get("APP_ENV"))
+                .map(String::as_str)
+                .or(configured);
+            let resolved = resolve_environment_values(set(0), set(1), fallback).unwrap();
+            let (expected, value) = [
+                "RULLST_ENV in the process environment",
+                "APP_ENV in the process environment",
+                "RULLST_ENV in .env",
+                "APP_ENV in .env",
+                "[app] env in Rullst.toml",
+            ]
+            .into_iter()
+            .zip(names)
+            .enumerate()
+            .find(|(index, _)| set(*index).is_some())
+            .map_or(
+                (
+                    "the default: RULLST_ENV, APP_ENV and [app] env are not set",
+                    "development",
+                ),
+                |(_, found)| found,
+            );
+            assert_eq!(source, expected, "{present:05b}");
+            assert_eq!(resolved.to_string(), value, "{present:05b}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_notice_reads_the_process_environment_and_never_echoes_a_value() {
+        let _lock = crate::server::TEST_ENV_LOCK.lock().await;
+        let variables = VariableGuard::clear(&["RULLST_ENV", "APP_ENV"]);
+        let dotenv = HashMap::from([("APP_ENV".to_string(), "PROD".to_string())]);
+        assert_eq!(
+            environment_notice(Environment::Production, &dotenv, None),
+            "Rullst environment: production (from APP_ENV in .env)"
+        );
+        variables.set("RULLST_ENV", "stage");
+        assert_eq!(
+            environment_notice(Environment::Staging, &dotenv, None),
+            "Rullst environment: staging (from RULLST_ENV in the process environment)"
+        );
     }
 
     fn project(dotenv: &str) -> tempfile::TempDir {

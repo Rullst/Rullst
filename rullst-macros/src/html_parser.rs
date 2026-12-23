@@ -20,9 +20,7 @@ pub struct HtmlDocument {
 
 #[path = "html_declarations.rs"]
 mod declarations;
-use declarations::{
-    misplaced_doctype, parse_comment, parse_doctype, starts_comment, starts_doctype,
-};
+use declarations::{HtmlComment, misplaced_doctype, parse_doctype, starts_comment, starts_doctype};
 
 #[path = "html_attributes.rs"]
 mod attributes;
@@ -53,7 +51,7 @@ impl Parse for HtmlDocument {
                 }
                 children.push(Child::node(parse_doctype(input)?, false));
             } else if starts_comment(input) {
-                parse_comment(input)?;
+                input.parse::<HtmlComment>()?;
             } else {
                 let spaced = text::spaced_before(input);
                 children.push(parse_child(input, spaced)?);
@@ -154,7 +152,7 @@ fn parse_children(input: ParseStream) -> Result<Vec<HtmlNode>> {
             return Err(misplaced_doctype(input));
         }
         if starts_comment(input) {
-            parse_comment(input)?;
+            input.parse::<HtmlComment>()?;
         } else {
             let spaced = text::spaced_before(input);
             children.push(parse_child(input, spaced)?);

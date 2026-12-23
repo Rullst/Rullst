@@ -25,8 +25,11 @@ pub(super) const fn card_mask_count(digit_count: usize) -> Option<usize> {
 
 #[path = "pii_byteranges.rs"]
 mod byteranges;
+#[path = "pii_input.rs"]
+mod input;
 #[path = "pii_scan.rs"]
 mod scan;
+pub use input::{MaskedInput, PiiMasking};
 use scan::has_email_domain;
 
 fn content_type(headers: &HeaderMap) -> Option<&str> {
@@ -172,9 +175,14 @@ fn withheld_response(message: &'static str) -> Response {
 /// block over 8 KiB or no close delimiter). Each range is inspected on its
 /// own, so a value split across separately requested ranges, or a JSON range
 /// that starts inside a string literal, is not recognized.
+///
+/// An edit form or a JSON document that a client sends back is masked like
+/// any other response. The request carries a [`PiiMasking`] extension, with
+/// which its handler tells such a value from a new one.
 #[cfg_attr(mutants, mutants::skip)]
-pub async fn pii_masking_middleware(req: Request, next: Next) -> Response {
+pub async fn pii_masking_middleware(mut req: Request, next: Next) -> Response {
     let request_method = req.method().clone();
+    req.extensions_mut().insert(PiiMasking);
     let response = next.run(req).await;
 
     if request_method == Method::HEAD

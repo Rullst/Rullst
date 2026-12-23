@@ -191,6 +191,39 @@ fn replay_store_is_bounded_and_discards_expired_entries() {
 }
 
 #[test]
+fn the_replay_store_forgets_tokens_by_expiry_and_not_by_arrival() {
+    let token = |campaign: &str, issued_at| {
+        TrackingEngine::try_generate_open_token(SECRET, "user@example.com", campaign, issued_at)
+            .expect("token")
+    };
+    let verifier = TrackingVerifier::new(Duration::from_secs(60), 2).expect("bounded verifier");
+    let (late, early) = (token("late", NOW + 10), token("early", NOW));
+    let extra = token("extra", NOW + 10);
+    for token in [&late, &early] {
+        assert!(verifier.verify_open_once(SECRET, token, NOW + 10).is_ok());
+    }
+
+    // Both are still valid in the last second of the earlier one.
+    for token in [&late, &early] {
+        assert_eq!(
+            verifier.verify_open_once(SECRET, token, NOW + 60),
+            Err(TrackingError::ReplayDetected)
+        );
+    }
+    assert_eq!(
+        verifier.verify_open_once(SECRET, &extra, NOW + 60),
+        Err(TrackingError::ReplayStoreUnavailable)
+    );
+
+    // One second later only the earlier one has made room.
+    assert!(verifier.verify_open_once(SECRET, &extra, NOW + 61).is_ok());
+    assert_eq!(
+        verifier.verify_open_once(SECRET, &late, NOW + 61),
+        Err(TrackingError::ReplayDetected)
+    );
+}
+
+#[test]
 fn pixel_and_link_helpers_preserve_non_http_content() {
     let html = r#"<BODY><a href="/local">local</a><a href="mailto:a@example.com">mail</a></BODY>"#;
     let rewritten = TrackingEngine::try_rewrite_links(

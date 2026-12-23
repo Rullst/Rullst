@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::sync::mpsc;
-mod group;
+pub(crate) mod group;
 use group::ProcessGroup;
 
 const SNAPSHOT_SPAWN_RETRIES: u32 = 5;

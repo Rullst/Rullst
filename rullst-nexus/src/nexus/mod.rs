@@ -285,7 +285,8 @@ impl Nexus {
             .layer(axum::middleware::from_fn(
                 rullst_core::security::csrf_middleware,
             ))
-            .layer(axum::Extension(self.time_zone));
+            .layer(axum::Extension(self.time_zone))
+            .layer(axum::middleware::from_fn(crud::provide_masking));
         let router = if self.stylesheets.is_empty() {
             router
         } else {

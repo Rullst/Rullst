@@ -243,3 +243,48 @@ async fn purge_replies_never_exceed_the_requested_limit() {
     fake.reply(|_| ok(vec![Resp::Int(4)]));
     assert_eq!(broker.purge_terminal(purge()).await.err(), corrupt());
 }
+
+/// The first error of a call that quarantined the namespace says so; an error
+/// that leaves the state intact stays retryable.
+#[tokio::test]
+async fn a_script_error_is_corruption_only_when_the_state_is_damaged() {
+    let fake = FakeRedis::start().await;
+    let broker = connected(&fake).await;
+    let purge = || PurgeRequest::try_new("jobs", 3).unwrap();
+    let unavailable = || {
+        Some(MessagingError::StorageUnavailable {
+            operation: "Redis command",
+        })
+    };
+    let script = "user_script:9: state script: 1f, on @user_script:9.";
+    let denied = "ACL failure in script: User has no permissions to run the \
+                  'hget' command script: 1f, on @user_script:9.";
+    for (error, dirty, expected) in [
+        (format!("ERR {script}"), "1", corrupt()),
+        (format!("ERR {script}"), "0", corrupt()),
+        (format!("WRONGTYPE Operation {script}"), "0", corrupt()),
+        (
+            format!("OOM command not allowed {script}"),
+            "0",
+            unavailable(),
+        ),
+        ("NOPERM no permission".to_owned(), "1", corrupt()),
+        (format!("ERR {denied}"), "1", corrupt()),
+        (format!("ERR {denied}"), "0", unavailable()),
+        ("ERR unknown command 'EVAL'".to_owned(), "0", unavailable()),
+        ("READONLY You can't write".to_owned(), "0", unavailable()),
+        ("LOADING Redis is loading".to_owned(), "0", unavailable()),
+    ] {
+        let reply = format!("-{error}\r\n").into_bytes();
+        fake.reply(move |_| reply.clone());
+        fake.reply(move |command| {
+            assert_eq!(command[2], b"dirty");
+            format!("$1\r\n{dirty}\r\n").into_bytes()
+        });
+        let result = broker.purge_terminal(purge()).await.err();
+        assert_eq!(result, expected, "{error} dirty={dirty}");
+        // Either way the next call works, on this connection or a new one.
+        fake.reply(|_| ok(vec![Resp::Int(0)]));
+        assert_eq!(broker.purge_terminal(purge()).await.unwrap().removed(), 0);
+    }
+}

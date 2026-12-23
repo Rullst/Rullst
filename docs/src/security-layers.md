@@ -363,8 +363,10 @@ Leave these out unless you have a specific reason:
   metadata hosts, JNDI lookups and every non-credential header) and accept
   more false positives.
 - **Core PII masking** rewrites e-mail addresses and long digit runs in every
-  textual response, including ones your users are meant to see. Prefer
-  redacting fields in your own serializers.
+  textual response, including ones your users are meant to see, the values of
+  edit forms and some identifiers
+  ([details](#masked-edit-forms-and-identifiers)). Prefer redacting fields in
+  your own serializers.
 - **`SecureHeadersLayer` inside `Server`** only when you need values that
   `[security]` cannot express: the Core baseline then keeps every header the
   layer chose or omitted (see below).
@@ -773,9 +775,77 @@ compressed or streamed response, other secret formats (temporary `ASIA` keys,
 AWS secret keys, API tokens, JWTs, passwords outside a database URL), PII
 other than e-mails and card-like numbers, and values encoded in a way the
 pattern does not match. Core masking also hides legitimate phone numbers, order
-numbers and e-mails. Neither layer stops a leak through logs, files or another
+numbers and e-mails ([edit forms and identifiers](#masked-edit-forms-and-identifiers)).
+Neither layer stops a leak through logs, files or another
 channel; use `redact_secrets` for log fields and keep secrets out of responses
 in the first place.
+
+#### Masked edit forms and identifiers
+
+Core masking works on the finished response and does not know what a value is
+for. Two consequences need attention before you set
+`enable_pii_masking = true`.
+
+**Edit forms, and JSON that a client sends back.** An input filled with
+`ana@example.com` reaches the browser as `a**@example.com`. A handler that
+saves every submitted field then stores the asterisks over the real address.
+A number input shows a masked number as empty, so saving it can store `NULL`
+or `0`.
+
+- *Rullst Nexus* handles its own forms (since 13.1.0-rc.2): a value that comes
+  back as the masked page showed it leaves the stored value unchanged, and an
+  edited value or a new record that still holds masked text is refused with
+  `422`. See [Nexus and response masking](4-rullst-nexus.md#response-masking).
+- *The code Rullst generates* renders no stored value into an editable field,
+  so it needs no change. Fields you add to it do.
+- *Your own forms and JSON endpoints* need the check in the handler. While
+  masking is active the request carries a `PiiMasking` extension, whose
+  `review` compares the submitted value with the stored one:
+
+```rust,ignore
+use rullst::extract::Extension;
+use rullst::security::{MaskedInput, PiiMasking};
+
+// handler argument: masking: Option<Extension<PiiMasking>>
+let review = masking.map_or(MaskedInput::Store, |Extension(masking)| {
+    masking.review(&user.email, &form.email)
+});
+match review {
+    MaskedInput::Store => user.email = form.email,
+    MaskedInput::KeepStored => {} // sent back as shown: not changed
+    MaskedInput::Refuse => return Err(StatusCode::UNPROCESSABLE_ENTITY),
+}
+```
+
+  Call it before validating the value, and only with the row the user may
+  edit. For a new row, or a form shown again without a stored value, pass
+  `""` as the stored text. Show a long number in a text input, or leave the field out of the
+  form. On an earlier version, keep e-mail addresses and long numbers out of
+  edit forms, or leave masking off and redact fields in your own serializers.
+
+`review` treats as masked text what the masker writes: asterisks directly
+before the `@` of an address, or at least nine asterisks and four digits.
+While masking is active such text cannot be told from text the user typed on
+purpose, so a new value like `a**@example.com` is refused. Asterisks that the
+stored value already holds are accepted, except where they may be masked
+text: if the page showed the same masked text more often than the
+stored value contains it, an edited value that holds it is refused.
+
+If a user deletes or replaces so much of a masked value that less than that is
+left (`a**nna@example.com`, `a**@localhost`, `********0123`), `review` answers
+`Store`. For a field that holds one address or number, also refuse a submitted
+value with more asterisks than the stored one. Nexus does so for every field
+except textarea, JSON and enum fields. A stored text that holds both a value
+and a masked copy of it can still lose the value: an edit may shorten the
+masked text to exactly the copy that was stored.
+
+**Identifiers.** Any 13 or more digits with at most two spaces or hyphens
+between them match, whatever they mean: row IDs of 13 digits or more, and by
+chance some UUIDs, hexadecimal tokens and signed URLs. In random values about
+2 % of UUIDs and about 4 % of 64-character hexadecimal tokens change. A
+masked link, hidden field or token then no longer works. JSON numbers are not
+masked; the same ID in a JSON string is. Check the pages and API responses
+that carry such values before you enable masking.
 
 ### Browser and abuse controls
 
@@ -792,6 +862,7 @@ in the first place.
 | `RedisLoginGuard` | `rullst-security` (`redis-rate-limit` feature; facade `security-redis`) | Password guessing across instances | Progressive delay and an atomic Lua failure window + jail key in Redis; `try_begin_attempt` counts an attempt before it is verified | Distributed guessing across different identities; Redis outages (every method returns `Err`, and the caller must refuse the login to fail closed); the same concurrency and lockout limits as `LoginGuard`, cluster-wide; an unbounded number of Redis keys; call `require_distributed()` so a mock URL fails at startup ([RedisLoginGuard](crates/security.md#redisloginguard)) |
 | Honeypot (`HoneypotLayer`) | `rullst-security` | Automated scanners probing well-known paths | Exact trap paths; direct hits ban the socket peer for 15 minutes by default; a load a page initiated or a navigation its user started is refused without a ban | Scanners that avoid the paths, rotate addresses, send the browser headers that avoid the ban or drive a real browser; bans are per process and per exact IP |
 | `deception_trap_middleware` | `rullst-security` | The same, without bans | Global registry of exact trap paths; `403` plus telemetry | Anything beyond recording the probe |
+| [`FormGuard`](crates/security.md#form-guard) (since 13.1.0) | `rullst-security` | Simple automated submissions of a public form | Signed time stamp in a hidden field (3 seconds to 2 hours by default) and a honeypot value; reports only, the handler decides | Reuse of one token until it expires, programs that wait, people paid to send; combine it with a rate limit |
 | CSWSH guard | `rullst-security` | Cross-site WebSocket hijacking with ambient cookies | Exact `Origin` allowlist, or same host/port/scheme when no allowlist is set; missing `Origin` rejected by default | Non-browser clients (they can send any `Origin`); authentication of the socket itself |
 | TOTP and recovery codes | `rullst-security` | Stolen passwords | RFC 6238 TOTP, ±1 step; `verify_totp_step_after` rejects replayed steps; HMAC-verified single-use recovery codes | Real-time phishing proxies; replay unless you persist the last accepted step |
 | `AuditChain` | `rullst-security` | Silent edits to stored audit records | HMAC-SHA256 chain over sequence, time, fields and predecessor | Deleting the newest records without an external checkpoint; a stolen HMAC key |

@@ -101,6 +101,7 @@ Three things outside the Rust code change with every upgrade:
 | Generated credential limit per IPv6 /48 | From 13.1.0-rc.2, the `credential_rate_limit` that `cargo rullst auth` and the SaaS starter write takes an attempt from the client's budget (an IPv4 address or an IPv6 /64, ten a minute) and then from a share for the clients of each IPv6 /48 (`NETWORK_CREDENTIAL_ATTEMPTS_PER_MINUTE`, 120 a minute), and answers `429` beyond either. Library defaults are unchanged. `cargo rullst upgrade` reports a limit generated earlier (`V13-CREDENTIAL-NETWORK-LIMIT`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
 | Generated age declarations | From 13.1.0-rc.2, the controller that `cargo rullst make:age-gate` writes limits the declarations assessed for each signed-in account (`DECLARATIONS_PER_MINUTE`, `429` beyond it). `cargo rullst upgrade` reports a controller generated earlier (`V13-AGE-GATE-ACCOUNT-LIMIT`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
 | SQLite advisory exception removed | From 13.1.0-rc.2, Rullst requires `sqlx` 0.9.1, which accepts the `libsqlite3-sys` release (0.39 and later) that fixes `RUSTSEC-2026-0459`, and the CI workflow that `cargo rullst new` writes runs `cargo audit` with no ignore. Cargo keeps the `libsqlite3-sys` that `Cargo.lock` names: run `cargo update -p libsqlite3-sys`, then remove `--ignore RUSTSEC-2026-0459` from the workflow an earlier CLI wrote. `cargo rullst upgrade` reports each workflow, `Makefile`, `justfile`, root shell script, `deny.toml` or `.cargo/audit.toml` line that still ignores the advisory (`V13-AUDIT-IGNORE-SQLITE-ADVISORY`), and a `Cargo.lock` entry or manifest requirement below 0.39 (`V13-LIBSQLITE3-SYS-UPDATE`). |
+| `#[memoize]` keeps `unsafe` and `where` | From 13.1.0-rc.2, `#[memoize]` keeps the parts of a function that 13.0 dropped without a word, so two kinds of call no longer compile: a memoized `unsafe fn` called without `unsafe` (E0133; also when it is stored in a safe `fn` pointer), and a function called against its own `where` clause (E0277). Write `unsafe { .. }` where the call meets the function's safety contract, or remove an `unsafe` or a bound that the function does not need. A few very rare functions stop compiling too. 13.0 left out an `async` whose function awaits nothing, and a `self` or generic parameter that the function does not use. 13.1 still does, but it decides by reading the body, and keeps or refuses a part when the body, or a macro or nested item in it, holds an `.await`, a `self` or a name that could be the function's own, or when another attribute such as `#[tokio::main]` requires the `async`. This is always a compile error, never a changed result. Remove the unused `async`, `self` or parameter from the function, or move the nested item, macro, `async` block or closure that has the same name or word out of it. |
 | Queue worker shutdown | The 13.0 `make:worker` printed `let _worker_handle = workers::start_workers(worker)?;`, which aborts the worker when `main` returns, and the 13.0 Mail guide ended `main` with `worker_handle.shutdown().await?`, which exits with an error after any earlier job failure. Keep the handle and log what `shutdown` returns, as the 13.1 CLI prints; see [Code the 13.0 CLI generated](#code-the-130-cli-generated). `cargo rullst upgrade` reports both (`V13-WORKER-HANDLE-DROPPED`). |
 | Graceful shutdown signals | A `run_with_shutdown` future that waits only for `ctrl_c()`, as tutorial 34 showed in 13.0, replaces the `SIGTERM` handling of `Server::run`; wait for `rullst::server::builder::shutdown_signal()` instead. `cargo rullst upgrade` reports a `run_with_shutdown` call in a file that waits for `ctrl_c` and names neither `shutdown_signal` nor `SignalKind::terminate` (`V13-SHUTDOWN-CTRL-C-ONLY`). |
 | AI guardrail images | From 13.1.0 (security fix), the `rullst-ai` guardrail refuses raw HTML image tags whose source is not certainly local and a Markdown image that text after it could turn into a link to a remote destination, with `AiError::BlockedByFirewall("data_exfiltration")`; the HTML inspection has no setting to turn it off. See [`rullst-security` and the AI guardrail](#rullst-security-and-the-ai-guardrail). `cargo rullst upgrade` reports each file that names the AI client, guardrail or a built-in provider, once (`V13-AI-GUARDRAIL-IMAGES`). |
@@ -2238,6 +2239,12 @@ records one you have checked.
   list the path in `waf_body_exempt_paths` as well
   (`V13-SIGNED-WEBHOOK-WAF-BODY`). With the machine endpoint, an unsigned or
   wrongly signed delivery gets `401` before it reaches the billing code.
+  `main` then reads the billing settings before `Server` starts, so in a
+  controller generated before 13.1.0-rc.2 also replace
+  `rullst::RullstConfig::global().environment()` with
+  `rullst::config::project_environment()`: incomplete production settings are
+  then refused at start-up also when only `.env` or `Rullst.toml` selects
+  production.
 - **Provider sign-in of `make:oauth` (review).** Since 13.1.0-rc.2 the
   generated flow stores a challenge only after two budgets in `start`, one
   for all clients together (sized from `MAX_LIVE_CHALLENGES` in
@@ -2503,6 +2510,17 @@ These WAF changes apply to every application, whatever `behavior` says:
   delivery. Register such a route as a `MachineEndpoint::signed_webhook`
   first. The machine layer's own `401` now also carries
   `WWW-Authenticate: Bearer`.
+- **`PiiMasking` (new, since 13.1.0-rc.2).** Only for applications that set
+  `[security] enable_pii_masking = true`: masking also changes the values of
+  edit forms, and a handler that saves them stores the asterisks. Nexus now
+  handles its own forms. In your own update handlers take
+  `Option<Extension<PiiMasking>>` and call `review` for each e-mail address,
+  long number or free text, and in create handlers with `""` as the stored
+  text, as in
+  [masked edit forms](security-layers.md#masked-edit-forms-and-identifiers).
+  Check rows edited while masking was on for values such as
+  `a**@example.com` or `*********0123`: the original value is not recoverable
+  from them.
 
 ### `html!` (`rullst-macros`)
 
@@ -2658,6 +2676,7 @@ Most applications have nothing to change.
   (`::ffff:0:a.b.c.d`) are banned by their IPv4 address, one client at a
   time, as before; a translator on a network-specific prefix puts its IPv4
   clients in one /64, which then shares one ban.
+  `HoneypotState::unban_ip` lifts such a ban without a restart, and
   `HoneypotState::is_banned` answers for the /64 too; telemetry still
   records the exact address, and its ban record and the `warn` line name
   the range the ban covers. What to do: behind a reverse proxy or load

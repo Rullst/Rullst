@@ -21,6 +21,7 @@
 //!   [`LoginGuard`], [`HoneypotState`] and the proof-of-work gate. Enable
 //!   feature `redis-rate-limit` for [`RedisRateLimiter`] and
 //!   [`RedisLoginGuard`] when instances must share budgets or login jails.
+//! - [`form_guard`] reports public form submissions that look automated.
 //!
 //! Nothing here replaces parameterized SQL, server-side authorization on every
 //! object, TLS, secret management or an independent security review. The
@@ -41,6 +42,9 @@
 //! [`SECURITY.md`](https://github.com/Rullst/Rullst/blob/main/SECURITY.md),
 //! never in a public issue.
 #![cfg_attr(docsrs, feature(doc_cfg))]
+// `println!` and `eprintln!` panic when the stream fails, as when the program
+// that read it has exited.
+#![cfg_attr(not(test), deny(clippy::print_stdout, clippy::print_stderr))]
 
 pub mod error;
 pub use error::*;
@@ -51,6 +55,7 @@ pub mod cswsh;
 pub mod deception;
 pub mod digest;
 pub mod dlp;
+pub mod form_guard;
 pub mod headers;
 pub mod honey;
 pub mod log_redactor;
@@ -84,6 +89,9 @@ pub use deception::{
 };
 pub use digest::sha256_hex;
 pub use dlp::{DlpLayer, DlpResponseLayer, DlpResponseService, DlpService, mask_response_payload};
+pub use form_guard::{
+    FormCheck, FormGuard, FormSuspicion, MIN_FORM_GUARD_KEY_BYTES, contains_link,
+};
 pub use headers::{CspNonce, SecureHeadersConfig, SecureHeadersLayer, SecureHeadersService};
 pub use honey::{
     DEFAULT_HONEYPOT_BAN_TTL, DEFAULT_MAX_HONEYPOT_BANS, HoneypotLayer, HoneypotService,

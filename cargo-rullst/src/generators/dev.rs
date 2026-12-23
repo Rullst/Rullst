@@ -1,6 +1,6 @@
 //! Development uses a directly linked executable and supervised process restart.
 mod build;
-mod process;
+pub(crate) mod process;
 mod tailwind;
 mod watcher;
 

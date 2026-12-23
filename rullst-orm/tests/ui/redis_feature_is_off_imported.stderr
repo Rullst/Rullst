@@ -1,0 +1,16 @@
+error[E0277]: `#[derive(Orm)]` generates this method only with the `redis` feature of `rullst-orm`
+  --> tests/ui/redis_feature_is_off_imported.rs:14:21
+   |
+14 |     let _ = article.save_to_redis();
+   |                     ^^^^^^^^^^^^^ enable the `redis` feature
+   |
+   = help: the trait `for<'a> rullst_orm::missing_feature::RedisIsOn<'a>` is not implemented for `rullst_orm::missing_feature::FeatureIsOff`
+   = note: in Cargo.toml, add `redis` to the features of `rullst-orm`, or `orm-redis` to those of `rullst`, and remove the import of the trait that this error names
+note: required by a bound in `rullst_orm::missing_feature::EnableTheRedisFeatureOfRullstOrm::save_to_redis`
+  --> src/missing_feature.rs
+   |
+   | pub trait EnableTheRedisFeatureOfRullstOrm {
+   |     fn save_to_redis(&self)
+   |     where
+   |         for<'a> FeatureIsOff: RedisIsOn<'a>,
+   |                               ^^^^^^^^^^^^^ required by this bound in `EnableTheRedisFeatureOfRullstOrm::save_to_redis`

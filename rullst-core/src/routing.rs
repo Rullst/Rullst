@@ -245,12 +245,30 @@ where
 ///     post("/users" => create_user),
 /// ];
 /// ```
+///
+/// The methods are `get`, `post`, `put`, `patch`, `delete` and `ws`. Register
+/// another one with [`Router::route`] and `rullst::web::axum::routing`.
 macro_rules! routes {
+    (@method get $handler:expr) => { $crate::routing::get($handler) };
+    (@method post $handler:expr) => { $crate::routing::post($handler) };
+    (@method put $handler:expr) => { $crate::routing::put($handler) };
+    (@method patch $handler:expr) => { $crate::routing::patch($handler) };
+    (@method delete $handler:expr) => { $crate::routing::delete($handler) };
+    (@method ws $handler:expr) => { $crate::routing::ws($handler) };
+    // The path keeps the compiler's own error, which points at the method.
+    (@method $method:ident $handler:expr) => {{
+        ::core::compile_error!(::core::concat!(
+            "`routes!` has no method `",
+            ::core::stringify!($method),
+            "`; use `get`, `post`, `put`, `patch`, `delete` or `ws`, or `Router::route` for another method"
+        ));
+        $crate::routing::$method($handler)
+    }};
     ( $($method:ident ( $path:expr => $handler:expr )),* $(,)? ) => {
         {
             let mut router = $crate::Router::new();
             $(
-                router = router.route($path, $crate::routing::$method($handler));
+                router = router.route($path, $crate::routes!(@method $method $handler));
             )*
             router
         }

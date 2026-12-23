@@ -35,6 +35,9 @@
 //! [`SECURITY.md`](https://github.com/Rullst/Rullst/blob/main/SECURITY.md),
 //! never in a public issue.
 #![cfg_attr(docsrs, feature(doc_cfg))]
+// `println!` and `eprintln!` panic when the stream fails, as when the program
+// that read it has exited.
+#![cfg_attr(not(test), deny(clippy::print_stdout, clippy::print_stderr))]
 
 pub use sqlx;
 
@@ -113,6 +116,7 @@ pub use redis as _redis;
 pub mod admin;
 pub mod audit;
 pub mod collection;
+mod console;
 pub mod database;
 pub mod db;
 mod enum_codecs;
@@ -125,6 +129,10 @@ pub mod intent;
     feature = "surrealdb"
 ))]
 mod loopback;
+// Found by the compiler when a derived method is missing.
+#[cfg(not(all(feature = "redis", feature = "ai")))]
+#[doc(hidden)]
+pub mod missing_feature;
 pub mod outbox;
 pub mod policy;
 pub mod polyglot;
@@ -189,6 +197,9 @@ pub use polyglot::{
 // `rullst-capital`.
 #[doc(hidden)]
 pub use pool::begin_on as __begin_on;
+// Used by `#[derive(Orm)]`.
+#[doc(hidden)]
+pub use console::__stdout_line;
 // Used by `#[derive(Orm)]`.
 #[doc(hidden)]
 pub use pool::portable_subquery;

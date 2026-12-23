@@ -21,7 +21,7 @@ fn count_and_paginate_run_the_bounded_count_query() {
     let count_query = |row: &str| {
         format!(
             "letquery_str=self.to_count_sql();letcount_bindings=self.__rullst_count_query_bindings();\
-             ifrullst_orm::schema::is_query_log_enabled(){{println!(\"[SQLDebug]{{:?}}|Bindings:[{{}}parameter(s)redactedforsecurity]\",query_str,count_bindings.len());}}\
+             ifrullst_orm::schema::is_query_log_enabled(){{rullst_orm::__stdout_line(::std::format_args!(\"[SQLDebug]{{:?}}|Bindings:[{{}}parameter(s)redactedforsecurity]\",query_str,count_bindings.len()));}}\
              let{row}:(i64,)=rullst_orm::dispatch_executor!(@ormread_pool,|pool|{{\
              letmutquery=rullst_orm::_sqlx::query_as::<_,(i64,)>(rullst_orm::_sqlx::AssertSqlSafe(query_str.as_str()));\
              forbindingin&count_bindings{{query=rullst_orm::value::BindRullstValue::bind_rullst_value(query,binding);}}\

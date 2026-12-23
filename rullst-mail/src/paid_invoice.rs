@@ -11,6 +11,7 @@ use rullst_capital::PaidInvoice;
 #[derive(Clone)]
 pub struct PaidInvoiceDelivery {
     delivery_key: String,
+    deduplicated: bool,
     prepared: PreparedMessage,
 }
 
@@ -54,6 +55,7 @@ impl PaidInvoiceDelivery {
         let prepared = DeliveryPipeline::prepare(&message)?;
         Ok(Self {
             delivery_key: paid.delivery_key().to_string(),
+            deduplicated: false,
             prepared,
         })
     }
@@ -72,8 +74,8 @@ impl PaidInvoiceDelivery {
         let mut message = self.prepared.into_message();
         message.from = Some(sender.into());
         Ok(Self {
-            delivery_key: self.delivery_key,
             prepared: DeliveryPipeline::prepare(&message)?,
+            ..self
         })
     }
 
@@ -83,8 +85,8 @@ impl PaidInvoiceDelivery {
         let mut message = self.prepared.into_message();
         message.subject = subject.into();
         Ok(Self {
-            delivery_key: self.delivery_key,
             prepared: DeliveryPipeline::prepare(&message)?,
+            ..self
         })
     }
 
@@ -105,9 +107,29 @@ impl PaidInvoiceDelivery {
             attachment.filename.clone_from(&filename);
         }
         Ok(Self {
-            delivery_key: self.delivery_key,
             prepared: DeliveryPipeline::prepare(&message)?,
+            ..self
         })
+    }
+
+    /// Sends [`Self::delivery_key`] to the provider as the delivery ID, so
+    /// Resend delivers this invoice once in 24 hours however often the
+    /// application sends it. Since 13.1.
+    ///
+    /// Without it each call is its own delivery, as a "send my receipt again"
+    /// button needs: with it, Resend answers such a second call with success
+    /// and delivers nothing. Resend refuses the key with other contents, so
+    /// send the same rendered delivery again rather than a changed one. Other
+    /// built-in providers ignore the ID and stay at-least-once.
+    pub fn deduplicated(self) -> Self {
+        Self {
+            deduplicated: true,
+            ..self
+        }
+    }
+
+    fn delivery_id(&self) -> Option<String> {
+        self.deduplicated.then(|| self.delivery_key.clone())
     }
 
     /// Stable non-secret key for the application's durable delivery outbox.
@@ -125,17 +147,23 @@ impl PaidInvoiceDelivery {
     /// Persist and atomically claim [`Self::delivery_key`] in a durable outbox
     /// before this call when retries or multiple application instances are possible.
     pub async fn send(&self) -> Result<(), MailError> {
-        Mail::send(self.prepared.message().clone()).await
+        let message = self.prepared.message().clone();
+        Mail::dispatch(None, message, self.delivery_id()).await
     }
 
     /// Sends synchronously through an explicit statically dispatched driver.
     pub async fn send_with<D: MailDriver>(&self, driver: &D) -> Result<(), MailError> {
-        driver.send(self.prepared.message()).await
+        let message = self.prepared.message();
+        match self.delivery_id() {
+            Some(delivery_id) => driver.send_with_delivery_id(message, &delivery_id).await,
+            None => driver.send(message).await,
+        }
     }
 
     /// Sends or enqueues through the tenant-aware Mail facade.
     pub async fn send_for_tenant(&self, tenant_id: impl Into<String>) -> Result<(), MailError> {
-        Mail::send_for_tenant(tenant_id, self.prepared.message().clone()).await
+        let message = self.prepared.message().clone();
+        Mail::dispatch(Some(tenant_id.into()), message, self.delivery_id()).await
     }
 }
 
@@ -354,6 +382,46 @@ mod tests {
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0].attachments.len(), 1);
         assert!(messages[0].attachments[0].content.starts_with(b"%PDF-"));
+    }
+
+    #[tokio::test]
+    async fn only_a_deduplicated_delivery_passes_its_key_to_the_provider() {
+        #[derive(Clone, Default)]
+        struct Routes(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
+        #[async_trait::async_trait]
+        impl MailDriver for Routes {
+            async fn send(&self, _: &Message) -> Result<(), MailError> {
+                self.0.lock().expect("routes").push("plain".to_string());
+                Ok(())
+            }
+            async fn send_with_delivery_id(&self, _: &Message, id: &str) -> Result<(), MailError> {
+                self.0.lock().expect("routes").push(id.to_string());
+                Ok(())
+            }
+        }
+        let paid = paid_invoice(ChargeStatus::Succeeded).expect("paid invoice");
+        let plain = PaidInvoiceDelivery::prepare(&paid).expect("prepared delivery");
+        let key = plain.delivery_key().to_string();
+        let once = plain
+            .clone()
+            .deduplicated()
+            .subject("Receipt")
+            .expect("subject");
+
+        let _lock = crate::facade::MAIL_ENV_LOCK.lock().await;
+        let routes = Routes::default();
+        Mail::set_driver(Box::new(routes.clone()));
+        let mut sent = Vec::new();
+        for delivery in [&plain, &once] {
+            sent.push(delivery.send_with(&routes).await);
+            sent.push(delivery.send().await);
+            sent.push(delivery.send_for_tenant("tenant_acme").await);
+        }
+        Mail::reset_driver();
+        assert!(sent.iter().all(Result::is_ok), "{sent:?}");
+        // The default tenant route with an identity falls back to `send`.
+        let expected = ["plain", "plain", "plain", &key, &key, "plain"];
+        assert_eq!(*routes.0.lock().expect("routes"), expected);
     }
 
     #[tokio::test]

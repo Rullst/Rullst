@@ -1,0 +1,16 @@
+error: unused return value of `total` that must be used
+  --> tests/ui/memoize_keeps_attributes.rs:12:5
+   |
+12 |     total(1);
+   |     ^^^^^^^^
+   |
+   = note: the total is not stored anywhere else
+note: the lint level is defined here
+  --> tests/ui/memoize_keeps_attributes.rs:1:9
+   |
+ 1 | #![deny(unused_must_use, deprecated)]
+   |         ^^^^^^^^^^^^^^^
+help: use `let _ = ...` to ignore the resulting value
+   |
+12 |     let _ = total(1);
+   |     +++++++

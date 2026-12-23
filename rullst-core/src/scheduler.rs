@@ -371,20 +371,32 @@ async fn run_task_loop(
     }
 }
 
+/// The longest sleep between two readings of the wall clock.
+const CLOCK_CHECK: Duration = Duration::from_secs(30);
+
 /// Sleeps until the wall clock reaches `target`; false on shutdown.
 ///
-/// The sleep is monotonic, but the schedule is wall-clock time: if the wall
-/// clock was stepped back during the sleep, wait again until it actually
-/// reaches `target` instead of firing early.
+/// The sleep is monotonic, but the schedule is wall-clock time, so the wall
+/// clock is read again at least every [`CLOCK_CHECK`]: after a step back the
+/// wait goes on instead of firing early, and after a step forward or a host
+/// that was suspended, which a monotonic sleep does not count, the run is at
+/// most that late.
 async fn wait_until(target: Timestamp, shutdown: &mut watch::Receiver<bool>) -> bool {
+    wait_until_on(Timestamp::now, target, shutdown).await
+}
+
+async fn wait_until_on(
+    now: impl Fn() -> Timestamp,
+    target: Timestamp,
+    shutdown: &mut watch::Receiver<bool>,
+) -> bool {
     loop {
-        let wait =
-            Duration::try_from(target.duration_since(Timestamp::now())).unwrap_or(Duration::ZERO);
+        let wait = Duration::try_from(target.duration_since(now())).unwrap_or(Duration::ZERO);
         if wait.is_zero() {
             return true;
         }
         tokio::select! {
-            _ = tokio::time::sleep(wait) => {}
+            _ = tokio::time::sleep(wait.min(CLOCK_CHECK)) => {}
             _ = wait_for_shutdown(shutdown) => return false,
         }
     }

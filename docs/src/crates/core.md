@@ -147,6 +147,12 @@ Messaging's [durable recurring publications](../recurring-publications.md)
 read new definitions with this evaluator too.
 See [time zones for scheduled tasks](#time-zones-for-scheduled-tasks) to
 match the fields against a local clock instead of UTC.
+The scheduler reads the wall clock again at least every 30 seconds while it
+waits (since 13.1), so a run is at most that late after the clock was set
+forward or the host was suspended past the tick. Ticks missed meanwhile run
+once, not once each. After the clock was set back, a task waits until it
+reaches the next tick again; ticks that already ran are not repeated.
+
 `WorkerHandle` and `SchedulerHandle` buffer at most 256 undrained errors. Once
 the buffer is full, newer errors are dropped, counted by `dropped_errors()` and
 emitted as `tracing` warnings, so a handle that is kept alive but never drained
@@ -699,7 +705,9 @@ let rullst_app: Router = axum_app.into();
 13.0.0-alpha.6; the WAF refusing requests in staging and production): secure
 headers with a per-request CSP nonce, an exact
 CORS allowlist, a bounded WAF, double-submit CSRF and, when
-`enable_pii_masking` is set, response PII masking. `rullst-security` adds
+`enable_pii_masking` is set, response PII masking, which also changes the
+values of edit forms ([what to do](../security-layers.md#masked-edit-forms-and-identifiers)).
+`rullst-security` adds
 opt-in layers that overlap some of these. See
 [which security layer to use, and when](../security-layers.md) before you
 combine them.

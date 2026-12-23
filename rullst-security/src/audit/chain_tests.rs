@@ -93,3 +93,50 @@ fn the_stdout_logger_prints_one_line_per_record() {
     assert_eq!(stdout.matches("[AUDIT LOG #7]").count(), 1, "{stdout}");
     assert!(stdout.contains(&stdout_audit_line(&record)), "{stdout}");
 }
+
+/// Fails at the call with the given number, counted from 1.
+#[derive(Default)]
+struct Output {
+    calls: Vec<&'static str>,
+    written: Vec<u8>,
+    failing: usize,
+}
+
+impl Output {
+    fn call(&mut self, name: &'static str) -> std::io::Result<()> {
+        self.calls.push(name);
+        if self.calls.len() == self.failing {
+            return Err(std::io::ErrorKind::BrokenPipe.into());
+        }
+        Ok(())
+    }
+}
+
+impl Write for Output {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.call("write")?;
+        self.written.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.call("flush")
+    }
+}
+
+#[test]
+fn every_failure_of_an_audit_line_is_returned() {
+    let mut output = Output::default();
+    write_audit_line(&mut output, "line\n").expect("written");
+    assert_eq!(output.calls, ["flush", "write", "flush"]);
+    assert_eq!(output.written, b"line\n");
+    for failing in 1..=3 {
+        let mut output = Output {
+            failing,
+            ..Output::default()
+        };
+        let error = write_audit_line(&mut output, "line\n").expect_err("lost line");
+        assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe);
+        assert_eq!(output.calls.len(), failing);
+    }
+}

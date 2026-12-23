@@ -218,18 +218,18 @@ impl Service<axum::extract::Request> for HotSwapService {
                         // is development-only, so retaining these handles until
                         // server shutdown is the safe lifecycle trade-off.
 
-                        println!(
+                        crate::server::console::stdout_line(format_args!(
                             "\x1b[32mRullst hot reload: development library swap completed.\x1b[0m"
-                        );
+                        ));
                         let _ = hmr_sender.send(r#"{"type":"UI_UPDATE"}"#.to_string());
 
                         Ok(Self::response(axum::http::StatusCode::OK, "Swapped"))
                     }
                     Err(e) => {
-                        eprintln!(
+                        crate::server::console::stderr_line(format_args!(
                             "\x1b[31m❌ Rullst Hot-Reload: Error loading new dylib: {}\x1b[0m",
                             e
-                        );
+                        ));
                         Ok(Self::response(
                             axum::http::StatusCode::INTERNAL_SERVER_ERROR,
                             e.to_string(),

@@ -322,7 +322,7 @@ impl SqliteBackupManager {
             .map(|(record, _)| record)
     }
 
-    /// Captures an online snapshot using the globally initialized [`rullst_orm::Orm`] pool.
+    /// Captures an online snapshot using the globally initialized [`rullst_orm::Orm`](struct@rullst_orm::Orm) pool.
     pub async fn backup_orm(&self) -> Result<SqliteBackupRecord, SqliteBackupError> {
         let pool = rullst_orm::Orm::try_pool()
             .map_err(|error| SqliteBackupError::Database(error.to_string()))?;
