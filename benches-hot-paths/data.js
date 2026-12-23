@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798019884937,
+  "lastUpdate": 1798026298881,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst 13.1 Hot Paths Benchmark": [
@@ -13251,6 +13251,288 @@ window.BENCHMARK_DATA = {
             "name": "security_stack/browser_form/13.1",
             "value": 7494,
             "range": "± 39",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "62048b52bf842083beeb9b0da942c94e5d7fc828",
+          "message": "fix(ai): judge set-aside text and HTML attributes in the guardrail's image check (#1142)\n\n* fix(ai): refuse a text over 64 KiB that holds an image without reading it\n\nThe image readers take time in proportion to the text, over 1 s per MiB\nfor text written to be slow, on the caller's task. A text longer than\n64 KiB whose readings hold `![` or an image start tag is now refused as\ndata_exfiltration unread; any other text is judged as before.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(ai): apply renderers' definition steps as written in the image check\n\nRead the text with link reference definitions removed as several\nrenderers' own expressions remove them: a definition kept unless its\nlabel is used, a title after blank lines given back as text, removal\nrepeated until none is left, and definitions inside list items. Remove\nthe blank lines between the items of a quoted list, count U+2424 as\nwhite space before a target, and refuse text whose readings exceed\ntheir bounds. Test models gain the repeated removal, loose lists and a\nsecond renderer's definition and image steps.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(ai): read definition destinations in linear time and check RAG context after cutting\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(ai): cover the definition readings' removal modes and pre-checks\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(ai): drop equivalent branches from the definition readings\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(ai): keep earlier readings, read definition steps in written case, read every choice of kept definitions\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(ai): keep earlier readings beside the definition steps and bound their cost\n\nRead the first renderer's step in the written case, every choice of kept\ndefinitions holding a `!` (at most three), list definitions at any\nindentation and lists holding a nested list; refuse readings over 256 KiB.\nLet the size bound find images a returned title makes; add regex to the\nfuzz lock file.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(ai): pin the bound on the bytes the image check judges\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(ai): read a quote line without a definition; lock regex for the Nexus fuzzer\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): read definitions and tags a renderer makes by setting text aside or decoding\n\nRead the first renderer's definition step also with code elements and\nblocks set aside, and the HTML tags with decimal references and backslash\nescapes decoded. State what reaches the judged-size bound.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): refuse loading attributes a renderer writes from Markdown\n\nAdd an attribute reader for text that renderers copy unescaped into an\nHTML attribute or read as an attribute list, with values left open, and\nan embedded frame. Treat an item after an item without text as a nested\nlist.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(ai): cover the missed mutants of the image check's tag and span readers\n\nDrop index arithmetic and checks that could not change a verdict, and test\nthe ones that can.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): carry label state to the blank line in the attribute reader\n\nA label can end at a later `]` on another line, and a carriage return ends\na line. Leave template expressions and `oneof` alone, cover the mutants the\ngate missed and drop code no test could tell apart.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): judge loading attributes by where they stand, not by renderer\n\n- refuse one near a label with a target, in braces, or on a line that\n  opens a code block, table or directive, library names included\n- refuse image directives with a source that is not local\n- end a `#[` tag at its first `]`, so attributes in Rust code pass\n- sweep text once when image tags overlap\n- state the measured cost and the text this refuses\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): read attribute lists and image tags as their renderers write them\n\n- drop quotes and marks inside names and values of a list in braces\n- let words after a list's leading `:` pass, code is refused\n- refuse an `image` tag that holds a link or an address\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): keep reading a list value past a brace a quote may cover\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): leave plain code out of the attribute reading and close its gaps\n\nJudges no attribute in a plain fence or a simple code span, reads what a\nrenderer decodes as text only, ends lists, frames and list marks where\ntheir readers do, keeps the rule for image tags after an unclosed tag, and\nreads each byte a bounded number of times.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(ai): state what the attribute check leaves out and its measured cost\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): read attribute lists that run over lines after a target or address\n\nKeeps what an address needs from byte to byte instead of reading back at\neach mark, and pairs no code span over a line that could start a block.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): read library names in brackets and labels that start in code\n\nAlso states the measured cost of the attribute check.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(ai): pin the paragraph and list ends of the attribute reading\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): judge code as text wherever its backticks are in doubt\n\nA backtick in a target, tag or address, over a line end, a pipe or the\nstart of a target, and a fence in an HTML block no longer hide text from\nthe attribute reading. A fence right after a line of text is code. An\narrow after a quote in a label or target can leave a value open.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): judge fences after formulas, HTML blocks and empty fences as text\n\nA fence mark in a formula, one right after its opening mark, one followed\nby a form feed, and a code span with a `>` after an HTML block started no\nlonger count as places where plain code starts or ends. A quote before a\n`{` in a link target now counts for a `=>` as well.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): read library attribute names that hold other characters\n\nA name such as an event with a modifier outside ASCII letters, digits and\nthe usual marks is now judged like the others a script library reads.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): keep links whose path holds a library name before a query\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(ai): use one spelling in a code answer\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T08:34:54-03:00",
+          "tree_id": "744964ce71350159656af4628341c4b2bda82897",
+          "url": "https://github.com/Rullst/Rullst/commit/62048b52bf842083beeb9b0da942c94e5d7fc828"
+        },
+        "date": 1798026293035,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "reference/fnv_table_1mib",
+            "value": 1084388,
+            "range": "± 1185",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reference/ascii_lowercase_1mib",
+            "value": 37897,
+            "range": "± 170",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/13.0",
+            "value": 2624,
+            "range": "± 57",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/13.1",
+            "value": 3238,
+            "range": "± 19",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/no_waf",
+            "value": 1095,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_96kib/13.0",
+            "value": 838129,
+            "range": "± 8472",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_96kib/13.1",
+            "value": 906513,
+            "range": "± 29377",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_96kib/13.0",
+            "value": 1795199,
+            "range": "± 4033",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_96kib/13.1",
+            "value": 5252454,
+            "range": "± 13449",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_1mib/13.0",
+            "value": 9069439,
+            "range": "± 28300",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_1mib/13.1",
+            "value": 9383948,
+            "range": "± 13924",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib/13.0",
+            "value": 18909043,
+            "range": "± 66061",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib/13.1",
+            "value": 54485594,
+            "range": "± 91479",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_s/13.0",
+            "value": 20952104,
+            "range": "± 56853",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_s/13.1",
+            "value": 60900622,
+            "range": "± 489160",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_concurrent/8x_crafted_text_1mib/13.0",
+            "value": 76476231,
+            "range": "± 488933",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_concurrent/8x_crafted_text_1mib/13.1",
+            "value": 218336299,
+            "range": "± 1017978",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf/generate_csrf_token",
+            "value": 103,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf/mask_csrf_token",
+            "value": 97,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csp_nonce/generate",
+            "value": 38,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csp_nonce/get_or_insert_and_read",
+            "value": 91,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reference/rng_base64_64b",
+            "value": 68,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/text_mint",
+            "value": 1469,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/text_cookie",
+            "value": 1315,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/post_verify",
+            "value": 1577,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/no_layers",
+            "value": 486,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/13.0",
+            "value": 2753,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/13.1",
+            "value": 2237,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/no_layers",
+            "value": 547,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/13.0",
+            "value": 2999,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/13.1",
+            "value": 2525,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/no_layers",
+            "value": 562,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/13.0",
+            "value": 3095,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/13.1",
+            "value": 2677,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/no_layers",
+            "value": 648,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/13.0",
+            "value": 3283,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/13.1",
+            "value": 2761,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/no_layers",
+            "value": 1000,
+            "range": "± 42",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/13.0",
+            "value": 5488,
+            "range": "± 42",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/13.1",
+            "value": 5038,
+            "range": "± 39",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/no_layers",
+            "value": 1248,
+            "range": "± 31",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/13.0",
+            "value": 7466,
+            "range": "± 45",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/13.1",
+            "value": 8118,
+            "range": "± 35",
             "unit": "ns/iter"
           }
         ]
