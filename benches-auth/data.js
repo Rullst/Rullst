@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798013816449,
+  "lastUpdate": 1798017616674,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -31981,6 +31981,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 1941,
             "range": "± 5",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "399fed741af05a8e5468f6d7172761b030cc10ad",
+          "message": "fix(cli): read billing and reset settings before the server starts (#1139)\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T06:04:46-03:00",
+          "tree_id": "de68949627aaca370f17ca253711b8a07ff79724",
+          "url": "https://github.com/Rullst/Rullst/commit/399fed741af05a8e5468f6d7172761b030cc10ad"
+        },
+        "date": 1798017615555,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 914,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 698,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1630,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 2495,
+            "range": "± 60",
             "unit": "ns/iter"
           }
         ]
