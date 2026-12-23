@@ -205,20 +205,24 @@ value with a function that can take an address, event handlers such as `onload`,
 names that HTMX, Alpine.js, Vue and Angular read (`hx-`, `sse-`, `ws-`, `x-`, `v-`, `ng-`,
 `data-hx-`, `data-ng-`, `@` and
 `:` at the start of the name, and `_`). Code is text to a renderer that shows it as code, so these
-attributes are not judged in a fenced block whose three or more backticks stand at the left margin
-after an empty line, with a language name or nothing behind them, nor in a code span on one line
-outside brackets, a link's target, braces and tags. When the value of any attribute there could stay
+attributes are not judged in a fenced block whose three or more backticks stand at the left margin,
+outside an HTML block, with a language name or nothing else behind them, nor in a code span on one
+line outside brackets, a link's target, braces and tags. A block that is indented, such as one in a
+list item, or that names more than the language (`title="a.js"`), is judged as text, because some
+renderers read it so; so is a code span after a backtick whose pair renderers may not agree on, such
+as one in an address or one over a `|`. When the value of any attribute there could stay
 open where the construct ends, one of these attributes anywhere in the text, code included, is
 refused. An `image` tag that
 holds a link or a web address is refused as well, because an SVG image loads the `href` of a link
 written into it. Image and figure directives, and a construct one renderer writes as an embedded
 frame, are refused with a source that is not certainly local. This also refuses ordinary text about
 HTML next to a link, such as a sentence that names an event handler with its value without code
-marks, and code outside such a block: 4 of 19,837 Markdown sections from npm packages, many with
+marks, and code outside such a block: 2 of 19,837 Markdown sections from npm packages, many with
 JSX, none of 48,678 Markdown sections and 10,949 rustdoc comment blocks and 24 of 5,500 whole `.rs`
-files from crates.io packages that the guardrail accepted before. A renderer that reads attribute
-lists but knows no code fences reads the lists inside a fenced block too; the guardrail does not
-judge them there. Other elements (`script`,
+files from crates.io packages that the guardrail accepted before. A renderer that knows no code
+fences, or ends one at an empty line, reads the text of a fenced block as Markdown, both attribute
+lists and a quote that ends an attribute early in a label, target, title or definition; the guardrail
+does not judge most of that text. Other elements (`script`,
 `iframe`, `link`, `track`, `object`, `embed`) and `<meta>` refresh are not inspected, and CSS
 `url()` and event handlers in tags the text itself holds only near a construct as above, so an
 application that renders model replies as HTML must still sanitize them, and a renderer that departs
@@ -230,8 +234,9 @@ stored for replay holds), so the check's time stays bounded. A longer text that 
 of these tags in any reading is refused with `data_exfiltration` without its images being read; one
 that holds neither is not refused for its length. The rule for attributes above reads a text of any
 length. Under the bound the slowest text found, among 1,812
-generated shapes of 64 KiB, takes about 0.15 s in a release build, and a longer text costs at most
-about 200 ms per MiB. On the same sources this refuses no Markdown
+generated shapes of 64 KiB, takes about 0.15 s in a release build. A longer text costs more in
+proportion: the slowest shape found takes less than 0.4 s per MiB. Both were measured on one laptop
+and are no guarantee. On the same sources this refuses no Markdown
 section or rustdoc comment block, and 46 of the 5,500 whole `.rs` files: those over 64 KiB that
 hold `#![…]` or `vec![…]`. Send a longer context, such as retrieved passages, as several messages
 of at most 64 KiB each, or remove its images first. `RagPipeline` builds one prompt: when it is over

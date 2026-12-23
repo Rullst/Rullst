@@ -45,11 +45,8 @@ impl<'t> Attribute<'t> {
 
     /// Whether the value could stay open where the construct ends: it opens
     /// with a `'`, or nothing stands before the end, so the quote the
-    /// renderer writes there opens it. A `=>` in braces is an arrow.
+    /// renderer writes there opens it.
     pub(super) fn stays_open(&self) -> bool {
-        if self.list && self.after.starts_with('>') {
-            return false;
-        }
         let value = self.after.trim_start_matches([' ', '\t', '\u{b}', '\u{c}']);
         value.is_empty() || value.starts_with(['\'', ')', ']', '|', '>', '\n'])
     }

@@ -73,6 +73,9 @@ struct Paragraph {
     /// Inside a list in braces that may go on over lines: which of its `"`,
     /// `'` and `%` (the marks of a comment) stand open.
     list: Option<[bool; 3]>,
+    /// A `{` stands before, and whether a quote does after it: a `=>` there
+    /// may be more than an arrow.
+    quoted: Option<bool>,
     /// Inside a `#[` tag, and whether a `"` stands before in it.
     tag: Option<bool>,
     /// The depth of the open `&[` label, and the commas in it.
@@ -202,6 +205,13 @@ fn read_lines(text: &str) -> Reading {
         let braces = line.find('{').unwrap_or(line.len())..line.rfind('}').unwrap_or_default();
         for (index, byte) in line.bytes().enumerate() {
             let at = start + index;
+            match byte {
+                b'{' => {
+                    paragraph.quoted.get_or_insert(false);
+                }
+                b'"' | b'\'' => paragraph.quoted = paragraph.quoted.map(|_| true),
+                _ => {}
+            }
             if let Some(marks) = &mut paragraph.list
                 && let Some(mark) = b"\"'%".iter().position(|mark| *mark == byte)
             {
@@ -254,16 +264,21 @@ fn read_lines(text: &str) -> Reading {
                 }
                 b'=' => {
                     let list = paragraph.list.is_some() || braces.contains(&index);
-                    let within = carries || list || paragraph.tag == Some(true);
+                    let written = carries || paragraph.tag == Some(true);
+                    let within = written || list;
                     let attribute = attribute(text, at, list, list || carries);
-                    let stays_open = attribute.stays_open();
+                    // A `=>` in braces is an arrow, unless a quote before it
+                    // ends the value a renderer writes a label or target to.
+                    let arrow = list && !written && attribute.after.starts_with('>');
+                    let quoted = arrow && paragraph.quoted == Some(true);
+                    let stays_open = !arrow && attribute.stays_open();
                     let loads = attribute.loads(stays_open, &mut budget);
                     if (loads && within) || budget == 0 {
                         return Reading::Loads;
                     }
                     open |= stays_open && within;
                     paragraph.loads |= loads && paragraph.label;
-                    paragraph.open |= stays_open && paragraph.label;
+                    paragraph.open |= (stays_open || quoted) && paragraph.label;
                 }
                 _ => {}
             }

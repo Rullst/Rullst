@@ -14,17 +14,38 @@ fn drops_the_content_of_plain_fences() {
         ),
         ("```\n```\n`a`", "```\n```\n``"),
         ("```\na\n```\n\n```\nb\n```\n", "```\n```\n\n```\n```\n"),
+        // Right after a line of text, a heading, a list item or a quote.
+        ("a:\n```\nb\n```", "a:\n```\n```"),
+        ("# a\n```b\nc\n\nd\n```", "# a\n```b\n```"),
+        ("- [a](b)\n```\nc\n```", "- [a](b)\n```\n```"),
+        ("```\na\n```\n```\nb\n```", "```\n```\n```\n```"),
+        // After an HTML block that has ended.
+        ("<div>\n\n```\na\n```", "<div>\n\n```\n```"),
+        ("<!-- a -->  \n\n```\na\n```", "<!-- a -->  \n\n```\n```"),
         // A label with a target that no quote opens an attribute in.
         ("```\n[a](b \"c\") d=e\n[a](b=c)\n\"=\n```", "```\n```"),
     ] {
         assert_eq!(without_plain_code(text), outside, "{text:?}");
     }
     for text in [
-        // Not at the margin, or not after an empty line.
+        // Not at the margin.
         " ```\na\n```",
         "> ```\na\n```",
-        "a\n```\na\n```",
-        "a\n \n```\na\n```",
+        "- a\n\n  ```\n  a\n  ```",
+        // In an HTML block, or one no renderer ends the same way.
+        "<div>\n```\na\n```",
+        "a\n- <div>\n```\na\n```",
+        // In a definition.
+        "a\n : b\n```\nc\n```",
+        "<!--\n\n```\na\n```",
+        "<!-- a --> b\n\n```\na\n```",
+        "<!-->\n\n```\na\n```",
+        "a\n> <!a\n\n```\na\n```",
+        "<?a\n\n```\na\n```",
+        "<pre>\n\n```\na\n```",
+        "<script a>\n\n```\na\n```",
+        "<style>\n\n```\na\n```",
+        "<textarea>\n\n```\na\n```",
         // Another mark, or a name with other characters.
         "~~~\na\n~~~",
         "``\na\n``",
@@ -38,8 +59,12 @@ fn drops_the_content_of_plain_fences() {
         "```\na\n````",
         "````\na\n```\n````",
         "```a",
-        // An open label.
+        // An open label, target, title or tag, or a backtick with no pair.
         "[a\n\n```\nb\n```",
+        "[a](b\n```\nc\n```",
+        "[a]: b\n```\nc\n```",
+        "a <b\n```\nc\n```",
+        "a `b\n```\nc\n```",
         // A quote and a `=` in a target.
         "```\n[a](b\"c=d)\n```",
         "```\nx[a](b)[a](b'c=d)\n```",
@@ -55,8 +80,8 @@ fn a_plain_fence_stands_after_fences_that_ended() {
     let plain = "\n\n```\na\n```";
     for before in [
         "a",
-        "1. ```js\n   a\n   ```",
-        "- > ```\n  > a\n  > ```",
+        "1. a\n   ```js\n   b\n   ```",
+        "> ```\n> a\n> ```",
         "  ~~~\n  a\n  ~~~ ",
         "a\n```js\nb\n```",
         "``a``",
@@ -69,6 +94,10 @@ fn a_plain_fence_stands_after_fences_that_ended() {
     for before in [
         "> ```js\na\n```",
         "1. ```js\n```",
+        "1. ```js\n   a\n   ```",
+        // Where the first mark may stand in a block or a construct.
+        "<br>\n```js\na\n\nb\n```",
+        "[a](b\n```js\na\n```",
         "  ```js",
         "  ```\n  ~~~",
         "  ```\n  ```a",
@@ -97,10 +126,12 @@ fn drops_the_content_of_simple_code_spans() {
         ("[a]: b\n\n`c`", "[a]: b\n\n``"),
         ("<a> `b` {c} `d`", "<a> `` {c} ``"),
         ("{a <b\n\n`c`", "{a <b\n\n``"),
-        ("| `a | b` |\n", "| `` |\n"),
-        // Backticks that found their pair further on.
-        ("`a\nb` `c`", "`a\nb` ``"),
-        ("`` a ` b `` `c`", "`` a ` b `` ``"),
+        ("| `a` | b |\n", "| `` | b |\n"),
+        ("`a <b> c` `d`", "`` ``"),
+        // After a tag or a target that ended.
+        ("<a b=\"c>\" d='>'> `e`", "<a b=\"c>\" d='>'> ``"),
+        ("[a](b \"c)\") `d`", "[a](b \"c)\") ``"),
+        ("it's [a](b) `c` <d> `e`", "it's [a](b) `` <d> ``"),
         ("`a\n\n`b`", "`a\n\n``"),
         ("https://a.b `c`", "https://a.b ``"),
         // After a label with no target, and no target further on.
@@ -117,13 +148,33 @@ fn drops_the_content_of_simple_code_spans() {
         "`a``",
         "\\`a`",
         "\\`a` b `c`",
-        "`a\n`b` c",
-        // Where a block between them could part the backticks.
-        "`a\n> b` `c`",
-        "`a\n1. b` `c`",
-        "`a\n  # b` `c`",
-        "`a\n<p> b` `c`",
-        "```a,b\nc\n```\n`d`",
+        // No text after a backtick whose pair is not next on its line.
+        "`a\nb` `c`",
+        "`` a ` b `` `c`",
+        "# a `b\n`c` d`",
+        "    a `b\n`c` d`",
+        // Over a `|`, which may end a cell, or a `<` with no end.
+        "| `a | b` |\n",
+        "| a |\n|---|\n| `b | c` | `d` |",
+        "`a <b` `c`",
+        "`a <b> <c` `d`",
+        "`<a b=\"<c>` `d`",
+        // Over the start of a target.
+        "`[a](` `b`",
+        // After a backtick in a target, a title, a tag or an address.
+        "[a](b`) `)` `c`",
+        "[a](b \"`\") `)` `c`",
+        "[a](b \")`\") `)` `c`",
+        "[a](b\\)`) `)` `c`",
+        "<a b=\"`\">c</a> `>` `d`",
+        "<a b=\">`\">c</a> `>` `d`",
+        "a <b\\>`> `>` `c`",
+        "<http://a.b/`> `>` `c`",
+        "https://a.b/`c`d` `e`",
+        "www.a.b`c`d` `e`",
+        // In a comment, which may hold a `>`.
+        "a <!-- > `b` -->",
+        "a <?b > `c` ?>",
         // In a label, a target, a definition, a list or a tag.
         "[a `b`](c)",
         "[a\n\n`b`",
@@ -133,6 +184,7 @@ fn drops_the_content_of_simple_code_spans() {
         "[a]\n\n(b `c`)",
         "[a]: b\n`c`",
         "{a `b`}",
+        "{a\\} `b`}",
         "<a `b`",
         // Between any `[` and a target.
         "[a] `b` [c](d)",
@@ -158,6 +210,9 @@ fn drops_the_content_of_simple_code_spans() {
 fn judges_a_construct_around_code_as_before() {
     for (text, loads) in [
         ("[a](l) `onload=x`", false),
+        ("[a](l):\n```\nonload=x\n```", false),
+        ("[a](l):\n<b>\n```\nonload=x\n```", true),
+        ("| a |\n|---|\n| `[b](l) | c {onload=x} | d` |", true),
         ("[a](l) b `onload=x` [c](l)", false),
         ("[a](l) [b `onload=x` [c](l)", true),
         ("[a](l)\n\n```\nonload=x\n```", false),

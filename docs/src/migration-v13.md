@@ -2674,10 +2674,12 @@ Most applications have nothing to change.
   address or runs a script is refused as well where it stands in braces, in
   a paragraph with a link or image, or on a line that opens a code block,
   table or directive, because some renderers write such text into HTML
-  attributes. Fenced blocks at the left margin and code spans outside
-  brackets are not judged for it. It refuses 4 of 19,837 Markdown sections
-  from npm packages, none of 48,678 from crates.io and 24 of 5,500 whole
-  `.rs` files that were accepted before, such as text that names an event
+  attributes. Fenced blocks of backticks at the left margin with a language
+  name or nothing else behind them, and code spans outside brackets, are
+  not judged for it; an indented fenced block, such as one in a list item,
+  is. It refuses 2 of 19,837 Markdown sections from npm packages, none
+  of 48,678 from crates.io and 24 of 5,500 whole `.rs` files that
+  were accepted before, such as text that names an event
   handler with its value, without code marks, beside a link. It also
   refuses raw HTML `img`, `image`, `source`,
   `input`, `video` and `audio` tags whose source attributes are not

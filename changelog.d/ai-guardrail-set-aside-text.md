@@ -14,9 +14,11 @@
   and figure directives, and a construct that one renderer writes as an
   embedded frame, are refused with a source that is not certainly local,
   and so is an `image` tag that holds a link or a web address.
-  Fenced blocks at the left margin and code spans outside brackets are not
-  judged for these attributes. Text about HTML beside a link and code
-  outside such a block can be refused as well: 4 of 19,837 Markdown
-  sections from npm packages, none of 48,678 Markdown sections and 24 of
-  5,500 whole `.rs` files from crates.io packages that the guardrail
+  Fenced blocks of backticks at the left margin with a language name or
+  nothing else behind them, and code spans outside brackets, are not
+  judged for these attributes; an indented fenced block, such as one in a
+  list item, is. Text about HTML beside a link and code outside such a
+  block can be refused as well: 2 of 19,837 Markdown sections from npm
+  packages, none of 48,678 Markdown sections and 24 of 5,500 whole `.rs`
+  files from crates.io packages that the guardrail
   accepted before.

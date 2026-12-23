@@ -248,9 +248,6 @@ fn an_open_value_is_told_by_its_first_character() {
         assert!(!stays_open(after, false), "{after:?}");
         assert!(!stays_open(after, true), "{after:?}");
     }
-    // An arrow in braces.
-    assert!(stays_open("> b", false));
-    assert!(!stays_open("> b", true));
 }
 
 /// The time for a text four times as long stays near four times as much.

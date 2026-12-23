@@ -328,6 +328,11 @@ fn an_open_value_reaches_the_whole_text() {
         "```js\" x=\nb\n```",
         "```js\" x=",
         "`b`{x=\t'}",
+        "[a]({l\"/x=>)}",
+        "[a]({l'\n{/x=>)}",
+        "[{a\"/x=>}](l)",
+        "```js {a/x=>}\nb\n```",
+        "#[a\" {x=>}]",
     ] {
         for text in [
             format!("{host}\n\nb ' onload=x"),
@@ -346,6 +351,11 @@ fn an_open_value_reaches_the_whole_text() {
             "x='b'\n\nb ' onload=x",
             "[\"a\", x='b'] c\n\nb ' onload=x",
             "x= [a](l)\n\nb ' onload=x",
+            // An arrow in braces.
+            "{\"b\", x => c}\n\nb ' onload=x",
+            "{\"b\", [c].map(x => c)}\n\nb ' onload=x",
+            "[a](l) {b.map(x => c)}\n\nb ' onload=x",
+            "\"d\" [a](l) {x => \"b\"}\n\nb ' onload=x",
         ],
         false,
     );
