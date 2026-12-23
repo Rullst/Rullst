@@ -259,9 +259,10 @@ remains separate.
   [rules introduced in 13.1](../security-layers.md#waf-rules-added-in-131),
   `Server::shield` then `Server::rate_limit` decide before the WAF and CSRF
   ([recommended production composition](../security-layers.md#recommended-production-composition)),
-  and the CSRF cookie is withheld from every response whose `Cache-Control`
+  the CSRF cookie is withheld from every response whose `Cache-Control`
   has neither `no-store` nor `private` (such as `max-age=300`), not only from
-  a `public` or `s-maxage` one. Without `RUST_LOG`, the
+  a `public` or `s-maxage` one, and the ORM's transactions are
+  [strict](orm.md#ended-transactions). Without `RUST_LOG`, the
   default tracing filter is `info,sqlx=warn`; see the
   [telemetry guide](../telemetry-guide.md#health-probes-in-the-access-log).
 - **Development dashboard telemetry (v13):** under the same conditions `Server`

@@ -264,6 +264,20 @@ async fn artisan_reads_the_pool_settings_of_rullst_toml() {
             .with_single_statement_save(true)
     );
 
+    // `[app] behavior` decides whether ended transactions are reported.
+    for (behavior, expected) in [
+        ("13.0", OrmConfig::default()),
+        ("13.1", OrmConfig::default().with_strict_transactions(true)),
+    ] {
+        let toml =
+            format!("[app]\nbehavior = \"{behavior}\"\n[database]\nurl = \"sqlite://app.db\"\n");
+        let versioned = project(None, Some(&toml));
+        let (_, config) = resolve_project_database(versioned.path(), None, environment(None))
+            .await
+            .unwrap();
+        assert_eq!(config, expected, "{behavior}");
+    }
+
     for (toml, setting) in [
         ("max_connections = 0", "max_connections"),
         ("query_timeout_secs = 86401", "query_timeout_secs"),

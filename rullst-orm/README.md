@@ -356,7 +356,9 @@ an existing transaction (`save_with_tx`, or `save()` within `Orm::transaction`)
 the save runs in a savepoint, so catching that error and committing the outer
 transaction does not persist the failed write.
 Independently spawned tasks and separately retained raw connections do not
-inherit this executor contract and must not be used to bypass atomicity.
+inherit this executor contract and must not be used to bypass atomicity: their
+statements commit on their own. `Orm::ensure_in_transaction()?` turns a missing
+transaction into an error at the start of code that needs one.
 
 Raw SQL, unscoped `QueryBuilder::new()` construction, direct editing of builder
 SQL fields, and custom `SubqueryBuilder`

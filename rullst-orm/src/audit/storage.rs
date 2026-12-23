@@ -144,7 +144,7 @@ async fn insert_prepared(entry: &PreparedAudit) -> Result<(), crate::Error> {
         .bind(&entry.metadata.reason)
         .bind(2_i32)
         .bind(&entry.restore_patch);
-    crate::execute_query!(query, execute, pool)?;
+    crate::execute_query!(@orm query, execute, pool)?;
     Ok(())
 }
 

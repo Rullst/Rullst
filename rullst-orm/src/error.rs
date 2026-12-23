@@ -107,6 +107,9 @@ impl Error for RullstError {}
 
 impl From<sqlx::Error> for RullstError {
     fn from(err: sqlx::Error) -> Self {
+        if let sqlx::Error::Database(error) = &err {
+            crate::transaction_health::note_error(error.as_ref());
+        }
         match err {
             sqlx::Error::RowNotFound => RullstError::RecordNotFound,
             sqlx::Error::Database(ref error) if error.is_unique_violation() => {
