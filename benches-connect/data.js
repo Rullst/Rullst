@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798045458278,
+  "lastUpdate": 1798050235851,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -20065,6 +20065,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 489,
             "range": "± 12",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "57db3593526fae49629ca7d50e69e4ce2f745fdf",
+          "message": "test(ai): correct the Markdown.pl list model of the guardrail's property test (#1152)\n\n* test(ai): end a Markdown.pl list at a line that starts with U+00A0\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(ai): keep the paragraphs of a loose Markdown.pl list item apart\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T15:02:06-03:00",
+          "tree_id": "2f7ecf425631dde2cf19a3e4078753c74516c709",
+          "url": "https://github.com/Rullst/Rullst/commit/57db3593526fae49629ca7d50e69e4ce2f745fdf"
+        },
+        "date": 1798050234164,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 315,
+            "range": "± 7",
             "unit": "ns/iter"
           }
         ]
