@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798050525960,
+  "lastUpdate": 1798054548288,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -25206,6 +25206,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/status_as_str",
             "value": 4,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b2281ad05c23117664e7cc8998c18c3c4c2bc62f",
+          "message": "fix(security): exact MFA attempt limit, connect errors without body values, stricter ID tokens (#1151)\n\n* fix(cli): issue one reset token per cooldown under parallel requests\n\nThe generated `issue` read the last request and then replaced its row; on\nMySQL and MariaDB parallel requests all passed the read. A conditional DELETE\nand the primary key now decide.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): make the make:mfa attempt limit exact under parallel requests\n\nA new sign-in changes the live challenge with one conditional UPDATE that\nwrites neither attempts nor expiry. The disable form and the new\n`verify_step_up` count in the same row, and a challenge ends with the\naccount's session epoch. The relational CLI check runs the generated handlers\nunder parallel requests.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(connect): check nbf and require a single issuer in ID tokens\n\nnbf is optional and gets the 60-second leeway of exp and iat.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(connect): keep response body values out of errors\n\nA body in no recognized error format is described by its field names or its\nkind and size; a decoding error names the field or the expected type.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(security): say how a cached single-page app gets the CSRF cookie\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(connect): do not quote an unknown ID token algorithm\n\nThe error for an ID token header that cannot be read has a fixed text. An\nOAuth error without a description says so, and tests cover a null nbf.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): bind the second sign-in step to the checked account row\n\nThe generated sign-ins call second_step_at with the session epoch of the row\nwhose password or provider identity was checked. A statement that the database\nundid to end a deadlock or serialization conflict runs once more.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* feat(cli): report earlier MFA and reset limits in cargo rullst upgrade\n\nAdds V13-MFA-ATTEMPT-LIMIT and V13-PASSWORD-RESET-COOLDOWN and updates the\nmanual steps of the migration guide to the final generated code.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(migration): complete the by-hand steps of the MFA attempt limit\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(connect): build the JSON error constructor only where it is used\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T16:16:52-03:00",
+          "tree_id": "372df0505a563c8ebce593624a88c520251fc82f",
+          "url": "https://github.com/Rullst/Rullst/commit/b2281ad05c23117664e7cc8998c18c3c4c2bc62f"
+        },
+        "date": 1798054546701,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 12,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 5,
             "range": "± 0",
             "unit": "ns/iter"
           }
