@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798020488528,
+  "lastUpdate": 1798026841998,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -33120,6 +33120,60 @@ window.BENCHMARK_DATA = {
           {
             "name": "vault_secret/vault_secret_new_and_drop",
             "value": 13,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "62048b52bf842083beeb9b0da942c94e5d7fc828",
+          "message": "fix(ai): judge set-aside text and HTML attributes in the guardrail's image check (#1142)\n\n* fix(ai): refuse a text over 64 KiB that holds an image without reading it\n\nThe image readers take time in proportion to the text, over 1 s per MiB\nfor text written to be slow, on the caller's task. A text longer than\n64 KiB whose readings hold `![` or an image start tag is now refused as\ndata_exfiltration unread; any other text is judged as before.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(ai): apply renderers' definition steps as written in the image check\n\nRead the text with link reference definitions removed as several\nrenderers' own expressions remove them: a definition kept unless its\nlabel is used, a title after blank lines given back as text, removal\nrepeated until none is left, and definitions inside list items. Remove\nthe blank lines between the items of a quoted list, count U+2424 as\nwhite space before a target, and refuse text whose readings exceed\ntheir bounds. Test models gain the repeated removal, loose lists and a\nsecond renderer's definition and image steps.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(ai): read definition destinations in linear time and check RAG context after cutting\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(ai): cover the definition readings' removal modes and pre-checks\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(ai): drop equivalent branches from the definition readings\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(ai): keep earlier readings, read definition steps in written case, read every choice of kept definitions\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* fix(ai): keep earlier readings beside the definition steps and bound their cost\n\nRead the first renderer's step in the written case, every choice of kept\ndefinitions holding a `!` (at most three), list definitions at any\nindentation and lists holding a nested list; refuse readings over 256 KiB.\nLet the size bound find images a returned title makes; add regex to the\nfuzz lock file.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n* test(ai): pin the bound on the bytes the image check judges\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(ai): read a quote line without a definition; lock regex for the Nexus fuzzer\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): read definitions and tags a renderer makes by setting text aside or decoding\n\nRead the first renderer's definition step also with code elements and\nblocks set aside, and the HTML tags with decimal references and backslash\nescapes decoded. State what reaches the judged-size bound.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): refuse loading attributes a renderer writes from Markdown\n\nAdd an attribute reader for text that renderers copy unescaped into an\nHTML attribute or read as an attribute list, with values left open, and\nan embedded frame. Treat an item after an item without text as a nested\nlist.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(ai): cover the missed mutants of the image check's tag and span readers\n\nDrop index arithmetic and checks that could not change a verdict, and test\nthe ones that can.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): carry label state to the blank line in the attribute reader\n\nA label can end at a later `]` on another line, and a carriage return ends\na line. Leave template expressions and `oneof` alone, cover the mutants the\ngate missed and drop code no test could tell apart.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): judge loading attributes by where they stand, not by renderer\n\n- refuse one near a label with a target, in braces, or on a line that\n  opens a code block, table or directive, library names included\n- refuse image directives with a source that is not local\n- end a `#[` tag at its first `]`, so attributes in Rust code pass\n- sweep text once when image tags overlap\n- state the measured cost and the text this refuses\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): read attribute lists and image tags as their renderers write them\n\n- drop quotes and marks inside names and values of a list in braces\n- let words after a list's leading `:` pass, code is refused\n- refuse an `image` tag that holds a link or an address\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): keep reading a list value past a brace a quote may cover\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): leave plain code out of the attribute reading and close its gaps\n\nJudges no attribute in a plain fence or a simple code span, reads what a\nrenderer decodes as text only, ends lists, frames and list marks where\ntheir readers do, keeps the rule for image tags after an unclosed tag, and\nreads each byte a bounded number of times.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(ai): state what the attribute check leaves out and its measured cost\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): read attribute lists that run over lines after a target or address\n\nKeeps what an address needs from byte to byte instead of reading back at\neach mark, and pairs no code span over a line that could start a block.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): read library names in brackets and labels that start in code\n\nAlso states the measured cost of the attribute check.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(ai): pin the paragraph and list ends of the attribute reading\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): judge code as text wherever its backticks are in doubt\n\nA backtick in a target, tag or address, over a line end, a pipe or the\nstart of a target, and a fence in an HTML block no longer hide text from\nthe attribute reading. A fence right after a line of text is code. An\narrow after a quote in a label or target can leave a value open.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): judge fences after formulas, HTML blocks and empty fences as text\n\nA fence mark in a formula, one right after its opening mark, one followed\nby a form feed, and a code span with a `>` after an HTML block started no\nlonger count as places where plain code starts or ends. A quote before a\n`{` in a link target now counts for a `=>` as well.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): read library attribute names that hold other characters\n\nA name such as an event with a modifier outside ASCII letters, digits and\nthe usual marks is now judged like the others a script library reads.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): keep links whose path holds a library name before a query\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(ai): use one spelling in a code answer\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T08:34:54-03:00",
+          "tree_id": "744964ce71350159656af4628341c4b2bda82897",
+          "url": "https://github.com/Rullst/Rullst/commit/62048b52bf842083beeb9b0da942c94e5d7fc828"
+        },
+        "date": 1798026841403,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 6965,
+            "range": "± 36",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 402,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 6,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 3,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 10,
             "range": "± 0",
             "unit": "ns/iter"
           }
