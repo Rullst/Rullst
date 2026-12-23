@@ -11,7 +11,7 @@ fn counted(text: &str) -> Reading {
 }
 
 #[test]
-fn values_side_by_side_ranges_units_and_broken_expressions_are_prose() {
+fn values_side_by_side_ranges_and_broken_expressions_are_prose() {
     for text in [
         "",
         " )",
@@ -30,19 +30,10 @@ fn values_side_by_side_ranges_units_and_broken_expressions_are_prose() {
         "n.)",
         "e.g. a nap)",
         "gpt-4 and others too)",
-        "5s)",
-        "8h)",
-        "7h30)",
-        "22h-6h)",
-        "10pm-6am)",
-        "~7h)",
         "<6h)",
         "< 6 h)",
         "R$ 50)",
         "r$ 1.000.000,00)",
-        "$5)",
-        "6\u{2013}8)",
-        "5\u{ba})",
         "6 a 8 horas)",
         "8 de 10)",
         "7,5)",
@@ -57,7 +48,6 @@ fn values_side_by_side_ranges_units_and_broken_expressions_are_prose() {
         "22:30-06:00)",
         "#1 priority)",
         "don't worry)",
-        "5e)",
         "5, 10)",
         ",)",
         "only with `--bench`)",
@@ -100,6 +90,23 @@ fn words_alone_are_left_to_what_precedes_the_call() {
         "8+ hours)",
         "_deep_)",
         "_utf8 as x)",
+        // Names to MySQL and MariaDB.
+        "5s)",
+        "8h)",
+        "7h30)",
+        "22h-6h)",
+        "10pm-6am)",
+        "~7h)",
+        "$5)",
+        "6\u{2013}8)",
+        "5\u{ba})",
+        "5e)",
+        "x.5h)",
+        "r$50)",
+        "a$b)",
+        "abcd$5)",
+        "$50.00)",
+        "$5$)",
     ] {
         assert_eq!(argument(text), Reading::Words, "{text:?}");
     }
@@ -152,6 +159,9 @@ fn numbers_expressions_and_literals_are_calls() {
         "_utf8'don't')",
         "@a)",
         "$a)",
+        "5$)",
+        "5$5)",
+        "8h$5)",
         "`a`)",
         "{fn pi()})",
         "\\n)",
@@ -236,10 +246,10 @@ fn a_benchmark_is_idle_with_small_numbers_only() {
 #[test]
 fn a_cut_argument_is_prose_only_by_what_it_holds() {
     let cut = |text: &str| read(text.as_bytes(), Rest::Cut, false);
-    for text in ["see below and", "5 minutes of", "8h of"] {
+    for text in ["see below and", "5 minutes of", "8h of it"] {
         assert_eq!(cut(text), Reading::Prose, "{text:?}");
     }
-    for text in ["see below", "well", "5", "5 ", "6-8", "pi()", ""] {
+    for text in ["see below", "well", "5", "5 ", "6-8", "8h of", "pi()", ""] {
         assert_eq!(cut(text), Reading::Call, "{text:?}");
     }
 }
@@ -254,12 +264,14 @@ fn more_text_changes_no_early_decision() {
         "https://x",
         "a::b",
         "5 x xor y",
+        "8h of it",
     ] {
         assert!(early(text), "{text:?}");
     }
     // The rest may join these, or be no prose.
     for text in [
         "see below",
+        "8h",
         "8h of",
         "case x y ",
         "interval 5 day ",
@@ -293,8 +305,8 @@ fn each_listed_word_joins_values_or_is_one() {
 #[test]
 fn a_piece_ends_where_a_server_or_a_reader_ends_it() {
     for (text, kind, length) in [
-        ("0h", Piece::Proof, 2),
-        ("5b", Piece::Proof, 2),
+        ("0h", Piece::Word, 2),
+        ("5b", Piece::Word, 2),
         ("0b1", Piece::Unknown, 3),
         ("don't x", Piece::Word, 5),
         ("word'xyz", Piece::Unknown, 4),
@@ -304,8 +316,8 @@ fn a_piece_ends_where_a_server_or_a_reader_ends_it() {
         ("x's", Piece::Unknown, 1),
         ("ab\"c", Piece::Unknown, 2),
         ("r$ 5", Piece::Word, 2),
-        ("abcd$", Piece::Word, 4),
-        ("or$", Piece::Infix, 2),
+        ("abcd$", Piece::Word, 5),
+        ("or$", Piece::Word, 3),
         ("config.toml", Piece::Word, 11),
         ("e.g. x", Piece::Open, 4),
         ("p. 12", Piece::Proof, 2),

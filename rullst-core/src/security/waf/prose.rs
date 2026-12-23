@@ -9,14 +9,14 @@
 //!
 //! Such an argument is prose when it also holds something no server parses
 //! (its [`Piece::Proof`]): two values side by side ("see below", "5
-//! minutes"), a number glued to its unit ("8h"), an operator with nothing on
-//! one side ("8+"), a mark that is no SQL here, or a number of arguments the
-//! function does not take. A range that rises ("6-8") is prose too, because no
-//! server waits for a negative time.
+//! minutes"), an operator with nothing on one side ("8+"), a mark that is no
+//! SQL here, or a number of arguments the function does not take. A range that
+//! rises ("6-8") is prose too, because no server waits for a negative time.
 //!
 //! What remains without a number is words that SQL could read as columns
 //! ("sleep (well)"); the text before the call decides those (the `clause`
-//! module).
+//! module). A number with something glued to it ("8h", "5º", "6–8") and an
+//! amount ("$5") are such words: MySQL and MariaDB take them as names.
 
 use super::separators::dropped_number;
 
@@ -269,7 +269,8 @@ fn piece(text: &[u8], before: Option<Piece>) -> (Piece, usize) {
         [b'*', next, ..] if before.is_none() && *next != b'/' => (Piece::Proof, 1),
         [b'.', b'.' | b')', ..] => (Piece::Proof, count(text, |byte| byte == b'.')),
         [b'-' | b'/' | b'&' | b'~', ..] => (Piece::Joiner, 1),
-        [b'$', b'0'..=b'9', ..] => (Piece::Proof, 1),
+        [b'$', b'0'..=b'9', ..] => word(text),
+        [b'$', ..] => (Piece::Unknown, 1),
         [b'0'..=b'9', ..] | [b'.', b'0'..=b'9', ..] => number(text),
         [first, ..] if is_name_byte(*first) => word(text),
         _ => (Piece::Unknown, 1),
@@ -281,7 +282,7 @@ fn count(text: &[u8], include: impl Fn(u8) -> bool) -> usize {
 }
 
 fn is_name_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte == b'_' || !byte.is_ascii()
+    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$') || !byte.is_ascii()
 }
 
 /// A number, read as a server reads it, with what is glued to it.
@@ -298,9 +299,9 @@ fn number(text: &[u8]) -> (Piece, usize) {
             _ => (Piece::Number, length),
         };
     }
-    // `6–8`, `5º`: with a digit first these are names to a server.
+    // `6–8`, `5º`: names, also with a digit first.
     if !unit[0].is_ascii() {
-        return (Piece::Proof, length);
+        return (Piece::Word, length);
     }
     if dropped_number(text, 0).is_some() {
         return (Piece::Unknown, length);
@@ -316,7 +317,7 @@ fn number(text: &[u8]) -> (Piece, usize) {
         || (unit == b"e" && matches!(rest.get(1), Some(b'+' | b'-')))
         || (number == b"0" && matches!(unit[0], b'x' | b'b'));
     if unit_like && !notation {
-        (Piece::Proof, length)
+        (Piece::Word, length)
     } else {
         (Piece::Unknown, length)
     }
@@ -329,7 +330,7 @@ fn keyword(name: &[u8]) -> bool {
 }
 
 /// A word: a name with its qualifiers ("config.toml"), a contraction
-/// ("don't") or a currency ("r$").
+/// ("don't") or a currency ("r$", "$5").
 fn word(text: &[u8]) -> (Piece, usize) {
     let mut length = count(text, is_name_byte);
     let name = &text[..length];
@@ -357,7 +358,6 @@ fn word(text: &[u8]) -> (Piece, usize) {
             }
         }
         [b'"', ..] => (Piece::Unknown, length),
-        [b'$', ..] if kind == Piece::Word && name.len() <= 3 => (kind, length + 1),
         [b'.', ..] => {
             while let [b'.', next, ..] = &text[length..]
                 && is_name_byte(*next)
