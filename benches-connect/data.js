@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798017686223,
+  "lastUpdate": 1798020338725,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -19855,6 +19855,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 444,
             "range": "± 3",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ae2ea217bea4ce31f6fd6700fbca2023ee22f9ba",
+          "message": "fix(privacy): keep the discriminants of AgeError as in 13.0 (#1141)\n\n* fix(privacy): keep the discriminants of AgeError as in 13.0\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* chore(privacy): update the public API listing for the variant order\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T06:48:52-03:00",
+          "tree_id": "978e40e4727c268862292994e8fbdbdaffe650d8",
+          "url": "https://github.com/Rullst/Rullst/commit/ae2ea217bea4ce31f6fd6700fbca2023ee22f9ba"
+        },
+        "date": 1798020337688,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 581,
+            "range": "± 8",
             "unit": "ns/iter"
           }
         ]
