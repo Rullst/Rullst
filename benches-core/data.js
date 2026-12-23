@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797984482488,
+  "lastUpdate": 1797989549474,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Core Primitives Benchmark": [
@@ -49501,6 +49501,78 @@ window.BENCHMARK_DATA = {
             "name": "generate_csrf_token_32_chars",
             "value": 121,
             "range": "± 1",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d1c5812bd0aa161cb8688ed516eb787bab989023",
+          "message": "fix(orm): report a transaction the database ended instead of committing what follows (#1121)\n\n* fix(orm): pre-create the absolute file of a sqlite://// DSN\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): refuse statements after the database ended a managed transaction\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* feat(orm): add Orm::ensure_in_transaction for work that needs a transaction\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): apply the review of ended transactions and add strict transactions\n\n- a refused raw statement also stops the final commit\n- a deadlock is recognized by its error number, not by SQLSTATE 40xxx\n- a PostgreSQL transaction that SQLx rolled back fails for every\n  application; later ORM calls after an error are not sent\n- PostgreSQL's discarded commit and raw COMMIT/ROLLBACK keep their 13.0\n  result, with a warning, unless [app] behavior = \"13.1\",\n  OrmConfig::with_strict_transactions or Orm::set_strict_transactions\n- the scan reads nested, `#` and `/*! */` comments, BEGIN NOT ATOMIC and\n  every statement of a SQLite text\n- #[rullst_orm::test] has the same checks; a held handle no longer hangs\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* chore(core): drop a needless borrow in the pool configuration\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): let raw SQL repair a failed PostgreSQL transaction\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(orm): state when an ended transaction is an error\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(orm): expect PostgreSQL's own refusal of plain statements\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(orm): list transaction control outside Orm::raw as not detected\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* feat(orm): report a strict transaction that a macro statement ended\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ci): run the workspace test shards on bash 3.2\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* refactor(orm): decide the macro check's exemption in one function\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): let MySQL migrations ignore errors after their DDL as in 13.0\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(cli): format only the generated project\n\n`cargo fmt --all` also passed every file of the path dependencies, which\nexceeds the length of a Windows command line.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(orm): name the migration exception in the changelog\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(orm): cover the macro check's switch and the audit insert on PostgreSQL\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(orm): cover dropping a native enum outside a transaction\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(orm): refuse every generated write after a lost transaction\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T22:18:18-03:00",
+          "tree_id": "e99f266e8dbff0d2be56a66c29204577e6f46624",
+          "url": "https://github.com/Rullst/Rullst/commit/d1c5812bd0aa161cb8688ed516eb787bab989023"
+        },
+        "date": 1797989548454,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_escape/clean_input_no_escape",
+            "value": 25,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/malicious_input_full_escape",
+            "value": 166,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/realistic_partial_escape",
+            "value": 59,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/email_field",
+            "value": 228,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/credit_card_field",
+            "value": 161,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/phone_field",
+            "value": 32,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/safe_field_no_pii",
+            "value": 22,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "generate_csrf_token_32_chars",
+            "value": 102,
+            "range": "± 0",
             "unit": "ns/iter"
           }
         ]
