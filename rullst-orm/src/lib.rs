@@ -224,6 +224,7 @@ pub use value::RullstValue;
 #[doc(hidden)]
 #[path = "transaction_access.rs"]
 pub mod __transaction_access;
+mod transaction_health;
 
 // Used by `#[derive(Orm)]`.
 #[doc(hidden)]
@@ -262,12 +263,22 @@ pub static TEST_SANDBOX_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const
 
 #[macro_export]
 macro_rules! execute_query {
-    ($query:expr, $method:ident, $pool_fn:ident) => {{
+    ($query:expr, $method:ident, $pool_fn:ident) => {
+        $crate::execute_query!(@ensure ensure_open_for_application, $query, $method, $pool_fn)
+    };
+    // The ORM's own statements, which never end a transaction.
+    (@orm $query:expr, $method:ident, $pool_fn:ident) => {
+        $crate::execute_query!(@ensure ensure_open_for_statement, $query, $method, $pool_fn)
+    };
+    (@ensure $ensure:ident, $query:expr, $method:ident, $pool_fn:ident) => {{
         $crate::__transaction_access::ensure_allowed()?;
         if let Ok(tx_arc) = $crate::CURRENT_TX.try_with(|tx| tx.clone()) {
             let mut tx_guard = tx_arc.lock().await;
             if let Some(tx) = tx_guard.as_mut() {
-                $query.$method(&mut **tx).await
+                $crate::__transaction_access::$ensure(tx).await?;
+                let result = $query.$method(&mut **tx).await;
+                $crate::__transaction_access::note_managed_result(&result);
+                result
             } else {
                 let pool = $crate::Orm::$pool_fn()?;
                 $query.$method(pool).await
@@ -281,11 +292,19 @@ macro_rules! execute_query {
 
 #[macro_export]
 macro_rules! dispatch_executor {
-    ($pool_fn:ident, |$executor:ident| $e:expr) => {{
+    ($pool_fn:ident, |$executor:ident| $e:expr) => {
+        $crate::dispatch_executor!(@ensure ensure_open_for_application, $pool_fn, |$executor| $e)
+    };
+    // The ORM's own statements, which never end a transaction.
+    (@orm $pool_fn:ident, |$executor:ident| $e:expr) => {
+        $crate::dispatch_executor!(@ensure ensure_open_for_statement, $pool_fn, |$executor| $e)
+    };
+    (@ensure $ensure:ident, $pool_fn:ident, |$executor:ident| $e:expr) => {{
         $crate::__transaction_access::ensure_allowed()?;
         if let Ok(tx_arc) = $crate::CURRENT_TX.try_with(|tx| tx.clone()) {
             let mut tx_guard = tx_arc.lock().await;
             if let Some(tx) = tx_guard.as_mut() {
+                $crate::__transaction_access::$ensure(tx).await?;
                 let $executor = &mut **tx;
                 $e
             } else {

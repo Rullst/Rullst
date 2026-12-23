@@ -91,6 +91,7 @@ pub fn generate_update_builder(parsed: &ParsedModel) -> (TokenStream, TokenStrea
                     let tx = guard.as_mut().ok_or_else(|| rullst_orm::Error::Internal(
                         "partial update transaction is no longer available".to_string()
                     ))?;
+                    rullst_orm::__transaction_access::ensure_open(tx).await?;
                     return self.save_with_tx(tx).await;
                 }
                 let mut tx = rullst_orm::Orm::begin_transaction().await?;

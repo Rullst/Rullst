@@ -34,7 +34,8 @@ async fn init_with_config_sizes_the_pool_and_sets_the_query_timeout() {
     let config = OrmConfig::default()
         .with_max_connections(3)
         .with_query_timeout_secs(7)
-        .with_single_statement_save(true);
+        .with_single_statement_save(true)
+        .with_strict_transactions(true);
     Orm::init_with_config("sqlite::memory:", config)
         .await
         .expect("init");
@@ -44,6 +45,10 @@ async fn init_with_config_sizes_the_pool_and_sets_the_query_timeout() {
         Some(Duration::from_secs(7))
     );
     assert!(rullst_orm::schema::is_single_statement_save_enabled());
+    let refused =
+        Orm::transaction(|_| Box::pin(async { Orm::raw("COMMIT").execute().await.map(|_| ()) }))
+            .await;
+    assert!(matches!(refused, Err(Error::Validation(_))), "{refused:?}");
     // Both stay runtime settings: a later call replaces them.
     Orm::set_query_timeout(0);
     assert_eq!(rullst_orm::schema::get_query_timeout(), None);

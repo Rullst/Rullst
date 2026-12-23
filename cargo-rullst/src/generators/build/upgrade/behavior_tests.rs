@@ -112,6 +112,13 @@ fn upgrade_reports_include_opt_in_behavior_only_for_13_1_targets() {
         "  - 13.1: the CSRF middleware no longer sets its rullst_csrf cookie on a response that a shared cache may store"
     ));
 
+    // The ORM reports what PostgreSQL discarded.
+    assert!(
+        text_13_1.contains(
+            "  - 13.1: strict ORM transactions for the pool that Server or Artisan opens"
+        )
+    );
+
     let md_13_1 = report::render_report(root.path(), &v13_1, &[], &scan);
     assert!(md_13_1.contains("## Behavior defaults"));
     assert!(md_13_1.contains("behavior = \"13.1\""));
@@ -128,7 +135,7 @@ fn upgrade_reports_include_opt_in_behavior_only_for_13_1_targets() {
     let changes = json_13_1["behavior_version"]["opt_in_changes"]
         .as_array()
         .unwrap();
-    assert_eq!(changes.len(), 5);
+    assert_eq!(changes.len(), 6);
     assert!(
         changes[2]["summary"]
             .as_str()
