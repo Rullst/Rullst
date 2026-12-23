@@ -22,6 +22,7 @@ mod budget;
 mod calls;
 mod clause;
 mod collapse;
+mod commands;
 mod context;
 mod detect;
 mod entities;

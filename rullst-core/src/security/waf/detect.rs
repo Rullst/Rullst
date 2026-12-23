@@ -31,26 +31,21 @@ use super::budget::Budget;
 use super::calls::{needs_a_look, refused};
 use super::clause::is_glued_to_a_value;
 use super::collapse::{Comments, collapse, contains, needs_whitespace_collapse};
+use super::commands::runs_command;
 use super::context::{script_scheme_at, sleep_probe};
 use super::entities::{Whitespace, decode_ascii_html_entities, has_reference};
-use super::first_byte::FirstByteIndex;
+use super::first_byte::{FirstByteIndex, PrefixIndex};
 use super::forms::forms_of;
-use super::pairs::{may_be_split, meets_comment};
+use super::pairs::{may_be_split, may_start_statement, meets_comment};
 use super::parts::Sql;
 
-/// Cross-site scripting signatures, matched as substrings. `javascript:` is
-/// one too, where [`has_script_scheme`](super::context::has_script_scheme)
-/// finds it.
-const XSS_SIGNATURES: &[&str] = &["<script", "document.cookie"];
-
-/// The event-handler signatures of 13.0.0, matched anywhere in the text,
-/// inside a word too, and only without a space before `=`. The structural
-/// scan finds them at their `o`, which saves two substring scans.
-const EVENT_HANDLER_SUBSTRINGS: &[&[u8]] = &[b"onload=", b"onerror="];
-
-/// Functions, objects and clauses that only SQL injection probes use.
-/// `sleep(` is one too, except before a Rust `Duration` ([`sleep_probe`]).
-const SQL_PROBES: &[&str] = &[
+/// The signatures matched as substrings: of cross-site scripting, then the
+/// functions, objects and clauses that only SQL injection probes use. So are
+/// `javascript:`, where [`has_script_scheme`](super::context::has_script_scheme)
+/// finds it, and `sleep(`, except before a Rust `Duration` ([`sleep_probe`]).
+const SUBSTRINGS: &[&str] = &[
+    "<script",
+    "document.cookie",
     "benchmark(",
     "waitfor delay",
     "pg_sleep(",
@@ -62,30 +57,10 @@ const SQL_PROBES: &[&str] = &[
     "into dumpfile",
 ];
 
-/// Commands an injected shell fragment typically runs.
-const SHELL_COMMANDS: &[&str] = &[
-    "sh",
-    "bash",
-    "zsh",
-    "cat",
-    "ls",
-    "id",
-    "whoami",
-    "curl",
-    "wget",
-    "nc",
-    "ncat",
-    "ping",
-    "rm",
-    "python",
-    "perl",
-    "php",
-    "powershell",
-    "cmd",
-];
-
-/// Bytes that may end a command name.
-const COMMAND_END: &[u8] = b" ;|&`)<>$'\"";
+/// The event-handler signatures of 13.0.0, matched anywhere in the text,
+/// inside a word too, and only without a space before `=`. The structural
+/// scan finds them at their `o`, which saves two substring scans.
+const EVENT_HANDLER_SUBSTRINGS: &[&[u8]] = &[b"onload=", b"onerror="];
 
 /// Objects a chained `drop`, `create` or `alter` statement names.
 pub(super) const SCHEMA_OBJECTS: &[&str] = &[
@@ -204,13 +179,13 @@ impl<'a> Seen<'a> {
 
     /// Records whether the 13.1 rules judge what stands at `at` in the text
     /// before collapsing. One find is enough: the look is at the whole text.
-    fn note_function(&mut self, text: &[u8], at: usize, rules: Ruleset) {
-        self.function = self.function || (rules.adds_13_1() && needs_a_look(text, at));
+    fn note_function<const ADDED: bool>(&mut self, text: &[u8], at: usize) {
+        self.function = self.function || (ADDED && needs_a_look(text, at));
     }
 
     /// As [`Self::note_function`], for a pair of words.
-    fn note_pair(&mut self, text: &[u8], at: usize, rules: Ruleset) {
-        self.pair = self.pair || (rules.adds_13_1() && may_be_split(text, at));
+    fn note_pair<const ADDED: bool>(&mut self, text: &[u8], at: usize) {
+        self.pair = self.pair || (ADDED && may_be_split(text, at));
     }
 }
 
@@ -223,79 +198,109 @@ fn matches_signature(text: &[u8], rules: Ruleset) -> bool {
 /// One scan of `text`: at each offset, the substring signatures and the
 /// structures that start there. Records in `seen` what needs another look.
 fn scan(text: &[u8], rules: Ruleset, seen: &mut Seen<'_>) -> bool {
-    (0..text.len()).any(|at| substring_at(text, at) || structural_match(text, at, rules, seen))
+    // A scan of its own for each, so that 13.0 pays nothing for 13.1.
+    match rules {
+        Ruleset::V13_0 => scan_with::<false>(text, seen),
+        Ruleset::V13_1 => scan_with::<true>(text, seen),
+    }
 }
 
-/// Whether one of [`XSS_SIGNATURES`] or [`SQL_PROBES`] starts at `at`; the
-/// byte there selects the only ones that can.
-fn substring_at(text: &[u8], at: usize) -> bool {
-    let rest = &text[at..];
-    [&XSS_INDEX, &SQL_PROBE_INDEX].into_iter().any(|index| {
-        index
-            .starting_with(text[at])
-            .any(|signature| rest.starts_with(signature.as_bytes()))
+/// [`scan`], with the rules added in 13.1.0 if `ADDED`. Nothing that it finds
+/// is one byte long, so the last one starts nothing.
+fn scan_with<const ADDED: bool>(text: &[u8], seen: &mut Seen<'_>) -> bool {
+    let index = if ADDED {
+        &PREFIXES_13_1
+    } else {
+        &PREFIXES_13_0
+    };
+    text.windows(2).enumerate().any(|(at, bytes)| {
+        index.holds(bytes[0], bytes[1])
+            && (substring_at(text, at) || structural_match::<ADDED>(text, at, seen))
     })
 }
 
-static XSS_INDEX: FirstByteIndex = FirstByteIndex::of(XSS_SIGNATURES);
-static SQL_PROBE_INDEX: FirstByteIndex = FirstByteIndex::of(SQL_PROBES);
-static SHELL_COMMAND_INDEX: FirstByteIndex = FirstByteIndex::of(SHELL_COMMANDS);
+/// Whether one of [`SUBSTRINGS`] starts at `at`; the byte there selects the
+/// only ones that can.
+fn substring_at(text: &[u8], at: usize) -> bool {
+    let rest = &text[at..];
+    SUBSTRING_INDEX
+        .starting_with(text[at])
+        .any(|signature| rest.starts_with(signature.as_bytes()))
+}
+
+static SUBSTRING_INDEX: FirstByteIndex = FirstByteIndex::of(SUBSTRINGS);
+
+/// How the structures of [`structural_match`] start. The scan never reaches an
+/// arm without its prefix here.
+const STRUCTURES: &[&str] = &["j", "sl", "un", "on", "'", "\"", ";", "|", "`", "&&", "$("];
+
+/// The same for the arms of the rules added in 13.1.0.
+const ADDED_STRUCTURES: &[&str] = &["pg", "be", "lo", "u&", "in", "wa", "<s"];
+
+/// The places at which a [`scan`] looks further.
+static PREFIXES_13_0: PrefixIndex = PrefixIndex::of(&[SUBSTRINGS, STRUCTURES]);
+static PREFIXES_13_1: PrefixIndex = PrefixIndex::of(&[SUBSTRINGS, STRUCTURES, ADDED_STRUCTURES]);
 
 /// The first bytes of what [`quote_breaks_out`] recognises after a quote:
 /// `--`, `/*`, `#`, `or`, `and`, `xor`, `||` and `&&`.
 const QUOTE_BREAKOUT_STARTS: &[u8] = b"-/#aox|&";
 
-/// The first bytes of the statements [`chains_statement`] recognises.
-pub(super) const STATEMENT_VERB_STARTS: &[u8] = b"acdeimrstuvw";
+/// Whether `byte` starts a statement that [`chains_statement`] recognises.
+pub(super) const fn starts_verb(byte: u8) -> bool {
+    matches!(
+        byte,
+        b'a' | b'c' | b'd' | b'e' | b'i' | b'm' | b'r' | b's' | b't' | b'u' | b'v' | b'w'
+    )
+}
 
 /// Checks the structures that start at `at`. What only the text before
 /// collapsing can confirm is recorded in `seen`: `javascript:` and, under the
 /// 13.1 rules, one that spaces or character references may split
 /// ([`split_scheme_at`]) and what the `calls` and `pairs` modules judge.
-fn structural_match(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen<'_>) -> bool {
+fn structural_match<const ADDED: bool>(text: &[u8], at: usize, seen: &mut Seen<'_>) -> bool {
     match (text[at], text.get(at + 1)) {
         (b'j', _) => {
-            seen.scheme |=
-                script_scheme_at(text, at) || (rules.adds_13_1() && split_scheme_at(text, at));
+            seen.scheme |= script_scheme_at(text, at) || (ADDED && split_scheme_at(text, at));
             false
         }
         (b's', Some(b'l')) => {
-            seen.note_function(text, at, rules);
+            seen.note_function::<ADDED>(text, at);
             sleep_probe(&text[at..])
         }
-        (b'p' | b'b' | b'l' | b'u', Some(b'g' | b'e' | b'o' | b'&')) => {
-            seen.note_function(text, at, rules);
+        (b'p', Some(b'g')) | (b'b', Some(b'e')) | (b'l', Some(b'o')) | (b'u', Some(b'&')) => {
+            seen.note_function::<ADDED>(text, at);
             false
         }
-        (b'i' | b'w', Some(b'n' | b'a')) => {
-            seen.note_pair(text, at, rules);
+        (b'i', Some(b'n')) | (b'w', Some(b'a')) => {
+            seen.note_pair::<ADDED>(text, at);
             false
         }
         (b'\'' | b'"', _) => quote_breaks_out(text, at),
         (b';', _) => {
-            seen.note_pair(text, at, rules);
-            chains_statement(text, at + 1, rules, seen) || runs_command(text, at + 1)
+            // Most of a crafted flood ends at this first look.
+            (may_start_statement(&text[at + 1..]) && {
+                seen.note_pair::<ADDED>(text, at);
+                chains_statement::<ADDED>(text, at + 1, seen)
+            }) || runs_command(text, at + 1)
         }
         (b'|' | b'`', _) => runs_command(text, at + 1),
         (b'&', Some(b'&')) => runs_command(text, at + 2),
         (b'$', Some(b'(')) => runs_command(text, at + 2),
         (b'u', Some(b'n')) => {
-            seen.note_pair(text, at, rules);
+            seen.note_pair::<ADDED>(text, at);
             unions_select(&text[at..])
                 && (at == 0
                     || !is_word_byte(text[at - 1])
-                    || (rules.adds_13_1() && is_glued_to_a_value(text, at)))
+                    || (ADDED && is_glued_to_a_value(text, at)))
         }
-        (b'o', _) => {
+        (b'o', Some(b'n')) => {
             let rest = &text[at..];
             EVENT_HANDLER_SUBSTRINGS
                 .iter()
                 .any(|signature| rest.starts_with(signature))
-                || (rules.adds_13_1()
-                    && (at == 0 || !is_word_byte(text[at - 1]))
-                    && event_handler_attr(rest))
+                || (ADDED && (at == 0 || !is_word_byte(text[at - 1])) && event_handler_attr(rest))
         }
-        (b'<', _) if rules.adds_13_1() => svg_tag(&text[at..]),
+        (b'<', _) if ADDED => svg_tag(&text[at..]),
         _ => false,
     }
 }
@@ -388,11 +393,13 @@ pub(super) fn verb_at(text: &[u8], at: usize) -> (&[u8], usize) {
 /// a `;`, recognised by its verb and the clause that must follow it.
 /// Under the 13.1 rules the forms of the `statements` module count too, and
 /// `seen` records whether a comment stands where one of them goes on.
-fn chains_statement(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen<'_>) -> bool {
+fn chains_statement<const ADDED: bool>(text: &[u8], at: usize, seen: &mut Seen<'_>) -> bool {
     let at = skip_spaces(text, at);
     // The 13.1 rules read a query in parentheses; it has no verb for 13.0.
-    let starts = |byte: &u8| STATEMENT_VERB_STARTS.contains(byte) || *byte == b'(';
-    if !text.get(at).is_some_and(starts) {
+    if !text
+        .get(at)
+        .is_some_and(|byte| starts_verb(*byte) || *byte == b'(')
+    {
         return false;
     }
     let (verb, end) = verb_at(text, at);
@@ -409,7 +416,7 @@ fn chains_statement(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen<'_>)
         b"shutdown" | b"exec" => true,
         _ => false,
     };
-    if recognised || seen.forms_judged || !rules.adds_13_1() {
+    if recognised || seen.forms_judged || !ADDED {
         return recognised;
     }
     // A verb without a form, unless it is behind a parenthesis.
@@ -461,33 +468,6 @@ fn unions_select(text: &[u8]) -> bool {
         at = skip_open(end);
     }
     word_at(text, at, "select").is_some()
-}
-
-/// A command name, optionally behind a path such as `/bin/`, starting at
-/// `at` after a shell metacharacter.
-fn runs_command(text: &[u8], at: usize) -> bool {
-    let start = skip_spaces(text, at);
-    let Some(token) = text.get(start..) else {
-        return false;
-    };
-    let token_length = token
-        .iter()
-        .take_while(|byte| is_word_byte(**byte) || matches!(byte, b'/' | b'.' | b'-'))
-        .count();
-    let name = token[..token_length]
-        .iter()
-        .rposition(|byte| *byte == b'/')
-        .map_or(start, |slash| start + slash + 1);
-    let Some(&first) = text.get(name) else {
-        return false;
-    };
-    SHELL_COMMAND_INDEX.starting_with(first).any(|command| {
-        if !text[name..].starts_with(command.as_bytes()) {
-            return false;
-        }
-        let end = run_end(text, name + command.len(), |byte| byte.is_ascii_digit());
-        text.get(end).is_none_or(|byte| COMMAND_END.contains(byte))
-    })
 }
 
 #[cfg(test)]

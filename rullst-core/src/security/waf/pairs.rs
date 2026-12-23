@@ -14,7 +14,7 @@
 
 use super::clause::is_glued_to_a_value;
 use super::detect::{
-    SCHEMA_OBJECTS, STATEMENT_VERB_STARTS, is_word_byte, run_end, skip_spaces, verb_at, word_at,
+    SCHEMA_OBJECTS, is_word_byte, run_end, skip_spaces, starts_verb, verb_at, word_at,
 };
 use super::forms::forms_of;
 use super::separators::{dropped_number, is_space};
@@ -73,14 +73,14 @@ pub(super) fn first_word(text: &[u8], at: usize) -> bool {
     }
 }
 
-/// Whether a separator, a `(` or the first letters of a verb follow a `;`: a crafted
-/// body may hold one at every other byte.
-fn may_start_statement(text: &[u8]) -> bool {
+/// Whether a separator, a `(` or the first letters of a verb follow a `;`: a
+/// crafted body may hold one at every other byte.
+pub(super) fn may_start_statement(text: &[u8]) -> bool {
     match text {
         [first, second, ..] if first.is_ascii_lowercase() => {
-            STATEMENT_VERB_STARTS.contains(first) && second.is_ascii_lowercase()
+            starts_verb(*first) && second.is_ascii_lowercase()
         }
-        [first, ..] => is_space(*first) || b"/-#*(".contains(first),
+        [first, ..] => is_space(*first) || matches!(first, b'/' | b'-' | b'#' | b'*' | b'('),
         [] => false,
     }
 }
@@ -200,7 +200,7 @@ pub(super) fn pair_at(source: Source<'_>, at: usize) -> bool {
                 return false;
             }
             let before = Gap::at(source, at + 1);
-            let starts = |byte: &u8| *byte == b'(' || STATEMENT_VERB_STARTS.contains(byte);
+            let starts = |byte: &u8| *byte == b'(' || starts_verb(*byte);
             before.leads_to(|at| text.get(at).is_some_and(starts))
                 && (statement(source, at + 1, &before) || starts_statement(source, at + 1))
         }
@@ -287,8 +287,7 @@ fn statement(source: Source<'_>, at: usize, before: &Gap) -> bool {
     let text = source.text;
     (before.beyond && before.comment)
         || before.places.iter().take(before.length).any(|next| {
-            text.get(*next)
-                .is_some_and(|byte| STATEMENT_VERB_STARTS.contains(byte))
+            text.get(*next).is_some_and(|byte| starts_verb(*byte))
                 && statement_at(source, at, *next, before.comment)
         })
 }

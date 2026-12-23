@@ -16,16 +16,16 @@ const INLINE_SCREEN_BYTES: usize = 64 * 1024;
 /// waited this long when a permit reaches it is refused with `503`
 /// ([`Rule::BodyScreeningBusy`]) instead of being screened.
 ///
-/// The slowest crafted 1 MiB bodies found, measured on one laptop under the
-/// 13.1 rules: about 280 ms as text (a prefix that needs every pass of the
-/// detector, calls that take nearly the whole `budget`, then `&&` and a quote
-/// by turns), and about 530 ms as JSON that does not parse, which is read as a
-/// whole and string by string (`scan_cost_tests`). At that rate a permit
-/// screens some 9 to 18 of them in five seconds: a wait that long means the
-/// screening slots are saturated, not that a burst of legitimate uploads is
-/// queued. Each waiting request holds its body (at most 1 MiB) in memory; the
-/// bound keeps that memory from growing while a client keeps sending bodies
-/// faster than they can be screened.
+/// The slowest crafted 1 MiB bodies found, measured through the middleware on
+/// one laptop under the 13.1 rules: about 250 ms as text (a prefix that needs
+/// every pass of the detector, calls that take nearly the whole `budget`, then
+/// `&&` and a quote by turns), and about 460 ms as JSON that does not parse,
+/// which is read as a whole and string by string (`scan_cost_tests`). At that
+/// rate a permit screens some 11 to 20 of them in five seconds: a wait that
+/// long means the screening slots are saturated, not that a burst of
+/// legitimate uploads is queued. Each waiting request holds its body (at most
+/// 1 MiB) in memory; the bound keeps that memory from growing while a client
+/// keeps sending bodies faster than they can be screened.
 pub(super) const SCREENING_WAIT: Duration = Duration::from_secs(5);
 
 /// How many large bodies the process screens at once.

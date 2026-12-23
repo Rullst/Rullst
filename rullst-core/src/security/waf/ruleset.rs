@@ -31,12 +31,6 @@ impl Ruleset {
         }
     }
 
-    /// Whether `byte` is whitespace: databases separate words with a vertical
-    /// tab too, which 13.0.0 did not read as one.
-    pub(super) const fn is_space(self, byte: u8) -> bool {
-        byte.is_ascii_whitespace() || (byte == b'\x0b' && self.adds_13_1())
-    }
-
     /// Whether the rules added in 13.1.0 apply.
     pub(super) const fn adds_13_1(self) -> bool {
         matches!(self, Self::V13_1)

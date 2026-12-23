@@ -4,6 +4,7 @@
 
 #![allow(clippy::expect_used)]
 
+use super::super::commands::SHELL_COMMANDS;
 use super::super::context::tests::sleeps;
 use super::super::text::url_decode;
 use super::*;
@@ -15,15 +16,14 @@ use super::*;
 /// the scan does with them.
 mod reference {
     use super::super::super::additions::EVENT_HANDLERS;
+    use super::super::super::commands::{COMMAND_END, SHELL_COMMANDS};
     use super::super::{
-        COMMAND_END, EVENT_HANDLER_SUBSTRINGS, OPERATOR_WINDOW, Ruleset, SCHEMA_OBJECTS,
-        SHELL_COMMANDS, SQL_PROBES, XSS_SIGNATURES,
+        EVENT_HANDLER_SUBSTRINGS, OPERATOR_WINDOW, Ruleset, SCHEMA_OBJECTS, SUBSTRINGS,
     };
 
     pub(super) fn matches_signature(text: &[u8], rules: Ruleset) -> bool {
-        XSS_SIGNATURES
+        SUBSTRINGS
             .iter()
-            .chain(SQL_PROBES)
             .any(|signature| contains(text, signature.as_bytes()))
             || (0..text.len()).any(|at| structural_match(text, at, rules))
     }
@@ -284,8 +284,7 @@ fn fragments() -> Vec<&'static str> {
         "<svg",
         "/bin/",
     ];
-    fragments.extend(XSS_SIGNATURES);
-    fragments.extend(SQL_PROBES);
+    fragments.extend(SUBSTRINGS);
     fragments.extend(SHELL_COMMANDS);
     fragments.extend(SCHEMA_OBJECTS);
     // Signatures with their last byte missing, or another one.
@@ -390,10 +389,10 @@ fn the_one_scan_matcher_decides_as_the_one_it_replaced() {
 
 #[test]
 fn each_substring_signature_matches_wherever_it_starts() {
-    assert_eq!(XSS_SIGNATURES, ["<script", "document.cookie"]);
-    assert_eq!(SQL_PROBES.len(), 9);
+    assert_eq!(SUBSTRINGS[..2], ["<script", "document.cookie"]);
+    assert_eq!(SUBSTRINGS.len(), 11);
     // `sleep(` is found by its first byte in the same scan.
-    for signature in XSS_SIGNATURES.iter().chain(SQL_PROBES).chain(&["sleep("]) {
+    for signature in SUBSTRINGS.iter().chain(&["sleep("]) {
         for text in [
             (*signature).to_owned(),
             format!("x{signature}"),

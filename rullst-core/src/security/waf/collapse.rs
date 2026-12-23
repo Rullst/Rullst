@@ -8,6 +8,21 @@ use super::separators::executable_content;
 /// non-space whitespace byte or two consecutive spaces).
 #[cfg_attr(mutants, mutants::skip)]
 pub(super) fn needs_whitespace_collapse(bytes: &[u8], rules: Ruleset) -> bool {
+    match rules {
+        Ruleset::V13_0 => needs_collapse::<false>(bytes),
+        Ruleset::V13_1 => needs_collapse::<true>(bytes),
+    }
+}
+
+/// Whether `byte` is whitespace: databases separate words with a vertical tab
+/// too, which 13.0.0 did not read as one, so only the rules `ADDED` in 13.1.0
+/// do.
+const fn is_space<const ADDED: bool>(byte: u8) -> bool {
+    byte.is_ascii_whitespace() || (ADDED && byte == b'\x0b')
+}
+
+#[cfg_attr(mutants, mutants::skip)]
+fn needs_collapse<const ADDED: bool>(bytes: &[u8]) -> bool {
     let mut prev_space = false;
     for &byte in bytes {
         if byte == b' ' {
@@ -15,7 +30,7 @@ pub(super) fn needs_whitespace_collapse(bytes: &[u8], rules: Ruleset) -> bool {
                 return true;
             }
             prev_space = true;
-        } else if rules.is_space(byte) {
+        } else if is_space::<ADDED>(byte) {
             return true;
         } else {
             prev_space = false;
@@ -38,11 +53,18 @@ pub(super) enum Comments {
     Unwrap,
 }
 
-/// Collapses whitespace runs, as `rules` read whitespace, to one space and treats each closed
-/// `/* … */` comment as `comments` says. Also returns whether a closed
-/// comment was an executable one, when comments are not kept. Each
-/// step consumes input, so the output never exceeds the input.
+/// Collapses whitespace runs, as `rules` read whitespace, to one space and
+/// treats each closed `/* … */` comment as `comments` says. Also returns
+/// whether a closed comment was an executable one, when comments are not
+/// kept. Each step consumes input, so the output never exceeds the input.
 pub(super) fn collapse(text: &[u8], comments: Comments, rules: Ruleset) -> (Vec<u8>, bool) {
+    match rules {
+        Ruleset::V13_0 => collapse_with::<false>(text, comments),
+        Ruleset::V13_1 => collapse_with::<true>(text, comments),
+    }
+}
+
+fn collapse_with<const ADDED: bool>(text: &[u8], comments: Comments) -> (Vec<u8>, bool) {
     let mut out = Vec::with_capacity(text.len());
     let mut unclosed_comment = false;
     let mut executable_comment = false;
@@ -59,7 +81,7 @@ pub(super) fn collapse(text: &[u8], comments: Comments, rules: Ruleset) -> (Vec<
                         executable_comment = true;
                         if comments == Comments::Unwrap {
                             for &inner in rest.get(content..end + 2).unwrap_or_default() {
-                                if rules.is_space(inner) {
+                                if is_space::<ADDED>(inner) {
                                     push_space(&mut out);
                                 } else {
                                     out.push(inner);
@@ -75,7 +97,7 @@ pub(super) fn collapse(text: &[u8], comments: Comments, rules: Ruleset) -> (Vec<
                 None => unclosed_comment = true,
             }
         }
-        if rules.is_space(*byte) {
+        if is_space::<ADDED>(*byte) {
             push_space(&mut out);
         } else {
             out.push(*byte);
