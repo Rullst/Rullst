@@ -66,6 +66,7 @@ pub fn integrations() -> Markup {
                         <li><b>"InfinitePay"</b>" (um pagamento Pix real na rodada de aceitação da 13.0.0-alpha.5 e um pagamento real no cartão de crédito em uma aplicação de teste)"</li>
                         <li><b>"Bunny Stream"</b>", "<b>"Resend"</b>", e-mail via "<b>"SMTP"</b>", "<b>"Google Gemini"</b>", login com "<b>"Google"</b>" e login com "<b>"GitHub"</b>" (usados pelas aplicações em produção do mantenedor, sem teste automatizado com uma conta real)"</li>
                         <li>"E-mail via "<b>"SendPulse"</b>" (uma rodada manual em 22 de dezembro de 2026 no plano de demonstração: uma mensagem simples e uma com anexo chegaram)"</li>
+                        <li>"Login com "<b>"Discord"</b>" (uma rodada manual em 22 de dezembro de 2026: dois logins, o perfil com e-mail verificado, renovação e encerramento do acesso, e um login cancelado)"</li>
                         <li><b>"PostgreSQL"</b>" e "<b>"SQLite"</b>" (em produção nas aplicações do mantenedor, além da CI)"</li>
                         <li>"O adaptador de IA compatível com OpenAI (validado com o "<b>"Groq"</b>", um provedor compatível com OpenAI, e não com a própria OpenAI)"</li>
                     </ul>" "
@@ -91,7 +92,7 @@ pub fn integrations() -> Markup {
                     <ul>
                         <li>"E-mail via "<b>"AWS SES"</b></li>
                         <li><b>"OpenAI"</b>" e "<b>"Anthropic Claude"</b>", além dos presets "<b>"DeepSeek"</b>" e "<b>"Ollama"</b>" do adaptador compatível com OpenAI"</li>
-                        <li>"Login com "<b>"Microsoft"</b>", "<b>"Apple"</b>", "<b>"Auth0"</b>", "<b>"AWS Cognito"</b>", "<b>"Facebook"</b>", "<b>"X (Twitter)"</b>", "<b>"Discord"</b>", "<b>"LinkedIn"</b>" e "<b>"OpenID Connect"</b>" genérico"</li>
+                        <li>"Login com "<b>"Microsoft"</b>", "<b>"Apple"</b>", "<b>"Auth0"</b>", "<b>"AWS Cognito"</b>", "<b>"Facebook"</b>", "<b>"X (Twitter)"</b>", "<b>"LinkedIn"</b>" e "<b>"OpenID Connect"</b>" genérico"</li>
                         <li>"O adaptador "<b>"S3/R2"</b>" do "<code>"rullst-media"</code></li>
                     </ul>" "
                     <a href="/Rullst/book/provider-conformance.html">"Kits de conformidade de provedores ↗"</a>
