@@ -28,6 +28,8 @@ examples/iot-gateway/**
 **/*_tests.rs
 **/tests.rs
 **/tests/**
+# The SMTP server the mail driver's unit tests talk to.
+rullst-mail/src/drivers/smtp/relay_fixture.rs
 
 # PostgreSQL: .github/check-passkey-postgres.py, check-privacy-postgres.py
 # and check-mail-postgres.py.
