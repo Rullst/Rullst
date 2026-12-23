@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797987761796,
+  "lastUpdate": 1797988167497,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -46401,6 +46401,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 973,
             "range": "± 23",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "93de7a7d23f1d3ba5a7b632614d695f8559a2669",
+          "message": "fix(iot,labs,media): resume an interrupted OTA commit, bound receiver refusals, page Labs cleanup, retry unsent creates (#1112)\n\n* fix(iot): resume an OTA update whose counter was committed before a power loss\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(iot): let the telemetry receiver's tracked-device bound be set\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(labs): fence later lost jobs past a full page of unconfirmed cleanups\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(media): send a create again when its connection never opened\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(media): refuse to release an unsent create another lease holds\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(iot): refuse a committed digest whose counter was not stored\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(iot): refuse a device at the tracked-device bound without a scan\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(labs): say that a cleanup page walk starts with None\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(iot): refuse an OTA commit retry when the store recorded another image\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ci): run the workspace test shards on bash 3.2\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(cli): format only the generated project\n\n`cargo fmt --all` also passed every file of the path dependencies, which\nexceeds the length of a Windows command line.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(cli): format only the generated project\n\n`cargo fmt --all` also passed every file of the path dependencies, which\nexceeds the length of a Windows command line.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T22:03:34-03:00",
+          "tree_id": "e04df5a4e3d747d09e1f492cdcd629ec075a298b",
+          "url": "https://github.com/Rullst/Rullst/commit/93de7a7d23f1d3ba5a7b632614d695f8559a2669"
+        },
+        "date": 1797988162218,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 431,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 606,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 178,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 899,
+            "range": "± 11",
             "unit": "ns/iter"
           }
         ]
