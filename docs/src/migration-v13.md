@@ -99,6 +99,8 @@ Three things outside the Rust code change with every upgrade:
 | Signed webhook bodies and the WAF | From 13.1.0: a route registered with `MachineEndpoint::signed_webhook` is authenticated in the WAF step and its verified body is not inspected; a path listed only in `[security] csrf_signed_webhook_paths`, as the 13.0 SaaS starter lists `/billing/webhook`, keeps its body inspected, so a payer-typed `ACME; cat food` refuses the event with `403` in staging and production on every delivery. Register the route as a `signed_webhook` machine endpoint, as the 13.1 SaaS starter does, or list the path in `waf_body_exempt_paths` too. `cargo rullst upgrade` reports each such path of `Rullst.toml` (`V13-SIGNED-WEBHOOK-WAF-BODY`). |
 | Generated provider sign-in starts | From 13.1.0-rc.2, the shared flow that `cargo rullst make:oauth` writes bounds the starting of a sign-in: `start` passes a budget for all clients together and one for each IPv6 /48 before it stores a challenge (`429` beyond them, without using the database), and deletes the challenge the browser's cookie still names. Library defaults are unchanged. `cargo rullst upgrade` reports a flow generated earlier (`V13-OAUTH-START-LIMITS`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
 | Generated credential limit per IPv6 /48 | From 13.1.0-rc.2, the `credential_rate_limit` that `cargo rullst auth` and the SaaS starter write takes an attempt from the client's budget (an IPv4 address or an IPv6 /64, ten a minute) and then from a share for the clients of each IPv6 /48 (`NETWORK_CREDENTIAL_ATTEMPTS_PER_MINUTE`, 120 a minute), and answers `429` beyond either. Library defaults are unchanged. `cargo rullst upgrade` reports a limit generated earlier (`V13-CREDENTIAL-NETWORK-LIMIT`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
+| Generated second sign-in step | From 13.1.0-rc.2 (security fix), the limit of five codes in five minutes that `cargo rullst make:mfa` generates is exact for each account also under parallel requests and covers the form that turns the factor off, and a password change ends a sign-in that waits for its code. Projects that already ran `make:mfa` keep the earlier code. `cargo rullst upgrade` reports it (`V13-MFA-ATTEMPT-LIMIT`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
+| Generated password-reset cooldown | From 13.1.0-rc.2, the password reset that `cargo rullst auth` and the SaaS starter write issues one token for each account in its 60-second cooldown also under parallel requests on MySQL and MariaDB. `cargo rullst upgrade` reports a model generated earlier (`V13-PASSWORD-RESET-COOLDOWN`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
 | Generated age declarations | From 13.1.0-rc.2, the controller that `cargo rullst make:age-gate` writes limits the declarations assessed for each signed-in account (`DECLARATIONS_PER_MINUTE`, `429` beyond it). `cargo rullst upgrade` reports a controller generated earlier (`V13-AGE-GATE-ACCOUNT-LIMIT`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
 | SQLite advisory exception removed | From 13.1.0-rc.2, Rullst requires `sqlx` 0.9.1, which accepts the `libsqlite3-sys` release (0.39 and later) that fixes `RUSTSEC-2026-0459`, and the CI workflow that `cargo rullst new` writes runs `cargo audit` with no ignore. Cargo keeps the `libsqlite3-sys` that `Cargo.lock` names: run `cargo update -p libsqlite3-sys`, then remove `--ignore RUSTSEC-2026-0459` from the workflow an earlier CLI wrote. `cargo rullst upgrade` reports each workflow, `Makefile`, `justfile`, root shell script, `deny.toml` or `.cargo/audit.toml` line that still ignores the advisory (`V13-AUDIT-IGNORE-SQLITE-ADVISORY`), and a `Cargo.lock` entry or manifest requirement below 0.39 (`V13-LIBSQLITE3-SYS-UPDATE`). |
 | `#[memoize]` keeps `unsafe` and `where` | From 13.1.0-rc.2, `#[memoize]` keeps the parts of a function that 13.0 dropped without a word, so two kinds of call no longer compile: a memoized `unsafe fn` called without `unsafe` (E0133; also when it is stored in a safe `fn` pointer), and a function called against its own `where` clause (E0277). Write `unsafe { .. }` where the call meets the function's safety contract, or remove an `unsafe` or a bound that the function does not need. A few very rare functions stop compiling too. 13.0 left out an `async` whose function awaits nothing, and a `self` or generic parameter that the function does not use. 13.1 still does, but it decides by reading the body, and keeps or refuses a part when the body, or a macro or nested item in it, holds an `.await`, a `self` or a name that could be the function's own, or when another attribute such as `#[tokio::main]` requires the `async`. This is always a compile error, never a changed result. Remove the unused `async`, `self` or parameter from the function, or move the nested item, macro, `async` block or closure that has the same name or word out of it. |
@@ -2296,30 +2298,46 @@ records one you have checked.
 - **Two-step verification of `make:mfa` (security, change by hand).** Until
   13.1.0-rc.2 the limit of five codes in five minutes was not exact when
   requests for one account arrived together on PostgreSQL, and on every
-  database the form that turns the factor off had no limit for each account.
-  `cargo rullst upgrade` does not report this. In a new project made with the
-  13.1 CLI run `cargo rullst auth` and `cargo rullst make:mfa`, then in your
-  project:
+  database the form that turns the factor off had no limit for each account
+  and a password change did not end a sign-in that was waiting for its code
+  (`V13-MFA-ATTEMPT-LIMIT`). In a new project made with the 13.1 CLI run
+  `cargo rullst auth` and `cargo rullst make:mfa`, then in your project:
   1. Add a migration (`cargo rullst make:migration`) that runs
-     `ALTER TABLE mfa_challenges ADD COLUMN session_epoch BIGINT NOT NULL DEFAULT 0`.
-  2. Replace `src/controllers/mfa/challenge.rs` and
-     `src/controllers/mfa/account.rs` with the new ones. An application that
-     uses the authentication contract keeps its `account.rs` and adds to it
-     the field `epoch: 0` of `Account`, and to `sign_in_cookie` the parameter
-     `_epoch: Option<i64>` (second) and the return type
-     `Result<Option<String>, MfaError>`.
-  3. In `src/controllers/mfa.rs` add `pub use challenge::verify_step_up;`,
-     call it instead of `verify_second_factor` in `disable`, and take the two calls of `account::sign_in_cookie` in `confirm` and
-     `challenge_submit` from the new file. Call `verify_step_up` in your own
-     step-up checks too.
-
-  Apply the migration before the new code serves requests.
+     `ALTER TABLE mfa_challenges ADD COLUMN session_epoch BIGINT NOT NULL DEFAULT 0`,
+     and apply it before the new code serves requests.
+  2. Replace `challenge.rs`, `factor.rs` and `account.rs` in
+     `src/controllers/mfa/` with the new ones. An application that uses the
+     authentication contract keeps its `account.rs` and changes three things
+     in it: `Account` gets the field `pub epoch: i64`, set to `epoch: 0` in
+     its `From<ContractAccount>`; `sign_in_cookie` gets
+     `_epoch: Option<i64>` as its second parameter and returns
+     `Result<Option<String>, MfaError>`; and its body maps the cookie with
+     `.map(Some)` before `.map_err(unavailable)`. A project without the
+     session registry (no `start_session` in
+     `src/middlewares/auth_middleware.rs`) takes the new `account.rs` but
+     keeps the last expression of its own `sign_in_cookie`, with the same
+     `.map(Some)`.
+  3. In `src/controllers/mfa.rs` add `pub use challenge::second_step_at;` and
+     `pub use challenge::verify_step_up;`, call `verify_step_up` instead of
+     `verify_second_factor` in `disable`, and copy the two calls of
+     `account::sign_in_cookie` in `confirm` and `challenge_submit`, with the
+     `match` around each, from the new file. Call `verify_step_up` in your
+     own step-up checks too.
+  4. In `login_submit` of `src/controllers/auth_controller.rs` change
+     `mfa::second_step(user.id, "/dashboard")` to
+     `mfa::second_step_at(user.id, user.session_epoch, "/dashboard")`, and in
+     `complete` of `src/controllers/oauth/mod.rs`, if you have it,
+     `mfa::second_step(user.id, next)` to
+     `mfa::second_step_at(user.id, user.session_epoch, next)`. `user` is the
+     row whose password or provider identity was checked. An application that
+     uses the authentication contract has no session epoch and keeps
+     `second_step`.
 - **Password-reset requests of `cargo rullst auth` and the SaaS starter
   (review).** Until 13.1.0-rc.2 parallel requests for one account could send
   several reset emails within the 60-second cooldown on MySQL and MariaDB
   (each new link replaced the one before). Copy `issue` from
-  `src/models/password_reset.rs` of a new project. `cargo rullst upgrade` does
-  not report this.
+  `src/models/password_reset.rs` of a new project
+  (`V13-PASSWORD-RESET-COOLDOWN`).
 - **Graceful shutdown with server-sent events (review).** A
   `run_with_shutdown` future that waits only for `tokio::signal::ctrl_c()`,
   as tutorial 34 showed in 13.0, replaces the `SIGTERM` handling of

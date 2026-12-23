@@ -22,6 +22,8 @@ mod features;
 mod footprint;
 #[path = "files/generated_limits.rs"]
 mod generated_limits;
+#[path = "files/generated_statements.rs"]
+mod generated_statements;
 #[path = "files/gitignore.rs"]
 mod gitignore;
 #[path = "files/htmx.rs"]
@@ -44,6 +46,8 @@ use features::{
 };
 #[cfg(test)]
 pub(super) use generated_limits::{age_controller_line, auth_controller_line, oauth_flow_line};
+#[cfg(test)]
+pub(super) use generated_statements::{mfa_challenge_line, password_reset_line};
 #[cfg(test)]
 pub(super) use minor_13_1::{
     advisory_ignore_lines, env_mail_driver_lines, old_libsqlite3_lock_lines, requirement_below_fix,
@@ -596,8 +600,8 @@ pub(super) fn project_findings(
         push(&CSRF_TOKEN_COMPARED, &file, line);
     }
     minor_13_1::project_findings(root, plans, &mut findings);
-    // Generated files that store an entry in a shared, bounded store for
-    // each request, in the root and in every package of the workspace.
+    // Generated files whose limits a later CLI corrected, in the root and in
+    // every package of the workspace.
     let mut packages: Vec<&Path> = plans
         .iter()
         .filter(|plan| plan.is_package)
@@ -618,6 +622,14 @@ pub(super) fn project_findings(
         if let Some(line) = generated_limits::credential_limit_without_network_share(package) {
             let controller = package.join(generated_limits::AUTH_CONTROLLER);
             findings.push(finding(&CREDENTIAL_NETWORK_LIMIT, controller, line));
+        }
+        if let Some(line) = generated_statements::mfa_attempts_read_first(package) {
+            let challenge = package.join(generated_statements::MFA_CHALLENGE);
+            findings.push(finding(&MFA_ATTEMPT_LIMIT, challenge, line));
+        }
+        if let Some(line) = generated_statements::reset_cooldown_read_first(package) {
+            let model = package.join(generated_statements::PASSWORD_RESET);
+            findings.push(finding(&PASSWORD_RESET_COOLDOWN, model, line));
         }
     }
     if kubernetes
