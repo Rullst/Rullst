@@ -198,3 +198,67 @@ async fn a_production_send_without_an_api_key_is_a_configuration_error() {
     );
     Mail::reset_driver();
 }
+
+#[cfg(feature = "mail-smtp")]
+#[tokio::test]
+async fn smtp_reuse_is_off_until_its_setting_turns_it_on() {
+    let _lock = MAIL_ENV_LOCK.lock().await;
+    let mut environment = EnvironmentGuard::new();
+    clear_provider_environment(&mut environment);
+    environment.set("MAIL_DRIVER", "smtp");
+    environment.set("MAIL_HOST", "mock_smtp");
+    let reuse = || async {
+        let settings = MailSettings::load().await.unwrap();
+        match DriverSpec::from_settings(&settings) {
+            Ok(DriverSpec::Smtp { reuse, .. }) => Ok(reuse),
+            Ok(_) => panic!("not the SMTP driver"),
+            Err(error) => Err(error),
+        }
+    };
+
+    assert_eq!(reuse().await.unwrap(), None);
+    environment.set("MAIL_SMTP_MAX_CONNECTIONS", "7");
+    environment.set("MAIL_SMTP_REUSE_CONNECTIONS", "false");
+    assert_eq!(reuse().await.unwrap(), None);
+    environment.set("MAIL_SMTP_REUSE_CONNECTIONS", " true ");
+    environment.set("MAIL_SMTP_IDLE_SECONDS", "");
+    let seven = SmtpReuse::new().max_connections(7).unwrap();
+    assert_eq!(reuse().await.unwrap(), Some(seven));
+    environment.set("MAIL_SMTP_MAX_CONNECTIONS", "100");
+    environment.set("MAIL_SMTP_IDLE_SECONDS", "600");
+    environment.set("MAIL_SMTP_MESSAGES_PER_CONNECTION", "10000");
+    let largest = SmtpReuse::new()
+        .max_connections(100)
+        .and_then(|limits| limits.idle_timeout(std::time::Duration::from_secs(600)))
+        .and_then(|limits| limits.messages_per_connection(10_000))
+        .unwrap();
+    assert_eq!(reuse().await.unwrap(), Some(largest));
+
+    // A changed limit builds a new driver.
+    Mail::reset_driver();
+    let settings = MailSettings::load().await.unwrap();
+    let first = configured_driver(&settings).unwrap();
+    environment.set("MAIL_SMTP_IDLE_SECONDS", "15");
+    let settings = MailSettings::load().await.unwrap();
+    assert!(!Arc::ptr_eq(&first, &configured_driver(&settings).unwrap()));
+    Mail::reset_driver();
+
+    // A bad value names its setting, also while reuse is off.
+    environment.set("MAIL_SMTP_REUSE_CONNECTIONS", "false");
+    for (name, values) in [
+        ("MAIL_SMTP_MAX_CONNECTIONS", ["0", "101", "three"]),
+        ("MAIL_SMTP_IDLE_SECONDS", ["0", "601", "1.5"]),
+        ("MAIL_SMTP_MESSAGES_PER_CONNECTION", ["0", "10001", "-1"]),
+        ("MAIL_SMTP_REUSE_CONNECTIONS", ["yes", "1", "TRUE"]),
+    ] {
+        for value in values {
+            environment.set(name, value);
+            let error = reuse().await.unwrap_err();
+            assert!(
+                matches!(&error, MailError::ConfigError(text) if text.contains(name)),
+                "{name}={value}: {error}"
+            );
+        }
+        environment.clear(name);
+    }
+}

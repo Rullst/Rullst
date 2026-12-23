@@ -66,8 +66,15 @@ url = { version = "2.5.8", optional = true }
 
 [dev-dependencies]
 rand = { workspace = true }
+# The loopback SMTP fixture's certificate and STARTTLS side.
+rcgen = { version = "=0.14.10", default-features = false, features = ["aws_lc_rs", "pem", "zeroize"] }
+tokio-rustls = { version = "0.26.4", default-features = false, features = ["aws_lc_rs", "tls12"] }
 # `test-util`: paused time for the suppression guard's retry tests.
 tokio = { workspace = true, features = ["full", "test-util"] }
+
+[[example]]
+name = "smtp_reuse_check"
+required-features = ["mail-smtp"]
 
 [package.metadata.cargo-machete]
 ignored = ["aws-smithy-types", "async-trait", "rullst-core", "subtle", "serde", "axum", "serde_json", "tokio", "lettre", "opentelemetry", "opentelemetry-otlp", "opentelemetry_sdk", "redis", "rullst-connect", "rullst-macros", "toml", "tracing-opentelemetry", "urlencoding", "base64", "notify", "ring", "rullst-auth", "tracing"]
