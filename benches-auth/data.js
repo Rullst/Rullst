@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797992855017,
+  "lastUpdate": 1797995809509,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -31693,6 +31693,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 2745,
             "range": "± 16",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d06ede735369256b0b2a0d169453ab78f5369d35",
+          "message": "feat(capital): add begin to the SQL quota and webhook replay stores (#1133)\n\nSqlQuotaStore::begin and SqlWebhookReplayStore::begin open the transaction\ntheir *_with_transaction methods take through the ORM's begin helper, so a\ncaller dropped during BEGIN on MySQL or MariaDB does not return the\nconnection inside a transaction. The guides use them instead of\npool().begin(), and the LMS example uses Orm::begin_transaction.\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T00:00:14-03:00",
+          "tree_id": "133d6a2383f093527f15e22710cf07de31916059",
+          "url": "https://github.com/Rullst/Rullst/commit/d06ede735369256b0b2a0d169453ab78f5369d35"
+        },
+        "date": 1797995808346,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 885,
+            "range": "± 25",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 678,
+            "range": "± 21",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1598,
+            "range": "± 42",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 3717,
+            "range": "± 72",
             "unit": "ns/iter"
           }
         ]
