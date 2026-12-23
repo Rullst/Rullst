@@ -5486,13 +5486,15 @@ provider](capital-custom-provider.md)); the
   `:` (or a
   quoted `_`), which a script library on the page reads. A fenced block
   that three or more backticks open at the left margin, outside an HTML
-  block, with a language name or nothing else behind them, and a code span
+  block or a formula, with a language name or nothing else behind them, and a code span
   on one line outside brackets, a target, braces and tags are not judged
   for these attributes; an indented block (a list item's), one that names
-  more than the language, and a code span after a backtick whose pair
-  renderers may not agree on are. A renderer that knows no code fences
+  more than the language, one after a mark that renderers may read
+  differently, and a code span after a backtick whose pair renderers may
+  not agree on are. A renderer that knows no code fences
   reads attribute lists, and quotes that end an attribute early, in a
-  fenced block too. When the value of any
+  fenced block too, and front matter, template comments and some formulas
+  that need an optional extension are not taken into account. When the value of any
   attribute near a construct could stay open where the construct ends, one
   of these attributes anywhere in the text, code included, is refused. An
   `image` tag that
@@ -5500,7 +5502,7 @@ provider](capital-custom-provider.md)); the
   loads the `href` of a link written into it. Image and figure
   directives, and a construct one renderer writes as an embedded frame,
   are refused with a source that is not certainly local. This also
-  refuses text about HTML beside a link and code that builds HTML (2 of
+  refuses text about HTML beside a link and code that builds HTML (4 of
   19,837 Markdown sections from npm packages, none of 48,678 Markdown
   sections and 24 of 5,500 `.rs` files from crates.io).
   More than 64 such pairs in a tag, a value over 4 KiB and more than 64

@@ -73,8 +73,8 @@ struct Paragraph {
     /// Inside a list in braces that may go on over lines: which of its `"`,
     /// `'` and `%` (the marks of a comment) stand open.
     list: Option<[bool; 3]>,
-    /// A `{` stands before, and whether a quote does after it: a `=>` there
-    /// may be more than an arrow.
+    /// A `{` or a target stands before, and whether a quote does after it: a
+    /// `=>` there may be more than an arrow.
     quoted: Option<bool>,
     /// Inside a `#[` tag, and whether a `"` stands before in it.
     tag: Option<bool>,
@@ -241,6 +241,7 @@ fn read_lines(text: &str) -> Reading {
                     let target = after.trim_start_matches(is_white);
                     if target.starts_with(['(', '[', ':']) {
                         paragraph.linked = true;
+                        paragraph.quoted.get_or_insert(false);
                         paragraph.target = text.len() - target.len();
                     }
                 }

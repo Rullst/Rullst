@@ -2677,7 +2677,8 @@ Most applications have nothing to change.
   attributes. Fenced blocks of backticks at the left margin with a language
   name or nothing else behind them, and code spans outside brackets, are
   not judged for it; an indented fenced block, such as one in a list item,
-  is. It refuses 2 of 19,837 Markdown sections from npm packages, none
+  is, and so is one where renderers may disagree about where it starts or
+  ends. It refuses 4 of 19,837 Markdown sections from npm packages, none
   of 48,678 from crates.io and 24 of 5,500 whole `.rs` files that
   were accepted before, such as text that names an event
   handler with its value, without code marks, beside a link. It also

@@ -26,15 +26,22 @@ use super::markdown_attributes::{
 /// in backticks.
 const FENCE: &str = "```";
 
+/// The mark that opens and ends a formula, in which a fence mark or a backtick
+/// is text.
+const MATH: &str = "$$";
+
 /// Starts of the lines that open an HTML block an empty line does not end.
 const RAW_BLOCKS: [&str; 6] = ["<!", "<?", "<pre", "<script", "<style", "<textarea"];
 
 /// What the scan has open where it stands. An empty line ends all of it but
-/// the labels.
+/// the labels and the HTML block.
 #[derive(Default)]
 struct Open {
     /// Unclosed `[`.
     labels: usize,
+    /// A line started with a tag. One renderer reads an HTML block from it to
+    /// its end tag, over empty lines, and text after that on the same line.
+    html: bool,
     /// The last mark was a `]`, white space aside.
     label_ended: bool,
     /// Unclosed `(` of a label's target.
@@ -88,6 +95,7 @@ impl Open {
                 self.unclear |= rest.starts_with(b"<!") || rest.starts_with(b"<?");
             }
             b'>' if ends => self.tag = false,
+            b'$' => self.unclear |= rest.starts_with(MATH.as_bytes()),
             b'"' | b'\'' if self.quote == Some(*byte) => self.quote = None,
             b'"' | b'\'' if ends && (self.tag || self.targets > 0) => self.quote = Some(*byte),
             _ => {}
@@ -128,6 +136,7 @@ pub(super) fn without_plain_code(text: &str) -> String {
         if line == "\n" {
             open = Open {
                 labels: open.labels,
+                html: open.html,
                 label_ended: open.label_ended,
                 ..Open::default()
             };
@@ -142,6 +151,7 @@ pub(super) fn without_plain_code(text: &str) -> String {
         fence = fence.after(line, certain);
         open.holds_lines |= after_marks(line).starts_with('<')
             || line.trim_start_matches(is_white).starts_with(':');
+        open.html |= opens_html(after_marks(line));
         let judged = line.contains('`') && writes_attributes(line, &text[start..]);
         let last_target = last_target.saturating_sub(at);
         push_line(&mut outside, line, &mut open, judged, last_target);
@@ -162,8 +172,10 @@ fn writes_attributes(line: &str, next: &str) -> bool {
 #[derive(Clone, Copy, PartialEq)]
 enum Fence<'t> {
     Closed,
-    /// The part of its opening line before its mark, and the mark.
-    Open(&'t str, &'t str),
+    /// The part of its opening line before its mark, the mark, and whether a
+    /// line that is not empty stands after it. Some renderers read on where the
+    /// next mark comes before one.
+    Open(&'t str, &'t str, bool),
     /// Renderers may differ in where the last one started or ended, so a mark
     /// further on may open or end one.
     Unclear,
@@ -177,31 +189,56 @@ impl<'t> Fence<'t> {
         if opens_raw_block(content) {
             return Self::Unclear;
         }
-        let info = content.trim_start_matches(['`', '~']);
+        let is_math = content.trim_end_matches(is_white) == MATH;
+        if !is_math && self.meets_formula(content) {
+            return Self::Unclear;
+        }
+        let info = if is_math {
+            &content[MATH.len()..]
+        } else {
+            content.trim_start_matches(['`', '~'])
+        };
         let before = &line[..line.len() - content.len()];
         let mark = &content[..content.len() - info.len()];
-        if mark.len() < FENCE.len() {
-            return self;
+        if mark.len() < FENCE.len() && !is_math {
+            return match self {
+                Self::Open(before, mark, _) => Self::Open(before, mark, true),
+                _ => self,
+            };
         }
         match self {
-            Self::Closed if certain && is_name(info) => Self::Open(before, mark),
-            Self::Open(opening, opened)
-                if (opening, opened) == (before, mark) && info.chars().all(is_white) =>
-            {
+            Self::Closed if certain && (is_math || is_name(info)) => {
+                Self::Open(before, mark, false)
+            }
+            Self::Open(_, _, true) if self == Self::Open(before, mark, true) && is_end(info) => {
                 Self::Closed
             }
             _ => Self::Unclear,
         }
+    }
+
+    /// Whether the `content` of a line, which holds more than the mark of a
+    /// formula, may open or end one that takes in other lines.
+    fn meets_formula(self, content: &str) -> bool {
+        let is_open = matches!(self, Self::Open(_, MATH, _));
+        let is_whole = content.trim_end().ends_with(MATH) && content.matches(MATH).count() == 2;
+        content.contains(MATH) && (is_open || (content.starts_with(MATH) && !is_whole))
     }
 }
 
 /// Whether the `content` of a line opens an HTML block that may go on over
 /// empty lines. A comment that ends with its line does not.
 fn opens_raw_block(content: &str) -> bool {
+    opens_html(content) && RAW_BLOCKS.iter().any(|start| content.starts_with(start))
+}
+
+/// Whether the `content` of a line starts with a tag, or with a comment that
+/// goes on after the line.
+fn opens_html(content: &str) -> bool {
     let is_whole = content
         .strip_prefix("<!--")
         .is_some_and(|comment| comment.trim_end().ends_with("-->"));
-    !is_whole && RAW_BLOCKS.iter().any(|start| content.starts_with(start))
+    !is_whole && content.starts_with('<')
 }
 
 /// Whether every renderer that knows fences reads the `info` after a mark as
@@ -211,6 +248,12 @@ fn is_name(info: &str) -> bool {
     info.strip_suffix('\n').unwrap_or(info).chars().all(is_part)
 }
 
+/// Whether `rest`, behind a mark, lets it close a fence for every renderer. A
+/// form feed does not.
+fn is_end(rest: &str) -> bool {
+    rest.chars().all(|c| matches!(c, ' ' | '\t' | '\n'))
+}
+
 /// The code of the plain fence `text` starts with.
 fn plain_fence(text: &str) -> Option<&str> {
     let info = text.strip_prefix(FENCE)?.trim_start_matches('`');
@@ -218,7 +261,7 @@ fn plain_fence(text: &str) -> Option<&str> {
     let (name, body) = info.split_once('\n')?;
     let code = &body[..body.find(FENCE)?];
     let end = body[code.len()..].strip_prefix(mark)?.split('\n').next()?;
-    let closes = (code.is_empty() || code.ends_with('\n')) && end.chars().all(is_white);
+    let closes = code.ends_with('\n') && is_end(end);
     (is_name(name) && closes && !quotes_target(code)).then_some(code)
 }
 
@@ -266,6 +309,7 @@ fn push_line(outside: &mut String, line: &str, open: &mut Open, judged: bool, la
             || inside.tag
             || open.targets > 0
             || code.contains('|')
+            || (open.html && code.contains('>'))
             || code.contains("](")
             || Word::of(&line[..at]).is_address();
         if open.unclear {

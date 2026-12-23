@@ -287,23 +287,25 @@ names that HTMX, Alpine.js, Vue and Angular read (`hx-`, `sse-`, `ws-`, `x-`, `v
 `data-hx-`, `data-ng-`, `@` and
 `:` at the start of the name, and `_`). Code is text to a renderer that shows it as code, so these
 attributes are not judged in a fenced block whose three or more backticks stand at the left margin,
-outside an HTML block, with a language name or nothing else behind them, nor in a code span on one
-line outside brackets, a link's target, braces and tags. A block that is indented, such as one in a
+outside an HTML block or a formula, with a language name or nothing else behind them, nor in a code
+span on one line outside brackets, a link's target, braces and tags. A block that is indented, such as one in a
 list item, or that names more than the language (`title="a.js"`), is judged as text, because some
 renderers read it so; so is a code span after a backtick whose pair renderers may not agree on, such
-as one in an address or one over a `|`. When the value of any attribute there could stay
+as one in an address or one over a `|`. Where renderers may disagree about where a block starts or
+ends, it is judged as text too. When the value of any attribute there could stay
 open where the construct ends, one of these attributes anywhere in the text, code included, is
 refused. An `image` tag that
 holds a link or a web address is refused as well, because an SVG image loads the `href` of a link
 written into it. Image and figure directives, and a construct one renderer writes as an embedded
 frame, are refused with a source that is not certainly local. This also refuses ordinary text about
 HTML next to a link, such as a sentence that names an event handler with its value without code
-marks, and code outside such a block: 2 of 19,837 Markdown sections from npm packages, many with
+marks, and code outside such a block: 4 of 19,837 Markdown sections from npm packages, many with
 JSX, none of 48,678 Markdown sections and 10,949 rustdoc comment blocks and 24 of 5,500 whole `.rs`
 files from crates.io packages that the guardrail accepted before. A renderer that knows no code
 fences, or ends one at an empty line, reads the text of a fenced block as Markdown, both attribute
 lists and a quote that ends an attribute early in a label, target, title or definition; the guardrail
-does not judge most of that text. More than 64 such
+does not judge most of that text. Of the syntax a renderer reads only with an optional extension,
+front matter, template comments and some formulas are not taken into account. More than 64 such
 pairs in one tag, a value longer than 4 KiB and more than 64 image tags in one text are refused.
 Since 13.1.0-rc.2 the image readers read texts of at most 64 KiB (65,536 bytes, the most a reply
 stored for replay holds), so the check's time stays bounded. A longer text that holds a `![` or one

@@ -12,7 +12,7 @@ fn drops_the_content_of_plain_fences() {
             "a\n\n````x-y_1.2#\na\n````  \nb",
             "a\n\n````x-y_1.2#\n````  \nb",
         ),
-        ("```\n```\n`a`", "```\n```\n``"),
+        ("```\n\n```\n`a`", "```\n```\n``"),
         ("```\na\n```\n\n```\nb\n```\n", "```\n```\n\n```\n```\n"),
         // Right after a line of text, a heading, a list item or a quote.
         ("a:\n```\nb\n```", "a:\n```\n```"),
@@ -21,6 +21,10 @@ fn drops_the_content_of_plain_fences() {
         ("```\na\n```\n```\nb\n```", "```\n```\n```\n```"),
         // After an HTML block that has ended.
         ("<div>\n\n```\na\n```", "<div>\n\n```\n```"),
+        // After a formula that has ended, or a mark that opens none.
+        ("$$\na\n$$ \n\n```\na\n```", "$$\na\n$$ \n\n```\n```"),
+        ("$$ a $$ \n\n```\na\n```", "$$ a $$ \n\n```\n```"),
+        ("a $$ b\n\n```\na\n```", "a $$ b\n\n```\n```"),
         ("<!-- a -->  \n\n```\na\n```", "<!-- a -->  \n\n```\n```"),
         // A label with a target that no quote opens an attribute in.
         ("```\n[a](b \"c\") d=e\n[a](b=c)\n\"=\n```", "```\n```"),
@@ -46,6 +50,22 @@ fn drops_the_content_of_plain_fences() {
         "<script a>\n\n```\na\n```",
         "<style>\n\n```\na\n```",
         "<textarea>\n\n```\na\n```",
+        // In a formula.
+        "$$\n```\n$$\n\na\n\n```\n",
+        "$$\n\n```\na\n```",
+        "$$ a\n\n```\na\n```",
+        "$$ a $$ b\n\n```\na\n```",
+        "$$ a $$ b $$\n\n```\na\n```",
+        "$$\na $$\n\n$$\n\n```\na\n```",
+        "$$\n$$ a $$\n\n$$\n\n```\na\n```",
+        "$$\n  $$\n\n```\na\n```",
+        "  ```\n$$\n\n  ```\n\n```\na\n```",
+        "a <b\n$$\n\n$$\n\n```\na\n```",
+        // After a fence or a formula that holds no line.
+        "```\n```\n\n```\na\n```",
+        "```a\n```\n\n```\na\n```",
+        "  ```\n  ```\n\n```\na\n```",
+        "$$\n\n$$\n\n```\na\n```",
         // Another mark, or a name with other characters.
         "~~~\na\n~~~",
         "``\na\n``",
@@ -56,6 +76,9 @@ fn drops_the_content_of_plain_fences() {
         "```\na",
         "```\na```\n```",
         "```\na\n```b",
+        "```\na\n```\u{c}",
+        "```\na\n``` \u{c}\nb\n",
+        "~~~\na\n~~~\u{c}\n\n```\n~~~\na\n```",
         "```\na\n````",
         "````\na\n```\n````",
         "```a",
@@ -134,6 +157,12 @@ fn drops_the_content_of_simple_code_spans() {
         ("it's [a](b) `c` <d> `e`", "it's [a](b) `` <d> ``"),
         ("`a\n\n`b`", "`a\n\n``"),
         ("https://a.b `c`", "https://a.b ``"),
+        // After a formula in another paragraph, or one `$`.
+        ("$$ a $$\n\n$b `c`", "$$ a $$\n\n$b ``"),
+        // With a `>`, where no line before starts with a tag.
+        ("a <b>\n\n`c>`", "a <b>\n\n``"),
+        ("<!-- a -->\n\n`b>`", "<!-- a -->\n\n``"),
+        ("<b>\n\n`c`", "<b>\n\n``"),
         // After a label with no target, and no target further on.
         ("[a](b) [c] `d`", "[a](b) [c] ``"),
         ("[a] `b`\n\n[c](d) `e`", "[a] ``\n\n[c](d) ``"),
@@ -175,6 +204,13 @@ fn drops_the_content_of_simple_code_spans() {
         // In a comment, which may hold a `>`.
         "a <!-- > `b` -->",
         "a <?b > `c` ?>",
+        // After the mark of a formula, which may hold a backtick.
+        "a $$`$$ `b`",
+        "$$\na\n$$\n`b`",
+        // Over a `>` in an HTML block, which may end there.
+        "<b>\n\n`c>` `d`",
+        "- <b>\n\na\n\n`c>` `d`",
+        "<!-- a\n\n`b>` `c`",
         // In a label, a target, a definition, a list or a tag.
         "[a `b`](c)",
         "[a\n\n`b`",

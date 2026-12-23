@@ -331,6 +331,7 @@ fn an_open_value_reaches_the_whole_text() {
         "[a]({l\"/x=>)}",
         "[a]({l'\n{/x=>)}",
         "[{a\"/x=>}](l)",
+        "[a](l\"{/x=>)}",
         "```js {a/x=>}\nb\n```",
         "#[a\" {x=>}]",
     ] {
