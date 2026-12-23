@@ -116,6 +116,12 @@ pub(super) fn decode_html(text: &str) -> Option<String> {
 /// a tag. The value is taken modulo 65,536. Other references stay as
 /// written there. `None` when nothing changes.
 pub(super) fn decoded_output(text: &str) -> Option<String> {
+    decoded_output_with(text, |character| character)
+}
+
+/// [`decoded_output`] with each character it decodes, or that a backslash
+/// stands before, changed by `write`.
+pub(super) fn decoded_output_with(text: &str, write: impl Fn(char) -> char) -> Option<String> {
     let mut decoded = String::new();
     let mut copied = 0;
     let mut at = 0;
@@ -129,12 +135,13 @@ pub(super) fn decoded_output(text: &str) -> Option<String> {
                 next.filter(|next| !matches!(next, '\n' | '\r' | '\u{2028}' | '\u{2029}'))
             {
                 decoded.push_str(&text[copied..start]);
-                copied = at;
+                decoded.push(write(next));
                 at += next.len_utf8();
+                copied = at;
             }
         } else if let Some((character, length)) = decimal_reference(rest) {
             decoded.push_str(&text[copied..start]);
-            decoded.push(character);
+            decoded.push(write(character));
             at += length;
             copied = at;
         }

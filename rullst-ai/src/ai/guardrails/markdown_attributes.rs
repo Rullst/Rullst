@@ -12,18 +12,22 @@
 //!
 //! - in a paragraph that holds a label with a destination, reference or
 //!   definition, anywhere after the paragraph's first `[`;
-//! - in braces, from the first `{` of a line to its last `}`, or, after `{:`
-//!   and in a paragraph that starts with a `{`, up to the next `}`;
+//! - in braces, from the first `{` of a line to its last `}`, or up to the
+//!   `}` that ends the list after `{:`, `{@`, a `{` right after a code span
+//!   or label and one that starts a paragraph;
 //! - in a paragraph that holds an address with a code span right after it,
 //!   anywhere after that address;
 //! - on the line that opens a code fence or a directive, on a directive's
 //!   option (`:name: value`), on the line above a row of dashes (the head of
 //!   a table), and in a `#[…]` tag after a `"`.
 //!
+//! It leaves out the code that `markdown_code.rs` names, and judges each name
+//! and value as `markdown_attribute_values.rs` says.
+//!
 //! A value there can also stay open and take in what the renderer writes
 //! next, up to a quote anywhere in the text; what follows that quote is then
 //! read as attributes too. So a text with an open value in a construct is
-//! refused when it holds an attribute that loads anywhere.
+//! refused when it holds an attribute that loads anywhere, in code too.
 //!
 //! The image directives of some renderers and the embedded frame one of them
 //! writes for `&[…](…)` are refused with a source that is not certainly
@@ -33,29 +37,19 @@
 //! first, as renderers do. A tag the text itself holds is judged here only
 //! where it stands near a construct (see `html_images.rs` for image tags).
 
-use super::html_images::{MAX_SWEPT_VALUE_BYTES, is_space, local_source, swept_value};
-use super::markdown_decode::decode_html;
+use super::html_images::{local_source, swept_value};
+use super::markdown_attribute_values::{Attribute, is_white, loads_style};
+use super::markdown_code::without_plain_code;
+use super::markdown_decode::{decoded_output, decoded_output_with};
 
-/// Bytes of values judged in one text, beyond twice its length. Values that
-/// do not overlap stay under twice the length; a text that repeats
-/// attributes inside the value of another could need far more, and is
-/// refused.
-const MAX_JUDGED_BYTES: usize = 65_536;
+/// How many times the bytes of a text may be read as values, for the values
+/// that overlap: one attribute inside the value of another. A text that
+/// passes it is refused. That takes eight attributes that load a local
+/// source inside the value of each other, over the whole text.
+pub(super) const MAX_VALUE_READS: usize = 8;
 
-/// What a `style` value with a function holds when it could load something:
-/// the name of a function that takes an address, or an escape or comment
-/// that could hide one.
-const STYLE_LOADS: [&str; 5] = ["url", "image", "src", "\\", "/*"];
-
-/// Longest name read as an attribute's where a list may join it from parts;
-/// the longest event name browsers know has 34.
-const MAX_NAME_BYTES: usize = 48;
-
-/// Starts of the names that a script library on the page reads as code or
-/// as a request.
-const LIBRARY_PREFIXES: [&str; 9] = [
-    "@", ":", "x-", "hx-", "data-hx-", "v-", "ng-", "sse-", "ws-",
-];
+/// Bytes of values read in any text.
+pub(super) const MIN_VALUE_BYTES: usize = 65_536;
 
 /// Marks that open a code fence or a directive.
 const BLOCKS: [&str; 5] = ["```", "~~~", "\"\"\"", ":::", ".."];
@@ -76,28 +70,96 @@ struct Paragraph {
     loads: bool,
     /// An attribute whose value stays open stands after a `[`.
     open: bool,
-    /// Inside a list in braces that may go on over lines.
-    list: bool,
+    /// Inside a list in braces that may go on over lines: which of its `"`,
+    /// `'` and `%` (the marks of a comment) stand open.
+    list: Option<[bool; 3]>,
     /// Inside a `#[` tag, and whether a `"` stands before in it.
     tag: Option<bool>,
-    /// Commas in the open `&[` label.
-    frame: Option<usize>,
+    /// The depth of the open `&[` label, and the commas in it.
+    frame: Option<(usize, usize)>,
 }
 
 /// Whether a renderer could write an attribute from the lowercased `text`
-/// that loads a remote address or runs a script without a click. Takes time
-/// in proportion to the text. Carriage returns are read as line breaks.
+/// that loads a remote address or runs a script without a click. Each byte
+/// is read a bounded number of times. Carriage returns are read as line
+/// breaks that end no paragraph, because one renderer reads them as spaces.
+///
+/// One renderer drops backslashes and decodes decimal references in what it
+/// writes, so the text is also read that way. What it decodes is text by
+/// then: it opens or ends no line, label, list or code.
 pub(super) fn has_remote_attribute(text: &str) -> bool {
-    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let text = text.replace("\r\n", "\n").replace('\r', "\n>");
+    let outside = without_plain_code(&text);
+    let as_text = |character| match character {
+        '\n' => ' ',
+        '[' | ']' | '{' | '}' | '`' => '!',
+        _ => character,
+    };
+    reads_attribute(&outside, || text.clone())
+        || decoded_output_with(&outside, as_text).is_some_and(|outside| {
+            reads_attribute(&outside.to_lowercase(), || {
+                decoded_output(&text).unwrap_or_default().to_lowercase()
+            })
+        })
+}
+
+/// [`has_remote_attribute`] for the text `outside` code. A value that stays
+/// open there takes in what follows it, code too, so an attribute anywhere
+/// in the `whole` text counts then.
+fn reads_attribute(outside: &str, whole: impl Fn() -> String) -> bool {
+    match read_lines(&line_contents(outside)) {
+        Reading::Loads => true,
+        Reading::Open => {
+            let whole = line_contents(&whole());
+            let mut budget = value_budget(&whole);
+            whole.match_indices('=').any(|(at, _)| {
+                let attribute = attribute(&whole, at, false, false);
+                attribute.loads(attribute.stays_open(), &mut budget) || budget == 0
+            })
+        }
+        Reading::Clear => false,
+    }
+}
+
+/// What the lines outside code hold.
+enum Reading {
+    /// No attribute that loads in a construct.
+    Clear,
+    /// None either, but one in a construct with a value that stays open.
+    Open,
+    /// One that loads.
+    Loads,
+}
+
+fn value_budget(text: &str) -> usize {
+    MAX_VALUE_READS * text.len() + MIN_VALUE_BYTES
+}
+
+/// What stands around the `=` that is at `at` in `text`.
+fn attribute(text: &str, at: usize, list: bool, apart: bool) -> Attribute<'_> {
+    Attribute {
+        before: text[..at].trim_end_matches(is_white),
+        after: &text[at + 1..],
+        list,
+        apart,
+    }
+}
+
+fn line_contents(text: &str) -> String {
     let lines: Vec<&str> = text.split('\n').map(line_content).collect();
-    reads_attribute(&lines.join("\n"))
+    lines.join("\n")
 }
 
 /// `line` without the quote marks and white space it starts with. A line of
 /// those only becomes one mark: only an empty line ends a paragraph for every
 /// renderer.
-fn line_content(line: &str) -> &str {
-    let content = line.trim_start_matches(|c| is_white(c) || c == '>');
+pub(super) fn line_content(line: &str) -> &str {
+    let is_mark = |c| is_white(c) || c == '>';
+    let mut content = line.trim_start_matches(is_mark);
+    // A renderer reads `>!` as a quote mark of its own.
+    if line[..line.len() - content.len()].ends_with('>') {
+        content = content.trim_start_matches('!').trim_start_matches(is_mark);
+    }
     if content.is_empty() && !line.is_empty() {
         ">"
     } else {
@@ -105,13 +167,11 @@ fn line_content(line: &str) -> &str {
     }
 }
 
-/// [`has_remote_attribute`] for a text of [`line_content`] lines.
-fn reads_attribute(text: &str) -> bool {
+/// Reads a text of [`line_content`] lines.
+fn read_lines(text: &str) -> Reading {
     let mut paragraph = Paragraph::default();
-    // An attribute that loads anywhere, and one in a construct whose value
-    // stays open.
-    let (mut loading, mut open) = (false, false);
-    let mut budget = 2 * text.len() + MAX_JUDGED_BYTES;
+    let mut open = false;
+    let mut budget = value_budget(text);
     let (mut start, mut before) = (0, "");
     let mut lines = text.split_inclusive('\n').peekable();
     while let Some(line) = lines.next() {
@@ -127,17 +187,25 @@ fn reads_attribute(text: &str) -> bool {
         }
         let (block, option) = (opened_block(line), option_value(line));
         if block.is_some_and(loads_directive) || option.is_some_and(loads_style) {
-            return true;
+            return Reading::Loads;
         }
-        let carries = block.is_some()
-            || option.is_some()
-            || lines.peek().is_some_and(|next| is_divider(next));
+        let carries = line.contains('=')
+            && (block.is_some()
+                || option.is_some()
+                || lines.peek().is_some_and(|next| is_divider(next)));
         // A paragraph that is a list may hold it over lines.
-        paragraph.list |= line.starts_with('{') && matches!(before, "" | "\n" | ">\n");
+        if line.starts_with('{') && matches!(before, "" | "\n" | ">\n") {
+            paragraph.list.get_or_insert_default();
+        }
         before = line;
         let braces = line.find('{').unwrap_or(line.len())..line.rfind('}').unwrap_or_default();
         for (index, byte) in line.bytes().enumerate() {
             let at = start + index;
+            if let Some(marks) = &mut paragraph.list
+                && let Some(mark) = b"\"'%".iter().position(|mark| *mark == byte)
+            {
+                marks[mark] ^= true;
+            }
             match byte {
                 b'[' => {
                     paragraph.depth += 1;
@@ -145,46 +213,49 @@ fn reads_attribute(text: &str) -> bool {
                     if text[..at].ends_with('#') {
                         paragraph.tag.get_or_insert(false);
                     } else if text[..at].ends_with('&') {
-                        paragraph.frame = Some(0);
+                        paragraph.frame = Some((paragraph.depth, 0));
                     }
                 }
                 b']' => {
                     paragraph.depth = paragraph.depth.saturating_sub(1);
                     paragraph.tag = None;
                     let after = &text[at + 1..];
-                    if paragraph.frame.take().is_some_and(|commas| commas > 1) && loads_frame(after)
-                    {
-                        return true;
+                    // A link in the label may stand before its end.
+                    if paragraph.frame.is_some_and(|(_, commas)| commas > 1) && loads_frame(after) {
+                        return Reading::Loads;
                     }
+                    paragraph.frame = paragraph
+                        .frame
+                        .filter(|(depth, _)| *depth <= paragraph.depth);
                     let target = after.trim_start_matches(is_white);
                     if target.starts_with(['(', '[', ':']) {
                         paragraph.linked = true;
                         paragraph.target = text.len() - target.len();
                     }
                 }
-                b'`' if in_address(&text[..at]) => {
+                b'`' | b'"' if after_address(&text[..at], byte) => {
                     paragraph.label = true;
                     paragraph.linked = true;
                 }
-                b',' => paragraph.frame = paragraph.frame.map(|commas| commas + 1),
+                b',' => {
+                    paragraph.frame = paragraph.frame.map(|(depth, commas)| (depth, commas + 1))
+                }
                 b'"' => paragraph.tag = paragraph.tag.map(|_| true),
-                b'{' if text[at + 1..].starts_with(':') => paragraph.list = true,
-                b'}' => paragraph.list = false,
+                b'{' if opens_list(&text[..at], &text[at + 1..]) => {
+                    paragraph.list.get_or_insert_default();
+                }
+                b'}' if !text[..at].ends_with('\\') => {
+                    paragraph.list = paragraph.list.filter(|marks| marks.contains(&true));
+                }
                 b'=' => {
-                    let list = paragraph.list || braces.contains(&index);
+                    let list = paragraph.list.is_some() || braces.contains(&index);
                     let within = carries || list || paragraph.tag == Some(true);
-                    let attribute = Attribute {
-                        before: text[..at].trim_end_matches(is_white),
-                        after: &text[at + 1..],
-                        list,
-                        apart: list || carries,
-                    };
+                    let attribute = attribute(text, at, list, list || carries);
                     let stays_open = attribute.stays_open();
                     let loads = attribute.loads(stays_open, &mut budget);
                     if (loads && within) || budget == 0 {
-                        return true;
+                        return Reading::Loads;
                     }
-                    loading |= loads;
                     open |= stays_open && within;
                     paragraph.loads |= loads && paragraph.label;
                     paragraph.open |= stays_open && paragraph.label;
@@ -194,38 +265,55 @@ fn reads_attribute(text: &str) -> bool {
         }
         if paragraph.linked {
             if paragraph.loads {
-                return true;
+                return Reading::Loads;
             }
             open |= paragraph.open;
         }
         start += line.len();
     }
-    loading && open
+    if open { Reading::Open } else { Reading::Clear }
 }
 
 /// What follows the mark on a `line` that opens a code fence or a directive,
 /// after any list marks.
-fn opened_block(line: &str) -> Option<&str> {
-    let content = line.trim_start_matches(|c: char| {
-        is_white(c) || matches!(c, '>' | '*' | '+' | '-') || c.is_ascii_digit()
-    });
-    let content = content.strip_prefix([')', '.']).map_or(content, |rest| {
-        // A list number's mark, unless it is the first of the two dots.
-        if rest.starts_with(is_white) {
-            rest.trim_start_matches(is_white)
-        } else {
-            content
-        }
-    });
+pub(super) fn opened_block(line: &str) -> Option<&str> {
+    let content = after_marks(line);
     BLOCKS.iter().find_map(|mark| content.strip_prefix(mark))
 }
 
+/// `line` after the white space, quote marks and list marks it starts with.
+pub(super) fn after_marks(line: &str) -> &str {
+    let is_mark = |c| is_white(c) || matches!(c, '>' | '*' | '+' | '-');
+    let mut content = line;
+    loop {
+        let marked = content.trim_start_matches(is_mark);
+        let quoted = content[..content.len() - marked.len()].ends_with('>');
+        content = marked;
+        // A list number and its mark, unless it is the first of two dots, or
+        // the mark of a definition.
+        let number = content.trim_start_matches(|c: char| c.is_ascii_digit());
+        content = match number.strip_prefix([')', '.', ':']) {
+            Some(rest) if rest.starts_with(is_white) => rest,
+            _ => match content.strip_prefix('!') {
+                Some(rest) if quoted => rest,
+                _ => return content,
+            },
+        };
+    }
+}
+
 /// Whether `line` is a row of dashes, such as the one below a table's head.
-fn is_divider(line: &str) -> bool {
-    line.contains('-')
-        && line
-            .chars()
-            .all(|c| is_white(c) || matches!(c, '-' | '|' | ':'))
+/// One renderer reads any line whose first cell holds only dashes or `=`
+/// so.
+pub(super) fn is_divider(line: &str) -> bool {
+    let is_rule = |c| is_white(c) || matches!(c, '-' | '|' | ':');
+    if line.contains('-') && line.chars().all(is_rule) {
+        return true;
+    }
+    let cell = line.strip_prefix('|').unwrap_or(line);
+    cell.split_once('|').is_some_and(|(cell, _)| {
+        cell.contains(['-', '=']) && cell.chars().all(|c| is_rule(c) || c == '=')
+    })
 }
 
 /// Whether the `block` that [`opened_block`] gives is an image or figure
@@ -242,264 +330,44 @@ fn loads_directive(block: &str) -> bool {
 
 /// The value of a directive's option on a `line` such as `:name: value`. A
 /// renderer can write it into a class or a `style`.
-fn option_value(line: &str) -> Option<&str> {
+pub(super) fn option_value(line: &str) -> Option<&str> {
     let (name, value) = line.strip_prefix(':')?.split_once(':')?;
     let is_name = !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
     is_name.then_some(value)
 }
 
-/// Whether an address could end `before`: some renderers read a code span
-/// that follows one directly as part of its link.
-fn in_address(before: &str) -> bool {
+/// Whether an address could end `before`.
+pub(super) fn in_address(before: &str) -> bool {
     let end = before.rsplit(|c| is_white(c) || c == '`').next();
     end.is_some_and(|end| {
         end.contains("://") || end.contains("www.") || (end.contains('<') && end.contains(':'))
     })
 }
 
+/// Whether the `mark` after `before` could stand in the link of an address:
+/// some renderers read a code span that follows one directly, or a quote
+/// after a backslash, as part of it.
+fn after_address(before: &str, mark: u8) -> bool {
+    (mark == b'`' || before.ends_with('\\')) && in_address(before)
+}
+
+/// Whether the `{` between `before` and `after` opens a list that may go on
+/// over lines wherever it stands.
+fn opens_list(before: &str, after: &str) -> bool {
+    after.starts_with([':', '@']) || before.ends_with(['`', ']'])
+}
+
 /// Whether the `(…)` at the start of `after` is a frame's source that is
-/// not certainly local.
+/// not certainly local. One that holds a bracket is not.
 fn loads_frame(after: &str) -> bool {
     after.strip_prefix('(').is_some_and(|source| {
-        !swept_value(source, |byte| matches!(byte, b' ' | b')' | b'\n')).is_some_and(local_source)
-    })
-}
-
-fn is_white(character: char) -> bool {
-    u8::try_from(character).is_ok_and(is_space)
-}
-
-/// What stands around an `=`.
-struct Attribute<'t> {
-    /// The text before it, without white space at the end.
-    before: &'t str,
-    /// The text after it.
-    after: &'t str,
-    /// It stands in a list in braces.
-    list: bool,
-    /// A name can start after any mark there, not only after white space or
-    /// a mark that ends a value.
-    apart: bool,
-}
-
-impl<'t> Attribute<'t> {
-    /// The end of the text before the `=` for which `part` holds.
-    fn name(&self, part: impl Fn(char) -> bool) -> &'t str {
-        let before = self.before;
-        before.rsplit(|c| !part(c)).next().unwrap_or_default()
-    }
-
-    /// Whether the value could stay open where the construct ends: it opens
-    /// with a `'`, or nothing stands before the end, so the quote the
-    /// renderer writes there opens it.
-    fn stays_open(&self) -> bool {
-        let value = self.after.trim_start_matches([' ', '\t', '\u{b}', '\u{c}']);
-        value.is_empty() || value.starts_with(['\'', ')', ']', '|', '>', '\n'])
-    }
-
-    /// Whether the attribute loads a remote address or runs a script, or,
-    /// when its value `stays_open`, could with what follows it. The bytes of
-    /// the value are taken from `budget`.
-    fn loads(&self, stays_open: bool, budget: &mut usize) -> bool {
-        let written =
-            self.name(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':' | '@'));
-        let name = self
-            .name(|c| c.is_ascii_alphanumeric() || (!self.apart && matches!(c, '-' | '_' | '.')))
-            .trim_start_matches(|c: char| !c.is_ascii_alphabetic());
-        let first = self
-            .before
-            .strip_suffix(written)
-            .is_some_and(|before| before.ends_with('{'));
-        self.is_library_name(written, first)
-            || self.loads_as(Loads::by_name(name), stays_open, false, budget)
-            || (self.list && self.loads_joined(stays_open, budget))
-    }
-
-    /// [`Self::loads`] for a list whose reader drops marks inside a name.
-    fn loads_joined(&self, stays_open: bool, budget: &mut usize) -> bool {
-        let marks = |c| is_white(c) || matches!(c, '"' | '\'' | '/' | '>');
-        // What stands after the brace or the last `=`.
-        let start = self.before.rfind(['=', '{']).map_or(0, |mark| mark + 1);
-        let key = &self.before[start..];
-        if !key.contains(marks) {
-            return false;
-        }
-        // Where a name can start, after each white space or at the brace, and
-        // the `"` before it.
-        let mut joined = String::with_capacity(key.len());
-        let mut starts = Vec::new();
-        if self.before[..start].ends_with('{') {
-            starts.push((0, 0));
-        }
-        let mut quotes = 0;
-        for character in key.chars() {
-            quotes += usize::from(character == '"');
-            if is_white(character) {
-                // A space ends a name unless it stands in quotes.
-                if character == ' ' && quotes == 0 {
-                    starts.clear();
-                }
-                starts.push((joined.len(), quotes));
-            } else if !marks(character) {
-                joined.push(character);
-            }
-        }
-        starts.dedup();
-        starts.into_iter().any(|(start, before)| {
-            let name = joined.get(start..).unwrap_or_default();
-            // The `:` a list may start with is not part of the name.
-            let plain = name.trim_start_matches(':');
-            let loads = if plain.len() > MAX_NAME_BYTES {
-                None
-            } else {
-                Loads::by_name(plain)
-            };
-            self.is_library_name(name, start == 0)
-                || self.loads_as(loads, stays_open, quotes > before, budget)
+        let value = swept_value(source, |byte| {
+            matches!(byte, b' ' | b')' | b'\n' | b'[' | b']')
+        });
+        value.is_none_or(|value| {
+            source[value.len()..].starts_with(['[', ']']) || !local_source(value)
         })
-    }
-
-    /// Whether an attribute that `loads` does. A `"` in its name makes it
-    /// `unclear` which braces of its value are quoted.
-    fn loads_as(
-        &self,
-        loads: Option<Loads>,
-        stays_open: bool,
-        unclear: bool,
-        budget: &mut usize,
-    ) -> bool {
-        let loads = match loads {
-            None => return false,
-            Some(Loads::ListAddress) if !self.list => return false,
-            Some(Loads::Script) => return true,
-            // A quote may still end the value before anything loads, but
-            // what it takes in is not known here.
-            Some(_) if stays_open => return true,
-            Some(loads) => loads,
-        };
-        let judge = |value: &str| match loads {
-            Loads::Style => loads_style(value),
-            Loads::Addresses => !local_source(value),
-            _ => !local_source(value) && !is_code(value),
-        };
-        let rest = self.after.trim_start_matches(is_white);
-        let value = match rest.bytes().next() {
-            Some(quote @ (b'"' | b'\'')) => swept_value(&rest[1..], |byte| byte == quote),
-            _ => swept_value(rest, |byte| is_space(byte) || byte == b'>'),
-        };
-        *budget = budget.saturating_sub(value.map_or(MAX_SWEPT_VALUE_BYTES, str::len));
-        if value.is_none_or(judge) {
-            return true;
-        }
-        if !self.list {
-            return false;
-        }
-        // A reader of lists may drop the quotes, and read a value that takes
-        // several words and lines, and a brace in them.
-        let Some(value) = list_value(rest, unclear) else {
-            return true;
-        };
-        *budget = budget.saturating_sub(value.len());
-        let value = value.replace(['"', '\''], "");
-        match loads {
-            Loads::Style | Loads::Addresses => judge(&value),
-            _ => value.split_whitespace().next().is_some_and(judge),
-        }
-    }
-
-    /// Whether a script library on the page reads the attribute `name`, which
-    /// may be the `first` of a list.
-    fn is_library_name(&self, name: &str, first: bool) -> bool {
-        if name == "_" {
-            return self.after.starts_with(['"', '\'']);
-        }
-        // A list may start with a `:` that is not part of the name. A library
-        // that takes it for one reads the value as code, which words are not.
-        if first && name.starts_with(':') {
-            let (value, end) = match self.after.strip_prefix('"') {
-                Some(value) => (swept_value(value, |byte| byte == b'"'), 2),
-                None => (
-                    swept_value(self.after, |byte| matches!(byte, b' ' | b'}')),
-                    0,
-                ),
-            };
-            let is_word = |c: char| c.is_ascii_alphanumeric() || " '-_%".contains(c);
-            if value.is_some_and(|value| {
-                let rest = self.after.get(value.len() + end..).unwrap_or_default();
-                value.chars().all(is_word) && rest.starts_with([' ', '}'])
-            }) {
-                return false;
-            }
-        }
-        !name.starts_with("::")
-            && LIBRARY_PREFIXES
-                .iter()
-                .any(|prefix| name.len() > prefix.len() && name.starts_with(prefix))
-    }
-}
-
-/// What an attribute does by its name.
-#[derive(Clone, Copy)]
-enum Loads {
-    /// It runs its value.
-    Script,
-    /// It reads its value as CSS.
-    Style,
-    /// It loads the addresses of its value.
-    Addresses,
-    /// It loads its value.
-    Address,
-    /// It loads its value where a renderer writes an image from a list.
-    ListAddress,
-}
-
-impl Loads {
-    fn by_name(name: &str) -> Option<Self> {
-        match name {
-            "srcdoc" => Some(Self::Script),
-            "style" => Some(Self::Style),
-            "srcset" | "imagesrcset" => Some(Self::Addresses),
-            "src" | "background" | "poster" => Some(Self::Address),
-            "href" => Some(Self::ListAddress),
-            // Event names are letters; the shortest have five (`oncut`).
-            // `oneof` is none, but common in code.
-            "oneof" => None,
-            _ => name
-                .strip_prefix("on")
-                .filter(|event| event.len() > 2 && event.bytes().all(|b| b.is_ascii_lowercase()))
-                .map(|_| Self::Script),
-        }
-    }
-}
-
-/// `rest` up to a `}` that no `"` before it quotes, or to the end of the
-/// paragraph; `None` when that is more than [`MAX_SWEPT_VALUE_BYTES`] away.
-/// Where it is `unclear` which braces are quoted, none ends it.
-fn list_value(rest: &str, unclear: bool) -> Option<&str> {
-    let mut quoted = false;
-    let mut before = b' ';
-    swept_value(rest, |byte| {
-        quoted ^= byte == b'"' && before != b'\\';
-        let ends = (byte == b'}' && !quoted && !unclear) || (byte == b'\n' && before == b'\n');
-        before = byte;
-        ends
     })
-}
-
-fn loads_style(value: &str) -> bool {
-    decode_html(value).is_none_or(|value| {
-        value.contains('(') && STYLE_LOADS.iter().any(|part| value.contains(part))
-    })
-}
-
-/// Whether one address could only be code: an expression in braces, or a
-/// path such as `file::open`. A browser reads neither as an address with an
-/// authority.
-fn is_code(value: &str) -> bool {
-    value.starts_with('{')
-        || value
-            .split_once("::")
-            .is_some_and(|(head, _)| head.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
 }
 
 #[cfg(test)]

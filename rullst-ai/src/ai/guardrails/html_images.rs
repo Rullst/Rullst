@@ -64,6 +64,10 @@ pub(super) fn has_remote_image(text: &str) -> bool {
         let Some(name) = opened_element(rest) else {
             continue;
         };
+        // Every pair to the end was read; only the rule for `image` is left.
+        if swept == text.len() && name != "image" {
+            continue;
+        }
         inspected += 1;
         if inspected > MAX_INSPECTED_TAGS {
             return true;
@@ -80,7 +84,8 @@ pub(super) fn has_remote_image(text: &str) -> bool {
             }
             swept = end;
         }
-        if swept == text.len() {
+        if name == "image" && end == text.len() {
+            // The tags after this one stand in it.
             return false;
         }
     }

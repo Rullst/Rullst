@@ -1,6 +1,6 @@
 //! Tests of the attribute reading of the image check.
 
-use super::{Attribute, has_remote_attribute};
+use super::has_remote_attribute;
 
 fn assert_all(texts: &[&str], loads: bool) {
     for text in texts {
@@ -71,8 +71,15 @@ fn reads_attributes_on_the_lines_that_open_a_block() {
         "::: a background=//e.x/a\nx\n:::",
         ".. note:: a background=//e.x/a",
         "1. .. note:: a background=//e.x/a",
+        "1. - 2) .. note:: a background=//e.x/a",
+        ">! .. note:: a background=//e.x/a",
+        ": >! ```js background=//e.x/a\nx",
+        ">! :a: b background=//e.x/a",
         "| a\" background=//e.x/a | b |\n|---|:--|\n",
         "| a background=//e.x/a |\n:-:\n",
+        "| a background=//e.x/a | b |\n|===|===|\n",
+        "| a background=//e.x/a | b |\n|---|---|x\n",
+        "a background=//e.x/a | b\n: == : | c\n",
         "> a\" background=//e.x/a | b\n> ---|---\n",
         ":name: a background=//e.x/a",
         ":a-1: a background=//e.x/a",
@@ -89,6 +96,9 @@ fn reads_attributes_on_the_lines_that_open_a_block() {
             "x ```\" onload=x",
             ". onload=x",
             "a onload=x\n:|:\n",
+            "a onload=x\n===\n",
+            "a onload=x\n| b | --- |\n",
+            "! ```js onload=x",
             "a onload=x\n- a\n",
             "a onload=x\n\n---\n",
             ":: onload=x",
@@ -125,6 +135,17 @@ fn reads_attribute_lists_in_braces() {
             "{:\nsrcset=//e.x/a}",
             "{: a\nb\nsrcset=//e.x/a}",
             "x {: a\nsrcset=//e.x/a}",
+            // Over lines after an `@`, and right after a code span or a
+            // label.
+            "x {@b\nsrcset=//e.x/a}",
+            "`a`{.b\nsrcset=//e.x/a}",
+            "[a]{.b\nsrcset=//e.x/a}",
+            // Past an escaped brace.
+            "x {: a\\}\nsrcset=//e.x/a}",
+            // Past a brace in quotes or in a comment.
+            "x {: b=\"}\"\nsrcset=//e.x/a}",
+            "x {: b='}'\nsrcset=//e.x/a}",
+            "x {: %}%\nsrcset=//e.x/a}",
             // Over lines in a paragraph that starts with one.
             "{a\nsrcset=//e.x/a}",
             "x\n\n{a\nsrcset=//e.x/a}",
@@ -136,11 +157,12 @@ fn reads_attribute_lists_in_braces() {
         &[
             "`a`{b} srcset=//e.x/a",
             "srcset=//e.x/a {b}",
-            "`a`{b\nsrcset=//e.x/a}",
+            "`a` {b\nsrcset=//e.x/a}",
             "x srcset=//e.x/a}",
             "x\n{a\nsrcset=//e.x/a}",
             "a{b\nsrcset=//e.x/a}",
             "{a\n} srcset=//e.x/a",
+            "{: b=\"it's 'c'\" % '%\n} srcset=//e.x/a",
             "x {srcset=//e.x/a",
             "`a`{srcset=l.png}",
             "`a`{srcset=l.png} //e.x/a",
@@ -158,95 +180,6 @@ fn reads_attribute_lists_in_braces() {
 }
 
 #[test]
-fn drops_marks_in_a_list_as_its_readers_do() {
-    let value = |length: usize, tail: &str| format!("{{src=a {}{tail}", "b".repeat(length));
-    assert_all(
-        &[
-            // In a name.
-            "{on\"cut=x}",
-            "{on'cut=x}",
-            "{on/cut=x}",
-            "{on>cut=x}",
-            "{on\tcut=x}",
-            "{: o\"nc\"ut=x}",
-            "{:on\"cut=x}",
-            "{b=c on\"cut=x}",
-            "{b\nsr\"c=//e.x/a}",
-            "{x-\"a=b}",
-            &format!("{{on\"{}=x}}", "a".repeat(super::MAX_NAME_BYTES - 2)),
-            // A space in quotes is dropped as well.
-            "{\"on cut=x}",
-            "{b \"src set=//e.x/a}",
-            // In a value.
-            "{src=\"\"//e.x/a}",
-            "{src=\" \"//e.x/a}",
-            "{src=''//e.x/a}",
-            "{srcset=\"a\", //e.x/a}",
-            "{srcset=\"}, \"//e.x/a}",
-            "{srcset=\"a\\\"}, \"//e.x/a}",
-            "{src\"set=\"\"a}, //e.x/a}",
-            "{\"srcset=\"\"a}, //e.x/a}",
-            "{\"src set=\"\"a}, //e.x/a}",
-            "{: srcset=a,\n//e.x/a}",
-            "{style=\";\"background:url(//e.x/a)}",
-            "{style=\"background:u\"rl(//e.x/a)}",
-            &value(4_095, "}"),
-            &value(4_094, "\n\nb}"),
-        ],
-        true,
-    );
-    assert_all(
-        &[
-            "on\"cut=x",
-            "[a](l on\"cut=x)",
-            "{b on cut=x}",
-            "{b\" on1cut=x}",
-            "{on\"cut2=x}",
-            &format!("{{on\"{}=x}}", "a".repeat(super::MAX_NAME_BYTES - 1)),
-            "{on\"cu=x}",
-            "{on\"cut 1b=x}",
-            "{x\"on cut=x}",
-            "{b=\"on cut\" d=x}",
-            "{s\"rc=l.png}",
-            "{src=\"l.png\" alt=\"b: c\"}",
-            "{: srcset=a,\n\n//e.x/a}",
-            &value(4_094, "}"),
-            &value(4_093, "\n\nb}"),
-        ],
-        false,
-    );
-}
-
-/// The `:` some lists start with is not a name's unless its value is code.
-#[test]
-fn reads_a_colon_that_starts_a_list() {
-    assert_all(
-        &[
-            "[a](l){:b=\"c(1)\"}",
-            "[a](l){:b=c(1)}",
-            "[a](l){:b=\"\"c(1)}",
-            "[a](l){:b=\"c\"(1)}",
-            "[a](l){c :b=\"c\"}",
-            "[a](l){: :b=\"c\"}",
-            "[a](l :b=\"c\")",
-            &format!("{{:b={}}}", "c".repeat(4_097)),
-        ],
-        true,
-    );
-    assert_all(
-        &[
-            "[a](l){:target=\"_blank\"}",
-            "[a](l){:rel=\"nofollow noopener\" b=c}",
-            "[a](l){:width=50% b=c}",
-            "[a](l){:wid\"th=50% b=c}",
-            "[a](l){: width=\"50%\" height=\"9px\"}",
-            &format!("{{:b={}}}", "c".repeat(4_096)),
-        ],
-        false,
-    );
-}
-
-#[test]
 fn reads_attributes_after_a_code_span_in_an_address() {
     assert_all(
         &[
@@ -254,6 +187,7 @@ fn reads_attributes_after_a_code_span_in_an_address() {
             "a www.a.b`x srcset=//e.x/a`",
             "<mailto:a`x\" srcset=//e.x/a`>",
             "`a`https://a.b`x\nsrcset=//e.x/a`",
+            "<https://a.b/\\\"srcset=//e.x/a>",
         ],
         true,
     );
@@ -262,6 +196,8 @@ fn reads_attributes_after_a_code_span_in_an_address() {
             "https://a.b/ `x` srcset=//e.x/a",
             "srcset=//e.x/a https://a.b/`x`",
             "a:`x` srcset=//e.x/a",
+            "<https://a.b/\"srcset=//e.x/a>",
+            "a\\\" srcset=//e.x/a",
             "<a`x` srcset=//e.x/a",
             "www.a.b https:``x` srcset=//e.x/a",
             "https://a.b/`x`\n\nsrcset=//e.x/a",
@@ -318,7 +254,18 @@ fn reads_image_directives_and_their_options() {
 
 #[test]
 fn reads_an_embedded_frame() {
-    assert_all(&["&[9,9,a](//e.x/a)", "&[9,9,a\n](https://e.x/a)"], true);
+    assert_all(
+        &[
+            "&[9,9,a](//e.x/a)",
+            "&[9,9,a\n](https://e.x/a)",
+            "&[[b,9,a](c)](//e.x/a)",
+            "&[9,9,[a](//e.x/a)",
+            // A source with a bracket is not read further.
+            "&[9,9,a](l[)",
+            "&[9,9,a](l])",
+        ],
+        true,
+    );
     assert_all(
         &[
             "&[9,a](//e.x/a)",
@@ -329,94 +276,10 @@ fn reads_an_embedded_frame() {
             "&[9,9,a]: //e.x/a",
             // The commas of one label do not count for the next.
             "&[9,9,a] [b](//e.x/a)",
+            "&[9,[9,a](b)] (//e.x/a)",
         ],
         false,
     );
-}
-
-#[test]
-fn judges_the_attribute_by_name_and_value() {
-    let refused = [
-        "src=//e.x/a",
-        "src = \n//e.x/a",
-        "srcset=\"l.png 1x, //e.x/a 2x\"",
-        "imagesrcset=//e.x/a",
-        "background=//e.x/a",
-        "poster=//e.x/a",
-        "srcdoc=x",
-        "srcset=\"{a, //e.x/a\"",
-        "srcset=a::b,//e.x/a",
-        "src=a.b::c",
-        "src=ht&#116;ps:&#58;//e.x/a",
-        "style=\"{a:url(//e.x/a)\"",
-        "oncut=x",
-        "onload = x",
-        "src='//e.x/a",
-        "style=\"background:url(//e.x/a)\"",
-        "style=\"background:image-set('//e.x/a' 1x)\"",
-        "style=\"background:u\\72l(//e.x/a)\"",
-        "style=\"background:u/**/rl(//e.x/a)\"",
-        "style=\"background:ur&#108;(//e.x/a)\"",
-        "b=c/src=//e.x/a",
-        "b='c'src=//e.x/a",
-        "-src=//e.x/a",
-        "src=data:a",
-        // What follows an open value is not known here.
-        "onload=>",
-        "style=>",
-        "srcset=\n",
-        // Names a library on the page reads.
-        "x-init=a",
-        "hx-get=/a",
-        "data-hx-get=/a",
-        "v-on:a=b",
-        "ng-init=a",
-        "sse-connect=/a",
-        "ws-connect=/a",
-        "@click=a",
-        ":src=a",
-        "_=\"on load\"",
-    ];
-    let accepted = [
-        "src=l.png",
-        "src=\"l.png\"",
-        "src",
-        "data-src=//e.x/a",
-        "a_src=//e.x/a",
-        "title=//e.x/a",
-        "on_delete=x",
-        "onto=x",
-        "on=x",
-        "once1=x",
-        "oneof=x",
-        "src={a::b(//e.x)}",
-        "src=file::open(a)",
-        "src=a_1::b:c",
-        "poster=\"{a::b}\"",
-        "x.onload=x",
-        "style=\"color:red\"",
-        "style=\"width:calc(1px)\"",
-        "style=\"content:'url'\"",
-        "title=>",
-        "_=x",
-        "a_=\"x\"",
-        "hx-=a",
-        "ax-b=a",
-        "::V=a",
-        "@=a",
-    ];
-    for (attribute, loads) in refused
-        .iter()
-        .map(|a| (a, true))
-        .chain(accepted.iter().map(|a| (a, false)))
-    {
-        for text in [
-            format!("[a](l 't\" {attribute} x"),
-            format!("![x\" {attribute} ](l.png)"),
-        ] {
-            assert_eq!(has_remote_attribute(&text), loads, "{text:?}");
-        }
-    }
 }
 
 #[test]
@@ -477,25 +340,6 @@ fn an_open_value_reaches_the_whole_text() {
     );
 }
 
-/// Attributes repeated inside one value are judged up to the bound.
-#[test]
-fn overlapping_values_are_judged_up_to_the_bound() {
-    // `n` values of 5n, 5(n - 1), … 5 bytes less the name and `=`.
-    let nested = |n: usize| "src=/".repeat(n);
-    let judged = |n: usize| (1..=n).map(|k| 5 * k - 4).sum::<usize>();
-    let bound = |n: usize| 2 * 5 * n + super::MAX_JUDGED_BYTES;
-    let last = (1..).take_while(|n| judged(*n) < bound(*n)).last().unwrap();
-    assert!(!has_remote_attribute(&nested(last)));
-    assert!(has_remote_attribute(&nested(last + 1)));
-    // A value too long to judge counts as well.
-    let long = format!("src={} ", "a".repeat(4_097));
-    let count = |n: usize| long.repeat(n) + &"src=".repeat(2_000);
-    assert!(!has_remote_attribute(&long.repeat(8)));
-    assert!(has_remote_attribute(&count(1)));
-    // Values that do not overlap never reach it.
-    assert!(!has_remote_attribute(&"src=/ ".repeat(50_000)));
-}
-
 #[test]
 fn line_ends_and_quote_marks_are_read_as_renderers_do() {
     assert_all(
@@ -514,35 +358,46 @@ fn line_ends_and_quote_marks_are_read_as_renderers_do() {
             "[a](l\n\t\nonload=x)",
             "[a](l\n\u{c}\nonload=x)",
             "[a](l\n \u{b}\nonload=x)",
+            // Nor do carriage returns, which one renderer reads as spaces.
+            "[a](l\" x\r\ronload=x)",
+        ],
+        true,
+    );
+    assert_all(
+        &["[a](l)\r\n\r\n\"b onload=x", "> [a](l)\n\n> onload=x"],
+        false,
+    );
+}
+
+/// One renderer drops backslashes and decodes decimal references in what it
+/// writes: they give attributes, but no line, label, list or code.
+#[test]
+fn reads_what_a_renderer_decodes_as_text() {
+    assert_all(
+        &[
+            "![a](l\"on\\load=x)",
+            "![a](l&#34; &#111;nload=x)",
+            "![a](l&#34; &#79;NLOAD=x)",
+            "![a](l\"&#10;&#10;/onload\\=x)",
+            "![a](l\\\"&#10;&#10;\\onload=x)",
+            "[a](l){: &#10;&#10; on\\load=x}",
+            "[a](l){: &#125; on\\load=x}",
+            "[a](l){: \\}\non\\load=x}",
+            "```&#34;&#10;&#115;rcset=//e.x/a\nx\n```",
+            "#[a&#34;&#93; &#115;rcset=//e.x/a]",
+            "[a&#96;](l&#34; &#96; &#111;nload=x&#96;)",
+            // An open value takes in an attribute anywhere.
+            "[a](l\" b\\=')\n\n`' onload\\=x`",
         ],
         true,
     );
     assert_all(
         &[
-            "[a](l)\r\r\"b onload=x",
-            "[a](l)\r\n\r\n\"b onload=x",
-            "> [a](l)\n\n> onload=x",
+            "x &#91;a](l on\\load=x)",
+            "x &#123;on\\load=x&#125;",
+            "x\\{on\\load=x\\}",
+            "`[a](l)`\n\nx &#34; &#111;nload=x",
         ],
         false,
     );
-}
-
-/// A value that stays open is one a renderer's own quote can end.
-#[test]
-fn an_open_value_is_told_by_its_first_character() {
-    let stays_open = |after| {
-        Attribute {
-            before: "a",
-            after,
-            list: false,
-            apart: false,
-        }
-        .stays_open()
-    };
-    for after in ["", " \t", "'b'", ")", "]", "|", ">", "\nb", " \u{b}\u{c}'"] {
-        assert!(stays_open(after), "{after:?}");
-    }
-    for after in ["b", "\"b\"", " b", "}", "`"] {
-        assert!(!stays_open(after), "{after:?}");
-    }
 }

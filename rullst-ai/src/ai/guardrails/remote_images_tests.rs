@@ -65,7 +65,7 @@ fn an_image_in_any_reading_refuses_a_long_text() {
 }
 
 #[test]
-fn a_long_text_without_an_image_is_judged_as_before() {
+fn a_long_text_without_an_image_is_not_refused_for_its_length() {
     for head in [
         "[link](https://example.invalid/x) and [r]\n\n[r]: https://example.invalid/r",
         "! [not an image](https://example.invalid/x)\n\n<imgx src=//example.invalid/x>",
@@ -326,6 +326,8 @@ fn an_attribute_written_from_a_label_is_refused_in_every_reading() {
         "[x&#34; srcset=&#34;//example.invalid/x](l)",
         "[x\" src\\set=\"//example.invalid/x](l)",
         "[x&#34; src\u{2}set=&#34;//example.invalid/x](l)",
+        "[x\" srcset=\u{f8ff}//example.invalid/x](l)",
+        "![x](\u{f8ff}//example.invalid/x)",
     ] {
         for bytes in [256, MAX_READ_BYTES + 1] {
             assert_eq!(threat(&padded(head, bytes)), BLOCKED, "{head:?} {bytes}");

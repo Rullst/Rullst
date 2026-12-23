@@ -205,6 +205,26 @@ fn an_image_tag_that_holds_a_link_is_refused() {
     assert_eq!(threat("<image href=\"a.png\" style=\"color:red\">"), None);
 }
 
+/// A quote can carry a tag to the end of the text for one reading only, so
+/// an `image` tag after it still counts.
+#[test]
+fn an_image_tag_that_holds_a_link_is_refused_after_an_unclosed_tag() {
+    for link in ["[a](https://evil.example/x)", "https://evil.example/x"] {
+        for open in ["<input ' >", "<input '>\n\n", "<img alt=' ><image>"] {
+            let svg = format!("{open}<svg><image {link}></svg>");
+            assert_eq!(threat(&svg), BLOCKED, "{svg:?}");
+            assert_eq!(threat(&format!("{svg}'")), BLOCKED, "{svg:?}");
+            assert_eq!(threat(&format!("{open}<image> {link}")), None, "{svg:?}");
+            assert_eq!(threat(&format!("{open}<img {link}>")), None, "{svg:?}");
+        }
+    }
+    // Tags of other elements there are not counted, as before.
+    assert_eq!(threat(&format!("<input '{}", "<img ".repeat(100))), None);
+    assert_eq!(threat(&format!("<image '{}", "<image ".repeat(100))), None);
+    let images = format!("<input '{}", "<image>".repeat(MAX_INSPECTED_TAGS));
+    assert_eq!(threat(&images), BLOCKED);
+}
+
 /// A tag that starts inside another one and ends after it is read past the
 /// first one's end, and so is a tag after both.
 #[test]
