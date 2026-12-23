@@ -463,11 +463,15 @@ must be protected by the host against adversarial rename races.
 `StatefulChat<M>` uses static dispatch over the `ChatMemory` contract. It loads
 bounded recent history, performs the normal guarded provider call, then appends
 the user and assistant messages atomically. Every conversation is selected by a
-trusted `TenantContext` plus a validated `ConversationId`. Stored history is
-replayed through the guardrail on every turn, so a response the guardrail would
-block (for example a quoted injection phrase or a Markdown image URL) is
-rejected as `StatefulChatError::Generation(AiError::BlockedByFirewall(_))` and
-neither message is stored.
+trusted `TenantContext` plus a validated `ConversationId`. A new message or a
+response the guardrail refuses (for example a quoted injection phrase or a
+Markdown image URL) is rejected as
+`StatefulChatError::Generation(AiError::BlockedByFirewall(_))` and neither
+message is stored. Stored history passes the guardrail again on every turn;
+since 13.1.0-rc.2 an entry it refuses, such as one an earlier version stored, is
+replaced in the request by a fixed placeholder with the same role and the turn
+goes on. An application that keeps its own history marks the messages it sends
+again with `Message::stored()` for the same behaviour.
 
 `InMemoryChatMemory` is a deterministic bounded offline implementation. The
 opt-in `sql-memory` feature adds `SqlChatMemory` for SQLite, PostgreSQL, MySQL,

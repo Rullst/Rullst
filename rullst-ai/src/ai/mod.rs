@@ -68,13 +68,25 @@ pub use vector::{VectorDocument, VectorIndex, cosine_similarity};
 pub use vision::{LocalImagePolicy, MAX_VISION_IMAGE_BYTES, VisionInputError};
 
 /// A message in a chat completion prompt context.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+///
+/// Two messages are equal when their role and content are; the mark of
+/// [`Message::stored`] counts neither for equality nor in the serialized form.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, Eq)]
 #[non_exhaustive]
 pub struct Message {
     /// The message role: `system`, `user`, or `assistant`.
     pub role: String,
     /// The textual message content.
     pub content: String,
+    /// Set by [`Message::stored`].
+    #[serde(skip)]
+    stored: bool,
+}
+
+impl PartialEq for Message {
+    fn eq(&self, other: &Self) -> bool {
+        self.role == other.role && self.content == other.content
+    }
 }
 
 /// Level of JSON response support exposed by a provider transport.
@@ -194,31 +206,58 @@ impl Message {
         Self {
             role: role.into(),
             content: content.into(),
+            stored: false,
         }
     }
 
     /// Creates a system instruction message.
     pub fn system(content: impl Into<String>) -> Self {
-        Self {
-            role: "system".to_string(),
-            content: content.into(),
-        }
+        Self::new("system", content)
     }
 
     /// Creates a user message.
     pub fn user(content: impl Into<String>) -> Self {
-        Self {
-            role: "user".to_string(),
-            content: content.into(),
-        }
+        Self::new("user", content)
     }
 
     /// Creates an assistant response message.
     pub fn assistant(content: impl Into<String>) -> Self {
-        Self {
-            role: "assistant".to_string(),
-            content: content.into(),
-        }
+        Self::new("assistant", content)
+    }
+
+    /// Marks a message of an earlier turn that the application stored and now
+    /// sends again (since 13.1.0-rc.2).
+    ///
+    /// The guardrail judges it like any other message. When it refuses the
+    /// text, the request goes on with a fixed placeholder of the same role in
+    /// its place, instead of failing with [`AiError::BlockedByFirewall`]: a
+    /// text stored before the guardrail learned to refuse it would otherwise
+    /// fail every later turn of its conversation. The refused text does not
+    /// reach the provider, and a `tracing` event of target
+    /// `rullst_ai::guardrail` gives the reason code and the number of
+    /// messages replaced, without their text.
+    ///
+    /// The mark never applies to the new part of a request: the last `user`
+    /// message and everything after it still fail the call when refused, and
+    /// so does the whole request when it holds no `user` message. Do not mark
+    /// instructions the application writes itself; a refusal of those should
+    /// be an error.
+    ///
+    /// ```
+    /// use rullst_ai::Message;
+    ///
+    /// let request = [
+    ///     Message::system("Answer concisely."),
+    ///     Message::user("How do I show a logo?").stored(),
+    ///     Message::assistant("Use an `img` element.").stored(),
+    ///     Message::user("And a caption?"),
+    /// ];
+    /// assert_eq!(request[1], Message::user("How do I show a logo?"));
+    /// ```
+    #[must_use]
+    pub fn stored(mut self) -> Self {
+        self.stored = true;
+        self
     }
 }
 

@@ -41,6 +41,15 @@ impl ChatBuilder {
         self
     }
 
+    /// Appends a message built by the caller, which keeps its
+    /// [`Message::stored`] mark (since 13.1.0-rc.2). A role other than
+    /// `system`, `user` or `assistant` fails the call with
+    /// [`AiError::InvalidMessageRole`].
+    pub fn message(mut self, message: Message) -> Self {
+        self.messages.push(message);
+        self
+    }
+
     /// Applies mandatory guardrails and dispatches the conversation.
     pub async fn send(self) -> Result<String, AiError> {
         let messages = prepare_messages(&self.messages)?;

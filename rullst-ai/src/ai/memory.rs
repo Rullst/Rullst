@@ -123,7 +123,7 @@ impl ChatMemoryEntry {
         }
         Ok(Self {
             sequence,
-            message: Message { role, content },
+            message: Message::new(role, content).stored(),
             created_at_epoch,
         })
     }
@@ -133,7 +133,9 @@ impl ChatMemoryEntry {
         self.sequence
     }
 
-    /// Portable provider message.
+    /// Portable provider message, marked as [`Message::stored`] (since
+    /// 13.1.0-rc.2), so an application that builds its own request from the
+    /// history gets the replay behaviour of [`StatefulChat::send`].
     pub fn message(&self) -> &Message {
         &self.message
     }
@@ -450,12 +452,16 @@ where
     /// A competing writer causes `RevisionConflict`; Rullst does not automatically
     /// repeat the provider call because that could duplicate cost or side effects.
     ///
-    /// Stored history is replayed through the mandatory guardrail on every later
-    /// turn. A provider response that the guardrail would block is therefore
+    /// A user message or a provider response that the guardrail refuses is
     /// rejected with [`StatefulChatError::Generation`] carrying
-    /// [`AiError::BlockedByFirewall`] and neither half of the exchange is
-    /// persisted, so one response cannot make the conversation unusable. An
-    /// empty or oversized response is likewise a `Generation` failure.
+    /// [`AiError::BlockedByFirewall`], and neither half of the exchange is
+    /// persisted. An empty or oversized response is likewise a `Generation`
+    /// failure.
+    ///
+    /// Stored history passes the guardrail again on every turn. An entry it
+    /// refuses, such as one an earlier version stored, is replaced in the
+    /// request by a fixed placeholder and the turn goes on (since
+    /// 13.1.0-rc.2; see [`Message::stored`]). The stored entry is unchanged.
     pub async fn send(
         &self,
         tenant: &TenantContext,
@@ -467,11 +473,7 @@ where
         let history = self.memory.history(tenant, conversation).await?;
         let mut builder = self.client.chat();
         for entry in history.entries() {
-            builder = match entry.message().role.as_str() {
-                "user" => builder.user(entry.message().content.clone()),
-                "assistant" => builder.assistant(entry.message().content.clone()),
-                _ => return Err(ChatMemoryError::CorruptHistory.into()),
-            };
+            builder = builder.message(entry.message().clone());
         }
         let response = builder
             .user(user.clone())
