@@ -31,6 +31,10 @@ pub enum OtaError {
     /// Bytes given to `OtaManifest::from_signing_bytes` are not one canonical
     /// manifest. Added in 13.0.0-alpha.5.
     MalformedManifest,
+    /// `OtaManager::resume_committed_update` got a manifest other than the one
+    /// whose rollback counter the store committed last, or the store records
+    /// no committed manifest. Added in 13.1.
+    NotTheCommittedUpdate,
 }
 
 impl fmt::Display for OtaError {
@@ -70,6 +74,9 @@ impl fmt::Display for OtaError {
                 formatter.write_str("OTA manifest signing buffer could not be allocated")
             }
             Self::MalformedManifest => formatter.write_str("OTA manifest bytes are malformed"),
+            Self::NotTheCommittedUpdate => {
+                formatter.write_str("the store did not record this manifest as its last commit")
+            }
         }
     }
 }

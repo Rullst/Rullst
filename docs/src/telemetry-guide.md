@@ -44,7 +44,7 @@ event-loop latency distribution.
 Mount the metrics router explicitly:
 
 ```rust
-use axum::Router;
+use rullst::web::axum::Router;
 use rullst_core::radar::radar_metrics_router;
 
 let app = Router::new().merge(radar_metrics_router()); // GET /metrics

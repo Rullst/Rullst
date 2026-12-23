@@ -2,7 +2,8 @@ use super::{BunnyConfig, signatures::sha, wire};
 use crate::{
     ListQuery, MediaError as Error, Metadata, PlaybackGrant, PlaybackKind, Processing,
     ProviderBinding, ProviderMode, Reference, RemoteVideo, UploadGrant, VideoId, VideoPage,
-    VideoProvider, provider::marker_valid,
+    VideoProvider,
+    provider::{CreateFailure, marker_valid},
 };
 use reqwest::{
     Client, Method, Url,
@@ -112,6 +113,17 @@ impl BunnyStream {
         path: &str,
         body: Option<serde_json::Value>,
     ) -> Result<T, Error> {
+        Ok(self.request_reporting_unsent(method, path, body).await?)
+    }
+
+    /// `request`, telling a connection that never opened (refused, name not
+    /// resolved, TLS failure, connect timeout) from every later failure.
+    async fn request_reporting_unsent<T: DeserializeOwned>(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<serde_json::Value>,
+    ) -> Result<T, CreateFailure> {
         let mut key = HeaderValue::from_str(&self.config.credentials.api)
             .map_err(|_| Error::Configuration)?;
         key.set_sensitive(true);
@@ -123,13 +135,19 @@ impl BunnyStream {
         if let Some(body) = body {
             request = request.json(&body);
         }
-        let mut response = request.send().await.map_err(|_| Error::Unavailable)?;
+        let mut response = request.send().await.map_err(|error| {
+            if error.is_connect() {
+                CreateFailure::unsent(Error::Unavailable)
+            } else {
+                Error::Unavailable.into()
+            }
+        })?;
         match response.status().as_u16() {
             200 => (),
-            404 => return Err(Error::NotFound),
-            429 | 500..=599 => return Err(Error::Unavailable),
-            400..=499 => return Err(Error::Rejected),
-            _ => return Err(Error::Protocol),
+            404 => return Err(Error::NotFound.into()),
+            429 | 500..=599 => return Err(Error::Unavailable.into()),
+            400..=499 => return Err(Error::Rejected.into()),
+            _ => return Err(Error::Protocol.into()),
         }
         if !response
             .headers()
@@ -142,16 +160,16 @@ impl BunnyStream {
             })
             || response.content_length().is_some_and(|n| n > 1_048_576)
         {
-            return Err(Error::Protocol);
+            return Err(Error::Protocol.into());
         }
         let mut bytes = Vec::new();
         while let Some(chunk) = response.chunk().await.map_err(|_| Error::Unavailable)? {
             if chunk.len() > 1_048_576usize.saturating_sub(bytes.len()) {
-                return Err(Error::Protocol);
+                return Err(Error::Protocol.into());
             }
             bytes.extend_from_slice(&chunk);
         }
-        serde_json::from_slice(&bytes).map_err(|_| Error::Protocol)
+        Ok(serde_json::from_slice(&bytes).map_err(|_| Error::Protocol)?)
     }
 
     pub(super) async fn read<T: DeserializeOwned>(&self, path: &str) -> Result<T, Error> {
@@ -191,8 +209,12 @@ impl VideoProvider for BunnyStream {
     }
 
     async fn create(&self, marker: &str) -> Result<RemoteVideo, Error> {
+        Ok(self.create_reporting_unsent(marker).await?)
+    }
+
+    async fn create_reporting_unsent(&self, marker: &str) -> Result<RemoteVideo, CreateFailure> {
         if !marker_valid(marker) {
-            return Err(Error::InvalidInput);
+            return Err(Error::InvalidInput.into());
         }
         if self.binding.mode == ProviderMode::Offline {
             let hash = sha(&[marker]);
@@ -215,13 +237,13 @@ impl VideoProvider for BunnyStream {
             };
             let mut map = self.offline.lock().map_err(|_| Error::Storage)?;
             if map.len() >= 10_000 {
-                return Err(Error::Capacity);
+                return Err(Error::Capacity.into());
             }
             map.entry(id).or_insert_with(|| video.clone());
             return Ok(video);
         }
         let response: wire::Video = self
-            .request(
+            .request_reporting_unsent(
                 Method::POST,
                 &self.path(None),
                 Some(serde_json::json!({"title":marker})),
@@ -229,7 +251,7 @@ impl VideoProvider for BunnyStream {
             .await?;
         let video = response.checked(self.binding.library)?;
         if video.title != marker || video.processing != Processing::AwaitingUpload {
-            return Err(Error::Protocol);
+            return Err(Error::Protocol.into());
         }
         Ok(video)
     }

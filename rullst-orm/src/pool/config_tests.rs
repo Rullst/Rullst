@@ -38,6 +38,11 @@ fn the_default_config_keeps_the_pool_size_and_the_query_timeout() {
     assert_eq!(config.max_connections(), None);
     assert_eq!(config.query_timeout_secs(), None);
     assert_eq!(config.single_statement_save(), None);
+    assert_eq!(config.strict_transactions(), None);
+    for enabled in [false, true] {
+        let chosen = OrmConfig::default().with_strict_transactions(enabled);
+        assert_eq!(chosen.strict_transactions(), Some(enabled));
+    }
     assert!(config.validate().is_ok());
     let options = config.pool_options(crate::RullstPoolOptions::new());
     assert_eq!(options.get_max_connections(), 10, "SQLx's default");

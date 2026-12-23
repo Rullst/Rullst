@@ -305,3 +305,27 @@ fn names_that_contain_digits_and_words_after_plain_numbers_are_read_as_before() 
         );
     }
 }
+
+#[test]
+fn an_empty_literal_ends_at_its_second_quote() {
+    for sql in [
+        "SELECT ''",
+        "SELECT '' AS a, '' AS b",
+        "SELECT name FROM users WHERE name <> '' OR name = ''''",
+    ] {
+        assert_eq!(validate_read_only_sql(sql).as_deref(), Ok(sql));
+    }
+    // What follows an empty literal is read as SQL, not as more text of it.
+    assert_eq!(
+        refused("SELECT '' INTO t WHERE a = 'x'"),
+        SqlGuardError::ForbiddenKeyword("into".to_string())
+    );
+    assert_eq!(refused("SELECT '' -- '"), SqlGuardError::CommentsDisallowed);
+}
+
+#[test]
+fn a_statement_that_starts_with_an_operator_is_refused() {
+    for sql in ["- 1", "/ 1", "* / 1", "*"] {
+        assert_eq!(refused(sql), SqlGuardError::NotReadOnly, "{sql}");
+    }
+}

@@ -33,7 +33,8 @@ fn every_reading_can_refuse_on_its_own() {
     let image = "![a](//example.invalid/x)";
     assert!(has_remote_image(image, "", ""));
     assert!(has_remote_image("", image, ""));
-    assert!(has_remote_image("", "", image));
+    // The lowercased text is the HTML reader's.
+    assert!(has_remote_image("", "", "<img src=//example.invalid/x>"));
     assert!(!has_remote_image("", "", ""));
     assert!(!has_remote_image("plain", "text", ""));
 }

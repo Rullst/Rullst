@@ -83,6 +83,42 @@ fn a_long_text_without_an_image_is_judged_as_before() {
     );
 }
 
+/// Texts a renderer shows as a remote image that the bracket reader finds
+/// only in a reading of the text (a title given back on its own line, a
+/// definition step, the blank lines of a list, U+2424).
+const JOINED: &[&str] = &[
+    "[l]: /u\n\n\"!\"\n[a](https://evil.example/x)",
+    "[l]: /u\n\n\"![a]\"\n[r]\n\n[r]: https://evil.example/x",
+    "[l]: /u\n\n(![a])\n(https://evil.example/x)",
+    "[l]: /u\n\n|!|\n[a](https://evil.example/x)",
+    "![a]\n[l]: /local\n|t|\n[r]\n\n[r]: https://evil.example/x",
+    "[x]: y ![a]\n[l]: /local\n[r]\n\n[r]: https://evil.example/x",
+    "[]: ![a]\n[l]: /local\n[r]\n\n[r]: https://evil.example/x",
+    "![a]\n[l]: /local\n[r]: x y\n\n[r]: https://evil.example/x",
+    "- x\n> q\n- ![a] y\n\n- z\n\n[b](https://evil.example/x)",
+    "![a] x\n[l]:\n[m]: /u\nw\n\n[c](https://evil.example/x)",
+    "[r]: https://evil.example/x\n\n![b]\u{2424}[r]",
+];
+
+#[test]
+fn a_long_text_whose_image_only_a_reading_shows_is_refused() {
+    for text in JOINED {
+        assert!(markdown_images::could_hold_image(text), "{text:?}");
+        assert_eq!(threat(text), BLOCKED, "{text:?}");
+        assert_eq!(
+            threat(&padded(text, MAX_READ_BYTES + 1)),
+            BLOCKED,
+            "{text:?}"
+        );
+    }
+    // Without a definition, or a line that ends with the `!`, a title
+    // cannot make one.
+    assert!(!markdown_images::could_hold_image(
+        "[l]: /u\n\n\"!\"x\n[a](b)"
+    ));
+    assert!(!markdown_images::could_hold_image("\"!\"\n[a](b)"));
+}
+
 #[test]
 fn the_html_reader_names_the_tags_it_judges() {
     for text in [
@@ -178,6 +214,11 @@ const PIECES: &[&str] = &[
     "]]",
     "<!--",
     "-->",
+    // A title given back on its own line joins its `!` to a `[`.
+    "[l]: /u\n\n",
+    "\"!\"\n",
+    "|!|\n",
+    "[a](https://evil.example/x)",
 ];
 
 proptest! {

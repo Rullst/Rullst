@@ -196,7 +196,9 @@ admission. Active claims are never evicted to admit new work. Webhooks
 use constant-time cryptographic verification where applicable:
 
 ```rust
-use axum::{body::Bytes, http::HeaderMap, response::IntoResponse};
+use rullst::body::Bytes;
+use rullst::http::{HeaderMap, StatusCode};
+use rullst::response::IntoResponse;
 use rullst_capital::providers::stripe::StripeProvider;
 use rullst_capital::BillingProvider;
 use std::collections::HashMap;
@@ -204,7 +206,7 @@ use std::collections::HashMap;
 pub async fn handle_stripe_webhook(
     headers: HeaderMap,
     body: Bytes,
-) -> Result<impl IntoResponse, axum::http::StatusCode> {
+) -> Result<impl IntoResponse, StatusCode> {
     let stripe = StripeProvider::new(
         "sk_live_api_key",
         "whsec_your_webhook_signing_secret",
@@ -213,7 +215,7 @@ pub async fn handle_stripe_webhook(
     let signature = headers
         .get("Stripe-Signature")
         .and_then(|v| v.to_str().ok())
-        .ok_or(axum::http::StatusCode::BAD_REQUEST)?;
+        .ok_or(StatusCode::BAD_REQUEST)?;
 
     let provider_headers = HashMap::from([(
         "stripe-signature".to_string(),
@@ -223,14 +225,14 @@ pub async fn handle_stripe_webhook(
     // Verifies the provider signature and timestamp before parsing the event.
     let event = stripe
         .handle_webhook(&body, &provider_headers)
-        .map_err(|_| axum::http::StatusCode::UNAUTHORIZED)?;
+        .map_err(|_| StatusCode::UNAUTHORIZED)?;
 
     println!(
         "Verified subscription {} with status {:?}",
         event.subscription_id,
         event.status,
     );
-    Ok(axum::http::StatusCode::OK)
+    Ok(StatusCode::OK)
 }
 ```
 

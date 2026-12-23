@@ -196,7 +196,7 @@ impl MachineRequestVerifier for StripeWebhookSignature {
             .to_str()
             .map_err(|_| MachineEndpointError::Unauthorized)?;
         // Core has already read the body, bounded at 1 MiB.
-        let body = rullst::web::axum::body::to_bytes(body, 1024 * 1024)
+        let body = rullst::body::to_bytes(body, 1024 * 1024)
             .await
             .map_err(|_| MachineEndpointError::Unauthorized)?;
         self.0

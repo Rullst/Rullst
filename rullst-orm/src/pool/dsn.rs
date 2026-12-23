@@ -92,13 +92,15 @@ pub(super) fn ensure_configured_dsn(database_url: &str) -> Result<(), crate::Err
 }
 
 /// Path and query string of a `sqlite:` DSN, or `None` for another scheme.
+/// Only the scheme's own `//` is dropped, as SQLx does, so the absolute path
+/// of `sqlite:////srv/app.db` stays absolute.
 fn sqlite_parts(database_url: &str) -> Option<(&str, &str)> {
     if !database_url.starts_with("sqlite") {
         return None;
     }
     let rest = database_url
+        .trim_start_matches("sqlite://")
         .trim_start_matches("sqlite:")
-        .trim_start_matches("//")
         .trim_start_matches("file:");
     Some(rest.split_once('?').unwrap_or((rest, "")))
 }
@@ -195,7 +197,7 @@ fn percent_decode_utf8(encoded: &str) -> Option<String> {
 mod tests {
     use super::{
         connect_error, driver_for_url, ensure_configured_dsn, percent_decode_utf8,
-        prepare_sqlite_file,
+        prepare_sqlite_file, sqlite_parts,
     };
 
     fn no_driver(scheme: &str) -> sqlx::Error {
@@ -272,6 +274,27 @@ mod tests {
                 "{encoded}"
             );
         }
+    }
+
+    #[test]
+    fn dsn_paths_keep_the_slashes_sqlx_keeps() {
+        for (url, path) in [
+            ("sqlite:app.db", "app.db"),
+            ("sqlite:/srv/app.db", "/srv/app.db"),
+            ("sqlite://app.db", "app.db"),
+            ("sqlite:///srv/app.db", "/srv/app.db"),
+            ("sqlite:////srv/app.db", "//srv/app.db"),
+            ("sqlite::memory:", ":memory:"),
+            ("sqlite://:memory:", ":memory:"),
+            ("sqlite:file:app.db", "app.db"),
+        ] {
+            assert_eq!(sqlite_parts(url), Some((path, "")), "{url}");
+        }
+        assert_eq!(
+            sqlite_parts("sqlite:////srv/app.db?mode=rwc"),
+            Some(("//srv/app.db", "mode=rwc"))
+        );
+        assert_eq!(sqlite_parts("postgres://db/app"), None);
     }
 
     #[test]

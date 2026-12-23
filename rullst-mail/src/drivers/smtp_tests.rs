@@ -140,13 +140,9 @@ async fn unauthenticated_or_partial_real_hosts_never_report_offline_success() {
         })
     ));
 
-    // Drivers built without try_new are checked again before sending.
-    let partial = SmtpDriver {
-        host: "127.0.0.1".to_string(),
-        port,
-        username: Some("user".to_string()),
-        password: None,
-    };
+    // Fields changed after try_new are checked again before sending.
+    let mut partial = SmtpDriver::try_new("127.0.0.1", port, None, None).unwrap();
+    partial.username = Some("user".to_string());
     assert!(matches!(
         partial
             .send(&base_message().subject(subject).text("body"))

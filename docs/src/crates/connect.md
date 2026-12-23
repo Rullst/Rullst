@@ -416,7 +416,7 @@ counterparts in `tower-sessions` for ten minutes, and returns only the redirect
 URL:
 
 ```rust,no_run
-use axum::response::Redirect;
+use rullst::response::Redirect;
 use rullst_connect::prelude::{ConnectError, GithubProvider};
 use rullst_connect::extractors::begin_oauth_session;
 use tower_sessions::Session;

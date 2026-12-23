@@ -18,6 +18,23 @@ pub fn rullst_media::Authorization::check(&self, actor: &rullst_media::Reference
 pub const rullst_media::BUNNY_UPLOAD_MODULE: &str
 pub trait rullst_media::Clock: core::marker::Send + core::marker::Sync
 pub fn rullst_media::Clock::now(&self) -> core::result::Result<i64, rullst_media::MediaError>
+pub struct rullst_media::CreateFailure
+impl rullst_media::CreateFailure
+pub fn rullst_media::CreateFailure::error(&self) -> rullst_media::MediaError
+pub fn rullst_media::CreateFailure::is_unsent(&self) -> bool
+pub fn rullst_media::CreateFailure::unsent(error: rullst_media::MediaError) -> Self
+impl core::clone::Clone for rullst_media::CreateFailure
+impl core::cmp::Eq for rullst_media::CreateFailure
+impl core::cmp::PartialEq for rullst_media::CreateFailure
+impl core::convert::From<rullst_media::CreateFailure> for rullst_media::MediaError
+impl core::convert::From<rullst_media::MediaError> for rullst_media::CreateFailure
+impl core::fmt::Debug for rullst_media::CreateFailure
+impl core::marker::Copy for rullst_media::CreateFailure
+impl core::marker::Send for rullst_media::CreateFailure
+impl core::marker::Sync for rullst_media::CreateFailure
+impl core::marker::Unpin for rullst_media::CreateFailure
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_media::CreateFailure
+impl core::panic::unwind_safe::UnwindSafe for rullst_media::CreateFailure
 pub struct rullst_media::LibraryId(_)
 impl rullst_media::LibraryId
 pub fn rullst_media::LibraryId::new(value: i64) -> core::result::Result<Self, rullst_media::MediaError>
@@ -114,6 +131,8 @@ pub rullst_media::MediaError::OperationTimeoutOutOfRange
 impl core::clone::Clone for rullst_media::MediaError
 impl core::cmp::Eq for rullst_media::MediaError
 impl core::cmp::PartialEq for rullst_media::MediaError
+impl core::convert::From<rullst_media::CreateFailure> for rullst_media::MediaError
+impl core::convert::From<rullst_media::MediaError> for rullst_media::CreateFailure
 impl core::error::Error for rullst_media::MediaError
 impl core::fmt::Debug for rullst_media::MediaError
 impl core::fmt::Display for rullst_media::MediaError
@@ -404,6 +423,7 @@ pub trait rullst_media::VideoProvider: core::marker::Send + core::marker::Sync
 pub fn rullst_media::VideoProvider::binding(&self) -> rullst_media::ProviderBinding
 pub fn rullst_media::VideoProvider::create(&self, marker: &str) -> impl core::future::future::Future<Output = core::result::Result<rullst_media::RemoteVideo, rullst_media::MediaError>> + core::marker::Send
 pub fn rullst_media::VideoProvider::create_is_idempotent(&self) -> bool
+pub fn rullst_media::VideoProvider::create_reporting_unsent(&self, marker: &str) -> impl core::future::future::Future<Output = core::result::Result<rullst_media::RemoteVideo, rullst_media::CreateFailure>> + core::marker::Send
 pub fn rullst_media::VideoProvider::create_with_metadata(&self, marker: &str, metadata: &rullst_media::Metadata) -> impl core::future::future::Future<Output = core::result::Result<rullst_media::RemoteVideo, rullst_media::MediaError>> + core::marker::Send
 pub fn rullst_media::VideoProvider::delete(&self, video: &rullst_media::VideoId) -> impl core::future::future::Future<Output = core::result::Result<(), rullst_media::MediaError>> + core::marker::Send
 pub fn rullst_media::VideoProvider::find_created(&self, marker: &str) -> impl core::future::future::Future<Output = core::result::Result<core::option::Option<rullst_media::RemoteVideo>, rullst_media::MediaError>> + core::marker::Send
