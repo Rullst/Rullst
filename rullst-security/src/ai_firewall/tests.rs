@@ -205,10 +205,11 @@ fn shielded_event_from(store: &SecurityStore, client_ip: &str) -> bool {
 
 /// A store of this test's own: the global one keeps only the newest 50
 /// events, which tests running in parallel can push out before they are read.
+/// Call it from one test only.
 fn isolated_store() -> &'static SecurityStore {
-    let store: &'static SecurityStore = Box::leak(Box::new(SecurityStore::new()));
-    TEST_STORE.with(|current| current.set(Some(store)));
-    store
+    static STORE: std::sync::LazyLock<SecurityStore> = std::sync::LazyLock::new(SecurityStore::new);
+    TEST_STORE.with(|current| current.set(Some(&STORE)));
+    &STORE
 }
 
 // A current-thread runtime runs the middleware on the test's thread, where
