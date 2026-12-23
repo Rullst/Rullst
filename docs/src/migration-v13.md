@@ -2293,6 +2293,27 @@ records one you have checked.
   Caddy proxy), or every visitor counts as the proxy; and the subscribers of
   one residential or mobile operator can share a /48, and then its share
   (`V13-CREDENTIAL-NETWORK-LIMIT`).
+- **Two-step verification of `make:mfa` (security, change by hand).** Until
+  13.1.0-rc.2 the limit of five codes in five minutes was not exact when
+  requests for one account arrived together on PostgreSQL, and on every
+  database the form that turns the factor off had no limit for each account.
+  `cargo rullst upgrade` does not report this. In a new project made with the
+  13.1 CLI run `cargo rullst auth` and `cargo rullst make:mfa`, then in your
+  project:
+  1. Add a migration (`cargo rullst make:migration`) that runs
+     `ALTER TABLE mfa_challenges ADD COLUMN session_epoch BIGINT NOT NULL DEFAULT 0`.
+  2. Replace `src/controllers/mfa/challenge.rs` and
+     `src/controllers/mfa/account.rs` with the new ones. An application that
+     uses the authentication contract keeps its `account.rs` and adds to it
+     the field `epoch: 0` of `Account`, and to `sign_in_cookie` the parameter
+     `_epoch: Option<i64>` (second) and the return type
+     `Result<Option<String>, MfaError>`.
+  3. In `src/controllers/mfa.rs` add `pub use challenge::verify_step_up;`,
+     call it instead of `verify_second_factor` in `disable`, and take the two calls of `account::sign_in_cookie` in `confirm` and
+     `challenge_submit` from the new file. Call `verify_step_up` in your own
+     step-up checks too.
+
+  Apply the migration before the new code serves requests.
 - **Password-reset requests of `cargo rullst auth` and the SaaS starter
   (review).** Until 13.1.0-rc.2 parallel requests for one account could send
   several reset emails within the 60-second cooldown on MySQL and MariaDB

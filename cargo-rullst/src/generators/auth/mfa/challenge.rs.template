@@ -4,9 +4,12 @@
 //! scoped to `/login/mfa`, and `mfa_challenges` keeps the SHA-256 of that
 //! id, the account, where the sign-in was going, the attempts and the
 //! expiry. Each account has at most one live challenge: a new sign-in
-//! replaces it but keeps its attempts and its expiry, so signing in again
-//! does not buy more guesses.
-use super::factor::{MfaError, dialect, is_enrolled};
+//! gives it a new id but keeps its attempts and its expiry, so signing in
+//! again, even in parallel, does not buy more guesses. Step-up checks count
+//! their codes in the same row. The challenge ends with the account's
+//! session epoch: a password change or "sign out everywhere" ends it.
+use super::account;
+use super::factor::{MfaError, dialect, is_enrolled, verify_second_factor};
 use rullst::db::{Orm, sqlx};
 use rullst::security::runtime::{sha256_hex, try_generate_mfa_secret};
 use rullst::server::{HeaderMap, HeaderValue, IntoResponse, Redirect, Response, header};
@@ -22,11 +25,13 @@ const COOKIE: &str = "rullst_mfa_challenge";
 const ID_LENGTH: usize = 32;
 
 /// A live challenge: the account, where it goes after the code, how many
-/// codes it has received and the digest of its id.
+/// codes it has received, the account's session epoch when it started and the
+/// digest of its id.
 pub struct Challenge {
     pub account_id: i32,
     pub target: String,
     pub attempts: i32,
+    pub epoch: i64,
     digest: String,
 }
 
@@ -108,6 +113,70 @@ pub(super) fn redirect_with_cookies(target: &str, cookies: &[String]) -> Respons
     response
 }
 
+/// Deletes the account's challenge once its time is over. By primary key, so
+/// that MySQL locks no other account's row.
+async fn clear_expired(owner: i64, now: i64) -> Result<(), MfaError> {
+    let sql = dialect("DELETE FROM mfa_challenges WHERE user_id = ? AND expires_at <= ?")?;
+    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+        .bind(owner)
+        .bind(now)
+        .execute(Orm::pool().map_err(|_| MfaError::Unavailable)?)
+        .await
+        .map_err(|_| MfaError::Unavailable)?;
+    Ok(())
+}
+
+/// What a sign-in puts in the account's challenge.
+struct Issue<'a> {
+    owner: i64,
+    digest: &'a str,
+    target: &'a str,
+    epoch: i64,
+}
+
+/// Gives the account's live challenge a new id. The attempts and the expiry
+/// are not written, so a code counted at the same time is never lost.
+/// `false` when there is no live challenge or it has no attempt left.
+async fn replace(issue: &Issue<'_>, now: i64) -> Result<bool, MfaError> {
+    let sql = dialect(
+        "UPDATE mfa_challenges SET id_hash = ?, target = ?, session_epoch = ? WHERE user_id = ? AND attempts < ? AND expires_at > ?",
+    )?;
+    let changed = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+        .bind(issue.digest)
+        .bind(issue.target)
+        .bind(issue.epoch)
+        .bind(issue.owner)
+        .bind(MAX_ATTEMPTS)
+        .bind(now)
+        .execute(Orm::pool().map_err(|_| MfaError::Unavailable)?)
+        .await
+        .map_err(|_| MfaError::Unavailable)?
+        .rows_affected();
+    Ok(changed == 1)
+}
+
+/// Stores the account's challenge with `attempts` codes counted. `false`
+/// when the account already has one: `user_id` is the primary key.
+async fn insert(issue: &Issue<'_>, attempts: i32, now: i64) -> Result<bool, MfaError> {
+    let sql = dialect(
+        "INSERT INTO mfa_challenges (user_id, id_hash, target, session_epoch, attempts, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+    )?;
+    let inserted = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+        .bind(issue.owner)
+        .bind(issue.digest)
+        .bind(issue.target)
+        .bind(issue.epoch)
+        .bind(attempts)
+        .bind(now.saturating_add(CHALLENGE_SECONDS))
+        .execute(Orm::pool().map_err(|_| MfaError::Unavailable)?)
+        .await;
+    match inserted {
+        Ok(_) => Ok(true),
+        Err(sqlx::Error::Database(error)) if error.is_unique_violation() => Ok(false),
+        Err(_) => Err(MfaError::Unavailable),
+    }
+}
+
 /// The sign-in hook. Call it right after the first factor succeeded (the
 /// password, or a provider sign-in), before issuing a session:
 ///
@@ -120,59 +189,27 @@ pub async fn second_step(account_id: i32, target: &str) -> Result<Option<Respons
     if !is_enrolled(account_id).await? {
         return Ok(None);
     }
+    let account = account::find(account_id)
+        .await?
+        .ok_or(MfaError::Unavailable)?;
     let id = try_generate_mfa_secret().map_err(|_| MfaError::Unavailable)?;
+    let digest = sha256_hex(&id);
+    let issue = Issue {
+        owner: i64::from(account_id),
+        digest: &digest,
+        target: safe_target(target),
+        epoch: account.epoch,
+    };
     let now = unix_now();
-    let owner = i64::from(account_id);
-    let expired = dialect("DELETE FROM mfa_challenges WHERE expires_at <= ?")?;
-    let live = dialect("SELECT attempts, expires_at FROM mfa_challenges WHERE user_id = ?")?;
-    let replace = dialect("DELETE FROM mfa_challenges WHERE user_id = ?")?;
-    let insert = dialect(
-        "INSERT INTO mfa_challenges (user_id, id_hash, target, attempts, expires_at) VALUES (?, ?, ?, ?, ?)",
-    )?;
-    let mut transaction = Orm::begin_transaction()
-        .await
-        .map_err(|_| MfaError::Unavailable)?;
-    let stored = async {
-        sqlx::query(sqlx::AssertSqlSafe(expired.as_str()))
-            .bind(now)
-            .execute(&mut *transaction)
-            .await?;
-        let previous: Option<(i32, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(live.as_str()))
-            .bind(owner)
-            .fetch_optional(&mut *transaction)
-            .await?;
-        let (attempts, expires_at) = previous.unwrap_or((0, now.saturating_add(CHALLENGE_SECONDS)));
-        if attempts >= MAX_ATTEMPTS {
-            return Ok(false);
-        }
-        sqlx::query(sqlx::AssertSqlSafe(replace.as_str()))
-            .bind(owner)
-            .execute(&mut *transaction)
-            .await?;
-        sqlx::query(sqlx::AssertSqlSafe(insert.as_str()))
-            .bind(owner)
-            .bind(sha256_hex(&id))
-            .bind(safe_target(target))
-            .bind(attempts)
-            .bind(expires_at)
-            .execute(&mut *transaction)
-            .await?;
-        Ok::<bool, sqlx::Error>(true)
-    }
-    .await;
-    match stored {
-        Ok(true) => transaction
-            .commit()
-            .await
-            .map_err(|_| MfaError::Unavailable)?,
-        Ok(false) => {
-            let _ = transaction.rollback().await;
-            return Err(MfaError::TooManyAttempts);
-        }
-        Err(_) => {
-            let _ = transaction.rollback().await;
-            return Err(MfaError::Unavailable);
-        }
+    clear_expired(issue.owner, now).await?;
+    // Each step is one statement, without a read whose answer a parallel
+    // request could change. The last one is for a sign-in that lost the
+    // insert to another one.
+    if !(replace(&issue, now).await?
+        || insert(&issue, 0, now).await?
+        || replace(&issue, now).await?)
+    {
+        return Err(MfaError::TooManyAttempts);
     }
     let cookie = cookie(&id, CHALLENGE_SECONDS, secure_cookies());
     Ok(Some(redirect_with_cookies(CHALLENGE_PATH, &[cookie])))
@@ -185,15 +222,15 @@ pub(super) async fn open(headers: &HeaderMap) -> Result<Option<Challenge>, MfaEr
     };
     let digest = sha256_hex(&id);
     let sql = dialect(
-        "SELECT user_id, target, attempts FROM mfa_challenges WHERE id_hash = ? AND expires_at > ?",
+        "SELECT user_id, target, attempts, session_epoch FROM mfa_challenges WHERE id_hash = ? AND expires_at > ?",
     )?;
-    let row: Option<(i64, String, i32)> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
+    let row: Option<(i64, String, i32, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(digest.as_str())
         .bind(unix_now())
         .fetch_optional(Orm::pool().map_err(|_| MfaError::Unavailable)?)
         .await
         .map_err(|_| MfaError::Unavailable)?;
-    let Some((owner, target, attempts)) = row else {
+    let Some((owner, target, attempts, epoch)) = row else {
         return Ok(None);
     };
     let account_id = i32::try_from(owner).map_err(|_| MfaError::Unavailable)?;
@@ -201,6 +238,7 @@ pub(super) async fn open(headers: &HeaderMap) -> Result<Option<Challenge>, MfaEr
         account_id,
         target,
         attempts,
+        epoch,
         digest,
     }))
 }
@@ -210,9 +248,10 @@ pub(super) async fn open(headers: &HeaderMap) -> Result<Option<Challenge>, MfaEr
 /// attempt left or expired meanwhile.
 pub(super) async fn count_attempt(challenge: &Challenge) -> Result<bool, MfaError> {
     let sql = dialect(
-        "UPDATE mfa_challenges SET attempts = attempts + 1 WHERE id_hash = ? AND attempts < ? AND expires_at > ?",
+        "UPDATE mfa_challenges SET attempts = attempts + 1 WHERE user_id = ? AND id_hash = ? AND attempts < ? AND expires_at > ?",
     )?;
     let changed = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+        .bind(i64::from(challenge.account_id))
         .bind(challenge.digest.as_str())
         .bind(MAX_ATTEMPTS)
         .bind(unix_now())
@@ -223,11 +262,69 @@ pub(super) async fn count_attempt(challenge: &Challenge) -> Result<bool, MfaErro
     Ok(changed == 1)
 }
 
+/// Counts one code of a step-up check, in the account's live challenge or in
+/// a new one whose id no browser has. `false` when none is left.
+async fn count_step_up(owner: i64) -> Result<bool, MfaError> {
+    let sql = dialect(
+        "UPDATE mfa_challenges SET attempts = attempts + 1 WHERE user_id = ? AND attempts < ? AND expires_at > ?",
+    )?;
+    let now = unix_now();
+    clear_expired(owner, now).await?;
+    let id = try_generate_mfa_secret().map_err(|_| MfaError::Unavailable)?;
+    let digest = sha256_hex(&id);
+    let issue = Issue {
+        owner,
+        digest: &digest,
+        target: "/",
+        epoch: 0,
+    };
+    for last in [false, true] {
+        let changed = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(owner)
+            .bind(MAX_ATTEMPTS)
+            .bind(now)
+            .execute(Orm::pool().map_err(|_| MfaError::Unavailable)?)
+            .await
+            .map_err(|_| MfaError::Unavailable)?
+            .rows_affected();
+        if changed == 1 || (!last && insert(&issue, 1, now).await?) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Verifies a code of a signed-in account before a sensitive action (turning
+/// the factor off, or your own). Wrong codes count against the same
+/// `MAX_ATTEMPTS` per five minutes as the account's sign-ins, so a stolen
+/// session cannot try codes without limit.
+pub async fn verify_step_up(account_id: i32, code: &str) -> Result<(), MfaError> {
+    if !is_enrolled(account_id).await? {
+        return Err(MfaError::NotEnrolled);
+    }
+    let owner = i64::from(account_id);
+    if !count_step_up(owner).await? {
+        return Err(MfaError::TooManyAttempts);
+    }
+    verify_second_factor(account_id, code).await?;
+    // A valid code is not a guess: give back the attempt it took, only that
+    // one. The code is already used, so a failure here changes nothing else.
+    let sql = dialect(
+        "UPDATE mfa_challenges SET attempts = attempts - 1 WHERE user_id = ? AND attempts > 0",
+    )?;
+    let _ = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+        .bind(owner)
+        .execute(Orm::pool().map_err(|_| MfaError::Unavailable)?)
+        .await;
+    Ok(())
+}
+
 /// Consumes the challenge after a valid code: `true` for the one request
 /// that deleted it.
 pub(super) async fn take(challenge: &Challenge) -> Result<bool, MfaError> {
-    let sql = dialect("DELETE FROM mfa_challenges WHERE id_hash = ?")?;
+    let sql = dialect("DELETE FROM mfa_challenges WHERE user_id = ? AND id_hash = ?")?;
     let deleted = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+        .bind(i64::from(challenge.account_id))
         .bind(challenge.digest.as_str())
         .execute(Orm::pool().map_err(|_| MfaError::Unavailable)?)
         .await

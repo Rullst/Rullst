@@ -307,8 +307,20 @@ fn indented(lines: &[&str], indent: &str) -> String {
 
 /// Whether the project has the `second_step` hook of this `make:mfa`.
 pub(crate) fn has_second_step(root: &Path) -> bool {
-    writes::read(&root.join("src/controllers/mfa.rs"))
-        .is_ok_and(|source| source.contains("pub use challenge::second_step;"))
+    writes::read(&root.join("src/controllers/mfa.rs")).is_ok_and(|source| exports_hook(&source))
+}
+
+/// Whether the controller exports `second_step`, alone or in a list.
+pub(super) fn exports_hook(source: &str) -> bool {
+    source.lines().any(|line| {
+        line.trim()
+            .strip_prefix("pub use challenge::")
+            .is_some_and(|names| {
+                names
+                    .split(|character: char| !(character.is_alphanumeric() || character == '_'))
+                    .any(|name| name == "second_step")
+            })
+    })
 }
 
 /// The routes of the starter router, after its password login route.

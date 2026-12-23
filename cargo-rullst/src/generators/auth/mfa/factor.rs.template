@@ -29,7 +29,7 @@ impl MfaError {
             Self::InvalidCode => {
                 "That code is wrong, expired or was already used. Enter the current code."
             }
-            Self::TooManyAttempts => "Too many wrong codes. Wait five minutes, then sign in again.",
+            Self::TooManyAttempts => "Too many wrong codes. Wait five minutes, then try again.",
             Self::Unavailable => {
                 "Two-step verification is temporarily unavailable. Try again in a moment."
             }
@@ -196,8 +196,9 @@ pub async fn confirm_enrollment(user_id: i32, code: &str) -> Result<(), MfaError
 }
 
 /// Verifies a code for the confirmed factor; each time step is accepted
-/// once. The second sign-in step calls it; call it too before a sensitive
-/// action (a step-up check).
+/// once. It counts no attempts: the second sign-in step counts them before
+/// calling it, and [`super::verify_step_up`] is the one to call before a
+/// sensitive action.
 pub async fn verify_second_factor(user_id: i32, code: &str) -> Result<(), MfaError> {
     let owner = i64::from(user_id);
     let (secret, last) = load_factor(owner, 1).await?.ok_or(MfaError::NotEnrolled)?;

@@ -391,6 +391,27 @@ fn generated_sources_are_panic_free_and_csp_strict() {
     let challenge = CHALLENGE_TEMPLATE;
     assert!(challenge.contains("const CHALLENGE_SECONDS: i64 = 300;"));
     assert!(challenge.contains("pub const MAX_ATTEMPTS: i32 = 5;"));
-    assert!(challenge.contains(".bind(sha256_hex(&id))"));
+    assert!(challenge.contains("let digest = sha256_hex(&id);"));
+    // The attempts of an account are changed by conditional statements only:
+    // nothing reads them to write them back, and only the end of the five
+    // minutes or a valid code deletes the row.
+    let production = challenge.split("#[cfg(test)]").next().unwrap();
+    assert!(!production.contains("begin_transaction"));
+    assert_eq!(production.matches("DELETE FROM").count(), 2);
+    for delete in [
+        "DELETE FROM mfa_challenges WHERE user_id = ? AND expires_at <= ?",
+        "DELETE FROM mfa_challenges WHERE user_id = ? AND id_hash = ?",
+    ] {
+        assert!(production.contains(delete), "{delete}");
+    }
+    assert!(production.contains(
+        "UPDATE mfa_challenges SET id_hash = ?, target = ?, session_epoch = ? WHERE user_id = ? AND attempts < ? AND expires_at > ?"
+    ));
+    assert!(edits::exports_hook(CONTROLLER_TEMPLATE));
+    assert!(edits::exports_hook(
+        "pub use challenge::{second_step, verify_step_up};"
+    ));
+    assert!(!edits::exports_hook("pub use challenge::verify_step_up;"));
+    assert!(CONTROLLER_TEMPLATE.contains("match verify_step_up(user_id, &form.code).await"));
     assert!(CONTROLLER_TEMPLATE.contains("account::end_sessions(user_id)"));
 }

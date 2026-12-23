@@ -5355,11 +5355,20 @@ provider](capital-custom-provider.md)); the
   `make:oauth` provider) an enrolled account gets no session: the browser
   holds a random 160-bit id in a `Path=/login/mfa`, five-minute, `HttpOnly`,
   `SameSite=Lax` cookie, and `mfa_challenges` keeps its SHA-256 with the
-  account, a same-site target, an attempt counter and the expiry. One live
-  challenge per account keeps its attempts and expiry across new sign-ins; five
-  codes are counted atomically before verification, a valid code deletes the
-  challenge before the session is issued, and turning the factor on advances
-  the account's session epoch so every other session ends.
+  account, a same-site target, an attempt counter, the expiry and the account's
+  session epoch. One live challenge per account keeps its attempts and expiry
+  across new sign-ins; five codes are counted atomically before verification, a
+  valid code deletes the challenge before the session is issued, and turning
+  the factor on advances the account's session epoch so every other session
+  ends. Since 13.1.0-rc.2 a new sign-in changes the live challenge with one
+  conditional `UPDATE` that writes neither the attempts nor the expiry, so
+  parallel sign-ins cannot reset the count on any supported SQL server;
+  turning the factor off, and `verify_step_up` for the application's own
+  sensitive actions, count their codes against the same five (a valid code
+  gives its own attempt back); and a challenge started before the account's
+  session epoch advanced (a password change or reset, "sign out everywhere")
+  issues no session. The authentication contract has no session epoch, so an
+  application that uses it does not get this last check.
   `admin:mfa-reset <email>`, run by the application binary before
   `rullst::artisan!`, removes the factor and ends the sessions. The generated
   code reaches accounts through the `cargo rullst auth`/SaaS model or the

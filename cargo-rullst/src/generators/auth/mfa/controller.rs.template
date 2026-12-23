@@ -21,7 +21,9 @@ pub mod admin;
 mod challenge;
 mod factor;
 
+// `cargo rullst make:oauth` looks for the next line.
 pub use challenge::second_step;
+pub use challenge::verify_step_up;
 pub use factor::{MfaError, is_enrolled, remove_factor, verify_second_factor};
 
 use crate::pages::mfa::{self as pages, SecurityView};
@@ -186,17 +188,17 @@ pub async fn confirm(
         };
         return security_page(StatusCode::SERVICE_UNAVAILABLE, &view, csrf, nonce);
     }
-    match account::sign_in_cookie(user_id, &headers).await {
-        Ok(session) => {
+    match account::sign_in_cookie(user_id, None, &headers).await {
+        Ok(Some(session)) => {
             challenge::redirect_with_cookies(&format!("{SECURITY_PATH}?done=enabled"), &[session])
         }
         // This session ended with the others: sign in again, with the code.
-        Err(_) => Redirect::to(SIGN_IN_PATH).into_response(),
+        Ok(None) | Err(_) => Redirect::to(SIGN_IN_PATH).into_response(),
     }
 }
 
 /// `POST /account/security/mfa/disable`: needs a current code, not only the
-/// session.
+/// session; the codes count with the account's sign-ins.
 pub async fn disable(
     Extension(user_id): Extension<i32>,
     csrf: Option<Extension<CsrfToken>>,
@@ -204,7 +206,7 @@ pub async fn disable(
     Form(form): Form<MfaCodeForm>,
 ) -> Response {
     let (csrf, nonce) = (token(&csrf), nonce(&csp_nonce));
-    let removed = match verify_second_factor(user_id, &form.code).await {
+    let removed = match verify_step_up(user_id, &form.code).await {
         Ok(()) => remove_factor(user_id).await,
         Err(error) => Err(error),
     };
@@ -282,11 +284,14 @@ pub async fn challenge_submit(
         Ok(false) => return restart(StatusCode::BAD_REQUEST, EXPIRED, nonce),
         Err(error) => return restart(status_of(error), error.message(), nonce),
     }
-    match account::sign_in_cookie(challenge.account_id, &headers).await {
-        Ok(session) => challenge::redirect_with_cookies(
+    let epoch = Some(challenge.epoch);
+    match account::sign_in_cookie(challenge.account_id, epoch, &headers).await {
+        Ok(Some(session)) => challenge::redirect_with_cookies(
             challenge::safe_target(&challenge.target),
             &[session, challenge::clear_cookie()],
         ),
+        // A password change or "sign out everywhere" since the first step.
+        Ok(None) => restart(StatusCode::BAD_REQUEST, EXPIRED, nonce),
         Err(error) => restart(status_of(error), error.message(), nonce),
     }
 }
