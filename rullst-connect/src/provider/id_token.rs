@@ -18,6 +18,9 @@ pub(crate) fn validation(algorithm: Algorithm, client_id: &str, issuers: &[&str]
     validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
     validation.set_audience(&[client_id]);
     validation.set_issuer(issuers);
+    // Optional in OIDC, sent by Google and Microsoft: checked when present,
+    // with the leeway of `exp` (60 seconds, as for `iat` below).
+    validation.validate_nbf = true;
     validation
 }
 
@@ -80,6 +83,11 @@ pub(crate) fn validate_claims_with_presenters(
     let invalid = || {
         ConnectError::Provider("OIDC id_token contains invalid identity or lifetime claims".into())
     };
+    // jsonwebtoken also accepts an array that holds the expected issuer; OIDC
+    // Core defines `iss` as one URL.
+    if !claims["iss"].is_string() {
+        return Err(invalid());
+    }
     let subject = claims["sub"].as_str().ok_or_else(invalid)?;
     if subject.is_empty()
         || subject.len() > 255

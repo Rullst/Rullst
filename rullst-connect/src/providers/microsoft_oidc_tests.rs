@@ -80,6 +80,7 @@ fn claims(tid: &str) -> Value {
         "tid": tid,
         "oid": OID,
         "iat": now(),
+        "nbf": now(),
         "exp": now() + 3600,
         "nonce": NONCE,
         "name": "Megan Bowen",
@@ -338,6 +339,9 @@ async fn forged_or_incomplete_tokens_are_refused() {
     let mut claims_value = claims(TENANT);
     claims_value["iss"] = json!(format!("https://sts.windows.net/{TENANT}/"));
     refused(claims_value, "issuer does not match").await;
+    let mut claims_value = claims(TENANT);
+    claims_value["nbf"] = json!(now() + 3600);
+    refused(claims_value, "ImmatureSignature").await;
     let mut claims_value = claims(TENANT);
     claims_value.as_object_mut().unwrap().remove("tid");
     refused(claims_value, "no directory (tenant) ID").await;

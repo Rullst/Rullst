@@ -189,6 +189,13 @@ async fn signed_id_tokens_require_identity_claims_and_authorized_party() {
                 json!(["client-id", "other-client"]),
             ),
             ("future issuance", "iat", json!(u64::MAX)),
+            ("issuer in an array", "iss", json!([issuer(kind)])),
+            (
+                "future not-before",
+                "nbf",
+                json!(valid["iat"].as_u64().unwrap() + 120),
+            ),
+            ("malformed not-before", "nbf", json!("soon")),
         ] {
             let mut payload = valid.clone();
             payload[claim] = value;
@@ -213,7 +220,15 @@ async fn signed_id_tokens_require_identity_claims_and_authorized_party() {
             multiple["aud"] = json!(["client-id"]);
             multiple["azp"] = json!("client-id");
             multiple
-        }] {
+        }]
+        .into_iter()
+        // Google and Microsoft send `nbf` at or before `iat`; it may lead the
+        // clock by the same minute as `iat`.
+        .chain([-300, 0, 55].map(|offset| {
+            let mut not_before = claims(kind);
+            not_before["nbf"] = json!(not_before["iat"].as_i64().unwrap() + offset);
+            not_before
+        })) {
             let (provider, _) = provider(kind, Some(&payload)).await;
             let user = provider
                 .get_user(ExchangeParams {

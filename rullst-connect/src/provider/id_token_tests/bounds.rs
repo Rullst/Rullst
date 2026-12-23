@@ -15,7 +15,7 @@ fn now() -> u64 {
 }
 
 fn claims(subject: &str, issued_at: u64, expires_at: u64) -> Value {
-    json!({"aud": "client-id", "sub": subject, "iat": issued_at, "exp": expires_at,
+    json!({"iss": "https://issuer.example", "aud": "client-id", "sub": subject, "iat": issued_at, "exp": expires_at,
         "nonce": "nonce-1"})
 }
 

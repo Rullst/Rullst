@@ -1940,7 +1940,10 @@ require a non-empty expected nonce, reuse the code-exchange ID-token validation
 (JWKS signature, exact issuer, `aud`/`azp` equal to the client ID, except that
 Google's `verify_id_token` also accepts an `azp` from its explicit bounded
 native-presenter list while `aud` stays exact, `exp`/`iat`,
-nonce) and never call userinfo.
+nonce) and never call userinfo. Since 13.1.0-rc.2 every ID-token check of
+Connect also requires `iss` to be one string and refuses an `nbf`, when
+present, more than 60 seconds ahead of the clock, the leeway of `exp` and
+`iat`.
 
 ### Shared-local facade composition invariant
 
