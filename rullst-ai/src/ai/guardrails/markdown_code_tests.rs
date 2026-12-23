@@ -279,7 +279,7 @@ fn ordinary_code_answers_are_accepted() {
         "```vue\n<li v-for=\"item in items\" :key=\"item.id\" @click=\"$emit('pick', item)\">{{ item.name }}</li>\n<img :src=\"items[0].url\" :alt=\"items[0].name\">\n```\n\n`:key` ajuda o Vue a reaproveitar elementos.",
         "Svelte 5 uses `onclick={handler}` ([docs](https://svelte.dev/docs)):\n\n```svelte\n<button onclick={() => count++}>clicks: {count}</button>\n{#each items as item}\n  <p style=\"background: {item.color}\">{item.name}</p>\n{/each}\n```",
         "Use `[src]=\"photo\"` for a property and `(click)=\"save()\"` for an event, as the [guide](https://angular.dev/guide/templates) shows.",
-        "```ts\n@Component({\n  template: `<img [src]=\"foto\" (error)=\"trocar()\"><a onclick=\"ir()\">{{ texto }}</a>`,\n})\nexport class Botao {}\n```",
+        "```ts\n@Component({\n  template: `<img [src]=\"photo\" (error)=\"trocar()\"><a onclick=\"ir()\">{{ texto }}</a>`,\n})\nexport class Botao {}\n```",
         "```jinja\n{% for item in items %}\n  <li style=\"background-image: url({{ url_for('static', filename=item.image) }})\">{{ item.name }}</li>\n{% endfor %}\n```\n\nVeja a [documentação](https://flask.palletsprojects.com/).",
         "```rust\nhtml! {\n    button hx-post={ \"/items/\" (id) } onclick=\"this.disabled = true\" { \"Add\" }\n    li style={ \"background:url(\" (item.image) \")\" } { (item.name) }\n}\n```",
         "No Maud, as partes ficam entre chaves: `button hx-post={ \"/u/\" (id) } { \"Ir\" }`. Veja o [livro](https://maud.lambda.xyz/).",
