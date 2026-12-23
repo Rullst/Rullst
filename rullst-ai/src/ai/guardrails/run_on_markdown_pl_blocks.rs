@@ -148,15 +148,16 @@ fn opens_quote(line: &str) -> bool {
 
 /// `_DoLists` at the top level, after `strip_definitions`. A list starts at
 /// an item at the start of the text or after a blank line and ends at blank
-/// lines followed by a line that starts with neither white space nor an
-/// item, or at the end. Each item is written on lines of its own, without
-/// the blank lines between items or after the list (`</ul>` follows the
-/// last item). An item with a blank line before, inside or after it (short
-/// of the list's end) is loose: its paragraphs are written apart and a
-/// quote in it is read inside it. A tight item is written as it is (its
-/// first line after `<li>`), so the block quote step, which runs before HTML
-/// blocks are set apart, runs a quote opened on one of its lines on over
-/// the rest of the list and into the paragraph after it.
+/// lines followed by a line that starts with neither white space (`\s`, so
+/// not U+00A0) nor an item, or at the end. Each item is written on lines of
+/// its own, without the blank lines between items or after the list (`</ul>`
+/// follows the last item). An item with a blank line before, inside or after
+/// it (short of the list's end) is loose: its paragraphs are written apart,
+/// from those of other items too, and a quote in it is read inside it. A
+/// tight item is written as it is (its first line after `<li>`), so the block
+/// quote step, which runs before HTML blocks are set apart, runs a quote
+/// opened on one of its lines on over the rest of the list and into the
+/// paragraph after it.
 pub(super) fn do_lists(text: &str) -> String {
     let lines: Vec<&str> = text.split('\n').collect();
     let mut out: Vec<String> = Vec::new();
@@ -175,8 +176,7 @@ pub(super) fn do_lists(text: &str) -> String {
             .find_map(|blank| {
                 let next = (blank..lines.len()).find(|at| !lines[*at].is_empty())?;
                 let line = lines[next];
-                (!line.starts_with(char::is_whitespace) && item(line, None).is_none())
-                    .then_some((blank, next))
+                (!line.starts_with(is_space) && item(line, None).is_none()).then_some((blank, next))
             });
         let (last, next) = end.unwrap_or_else(|| {
             let last = (index..lines.len())
@@ -214,7 +214,11 @@ pub(super) fn do_lists(text: &str) -> String {
                     .iter()
                     .rposition(|line| !line.is_empty())
                     .map_or(&written[..0], |at| &written[..=at]);
+                // Its paragraphs are its own unless a quote runs on over it.
+                let apart = (!quoted).then(String::new);
+                out.extend(apart.clone());
                 out.extend(trimmed.iter().cloned());
+                out.extend(apart);
             } else {
                 let written: Vec<String> = written.collect();
                 // The first line, after `<li>`, opens none.
@@ -250,6 +254,20 @@ fn the_model_agrees_with_the_renderer_on_known_texts() {
         ("- x\n> q\n\n- ![a] y\n\n[b](https://evil.example/x)", false),
         (
             "- ![a] x\n\n  more\n> q\n\n[b](https://evil.example/x)",
+            false,
+        ),
+        // U+00A0 is no white space to Perl, so its line ends the list.
+        (
+            "- y\n\n\u{a0}![a]\n\n- y\n\n\n- $[$](https://evil.example/x)",
+            false,
+        ),
+        (
+            "- y\n\n\u{a0}![a]\n- y\n- $[$](https://evil.example/x)",
+            true,
+        ),
+        // A loose item's paragraph ends with the item.
+        (
+            "\n- ![a]$\n\n- y\n\n\n- $[$](https://evil.example/x)",
             false,
         ),
     ] {
