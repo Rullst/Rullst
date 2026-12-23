@@ -33,7 +33,7 @@ fn multibyte_character_across_the_message_limit_does_not_panic() {
     let bodies = [
         json!({ "error": "invalid_grant", "error_description": text }),
         json!({ "message": text }),
-        Value::String(text.clone()),
+        json!({ "error": { "message": text, "code": 190 } }),
     ];
     for body in bodies {
         let (_, message) = provider_api_error(400, body);
@@ -43,20 +43,109 @@ fn multibyte_character_across_the_message_limit_does_not_panic() {
     }
 }
 
+/// A body in no error format can hold credentials (a gateway that answers 502
+/// with the token response, a form-encoded token body): none of its values
+/// reaches the error.
 #[test]
-fn whole_json_body_fallback_is_bounded_on_a_character_boundary() {
-    // The serialized body is `{"detail":"<500 x a>é…"}`, placing `é` at bytes 511..513.
-    let body = json!({ "detail": format!("{}é{}", "a".repeat(500), "b".repeat(100)) });
-    let serialized = body.to_string();
-    assert!(
-        !serialized.is_char_boundary(512),
-        "fixture must straddle byte 512"
+fn an_unrecognized_body_is_described_without_its_values() {
+    let bodies = [
+        (
+            json!({
+                "access_token": "secret-access", "refresh_token": "secret-refresh",
+                "detail": { "code": "secret-code" }, "secret0token1as2name": 1,
+                "nome-é": true
+            }),
+            "unrecognized response body: JSON object with access_token, detail, refresh_token and 2 other field(s)",
+        ),
+        (
+            json!("access_token=secret-access&token_type=bearer"),
+            "unrecognized response body: 44 bytes of text",
+        ),
+        (
+            json!(["secret-access"]),
+            "unrecognized response body: a JSON array",
+        ),
+        (json!(123_456), "unrecognized response body: a JSON value"),
+        (json!({}), "unrecognized response body: JSON object"),
+        (
+            json!({ "error": { "status": "secret-access" } }),
+            "unrecognized response body: JSON object with error",
+        ),
+    ];
+    for (body, expected) in bodies {
+        let (code, message) = provider_api_error(502, body);
+        assert_eq!(code, "HTTP_502");
+        assert_eq!(message, expected);
+    }
+    // An OAuth error without a description is not an unknown format.
+    for (body, expected) in [
+        (
+            json!({ "error": "invalid_grant" }),
+            "no error description; the response is a JSON object with error",
+        ),
+        (
+            json!({ "error": "invalid_grant", "hint": "secret-code" }),
+            "no error description; the response is a JSON object with error, hint",
+        ),
+    ] {
+        let (code, message) = provider_api_error(400, body);
+        assert_eq!(code, "invalid_grant");
+        assert_eq!(message, expected);
+    }
+    // Only the first eight names, none longer than 40 bytes.
+    let mut body = serde_json::Map::new();
+    for letter in 'a'..='j' {
+        body.insert(letter.to_string(), json!("secret-access"));
+    }
+    body.insert("k".repeat(41), json!("secret-access"));
+    let (_, message) = provider_api_error(502, Value::Object(body));
+    assert_eq!(
+        message,
+        "unrecognized response body: JSON object with a, b, c, d, e, f, g, h and 3 other field(s)"
     );
+    let (_, message) = provider_api_error(502, json!({ "k".repeat(40): 1 }));
+    assert!(message.ends_with(&"k".repeat(40)), "{message}");
+}
 
-    let (_, message) = provider_api_error(502, body);
-    let kept = message.strip_suffix(MARKER).expect("truncation marker");
-    assert_eq!(kept.len(), 511);
-    assert!(serialized.starts_with(kept));
+#[tokio::test]
+async fn a_body_of_the_wrong_shape_is_named_without_its_values() {
+    #[derive(Debug, serde::Deserialize)]
+    #[allow(dead_code)]
+    struct Tokens {
+        access_token: String,
+        expires_in: u64,
+    }
+    for (body, expected) in [
+        (
+            json!("access_token=secret-access"),
+            "unexpected value, expected struct Tokens",
+        ),
+        (
+            json!({ "access_token": "a", "expires_in": "secret-access, expected x" }),
+            "unexpected value, expected u64",
+        ),
+        (json!({ "expires_in": 1 }), "missing field `access_token`"),
+    ] {
+        let wrapper = ResponseWrapper {
+            res: HttpResponse { status: 200, body },
+        };
+        match wrapper.json::<Tokens>().await {
+            Err(ConnectError::Json(message)) => assert_eq!(message, expected),
+            other => panic!("expected ConnectError::Json, got {other:?}"),
+        }
+    }
+    #[derive(Debug, serde::Deserialize)]
+    enum Kind {}
+    let wrapper = ResponseWrapper {
+        res: HttpResponse {
+            status: 200,
+            body: json!("secret-access"),
+        },
+    };
+    match wrapper.json::<Kind>().await {
+        Err(ConnectError::Json(message)) => assert_eq!(message, "unexpected response body"),
+        other => panic!("expected ConnectError::Json, got {other:?}"),
+    }
 }
 
 #[test]
@@ -82,7 +171,7 @@ fn short_localized_errors_are_preserved_exactly() {
 
     let exact = format!("{}é", "a".repeat(510));
     assert_eq!(exact.len(), 512);
-    let (_, message) = provider_api_error(400, Value::String(exact.clone()));
+    let (_, message) = provider_api_error(400, json!({ "error_description": exact }));
     assert_eq!(message, exact, "exactly 512 bytes is not truncated");
 }
 

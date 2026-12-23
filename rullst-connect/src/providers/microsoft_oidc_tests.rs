@@ -80,6 +80,7 @@ fn claims(tid: &str) -> Value {
         "tid": tid,
         "oid": OID,
         "iat": now(),
+        "nbf": now(),
         "exp": now() + 3600,
         "nonce": NONCE,
         "name": "Megan Bowen",
@@ -339,6 +340,9 @@ async fn forged_or_incomplete_tokens_are_refused() {
     claims_value["iss"] = json!(format!("https://sts.windows.net/{TENANT}/"));
     refused(claims_value, "issuer does not match").await;
     let mut claims_value = claims(TENANT);
+    claims_value["nbf"] = json!(now() + 3600);
+    refused(claims_value, "ImmatureSignature").await;
+    let mut claims_value = claims(TENANT);
     claims_value.as_object_mut().unwrap().remove("tid");
     refused(claims_value, "no directory (tenant) ID").await;
     let mut claims_value = claims(TENANT);
@@ -456,4 +460,22 @@ async fn mock_credentials_sign_in_offline_in_the_configured_directory() {
         )
         .is_err()
     );
+}
+
+#[tokio::test]
+async fn an_unknown_algorithm_is_refused_without_its_text() {
+    let id_token = crate::provider::id_token_tests::token_with_unknown_algorithm();
+    let (provider, _) = provider(tenant(TENANT), token_response(Some(id_token)));
+    let error = provider
+        .get_user(crate::provider::ExchangeParams {
+            auth_code: "code",
+            code_verifier: Some("verifier"),
+            expected_nonce: Some(NONCE),
+        })
+        .await
+        .unwrap_err();
+    let shown = format!("{error} {error:?}");
+    assert!(matches!(error, ConnectError::Jwt(_)), "{shown}");
+    assert!(shown.contains("names an unknown algorithm"), "{shown}");
+    assert!(!shown.contains("secret-algorithm"), "{shown}");
 }

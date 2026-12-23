@@ -30,6 +30,11 @@ loopback, with the CLI built from this checkout (`--cli`), for each starter:
 6. The re-created `rullst_auth_sessions.user_id` references `users`: a
    session of an account that does not exist is refused, and deleting the
    signed-up account with SQL deletes its session (`ON DELETE CASCADE`).
+7. On the Blank starter, `cargo rullst make:mfa` and its handlers under
+   parallel requests (tests/fixtures/mfa_race_contract.rs of cargo-rullst):
+   five codes in five minutes however many sign-ins and codes arrive
+   together, one session for one valid code, and one password-reset token in
+   each cooldown.
 
 The generated builds share `--target-dir` (the workspace target, which the
 relational CLI profiles have just filled) and run offline from the
@@ -101,6 +106,8 @@ LAST_ROUTES = {
 STARTERS = tuple(LAST_ROUTES)
 ROUTER_ANCHOR = LAST_ROUTES["blank"] + ROUTER_TAIL
 ROUTER_WITH_SIGNUP = LAST_ROUTES["blank"] + SIGNUP_ROUTES
+RACE_FIXTURE = ROOT / "cargo-rullst/tests/fixtures/mfa_race_contract.rs"
+RACE_TEST = "generated_mfa_race_contract"
 TIMINGS: list[tuple[str, float]] = []
 
 
@@ -232,6 +239,18 @@ def sign_up(app: Application) -> None:
            app.text()[-3000:])
 
 
+def install_race_contract(project: Path) -> None:
+    """Adds the parallel-request test to the second factor `make:mfa` generated."""
+    shutil.copy(RACE_FIXTURE, project / "src/controllers/mfa/race_contract.rs")
+    with (project / "src/controllers/mfa.rs").open("a") as controller:
+        controller.write("\n#[cfg(test)]\nmod race_contract;\n")
+    manifest = project / "Cargo.toml"
+    text = manifest.read_text()
+    if "[dev-dependencies]" in text:
+        raise Failure("the starter now has dev-dependencies; update install_race_contract")
+    manifest.write_text(text + '\n[dev-dependencies]\ntower = { version = "0.5", features = ["util"] }\n')
+
+
 def check_server(server: Server, starter: str, work: Path, env: dict[str, str], target_dir: Path) -> None:
     database = Database(server)
     project = work / f"auth-{starter}-{server.name}"
@@ -343,6 +362,14 @@ def check_server(server: Server, starter: str, work: Path, env: dict[str, str], 
             remaining = database.query(f"SELECT COUNT(*) FROM rullst_auth_sessions WHERE user_id = {account}")
             expect(remaining == [("0",)], "deleting the account with SQL deleted its session (ON DELETE CASCADE)",
                    remaining)
+
+        if starter == "blank":
+            with step(f"{label}: the second factor under parallel requests"):
+                run(["cargo", "rullst", "make:mfa"], cwd=project, env=env)
+                install_race_contract(project)
+                run(["cargo", "rullst", "db:migrate"], cwd=project, env=env, timeout=BUILD_TIMEOUT)
+                run(["cargo", "test", RACE_TEST, "--", "--exact", "--nocapture",
+                     f"controllers::mfa::race_contract::{RACE_TEST}"], cwd=project, env=env, timeout=BUILD_TIMEOUT)
     except Failure:
         if app is not None:
             log(f"--- application log ---\n{app.text()[-3000:]}")

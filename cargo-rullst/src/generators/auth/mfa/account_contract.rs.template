@@ -5,10 +5,13 @@ use super::factor::MfaError;
 use crate::auth_contract::{self, ContractAccount};
 use rullst::server::HeaderMap;
 
-/// An account: its id and the e-mail authenticator apps show.
+/// An account: its id and the e-mail authenticator apps show. The contract
+/// has no session epoch, so `epoch` is always 0: a second step in progress
+/// outlives `end_sessions` by at most its five minutes.
 pub struct Account {
     pub id: i32,
     pub email: String,
+    pub epoch: i64,
 }
 
 impl From<ContractAccount> for Account {
@@ -16,6 +19,7 @@ impl From<ContractAccount> for Account {
         Self {
             id: account.id,
             email: account.email,
+            epoch: 0,
         }
     }
 }
@@ -42,9 +46,17 @@ pub(super) async fn find_by_email(email: &str) -> Result<Option<Account>, MfaErr
         .map(Account::from))
 }
 
-/// The cookie of a full session for the account.
-pub(super) async fn sign_in_cookie(id: i32, _headers: &HeaderMap) -> Result<String, MfaError> {
-    auth_contract::sign_in_cookie(id).await.map_err(unavailable)
+/// The cookie of a full session for the account. `None` never happens here:
+/// see [`Account`] about `_epoch`.
+pub(super) async fn sign_in_cookie(
+    id: i32,
+    _epoch: Option<i64>,
+    _headers: &HeaderMap,
+) -> Result<Option<String>, MfaError> {
+    auth_contract::sign_in_cookie(id)
+        .await
+        .map(Some)
+        .map_err(unavailable)
 }
 
 /// Ends every session of the account.

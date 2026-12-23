@@ -1751,7 +1751,7 @@ Routes, all inside the CSRF layer:
 | `GET /account/security` | yes | status, and the setup or "turn off" form |
 | `POST /account/security/mfa/setup` | yes | a new pending factor: its QR code and the key to type by hand |
 | `POST /account/security/mfa/confirm` | yes (and the credential rate limit) | turns it on with a current code, signs out every other session and renews this one |
-| `POST /account/security/mfa/disable` | yes (and the credential rate limit) | turns it off with a current code |
+| `POST /account/security/mfa/disable` | yes (and the credential rate limit) | turns it off with a current code, counted with the sign-in codes |
 | `GET`, `POST /login/mfa` | no: the challenge cookie names the account (rate limit on the POST) | the second sign-in step |
 
 The secret is generated and kept on the server; a client never submits one.
@@ -1765,18 +1765,29 @@ your layout. Every response of these pages is `Cache-Control: no-store`.
 Codes go through `verify_totp_step_after` and an atomic conditional update of
 `last_accepted_step`, so each code is accepted at most once.
 
-The second step: `controllers::mfa::second_step(account_id, target)` runs
-right after the password check (and after a provider sign-in). For an account
+The second step: `controllers::mfa::second_step_at(account_id, epoch, target)`
+runs right after the password check (and after a provider sign-in), with the
+`session_epoch` of the account row that passed it. For an account
 with a confirmed factor it stores a challenge and answers a redirect to
 `/login/mfa` instead of a session. The browser holds only a random 160-bit id
 in the `rullst_mfa_challenge` cookie (`Path=/login/mfa`, five minutes,
 `HttpOnly`, `SameSite=Lax`, `Secure` in staging and production); the table
-keeps its SHA-256, the account, the same-site path to land on, the attempts
-and the expiry. Each account has one live challenge: signing in again replaces
-it but keeps its attempts and expiry. A challenge accepts five codes (each
+keeps its SHA-256, the account, the same-site path to land on, the attempts,
+the expiry and the account's session epoch. Each account has one live
+challenge: signing in again gives it a new id but keeps its attempts and
+expiry, also when sign-ins arrive in parallel. A challenge accepts five codes (each
 counted atomically before it is checked), and the sixth attempt, or a new
 sign-in after the fifth wrong code, is refused until it expires; a valid code
-deletes it (one use) and only then issues the session. Turning the factor on
+deletes it (one use) and only then issues the session. Codes sent to
+`/account/security/mfa/disable` count in the same row, so sign-ins and that
+form share five codes in five minutes for each account; someone who has the
+password or a session can therefore block both for up to five minutes. A
+password change or reset, and "sign out everywhere", after that row was read
+end the second step (not with the authentication contract, which has no session
+epoch: its sign-ins call `second_step(account_id, target)`). When the database
+undoes a statement to end a deadlock or a serialization conflict, it runs once
+more; a code is still counted once. The log line carries only the SQLSTATE.
+Turning the factor on
 ends the account's other sessions through its session epoch
 (`User::revoke_sessions`, or `end_sessions` of the contract).
 
@@ -1795,8 +1806,11 @@ cargo run -- admin:mfa-reset member@example.com   # or ./my-app admin:mfa-reset 
 It removes the account's factor, signs out every session and exits (0 done, 1
 failed, 2 wrong usage); no route reaches it. Whatever it could not wire (a
 router or sign-in handler it does not recognize, a custom `main`) is printed
-as a step to do. `verify_second_factor` stays public for step-up checks
-before sensitive actions.
+as a step to do. For a step-up check before a sensitive action of your own,
+call `controllers::mfa::verify_step_up(account_id, code)`, which counts the
+code; `verify_second_factor` stays public and counts nothing. Projects that ran
+`make:mfa` before 13.1.0-rc.2 need the change in
+[Preparing an application for v13](migration-v13.md#code-the-130-cli-generated).
 
 The command targets the SQLx ORM (Turso-primary projects and projects without
 a migration runner are rejected, as for `cargo rullst auth`), enables the

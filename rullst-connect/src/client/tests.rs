@@ -239,7 +239,10 @@ fn test_response_wrapper_error_for_status() {
     match unknown_json_res.expect_err("Expected error status") {
         crate::error::ConnectError::ProviderApiError { code, message } => {
             assert_eq!(code, "HTTP_500");
-            assert_eq!(message, r#"{"internal_code":999}"#);
+            assert_eq!(
+                message,
+                "unrecognized response body: JSON object with internal_code"
+            );
         }
         _ => panic!("Expected ProviderApiError"),
     }
@@ -256,7 +259,7 @@ fn test_response_wrapper_error_for_status() {
     match raw_text_res.expect_err("Expected error status") {
         crate::error::ConnectError::ProviderApiError { code, message } => {
             assert_eq!(code, "HTTP_403");
-            assert_eq!(message, "Forbidden plain text explanation");
+            assert_eq!(message, "unrecognized response body: 32 bytes of text");
         }
         _ => panic!("Expected ProviderApiError"),
     }
@@ -910,7 +913,7 @@ async fn test_reqwest_client_execute_retry_connection_error() {
 }
 
 #[test]
-fn test_error_for_status_fallback_to_string() {
+fn test_error_for_status_describes_a_text_body() {
     let res = ResponseWrapper {
         res: HttpResponse {
             status: 400,
@@ -921,7 +924,7 @@ fn test_error_for_status_fallback_to_string() {
     match err {
         crate::error::ConnectError::ProviderApiError { code, message } => {
             assert_eq!(code, "HTTP_400");
-            assert_eq!(message, "Plain text error message");
+            assert_eq!(message, "unrecognized response body: 24 bytes of text");
         }
         _ => panic!("Expected ConnectError::ProviderApiError"),
     }

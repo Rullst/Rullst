@@ -906,7 +906,10 @@ never carries the cookie. With `[app] behavior = "13.1"` that is any
 response whose `Cache-Control` has neither `no-store` nor `private`, such as
 `max-age=300` or `no-cache` alone; a response without `Cache-Control` gets
 `no-store` from the secure headers and keeps the cookie. Since 13.1.0 a
-`304 Not Modified` never gets the cookie, under either behavior. A withheld
+`304 Not Modified` never gets the cookie, under either behavior, so a
+single-page application whose cached shell is revalidated gets the cookie from
+its next ordinary answer: let it read an endpoint that answers `200` with
+`no-store` before its first `POST`. A withheld
 cookie is logged at `debug` level with the path, so `RUST_LOG=rullst_core=debug`
 shows which page a visitor without the cookie came from. The settings change only token issuance:
 `POST`, `PUT`, `PATCH` and `DELETE` need the token on every path.

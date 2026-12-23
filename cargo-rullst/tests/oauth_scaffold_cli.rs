@@ -73,7 +73,7 @@ fn generated_sign_in_with_every_provider_runs_end_to_end_offline() {
     }
     let flow = fs::read_to_string(root.join("src/controllers/oauth/mod.rs")).unwrap();
     assert_eq!(
-        flow.matches("crate::controllers::mfa::second_step(user.id, next)")
+        flow.matches("crate::controllers::mfa::second_step_at(user.id, user.session_epoch, next)")
             .count(),
         1
     );
@@ -217,11 +217,14 @@ fn generated_sign_in_with_every_provider_runs_end_to_end_offline() {
         .output()
         .unwrap(),
     );
+    // The notice of a password change is logged between the test's name and
+    // its result.
+    let second_step = String::from_utf8_lossy(&second_step.stdout);
     assert!(
-        String::from_utf8_lossy(&second_step.stdout)
-            .contains("test controllers::mfa::flow_contract::generated_mfa_flow_contract ... ok"),
-        "{}",
-        String::from_utf8_lossy(&second_step.stdout)
+        second_step
+            .contains("test controllers::mfa::flow_contract::generated_mfa_flow_contract ... ")
+            && second_step.contains("test result: ok. 1 passed; 0 failed; 0 ignored;"),
+        "{second_step}"
     );
     // Without it, mock credentials stop the application at startup.
     let refused = success(

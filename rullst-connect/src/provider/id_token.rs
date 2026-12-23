@@ -10,6 +10,13 @@ const MAX_ID_TOKEN_BYTES: usize = 16 * 1024;
 /// Longest caller-supplied nonce accepted by those entry points.
 const MAX_NONCE_BYTES: usize = 512;
 
+/// Reads the header of an ID token. The decoder's error quotes an unknown
+/// `alg`, text of a token nobody has verified, so the reason is fixed.
+pub(crate) fn decode_header(id_token: &str) -> Result<jsonwebtoken::Header, &'static str> {
+    jsonwebtoken::decode_header(id_token)
+        .map_err(|_| "it is malformed or names an unknown algorithm")
+}
+
 pub(crate) fn validation(algorithm: Algorithm, client_id: &str, issuers: &[&str]) -> Validation {
     let mut validation = Validation::new(algorithm);
     // Setting issuer/audience expectations does not require their presence in
@@ -18,6 +25,10 @@ pub(crate) fn validation(algorithm: Algorithm, client_id: &str, issuers: &[&str]
     validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
     validation.set_audience(&[client_id]);
     validation.set_issuer(issuers);
+    // Optional in OIDC (Microsoft documents it, a Google sample token has
+    // it): checked when present, with the leeway of `exp` (60 seconds, as for
+    // `iat` below). A `null` is refused, like a `null` `azp`.
+    validation.validate_nbf = true;
     validation
 }
 
@@ -80,6 +91,11 @@ pub(crate) fn validate_claims_with_presenters(
     let invalid = || {
         ConnectError::Provider("OIDC id_token contains invalid identity or lifetime claims".into())
     };
+    // jsonwebtoken also accepts an array that holds the expected issuer; OIDC
+    // Core defines `iss` as one URL.
+    if !claims["iss"].is_string() {
+        return Err(invalid());
+    }
     let subject = claims["sub"].as_str().ok_or_else(invalid)?;
     if subject.is_empty()
         || subject.len() > 255

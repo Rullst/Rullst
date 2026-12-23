@@ -56,12 +56,14 @@ fn only_the_recognized_saas_authentication_is_accepted() {
     // The controller as `make:mfa` leaves it is still recognized.
     let controller = root.as_path().join("src/controllers/auth_controller.rs");
     let starter = fs::read_to_string(&controller).unwrap();
-    let wired = crate::generators::auth::mfa::login_hook(&starter)
-        .unwrap()
-        .expect("make:mfa recognizes the starter's login_submit");
-    assert_ne!(wired, starter);
-    fs::write(&controller, &wired).unwrap();
-    recognized_auth(root.as_path(), "saas", REMEDY).unwrap();
+    let wired = crate::generators::auth::mfa::wired_logins(&starter).unwrap();
+    let [earlier, wired] = wired.try_into().expect("two wired controllers");
+    assert!(earlier.contains("mfa::second_step(user.id, \"/dashboard\")"));
+    assert!(wired.contains("mfa::second_step_at(user.id, user.session_epoch, \"/dashboard\")"));
+    for wired in [&earlier, &wired] {
+        fs::write(&controller, wired).unwrap();
+        recognized_auth(root.as_path(), "saas", REMEDY).unwrap();
+    }
     // Another edit of the same file is not.
     fs::write(&controller, format!("{wired}\nfn custom() {{}}\n")).unwrap();
     let error = recognized_auth(root.as_path(), "saas", REMEDY)

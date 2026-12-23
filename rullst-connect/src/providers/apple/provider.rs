@@ -245,9 +245,9 @@ impl AppleProvider {
             return self.mock_user(id_token_str);
         }
 
-        let header = jsonwebtoken::decode_header(id_token_str).map_err(|error| {
+        let header = crate::provider::id_token::decode_header(id_token_str).map_err(|reason| {
             crate::error::ConnectError::Provider(format!(
-                "Failed to decode Apple id_token header: {error}"
+                "Failed to decode Apple id_token header: {reason}"
             ))
         })?;
         let kid = header.kid.as_deref().ok_or_else(|| {

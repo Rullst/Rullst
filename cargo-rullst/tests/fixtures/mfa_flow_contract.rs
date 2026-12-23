@@ -119,6 +119,21 @@ async fn rewind(account: i32) {
     .unwrap();
 }
 
+async fn execute(sql: &str) {
+    rullst::db::sqlx::query(rullst::db::sqlx::AssertSqlSafe(sql))
+        .execute(rullst::orm::Orm::pool().unwrap())
+        .await
+        .unwrap();
+}
+
+async fn advance_epoch(account: i32, by: i32) {
+    execute(&format!("UPDATE users SET session_epoch = session_epoch + {by} WHERE id = {account}")).await;
+}
+
+async fn attempts(account: i32, attempts: i32) {
+    execute(&format!("UPDATE mfa_challenges SET attempts = {attempts} WHERE user_id = {account}")).await;
+}
+
 fn code(secret: &str) -> String {
     rullst::security::runtime::generate_totp_code(secret).unwrap()
 }
@@ -235,9 +250,64 @@ async fn generated_mfa_flow_contract() {
     assert_eq!(replayed.status(), StatusCode::BAD_REQUEST);
     assert!(set_cookie(&replayed, "rullst_session").is_none());
 
-    // Turning it off needs a current code.
-    let kept = post(app, "/account/security/mfa/disable", &[&second], &format!("code={}", wrong(&key))).await;
-    assert_eq!(kept.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    // A second step in progress ends with the account's session epoch, which
+    // a password change and "sign out everywhere" advance: the right code
+    // then issues no session.
+    let stale = challenged(&login(app).await);
+    advance_epoch(user, 1).await;
+    rewind(user).await;
+    let ended = post(app, "/login/mfa", &[&stale], &format!("code={}", code(&key))).await;
+    assert_eq!(ended.status(), StatusCode::BAD_REQUEST);
+    assert!(set_cookie(&ended, "rullst_session").is_none());
+    advance_epoch(user, -1).await;
+
+    // The same for a password changed between the check of the old one and
+    // the start of the second step: the hook gets the row that was checked.
+    let (raced, new_password) = ("raced@example.test", "another-battery-staple");
+    let form = format!("name=Raced&email={raced}&password={PASSWORD}");
+    let owner = session(&post(app, "/register", &[], &form).await, "/dashboard");
+    let checked = crate::models::user::User::find_by_email(raced).await.unwrap().unwrap();
+    let raced_key = rullst::security::runtime::generate_mfa_secret();
+    execute(&format!(
+        "INSERT INTO user_mfa_factors (user_id, secret, confirmed) VALUES ({}, '{raced_key}', 1)",
+        checked.id
+    ))
+    .await;
+    let form = format!(
+        "current_password={PASSWORD}&password={new_password}&password_confirmation={new_password}"
+    );
+    let changed = post(app, "/password/change", &[&owner], &form).await;
+    assert_eq!(changed.status(), StatusCode::SEE_OTHER);
+    let started = super::second_step_at(checked.id, checked.session_epoch, "/dashboard").await;
+    let old_password = challenged(&started.unwrap().unwrap());
+    let right = format!("code={}", code(&raced_key));
+    let refused = post(app, "/login/mfa", &[&old_password], &right).await;
+    assert_eq!(refused.status(), StatusCode::BAD_REQUEST);
+    assert!(set_cookie(&refused, "rullst_session").is_none());
+    // The new password and the right code sign in.
+    let form = format!("email={raced}&password={new_password}");
+    let new_password = challenged(&post(app, "/login", &[], &form).await);
+    rewind(checked.id).await;
+    session(&post(app, "/login/mfa", &[&new_password], &right).await, "/dashboard");
+
+    // Turning it off needs a current code, and five wrong ones use up the
+    // same limit as the sign-in codes.
+    let disable = "/account/security/mfa/disable";
+    for _ in 0..5 {
+        let kept = post(app, disable, &[&second], &format!("code={}", wrong(&key))).await;
+        assert_eq!(kept.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    rewind(user).await;
+    let locked = post(app, disable, &[&second], &format!("code={}", code(&key))).await;
+    assert_eq!(locked.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(text(login(app).await).await.contains("Too many wrong codes"));
+    // Four wrong codes leave one: a valid step-up code gives its own attempt
+    // back and no other, so one more wrong code is counted and then none.
+    attempts(user, 4).await;
+    assert_eq!(super::verify_step_up(user, &code(&key)).await, Ok(()));
+    assert_eq!(super::verify_step_up(user, &wrong(&key)).await, Err(super::MfaError::InvalidCode));
+    assert_eq!(super::verify_step_up(user, &wrong(&key)).await, Err(super::MfaError::TooManyAttempts));
+    attempts(user, 0).await;
     rewind(user).await;
     let off = post(app, "/account/security/mfa/disable", &[&second], &format!("code={}", code(&key))).await;
     redirected(&off, "/account/security?done=disabled");

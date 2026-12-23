@@ -3,6 +3,7 @@ use serde_json::Value;
 use super::traits::{HttpClient, HttpRequest, HttpResponse};
 use crate::error::{
     MAX_PROVIDER_ERROR_CODE_BYTES, MAX_PROVIDER_ERROR_MESSAGE_BYTES, bounded_provider_text,
+    describe_body,
 };
 
 /// A fluent builder for HTTP requests, matching the subset of reqwest used by providers.
@@ -80,42 +81,31 @@ impl ResponseWrapper {
     /// Returns [`crate::error::ConnectError::ProviderApiError`] for a status of 400 or above.
     ///
     /// `code` is the provider's OAuth `error` value (at most 128 bytes) or
-    /// `HTTP_<status>`. `message` is the `error_description`, `message`, JSON
-    /// body or text body, at most 512 bytes. Longer provider text is cut at the
-    /// last UTF-8 character boundary within the limit and ends with
-    /// `... (truncated)`.
+    /// `HTTP_<status>`. `message` is the provider's own error text, at most
+    /// 512 bytes: `error_description`, else a top-level `message`, else the
+    /// `message` of an `error` object. Longer text is cut at the last UTF-8
+    /// character boundary within the limit and ends with `... (truncated)`.
+    ///
+    /// Any other body can hold a token or a code, so `message` then only
+    /// describes it: the names of its JSON fields, or its kind and size.
     pub fn error_for_status(self) -> Result<Self, crate::error::ConnectError> {
         if self.res.status >= 400 {
             tracing::error!("HTTP status {} received", self.res.status);
-            let mut code = format!("HTTP_{}", self.res.status);
-            let mut message_opt: Option<String> = None;
-
+            let body = &self.res.body;
             // Provider text is untrusted and may be localized: bound it by bytes
             // without splitting a UTF-8 character, which would panic.
-            if let Some(obj) = self.res.body.as_object() {
-                if let Some(err) = obj.get("error").and_then(|v| v.as_str()) {
-                    code = bounded_provider_text(err, MAX_PROVIDER_ERROR_CODE_BYTES);
-                }
-                if let Some(desc) = obj.get("error_description").and_then(|v| v.as_str()) {
-                    message_opt = Some(bounded_provider_text(
-                        desc,
-                        MAX_PROVIDER_ERROR_MESSAGE_BYTES,
-                    ));
-                } else if let Some(msg) = obj.get("message").and_then(|v| v.as_str()) {
-                    message_opt =
-                        Some(bounded_provider_text(msg, MAX_PROVIDER_ERROR_MESSAGE_BYTES));
-                } else {
-                    message_opt = Some(bounded_provider_text(
-                        &self.res.body.to_string(),
-                        MAX_PROVIDER_ERROR_MESSAGE_BYTES,
-                    ));
-                }
-            } else if let Some(s) = self.res.body.as_str() {
-                message_opt = Some(bounded_provider_text(s, MAX_PROVIDER_ERROR_MESSAGE_BYTES));
-            }
-
-            let message = message_opt.unwrap_or_else(|| "Unknown error".to_string());
-
+            let code = match body["error"].as_str() {
+                Some(error) => bounded_provider_text(error, MAX_PROVIDER_ERROR_CODE_BYTES),
+                None => format!("HTTP_{}", self.res.status),
+            };
+            let message = body["error_description"]
+                .as_str()
+                .or_else(|| body["message"].as_str())
+                .or_else(|| body["error"]["message"].as_str())
+                .map_or_else(
+                    || describe_body(body),
+                    |text| bounded_provider_text(text, MAX_PROVIDER_ERROR_MESSAGE_BYTES),
+                );
             Err(crate::error::ConnectError::ProviderApiError { code, message })
         } else {
             Ok(self)
@@ -136,11 +126,15 @@ impl ResponseWrapper {
         }
     }
 
+    /// Decodes the JSON body.
+    ///
+    /// The error says which field is missing or which type was expected,
+    /// without the value the provider sent.
     pub async fn json<T>(self) -> Result<T, crate::error::ConnectError>
     where
         T: serde::de::DeserializeOwned,
     {
-        let t = serde_json::from_value(self.res.body).map_err(crate::error::ConnectError::json)?;
+        let t = serde_json::from_value(self.res.body).map_err(crate::error::unexpected_body)?;
         Ok(t)
     }
 }

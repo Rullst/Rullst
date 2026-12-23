@@ -1940,7 +1940,16 @@ require a non-empty expected nonce, reuse the code-exchange ID-token validation
 (JWKS signature, exact issuer, `aud`/`azp` equal to the client ID, except that
 Google's `verify_id_token` also accepts an `azp` from its explicit bounded
 native-presenter list while `aud` stays exact, `exp`/`iat`,
-nonce) and never call userinfo.
+nonce) and never call userinfo. Since 13.1.0-rc.2 every ID-token check of
+Connect also requires `iss` to be one string and refuses an `nbf`, when
+present, more than 60 seconds ahead of the clock, the leeway of `exp` and
+`iat`. An `nbf` of `null` is refused, as an `azp` of `null` is.
+
+An error built from a provider's response carries the OAuth `error` code (128
+bytes) and the provider's `error_description` or `message` (512 bytes). Since
+13.1.0-rc.2 any other body is described by its field names, or its kind and
+size, never by its values, because it can hold a token. The error for an
+ID-token header that cannot be read does not quote the header.
 
 ### Shared-local facade composition invariant
 
@@ -5355,11 +5364,26 @@ provider](capital-custom-provider.md)); the
   `make:oauth` provider) an enrolled account gets no session: the browser
   holds a random 160-bit id in a `Path=/login/mfa`, five-minute, `HttpOnly`,
   `SameSite=Lax` cookie, and `mfa_challenges` keeps its SHA-256 with the
-  account, a same-site target, an attempt counter and the expiry. One live
-  challenge per account keeps its attempts and expiry across new sign-ins; five
-  codes are counted atomically before verification, a valid code deletes the
-  challenge before the session is issued, and turning the factor on advances
-  the account's session epoch so every other session ends.
+  account, a same-site target, an attempt counter, the expiry and the account's
+  session epoch. One live challenge per account keeps its attempts and expiry
+  across new sign-ins; five codes are counted atomically before verification, a
+  valid code deletes the challenge before the session is issued, and turning
+  the factor on advances the account's session epoch so every other session
+  ends. Since 13.1.0-rc.2 a new sign-in changes the live challenge with one
+  conditional `UPDATE` that writes neither the attempts nor the expiry, so
+  parallel sign-ins cannot reset the count on any supported SQL server;
+  turning the factor off, and `verify_step_up` for the application's own
+  sensitive actions, count their codes against the same five (a valid code
+  gives its own attempt back); and a challenge started before the account's
+  session epoch advanced (a password change or reset, "sign out everywhere")
+  issues no session. The epoch is the one of the account row that passed the
+  first factor: the generated sign-ins hand it to `second_step_at(id, epoch,
+  target)`. `second_step(id, target)` reads the current epoch; it stays for
+  the hooks earlier CLIs wrote and for the authentication contract, which has
+  no session epoch and so does not get this last check. A statement that the
+  database undid to end a deadlock or a serialization conflict (SQLSTATE
+  `40001` or `40P01`) runs once more, and no other failure is repeated, so an
+  attempt is counted once.
   `admin:mfa-reset <email>`, run by the application binary before
   `rullst::artisan!`, removes the factor and ends the sessions. The generated
   code reaches accounts through the `cargo rullst auth`/SaaS model or the

@@ -10,10 +10,11 @@ use std::io;
 use std::path::Path;
 
 mod edits;
+mod hooks;
 mod starter;
 
 use edits::Changes;
-pub(crate) use edits::{has_second_step, login_hook, oauth_hook_lines};
+pub(crate) use hooks::{SecondStep, oauth_hook_lines, second_step_of, wired_logins};
 
 const CONTROLLER_TEMPLATE: &str = include_str!("mfa/controller.rs.template");
 const FACTOR_TEMPLATE: &str = include_str!("mfa/factor.rs.template");
@@ -78,32 +79,50 @@ const SIGN_IN_COOKIE_MARKER: &str = "__RULLST_SIGN_IN_COOKIE__";
 /// `sign_in_cookie` of a starter that registers its sessions.
 const REGISTERED_SIGN_IN_COOKIE: &str = r#"/// The `rullst_session` cookie of a new registered session for the account,
 /// at its current session epoch; the request's `User-Agent` names the
-/// device in "Your devices".
-pub(super) async fn sign_in_cookie(id: i32, headers: &HeaderMap) -> Result<String, MfaError> {
+/// device in "Your devices". `None` when `epoch` is given and the account was
+/// signed out everywhere since.
+pub(super) async fn sign_in_cookie(
+    id: i32,
+    epoch: Option<i64>,
+    headers: &HeaderMap,
+) -> Result<Option<String>, MfaError> {
     let user = User::find(id)
         .await
         .map_err(unavailable)?
         .ok_or(MfaError::Unavailable)?;
+    if epoch.is_some_and(|epoch| epoch != user.session_epoch) {
+        return Ok(None);
+    }
     crate::middlewares::auth_middleware::start_session(&user, headers)
         .await
+        .map(Some)
         .map_err(unavailable)
 }
 "#;
 /// `sign_in_cookie` of a starter made before 13.0.0-alpha.6, which issues
 /// stateless session-epoch cookies.
 const EPOCH_SIGN_IN_COOKIE: &str = r#"/// The `rullst_session` cookie of the password login for the account, at
-/// its current session epoch.
-pub(super) async fn sign_in_cookie(id: i32, _headers: &HeaderMap) -> Result<String, MfaError> {
+/// its current session epoch. `None` when `epoch` is given and the account
+/// was signed out everywhere since.
+pub(super) async fn sign_in_cookie(
+    id: i32,
+    epoch: Option<i64>,
+    _headers: &HeaderMap,
+) -> Result<Option<String>, MfaError> {
     let user = User::find(id)
         .await
         .map_err(unavailable)?
         .ok_or(MfaError::Unavailable)?;
+    if epoch.is_some_and(|epoch| epoch != user.session_epoch) {
+        return Ok(None);
+    }
     let epoch = user.current_session_epoch().ok_or(MfaError::Unavailable)?;
     rullst::auth::make_login_cookie_with_epoch(
         user.id,
         epoch,
         rullst::auth::DEFAULT_SESSION_MAX_AGE,
     )
+    .map(Some)
     .map_err(unavailable)
 }
 "#;

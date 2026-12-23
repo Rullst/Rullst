@@ -71,8 +71,11 @@ fn files_of_an_earlier_cli_are_reported_at_the_call_that_stores() {
 
 #[test]
 fn the_files_this_cli_writes_are_not_reported() {
-    let flow =
-        crate::generators::oauth::render_controller("google", "rullst::db::sqlx::Sqlite", false);
+    let flow = crate::generators::oauth::render_controller(
+        "google",
+        "rullst::db::sqlx::Sqlite",
+        crate::generators::auth::mfa::SecondStep::Absent,
+    );
     let controller = include_str!("../../../../age_gate/controller.rs.template");
     // Both are the generated files: without their limits they are reported.
     assert!(oauth_flow_line(&flow.replace("check_and_consume", "peek")).is_some());

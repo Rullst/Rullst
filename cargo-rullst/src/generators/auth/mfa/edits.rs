@@ -2,6 +2,7 @@
 //! declarations, the migration index, and the wiring of the sign-in
 //! handlers, the starter router, the dashboard and `main`.
 use super::Accounts;
+use super::hooks::{indented, login_hook, oauth_hook};
 use crate::generators::consumer_files::{self as writes, Edit};
 use crate::generators::{ProjectOrmBackend, insert_module_declaration, is_valid_rust_identifier};
 use std::error::Error;
@@ -174,7 +175,7 @@ fn function<'a>(file: &'a syn::File, name: &str) -> Option<&'a ItemFn> {
 /// before the line of the one `anchor` inside function `name`; `None` when
 /// the function, a single anchor or `required` is missing, or `skip` is
 /// already there.
-fn insert_before(
+pub(super) fn insert_before(
     source: &str,
     name: &str,
     anchor: &str,
@@ -213,102 +214,6 @@ fn insert_before(
     updated.insert_str(line_start, &block);
     syn::parse_file(&updated)?;
     Ok(Some(updated))
-}
-
-/// The second step in the password sign-in of `cargo rullst auth`.
-const LOGIN_HOOK: [&str; 10] = [
-    "// Two-step verification (cargo rullst make:mfa): an account with a",
-    "// second factor gets a five-minute challenge at /login/mfa instead.",
-    "match crate::controllers::mfa::second_step(user.id, \"/dashboard\").await {",
-    "    Ok(Some(second_step)) => return second_step,",
-    "    Ok(None) => {}",
-    "    Err(error) => {",
-    "        return auth::login_page(&token, Some(error.message()), None, nonce).into_response();",
-    "    }",
-    "}",
-    "",
-];
-
-/// `login_submit` of `src/controllers/auth_controller.rs` with the second
-/// step before its session; `None` when it is not recognized.
-pub(crate) fn login_hook(source: &str) -> Result<Option<String>> {
-    insert_before(
-        source,
-        "login_submit",
-        // `match login_cookie(&user, &headers).await {` since the session
-        // registry; `match login_cookie(&user) {` in earlier starters.
-        "match login_cookie(&user",
-        &["auth::login_page(&token", "nonce"],
-        "mfa::second_step",
-        &LOGIN_HOOK,
-    )
-}
-
-/// The second step after a provider sign-in of `make:oauth`, which also
-/// clears the provider's challenge cookie.
-pub(crate) const OAUTH_HOOK: [&str; 18] = [
-    "// Two-step verification (cargo rullst make:mfa): an account with a",
-    "// second factor finishes signing in at /login/mfa.",
-    "let next = return_to.as_ref().map_or(DEFAULT_RETURN_PATH, ReturnPath::as_str);",
-    "match crate::controllers::mfa::second_step(user.id, next).await {",
-    "    Ok(Some(mut second_step)) => {",
-    "        if let Ok(value) = challenge_cookie(provider_name).and_then(|cookie| {",
-    "            HeaderValue::from_str(&cookie.clear()).map_err(|_| ChallengeError::Invalid(\"cookie\"))",
-    "        }) {",
-    "            second_step.headers_mut().append(header::SET_COOKIE, value);",
-    "        }",
-    "        return second_step;",
-    "    }",
-    "    Ok(None) => {}",
-    "    Err(error) => {",
-    "        return refused(page, provider_name, StatusCode::FORBIDDEN, error.message());",
-    "    }",
-    "}",
-    "",
-];
-
-/// `complete` of `src/controllers/oauth/mod.rs` with the second step before
-/// its session; `None` when it is not recognized.
-pub(super) fn oauth_hook(source: &str) -> Result<Option<String>> {
-    insert_before(
-        source,
-        "complete",
-        // `session_cookie(&user, headers)` since the session registry.
-        "let session = match session_cookie(&user",
-        &[
-            "return_to",
-            "DEFAULT_RETURN_PATH",
-            "refused(page, provider_name",
-        ],
-        "mfa::second_step",
-        &OAUTH_HOOK,
-    )
-}
-
-/// The second step as `make:oauth` writes it into a new shared flow, for a
-/// project that already has it: `indent` precedes each line.
-pub(crate) fn oauth_hook_lines(indent: &str) -> String {
-    indented(&OAUTH_HOOK, indent)
-}
-
-/// `lines` with `indent` before each one that is not empty.
-fn indented(lines: &[&str], indent: &str) -> String {
-    lines
-        .iter()
-        .map(|line| {
-            if line.is_empty() {
-                "\n".to_owned()
-            } else {
-                format!("{indent}{line}\n")
-            }
-        })
-        .collect()
-}
-
-/// Whether the project has the `second_step` hook of this `make:mfa`.
-pub(crate) fn has_second_step(root: &Path) -> bool {
-    writes::read(&root.join("src/controllers/mfa.rs"))
-        .is_ok_and(|source| source.contains("pub use challenge::second_step;"))
 }
 
 /// The routes of the starter router, after its password login route.
@@ -425,7 +330,13 @@ pub(super) fn wire(root: &Path, accounts: Accounts, changes: &mut Changes) -> Re
     if starter_login && changes.change(&login, login_hook)? {
         notes.push("The password sign-in (login_submit) now sends accounts with a second factor to /login/mfa.".to_owned());
     } else {
-        notes.push("In your sign-in handler, right after the password check, call `crate::controllers::mfa::second_step(account_id, \"<page after sign-in>\").await`: return its `Ok(Some(response))` instead of a session, and show `error.message()` for an `Err`.".to_owned());
+        let call = match accounts {
+            Accounts::Starter => {
+                "second_step_at(user.id, user.session_epoch, \"<page after sign-in>\")` with the row whose password you checked"
+            }
+            Accounts::Contract => "second_step(account_id, \"<page after sign-in>\")`",
+        };
+        notes.push(format!("In your sign-in handler, right after the password check, await `crate::controllers::mfa::{call}: return its `Ok(Some(response))` instead of a session, and show `error.message()` for an `Err`."));
     }
     let oauth = root.join("src/controllers/oauth/mod.rs");
     if oauth.try_exists()? {

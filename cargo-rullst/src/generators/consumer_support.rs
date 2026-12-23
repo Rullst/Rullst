@@ -56,12 +56,14 @@ pub(super) fn recognized_auth(
             // `make:mfa` adds its second step to `login_submit`; these
             // consumers do not touch that function, so the wired controller
             // is still the recognized one, as in the reverse order.
+            // An earlier `make:mfa` wrote another call.
             Ok(source)
                 if name == "src/controllers/auth_controller.rs"
-                    && crate::generators::auth::mfa::login_hook(&expected.1)?
-                        .map(|wired| equivalent(&source, &wired))
-                        .transpose()?
-                        .unwrap_or(false) =>
+                    && crate::generators::auth::mfa::wired_logins(&expected.1)?
+                        .iter()
+                        .map(|wired| equivalent(&source, wired))
+                        .collect::<Result<Vec<_>, _>>()?
+                        .contains(&true) =>
             {
                 continue;
             }

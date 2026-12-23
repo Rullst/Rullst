@@ -4,10 +4,12 @@ use super::factor::MfaError;
 use crate::models::user::User;
 use rullst::server::HeaderMap;
 
-/// An account: its id and the e-mail authenticator apps show.
+/// An account: its id, the e-mail authenticator apps show and its session
+/// epoch, which a password change and "sign out everywhere" advance.
 pub struct Account {
     pub id: i32,
     pub email: String,
+    pub epoch: i64,
 }
 
 impl From<User> for Account {
@@ -15,6 +17,7 @@ impl From<User> for Account {
         Self {
             id: user.id,
             email: user.email,
+            epoch: user.session_epoch,
         }
     }
 }

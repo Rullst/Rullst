@@ -124,7 +124,12 @@ fn the_contract_must_offer_what_oauth_calls() {
 
 #[test]
 fn the_starter_flow_keeps_its_accounts_after_the_split() {
-    for second_step in [false, true] {
+    for second_step in [SecondStep::Absent, SecondStep::ById, SecondStep::ByEpoch] {
+        let call = match second_step {
+            SecondStep::Absent => None,
+            SecondStep::ById => Some("mfa::second_step(user.id, next)"),
+            SecondStep::ByEpoch => Some("mfa::second_step_at(user.id, user.session_epoch, next)"),
+        };
         let flow = render_flow(
             "google",
             "rullst::db::sqlx::Sqlite",
@@ -146,7 +151,8 @@ fn the_starter_flow_keeps_its_accounts_after_the_split() {
             assert!(flow.contains(expected), "{expected}");
         }
         assert!(!flow.contains("__"), "unresolved placeholder");
-        assert_eq!(flow.contains("mfa::second_step"), second_step);
+        assert_eq!(flow.contains("mfa::second_step"), call.is_some());
+        assert!(call.is_none_or(|call| flow.contains(call)));
         // A starter made before the session registry keeps its epoch cookies.
         let epoch = render_flow(
             "google",
@@ -164,11 +170,11 @@ fn the_starter_flow_keeps_its_accounts_after_the_split() {
             "rullst::db::sqlx::Sqlite",
             Accounts::Contract,
             false,
-            second_step,
+            SecondStep::ById,
         );
         syn::parse_file(&contract).unwrap();
         assert!(!contract.contains("__"), "unresolved placeholder");
-        assert_eq!(contract.contains("mfa::second_step"), second_step);
+        assert!(contract.contains("mfa::second_step(user.id, next)"));
     }
     // A starter that registers its sessions deletes them with the password,
     // in the same transaction; an earlier one only bumps the epoch.

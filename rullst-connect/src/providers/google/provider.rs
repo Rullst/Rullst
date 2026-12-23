@@ -249,10 +249,9 @@ impl GoogleProvider {
         presenters: &[String],
         expected_nonce: Option<&str>,
     ) -> Result<Value, crate::error::ConnectError> {
-        let header = jsonwebtoken::decode_header(id_token).map_err(|e| {
+        let header = crate::provider::id_token::decode_header(id_token).map_err(|reason| {
             crate::error::ConnectError::Provider(format!(
-                "Failed to decode Google id_token header: {}",
-                e
+                "Failed to decode Google id_token header: {reason}"
             ))
         })?;
         let kid = header.kid.as_ref().ok_or_else(|| {
