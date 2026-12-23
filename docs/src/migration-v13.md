@@ -2209,7 +2209,7 @@ itself, outside `Server`, selects the 13.1 WAF rules and CSRF cookie rule with
 ### Code the 13.0 CLI generated
 
 Run `cargo rullst upgrade --dry-run` with the 13.1 CLI: it reports the
-locations of every item below but the last by rule code, and
+locations of every item below that names a rule code, and
 `rullst-upgrade: reviewed <CODE>` on the line, or alone on the line above it,
 records one you have checked.
 
@@ -2293,6 +2293,12 @@ records one you have checked.
   Caddy proxy), or every visitor counts as the proxy; and the subscribers of
   one residential or mobile operator can share a /48, and then its share
   (`V13-CREDENTIAL-NETWORK-LIMIT`).
+- **Password-reset requests of `cargo rullst auth` and the SaaS starter
+  (review).** Until 13.1.0-rc.2 parallel requests for one account could send
+  several reset emails within the 60-second cooldown on MySQL and MariaDB
+  (each new link replaced the one before). Copy `issue` from
+  `src/models/password_reset.rs` of a new project. `cargo rullst upgrade` does
+  not report this.
 - **Graceful shutdown with server-sent events (review).** A
   `run_with_shutdown` future that waits only for `tokio::signal::ctrl_c()`,
   as tutorial 34 showed in 13.0, replaces the `SIGTERM` handling of

@@ -54,10 +54,17 @@ fn reset_tokens_are_digest_only_single_use_and_expire() {
     assert!(
         model.contains("let token = PasswordResetToken::generate().map_err(ResetError::Random)?;")
     );
-    assert!(model.contains("            .bind(token.digest())\n"));
+    assert!(model.contains("        .bind(token.digest())\n"));
     assert!(!model.contains(".bind(token.expose())"));
-    // A new request replaces the account's token once the cooldown passed.
-    assert!(model.contains("now.saturating_sub(issued_at) < RESET_REQUEST_COOLDOWN_SECONDS"));
+    // A new request replaces the account's token once the cooldown passed,
+    // decided by the statement and not by an earlier read.
+    assert!(model.contains(".bind(now.saturating_sub(RESET_REQUEST_COOLDOWN_SECONDS))"));
+    assert!(
+        model.contains(
+            "\"DELETE FROM password_reset_tokens WHERE user_id = ? AND created_at <= ?\""
+        )
+    );
+    assert!(!model.contains("SELECT created_at"));
     assert!(model.contains("\"DELETE FROM password_reset_tokens WHERE user_id = ?\""));
     // Lookup: live, compared in constant time.
     assert!(model.contains(
