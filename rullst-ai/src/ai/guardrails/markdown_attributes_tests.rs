@@ -302,6 +302,10 @@ fn leaves_ordinary_text_and_code_alone() {
             "assert!(x.contains(\"onload=x\"))",
             "[a](l \"t\")\n\n\"onload=x\"",
             "See [a](//e.x/a \"t\") and `x=\"y\"`.",
+            // A part of an address that starts like a library's name.
+            "[a](https://a.b/@c?d=e)",
+            "[a](https://a.b/x-c?d=e)",
+            "[a][r]\n\n[r]: https://a.b/@c?d=e",
             "a \"onload=x\" b\n| x |\n",
             "#[\n]\nx [\"onload=x\"]",
             "match a {\n    #[cfg(feature = \"a\")]\n    A => 1,\n}\nlet src = A::new(2);",

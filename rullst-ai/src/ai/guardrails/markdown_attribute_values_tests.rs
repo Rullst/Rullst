@@ -27,6 +27,7 @@ fn drops_marks_in_a_list_as_its_readers_do() {
             "{x-\"a=b}",
             // A library's name after another mark.
             "{(:[a]=b}",
+            "{b/@\u{e9}=c}",
             &format!("{{on\"{}=x}}", "a".repeat(MAX_NAME_BYTES - 2)),
             // A space in quotes is dropped as well.
             "{\"on cut=x}",

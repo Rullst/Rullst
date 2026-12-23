@@ -61,11 +61,14 @@ impl<'t> Attribute<'t> {
             .trim_start_matches(|c: char| !c.is_ascii_alphabetic());
         // A library may read a name with brackets in it, too.
         let bracketed = self.name(|c| is_part(c) || matches!(c, '[' | ']'));
-        // And one with any other character that does not end it.
+        // And one with any other character that does not end it. Behind a `/`
+        // outside braces that is a part of an address, such as `/@name?a=b`.
         let whole = self.name(|c| !is_white(c) && !"\"'/=<>{}".contains(c));
+        let ahead = &self.before[..self.before.len() - whole.len()];
+        let in_address = !self.list && ahead.ends_with('/');
         self.starts_library_name(self.name(is_part))
             || self.starts_library_name(bracketed)
-            || self.starts_library_name(whole)
+            || (!in_address && self.starts_library_name(whole))
             || self.loads_as(Loads::by_name(name), stays_open, false, budget)
             || (self.list && self.loads_joined(stays_open, budget))
     }
