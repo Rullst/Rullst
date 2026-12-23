@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797984354181,
+  "lastUpdate": 1797988581966,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst ORM Benchmark": [
@@ -131993,6 +131993,210 @@ window.BENCHMARK_DATA = {
             "name": "orm_comparison/sqlite/insert_delete/seaorm",
             "value": 253724,
             "range": "± 11572",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "93de7a7d23f1d3ba5a7b632614d695f8559a2669",
+          "message": "fix(iot,labs,media): resume an interrupted OTA commit, bound receiver refusals, page Labs cleanup, retry unsent creates (#1112)\n\n* fix(iot): resume an OTA update whose counter was committed before a power loss\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(iot): let the telemetry receiver's tracked-device bound be set\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(labs): fence later lost jobs past a full page of unconfirmed cleanups\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(media): send a create again when its connection never opened\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(media): refuse to release an unsent create another lease holds\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(iot): refuse a committed digest whose counter was not stored\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(iot): refuse a device at the tracked-device bound without a scan\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(labs): say that a cleanup page walk starts with None\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(iot): refuse an OTA commit retry when the store recorded another image\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ci): run the workspace test shards on bash 3.2\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(cli): format only the generated project\n\n`cargo fmt --all` also passed every file of the path dependencies, which\nexceeds the length of a Windows command line.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(cli): format only the generated project\n\n`cargo fmt --all` also passed every file of the path dependencies, which\nexceeds the length of a Windows command line.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T22:03:34-03:00",
+          "tree_id": "e04df5a4e3d747d09e1f492cdcd629ec075a298b",
+          "url": "https://github.com/Rullst/Rullst/commit/93de7a7d23f1d3ba5a7b632614d695f8559a2669"
+        },
+        "date": 1797988581190,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "cpu/validate_identifier/short",
+            "value": 7,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/qualified",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/invalid",
+            "value": 31,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/to_json/user",
+            "value": 162,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/from_json/user",
+            "value": 203,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/query_builder/build",
+            "value": 193,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/save/insert",
+            "value": 768962,
+            "range": "± 39832",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/find_by_id",
+            "value": 24066,
+            "range": "± 1977",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/where_eq_first",
+            "value": 36418,
+            "range": "± 1012",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/count",
+            "value": 21912,
+            "range": "± 1616",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/all_limit_10",
+            "value": 45035,
+            "range": "± 860",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/1",
+            "value": 31360,
+            "range": "± 1483",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/10",
+            "value": 45486,
+            "range": "± 901",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/50",
+            "value": 115914,
+            "range": "± 3319",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/100",
+            "value": 237760,
+            "range": "± 16129",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/rullst",
+            "value": 66920,
+            "range": "± 15501",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/diesel",
+            "value": 1222,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/seaorm",
+            "value": 88512,
+            "range": "± 6284",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/rullst",
+            "value": 66888,
+            "range": "± 2049",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/diesel",
+            "value": 1372,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/seaorm",
+            "value": 89165,
+            "range": "± 5197",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/rullst",
+            "value": 65698,
+            "range": "± 1096",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/diesel",
+            "value": 941,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/seaorm",
+            "value": 75825,
+            "range": "± 4267",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/rullst",
+            "value": 78148,
+            "range": "± 1612",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/diesel",
+            "value": 3348,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/seaorm",
+            "value": 84932,
+            "range": "± 15447",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/rullst",
+            "value": 213878,
+            "range": "± 38651",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/diesel",
+            "value": 92516,
+            "range": "± 10936",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/seaorm",
+            "value": 187985,
+            "range": "± 12955",
             "unit": "ns/iter"
           }
         ]
