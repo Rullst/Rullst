@@ -1,0 +1,26 @@
+error[E0599]: no method named `save_with_embedding` found for struct `Article` in the current scope
+  --> tests/ui/ai_feature_is_off.rs:15:21
+   |
+ 6 | struct Article {
+   | -------------- method `save_with_embedding` not found for this struct
+...
+15 |     let _ = article.save_with_embedding(&());
+   |                     ^^^^^^^^^^^^^^^^^^^
+   |
+  ::: src/missing_feature.rs
+   |
+   |     fn save_with_embedding<C>(&mut self, _client: &C)
+   |        ------------------- the method is available for `Article` here
+   |
+   = help: items from traits can only be used if the trait is in scope
+help: there is a method `save_to_redis` with a similar name, but with different arguments
+  --> src/missing_feature.rs
+   |
+   | /     fn save_to_redis(&self)
+   | |     where
+   | |         for<'a> FeatureIsOff: RedisIsOn<'a>,
+   | |____________________________________________^
+help: trait `EnableTheAiFeatureOfRullstOrm` which provides `save_with_embedding` is implemented but not in scope; perhaps you want to import it
+   |
+ 1 + use rullst_orm::missing_feature::EnableTheAiFeatureOfRullstOrm;
+   |

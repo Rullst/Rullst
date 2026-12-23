@@ -403,12 +403,10 @@ mod native {
             .where_eq("opens", ordinary.opens)
             .where_lt(
                 "local_start",
-                DateTime::from(
-                    ordinary
-                        .local_start
-                        .checked_add(SignedDuration::from_secs(1))
-                        .expect("later"),
-                ),
+                ordinary
+                    .local_start
+                    .checked_add(SignedDuration::from_secs(1))
+                    .expect("later"),
             )
             .order_by("id")
             .get()

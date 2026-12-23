@@ -1,0 +1,43 @@
+error: `#[orm(encrypted)]` and `SecretString` fields are hidden and read-only in Nexus; remove the #[nexus(kind/options)] override
+ --> tests/ui/nexus_field_overrides.rs:6:5
+  |
+6 | /     #[orm(encrypted)]
+7 | |     #[nexus(kind = "text")]
+8 | |     token: String,
+  | |_________________^
+
+error: Nexus enum fields require a non-empty comma-separated `options` value
+  --> tests/ui/nexus_field_overrides.rs:14:5
+   |
+14 | /     #[nexus(kind = "enum")]
+15 | |     status: String,
+   | |__________________^
+
+error: Nexus `options` can only be used with kind = "enum"
+  --> tests/ui/nexus_field_overrides.rs:21:5
+   |
+21 | /     #[nexus(kind = "text", options = "a,b")]
+22 | |     body: String,
+   | |________________^
+
+error: Nexus macro only supports structs with named fields
+  --> tests/ui/nexus_field_overrides.rs:26:1
+   |
+26 | struct Tuple(i32);
+   | ^^^^^^^^^^^^^^^^^^
+
+error: Nexus macro can only be used on structs
+  --> tests/ui/nexus_field_overrides.rs:29:1
+   |
+29 | / enum State {
+30 | |     Open,
+31 | | }
+   | |_^
+
+error: cannot find attribute `orm` in this scope
+ --> tests/ui/nexus_field_overrides.rs:6:7
+  |
+6 |     #[orm(encrypted)]
+  |       ^^^
+  |
+  = note: `orm` is an attribute that can be used by the derive macros `Orm` and `TursoModel`, you might be missing a `derive` attribute

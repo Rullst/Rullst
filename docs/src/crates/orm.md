@@ -113,6 +113,9 @@ and the side stores have their own APIs, as
 - **Native Redis structures:** `redis` adds an immutable namespace and bounded
   Hash, Set and Sorted Set operations in addition to `.remember`; remote
   endpoints require TLS and live evidence covers isolation and native commands.
+  Without `redis` or `ai`, a call to a method that the derive generates only
+  with it fails to compile with an error that names the feature (since
+  13.1.0-rc.2).
 - **Portable document recovery:** SurrealDB and the deterministic store
   expose identifier-preserving inventory (an application's own store, such as
   the [MongoDB recipe](../recipes/mongodb.md)'s, can too). An application-operated,

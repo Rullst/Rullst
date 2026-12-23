@@ -417,9 +417,9 @@ cargo rullst upgrade --dry-run --from 13.0.0-alpha.5
 
 The plan then names both versions (`Rules: introduced after
 13.0.0-alpha.5, passed with --from (this project uses 13.0.0-alpha.6); …`)
-and links the checklist for the `--from` version (only that one: with
-`--from 13.0.0-alpha.5 --to 13.0.0-rc.1`, follow the alpha.6 to rc.1
-checklist after the alpha.5 to alpha.6 one). `--from` cannot be newer
+and links the checklist for the `--from` version and those of every later
+release up to the target, in reading order (since the 13.1.0-rc.2 CLI; earlier
+CLIs link only the first one and the 13.0 to 13.1 one). `--from` cannot be newer
 than the project's version, which would skip rules the project was never
 checked against, and cannot be combined with `--all-rules`. It is refused
 when the project's version cannot be read from its manifests or
@@ -456,7 +456,8 @@ checklist for the application's version: the alpha.2 one for alpha.2, the
 alpha.3 one for alpha.3, the alpha.4 one for alpha.4, the alpha.5 one for
 alpha.5, the alpha.6 one for alpha.6 and later 13.0 prereleases (since the
 13.0.0-rc.1 CLI; the 13.0.0-alpha.6 CLI gives the alpha.5 one for alpha.5 and
-later, earlier CLIs the alpha.4 one), otherwise the table) and
+later, earlier CLIs the alpha.4 one), otherwise the table), `migration_guides`
+(that link and the checklists of the later releases up to the target) and
 `rule_selection`: `current_version` (the application's Rullst version, or
 `null` when it cannot be read), `from_version` (the `--from` version, or
 `null`; since the 13.0.0-rc.1 CLI), `all_rules` (`--all-rules`, and always
@@ -632,6 +633,7 @@ totals, which every new row or rule would change.
 | Generated credential limit per IPv6 /48 | (b) review | `V13-CREDENTIAL-NETWORK-LIMIT` | The `fn credential_rate_limit` of `src/controllers/auth_controller.rs`, in the root and in each package, when the file has fewer than two `.check_and_consume(..)` calls; comments and strings never count; introduced in 13.1.0 |
 | Generated age declarations | (b) review | `V13-AGE-GATE-ACCOUNT-LIMIT` | The first `.assess(..)` call of `src/controllers/age_controller.rs`, in the root and in each package, when the file defines `with_age_gate` and has no `.check_and_consume(..)` call; introduced in 13.1.0 |
 | SQLite advisory exception removed | (b) review | `V13-AUDIT-IGNORE-SQLITE-ADVISORY`, `V13-LIBSQLITE3-SYS-UPDATE` | `V13-AUDIT-IGNORE-SQLITE-ADVISORY`: each line outside a comment that names `RUSTSEC-2026-0459` and `ignore` in `.github/workflows` YAML files, a root `Makefile`, `justfile` or shell script, and each line outside a comment that names it in `deny.toml` or `.cargo/audit.toml`; `V13-LIBSQLITE3-SYS-UPDATE`: each `libsqlite3-sys` package below 0.39 in the root `Cargo.lock` (at its `name` line), and each manifest requirement that admits no version from 0.39 on (`0.38`, `<0.39`, `>=0.30, <=0.38.9`); introduced in 13.1.0 |
+| `#[memoize]` keeps `unsafe` and `where` | (c) none | — | Very rare; the compiler reports each such call and function at its place. |
 | Queue worker shutdown | (b) review | `V13-WORKER-HANDLE-DROPPED` | A `let` whose pattern is `_` or a name starting with `_` and whose value calls `start_workers`, and a `?` after `.shutdown().await` on a name that the file binds to `start_workers(..)`, a worker's `run()` or a `WorkerHandle`, or on a receiver whose name contains `worker` (with a note); introduced in 13.1.0 |
 | Graceful shutdown signals | (b) review | `V13-SHUTDOWN-CTRL-C-ONLY` | Each `run_with_shutdown(..)` call of a file whose tokens, macro bodies included, name `ctrl_c` and none of `shutdown_signal`, `terminate` or `SIGTERM`; introduced in 13.1.0 |
 | AI guardrail images | (b) review | `V13-AI-GUARDRAIL-IMAGES` | The first line of each Rust file that names `AiClient`, `AiGuardrails`, `StatefulChat`, `StreamingAiClient`, `RagPipeline` or a built-in provider (`OpenAiProvider`, `AnthropicProvider`, `GeminiProvider`, `OpenAiCompatibleProvider`); the HTML text it may pass cannot be located; introduced in 13.1.0 |

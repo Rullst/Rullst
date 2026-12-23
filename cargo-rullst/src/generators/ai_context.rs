@@ -7,6 +7,7 @@ use std::{fs, path::Path};
 mod metadata;
 mod render;
 mod scan;
+mod stale;
 #[cfg(test)]
 mod tests;
 
@@ -76,7 +77,13 @@ pub(crate) fn command(command: Command) -> Command {
 
 pub(crate) fn run(matches: &ArgMatches) -> Result<(), ContextError> {
     if matches.get_flag("check") {
-        check_ai_context(None)?;
+        let checked = check_ai_context(None);
+        if matches!(checked, Err(ContextError::Stale)) {
+            for line in stale::differences(Path::new(".")) {
+                eprintln!("{line}");
+            }
+        }
+        checked?;
         println!("Project context matches the current inventoried inputs.");
     } else {
         let attributes = generate(Path::new("."))?;

@@ -1,0 +1,12 @@
+use rullst::routes;
+
+async fn page() -> &'static str {
+    "page"
+}
+
+fn main() {
+    let _ = routes![
+        get("/" => page),
+        post("/upload", page),
+    ];
+}

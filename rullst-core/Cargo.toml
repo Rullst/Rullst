@@ -54,6 +54,9 @@ serde_json = { workspace = true, features = ["std"] }
 toml = { workspace = true }
 rullst-macros = { workspace = true }
 thiserror = { workspace = true }
+# `#[memoize]` keys: a `TypeId` for types that are not `'static`. The standard
+# library's needs `'static`, and `type_name` is the same for different types.
+typeid = "1.0.3"
 http = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

@@ -1,4 +1,4 @@
-error: unsupported ORM field option `mystery`
+error: unsupported ORM field option `mystery`; expected one of: `belongs_to`, `belongs_to_many`, `cascade_soft_delete`, `db_default`, `embedding_for`, `encrypted`, `foreign_key`, `has_many`, `has_one`, `hidden`, `json`, `local_key`, `masked`, `morph_many`, `morph_name`, `morph_one`, `morph_to`, `pivot_table`, `rag_context`, `related_key`, `skip`
  --> tests/ui/unknown_field_option.rs:7:11
   |
 7 |     #[orm(mystery)]

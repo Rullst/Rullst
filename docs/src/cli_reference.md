@@ -141,7 +141,7 @@ The common failures have their own title and fix: not inside a Rullst project
 (`cargo`, `rustc`, `rustup`, `git`, `docker`, `kubectl` or
 `npm`), a missing Rust target (`rustup target add <target>`), an unreachable
 database, a port already in
-use, permission denied, invalid input, network failures, an interrupted
+use, permission denied, a file that a generator would overwrite, invalid input, network failures, an interrupted
 prompt and a starter that moved to the repository's examples (`new --blueprint
 lms|blog|portfolio|erp`). Anything else gets a generic report naming the failed command.
 Connection-string passwords (up to the host, even when they contain an
@@ -375,7 +375,7 @@ The choices that materially change the generated application:
 Since 13.1.0-rc.2, `new` passes each Rust source of the starter through the
 installed `rustfmt` (edition 2024) before writing it, so a new project passes
 the `cargo fmt --all -- --check` step of its workflow. A `rustfmt` run that
-takes longer than 10 seconds is stopped. When `rustfmt` cannot be started or
+takes longer than 10 seconds is stopped, with the processes it started. When `rustfmt` cannot be started or
 is stopped, `new` writes the remaining sources unformatted without starting
 it again and prints one warning saying to run `cargo fmt --all` before the
 first push. `make:oauth`, `make:age-gate` and `make:privacy` also format the
@@ -570,8 +570,8 @@ alone on the line above it, records that the location was reviewed: the plan
 leaves it out, still reports the rule's other locations in that file, and
 counts the marked locations (`finding_counts.reviewed` in JSON). Must-change
 findings ignore the marker. The plan ends with a link to the migration guide's
-checklist for the project's version (alpha.2, alpha.3, or alpha.4 and later
-prereleases), or to the table of changes.
+checklist for the project's version and the checklists of the later releases
+up to the target, or to the table of changes.
 Each rule records the release that introduced its change. The plan reads the
 project's Rullst version (the oldest version a Rullst requirement admits or
 `Cargo.lock` holds); for a project already on a 13.0 prerelease it applies only
@@ -2112,7 +2112,9 @@ gets `#[orm(full_row_save)]` with a comment instead.
 Writes a bounded `.llms.txt` and `.rullst/context-map.json`
 with dependency metadata, configuration key names and source paths. It creates
 `AGENTS.md` only when absent and preserves existing project instructions.
-`--check` detects missing, altered or stale inventory without writing files.
+`--check` detects missing, altered or stale inventory without writing files;
+since 13.1.0-rc.2 it also prints what differs: the CLI version that generated
+the map, the entries that changed and up to ten source files.
 See [project context](project-context.md) for limits, exclusions and legacy migration.
 
 ### `cargo rullst ai` (removed)

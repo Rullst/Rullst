@@ -35,6 +35,7 @@ mod factory_observer;
 mod feature_gates;
 mod models;
 mod nexus;
+mod option_hint;
 mod parser;
 mod privacy;
 mod query_span;

@@ -390,6 +390,14 @@ pub(crate) fn classify(facts: &Facts) -> Friendly {
             )
             .docs(ERRORS_DOCS);
     }
+    if facts.has(ErrorKind::AlreadyExists) {
+        return Friendly::new("A file is already there", facts)
+            .fix(
+                "The existing file was kept. To generate it again, commit or move it first, \
+                 then run the command again; otherwise add what you need to it by hand.",
+            )
+            .docs(ERRORS_DOCS);
+    }
     if facts.has(ErrorKind::InvalidInput) {
         let help = match &facts.command {
             Some(command) => format!("`cargo rullst {command} --help`"),
