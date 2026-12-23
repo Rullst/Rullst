@@ -57,7 +57,7 @@ impl JwtConfig {
         let is_mock = secret
             .get(..5)
             .is_some_and(|prefix| prefix.eq_ignore_ascii_case("mock_"));
-        if secret.as_bytes().len() < MIN_SECRET_BYTES
+        if secret.len() < MIN_SECRET_BYTES
             || distinct < 12
             || is_mock
         {

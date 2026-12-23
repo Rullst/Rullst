@@ -14,6 +14,8 @@ use rullst::db::Orm;
 
 const COMMAND: &str = "admin:mfa-reset";
 const USAGE: &str = "Usage: <application> admin:mfa-reset <email>";
+const NO_DATABASE: &str =
+    "No database is configured: set DATABASE_URL or [database].url in Rullst.toml.";
 
 /// Runs the command when the process arguments name it and returns the exit
 /// status (0 done, 1 failed, 2 wrong usage); `None` for any other arguments.
@@ -66,14 +68,16 @@ async fn connect() -> Result<(), String> {
     }
     let url = match rullst::config::project_setting("DATABASE_URL") {
         Ok(Some(url)) if !url.trim().is_empty() => url,
-        Ok(_) => rullst::config::RullstConfig::global()
-            .database
-            .url
-            .clone()
-            .ok_or_else(|| {
-                "No database is configured: set DATABASE_URL or [database].url in Rullst.toml."
-                    .to_owned()
-            })?,
+        // This runs before `Server` loads Rullst.toml.
+        Ok(_) if std::path::Path::new("Rullst.toml").exists() => {
+            rullst::config::RullstConfig::load_from_file("Rullst.toml")
+                .await
+                .map_err(|error| format!("Rullst.toml could not be read: {error}"))?
+                .database
+                .url
+                .ok_or(NO_DATABASE)?
+        }
+        Ok(_) => return Err(NO_DATABASE.to_owned()),
         Err(error) => return Err(format!("The configuration could not be read: {error}")),
     };
     Orm::init(&url)
