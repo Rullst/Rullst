@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798026298881,
+  "lastUpdate": 1798027440896,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst 13.1 Hot Paths Benchmark": [
@@ -13533,6 +13533,288 @@ window.BENCHMARK_DATA = {
             "name": "security_stack/browser_form/13.1",
             "value": 8118,
             "range": "± 35",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d93a056466adc65b12e82ff56fa4c7a2169e9afb",
+          "message": "test(security): keep the firewall test's store without leaking it (#1143)\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T08:54:44-03:00",
+          "tree_id": "54e087ff9738d587fa24fac9b361caf1ec5020ce",
+          "url": "https://github.com/Rullst/Rullst/commit/d93a056466adc65b12e82ff56fa4c7a2169e9afb"
+        },
+        "date": 1798027434559,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "reference/fnv_table_1mib",
+            "value": 995231,
+            "range": "± 44801",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reference/ascii_lowercase_1mib",
+            "value": 26494,
+            "range": "± 348",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/13.0",
+            "value": 2260,
+            "range": "± 62",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/13.1",
+            "value": 2745,
+            "range": "± 63",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/no_waf",
+            "value": 943,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_96kib/13.0",
+            "value": 701887,
+            "range": "± 7750",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_96kib/13.1",
+            "value": 734903,
+            "range": "± 21712",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_96kib/13.0",
+            "value": 1432836,
+            "range": "± 57775",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_96kib/13.1",
+            "value": 4038503,
+            "range": "± 31747",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_1mib/13.0",
+            "value": 7377334,
+            "range": "± 257293",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_1mib/13.1",
+            "value": 7613918,
+            "range": "± 206223",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib/13.0",
+            "value": 14834771,
+            "range": "± 182579",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib/13.1",
+            "value": 43380755,
+            "range": "± 274581",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_s/13.0",
+            "value": 17128691,
+            "range": "± 423719",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_s/13.1",
+            "value": 51250738,
+            "range": "± 2254641",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_concurrent/8x_crafted_text_1mib/13.0",
+            "value": 63714249,
+            "range": "± 574461",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_concurrent/8x_crafted_text_1mib/13.1",
+            "value": 183257915,
+            "range": "± 2010619",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf/generate_csrf_token",
+            "value": 95,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf/mask_csrf_token",
+            "value": 78,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csp_nonce/generate",
+            "value": 34,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csp_nonce/get_or_insert_and_read",
+            "value": 82,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reference/rng_base64_64b",
+            "value": 65,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/text_mint",
+            "value": 1372,
+            "range": "± 89",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/text_cookie",
+            "value": 1177,
+            "range": "± 64",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/post_verify",
+            "value": 1434,
+            "range": "± 90",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/no_layers",
+            "value": 470,
+            "range": "± 34",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/13.0",
+            "value": 2410,
+            "range": "± 32",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/13.1",
+            "value": 1953,
+            "range": "± 29",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/no_layers",
+            "value": 509,
+            "range": "± 39",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/13.0",
+            "value": 2645,
+            "range": "± 139",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/13.1",
+            "value": 2205,
+            "range": "± 74",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/no_layers",
+            "value": 526,
+            "range": "± 31",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/13.0",
+            "value": 2707,
+            "range": "± 19",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/13.1",
+            "value": 2351,
+            "range": "± 150",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/no_layers",
+            "value": 579,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/13.0",
+            "value": 2806,
+            "range": "± 54",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/13.1",
+            "value": 2381,
+            "range": "± 140",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/no_layers",
+            "value": 860,
+            "range": "± 51",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/13.0",
+            "value": 4462,
+            "range": "± 200",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/13.1",
+            "value": 4074,
+            "range": "± 83",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/no_layers",
+            "value": 1101,
+            "range": "± 81",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/13.0",
+            "value": 6307,
+            "range": "± 297",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/13.1",
+            "value": 6695,
+            "range": "± 464",
             "unit": "ns/iter"
           }
         ]
