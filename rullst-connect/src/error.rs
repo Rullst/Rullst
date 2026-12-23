@@ -166,6 +166,68 @@ pub(crate) fn bounded_provider_text(text: &str, max_bytes: usize) -> String {
     bounded
 }
 
+/// Most field names of an unrecognized body that its description lists.
+const MAX_DESCRIBED_FIELDS: usize = 8;
+/// Longest field name a description repeats.
+const MAX_DESCRIBED_FIELD_BYTES: usize = 40;
+
+/// Describes a response body without any of its values: a body in no
+/// recognized error format can hold tokens, codes or secrets.
+///
+/// Names are the provider's too, so only plain words (ASCII letters, `_`,
+/// `-` and `.`) are repeated; the other fields are counted.
+pub(crate) fn describe_body(body: &serde_json::Value) -> String {
+    use serde_json::Value;
+    let fields = match body {
+        Value::Null => return "Unknown error".to_owned(),
+        Value::String(text) => {
+            return format!("unrecognized response body: {} bytes of text", text.len());
+        }
+        Value::Object(fields) => fields,
+        Value::Array(_) => return "unrecognized response body: a JSON array".to_owned(),
+        Value::Bool(_) | Value::Number(_) => {
+            return "unrecognized response body: a JSON value".to_owned();
+        }
+    };
+    let names = fields
+        .keys()
+        .filter(|name| {
+            (1..=MAX_DESCRIBED_FIELD_BYTES).contains(&name.len())
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphabetic() || matches!(byte, b'_' | b'-' | b'.'))
+        })
+        .take(MAX_DESCRIBED_FIELDS)
+        .map(String::as_str)
+        .collect::<Vec<_>>();
+    let mut description = "unrecognized response body: JSON object".to_owned();
+    if !names.is_empty() {
+        description.push_str(" with ");
+        description.push_str(&names.join(", "));
+    }
+    let others = fields.len().saturating_sub(names.len());
+    if others > 0 {
+        description.push_str(&format!(" and {others} other field(s)"));
+    }
+    description
+}
+
+/// The error for a body without the expected fields or types. Serde repeats
+/// the offending value (a whole form-encoded body, for example), so only the
+/// name of a missing field and the expected type are kept.
+pub(crate) fn unexpected_body(error: serde_json::Error) -> ConnectError {
+    let text = error.to_string();
+    let expected = text
+        .starts_with("invalid ")
+        .then(|| text.rsplit_once(", expected "))
+        .flatten();
+    ConnectError::Json(match expected {
+        _ if text.starts_with("missing field `") => text,
+        Some((_, expected)) => format!("unexpected value, expected {expected}"),
+        None => "unexpected response body".to_owned(),
+    })
+}
+
 /// Builds the error for an OAuth `error` object returned with a success status.
 ///
 /// It carries the same structured, bounded `code` and `message` as an error

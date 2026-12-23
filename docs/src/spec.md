@@ -1945,6 +1945,11 @@ Connect also requires `iss` to be one string and refuses an `nbf`, when
 present, more than 60 seconds ahead of the clock, the leeway of `exp` and
 `iat`.
 
+An error built from a provider's response carries the OAuth `error` code (128
+bytes) and the provider's `error_description` or `message` (512 bytes). Since
+13.1.0-rc.2 any other body is described by its field names, or its kind and
+size, never by its values, because it can hold a token.
+
 ### Shared-local facade composition invariant
 
 The umbrella features `auth-sqlite`, `capital-quota-sql`, `oauth-sqlite`,
