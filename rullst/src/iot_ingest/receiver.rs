@@ -5,6 +5,7 @@ use super::config::TelemetryReceiverConfig;
 use super::directory::{DeviceDirectory, MAX_DEVICE_ID_BYTES};
 use super::error::IngestError;
 use super::token::{TokenHash, plausible_token};
+use super::windows::RateWindows;
 use rullst_core::realtime::BroadcastManager;
 use rullst_core::security::{MachineEndpoint, MachineEndpointError, MachineRequestVerifier};
 use rullst_core::web::axum::{
@@ -17,7 +18,6 @@ use rullst_core::web::axum::{
 };
 use rullst_iot::SensorTelemetry;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -72,16 +72,11 @@ pub struct IngestReceipt {
     pub delivered: usize,
 }
 
-struct RateWindow {
-    started: Instant,
-    requests: u32,
-}
-
 struct Inner<D> {
     directory: Arc<D>,
     channels: Arc<BroadcastManager>,
     config: TelemetryReceiverConfig,
-    windows: Mutex<HashMap<String, RateWindow>>,
+    windows: Mutex<RateWindows>,
 }
 
 /// Accepts device telemetry over HTTP and publishes it to a realtime
@@ -117,12 +112,17 @@ impl<D: DeviceDirectory> TelemetryReceiver<D> {
         channels: Arc<BroadcastManager>,
         config: TelemetryReceiverConfig,
     ) -> Self {
+        let windows = RateWindows::new(
+            config.requests_per_window,
+            config.window,
+            config.max_tracked_devices,
+        );
         Self {
             inner: Arc::new(Inner {
                 directory: Arc::new(directory),
                 channels,
                 config,
-                windows: Mutex::new(HashMap::new()),
+                windows: Mutex::new(windows),
             }),
         }
     }
@@ -236,38 +236,12 @@ impl<D: DeviceDirectory> TelemetryReceiver<D> {
 
     /// Counts one request of `device_id` in its fixed window.
     fn admit(&self, device_id: &str, now: Instant) -> Result<(), IngestError> {
-        let config = &self.inner.config;
-        let mut windows = self
-            .inner
+        self.inner
             .windows
             .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if !windows.contains_key(device_id) && windows.len() >= config.max_tracked_devices {
-            windows.retain(|_, window| now.duration_since(window.started) < config.window);
-            if windows.len() >= config.max_tracked_devices {
-                return Err(IngestError::RateLimited {
-                    retry_after: config.window,
-                });
-            }
-        }
-        let window = windows.entry(device_id.to_owned()).or_insert(RateWindow {
-            started: now,
-            requests: 0,
-        });
-        let elapsed = now.duration_since(window.started);
-        if elapsed >= config.window {
-            *window = RateWindow {
-                started: now,
-                requests: 0,
-            };
-        }
-        if window.requests >= config.requests_per_window {
-            return Err(IngestError::RateLimited {
-                retry_after: config.window.saturating_sub(elapsed),
-            });
-        }
-        window.requests += 1;
-        Ok(())
+            .unwrap_or_else(PoisonError::into_inner)
+            .admit(device_id, now)
+            .map_err(|retry_after| IngestError::RateLimited { retry_after })
     }
 }
 

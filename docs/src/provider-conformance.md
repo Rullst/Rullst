@@ -238,4 +238,7 @@ adapter passes the kit the same way. It must forward `list` and
 `Unsupported`, which `list.bounded` reports. It should also forward
 `create_is_idempotent` (13.1): its default, `false`, is always safe, but
 without it `MediaService` never sends an S3 create again after a transient
-failure and stops it as `CreationUnconfirmed` instead.
+failure and stops it as `CreationUnconfirmed` instead. The same holds for
+`create_reporting_unsent` (13.1), with which `BunnyStream` reports a create
+whose connection never opened: not forwarded, such a create is only searched
+for, as in 13.0.

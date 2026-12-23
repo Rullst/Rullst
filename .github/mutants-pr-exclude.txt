@@ -28,6 +28,8 @@ examples/iot-gateway/**
 **/*_tests.rs
 **/tests.rs
 **/tests/**
+# The SMTP server the mail driver's unit tests talk to.
+rullst-mail/src/drivers/smtp/relay_fixture.rs
 
 # PostgreSQL: .github/check-passkey-postgres.py, check-privacy-postgres.py
 # and check-mail-postgres.py.
@@ -46,7 +48,7 @@ rullst-messaging/src/schedules/relay.rs
 rullst-messaging/src/schedules/storage.rs
 rullst-messaging/src/schedules/tick.rs
 
-# PostgreSQL and MySQL login challenges: .github/check-connect-sql.py.
+# PostgreSQL and MySQL/MariaDB login challenges: .github/check-connect-sql.py.
 rullst-connect/src/challenge/sql/postgres.rs
 rullst-connect/src/challenge/sql/mysql.rs
 
@@ -65,6 +67,11 @@ rullst-capital/src/quota/sql/mysql.rs
 # ci.yml run driver_contract/jiff_temporal.rs against them.
 rullst-orm/src/temporal/postgres_decode.rs
 rullst-orm/src/temporal/mysql_decode.rs
+
+# The MySQL/MariaDB outbox claim against a live server; the statements it
+# sends are unit-tested in claim_mysql.rs. The strict-mysql job (matrix_mysql,
+# matrix_mariadb) in ci.yml runs outbox_claims/mysql.rs against it.
+rullst-orm/src/outbox/claim_mysql/run.rs
 
 # Authenticated, TLS and restart Redis contracts: .github/check-messaging-redis.py.
 rullst-messaging/src/redis_streams/**

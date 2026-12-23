@@ -55,4 +55,31 @@ pub trait RollbackCounterStore {
     /// still equals `expected`.
     fn compare_and_set(&mut self, expected: u64, proposed: u64)
     -> Result<(), RollbackCounterError>;
+
+    /// [`Self::compare_and_set`] that also records `manifest_sha256`, the
+    /// SHA-256 of the committed manifest's signing bytes, which
+    /// `OtaManager::commit_verified_update_with_store` calls.
+    ///
+    /// An implementation must commit both in one power-loss-safe transition:
+    /// `OtaManager::resume_committed_update` refuses an update whose counter
+    /// was stored without its digest. The default records nothing, so the
+    /// store works as in 13.0 and an interrupted update cannot be resumed.
+    /// Implement it together with [`Self::load_committed_manifest`]. Added in
+    /// 13.1.
+    fn compare_and_set_with_manifest(
+        &mut self,
+        expected: u64,
+        proposed: u64,
+        manifest_sha256: &[u8; 32],
+    ) -> Result<(), RollbackCounterError> {
+        let _ = manifest_sha256;
+        self.compare_and_set(expected, proposed)
+    }
+
+    /// The digest recorded by [`Self::compare_and_set_with_manifest`] with the
+    /// counter [`Self::load`] returns, or `None` when that counter was
+    /// committed without one. The default is `None`. Added in 13.1.
+    fn load_committed_manifest(&mut self) -> Result<Option<[u8; 32]>, RollbackCounterError> {
+        Ok(None)
+    }
 }

@@ -7,17 +7,18 @@
 //! for each image, the text after the label on its own, in each of four
 //! renderers that pair brackets (backslash escapes read or not; code, `<…>`
 //! and `$…$` spans hiding brackets or not), whether or not the image has its
-//! own destination. The other two are Markdown.pl and markdown-js, modelled
-//! from their source in `run_on_renderer_models.rs` and
-//! `run_on_markdown_js_model.rs`. Renderers that delete control characters
-//! before parsing are modelled by those two and by `pulldown-cmark` reading
-//! the text without them. A remote image any of them would show must be
+//! own destination. The others are Markdown.pl, markdown-js and showdown,
+//! modelled from their source in `run_on_renderer_models.rs`,
+//! `run_on_markdown_js_model.rs` and `run_on_showdown_model.rs`. Renderers
+//! that delete control characters before parsing are modelled by the first
+//! two and by `pulldown-cmark` reading the text without them. A remote image any of them would show must be
 //! refused. The generator builds such runs from the pieces that change how
-//! brackets pair, white space, quote markers, definitions, lists and
-//! control characters.
+//! brackets pair, white space, quote markers, definitions (with titles a
+//! renderer gives back), lists and control characters.
 
 use super::run_on_markdown_js_model::markdown_js_shows_remote;
 use super::run_on_renderer_models::{loads_evil, markdown_pl_shows_remote};
+use super::run_on_showdown_model::showdown_shows_remote;
 use super::*;
 use proptest::prelude::*;
 use pulldown_cmark::{Event, Options, Parser, Tag};
@@ -243,6 +244,13 @@ fn run_on_text() -> impl Strategy<Value = String> {
             "\n[m]: /m\n\n",
             "\n[m]: /m\n\"t\"\n\n",
             "\n[m]:\n  /m\n\n",
+            "\n[m]: /m\n\n\"x\"\n",
+            "\n[m]: /m\n\n|x|\n",
+            "\n[zq]: /m \"t\"\n",
+            "\n[m]: /m\n[zq]: y\n",
+            "\n- x\n> q\n- ",
+            "\n\n- y\n\n",
+            "\u{2424}",
         ])
     };
     let pieces = || proptest::collection::vec(piece(), 0..6).prop_map(|p| p.concat());
@@ -275,10 +283,22 @@ fn run_on_text() -> impl Strategy<Value = String> {
         "\u{3}",
         "\u{8}",
         "\n[m]: /m\n\n",
+        "\u{2424}",
+        "\n[m]: /m\n\n(x)\n",
     ]);
     let definitions = one_of(&["", DEFINITION]);
     let bang = one_of(&[
-        "![", "![", "![", "![", "!\u{2}[", "!\u{8}[", "!\u{c}[", "!\r[",
+        "![",
+        "![",
+        "![",
+        "![",
+        "!\u{2}[",
+        "!\u{8}[",
+        "!\u{c}[",
+        "!\r[",
+        // A title given back joins its `!` to the next line.
+        "\n\n[m]: /m\n\n\"!\"\n[",
+        "\n\n[m]: /m\n\n|!|\n[",
     ]);
     (
         pieces(),
@@ -307,6 +327,7 @@ proptest! {
             .any(|(escapes, spans)| shows_run_on_remote(&text, escapes, spans, defined))
             || markdown_pl_shows_remote(&text)
             || markdown_js_shows_remote(&text)
+            || showdown_shows_remote(&text)
             || deleting_renderer_shows_remote(&text);
         if shown {
             prop_assert_eq!(AiGuardrails::inspect(&text).threat(), BLOCKED, "{:?}", text);

@@ -35,6 +35,39 @@ async fn each_run_stages_in_a_new_private_directory() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// SQLite can still add files after a backup was cancelled, so the first
+/// removal fails. Here the directory refuses the removal of its file until it
+/// gets its write permission back.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_directory_that_cannot_be_removed_yet_is_removed_later() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = super::tests::temp_dir("staging-retry");
+    let staging = staging::create(Some(&root)).await.unwrap();
+    let dir = staging.dir().to_path_buf();
+    std::fs::write(staging.snapshot_path(), b"copy").unwrap();
+    let mode = |mode| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode));
+    mode(0o500).unwrap();
+    // Root ignores the mode.
+    let refused = std::fs::write(dir.join("probe"), b"").is_err();
+    drop(staging);
+    if refused {
+        assert!(dir.exists());
+        // Longer than the first waits, so more than one repetition fails.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(dir.exists());
+        mode(0o700).unwrap();
+    }
+    for _ in 0..1000 {
+        if !dir.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(!dir.exists());
+    let _ = std::fs::remove_dir_all(root);
+}
+
 #[test]
 fn stale_entries_of_killed_runs_are_removed_and_nothing_else() {
     let root = super::tests::temp_dir("staging-stale");

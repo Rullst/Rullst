@@ -93,6 +93,7 @@ pub fn rullst_nexus::Nexus::with_auth_policy(self, policy: rullst_nexus::NexusAu
 pub fn rullst_nexus::Nexus::with_brand(self, brand: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst_nexus::Nexus::with_local_access(self, access: rullst_nexus::LocalNexusAccess) -> Self
 pub fn rullst_nexus::Nexus::with_required_audit(self) -> Self
+pub fn rullst_nexus::Nexus::with_required_record_audit(self) -> Self
 pub fn rullst_nexus::Nexus::with_stylesheet(self, path: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst_nexus::Nexus::with_tenant_webhook_outbox(self, name: impl core::convert::Into<alloc::string::String>, tenant_id: impl core::convert::Into<alloc::string::String>, outbox: rullst_messaging::webhooks::outbox::WebhookOutbox) -> Self
 pub fn rullst_nexus::Nexus::with_time_zone(self, zone: rullst_nexus::NexusTimeZone) -> Self
@@ -134,6 +135,7 @@ impl core::marker::Unpin for rullst_nexus::NexusApplicationAuth
 #[non_exhaustive] pub enum rullst_nexus::NexusAuditPolicy
 pub rullst_nexus::NexusAuditPolicy::Disabled
 pub rullst_nexus::NexusAuditPolicy::Required
+pub rullst_nexus::NexusAuditPolicy::RequiredPerRecord
 impl core::clone::Clone for rullst_nexus::NexusAuditPolicy
 impl core::cmp::Eq for rullst_nexus::NexusAuditPolicy
 impl core::cmp::PartialEq for rullst_nexus::NexusAuditPolicy

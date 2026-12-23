@@ -1133,8 +1133,9 @@ steps in order.
    Turn each `#[server_function]` into an ordinary handler registered with
    `routes!` inside the CSRF layer, and remove its `<name>_rpc_router()`
    call: return an `html!` fragment that htmx swaps, or
-   `rullst::web::axum::Json` that an Alpine.js component reads with
-   `fetch`, sending the page's CSRF token in the `X-CSRF-Token` header.
+   `rullst::extract::Json` (`rullst::web::axum::Json` before 13.1) that an
+   Alpine.js component reads with `fetch`, sending the page's CSRF token in
+   the `X-CSRF-Token` header.
    Report failures with HTTP status codes instead of `RpcFailure` codes. A
    handler that returned a `rullst::frontend` adapter returns its `Markup` or
    `rullst::response::Html(...)` instead.
@@ -2663,9 +2664,14 @@ Most applications have nothing to change.
   that does not open a line, and a target after a blank line inside a
   comment, tag, `$…$` or backticks do not count as the image's target.
   The image check also reads the text without link reference definition
-  lines, the blank lines that end a list holding a quote line, and C0
-  control characters other than tab and line feed, which some renderers
-  remove before reading it; on the same sources this refuses nothing more. It also refuses raw HTML `img`, `image`, `source`,
+  lines (also as renderers' own definition steps remove them), the blank
+  lines between the items of a list holding a quote line or a nested list
+  and after it, and C0 control characters other than tab and line feed,
+  which some renderers remove before reading it; on the same sources this
+  refuses 3 Markdown sections more (one changelog section, in three
+  versions of a crate). A text for which these readings cannot be made
+  within their bounds is refused too, such as one with more than three
+  definitions holding a `!` near an image. It also refuses raw HTML `img`, `image`, `source`,
   `input`, `video` and `audio` tags whose source attributes are not
   certainly local, `data:` URLs included, wherever they stand. Such a text
   that 13.0.0 accepted, such as a prompt or retrieved passage that quotes a
@@ -2816,7 +2822,9 @@ Most applications have nothing to change.
   create whose first metadata write failed transiently is sent again after its
   lease by `reconcile`, `retry_failed` or the next management call, instead of
   stopping the asset as `CreationUnconfirmed`. Bunny Stream creates are never
-  sent again.
+  sent again, except one whose connection never opened: `BunnyStream` reports
+  it with the new provided method `create_reporting_unsent`, and the next
+  `create` or `reconcile` sends it.
 - **Failed `initialize` (Media and Labs).** `SqliteMedia::initialize` and
   `SqliteLabs::initialize` remove the database file they created when they
   fail before their schema commits, so the next call can succeed without

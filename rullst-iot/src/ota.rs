@@ -10,10 +10,12 @@ extern crate alloc;
 
 use alloc::string::String;
 use ed25519_dalek::{Signature, VerifyingKey};
+use sha2::{Digest, Sha256};
 
 mod counter;
 mod error;
 mod manifest;
+mod resume;
 mod stream;
 pub use counter::{RollbackCounterError, RollbackCounterStore};
 pub use error::OtaError;
@@ -66,6 +68,10 @@ pub struct OtaManager {
     rollback_counter: u64,
     trusted_key: VerifyingKey,
     pending_manifest: Option<OtaManifest>,
+    /// SHA-256 of the signing bytes of the update being verified or pending.
+    pending_digest: [u8; 32],
+    /// That update's counter is already committed (`resume_committed_update`).
+    pending_resumes: bool,
     /// Manifest whose store commit failed with an outcome-unknown error.
     uncertain_commit: Option<OtaManifest>,
 }
@@ -96,6 +102,8 @@ impl OtaManager {
             rollback_counter,
             trusted_key,
             pending_manifest: None,
+            pending_digest: [0; 32],
+            pending_resumes: false,
             uncertain_commit: None,
         })
     }
@@ -237,11 +245,17 @@ impl OtaManager {
     ) -> Result<OtaImageVerifier<'_>, OtaError> {
         self.status = OtaStatus::Verifying;
         self.pending_manifest = None;
-        if let Err(error) = self.check_signed_manifest(manifest, signature) {
-            self.status = OtaStatus::Failed;
-            return Err(error);
+        match self.check_signed_manifest(manifest, signature) {
+            Ok(digest) => {
+                self.pending_digest = digest;
+                self.pending_resumes = false;
+                Ok(OtaImageVerifier::new(self, manifest.clone()))
+            }
+            Err(error) => {
+                self.status = OtaStatus::Failed;
+                Err(error)
+            }
         }
-        Ok(OtaImageVerifier::new(self, manifest.clone()))
     }
 
     /// Verifies an image held as one slice: [`Self::begin_update`], one
@@ -270,12 +284,13 @@ impl OtaManager {
         verifier.finish()
     }
 
-    /// The checks that need no image byte, cheapest first.
+    /// The checks that need no image byte, cheapest first. Returns the
+    /// SHA-256 of the manifest's signing bytes.
     fn check_signed_manifest(
         &self,
         manifest: &OtaManifest,
         signature: &[u8],
-    ) -> Result<(), OtaError> {
+    ) -> Result<[u8; 32], OtaError> {
         if manifest.target != self.target {
             return Err(OtaError::TargetMismatch);
         }
@@ -285,12 +300,22 @@ impl OtaManager {
                 proposed: manifest.rollback_counter,
             });
         }
+        self.check_signature(manifest, signature)
+    }
+
+    /// The strict Ed25519 check. Returns the SHA-256 of the signing bytes.
+    fn check_signature(
+        &self,
+        manifest: &OtaManifest,
+        signature: &[u8],
+    ) -> Result<[u8; 32], OtaError> {
         let signature =
             Signature::from_slice(signature).map_err(|_| OtaError::InvalidSignatureEncoding)?;
         let signing_bytes = manifest.signing_bytes()?;
         self.trusted_key
             .verify_strict(&signing_bytes, &signature)
-            .map_err(|_| OtaError::SignatureInvalid)
+            .map_err(|_| OtaError::SignatureInvalid)?;
+        Ok(Sha256::digest(&signing_bytes).into())
     }
 
     /// Selects the inactive partition for the verified manifest in memory.
@@ -317,12 +342,19 @@ impl OtaManager {
     /// example when an acknowledgement is lost. When a retry of that same
     /// manifest's commit then reports that the store already holds exactly its
     /// counter, and a fresh [`RollbackCounterStore::load`] confirms it, the
-    /// earlier commit is completed and the receipt is returned. Any other
+    /// earlier commit is completed and the receipt is returned, unless the
+    /// store recorded another manifest with that counter (13.1). A store that
+    /// records no manifest cannot tell an update that another manager
+    /// committed with the same counter, so use one manager per device or
+    /// implement [`RollbackCounterStore::load_committed_manifest`]. Any other
     /// conflict, including one for a manifest this manager never attempted,
     /// means this manager is stale and should be reconstructed from the store
     /// before another update is verified. Platform code should flash
     /// and validate [`Self::verified_target_partition`] before calling this
-    /// method, then coordinate the returned receipt with its bootloader.
+    /// method, then coordinate the returned receipt with its bootloader. A
+    /// power loss between the two is finished with
+    /// [`Self::resume_committed_update`] (13.1) when the store records the
+    /// committed manifest; for such an update this method moves no counter.
     pub fn commit_verified_update_with_store<S: RollbackCounterStore>(
         &mut self,
         counter_store: &mut S,
@@ -333,12 +365,18 @@ impl OtaManager {
             .cloned()
             .ok_or(OtaError::NoVerifiedUpdate)?;
         self.status = OtaStatus::Committing;
-        if let Err(error) =
-            counter_store.compare_and_set(self.rollback_counter, manifest.rollback_counter)
-        {
+        if self.pending_resumes {
+            return self.finish_resumed(manifest, counter_store);
+        }
+        if let Err(error) = counter_store.compare_and_set_with_manifest(
+            self.rollback_counter,
+            manifest.rollback_counter,
+            &self.pending_digest,
+        ) {
             if self.uncertain_commit.as_ref() == Some(&manifest)
                 && reports_committed_counter(error, manifest.rollback_counter)
                 && counter_store.load() == Ok(manifest.rollback_counter)
+                && self.may_have_committed_pending(counter_store)
             {
                 return Ok(self.apply_verified_manifest(manifest));
             }

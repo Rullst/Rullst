@@ -18,6 +18,8 @@ pub use self::memory::{MailAssertion, MailTrap, MemoryDriver};
 pub use self::resend::ResendDriver;
 pub use self::sendpulse::SendPulseDriver;
 pub use self::smtp::SmtpDriver;
+#[cfg(feature = "mail-smtp")]
+pub use self::smtp::SmtpReuse;
 pub use self::traits::MailDriver;
 pub use crate::mock::{DeliveryMode, OfflineMailMock, OfflineMockDelivery, credential_mode};
 

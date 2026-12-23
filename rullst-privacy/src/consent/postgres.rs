@@ -1,6 +1,6 @@
 //! Shared consent state on one authoritative writable PostgreSQL database.
 
-use super::*;
+use super::{state::validate_time, *};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction, postgres::PgPoolOptions};
 use std::time::Duration;
 
@@ -144,6 +144,7 @@ impl PostgresConsentStore {
 
     async fn observe(&self, connection: &mut PgConnection, now: i64) -> Result<(), ConsentError> {
         self.storage_configuration(connection).await?;
+        validate_time(now)?;
         if now < self.metadata(connection).await? {
             return Err(ConsentError::ClockRollback);
         }

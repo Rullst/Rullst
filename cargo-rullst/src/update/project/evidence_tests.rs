@@ -147,11 +147,23 @@ fn operation_with(
     args: &[&str],
     offline_variable: Option<&str>,
 ) -> Result<Value, String> {
+    operation_in(project, args, offline_variable, None)
+}
+
+fn operation_in(
+    project: &CachedProject,
+    args: &[&str],
+    offline_variable: Option<&str>,
+    cargo_home: Option<&Path>,
+) -> Result<Value, String> {
     let report = project.xdg.parent().unwrap().join("report");
     let mut command = std::process::Command::new(std::env::current_exe().unwrap());
     command.env_remove("CARGO_NET_OFFLINE");
     if let Some(value) = offline_variable {
         command.env("CARGO_NET_OFFLINE", value);
+    }
+    if let Some(home) = cargo_home {
+        command.env("CARGO_HOME", home);
     }
     let status = command
         .args([
@@ -368,9 +380,12 @@ fn a_verification_plan_reports_its_offline_policy() {
 #[test]
 fn verification_stops_at_the_first_failing_cargo_command() {
     let project = cached_project();
-    // Offline resolution cannot find the unpublished framework release, so
-    // the third command (`cargo update --workspace --offline`) fails.
-    let error = operation(
+    // An empty Cargo home has no registry, whatever this machine has
+    // downloaded, so offline resolution cannot find the framework and the
+    // third command (`cargo update --workspace --offline`) fails.
+    let cargo_home = project.xdg.join("empty-cargo-home");
+    private_directory(&cargo_home);
+    let error = operation_in(
         &project,
         &[
             "verify",
@@ -378,6 +393,8 @@ fn verification_stops_at_the_first_failing_cargo_command() {
             prepared(&project),
             "--allow-project-code",
         ],
+        None,
+        Some(&cargo_home),
     )
     .unwrap_err();
     assert!(

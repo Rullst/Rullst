@@ -8,7 +8,7 @@ use axum::{
 use std::sync::Arc;
 
 use crate::nexus::NexusPrincipal;
-use crate::nexus::audit::{MutationAudit, append_mutation, correlation_id};
+use crate::nexus::audit::{MutationAudit, append_mutation, auditable_record_key, correlation_id};
 use crate::nexus::crud::dialect::{placeholder, tenant_predicate};
 use crate::nexus::crud::handlers::tenant_for_entry;
 use crate::nexus::crud::key::{RecordKey, keys_predicate};
@@ -125,6 +125,41 @@ fn build_batch_sql(
     }
 }
 
+/// The keys each statement of a batch changes: all of them at once, or one by
+/// one when every record is audited with its key. A key selected twice is then
+/// changed and recorded once, and the keys are taken in one order, whatever
+/// order they were submitted in, so that two batches that share records wait
+/// for each other instead of deadlocking. Case does not decide the order,
+/// because a MySQL or MariaDB collation may read `Ana` and `ana` as one key.
+/// Batches that spell a key with and without an accent may still deadlock
+/// there; the database then rolls one back whole.
+fn audit_groups<'k, 'a>(
+    keys: &'k [RecordKey<'a>],
+    policy: NexusAuditPolicy,
+) -> Vec<&'k [RecordKey<'a>]> {
+    if policy != NexusAuditPolicy::RequiredPerRecord {
+        return vec![keys];
+    }
+    let mut groups = keys.chunks(1).collect::<Vec<_>>();
+    groups.sort_by_cached_key(|group| {
+        let text = group.iter().map(RecordKey::text).collect::<String>();
+        (text.to_lowercase(), text)
+    });
+    groups.dedup_by(|next, kept| {
+        let texts = kept.iter().map(RecordKey::text);
+        next.iter().map(RecordKey::text).eq(texts)
+    });
+    groups
+}
+
+/// Whether the audit can name every record of the batch, when it has to.
+fn audit_can_name(keys: &[RecordKey<'_>], policy: NexusAuditPolicy) -> bool {
+    policy != NexusAuditPolicy::RequiredPerRecord
+        || keys
+            .iter()
+            .all(|key| auditable_record_key(key.text()).is_some())
+}
+
 /// POST /nexus/table/{table}/batch — applies a bounded delete or deactivate operation.
 #[cfg_attr(mutants, mutants::skip)]
 pub async fn nexus_batch_action(
@@ -175,73 +210,86 @@ pub async fn nexus_batch_action(
             .into_response();
     };
 
+    if !audit_can_name(&keys, state.audit_policy) {
+        return (
+            StatusCode::BAD_REQUEST,
+            "The audit cannot record the key of a selected record: it is longer than 256 bytes, \
+             starts or ends with a space, or contains a control character.",
+        )
+            .into_response();
+    }
+
     let Some(pool) = rullst_core::db::safe_pool() else {
         return (StatusCode::INTERNAL_SERVER_ERROR, "Database not configured").into_response();
     };
     let driver = rullst_core::db::safe_driver().unwrap_or("sqlite");
-    let Some(sql) = build_batch_sql(
-        entry,
-        &form.action,
-        form.selected_ids.len(),
-        driver,
-        tenant_id.is_some(),
-    ) else {
-        return (StatusCode::BAD_REQUEST, "Unsupported batch action").into_response();
+    let action = match form.action.as_str() {
+        "delete" => "batch_delete",
+        _ => "batch_deactivate",
     };
-
-    let query = rullst_orm::_sqlx::query(rullst_orm::_sqlx::AssertSqlSafe(sql.as_str()));
+    let correlation_id = correlation_id(&headers);
     let mut transaction = match rullst_orm::__begin_on(pool).await {
         Ok(transaction) => transaction,
         Err(_) => return batch_failure(entry.table),
     };
-    let mut query = query;
-    for key in &keys {
-        query = key.bind(query);
-    }
-    if let Some(tenant_id) = tenant_id {
-        query = query.bind(tenant_id);
-    }
-    let result = query.execute(&mut *transaction).await;
-
-    let result = match result {
-        Ok(result) if result.rows_affected() > 0 => result,
-        Ok(_) => {
+    let mut changed = 0;
+    for group in audit_groups(&keys, state.audit_policy) {
+        let Some(sql) = build_batch_sql(
+            entry,
+            &form.action,
+            group.len(),
+            driver,
+            tenant_id.is_some(),
+        ) else {
             let _ = transaction.rollback().await;
-            return (StatusCode::NOT_FOUND, "No selected records were found.").into_response();
+            return (StatusCode::BAD_REQUEST, "Unsupported batch action").into_response();
+        };
+        let mut query = rullst_orm::_sqlx::query(rullst_orm::_sqlx::AssertSqlSafe(sql.as_str()));
+        for key in group {
+            query = key.bind(query);
         }
-        Err(_) => {
-            let _ = transaction.rollback().await;
-            return batch_failure(entry.table);
+        if let Some(tenant_id) = tenant_id {
+            query = query.bind(tenant_id);
         }
-    };
-    let action = if form.action == "delete" {
-        "batch_delete"
-    } else {
-        "batch_deactivate"
-    };
-    if state.audit_policy == NexusAuditPolicy::Required
-        && append_mutation(
-            &mut transaction,
-            &MutationAudit {
-                principal: &principal,
-                tenant_id,
-                table_name: entry.table,
-                action,
-                record_key: None,
-                record_count: result.rows_affected(),
-                correlation_id: correlation_id(&headers).as_deref(),
+        let record_count = match query.execute(&mut *transaction).await {
+            Ok(result) => result.rows_affected(),
+            Err(_) => {
+                let _ = transaction.rollback().await;
+                return batch_failure(entry.table);
+            }
+        };
+        if record_count == 0 {
+            continue;
+        }
+        changed += record_count;
+        if !state.audit_policy.is_required() {
+            continue;
+        }
+        let audit = MutationAudit {
+            principal: &principal,
+            tenant_id,
+            table_name: entry.table,
+            action,
+            record_key: match (state.audit_policy, group) {
+                (NexusAuditPolicy::RequiredPerRecord, [key]) => auditable_record_key(key.text()),
+                _ => None,
             },
-        )
-        .await
-        .is_err()
-    {
+            record_count,
+            correlation_id: correlation_id.as_deref(),
+        };
+        if append_mutation(&mut transaction, &audit).await.is_err() {
+            let _ = transaction.rollback().await;
+            tracing::error!(table = entry.table, action, "Nexus batch audit failed");
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "The operation was not committed because durable audit is unavailable.",
+            )
+                .into_response();
+        }
+    }
+    if changed == 0 {
         let _ = transaction.rollback().await;
-        tracing::error!(table = entry.table, action, "Nexus batch audit failed");
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "The operation was not committed because durable audit is unavailable.",
-        )
-            .into_response();
+        return (StatusCode::NOT_FOUND, "No selected records were found.").into_response();
     }
     if transaction.commit().await.is_err() {
         return batch_failure(entry.table);

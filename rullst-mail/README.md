@@ -598,8 +598,10 @@ silently omitted; use SMTP for those message shapes. Disable security-mail
 tracking in the provider account. See [authentication](https://sendpulse.com/integrations/api)
 and the [transactional API](https://sendpulse.com/integrations/api/smtp).
 
-Protocol/offline tests cover this contract. Actual account/domain activation,
-deliverability, limits and live acceptance remain deployment work. Free-plan
+Protocol/offline tests cover this contract, and a manual run on 22 December 2026
+sent a plain message and one with an attachment through SendPulse's demo plan;
+both arrived. Actual account/domain activation, deliverability and limits remain
+deployment work. Free-plan
 quotas can change; consult the providers rather than relying on SDK constants.
 
 ## ⚙️ Configuration (`Rullst.toml` or Environment Variables)
@@ -622,9 +624,10 @@ content.
 The settings are read on every facade call, but the driver built from them is
 reused while they stay the same, so its HTTP connection pools and native SES
 client survive across messages and queue jobs. The SMTP driver keeps no
-connection: each message opens its own (DNS lookup, TCP, TLS and `AUTH`) and
-closes it after sending, so a relay that limits connections or `AUTH`
-attempts sees one per message. A changed setting builds a new driver
+connection by default: each message opens its own (DNS lookup, TCP, TLS and
+`AUTH`) and closes it after sending, so a relay that limits connections or
+`AUTH` attempts sees one per message, unless
+[connection reuse](#smtp-connection-reuse) is on. A changed setting builds a new driver
 for the next message, `Mail::reset_driver()` drops the reused one, and
 `MAIL_DRIVER=memory` builds a new `MemoryDriver` per message, which delivers
 into the process-wide `MailTrap` store that tests inspect. That store keeps
@@ -665,6 +668,9 @@ Environment variables:
   (the `smtp` driver needs the `mail-smtp` feature). `MAIL_PORT` defaults to
   25 only when unset or empty; any other value must be an integer from 1 to
   65535, or the facade returns `MailError::ConfigError`.
+- `MAIL_SMTP_REUSE_CONNECTIONS`: `true` keeps SMTP connections open between
+  messages; `false` or unset does not (13.1.0). See
+  [connection reuse](#smtp-connection-reuse) for its three limits.
 - `MAIL_LOG_PATH`: Path for log file (default: `storage/logs/mail.log`).
 
 For Resend, SendPulse and the SES fixture/proxy,
@@ -707,6 +713,76 @@ default 25 and the usual submission port 587, requires STARTTLS. Plaintext is
 never used: a server that does not offer STARTTLS, or presents a certificate
 that is not valid for `MAIL_HOST`, fails with a typed transport error, so a
 local relay needs a certificate valid for the configured host name.
+
+### SMTP connection reuse
+
+Opt-in since 13.1.0. A connection that delivered a message stays open and
+carries the next one, which saves the DNS lookup, the TCP and TLS handshakes
+and `AUTH`. Set `MAIL_SMTP_REUSE_CONNECTIONS=true` for the `Mail` facade, or
+build and keep a driver:
+
+```rust,no_run
+# fn build() -> Result<(), rullst_mail::MailError> {
+use rullst_mail::{SmtpDriver, SmtpReuse};
+use std::time::Duration;
+
+let limits = SmtpReuse::new()
+    .max_connections(5)?
+    .idle_timeout(Duration::from_secs(20))?;
+let driver = SmtpDriver::try_new(
+    "smtp.example.com",
+    587,
+    Some("user".to_string()),
+    Some("password".to_string()),
+)?
+.with_connection_reuse(limits);
+# let _ = driver;
+# Ok(())
+# }
+```
+
+| Setting | `SmtpReuse` method | Default | Range |
+| :--- | :--- | ---: | :--- |
+| `MAIL_SMTP_MAX_CONNECTIONS` | `max_connections` | 3 | 1 to 100 |
+| `MAIL_SMTP_IDLE_SECONDS` | `idle_timeout` | 30 | 1 to 600 |
+| `MAIL_SMTP_MESSAGES_PER_CONNECTION` | `messages_per_connection` | 100 | 1 to 10,000 |
+
+A value outside its range is `MailError::ConfigError` naming the setting. Keep
+the idle time below the relay's own.
+
+- **Maximum.** It counts busy and idle connections of one driver, so of one
+  process with the facade. When all are busy, `send` waits for one without a
+  time limit of its own; wrap it in `tokio::time::timeout` to bound it.
+- **Lost before the content.** An idle connection is checked with `NOOP`
+  first. If the relay closed it, or ends the session (a dropped connection,
+  `421`, or a `4xx` reply to `MAIL`) before any message content was sent, the
+  message goes once over a new connection. A refused recipient is not retried.
+- **Lost with the content.** Once content was being sent, a lost connection is
+  a `MailError::TransportError` and the driver does not send the message
+  again, because the relay may have accepted it. A caller that retries that
+  error, such as a queue job or `FailoverDriver`, can deliver a second copy,
+  as it can without reuse.
+- **Replies.** Only a `2xx` reply to the content is a delivery. Another reply
+  that is not a refusal is an error, and that connection is closed.
+- **Failures.** A failed connection, TLS handshake or `AUTH`, a refused
+  message and a cancelled `send` never leave a connection in use.
+- **Settings.** A changed host, port, user name or password never uses an
+  earlier connection.
+- **Runtimes.** A connection is reused only on the Tokio runtime that opened
+  it. A send from another runtime opens its own.
+- **Shutdown.** A connection says `QUIT` when its idle time or message count
+  is reached, or after a refused message, and closes without waiting for the
+  reply. When the driver is dropped or the process ends, the idle
+  sockets are closed without `QUIT`; they carry no message.
+
+`SmtpDriver::connections_opened()` counts the connections a driver started to
+open. To compare both modes against your own server, set `SMTP_CHECK_HOST`,
+`SMTP_CHECK_USERNAME`, `SMTP_CHECK_PASSWORD` and `SMTP_CHECK_TO` (your own
+address) and run this in a checkout of the repository:
+
+```bash
+cargo run -p rullst-mail --release --features mail-smtp --example smtp_reuse_check
+```
 
 ---
 

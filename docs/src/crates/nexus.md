@@ -138,7 +138,17 @@ let nexus = Nexus::new()
   transaction-coupled minimized mutation audit with a fixed cross-database
   schema and bounded export API.
 - Batch boundary: at most 1,000 explicitly selected IDs; deactivation is
-  available only for a writable Boolean `is_active` or `active` field.
+  available only for a writable Boolean `is_active` or `active` field. The
+  audit records a batch as one row with its count, or, with
+  `Nexus::with_required_record_audit` (since 13.1.0-rc.2), as one row with the
+  key of each record it matched, a record that was already inactive included.
+  Such a batch is refused (`400`, nothing changed) when a key is longer than
+  256 bytes, starts or ends with a space, or contains a control character,
+  because the audit cannot hold it. The row has the key as submitted: where
+  the database compares text without case, that can differ from the stored
+  spelling. The keys stay in `rullst_nexus_audits` after a deletion, so a
+  table keyed by personal data, such as an e-mail address, leaves it there;
+  prefer an opaque key.
 - Application responsibility: identity, tenant membership and domain policy;
   model/field authorization for global models and custom routes; database
   privileges; trusted proxy and TLS configuration; secret rotation; immutable

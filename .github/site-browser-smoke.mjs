@@ -36,6 +36,11 @@ footprint.page_weight.path = footprint.page_weight.resources[0].url = "/pt-br/";
 await writeFile(join(rendered, "footprint-pt-br.json"), JSON.stringify(footprint));
 execFileSync(generator, ["--out", join(rendered, "plain")], { cwd: rendered, stdio: ["ignore", "ignore", "inherit"] });
 execFileSync(generator, ["--out", join(rendered, "site"), "--benchmarks", "--footprint"], { cwd: rendered, stdio: ["ignore", "ignore", "inherit"] });
+// The entries of README's Integrations table: the landing lists each of them.
+const integrations = (await readFile(join(root, "README.md"), "utf8"))
+  .match(/^## 🔌 Integrations\n([\s\S]*?)^## /m)[1]
+  .match(/^\| \*\*.+?\*\* \| .+ \|$/gm)
+  .reduce((count, row) => count + row.split("; ").length, 0);
 const outputIndex = process.argv.indexOf("--screenshots");
 const output = outputIndex < 0 ? null : process.argv[outputIndex + 1];
 const organizationIndex = process.argv.indexOf("--organization-site");
@@ -199,7 +204,7 @@ try {
       "https://rullst-portfolio.redpond-24d9228d.eastus.azurecontainerapps.io/",
       "https://saas.rullst.win/",
     ], "Demo buttons must retain the independently hosted application URLs");
-    assert.equal(await evaluate("document.querySelectorAll('#integrations [data-integration-level] li').length"), 16, "Integrations must list every README entry");
+    assert.equal(await evaluate("document.querySelectorAll('#integrations [data-integration-level] li').length"), integrations, "Integrations must list every README entry");
     assert.equal(await evaluate("document.querySelectorAll('.hero .hero-lede a').length"), 7, "The first screen links the parts around the framework");
     assert.equal(await evaluate("document.querySelectorAll('#live-applications #made-with li a').length"), 5, "The Made with Rullst card lists the live applications");
     assert(await evaluate("/^(Made with|Feito com) Rullst \\S+: /.test(document.querySelector('footer .made-with-line').textContent)"), "The footer names the Rullst version that made the page");

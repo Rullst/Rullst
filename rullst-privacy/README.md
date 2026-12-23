@@ -381,7 +381,13 @@ Request fresh evidence after an uncertain outcome. Clock rollback fails closed.
 A claim rejected because a concurrent request committed a later second consumed
 nothing; the verifier repeats it, at most twice, once its trusted clock has
 advanced past the rejected sample. Skewed processes can still see this error.
-Do not lower the persisted clock or clear state to work around it.
+Do not lower the persisted clock or clear state to work around it, except by
+[the repair of a wrong stored time](#repairing-a-wrong-stored-time).
+A time past the year 9999, which a clock in milliseconds reports, is refused
+before it is stored (`AgeError::InvalidChallenge` here, `ConsentError::ClockRollback`
+in the consent stores; since 13.1.0), so one such call does not stop the store.
+A wrong time below that bound is stored, and later correct ones are refused
+until that time comes or an operator repairs the store.
 Network filesystems, cross-host replication and PostgreSQL are outside this
 SQLite adapter's scope. Storage hardware must honor SQLite's durability guarantees.
 
@@ -440,6 +446,63 @@ restores are external deployment responsibilities. A successful local commit
 does not certify an asynchronously replicated failover target. Neither adapter
 can detect arbitrary database rollback from that same database alone.
 
+## Repairing a wrong stored time
+
+A store that was used once with a clock set ahead keeps that time as its
+persisted clock and refuses every correct one (`ClockRollback`) until it comes.
+That is the rollback check at work: the store cannot tell which of the two times
+is wrong, so an operator has to. In both repairs `<now>` is the true time in Unix
+seconds at the moment of the statement.
+
+**Replay stores.** The claim at the wrong time also deleted the claims that it
+took for expired, so the proofs behind them must expire before the store
+answers again:
+
+1. Correct the clock of every host and stop every verifier of the store.
+2. Wait 15 minutes, the longest life of a challenge. Every claim the store lost
+   belongs to a challenge that has expired by then.
+3. Set the persisted clock to the true time, never to an earlier one, and start
+   the verifiers.
+
+```sql
+-- SQLite
+UPDATE rullst_age_replay_meta SET last_now = <now> WHERE id = 1;
+-- PostgreSQL
+UPDATE rullst_age_replay.metadata SET last_now = <now> WHERE id = 1;
+```
+
+Keep the claims in the table. The ones made at the wrong time count towards the
+capacity, and towards a subject limit, until that time has passed. If
+challenges were issued at the wrong time, also change the policy version: they
+are refused now, but would be valid for their lifetime once that time comes.
+
+**Consent stores.** Nothing was deleted, and expiry is judged at each check, so
+there is no waiting time. But a choice stored at the wrong time carries it, and
+that subject and purpose would still be refused, a withdrawal included. The
+repair turns such a grant into a withdrawal, because the true time of its expiry
+is unknown, and the person is asked again:
+
+1. Correct the clock of every host and stop every process that uses the store.
+2. Run both statements in one transaction, and start the processes.
+
+```sql
+-- SQLite; on PostgreSQL the tables are rullst_consent.choices and
+-- rullst_consent.metadata.
+UPDATE rullst_consent_choices SET revision = revision + 1,
+    choice = CASE choice WHEN 1 THEN 3 ELSE choice END,
+    changed_at = <now>, valid_until = 0 WHERE changed_at > <now>;
+UPDATE rullst_consent_meta SET last_now = <now> WHERE id = 1;
+```
+
+Until the repair the store refused withdrawals too, and it kept no record of
+them. Grants from before the wrong time are in force again after the repair, so
+before optional processing resumes, repeat the withdrawals your application saw
+fail, or move the purpose to a new notice version, which asks everyone again.
+
+Both repairs also apply to a store that 13.0 or 13.1.0-rc.1 left with a time
+past the year 9999. Claims that expire after second 253402301699 can then be
+deleted: no time a store accepts makes their challenges valid.
+
 ## Recovery and application boundaries
 
 Restoring an old backup can resurrect claims. Before resuming after a restore,
@@ -448,14 +511,41 @@ version everywhere (or retire all old signing keys). Merely adding a key while
 retaining the old key does not invalidate its proofs. Backup rollback cannot
 be detected reliably from that same database alone.
 
-The replay stores have one capacity for all subjects and no per-subject quota:
-a claim records only its nonce digest and expiry, and `ReplayStore::claim`
-receives no subject. Every assessed challenge holds a claim until it expires,
-so the host must limit the assessments of each authenticated subject, as the
-`make:age-gate` consumer does per signed-in account. A quota
-inside the stores would need a subject column, and therefore a new schema
-version with a migration for existing SQLite files and PostgreSQL schemas,
-which the stores do not have; it is not planned for 13.1.
+The replay stores have one capacity for all subjects. Every assessed challenge
+holds a claim until it expires, so by default the host must limit the
+assessments of each authenticated subject, as the `make:age-gate` consumer
+does per signed-in account.
+
+Since 13.1.0 a store can also bound them itself: with a `SubjectLimit` the
+next claim of a subject that already holds that many unexpired ones fails with
+`AgeError::SubjectCapacity`, and other subjects are unaffected. The subject is
+the binding's subject and tenant, stored as an HMAC under a server key. Every
+handle that claims from the store needs the same limit and the same key: a claim
+made without a limit or under another key is not counted, and neither is one
+from a wrapper that forwards only `claim`.
+
+```rust,no_run
+# #[cfg(feature = "sqlite")]
+# async fn setup(key: [u8; 32]) -> Result<(), rullst_privacy::age_assurance::AgeError> {
+use rullst_privacy::age_assurance::{SqliteReplayStore, SubjectLimit};
+
+let store = SqliteReplayStore::open("/private/app/age-replay.sqlite", 10_000)
+    .await?
+    .with_subject_limit(SubjectLimit::new(20, key)?)
+    .await?;
+# store.close().await;
+# Ok(())
+# }
+```
+
+The limit needs schema version 2, which adds one column and keeps the claims:
+`SqliteReplayStore::with_subject_limit` migrates the file, and
+`PostgresReplayStore::prepare_subject_limit`, run once by the deployment role,
+migrates the schema before `with_subject_limit` accepts it. Rullst 13.0 and
+13.1.0-rc.1 refuse version 2 with `AgeError::StoreConfiguration`, so upgrade
+every process first; there is no way back to version 1. Without the option a
+store stays at the version it has. A custom store receives the subject through
+`ReplayStore::claim_for`, whose default calls `claim`.
 
 The host owns clock synchronization, challenge storage/quotas, request limits,
 timeouts/cancellation for external capture, endpoint CSRF/authorization,

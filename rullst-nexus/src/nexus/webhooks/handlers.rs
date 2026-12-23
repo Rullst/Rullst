@@ -15,7 +15,7 @@ use super::retry::{RetryOutcome, spawn_retry};
 use super::views::{OutboxSnapshot, RetryFeedback, render_webhooks_page};
 use super::{TenantScope, WebhookRegistry};
 use crate::nexus::{
-    NexusAuditPolicy, NexusPrincipal,
+    NexusPrincipal,
     audit::{MutationAudit, append_mutation, auditable_record_key, correlation_id},
     types::NexusState,
 };
@@ -155,7 +155,7 @@ pub(crate) async fn nexus_webhook_retry(
     // so the two cannot commit atomically. Both steps run in a task the
     // request does not own (`spawn_retry`), and a timeout after which the
     // delivery is found queued is audited as queued.
-    let audit = if state.audit_policy == NexusAuditPolicy::Required {
+    let audit = if state.audit_policy.is_required() {
         let Some(Extension(ref actor)) = principal else {
             let snapshots = collect_snapshots(&registry, tenant).await;
             let feedback =

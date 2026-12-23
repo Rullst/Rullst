@@ -1,7 +1,7 @@
 //! Bounded replay state for processes sharing one trusted local database file.
 
 use super::{
-    AgeError, ReplayDurability, ReplayStore,
+    AgeError, ReplayDurability, ReplayStore, SubjectBinding, SubjectLimit,
     replay::{nonce_digest, validate_claim},
 };
 use crate::sqlite_establish::{Waits, outlived, retry};
@@ -10,10 +10,19 @@ use sqlx::{SqliteConnection, SqlitePool};
 use std::path::Path;
 
 const SCHEMA_VERSION: i64 = 1;
+/// [`SCHEMA_VERSION`] after [`ADD_SUBJECTS`], which the opt-in subject limit
+/// needs; a store without the limit works with either.
+const SUBJECT_SCHEMA_VERSION: i64 = 2;
 const SCHEMA: &[&str] = &[
     "CREATE TABLE rullst_age_replay_meta (id INTEGER PRIMARY KEY CHECK(id = 1), schema_version INTEGER NOT NULL, capacity INTEGER NOT NULL CHECK(capacity BETWEEN 1 AND 100000), last_now INTEGER NOT NULL CHECK(last_now >= 0))",
     "CREATE TABLE rullst_age_replay_claims (nonce_digest BLOB PRIMARY KEY NOT NULL CHECK(length(nonce_digest) = 32), expires_at INTEGER NOT NULL CHECK(expires_at > 0))",
     "CREATE INDEX rullst_age_replay_expiry ON rullst_age_replay_claims(expires_at)",
+];
+/// Version 2: whose claim it is, `NULL` for one made without a subject limit.
+const ADD_SUBJECTS: &[&str] = &[
+    "ALTER TABLE rullst_age_replay_claims ADD COLUMN subject_digest BLOB CHECK(subject_digest IS NULL OR length(subject_digest) = 32)",
+    "CREATE INDEX rullst_age_replay_subject ON rullst_age_replay_claims(subject_digest)",
+    "UPDATE rullst_age_replay_meta SET schema_version = 2 WHERE id = 1",
 ];
 
 /// Durable atomic claims across processes sharing one local SQLite file.
@@ -31,6 +40,7 @@ const SCHEMA: &[&str] = &[
 pub struct SqliteReplayStore {
     pool: SqlitePool,
     capacity: i64,
+    subject_limit: Option<SubjectLimit>,
 }
 
 impl SqliteReplayStore {
@@ -91,12 +101,39 @@ impl SqliteReplayStore {
         let store = Self {
             pool,
             capacity: capacity as i64,
+            subject_limit: None,
         };
         if let Err(error) = store.prepare().await {
             store.pool.close().await;
             return Err(error);
         }
         Ok(store)
+    }
+
+    /// Bounds the unexpired claims of each subject in the assessments this
+    /// handle and its clones serve (13.1.0); every process that shares the file
+    /// needs the same limit and key, or its claims are not counted. Startup work, like [`open`](Self::open).
+    ///
+    /// The first call for a file created without the limit adds a column to it
+    /// and marks it as schema version 2, keeping its claims. Rullst 13.0 and
+    /// 13.1.0-rc.1 refuse a version 2 file with
+    /// [`AgeError::StoreConfiguration`], also while they are running, so
+    /// upgrade every process first. There is no way back.
+    pub async fn with_subject_limit(mut self, limit: SubjectLimit) -> Result<Self, AgeError> {
+        let mut tx = retry(|| self.pool.begin_with("BEGIN IMMEDIATE"))
+            .await
+            .map_err(startup)?;
+        if self.metadata(&mut tx).await?.0 == SCHEMA_VERSION {
+            for statement in ADD_SUBJECTS {
+                sqlx::query(*statement)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|_| AgeError::StoreUnavailable)?;
+            }
+        }
+        tx.commit().await.map_err(|_| AgeError::StoreUnavailable)?;
+        self.subject_limit = Some(limit);
+        Ok(self)
     }
 
     /// Closes this pool, including its clones. Other independently opened
@@ -134,7 +171,7 @@ impl SqliteReplayStore {
         tx.commit().await.map_err(|_| AgeError::StoreUnavailable)
     }
 
-    async fn metadata(&self, connection: &mut SqliteConnection) -> Result<i64, AgeError> {
+    async fn metadata(&self, connection: &mut SqliteConnection) -> Result<(i64, i64), AgeError> {
         let row: Option<(i64, i64, i64)> = sqlx::query_as(
             "SELECT schema_version, capacity, last_now FROM rullst_age_replay_meta WHERE id = 1",
         )
@@ -142,10 +179,10 @@ impl SqliteReplayStore {
         .await
         .map_err(|_| AgeError::StoreUnavailable)?;
         match row {
-            Some((SCHEMA_VERSION, capacity, last_now))
+            Some((version @ (SCHEMA_VERSION | SUBJECT_SCHEMA_VERSION), capacity, last_now))
                 if capacity == self.capacity && last_now >= 0 =>
             {
-                Ok(last_now)
+                Ok((version, last_now))
             }
             _ => Err(AgeError::StoreConfiguration),
         }
@@ -165,11 +202,16 @@ impl SqliteReplayStore {
     async fn claim_in_transaction(
         &self,
         connection: &mut SqliteConnection,
+        subject: Option<[u8; 32]>,
         nonce: [u8; 32],
         expires_at: i64,
         now: i64,
     ) -> Result<bool, AgeError> {
-        if now < self.metadata(connection).await? {
+        let (version, last_now) = self.metadata(connection).await?;
+        if subject.is_some() && version < SUBJECT_SCHEMA_VERSION {
+            return Err(AgeError::StoreConfiguration);
+        }
+        if now < last_now {
             return Err(AgeError::ClockRollback);
         }
         sqlx::query("UPDATE rullst_age_replay_meta SET last_now = ? WHERE id = 1")
@@ -193,27 +235,49 @@ impl SqliteReplayStore {
         if exists {
             return Ok(false);
         }
+        if let (Some(limit), Some(subject)) = (&self.subject_limit, &subject) {
+            let live: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM rullst_age_replay_claims WHERE subject_digest = ?",
+            )
+            .bind(subject.as_slice())
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(|_| AgeError::StoreUnavailable)?;
+            if !limit.admits(usize::try_from(live).unwrap_or(usize::MAX)) {
+                return Err(AgeError::SubjectCapacity);
+            }
+        }
         if self.count(connection).await? >= self.capacity {
             return Err(AgeError::StoreCapacity);
         }
-        sqlx::query(
-            "INSERT INTO rullst_age_replay_claims (nonce_digest, expires_at) VALUES (?, ?)",
-        )
-        .bind(digest.as_ref())
-        .bind(expires_at)
-        .execute(connection)
-        .await
-        .map_err(|_| AgeError::StoreUnavailable)?;
+        let inserted = match &subject {
+            Some(subject) => {
+                sqlx::query("INSERT INTO rullst_age_replay_claims (nonce_digest, expires_at, subject_digest) VALUES (?, ?, ?)")
+                    .bind(digest.as_ref())
+                    .bind(expires_at)
+                    .bind(subject.as_slice())
+                    .execute(connection)
+                    .await
+            }
+            None => {
+                sqlx::query("INSERT INTO rullst_age_replay_claims (nonce_digest, expires_at) VALUES (?, ?)")
+                    .bind(digest.as_ref())
+                    .bind(expires_at)
+                    .execute(connection)
+                    .await
+            }
+        };
+        inserted.map_err(|_| AgeError::StoreUnavailable)?;
         Ok(true)
     }
-}
 
-impl ReplayStore for SqliteReplayStore {
-    fn durability(&self) -> ReplayDurability {
-        ReplayDurability::SharedDurable
-    }
-
-    async fn claim(&self, nonce: [u8; 32], expires_at: i64, now: i64) -> Result<bool, AgeError> {
+    async fn claim_as(
+        &self,
+        subject: Option<[u8; 32]>,
+        nonce: [u8; 32],
+        expires_at: i64,
+        now: i64,
+    ) -> Result<bool, AgeError> {
         validate_claim(expires_at, now)?;
         let mut tx = self
             .pool
@@ -221,7 +285,7 @@ impl ReplayStore for SqliteReplayStore {
             .await
             .map_err(|_| AgeError::StoreUnavailable)?;
         match self
-            .claim_in_transaction(&mut tx, nonce, expires_at, now)
+            .claim_in_transaction(&mut tx, subject, nonce, expires_at, now)
             .await
         {
             Ok(claimed) => {
@@ -235,6 +299,30 @@ impl ReplayStore for SqliteReplayStore {
                 Err(error)
             }
         }
+    }
+}
+
+impl ReplayStore for SqliteReplayStore {
+    fn durability(&self) -> ReplayDurability {
+        ReplayDurability::SharedDurable
+    }
+
+    async fn claim(&self, nonce: [u8; 32], expires_at: i64, now: i64) -> Result<bool, AgeError> {
+        self.claim_as(None, nonce, expires_at, now).await
+    }
+
+    async fn claim_for(
+        &self,
+        binding: &SubjectBinding,
+        nonce: [u8; 32],
+        expires_at: i64,
+        now: i64,
+    ) -> Result<bool, AgeError> {
+        let subject = self
+            .subject_limit
+            .as_ref()
+            .map(|limit| limit.digest(binding));
+        self.claim_as(subject, nonce, expires_at, now).await
     }
 }
 

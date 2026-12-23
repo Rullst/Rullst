@@ -1,5 +1,6 @@
-//! The outbox claim contract shared by the SQLite and PostgreSQL tests:
-//! claim order, eager dead-lettering and the claim indexes.
+//! The outbox claim contract shared by the SQLite, PostgreSQL,
+//! MySQL and MariaDB tests: claim order, eager dead-lettering and the claim
+//! indexes.
 
 use rullst_orm::{ClaimedOutboxEvent, Error, Orm, Outbox};
 use serde_json::json;
@@ -23,10 +24,17 @@ pub async fn claim_contract(index_count_sql: &'static str) {
 
     lowest_eligible_id_across_statuses().await;
     exhausted_rows_are_dead_lettered_before_they_are_available().await;
+    one_claim_dead_letters_every_exhausted_row().await;
+    a_lease_starts_after_the_claim_has_waited().await;
 
     // A table created before the claim indexes keeps working without them.
+    let table = if Orm::driver().unwrap() == "mysql" {
+        " ON rullst_outbox"
+    } else {
+        ""
+    };
     for index in CLAIM_INDEXES {
-        sqlx::query(sqlx::AssertSqlSafe(format!("DROP INDEX {index}")))
+        sqlx::query(sqlx::AssertSqlSafe(format!("DROP INDEX {index}{table}")))
             .execute(Orm::pool().unwrap())
             .await
             .unwrap();
@@ -34,6 +42,7 @@ pub async fn claim_contract(index_count_sql: &'static str) {
     assert_eq!(index_count().await, 0);
     lowest_eligible_id_across_statuses().await;
     exhausted_rows_are_dead_lettered_before_they_are_available().await;
+    one_claim_dead_letters_every_exhausted_row().await;
     Outbox::install()
         .await
         .expect("install adds missing indexes");
@@ -169,6 +178,101 @@ async fn exhausted_rows_are_dead_lettered_before_they_are_available() {
     assert_eq!(other, 0);
     sqlx::query("DELETE FROM rullst_outbox")
         .execute(Orm::pool().unwrap())
+        .await
+        .unwrap();
+}
+
+/// One claim dead-letters all exhausted rows, however many, and only those.
+async fn one_claim_dead_letters_every_exhausted_row() {
+    let pool = Orm::pool().unwrap();
+    let rows = (0..300)
+        .map(|row| {
+            let (status, attempts, expires) = match row % 3 {
+                0 => ("pending", 5, 0),
+                1 => ("processing", 5, 10),
+                // On its last attempt with a live lease: not exhausted yet.
+                _ => ("processing", 5, 5_000),
+            };
+            format!("('sweep', 'e{row}', 'k', '{{}}', '{status}', {attempts}, 'w', 'c', {expires}, '', 9000, 1, 't')")
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO rullst_outbox (stream, event_key, event_kind, payload_json, status, attempts, claimed_by, claim_key, claim_expires_at_epoch, last_error, available_at_epoch, created_at_epoch, insert_token) VALUES {rows}"
+    )))
+    .execute(pool)
+    .await
+    .unwrap();
+    assert!(claim("sweep", 1_000).await.is_none());
+    let counts: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT status, COUNT(*) FROM rullst_outbox WHERE stream = 'sweep' GROUP BY status ORDER BY status",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        counts,
+        [
+            ("dead_letter".to_string(), 200),
+            ("processing".to_string(), 100)
+        ]
+    );
+    sqlx::query("DELETE FROM rullst_outbox")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// A claim that waits for a lock before it takes its row still returns the
+/// whole lease: here it waits longer than the lease lasts.
+async fn a_lease_starts_after_the_claim_has_waited() {
+    let pool = Orm::pool().unwrap();
+    sqlx::query(
+        "INSERT INTO rullst_outbox (stream, event_key, event_kind, payload_json, status, attempts, claimed_by, claim_key, claim_expires_at_epoch, last_error, available_at_epoch, created_at_epoch, insert_token) VALUES ('late', 'exhausted', 'k', '{}', 'pending', 5, '', '', 0, '', 1, 1, 't'), ('late', 'free', 'k', '{}', 'pending', 0, '', '', 0, '', 1, 1, 't')",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    // SQLite has one writer; elsewhere the claim waits for the exhausted row.
+    let mut holder = pool.acquire().await.unwrap();
+    let statements: &[&'static str] = match Orm::driver().unwrap() {
+        "sqlite" => &["BEGIN IMMEDIATE"],
+        _ => &[
+            "BEGIN",
+            "SELECT id FROM rullst_outbox WHERE stream = 'late' AND event_key = 'exhausted' FOR UPDATE",
+        ],
+    };
+    for &statement in statements {
+        sqlx::raw_sql(statement)
+            .execute(&mut *holder)
+            .await
+            .unwrap();
+    }
+    let waiting = tokio::spawn(async {
+        let event = Outbox::claim_next("late", "worker", 2, 5)
+            .await
+            .expect("claim")
+            .expect("the free row");
+        (event.claim_expires_at_epoch - unix_now(), event)
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(3_300)).await;
+    assert!(!waiting.is_finished(), "the claim waits for the lock");
+    sqlx::raw_sql("COMMIT").execute(&mut *holder).await.unwrap();
+    drop(holder);
+    let (left, event) = waiting.await.unwrap();
+    assert_eq!(key_of(&event), "free");
+    // The clock may pass a full second between the claim and this check.
+    assert!(
+        (1..=2).contains(&left),
+        "{left} s of the 2 s lease are left"
+    );
+    assert!(
+        Outbox::acknowledge(event.id, &event.claim_key)
+            .await
+            .unwrap()
+    );
+    sqlx::query("DELETE FROM rullst_outbox")
+        .execute(pool)
         .await
         .unwrap();
 }

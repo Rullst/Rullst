@@ -5,6 +5,8 @@ mod support;
 
 // Driver-neutral contracts, also run on SQLite by `driver_contract_sqlite`.
 mod driver_contract;
+#[path = "outbox_claims/mysql.rs"]
+mod outbox_claims;
 
 use rullst_orm::Orm;
 use rullst_orm::schema::{Blueprint, Schema};
@@ -129,6 +131,7 @@ async fn test_matrix_mysql_crud() {
 
     support::exercise_outbox().await;
     support::exercise_concurrent_outbox_claims().await;
+    outbox_claims::exercise().await;
     support::exercise_large_audit_payload().await;
     support::migrations::exercise_foreign_migrations_table().await;
     support::migrations::exercise_concurrent_migration_runners().await;
