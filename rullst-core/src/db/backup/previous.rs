@@ -17,7 +17,8 @@
 //! name plus its suffix, so SQLite applies them when it opens the copy.
 //!
 //! The `.bak` name is given last, to a complete and synced file. A process
-//! killed before that leaves `….bak.partial`, which can be deleted.
+//! killed before that leaves `….bak.partial`, or sidecar files without their
+//! `.bak`, which can be deleted.
 
 use super::SqliteBackupError;
 use super::install::{InstallFs as _, RealFs};
@@ -149,7 +150,7 @@ fn in_use(error: &sqlx::Error) -> bool {
 /// `VACUUM INTO` a new, empty, owner-only file, which SQLite accepts and
 /// never overwrites once written; then the target's permissions. A failed
 /// `VACUUM INTO` removes the file it created, and nothing else.
-async fn vacuum_into(
+pub(super) async fn vacuum_into(
     conn: &mut SqliteConnection,
     target: &Path,
     copy: &Path,
@@ -168,7 +169,8 @@ async fn vacuum_into(
         let _ = tokio::fs::remove_file(&partial).await;
         return Err(SqliteBackupError::Database(error.to_string()));
     }
-    let (target, written, copy) = (target.to_path_buf(), partial.clone(), copy.to_path_buf());
+    let published = copy.to_path_buf();
+    let (target, written, copy) = (target.to_path_buf(), partial.clone(), published.clone());
     let finished = blocking(move || {
         finish_copy(&target, &written)?;
         publish(&written, &copy)
@@ -176,6 +178,10 @@ async fn vacuum_into(
     .await;
     if finished.is_err() {
         let _ = tokio::fs::remove_file(&partial).await;
+        // Only the directory sync failed: the unchanged copy the caller makes
+        // next puts the old `-wal` beside this name, where it would belong to
+        // another file.
+        let _ = tokio::fs::remove_file(&published).await;
     }
     finished
 }
@@ -203,7 +209,7 @@ async fn copy_raw(target: &Path, copy: &Path) -> Result<(), SqliteBackupError> {
 }
 
 /// The database comes last, so the `.bak` name means that all are there.
-fn copy_files(target: &Path, copy: &Path) -> std::io::Result<()> {
+pub(super) fn copy_files(target: &Path, copy: &Path) -> std::io::Result<()> {
     for suffix in SIDECARS {
         let from = with_suffix(target, suffix);
         if from.exists() {

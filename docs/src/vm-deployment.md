@@ -386,7 +386,8 @@ overwritten, so delete them yourself once you no longer need them. A file
 SQLite cannot read (not a database, or damaged) is copied unchanged instead,
 with its `-wal`, `-shm` and `-journal` files beside the copy, and the command
 says so. The copy gets its `.bak` name only once it is complete: a
-`….bak.partial` left by a killed restore can be deleted. The restored file
+`….bak.partial` file, or a `….bak-wal` without its `.bak`, was left by a killed
+restore and can be deleted. The restored file
 keeps the permissions of the file it replaces. If the database path is a
 symbolic link (a release directory that links to a shared one, for example),
 the database it leads to is replaced, the link stays, and the copy is beside
