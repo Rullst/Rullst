@@ -1577,6 +1577,7 @@ dependencies = [
  "tracing",
  "tracing-core",
  "tracing-subscriber",
+ "typeid",
  "uuid",
  "validator",
  "wasm-bindgen-futures",
@@ -2183,6 +2184,12 @@ dependencies = [
  "sha1 0.10.7",
  "thiserror",
 ]
+
+[[package]]
+name = "typeid"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc7d623258602320d5c55d1bc22793b57daff0ec7efc270ea7d55ce1d5f5471c"
 
 [[package]]
 name = "typenum"

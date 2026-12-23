@@ -319,6 +319,32 @@ fn ses_credentials(settings: &MailSettings) -> Result<SesCredentials, MailError>
     }
 }
 
+/// The warning for a staging or production SMTP driver without `MAIL_HOST`,
+/// logged each time such a driver is built. A relay on the same host is a valid
+/// deployment, so it is not refused, but a dropped `MAIL_HOST` line looks the
+/// same and makes every send fail. An environment that cannot be resolved is
+/// warned about too, not refused: a worker without `Server` sends without it.
+fn assumed_host_warning(
+    spec: &DriverSpec,
+    settings: &MailSettings,
+) -> Result<Option<String>, MailError> {
+    if !matches!(spec, DriverSpec::Smtp { .. }) || settings.value("MAIL_HOST")?.is_some() {
+        return Ok(None);
+    }
+    let place = match settings.environment() {
+        Ok(environment) if environment.requires_secure_defaults() => {
+            format!("in the {environment} environment")
+        }
+        Ok(_) => return Ok(None),
+        Err(error) => format!("and without a valid environment ({error})"),
+    };
+    Ok(Some(format!(
+        "MAIL_DRIVER=smtp without MAIL_HOST {place}: mail goes to a relay on 127.0.0.1. Set \
+         MAIL_HOST to the SMTP server, or to 127.0.0.1 to keep the local relay without this \
+         warning."
+    )))
+}
+
 /// The facade's driver for `settings`: the previously built one while the
 /// settings are unchanged, otherwise a new one that replaces it. A `memory`
 /// driver is built per call, as before; it delivers into the process-wide
@@ -335,6 +361,9 @@ pub(super) fn configured_driver(settings: &MailSettings) -> Result<Arc<dyn MailD
         && *cached_key == key
     {
         return Ok(Arc::clone(driver));
+    }
+    if let Some(warning) = assumed_host_warning(&spec, settings)? {
+        tracing::warn!("{warning}");
     }
     let driver: Arc<dyn MailDriver> = Arc::from(spec.build()?);
     if let Ok(mut cached) = CONFIGURED_DRIVER.lock() {

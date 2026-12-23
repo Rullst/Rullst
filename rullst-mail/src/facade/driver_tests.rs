@@ -201,6 +201,45 @@ async fn a_production_send_without_an_api_key_is_a_configuration_error() {
 
 #[cfg(feature = "mail-smtp")]
 #[tokio::test]
+async fn a_deployment_on_the_assumed_smtp_host_is_warned_about() {
+    let _lock = MAIL_ENV_LOCK.lock().await;
+    let mut environment = EnvironmentGuard::new();
+    clear_provider_environment(&mut environment);
+    let warning = || async {
+        let settings = MailSettings::load().await.unwrap();
+        let spec = DriverSpec::from_settings(&settings).unwrap();
+        assumed_host_warning(&spec, &settings).unwrap()
+    };
+    environment.set("MAIL_DRIVER", "smtp");
+    for (name, warned) in [
+        ("development", false),
+        ("test", false),
+        ("staging", true),
+        ("production", true),
+    ] {
+        environment.set("RULLST_ENV", name);
+        let text = warning().await;
+        assert_eq!(text.is_some(), warned, "{name}: {text:?}");
+        assert!(text.is_none_or(|text| text.contains("MAIL_HOST") && text.contains(name)));
+    }
+    // Not an error: such a worker sent mail before the warning existed.
+    environment.set("RULLST_ENV", "production2");
+    let text = warning().await.unwrap();
+    assert!(
+        text.contains("MAIL_HOST") && text.contains("RULLST_ENV"),
+        "{text}"
+    );
+    assert!(configured_driver(&MailSettings::load().await.unwrap()).is_ok());
+    Mail::reset_driver();
+    environment.set("MAIL_HOST", "127.0.0.1");
+    assert_eq!(warning().await, None);
+    environment.clear("MAIL_HOST");
+    environment.set("MAIL_DRIVER", "log");
+    assert_eq!(warning().await, None);
+}
+
+#[cfg(feature = "mail-smtp")]
+#[tokio::test]
 async fn smtp_reuse_is_off_until_its_setting_turns_it_on() {
     let _lock = MAIL_ENV_LOCK.lock().await;
     let mut environment = EnvironmentGuard::new();

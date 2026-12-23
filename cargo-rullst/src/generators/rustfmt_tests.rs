@@ -129,6 +129,45 @@ mod stubs {
         }
     }
 
+    /// Whether process `id` is running (a zombie is not).
+    fn running(id: &str) -> bool {
+        let output = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", id])
+            .output()
+            .unwrap();
+        let state = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        !state.is_empty() && !state.starts_with('Z')
+    }
+
+    /// Both ways to reach the limit: the program is still running, or it has
+    /// exited while a process it started holds the output pipe.
+    #[test]
+    fn a_stopped_rustfmt_leaves_no_process_it_started() {
+        for body in [
+            "sleep 60 &\necho $! > '@'\nwait",
+            "sleep 60 &\necho $! > '@'\nexit 0",
+            "(sleep 60 & echo $! > '@'; wait) &\nwait",
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let child = dir.path().join("child");
+            let stub = Stub::new(&body.replace('@', &child.display().to_string()));
+            // Long enough for the shell to record its child on a busy machine.
+            let limit = Duration::from_secs(3);
+            let error = formatted_with(stub.program.as_os_str(), SOURCE, limit).unwrap_err();
+            assert!(matches!(error, FormatError::TimedOut(_)), "{error:?}");
+            let id = fs::read_to_string(&child).unwrap().trim().to_owned();
+            assert!(!id.is_empty(), "{body}");
+            let waited = Instant::now();
+            while running(&id) {
+                assert!(
+                    waited.elapsed() < Duration::from_secs(5),
+                    "{body}: {id} still runs"
+                );
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+    }
+
     #[test]
     fn a_rustfmt_that_refuses_the_source_fails_with_its_status() {
         let stub = Stub::new("cat > /dev/null\nexit 3");
@@ -138,6 +177,78 @@ mod stubs {
             "{error:?}"
         );
         assert!(!error.is_unavailable());
+    }
+
+    const HUNG: &str = "RULLST_TEST_HUNG_RUSTFMT";
+
+    /// The generator of the test below; does nothing in a normal run.
+    #[test]
+    fn interrupted_generator() {
+        if let Some(program) = std::env::var_os(HUNG) {
+            let _ = formatted_with(&program, SOURCE, Duration::from_secs(60));
+        }
+    }
+
+    #[test]
+    fn an_interrupted_generator_leaves_no_rustfmt_behind() {
+        for signal in ["-INT", "-KILL"] {
+            let dir = tempfile::tempdir().unwrap();
+            let child = dir.path().join("child");
+            let stub = Stub::new(&format!(
+                "sleep 60 &\necho $! > '{}'\nwait",
+                child.display()
+            ));
+            let (_, module) = module_path!().split_once("::").unwrap();
+            let mut command = Command::new(std::env::current_exe().unwrap());
+            command
+                .args([&format!("{module}::interrupted_generator"), "--exact"])
+                .env(HUNG, &stub.program)
+                .stdout(Stdio::null());
+            // The terminal signals the generator's whole group.
+            configure_group(&mut command);
+            let mut generator = command.spawn().unwrap();
+            let started = Instant::now();
+            let id = loop {
+                match fs::read_to_string(&child) {
+                    Ok(id) if id.ends_with('\n') => break id.trim().to_owned(),
+                    _ => assert!(started.elapsed() < Duration::from_secs(30), "never ran"),
+                }
+                thread::sleep(POLL);
+            };
+            // At once: rustfmt never runs without its watchdog.
+            assert!(running(&id));
+            let sent = Command::new("kill")
+                .args([signal, "--", &format!("-{}", generator.id())])
+                .status()
+                .unwrap();
+            assert!(sent.success());
+            assert!(!generator.wait().unwrap().success());
+            let waited = Instant::now();
+            while running(&id) {
+                assert!(
+                    waited.elapsed() < Duration::from_secs(5),
+                    "{signal}: {id} still runs"
+                );
+                thread::sleep(POLL);
+            }
+        }
+    }
+
+    /// As on a system where an exit cannot be observed without reaping.
+    #[test]
+    fn a_reaped_rustfmt_keeps_its_status_and_gives_its_group_up() {
+        let mut run = Run::start(Command::new("sleep").arg("60")).unwrap();
+        assert!(!run.reap_if_exited().unwrap());
+        assert!(run.group.is_armed());
+        run.child.kill().unwrap();
+        let started = Instant::now();
+        while !run.reap_if_exited().unwrap() {
+            assert!(started.elapsed() < Duration::from_secs(5));
+            thread::sleep(POLL);
+        }
+        assert!(!run.group.is_armed());
+        assert!(run.watchdog.is_none());
+        assert!(!run.reap().unwrap().success());
     }
 
     #[test]
@@ -191,5 +302,57 @@ mod stubs {
         let mut batch = Batch::with_program(stub.program.as_os_str(), TIMEOUT);
         assert_eq!(batch.format("fn a(){}".to_owned()), "FN A(){}");
         assert!(batch.problem().is_none());
+    }
+}
+
+/// A batch file as `rustfmt`, waiting on a program that it started.
+#[cfg(windows)]
+#[test]
+fn a_stopped_rustfmt_leaves_no_process_it_started_on_windows() {
+    let dir = tempfile::tempdir().unwrap();
+    // A name of its own, so the task list names this process only.
+    let image = format!("rullst-child-{}.exe", std::process::id());
+    let child = dir.path().join(&image);
+    let system = std::env::var_os("SystemRoot").unwrap();
+    std::fs::copy(Path::new(&system).join("System32").join("ping.exe"), &child).unwrap();
+    let program = dir.path().join("rustfmt.bat");
+    std::fs::write(
+        &program,
+        format!(
+            "@echo off\r\n\"{}\" -n 60 127.0.0.1 > nul\r\n",
+            child.display()
+        ),
+    )
+    .unwrap();
+    let running = || {
+        let output = std::process::Command::new("tasklist")
+            .args(["/NH", "/FI", &format!("IMAGENAME eq {image}")])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&output.stdout).contains("rullst-child")
+    };
+    let run = {
+        let program = program.clone();
+        std::thread::spawn(move || {
+            formatted_with(program.as_os_str(), SOURCE, Duration::from_secs(5))
+        })
+    };
+    let started = Instant::now();
+    while !running() {
+        assert!(
+            started.elapsed() < Duration::from_secs(4),
+            "the child never ran"
+        );
+        thread::sleep(Duration::from_millis(50));
+    }
+    let error = run.join().unwrap().unwrap_err();
+    assert!(matches!(error, FormatError::TimedOut(_)), "{error:?}");
+    let stopped = Instant::now();
+    while running() {
+        assert!(
+            stopped.elapsed() < Duration::from_secs(5),
+            "{image} still runs"
+        );
+        thread::sleep(Duration::from_millis(50));
     }
 }

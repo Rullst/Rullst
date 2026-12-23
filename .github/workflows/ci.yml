@@ -455,6 +455,9 @@ jobs:
               cargo test -p rullst-nexus --no-default-features \
                 --features strict-sqlite --test renderer_escaping \
                 --test ai_assistant_feature --locked
+              # What a method answers without the feature it needs.
+              cargo test -p rullst-orm --no-default-features \
+                --features strict-sqlite --test missing_feature_test --locked
               RULLST_REQUIRE_SQLITE_INBOX=1 cargo test -p rullst-capital \
                 --features webhook-sql,rullst-orm/strict-sqlite --test stripe_inbox_sql --locked
               # --all-features selects the PostgreSQL pool, so the SQLite-backed

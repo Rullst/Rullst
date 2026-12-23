@@ -534,6 +534,6 @@ fn nexus_flags_labels_and_generic_types_are_read_exactly() {
         expand_nexus(&unsupported)
             .expect_err("unknown option")
             .to_string(),
-        "unsupported Nexus field option"
+        "unsupported Nexus field option `bogus`; expected one of: `hidden`, `kind`, `label`, `options`, `primary_key`, `readonly`"
     );
 }

@@ -1,0 +1,5 @@
+error: missing `default = "tag"`, the locale used when negotiation finds no match
+  --> tests/ui/i18n_missing_default.rs:16:30
+   |
+16 | rullst_macros::i18n_catalog!(dir = "tests/i18n/missing_key");
+   |                              ^^^

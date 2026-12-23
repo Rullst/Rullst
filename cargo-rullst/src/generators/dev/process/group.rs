@@ -3,21 +3,26 @@
 use std::io;
 use std::process::{Command, Stdio};
 
-pub(super) struct ProcessGroup {
+pub(crate) struct ProcessGroup {
     id: u32,
     armed: bool,
 }
 
 impl ProcessGroup {
-    pub(super) fn new(id: u32) -> Self {
+    pub(crate) fn new(id: u32) -> Self {
         Self { id, armed: true }
     }
 
-    pub(super) fn disarm(&mut self) {
+    pub(crate) fn disarm(&mut self) {
         self.armed = false;
     }
 
-    pub(super) fn terminate(&self, force: bool) {
+    /// Whether the group may still be signalled.
+    pub(crate) fn is_armed(&self) -> bool {
+        self.armed
+    }
+
+    pub(crate) fn terminate(&self, force: bool) {
         if !self.armed {
             return;
         }
@@ -44,7 +49,7 @@ impl ProcessGroup {
         }
     }
 
-    pub(super) fn finish(&mut self) {
+    pub(crate) fn finish(&mut self) {
         self.terminate(true);
         self.disarm();
     }
@@ -52,10 +57,13 @@ impl ProcessGroup {
     /// Observe without waitpid: the zombie leader keeps its PID/PGID reserved
     /// until we have terminated descendants and explicitly reaped the leader.
     #[cfg(unix)]
-    pub(super) fn exit_observed(&self) -> io::Result<bool> {
+    pub(crate) fn exit_observed(&self) -> io::Result<bool> {
         #[cfg(target_os = "linux")]
         {
-            let stat = std::fs::read_to_string(format!("/proc/{}/stat", self.id))?;
+            // Some containers and chroots have no `/proc`.
+            let Ok(stat) = std::fs::read_to_string(format!("/proc/{}/stat", self.id)) else {
+                return exited_without_reaping(self.id);
+            };
             let state = stat
                 .rsplit_once(')')
                 .and_then(|(_, fields)| fields.split_whitespace().next())
@@ -110,7 +118,6 @@ impl ProcessGroup {
         target_os = "redox"
     ))
 ))]
-#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub(super) fn exited_without_reaping(id: u32) -> io::Result<bool> {
     use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
     let pid = i32::try_from(id)

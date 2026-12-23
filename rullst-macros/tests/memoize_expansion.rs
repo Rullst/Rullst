@@ -28,6 +28,25 @@ pub mod cache {
             !format!("{value:?}").contains("NaN")
         }
 
+        /// Stand-in for the key; the real one is tested by Core.
+        pub struct MemoKey(String);
+
+        impl MemoKey {
+            pub fn new<F: Fn()>(_marker: &F, arguments: &serde_json::Value) -> Self {
+                Self(format!("{}:{arguments}", std::any::type_name::<F>()))
+            }
+        }
+
+        pub fn recall<T: MemoValue>(key: &MemoKey) -> Option<T> {
+            get(&key.0).and_then(|text| T::from_memo(&text))
+        }
+
+        pub fn remember<T: MemoValue>(key: MemoKey, result: &T) {
+            if let Some(text) = result.to_memo() {
+                set(&key.0, &text);
+            }
+        }
+
         pub trait MemoValue: Sized {
             fn to_memo(&self) -> Option<String>;
             fn from_memo(cached: &str) -> Option<Self>;
@@ -79,7 +98,7 @@ fn a_repeated_call_returns_the_cached_result() {
     let keys = cache::memory::keys();
     assert_eq!(keys.len(), 2, "{keys:?}");
     for key in &keys {
-        assert!(key.starts_with("memoize_expansion::double@"), "{key}");
+        assert!(key.starts_with("memoize_expansion::double::"), "{key}");
     }
     assert!(keys.iter().any(|key| key.ends_with(":[2]")), "{keys:?}");
     assert!(keys.iter().any(|key| key.ends_with(":[3]")), "{keys:?}");

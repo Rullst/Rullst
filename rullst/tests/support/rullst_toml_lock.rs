@@ -5,6 +5,11 @@
 //! an in-process `Mutex` does not keep them apart. Creating a lock file with
 //! `create_new` is atomic on every supported platform; the guard removes it on
 //! drop, including when the test panics.
+//!
+//! The lock covers the writers only. Tests of other binaries read the same
+//! file through Core while a mock is present, so a mock must hold only the
+//! sections its own test reads: never `[app]` or `[database]`, which every
+//! server, ORM and session test resolves.
 
 use std::fs::OpenOptions;
 use std::io::ErrorKind;

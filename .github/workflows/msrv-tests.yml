@@ -91,6 +91,9 @@ jobs:
         if: (success() || failure()) && steps.toolchain.outcome == 'success'
         # The all-feature graph selects the strict PostgreSQL pool and leaves
         # out the SQLite suites; this is the default profile of coverage.yml.
+        env:
+          # The facade's UI tests again; see the first suite.
+          TRYBUILD: overwrite
         run: >-
           cargo test --locked --no-fail-fast -p rullst-orm -p rullst
           --features rullst-orm/drivers-all,rullst/orm,rullst/drivers-all,rullst/queue-sqlite
@@ -99,12 +102,12 @@ jobs:
       - name: List compile-fail diagnostics that differ on Rust 1.96.0
         if: always()
         run: |
-          if ! git diff --quiet -- rullst-macros/tests/ui rullst-orm-macros/tests/ui; then
+          if ! git diff --quiet -- rullst-macros/tests/ui rullst-orm-macros/tests/ui rullst/tests/ui; then
             {
               echo '### Compile-fail diagnostics that differ on Rust 1.96.0'
               echo 'These UI cases failed to compile, as expected, with other wording:'
               echo '```'
-              git diff --stat -- rullst-macros/tests/ui rullst-orm-macros/tests/ui
+              git diff --stat -- rullst-macros/tests/ui rullst-orm-macros/tests/ui rullst/tests/ui
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           fi

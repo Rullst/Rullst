@@ -683,7 +683,7 @@ documented defaults) and optionally one explicit literal environment file
 `APP_ENV`, `APP_KEY` (`--process-env`), against a `--target` of `production`
 (the default) or `staging`. Never silently combine environment
 sources or search parent dotenv files. Reuse Core environment resolution and
-security validation; report obvious application-key mistakes separately from
+the security, `[database]` and `[server]` validation; report obvious application-key mistakes separately from
 unobserved key generation/custody. Config validity cannot prove mounted middleware,
 webhook verification, proxy trust, shared state, TLS, backups or deployed behavior.
 
@@ -2456,6 +2456,9 @@ the same server-authoritative controls.
   generated compose deployment, and since 13.0.0-alpha.5 it says that a
   container sharing the host network (`--network host`, Quadlet
   `Network=host`) behind a proxy on the host still needs `HOST=127.0.0.1`.
+  Since 13.1.0-rc.2 an earlier start-up line names the resolved environment and
+  the setting it came from, never the setting's raw value: `Rullst environment:
+  staging (from RULLST_ENV in the process environment)`.
   The default bind address is unchanged.
 * **Default Dynamic Cache Boundary:** `headers_middleware` supplies
   `Cache-Control: no-store` only when the handler has not already selected an
@@ -3040,17 +3043,32 @@ the same server-authoritative controls.
   (comments, which produce no output, may come first), and other declarations
   are compile-time errors.
 * **Memoize keys:** `#[memoize]` keys its process-local cache entries by the
-  function's `module_path!()`, name and attribute location plus the serialized
-  arguments, so same-named functions in different modules, crates or `impl`
-  blocks never share results. It remains tenant- and invalidation-unaware.
+  annotated function itself plus the serialized arguments, so same-named
+  functions in different modules, crates or `impl`
+  blocks never share results. Since 13.1.0-rc.2 the key also identifies the
+  instance of a generic function, or of a function in a generic `impl` or a
+  trait (its type and const parameters), and the function keeps its attributes,
+  `where` clause, generic and destructured parameters and `async`; no lock is
+  held while the body runs or awaits, and calls that miss at the same time each
+  run it. A method that uses `self` is a compile error, because the result can
+  depend on a value outside the key. Parts the function does not use (`async`
+  without an `await`, `const`, an ABI with its exported name, `self`, generic
+  or unnamed parameters, `target_feature` on a safe function, attribute
+  arguments) are left out without a warning, as in earlier versions, so that
+  callers keep compiling. The key is the arguments' JSON: values that differ
+  only in a `#[serde(skip)]` field share an entry, and so do maps that differ
+  only in the order of their keys (unless `serde_json`'s `preserve_order` is on)
+  or in an earlier value of a repeated key. `#[memoize]` remains tenant-
+  and invalidation-unaware.
   The process-wide store is bounded: at most 4,096 entries and 32 MiB of key
   plus value bytes, each entry at most 256 KiB and one hour old. Oversized
   entries run uncached; otherwise expired and then the oldest entries are
   evicted. Arguments that `serde_json` cannot represent (a failing `Serialize`
   impl, or a `u128`/`i128` outside the 64-bit range) also run uncached instead
   of panicking, as do arguments whose JSON would equal another value's (NaN or
-  infinite floats, `Some(())`, `Some(None)`); such results are never cached. A memoized function may
-  return `Markup`; its HTML is cached and read back as the same `Markup`.
+  infinite floats, `Some(())`, `Some(None)`); such results are never cached.
+  Since 13.1.0-rc.2 every other float in a cached result is bit for bit the
+  computed one. A memoized function may return `Markup`; its HTML is cached and read back as the same `Markup`.
 * **Example:**
   ```rust
   use rullst::html;
@@ -5463,6 +5481,34 @@ provider](capital-custom-provider.md)); the
   middleware log an error naming the setting and answer `500` to every
   request. Core's `RateLimiter` and `rullst::rate_limit_middleware` do not
   read the setting and have no /48 ceiling.
+
+### 7.9. Public Form Guard (since 13.1.0-rc.2)
+* **Contract:** `FormGuard::try_new(key, form)` builds an opt-in, stateless
+  check for one named public form. A key under 32 bytes, or a form name that
+  is empty, over 128 bytes or has control characters, is
+  `SecurityError::General`. No `Server` setting, default or generated project
+  uses it.
+* **Token:** `issue` returns the Unix time in milliseconds as 16 letters,
+  followed by the 64 of HMAC-SHA256 over the form name, a NUL byte and those
+  16 letters. A letter is four bits, `a` (0) to `p` (15), most significant
+  first, and only this spelling is accepted. A token has no digits, so Core's
+  PII masking cannot take part of it for a card number. The key is HMAC-SHA256 of `rullst.form-guard.v1` under the
+  given key, which is not retained. `check` requires exactly 80 bytes and
+  compares the tag in constant time before it parses the time.
+* **Result:** `check(token, honeypot)` returns, in this order, `Invalid`
+  (missing, altered, another form or key), `Expired` (older than the maximum
+  age), `Suspicious(HoneypotFilled | IssuedInFuture | TooFast)` or
+  `Accepted`. The limits are 3 seconds and 2 hours, both inclusive;
+  `try_with_times` replaces them and refuses a minimum that is not below the
+  maximum. The guard only reports; the application stores a suspicious
+  message marked as such and shows the form again after `Expired` or
+  `Invalid`.
+* **Limits:** a token can be reused until it expires, and a program that waits
+  or a person passes; the route also needs a rate limit.
+* **Links:** `contains_link` reports `scheme://`, `www.` and a domain with a
+  path that ends in `.com`, `.net`, `.org` or two lowercase letters other than
+  `js` and `ts`, in time linear in the text. What it recognises may change
+  between versions. `FormGuard` never calls it.
 
 ---
 

@@ -1,4 +1,5 @@
 use super::common::*;
+use crate::option_hint::{ORM_MODEL_OPTIONS, unsupported};
 use crate::parser::SoftDeleteConfig;
 use std::collections::HashSet;
 use syn::meta::ParseNestedMeta;
@@ -152,7 +153,7 @@ impl ModelAttributes {
                 self.after_delete = identifier_value(&meta, seen, "after_delete")?;
             }
             "after_fetch" => self.after_fetch = identifier_value(&meta, seen, "after_fetch")?,
-            _ => return Err(meta.error(format!("unsupported ORM model option `{key}`"))),
+            _ => return Err(meta.error(unsupported("ORM model option", &key, ORM_MODEL_OPTIONS))),
         }
         Ok(())
     }
@@ -172,7 +173,7 @@ fn apply_sqlx(
         "rename_all" => Err(meta.error(
             "#[sqlx(rename_all)] is not supported by #[derive(Orm)]; use matching persisted field names and types",
         )),
-        _ => Err(meta.error(format!("unsupported SQLx model option `{key}`"))),
+        _ => Err(meta.error(unsupported("SQLx model option", &key, &["default"]))),
     }
 }
 

@@ -1,0 +1,5 @@
+error: `#[memoize]` cannot cache a method: the result can depend on `self`, which is not part of the cache key; memoize a function that takes the values it needs as arguments, and call it from the method
+ --> tests/ui/memoize_method.rs:9:15
+  |
+9 |     fn total(&self, count: u32) -> u32 {
+  |               ^^^^

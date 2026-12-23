@@ -17,6 +17,9 @@ pub(super) fn inspect(snapshot: &Snapshot, report: &mut Report) {
     if snapshot.config.database.validate().is_err() {
         report.add("database_configuration", "FAIL", "Core rejected the [database] pool settings. Set max_connections to at least 1 and query_timeout_secs to 0 (off) through 86400.");
     }
+    if snapshot.config.server.validate().is_err() {
+        report.add("server_configuration", "FAIL", "Core rejected the [server] limits, so Server refuses to start unless a builder method replaces the value. Set each *_timeout_seconds from 1 to 86400 and max_connections from 1 to 1048576, or remove the setting.");
+    }
     if snapshot.config.security.validate().is_err() {
         report.add("security_configuration", "FAIL", "Core rejected the browser security configuration. Review CSP/header syntax, COEP, SameSite, exact CORS origins, exact signed-webhook paths and trusted-proxy networks.");
     } else {
