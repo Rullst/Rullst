@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798008366434,
+  "lastUpdate": 1798011512729,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -46887,6 +46887,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 875,
             "range": "± 18",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "72900bc69d74f94c7646dcad85693a3254f36130",
+          "message": "docs(orm): give the form of a Windows path in a SQLite URL (#1137)\n\nTwo tests used the form that fails on Windows. Fixes two rustdoc links.\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T04:29:28-03:00",
+          "tree_id": "63c14a7702480d573ee60e9011cc333fce1c402e",
+          "url": "https://github.com/Rullst/Rullst/commit/72900bc69d74f94c7646dcad85693a3254f36130"
+        },
+        "date": 1798011508093,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 439,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 613,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 173,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 919,
+            "range": "± 13",
             "unit": "ns/iter"
           }
         ]
