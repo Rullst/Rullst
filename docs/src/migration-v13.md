@@ -2354,9 +2354,11 @@ For the same reason a few ordinary phrases are refused under `"13.1"`: the
 words "sleep", "benchmark" and "load_file" followed by a number, a ratio, a
 date or an equation in parentheses ("sleep (7/10)", "sleep (30/12)",
 "benchmark (n = 1000)"), a text that ends with "; truncate" or "; drop
-tables" and a single name, and notes about a database such as "fix the schema;
-create unique index on email". A field that takes such text, in a health journal for example, is a
-case for the exemption below.
+tables" and a single name, notes about a database such as "fix the schema;
+create unique index on email", and a constant in parentheses after "values",
+as in "clean the sheet; replace missing values (null) with zero". A field that
+takes such text, in a health journal for example, is a case for the exemption
+below.
 
 Before opting in, run the application in development with `behavior = "13.1"`
 and read the `rullst::security::waf` warnings, which name the rule and path of

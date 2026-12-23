@@ -18,6 +18,7 @@ use axum::{
 
 mod additions;
 mod blocking;
+mod budget;
 mod calls;
 mod clause;
 mod collapse;
@@ -37,9 +38,12 @@ mod report;
 mod rule;
 mod ruleset;
 mod separators;
+mod source;
 mod statements;
 mod text;
 mod truncate;
+mod updates;
+mod versions;
 
 pub(crate) use fields::MultipartExemptFields;
 use head::screen_head;

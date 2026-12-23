@@ -429,7 +429,7 @@ fn fast_path_matches_reference_malicious_pattern_detection() {
         PATH_TRAVERSAL_PATTERNS
             .iter()
             .any(|pattern| lower.contains(pattern))
-            || detect::is_injection(&lower, rules)
+            || detect::is_injection(&lower, rules, &budget::Budget::of(lower.len()))
     }
 
     let clean_long = format!("session={}", "AbCdEf0123".repeat(32));

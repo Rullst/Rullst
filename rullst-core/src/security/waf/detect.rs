@@ -6,7 +6,8 @@
 //! never matches: SQL keywords need injection syntax around them and a command
 //! name needs a preceding shell metacharacter, so "please select an option" or
 //! "curl the API" pass while `1 union select …` and `; curl http://x` do not.
-//! Every check scans the text once with bounded look-ahead.
+//! The text is scanned once. What the 13.1 rules read on from a place in it is
+//! paid from the budget of the `budget` module.
 //!
 //! That is what 13.0.0 checked, and it runs under every [`Ruleset`], except
 //! that since 13.1.0 `javascript:` and `sleep(` each have one context in
@@ -27,6 +28,7 @@ use std::cell::Cell;
 
 use super::Ruleset;
 use super::additions::{event_handler_attr, script_scheme, split_scheme_at, svg_tag};
+use super::budget::Budget;
 use super::calls::{needs_a_look, refused};
 use super::clause::is_glued_to_a_value;
 use super::collapse::{Comments, collapse, contains, needs_whitespace_collapse};
@@ -35,7 +37,7 @@ use super::entities::{decode_ascii_html_entities, has_reference};
 use super::first_byte::FirstByteIndex;
 use super::forms::forms_of;
 use super::pairs::{may_be_split, meets_comment};
-use super::statements::completes;
+use super::parts::Sql;
 
 /// Cross-site scripting signatures, matched as substrings. `javascript:` is
 /// one too, where [`has_script_scheme`](super::context::has_script_scheme)
@@ -111,7 +113,7 @@ fn may_contain_sql_comment(bytes: &[u8]) -> bool {
 
 /// Whether the decoded, lowercased `text` carries an injection signature
 /// of `rules`.
-pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
+pub(super) fn is_injection(text: &str, rules: Ruleset, budget: &Budget) -> bool {
     let bytes = text.as_bytes();
     let collapsed: std::borrow::Cow<'_, [u8]> = if needs_whitespace_collapse(bytes, rules) {
         std::borrow::Cow::Owned(collapse(bytes, Comments::Keep, rules).0)
@@ -121,7 +123,7 @@ pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
     // This scan meets every `javascript:` of `text` and of the texts below;
     // its context is read in `text`, where a line break is not yet a space.
     // So is what separates a function name from its parenthesis.
-    let mut seen = Seen::default();
+    let mut seen = Seen::new(budget);
     if scan(&collapsed, rules, &mut seen) || seen.confirmed_in(bytes, rules) {
         return true;
     }
@@ -143,7 +145,7 @@ pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
     }
     if rules.adds_13_1() && has_reference(bytes) {
         let decoded = decode_ascii_html_entities(bytes);
-        let mut seen = Seen::default();
+        let mut seen = Seen::new(budget);
         if decoded.as_slice() != bytes
             && (scan(
                 &collapse(&decoded, Comments::Keep, rules).0,
@@ -158,8 +160,8 @@ pub(super) fn is_injection(text: &str, rules: Ruleset) -> bool {
 }
 
 /// What a [`scan`] met that only the text before collapsing can confirm.
-#[derive(Default)]
-struct Seen {
+struct Seen<'a> {
+    budget: &'a Budget,
     /// `javascript:`, or one that spaces or references may split.
     scheme: bool,
     /// The name of a function that a probe calls, and what may be its call.
@@ -171,13 +173,23 @@ struct Seen {
     forms_judged: bool,
 }
 
-impl Seen {
+impl<'a> Seen<'a> {
+    fn new(budget: &'a Budget) -> Self {
+        Self {
+            budget,
+            scheme: false,
+            function: false,
+            pair: false,
+            forms_judged: false,
+        }
+    }
+
     fn confirmed_in(&self, text: &[u8], rules: Ruleset) -> bool {
         (self.scheme && script_scheme(text, rules)) || self.calls_in(text)
     }
 
     fn calls_in(&self, text: &[u8]) -> bool {
-        (self.function || self.pair) && refused(text, self.pair)
+        (self.function || self.pair) && refused(text, self.pair, self.budget)
     }
 
     /// Records whether the 13.1 rules judge what stands at `at` in the text
@@ -195,18 +207,15 @@ impl Seen {
 /// [`scan`] of a text whose `javascript:` and statement forms are judged in
 /// another one, the same with its comments.
 fn matches_signature(text: &[u8], rules: Ruleset) -> bool {
-    let mut seen = Seen {
-        scheme: false,
-        function: false,
-        pair: false,
-        forms_judged: true,
-    };
+    let budget = Budget::of(0);
+    let mut seen = Seen::new(&budget);
+    seen.forms_judged = true;
     scan(text, rules, &mut seen)
 }
 
 /// One scan of `text`: at each offset, the substring signatures and the
 /// structures that start there. Records in `seen` what needs another look.
-fn scan(text: &[u8], rules: Ruleset, seen: &mut Seen) -> bool {
+fn scan(text: &[u8], rules: Ruleset, seen: &mut Seen<'_>) -> bool {
     (0..text.len()).any(|at| substring_at(text, at) || structural_match(text, at, rules, seen))
 }
 
@@ -230,13 +239,13 @@ static SHELL_COMMAND_INDEX: FirstByteIndex = FirstByteIndex::of(SHELL_COMMANDS);
 const QUOTE_BREAKOUT_STARTS: &[u8] = b"-/#aox|&";
 
 /// The first bytes of the statements [`chains_statement`] recognises.
-pub(super) const STATEMENT_VERB_STARTS: &[u8] = b"acdeirstuw";
+pub(super) const STATEMENT_VERB_STARTS: &[u8] = b"acdeimrstuvw";
 
 /// Checks the structures that start at `at`. What only the text before
 /// collapsing can confirm is recorded in `seen`: `javascript:` and, under the
 /// 13.1 rules, one that spaces or character references may split
 /// ([`split_scheme_at`]) and what the `calls` and `pairs` modules judge.
-fn structural_match(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen) -> bool {
+fn structural_match(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen<'_>) -> bool {
     match (text[at], text.get(at + 1)) {
         (b'j', _) => {
             seen.scheme |=
@@ -375,12 +384,11 @@ pub(super) fn verb_at(text: &[u8], at: usize) -> (&[u8], usize) {
 /// a `;`, recognised by its verb and the clause that must follow it.
 /// Under the 13.1 rules the forms of the `statements` module count too, and
 /// `seen` records whether a comment stands where one of them goes on.
-fn chains_statement(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen) -> bool {
+fn chains_statement(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen<'_>) -> bool {
     let at = skip_spaces(text, at);
-    if !text
-        .get(at)
-        .is_some_and(|byte| STATEMENT_VERB_STARTS.contains(byte))
-    {
+    // The 13.1 rules read a query in parentheses; it has no verb for 13.0.
+    let starts = |byte: &u8| STATEMENT_VERB_STARTS.contains(byte) || *byte == b'(';
+    if !text.get(at).is_some_and(starts) {
         return false;
     }
     let (verb, end) = verb_at(text, at);
@@ -400,15 +408,19 @@ fn chains_statement(text: &[u8], at: usize, rules: Ruleset, seen: &mut Seen) -> 
     if recognised || seen.forms_judged || !rules.adds_13_1() {
         return recognised;
     }
+    // A verb without a form, unless it is behind a parenthesis.
+    if !verb.is_empty() && forms_of(verb).is_empty() {
+        return false;
+    }
     let comment = Cell::new(false);
     let skip = |at: usize| {
         let end = skip_spaces(text, at);
         comment.set(comment.get() || meets_comment(text, end));
         end
     };
-    let completed = completes(text, &skip, forms_of(verb), end);
+    let found = Sql::new(text, &skip, seen.budget).starts_statement(at);
     seen.pair |= comment.get();
-    completed
+    found || seen.budget.is_spent()
 }
 
 /// `select *`, `select 1`, `select @@…` or `select a, b from`.

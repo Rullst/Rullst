@@ -8,14 +8,14 @@ use super::*;
 /// so it holds under `[app] behavior = "13.1"` as well (see
 /// `v13_0_reference_tests`).
 fn is_injection(text: &str) -> bool {
-    super::is_injection(text, Ruleset::V13_0)
+    super::is_injection(text, Ruleset::V13_0, &Budget::of(text.len()))
 }
 
 /// `is_injection` with `rules` on a helper thread, failing instead of hanging.
 fn detects_with(text: &'static str, rules: Ruleset) -> bool {
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = sender.send(super::is_injection(text, rules));
+        let _ = sender.send(super::is_injection(text, rules, &Budget::of(text.len())));
     });
     receiver
         .recv_timeout(std::time::Duration::from_secs(10))

@@ -285,3 +285,22 @@ async fn the_middleware_refuses_an_escaped_payload_in_an_unparsed_json_body() {
         );
     }
 }
+
+/// Every string of a body draws on one budget: many short ones cannot each
+/// spend what a short text is granted.
+#[test]
+fn the_strings_of_a_body_share_one_budget() {
+    let string = format!("{}\\n{}", ";insert u(#".repeat(20), "a,".repeat(40));
+    let body = |strings: usize| format!("[{}\"\"]", format!("\"{string}\",").repeat(strings));
+    for rules in [Ruleset::V13_0, Ruleset::V13_1] {
+        assert!(
+            !json_contains_malicious_pattern(&body(1), rules),
+            "{rules:?}"
+        );
+        assert_eq!(
+            json_contains_malicious_pattern(&body(1_000), rules),
+            rules == Ruleset::V13_1,
+            "{rules:?}"
+        );
+    }
+}

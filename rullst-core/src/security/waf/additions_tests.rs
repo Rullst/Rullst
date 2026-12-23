@@ -8,7 +8,7 @@ use super::super::Ruleset;
 use super::super::text::contains_malicious_pattern;
 use super::*;
 
-/// Refused under `behavior = "13.1"`, accepted by 13.0.0: the payload as it
+/// What the 13.1 rules add: the payload as it
 /// arrives (percent-encoded or not), before decoding and lowercasing. A
 /// `+` is a space once decoded, so these write it `%2b`.
 const ADDED: &[&str] = &[
@@ -126,7 +126,7 @@ fn the_added_forms_refuse_only_under_the_13_1_rules() {
         );
         assert!(
             !contains_malicious_pattern(text, Ruleset::V13_0),
-            "13.0.0 accepted: {text:?}"
+            "only 13.1 should refuse: {text:?}"
         );
     }
 }

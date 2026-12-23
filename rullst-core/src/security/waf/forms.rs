@@ -31,6 +31,14 @@ pub(super) enum Then {
     Columns,
     /// A name, `as`, and a query in parentheses.
     Query,
+    /// One of the first phrases, a name, and one of the second.
+    Named(&'static [&'static str], &'static [&'static str]),
+    /// `into`, a table, `using`, another one and `on`.
+    Merge,
+    /// A program that the server runs.
+    Program,
+    /// A block of code between `$` signs.
+    Block,
 }
 
 const fn form(options: &'static [&'static str], then: Then) -> Form {
@@ -91,9 +99,21 @@ const SELECT: &[Form] = &[form(
 
 const WITH: &[Form] = &[form(&["recursive"], Then::Query)];
 
-const TRUNCATE: &[Form] = &[form(&[], Then::Tables(&[]))];
+const TRUNCATE: &[Form] = &[
+    form(&[], Then::Words(&["table"])),
+    form(&[], Then::Tables(&[])),
+];
+
+const VALUES: &[Form] = &[form(&[], Then::Words(&["row ("]))];
+
+const MERGE: &[Form] = &[form(&[], Then::Merge)];
+
+const COPY: &[Form] = &[form(&[], Then::Program)];
+
+const DO: &[Form] = &[form(&[], Then::Block)];
 
 const DROP: &[Form] = &[
+    form(&[], Then::Words(SCHEMA_OBJECTS)),
     form(
         &["temporary", "foreign"],
         Then::Words(&["table", "materialized view", "event trigger"]),
@@ -104,18 +124,23 @@ const DROP: &[Form] = &[
     ),
 ];
 
-const ALTER: &[Form] = &[form(
-    &["online", "offline", "ignore", "foreign"],
-    Then::Words(&[
-        "table",
-        "materialized view",
-        "event trigger",
-        "sql security definer view",
-        "sql security invoker view",
-        "definer =",
-        "algorithm =",
-    ]),
-)];
+const ALTER: &[Form] = &[
+    form(&[], Then::Words(SCHEMA_OBJECTS)),
+    form(
+        &["online", "offline", "ignore", "foreign"],
+        Then::Words(&[
+            "system set",
+            "system reset",
+            "table",
+            "materialized view",
+            "event trigger",
+            "sql security definer view",
+            "sql security invoker view",
+            "definer =",
+            "algorithm =",
+        ]),
+    ),
+];
 
 const CREATE: &[Form] = &[
     form(&["or replace"], Then::Words(SCHEMA_OBJECTS)),
@@ -159,6 +184,11 @@ const CREATE: &[Form] = &[
         ],
         Then::Words(&["index"]),
     ),
+    form(&["or replace"], Then::Named(&["event"], &["on schedule"])),
+    form(
+        &["or replace"],
+        Then::Named(&["server"], &["foreign data wrapper"]),
+    ),
 ];
 
 /// The forms of the statement that starts with `verb`; none for another word.
@@ -174,6 +204,10 @@ pub(super) fn forms_of(verb: &[u8]) -> &'static [Form] {
         b"drop" => DROP,
         b"alter" => ALTER,
         b"create" => CREATE,
+        b"values" => VALUES,
+        b"merge" => MERGE,
+        b"copy" => COPY,
+        b"do" => DO,
         _ => &[],
     }
 }

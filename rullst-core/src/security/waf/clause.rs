@@ -8,6 +8,7 @@
 //! sleep (deep)" has one). A sentence stops it sooner, at two words side by
 //! side.
 
+use super::budget::Budget;
 use super::detect::is_word_byte;
 use super::separators::{executable_content, is_space};
 
@@ -26,20 +27,35 @@ const GROUP: usize = 128;
 /// Whether the name at `at` continues a condition. `judged` is the start of
 /// an earlier name for which this was false: a chain that reaches it goes on
 /// as that one did.
-pub(super) fn continues_a_condition(text: &[u8], at: usize, judged: Option<usize>) -> bool {
+pub(super) fn continues_a_condition(
+    text: &[u8],
+    at: usize,
+    judged: Option<usize>,
+    budget: &Budget,
+) -> bool {
     // A `#` or `--` in a line above may also stand in a string.
-    chain(text, at, judged, true) || chain(text, at, judged, false)
+    chain(text, at, judged, true, budget) || chain(text, at, judged, false, budget)
 }
 
-fn chain(text: &[u8], at: usize, judged: Option<usize>, line_comments: bool) -> bool {
-    let back = |end: usize| back_over_separators(text, end, line_comments);
+fn chain(
+    text: &[u8],
+    at: usize,
+    judged: Option<usize>,
+    line_comments: bool,
+    budget: &Budget,
+) -> bool {
+    let back = |end: usize| back_over_separators(text, end, line_comments, budget);
     let mut end = at;
     // Whether an operator stands between `end` and what was read before.
     let mut joined = false;
+    let mut read = at;
     for _ in 0..PIECES {
+        // What was read of the last piece.
+        budget.charge(read - end);
         let Some(before) = back(end) else {
             return true;
         };
+        read = before;
         end = before;
         let Some(last) = end.checked_sub(1) else {
             return false;
@@ -187,7 +203,12 @@ fn group_start(text: &[u8], close: usize) -> Option<usize> {
 
 /// The offset before the whitespace and the comments that end at `end`;
 /// `None` when a server may execute one of them, which no sentence has.
-fn back_over_separators(text: &[u8], mut end: usize, line_comments: bool) -> Option<usize> {
+fn back_over_separators(
+    text: &[u8],
+    mut end: usize,
+    line_comments: bool,
+    budget: &Budget,
+) -> Option<usize> {
     loop {
         let start = end;
         let mut lines = false;
@@ -199,13 +220,14 @@ fn back_over_separators(text: &[u8], mut end: usize, line_comments: bool) -> Opt
         }
         if lines
             && line_comments
-            && let Some(comment) = line_comment(text, end)
+            && let Some(comment) = line_comment(text, end, budget)
         {
             end = comment;
         }
         if let Some(content) = text[..end].strip_suffix(b"*/") {
             // The comment starts at the first `/*` behind the last `*/`.
             let from = rfind(content, b"*/").map_or(0, |at| at + 2);
+            budget.charge(content.len() - from);
             let open = content[from..].windows(2).position(|pair| pair == b"/*")?;
             end = from + open;
             if executable_content(text, end).is_some() {
@@ -225,6 +247,9 @@ fn back_over_separators(text: &[u8], mut end: usize, line_comments: bool) -> Opt
         if end == start {
             return Some(end);
         }
+        if !budget.charge(start - end) {
+            return None;
+        }
     }
 }
 
@@ -233,13 +258,14 @@ fn rfind(text: &[u8], pair: &[u8; 2]) -> Option<usize> {
 }
 
 /// Where a line comment starts in the line that ends at `end`.
-fn line_comment(text: &[u8], end: usize) -> Option<usize> {
+fn line_comment(text: &[u8], end: usize, budget: &Budget) -> Option<usize> {
     // The end of the line above starts no comment itself.
     let start = text[..end]
         .iter()
         .rposition(|byte| matches!(byte, b'\n' | b'\r'))
         .unwrap_or(0);
     let line = &text[start..end];
+    budget.charge(line.len());
     (0..line.len())
         .find(|at| line[*at] == b'#' || line[*at..].starts_with(b"--"))
         .map(|at| start + at)

@@ -4,10 +4,13 @@
 #![allow(clippy::unwrap_used)]
 
 use super::super::Ruleset;
+use super::super::budget::LOOKUP;
+use super::super::budget::refused_as_read;
+use super::super::separators::Dialect;
 use super::super::text::contains_malicious_pattern;
 use super::*;
 
-/// Refused under `behavior = "13.1"`, accepted by 13.0.0.
+/// What the 13.1 rules add.
 const ADDED: &[&str] = &[
     "benchmark (1000000,md5(1))",
     "1 and BENCHMARK (1000000, MD5(1))",
@@ -213,15 +216,12 @@ const PASSES: &[&str] = &[
 #[test]
 fn separated_and_quoted_calls_refuse_only_under_the_13_1_rules() {
     for text in ADDED {
-        assert!(
-            contains_malicious_pattern(text, Ruleset::V13_1),
-            "13.1 should refuse: {text:?}"
-        );
+        assert!(refused_as_read(text), "13.1 should refuse: {text:?}");
         // One text of the list also holds a call that 13.0.0 refuses.
         if !text.contains("sleep(\n") {
             assert!(
                 !contains_malicious_pattern(text, Ruleset::V13_0),
-                "13.0.0 accepted: {text:?}"
+                "only 13.1 should refuse: {text:?}"
             );
         }
     }
@@ -241,7 +241,7 @@ fn prose_beside_them_passes_under_both() {
 
 #[test]
 fn an_argument_is_read_through_its_separators_and_bounded() {
-    let refused = |text: &str| refused(text.as_bytes(), false);
+    let refused = |text: &str| super::refused(text.as_bytes(), false, &Budget::of(text.len()));
     assert!(refused("sleep (5 /*x*/ \t)"));
     assert!(refused("sleep (5#x\n#y\n)"));
     assert!(!refused("sleep (5-- x\n-- y\nhours)"));
@@ -262,13 +262,12 @@ fn an_argument_is_read_through_its_separators_and_bounded() {
 #[test]
 fn prose_is_decided_once_at_its_first_bytes() {
     let text = b"a few hours only (or more)";
-    let asked = std::cell::RefCell::new(Vec::new());
-    let run = |at: usize| {
-        asked.borrow_mut().push(at);
-        Run::none(at)
-    };
-    assert_eq!(argument(text, &run, 0, false), Reading::Prose);
-    assert_eq!(*asked.borrow(), [1, 5, 11]);
+    let separators = Separators::of(text, 0);
+    let budget = Budget::endless();
+    let source = Source::new(text, &separators, Dialect::MySql, &budget);
+    assert_eq!(argument(source, 0, false), Reading::Prose);
+    // Behind each of three words.
+    assert_eq!(budget.taken(), 3 * LOOKUP);
 }
 
 #[test]
@@ -284,7 +283,11 @@ fn a_comment_too_long_to_search_counts_as_executable() {
 #[test]
 fn an_escape_clause_ends_at_its_closing_quote() {
     let text = "u&\"x\" uescape '\u{e9}' (5)";
-    assert!(refused(text.as_bytes(), false));
+    assert!(super::refused(
+        text.as_bytes(),
+        false,
+        &Budget::of(text.len())
+    ));
 }
 
 #[test]
@@ -326,8 +329,8 @@ fn a_look_is_asked_for_only_beside_a_parenthesis_or_a_comment() {
 #[test]
 fn pairs_are_judged_only_when_asked_for() {
     let text = b"x; #\ndrop table t";
-    assert!(refused(text, true));
-    assert!(!refused(text, false));
+    assert!(super::refused(text, true, &Budget::of(text.len())));
+    assert!(!super::refused(text, false, &Budget::of(text.len())));
 }
 
 #[test]
@@ -361,7 +364,10 @@ fn many_names_and_comments_cost_one_pass() {
         ] {
             let text = format!("sleep{}{end}", unit.repeat(512 * 1024 / unit.len()));
             let start = std::time::Instant::now();
-            assert!(!refused(text.as_bytes(), true), "{unit:?} {end:?}");
+            let budget = Budget::of(text.len());
+            // None is a call or a pair, but some spend the budget.
+            let refused = super::refused(text.as_bytes(), true, &budget);
+            assert_eq!(refused, budget.is_spent(), "{unit:?} {end:?}");
             assert!(start.elapsed() < bound, "{unit:?}: {:?}", start.elapsed());
         }
     }

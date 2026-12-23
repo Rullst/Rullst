@@ -1,10 +1,11 @@
 //! Each form of the table as the servers write it, and the sentences beside.
 
 use super::super::Ruleset;
+use super::super::budget::refused_as_read;
 use super::super::text::contains_malicious_pattern;
 use super::*;
 
-/// Refused under `behavior = "13.1"` behind a `;`, accepted by 13.0.0.
+/// What the 13.1 rules add, behind a `;`.
 const ADDED: &[&str] = &[
     // An option before the word that the detector waits for.
     "delete low_priority quick ignore from users",
@@ -131,6 +132,7 @@ const ADDED: &[&str] = &[
     "with x as (table users) select 1",
     "with x as (delete from users returning 1) select 1",
     "with recursive as (select 1) select 1",
+    "with recursive (n) as (select 1) select 1",
     // An option before the columns.
     "select all * from users",
     "select all (select 1)",
@@ -143,6 +145,7 @@ const ADDED: &[&str] = &[
     "select distinct + ~id from users",
     "select distinct 1, name from users",
     "select distinct 'x', name from users",
+    "select distinct '', name from users",
     "select distinct name from (select 1) x",
     "select unique user()",
     "select distinct (select 1)",
@@ -154,7 +157,67 @@ const ADDED: &[&str] = &[
     "drop tables users",
     "drop temporary tables if exists users, x",
     "truncate only (users)",
+    "truncate users, only (x)",
+    "truncate users, only x",
+    // The rest of the table.
+    "insert [users] values (1)",
+    "insert 'users' values (1)",
+    "insert `us``ers` values (1)",
+    "insert ```users` values (1)",
+    "update (users u) set id = 1",
+    "update users = u set id = 1",
+    "delete u from users = u",
+    "select distinct u.* from users u",
+    "select distinct on (id) name from users",
+    "select distinct id = 1 from users",
+    "select distinct id::text from users",
+    "select user()",
+    "select user() from users",
+    "select user() as x",
+    "select f(id, 2)",
+    "select x.f('a')",
+    "select distinct f(id) from users",
+    "select all f(id)",
+    "values row(1, 2)",
+    "alter system set x = 1",
+    "alter system reset all",
+    "create event e on schedule every 1 day do select 1",
+    "create or replace event if not exists e on schedule at now() do select 1",
+    "create server s foreign data wrapper mysql options (host 'x')",
+    "merge into users using x on true when matched then delete",
+    "merge into only users u using x y on true when matched then delete",
+    "merge into users as u using (select 1) x on true when matched then delete",
+    "copy users from program 'x'",
+    "copy (select ';' from users) to program 'x'",
+    "copy users from program e'x'",
+    "do $$ begin end $$",
+    "do $a_1$ begin end $a_1$",
+    "do language plpgsql $$ begin end $$",
 ];
+
+/// The `select` and the query that stand in parentheses.
+#[test]
+fn a_query_in_parentheses_is_one() {
+    let refused = refused_as_read;
+    for text in [
+        "1;(select 1)",
+        "1; ( (select 1))",
+        "1;(select all f(id))",
+        "1;(values row(1))",
+        "1;/**/(select 1)",
+        "1;(/**/select 1)",
+        "1;(with x as (select 1) select 1)",
+    ] {
+        assert!(refused(text), "{text}");
+    }
+    for text in [
+        "1;(delete users from users)",
+        "Look; (select one)",
+        "f(); (x)(1)",
+    ] {
+        assert!(!refused(text), "{text}");
+    }
+}
 
 /// Ordinary text behind a `;`, which both rule sets pass.
 const PASSES: &[&str] = &[
@@ -213,6 +276,22 @@ const PASSES: &[&str] = &[
     "select all files from Downloads",
     "select all (or none)",
     "select all item(s)",
+    "select item(s)",
+    "select option(b) below",
+    "select f() below",
+    "select.append(1)",
+    "alter system settings",
+    "create event for the schedule",
+    "create server with a foreign data wrapper",
+    "merge into main using squash",
+    "merge into main",
+    "merge changes",
+    "copy files to program 2",
+    "copy the text",
+    "do $5 of work",
+    "do it",
+    "values row by row",
+    "update (if needed) the set",
     "select all box(es)",
     "select distinct colors from the palette",
     "select all @mentions",
@@ -240,13 +319,10 @@ const PASSES: &[&str] = &[
 fn the_forms_refuse_only_under_the_13_1_rules() {
     for text in ADDED {
         for text in [format!("1; {text}"), format!("1;{};", text.to_uppercase())] {
-            assert!(
-                contains_malicious_pattern(&text, Ruleset::V13_1),
-                "13.1 should refuse: {text:?}"
-            );
+            assert!(refused_as_read(&text), "13.1 should refuse: {text:?}");
             assert!(
                 !contains_malicious_pattern(&text, Ruleset::V13_0),
-                "13.0.0 accepted: {text:?}"
+                "only 13.1 should refuse: {text:?}"
             );
         }
     }
@@ -269,7 +345,7 @@ fn sentences_beside_them_pass_under_both() {
 /// What is longer than is read is no sentence.
 #[test]
 fn long_statements_are_refused() {
-    let refused = |text: &str| contains_malicious_pattern(text, Ruleset::V13_1);
+    let refused = refused_as_read;
     for text in [
         format!("1; delete {}from users", "quick ".repeat(40)),
         format!("1; insert users {}select 1", "(".repeat(40)),
@@ -286,15 +362,16 @@ fn long_statements_are_refused() {
         ),
         format!(
             "1; update users join x on {} set id = 1",
-            "1 and ".repeat(JOINED)
+            "1 and ".repeat(1_000)
         ),
-        format!("1; update users join x on {}", "1 and ".repeat(JOINED)),
         "1; update users join x on ';' set id = 1".to_owned(),
         r#"1; update users join x on "'" = ";" set id = 1"#.to_owned(),
         "1; delete `a;b`#\n from users".replace("`a;b`", "`u;v`, users"),
     ] {
-        assert!(refused(&text), "{text:?}");
+        assert!(refused(&text), "{text:.80}");
     }
+    let text = format!("1; update users join x on {}", "1 and ".repeat(1_000));
+    assert!(!refused(&text));
     assert!(!refused("Open it; update users join us; then set x = 1"));
     assert!(!refused(
         "Open it; update users join \"us\"; then set x = 1"
@@ -310,10 +387,7 @@ fn the_parts_are_read_in_place() {
         "1; insert users values (x #)\n, 1*2)",
         "1; delete users.*/*!80000 from users*/",
     ] {
-        assert!(
-            contains_malicious_pattern(text, Ruleset::V13_1),
-            "13.1 should refuse: {text:?}"
-        );
+        assert!(refused_as_read(text), "13.1 should refuse: {text:?}");
     }
 }
 
@@ -326,10 +400,7 @@ fn comments_between_the_parts_hide_no_form() {
                 let at = text.match_indices(' ').nth(gap).map_or(0, |(at, _)| at);
                 // A `#` or a comment in quotes is text.
                 let text = format!("1;{} {comment}{}", &text[..at], &text[at..]);
-                assert!(
-                    contains_malicious_pattern(&text, Ruleset::V13_1),
-                    "13.1 should refuse: {text:?}"
-                );
+                assert!(refused_as_read(&text), "13.1 should refuse: {text:?}");
             }
         }
     }

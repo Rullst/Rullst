@@ -12,9 +12,14 @@
   word `table`; chained `insert`, `replace`, `update`, `delete`, `select`,
   `with`, `drop`, `create` and `alter` statements with the optional words that
   MySQL, MariaDB, PostgreSQL or SQLite allow behind the verb, such as `create
-  temporary table`; a `javascript:` scheme whose colon is `&colon;`; and, for every
+  temporary table`, and chained `merge`, `do` block, `copy` with a program and
+  `values row`; a `javascript:` scheme whose colon is `&colon;`; and, for every
   signature, words separated by a vertical tab or a character reference to
   whitespace. MariaDB's `/*M! … */` comments are read like MySQL's `/*! … */`.
-  "sleep (1/2)", "sleep (7/10)" and a comment line between two SQL statements
-  are now refused under that setting. The cost stays linear in the length of
-  the text. Under `behavior = "13.0"` the verdicts are unchanged.
+  "sleep (1/2)", "sleep (7/10)", "; replace missing values (null) with zero"
+  and a comment line between two SQL statements are now refused under that
+  setting. What these rules read is paid from one budget of steps in
+  proportion to the length of the text, and a text that spends it is refused.
+  Because `&tab;` is now decoded, its `;` no longer counts as the start of a
+  chained statement when a numeric character reference follows it; such a
+  text is no SQL as sent or decoded. Under `behavior = "13.0"` the verdicts are unchanged.

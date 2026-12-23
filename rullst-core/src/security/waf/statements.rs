@@ -8,20 +8,17 @@
 //! ordinary text shares ("; insert a value") is read further, until what
 //! follows is SQL and no sentence.
 
+use super::budget::LOOKUP;
 use super::detect::is_word_byte;
 use super::forms::{ENGLISH, Form, Then, forms_of};
 use super::parts::{Sql, bare};
 use super::prose::{LITERALS, Reading, Rest, read};
-use super::truncate::{empties_tables, ends, name_end};
 
 /// How many tables or columns are read in a row. More of them are no sentence.
-const PARTS: usize = 16;
-
-/// How far `set` is looked for behind a joined table.
-const JOINED: usize = 256;
+pub(super) const PARTS: usize = 16;
 
 /// What may stand between a table and its `set` or `where`.
-const CLAUSES: &[&str] = &[
+pub(super) const CLAUSES: &[&str] = &[
     "indexed by",
     "not indexed",
     "use index",
@@ -36,24 +33,25 @@ const CLAUSES: &[&str] = &[
 /// The longest value read; one that is undecided there is no prose.
 const VALUE: usize = 64;
 
-/// Whether one of the `forms` goes on at `at`, behind the verb. `skip` finds
-/// the offset after the separators at an offset.
-pub(super) fn completes(
-    text: &[u8],
-    skip: &impl Fn(usize) -> usize,
-    forms: &[Form],
-    at: usize,
-) -> bool {
-    if forms.is_empty() {
-        return false;
-    }
-    let (sql, start) = (Sql { text, skip }, skip(at));
-    // Every form goes on with a word, a name or a parenthesis.
-    let goes_on = |byte: &u8| is_word_byte(*byte) || b"`\"(.*'@".contains(byte);
-    text.get(start).is_some_and(goes_on) && forms.iter().any(|form| sql.form(form, start))
-}
-
 impl<S: Fn(usize) -> usize> Sql<'_, S> {
+    /// Whether a statement with one of the forms starts at `at`, behind the
+    /// `;` and in parentheses or not.
+    pub(super) fn starts_statement(&self, at: usize) -> bool {
+        let start = self.skip(at);
+        let at = self.opened(start);
+        let (verb, end) = self.verb(at);
+        // Only these stand in parentheses.
+        if at > start && !matches!(verb, b"select" | b"with" | b"values") {
+            return false;
+        }
+        let forms = forms_of(verb);
+        if forms.is_empty() {
+            return false;
+        }
+        let start = self.skip(end);
+        forms.iter().any(|form| self.form(form, start))
+    }
+
     fn form(&self, form: &Form, start: usize) -> bool {
         let mut at = start;
         let (mut english, mut all) = (true, true);
@@ -67,25 +65,32 @@ impl<S: Fn(usize) -> usize> Sql<'_, S> {
             Then::Words(phrases) => self.any(at, phrases).is_some(),
             Then::Tables(phrases) => {
                 let names = self.any(at, phrases).map(|(_, end)| end);
-                (phrases.is_empty() || names.is_some())
-                    && empties_tables(self.text, self.skip, names.unwrap_or(at))
+                (phrases.is_empty() || names.is_some()) && self.empties_tables(names.unwrap_or(at))
             }
-            Then::Rows => self.rows(at, at > start).unwrap_or(false),
+            Then::Named(objects, words) => self.any(at, objects).is_some_and(|(_, end)| {
+                let name = self.phrase(end, "if not exists").unwrap_or(end);
+                self.name(name)
+                    .is_some_and(|(_, end)| self.any(end, words).is_some())
+            }),
+            Then::Rows => self.rows(at, at > start || self.no_prose).unwrap_or(false),
             Then::Targets => self.targets(at).unwrap_or(false),
             Then::Assignments => self.assignments(at).unwrap_or(false),
-            // Without an option the detector's own scan reads the columns.
-            Then::Columns if at == start => false,
+            Then::Columns if at == start && !self.no_prose => self.plain_columns(at),
             // "select all files from Downloads"
-            Then::Columns if all => {
+            Then::Columns if all && !self.no_prose => {
                 self.byte(at) == b'*'
                     || self.word(self.opened(at), "select").is_some()
                     || self.calls(at)
             }
-            Then::Columns => self.columns(at, !english).unwrap_or(false),
-            // PostgreSQL lets a query be named `recursive`.
-            Then::Query => [at, start]
-                .iter()
-                .any(|at| self.query(*at).unwrap_or(false)),
+            Then::Columns => self.columns(at, !english || self.no_prose).unwrap_or(false),
+            Then::Query => {
+                // PostgreSQL lets a query be named `recursive`.
+                let named = self.byte(at) == b'(' || self.word(at, "as").is_some();
+                self.query(if named { start } else { at }).unwrap_or(false)
+            }
+            Then::Merge => self.merges(at).unwrap_or(false),
+            Then::Program => self.runs_program(at),
+            Then::Block => self.opens_block(at),
         }
     }
 
@@ -117,7 +122,7 @@ impl<S: Fn(usize) -> usize> Sql<'_, S> {
         }
         let source = self.word(inner, "table")?;
         let (_, end) = self.name(source)?;
-        Some(ends(self.text, self.skip, end) || self.word(end, "on").is_some())
+        Some(self.ends(self.closed(end)) || self.word(end, "on").is_some())
     }
 
     /// The options of a `select`.
@@ -132,7 +137,7 @@ impl<S: Fn(usize) -> usize> Sql<'_, S> {
 
     /// Whether the values at `at`, behind their parenthesis, are SQL: one of
     /// them is neither a word nor prose, or there is none.
-    fn values(&self, mut at: usize) -> bool {
+    pub(super) fn values(&self, mut at: usize) -> bool {
         if self.sign(at, b')').is_some() {
             return true;
         }
@@ -141,14 +146,11 @@ impl<S: Fn(usize) -> usize> Sql<'_, S> {
             if reading == Reading::Call {
                 return true;
             }
-            let next = match self.byte(end) {
-                b',' => Some((self.skip)(end + 1)),
+            let next = self.sign(end, b',').or_else(|| {
                 // The next row.
-                b')' => self
-                    .sign((self.skip)(end + 1), b',')
-                    .and_then(|end| self.sign(end, b'(')),
-                _ => None,
-            };
+                let next = self.sign(self.sign(end, b')')?, b',')?;
+                self.sign(next, b'(')
+            });
             let Some(next) = next else {
                 return false;
             };
@@ -160,14 +162,12 @@ impl<S: Fn(usize) -> usize> Sql<'_, S> {
     fn value(&self, mut at: usize) -> (Reading, usize) {
         let mut bytes = [0; VALUE];
         let mut length = 0;
-        while let Some(byte) = self.text.get(at).copied()
-            && !matches!(byte, b',' | b')' | b';')
-        {
-            let next = (self.skip)(at);
+        while !self.is_end(at) && !matches!(self.byte(at), b',' | b')' | b';') {
             if let Some(place) = bytes.get_mut(length) {
-                *place = byte;
+                *place = self.byte(at);
                 length += 1;
             }
+            let next = self.skip(at);
             at = if next > at { next } else { at + 1 };
         }
         let rest = if length < VALUE {
@@ -175,20 +175,17 @@ impl<S: Fn(usize) -> usize> Sql<'_, S> {
         } else {
             Rest::Cut
         };
+        self.budget.charge(LOOKUP);
         let reading = read(bytes.get(..length).unwrap_or_default(), rest, false);
         (reading, at)
     }
 
     /// Whether a column and `=` stand at `at`, behind `set`.
-    fn assigns(&self, at: usize) -> bool {
-        let end = self.names(at).or_else(|| {
-            let (_, end) = name_end(self.text, self.skip, at)?;
-            Some((self.skip)(end))
-        });
-        end.is_some_and(|end| {
-            matches!(self.byte(end), b'=' | b'[')
-                || (self.byte(end) == b':' && self.byte(end + 1) == b'=')
-        })
+    pub(super) fn assigns(&self, at: usize) -> bool {
+        let end = self
+            .names(at)
+            .or_else(|| self.name_end(at).map(|(_, end)| self.skip(end)));
+        end.is_some_and(|end| matches!(self.byte(end), b'=' | b'[') || self.starts_with(end, b":="))
     }
 
     fn query(&self, at: usize) -> Option<bool> {
@@ -199,23 +196,43 @@ impl<S: Fn(usize) -> usize> Sql<'_, S> {
             .any(at, &["not materialized", "materialized"])
             .map_or(at, |(_, end)| end);
         let inner = self.opened(self.sign(at, b'(')?);
-        let verbs = ["select", "insert", "update", "delete", "with", "values ("];
         let table = self.word(inner, "table").and_then(|at| self.name(at));
         if table.is_some_and(|(_, end)| self.byte(end) == b')') {
             return Some(true);
         }
-        Some(verbs.iter().any(|verb| {
-            match verb.strip_suffix(" (") {
-                Some(verb) => self
-                    .word(inner, verb)
-                    .is_some_and(|end| self.byte(end) == b'('),
-                None => self.word(inner, verb).is_some(),
+        let verbs = ["select", "insert", "update", "delete", "with", "values ("];
+        Some(self.any(inner, &verbs).is_some())
+    }
+
+    /// The columns that 13.0.0 reads, here with comments between them, and a
+    /// function that is called.
+    fn plain_columns(&self, mut at: usize) -> bool {
+        if matches!(
+            self.byte(at),
+            b'*' | b'@' | b'(' | b'\'' | b'"' | b'0'..=b'9'
+        ) || self.calls_plainly(at)
+        {
+            return true;
+        }
+        loop {
+            let end = self.run(at, |byte| is_word_byte(byte) || byte == b'.');
+            if end == at {
+                return false;
             }
-        }))
+            at = self.skip(end);
+            match self.sign(at, b',') {
+                Some(end) => at = end,
+                None => return self.word(at, "from").is_some(),
+            }
+        }
     }
 
     /// Columns, and `from` with a table. With `sure`, any value will do.
     fn columns(&self, mut at: usize, sure: bool) -> Option<bool> {
+        // `distinct on (id)` of PostgreSQL.
+        if self.phrase(at, "on (").is_some() {
+            return Some(true);
+        }
         for _ in 0..PARTS {
             if self.byte(at) == b'*'
                 || (sure
@@ -231,25 +248,34 @@ impl<S: Fn(usize) -> usize> Sql<'_, S> {
                 return Some(true);
             }
             while b"+-~!".contains(&self.byte(at)) {
-                at = (self.skip)(at + 1);
+                at = self.skip(at + 1);
             }
             let start = at;
             let end = self.operand(at)?;
-            let name = self.text.get(start..end)?;
             if self.calls(at) {
                 return Some(true);
             }
-            at = (self.skip)(end);
-            if sure && (self.byte(at) == b'(' || LITERALS.contains(&name)) {
+            let name = self.between(start, end);
+            at = self.skip(end);
+            // `u.*`
+            if sure && (self.byte(at) == b'(' || LITERALS.contains(&name))
+                || self.starts_with(at, b".*")
+            {
                 return Some(true);
             }
             loop {
                 at = self.closed(at);
-                if !b"+-*/%|&^".contains(&self.byte(at)) {
+                at = if self.starts_with(at, b"::") {
+                    self.skip(at + 2)
+                } else if b"+-*/%|&^=<>!~".contains(&self.byte(at)) {
+                    self.skip(at + 1)
+                } else {
                     break;
+                };
+                if sure && self.byte(at) == b'(' {
+                    return Some(true);
                 }
-                at = (self.skip)(at + 1);
-                at = self.operand(at).map_or(at, self.skip);
+                at = self.operand(at).map_or(at, |end| self.skip(end));
             }
             if sure {
                 at = self.alias(at).map_or(at, |(_, end)| end);
@@ -262,15 +288,13 @@ impl<S: Fn(usize) -> usize> Sql<'_, S> {
         Some(true)
     }
 
-    fn join(&self, at: usize) -> bool {
+    pub(super) fn join(&self, at: usize) -> bool {
         let mut at = at;
+        let kinds = [
+            "natural", "inner", "cross", "left", "right", "full", "outer",
+        ];
         for _ in 0..3 {
-            match self.any(
-                at,
-                &[
-                    "natural", "inner", "cross", "left", "right", "full", "outer",
-                ],
-            ) {
+            match self.any(at, &kinds) {
                 Some((_, end)) => at = end,
                 None => break,
             }
@@ -282,9 +306,9 @@ impl<S: Fn(usize) -> usize> Sql<'_, S> {
         let mut targets = [b"".as_slice(); PARTS];
         let mut more = false;
         for target in &mut targets {
-            let (last, end) = name_end(self.text, self.skip, at)?;
-            *target = bare(self.text.get(last..end)?);
-            at = (self.skip)(end);
+            let (last, end) = self.name_end(at)?;
+            *target = bare(self.between(last, end));
+            at = self.skip(end);
             // `delete a.* from a`
             if self.byte(at) == b'.' {
                 // `a.*/*!x*/`: this `*/` ends no comment.
@@ -307,12 +331,12 @@ impl<S: Fn(usize) -> usize> Sql<'_, S> {
             if self.word(at, "select").is_some() {
                 return Some(true);
             }
-            let (last, end) = name_end(self.text, self.skip, at)?;
-            let table = bare(self.text.get(last..end)?);
-            let end = self.closed(self.partition((self.skip)(end)));
+            let (last, end) = self.name_end(at)?;
+            let table = bare(self.between(last, end));
+            let end = self.closed(self.partition(self.skip(end)));
             // "delete photos from photos of 2019" goes on otherwise.
             let goes_on = |at: usize| {
-                ends(self.text, self.skip, at)
+                self.ends(at)
                     || self.byte(at) == b','
                     || self.any(at, &["where", "order by", "limit"]).is_some()
                     || self.any(at, CLAUSES).is_some()
@@ -330,59 +354,6 @@ impl<S: Fn(usize) -> usize> Sql<'_, S> {
             at = self.sign(end, b',').or_else(|| self.sign(behind, b','))?;
         }
         Some(true)
-    }
-
-    fn assignments(&self, mut at: usize) -> Option<bool> {
-        for _ in 0..PARTS {
-            at = self.opened(self.word(at, "only").unwrap_or(at));
-            if self.word(at, "select").is_some() {
-                return Some(self.sets_later(at));
-            }
-            let (_, end) = self.table(at)?;
-            if !is_word_byte(self.byte(end)) && !b",)*`\"".contains(&self.byte(end)) {
-                return None;
-            }
-            at = self.partition(end);
-            while let Some(end) = self.sign(at, b')').or_else(|| self.sign(at, b'*')) {
-                at = end;
-            }
-            // Behind the table, and behind its alias if it has one.
-            for _ in 0..2 {
-                if let Some(end) = self.word(at, "set") {
-                    return Some(self.assigns(end));
-                }
-                if self.goes_on_to_set(at) {
-                    return Some(self.sets_later(at));
-                }
-                at = self.alias(at).map_or(at, |(_, end)| end);
-            }
-            at = self.sign(at, b',')?;
-        }
-        Some(true)
-    }
-
-    /// Whether what follows a table stands between it and `set`.
-    fn goes_on_to_set(&self, at: usize) -> bool {
-        self.join(at) || self.any(at, CLAUSES).is_some()
-    }
-
-    /// Whether `set` follows in the statement, or the statement is longer than
-    /// is read.
-    fn sets_later(&self, at: usize) -> bool {
-        let mut quote = None;
-        for at in at..at + JOINED {
-            match self.text.get(at) {
-                None => return false,
-                Some(b';') if quote.is_none() => return false,
-                Some(byte) if quote == Some(*byte) => quote = None,
-                Some(byte @ (b'\'' | b'"' | b'`')) if quote.is_none() => quote = Some(*byte),
-                Some(b's') if self.word(at, "set").is_some_and(|end| self.assigns(end)) => {
-                    return true;
-                }
-                Some(_) => {}
-            }
-        }
-        true
     }
 }
 

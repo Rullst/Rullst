@@ -358,7 +358,8 @@ fn the_one_scan_matcher_decides_as_the_one_it_replaced() {
                     expected,
                     "{rules:?}: {shown:?}"
                 );
-                let mut seen = Seen::default();
+                let budget = Budget::of(variant.len());
+                let mut seen = Seen::new(&budget);
                 assert_eq!(scan(&variant, rules, &mut seen), expected, "{shown:?}");
                 // The scan stops at a signature, so it has met every
                 // `javascript:` only of a text without one.

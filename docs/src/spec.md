@@ -2577,8 +2577,12 @@ the same server-authoritative controls.
   `replace`, `update`, `delete`, `select`, `with`, `drop`, `create` and
   `alter` in which the grammar of MySQL, MariaDB, PostgreSQL or SQLite lets
   optional words stand between the verb and what follows, or does not need
-  the word that the 13.0 signature expects, each read until what follows is
-  SQL where a sentence may start the same way; numeric references to whitespace, `&tab;`
+  the word that the 13.0 signature expects, and the chained `merge`, `do`
+  block, `copy` with a program and `values row`, each read until what follows
+  is SQL where a sentence may start the same way; what is read on from a place
+  in the text is paid from one budget of steps in proportion to its length
+  (one for all strings of a JSON body), and a text that spends it is refused
+  under the rule of its place; numeric references to whitespace, `&tab;`
   and `&newline;` decoded like the printable ones; a vertical tab read as a
   space by
   every signature; and `javascript:` with its colon as `&colon;` or with

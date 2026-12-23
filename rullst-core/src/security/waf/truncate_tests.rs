@@ -1,10 +1,10 @@
 //! `truncate` without `table`, and the sentences beside it.
 
 use super::super::Ruleset;
+use super::super::budget::refused_as_read;
 use super::super::text::contains_malicious_pattern;
-use super::*;
 
-/// Refused under `behavior = "13.1"`, accepted by 13.0.0.
+/// What the 13.1 rules add.
 const ADDED: &[&str] = &[
     "1; truncate users",
     "1;TRUNCATE users;",
@@ -24,6 +24,8 @@ const ADDED: &[&str] = &[
     "1; truncate only a",
     "1; truncate a *",
     "1; truncate a *, b",
+    // The end of a comment around the statement.
+    "1; truncate a */ x",
     "1; truncate a cascade",
     "1; truncate a restart identity cascade",
     "1; truncate a continue identity restrict;",
@@ -72,13 +74,10 @@ const PASSES: &[&str] = &[
 #[test]
 fn table_names_refuse_only_under_the_13_1_rules() {
     for text in ADDED {
-        assert!(
-            contains_malicious_pattern(text, Ruleset::V13_1),
-            "13.1 should refuse: {text:?}"
-        );
+        assert!(refused_as_read(text), "13.1 should refuse: {text:?}");
         assert!(
             !contains_malicious_pattern(text, Ruleset::V13_0),
-            "13.0.0 accepted: {text:?}"
+            "only 13.1 should refuse: {text:?}"
         );
     }
     for text in PASSES {
@@ -91,14 +90,14 @@ fn table_names_refuse_only_under_the_13_1_rules() {
     }
 }
 
+/// None of them is too long to be read.
 #[test]
-fn long_statements_are_bounded() {
-    let empties = |text: &str| empties_tables(text.as_bytes(), &|at| at, 0);
-    assert!(empties(&format!("{}a", "a,".repeat(TABLES - 1))));
-    assert!(!empties(&format!("{}a b", "a,".repeat(TABLES - 1))));
-    assert!(empties(&format!("{}a b", "a,".repeat(TABLES))));
-    assert!(empties(&format!("`{}`", "a".repeat(QUOTED - 1))));
-    assert!(!empties(&format!("`{}`", "a".repeat(QUOTED))));
+fn long_statements_are_read_to_their_end() {
+    let empties = |text: &str| refused_as_read(&format!("1; truncate {text}"));
+    assert!(empties(&format!("{}a", "a,".repeat(1_000))));
+    assert!(!empties(&format!("{}a b", "a,".repeat(1_000))));
+    assert!(empties(&format!("`{}`", "a".repeat(10_000))));
     assert!(empties("a.b.c.d"));
     assert!(!empties("a.b.c.d.e"));
+    assert!(!empties("[a]"));
 }

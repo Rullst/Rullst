@@ -13,11 +13,13 @@
 //! refuses the text. PostgreSQL's delay functions are refused with any
 //! argument, except in the backticks in which Markdown cites them.
 
+use super::budget::Budget;
 use super::clause::continues_a_condition;
 use super::detect::word_at;
 use super::pairs::{first_word, pair_at};
 use super::prose::{Reading, Rest, read};
-use super::separators::{DIALECTS, Run, Separators, dropped_number, executable_content, is_space};
+use super::separators::{DIALECTS, Run, Separators, executable_content, is_space};
+use super::source::Source;
 
 /// A function that a probe calls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,8 +82,8 @@ pub(super) fn needs_a_look(text: &[u8], at: usize) -> bool {
 
 /// Whether `text`, read before whitespace is collapsed, holds one of the
 /// calls or, if `pairs`, one of the word pairs of the `pairs` module, as one
-/// of the dialects reads it.
-pub(super) fn refused(text: &[u8], pairs: bool) -> bool {
+/// of the dialects reads it; so does one that spends the `budget`.
+pub(super) fn refused(text: &[u8], pairs: bool, budget: &Budget) -> bool {
     let Some(first) = (0..text.len()).find(|at| Candidate::at(text, *at, pairs).is_some()) else {
         return false;
     };
@@ -98,23 +100,22 @@ pub(super) fn refused(text: &[u8], pairs: bool) -> bool {
             if dialect != DIALECTS[0] && separators.same_for_all() {
                 return false;
             }
-            let run = |at: usize| separators.at(dialect, at);
-            match candidate {
-                Candidate::Function(function, end) => {
-                    match reading(text, &run, function, at, end) {
-                        Reading::Prose => false,
-                        Reading::Call => true,
-                        Reading::Words => {
-                            let quote = usize::from(identifier_quote(text, at, end).is_some());
-                            let condition = continues_a_condition(text, at - quote, judged);
-                            judged = Some(at);
-                            condition
-                        }
+            let source = Source::new(text, &separators, dialect, budget);
+            let found = match candidate {
+                Candidate::Function(function, end) => match reading(source, function, at, end) {
+                    Reading::Prose => false,
+                    Reading::Call => true,
+                    Reading::Words => {
+                        let quote = usize::from(identifier_quote(text, at, end).is_some());
+                        let condition = continues_a_condition(text, at - quote, judged, budget);
+                        judged = Some(at);
+                        condition
                     }
-                }
-                Candidate::Escaped(end) => calls_escaped(text, &run, end),
-                Candidate::Pair => pair_at(text, &run, at),
-            }
+                },
+                Candidate::Escaped(end) => calls_escaped(source, end),
+                Candidate::Pair => pair_at(source, at),
+            };
+            found || budget.is_spent()
         })
     })
 }
@@ -144,23 +145,21 @@ impl Candidate {
 
 /// How the name `text[start..end]` of `function` and what follows it read:
 /// prose, too, when no call follows.
-fn reading(
-    text: &[u8],
-    run: &impl Fn(usize) -> Run,
-    function: Function,
-    start: usize,
-    end: usize,
-) -> Reading {
+fn reading(source: Source<'_>, function: Function, start: usize, end: usize) -> Reading {
+    let text = source.text;
     let quote = identifier_quote(text, start, end);
-    let separators = run(end + usize::from(quote.is_some()));
+    let separators = source.run(end + usize::from(quote.is_some()));
     // Whether a parenthesis, or a comment that may hold it, follows.
     let opens = |separators: Run| {
-        let at = dropped_number(text, separators.end()).unwrap_or(separators.end());
+        let at = source
+            .dropped_number(separators.end())
+            .unwrap_or(separators.end());
         separators.executable().is_some() || text.get(at) == Some(&b'(')
     };
     if separators.executable().is_some()
         || (text.get(separators.end()) != Some(&b'(') && opens(separators))
-        || (ends_executable(text, start, separators.end()) && opens(run(separators.end() + 2)))
+        || (ends_executable(text, start, separators.end())
+            && opens(source.run(separators.end() + 2)))
     {
         return Reading::Call;
     }
@@ -175,7 +174,7 @@ fn reading(
         _ => {}
     }
     let benchmark = function == Function::Benchmark;
-    argument(text, run, separators.end() + 1, benchmark)
+    argument(source, separators.end() + 1, benchmark)
 }
 
 /// How far back the start of such a comment is looked for.
@@ -219,10 +218,11 @@ fn escaped_identifier(text: &[u8], at: usize) -> Option<usize> {
 /// Whether the escaped identifier that ends at `end` is called, with or
 /// without the clause that names its escape character. Prose has neither, so
 /// the name is not decoded.
-fn calls_escaped(text: &[u8], run: &impl Fn(usize) -> Run, end: usize) -> bool {
-    let mut open = run(end).end();
+fn calls_escaped(source: Source<'_>, end: usize) -> bool {
+    let text = source.text;
+    let mut open = source.run(end).end();
     if let Some(clause) = word_at(text, open, "uescape") {
-        let quote = run(clause).end();
+        let quote = source.run(clause).end();
         let closing = text
             .get(quote + 1..)
             .and_then(|rest| rest.iter().take(8).position(|byte| *byte == b'\''));
@@ -230,7 +230,7 @@ fn calls_escaped(text: &[u8], run: &impl Fn(usize) -> Run, end: usize) -> bool {
             && let Some(length) = closing
         {
             // `''''` cannot name the character: a quote is not allowed.
-            open = run(quote + 1 + length + 1).end();
+            open = source.run(quote + 1 + length + 1).end();
         }
     }
     text.get(open) == Some(&b'(')
@@ -254,7 +254,8 @@ const ARGUMENT_COMMENTS: usize = 4;
 
 /// How the argument at `at` reads, by its first bytes with each run of
 /// separators as one space.
-fn argument(text: &[u8], run: &impl Fn(usize) -> Run, mut at: usize, benchmark: bool) -> Reading {
+fn argument(source: Source<'_>, mut at: usize, benchmark: bool) -> Reading {
+    let text = source.text;
     let mut bytes = [0; ARGUMENT_WINDOW];
     let mut length = 0;
     let mut comments = 0;
@@ -271,7 +272,7 @@ fn argument(text: &[u8], run: &impl Fn(usize) -> Run, mut at: usize, benchmark: 
         };
         length += 1;
         let separators = if is_space(byte) || matches!(byte, b'/' | b'-' | b'#') {
-            run(at)
+            source.run(at)
         } else {
             Run::none(at)
         };

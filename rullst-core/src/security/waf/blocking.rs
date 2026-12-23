@@ -16,11 +16,12 @@ const INLINE_SCREEN_BYTES: usize = 64 * 1024;
 /// waited this long when a permit reaches it is refused with `503`
 /// ([`Rule::BodyScreeningBusy`]) instead of being screened.
 ///
-/// The slowest crafted 1 MiB body found takes about 200 ms to screen under
+/// The slowest crafted 1 MiB body found takes about 250 ms to screen under
 /// the 13.1 rules on a laptop CPU: a prefix that needs every pass of the
-/// detector, then line comments, `union` and `;` by turns (`scan_cost_tests`).
-/// So five seconds is the time to screen about 25 of them per permit: a wait
-/// that long means the screening slots are saturated, not that a burst of
+/// detector, then `&&` and a quote by turns (`scan_cost_tests`). A body whose
+/// statements would be read again and again is refused before it takes as long
+/// (`budget`). So five seconds is the time to screen about 20 of them per
+/// permit: a wait that long means the screening slots are saturated, not that a burst of
 /// legitimate uploads is queued. Each waiting request holds its body (at most
 /// 1 MiB) in memory; the bound keeps that memory from growing while a client
 /// keeps sending bodies faster than they can be screened.

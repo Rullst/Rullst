@@ -198,6 +198,23 @@ fn shapes() -> Vec<(&'static str, &'static str, String)> {
             "text/plain",
             padded(every_pass, "\nsl;union#;"),
         ),
+        (
+            "every pass + '&&<quote>'",
+            "text/plain",
+            padded(every_pass, "&&'"),
+        ),
+        // Statements that read one tail: they spend the budget.
+        (
+            "every pass + ';insert u values(#' x n + 'a,' x n",
+            "text/plain",
+            {
+                let mut s = padded(every_pass, ";insert u values(#");
+                s.truncate(LIMIT / 2);
+                s.push('\n');
+                s.push_str(&"a,".repeat((LIMIT - s.len()) / 2));
+                s
+            },
+        ),
         ("benign json", "application/json", benign_json()),
         (
             "benign text (lorem)",

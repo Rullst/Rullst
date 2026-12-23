@@ -3,6 +3,8 @@
 #![allow(clippy::unwrap_used)]
 
 use super::super::Ruleset;
+use super::super::budget::Budget;
+use super::super::budget::refused_as_read;
 use super::super::separators::{Dialect, Separators};
 use super::super::text::contains_malicious_pattern;
 use super::*;
@@ -18,7 +20,7 @@ const GLUED: &[&str] = &[
     "\\Nunion select 1",
 ];
 
-/// Refused under `behavior = "13.1"`, accepted by 13.0.0.
+/// What the 13.1 rules add.
 const ADDED: &[&str] = &[
     "1 union#x\nselect 1",
     "1 union-- x\nselect 1",
@@ -125,13 +127,10 @@ const PASSES: &[&str] = &[
 #[test]
 fn split_pairs_refuse_only_under_the_13_1_rules() {
     for text in ADDED.iter().chain(GLUED) {
-        assert!(
-            contains_malicious_pattern(text, Ruleset::V13_1),
-            "13.1 should refuse: {text:?}"
-        );
+        assert!(refused_as_read(text), "13.1 should refuse: {text:?}");
         assert!(
             !contains_malicious_pattern(text, Ruleset::V13_0),
-            "13.0.0 accepted: {text:?}"
+            "only 13.1 should refuse: {text:?}"
         );
     }
     for text in PASSES {
@@ -146,16 +145,21 @@ fn split_pairs_refuse_only_under_the_13_1_rules() {
 
 fn pair(text: &str) -> bool {
     let separators = Separators::of(text.as_bytes(), 0);
-    pair_at(text.as_bytes(), &|at| separators.at(Dialect::MySql, at), 0)
+    let budget = Budget::of(text.len());
+    let source = Source::new(text.as_bytes(), &separators, Dialect::MySql, &budget);
+    pair_at(source, 0)
 }
 
 #[test]
 fn a_gap_is_read_with_each_comment_executed_and_skipped() {
     let places = |text: &str| {
         let separators = Separators::of(text.as_bytes(), 0);
-        let gap = Gap::at(text.as_bytes(), &|at| separators.at(Dialect::MySql, at), 0);
+        let budget = Budget::of(text.len());
+        let source = Source::new(text.as_bytes(), &separators, Dialect::MySql, &budget);
+        let gap = Gap::at(source, 0);
         let mut places = gap.places[..gap.length].to_vec();
         places.sort_unstable();
+        places.dedup();
         (places, gap.comment, gap.beyond)
     };
     assert_eq!(places("  x"), (vec![2], false, false));
@@ -163,10 +167,10 @@ fn a_gap_is_read_with_each_comment_executed_and_skipped() {
     assert_eq!(places("*/ x"), (vec![3], true, false));
     assert_eq!(places("/*!50000 x*/ y"), (vec![9, 13], true, false));
     assert_eq!(places("/*m!x*/y"), (vec![4, 7], true, false));
-    // More than is read, and a comment whose end is not near.
+    assert_eq!(places("/*!50000 /*a*/ x*/ y").0, vec![15, 19]);
+    // More than is read.
     assert!(places(&"/*!x*/".repeat(PLACES * 2)).2);
-    assert!(places(&format!("/*!{}*/", "x".repeat(COMMENT))).2);
-    assert!(!places(&format!("/*!{}*/", "x".repeat(COMMENT - 2))).2);
+    assert!(!places(&format!("/*!{}*/", "x".repeat(1_000))).2);
 }
 
 #[test]
@@ -219,7 +223,10 @@ fn whatever_is_a_pair_may_be_split() {
         let pairs = |at: usize| {
             [Dialect::MySql, Dialect::PostgreSql]
                 .into_iter()
-                .any(|dialect| pair_at(bytes, &|at| separators.at(dialect, at), at))
+                .any(|dialect| {
+                    let budget = Budget::of(bytes.len());
+                    pair_at(Source::new(bytes, &separators, dialect, &budget), at)
+                })
         };
         let at = (0..bytes.len()).find(|at| pairs(*at)).unwrap();
         assert!(may_be_split(bytes, at), "{text:?}");
@@ -253,8 +260,9 @@ fn a_gap_is_read_in_a_bounded_number_of_steps() {
     let beyond = |ends: usize| {
         let text = format!("union/*!a*/{} x", "*/".repeat(ends));
         let separators = Separators::of(text.as_bytes(), 0);
-        let run = |at: usize| separators.at(Dialect::MySql, at);
-        Gap::at(text.as_bytes(), &run, "union".len()).beyond
+        let budget = Budget::of(text.len());
+        let source = Source::new(text.as_bytes(), &separators, Dialect::MySql, &budget);
+        Gap::at(source, "union".len()).beyond
     };
     assert!(!beyond(2 * PLACES - 3));
     assert!(beyond(2 * PLACES - 2));
@@ -264,7 +272,7 @@ fn a_gap_is_read_in_a_bounded_number_of_steps() {
 /// of them reads is a statement when it is none with all comments skipped.
 #[test]
 fn a_statement_is_read_as_each_server_executes_its_comments() {
-    let long = "x".repeat(COMMENT);
+    let long = "x".repeat(10_000);
     for text in [
         "1; insert /*!80000 users*/ values (1)",
         "1; insert /*!80000 users*/values (1)",
@@ -275,21 +283,18 @@ fn a_statement_is_read_as_each_server_executes_its_comments() {
         "1; insert /*m! users*/ values (1)",
         "1; insert /*m!98999 users*/ values (1)",
         // One comment is executed by a server that skips the other.
-        "1; insert /*!80000 users*/ /*!100100 x y*/ values (1)",
         "1; insert /*!80000 users*/ /*m! x y*/ values (1)",
         "1; insert /*!100100 users*/ /*!80000 x y*/ values (1)",
         "1; insert /*!100100 users*/ /*!50699 values*/ (1)",
         "1; insert /*m! users*/ /*!80000 x y*/ values (1)",
-        // The skipped comment ends at the first `*/`.
-        "1; insert /*!80000 users*//*!99999 /* */ values (1)",
-        &format!("1; insert /*!80000 users*/ /*!99999 /*{long}*/ values (1)"),
-        // Such a long one is no prose, whatever follows.
-        &format!("1; insert users /*!99999 {long}*/ below"),
+        // MariaDB has no version that is not executed in its own comments.
+        "1; insert /*m!99000 users*/ values (1)",
+        "1; insert /*m!99000 users*/ /*!100100 values*/ (1)",
+        // The skipped comment ends behind the one in it.
+        "1; insert /*!80000 users*//*!99999 /* */ x*/ values (1)",
+        &format!("1; insert /*!80000 users*/ /*!99999 /*{long}*/ {long}*/ values (1)"),
     ] {
-        assert!(
-            contains_malicious_pattern(text, Ruleset::V13_1),
-            "13.1 should refuse: {text:?}"
-        );
+        assert!(refused_as_read(text), "13.1 should refuse: {text:?}");
         assert!(
             !contains_malicious_pattern(text, Ruleset::V13_0),
             "{text:?}"
@@ -299,14 +304,31 @@ fn a_statement_is_read_as_each_server_executes_its_comments() {
     for text in [
         "1; insert /*!99999 users*/ values (1)",
         "1; insert /*!99000 users*/ values (1)",
-        "1; insert /*m!99000 users*/ values (1)",
         "1; insert /*!100100 users*/ /*!50700 values*/ (1)",
-        "1; insert /*m!99000 users*/ /*!100100 values*/ (1)",
+        "1; insert /*!80000 users*//*!99999 /* */ values (1)",
+        &format!("1; insert users /*!99999 {long}*/ below"),
         "1; insert /*!80000 x y*/ (1)",
+        // MySQL reads version 10010 and then `0 x y`.
+        "1; insert /*!80000 users*/ /*!100100 x y*/ values (1)",
     ] {
         assert!(
             !contains_malicious_pattern(text, Ruleset::V13_1),
             "{text:?}"
         );
     }
+}
+
+/// What the detector reads itself is not read again.
+#[test]
+fn a_statement_without_a_comment_is_only_passed() {
+    let taken = |text: &str| {
+        let separators = Separators::of(text.as_bytes(), 0);
+        let budget = Budget::endless();
+        let source = Source::new(text.as_bytes(), &separators, Dialect::MySql, &budget);
+        assert!(!pair_at(source, 0), "{text}");
+        budget.taken()
+    };
+    assert_eq!(taken("; insert x; #\n"), " insert x".len());
+    assert_eq!(taken("; insert x"), " insert x".len());
+    assert!(taken("; insert #\nx") > 100);
 }

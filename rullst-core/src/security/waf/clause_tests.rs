@@ -3,7 +3,12 @@
 use super::*;
 
 fn condition(before: &str) -> bool {
-    continues_a_condition(before.as_bytes(), before.len(), None)
+    continues_a_condition(
+        before.as_bytes(),
+        before.len(),
+        None,
+        &Budget::of(before.len()),
+    )
 }
 
 #[test]
@@ -101,11 +106,26 @@ fn sentences_stop_at_words_side_by_side() {
 fn a_chain_goes_on_as_the_name_before_it_did() {
     let text = "eat and sleep (well) and sleep (deep)";
     let last = text.len() - "sleep (deep)".len();
-    assert!(!continues_a_condition(text.as_bytes(), last, Some(8)));
+    assert!(!continues_a_condition(
+        text.as_bytes(),
+        last,
+        Some(8),
+        &Budget::of(text.len())
+    ));
     let text = "1 and x (well) and sleep (deep)";
     let last = text.len() - "sleep (deep)".len();
-    assert!(continues_a_condition(text.as_bytes(), last, None));
-    assert!(!continues_a_condition(text.as_bytes(), last, Some(6)));
+    assert!(continues_a_condition(
+        text.as_bytes(),
+        last,
+        None,
+        &Budget::of(text.len())
+    ));
+    assert!(!continues_a_condition(
+        text.as_bytes(),
+        last,
+        Some(6),
+        &Budget::of(text.len())
+    ));
 }
 
 #[test]
@@ -117,8 +137,33 @@ fn a_group_starts_at_its_own_parenthesis() {
 
 #[test]
 fn separators_are_passed_backward_one_comment_at_a_time() {
+    let budget = Budget::of(0);
     let text = b"aaa/**/b/*c*/ ";
-    assert_eq!(back_over_separators(text, text.len(), true), Some(8));
-    assert_eq!(line_comment(b"#\nx", 3), None);
-    assert_eq!(line_comment(b"#\nx#y", 5), Some(3));
+    assert_eq!(
+        back_over_separators(text, text.len(), true, &budget),
+        Some(8)
+    );
+    assert_eq!(line_comment(b"#\nx", 3, &budget), None);
+    assert_eq!(line_comment(b"#\nx#y", 5, &budget), Some(3));
+}
+
+/// Each byte that is passed is paid for, and those of a comment twice: to find
+/// where it starts, and as passed.
+#[test]
+fn what_is_read_backward_is_charged() {
+    let taken = |text: &[u8]| {
+        let budget = Budget::endless();
+        back_over_separators(text, text.len(), true, &budget);
+        budget.taken()
+    };
+    assert_eq!(taken(b"a  "), 2);
+    assert_eq!(taken(b" /*abc*/ "), 6 + 8 + 1);
+    // Behind the `*/` of another one.
+    assert_eq!(taken(b"*//*abc*/"), 5 + 7);
+    // The line is read for a comment.
+    assert_eq!(taken(b"ab\n"), 2 + 1);
+    let budget = Budget::endless();
+    assert!(continues_a_condition(b"1 and sleep", 6, None, &budget));
+    // Two spaces and `and`.
+    assert_eq!(budget.taken(), 5);
 }
