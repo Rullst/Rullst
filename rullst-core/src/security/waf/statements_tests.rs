@@ -308,7 +308,7 @@ fn the_parts_are_read_in_place() {
     for text in [
         "x; insert users select distinct 1",
         "1; insert users values (x #)\n, 1*2)",
-        "1; delete users.*/*x*/ from users",
+        "1; delete users.*/*!80000 from users*/",
     ] {
         assert!(
             contains_malicious_pattern(text, Ruleset::V13_1),

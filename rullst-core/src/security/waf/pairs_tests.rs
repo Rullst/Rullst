@@ -283,6 +283,8 @@ fn a_statement_is_read_as_each_server_executes_its_comments() {
         // The skipped comment ends at the first `*/`.
         "1; insert /*!80000 users*//*!99999 /* */ values (1)",
         &format!("1; insert /*!80000 users*/ /*!99999 /*{long}*/ values (1)"),
+        // Such a long one is no prose, whatever follows.
+        &format!("1; insert users /*!99999 {long}*/ below"),
     ] {
         assert!(
             contains_malicious_pattern(text, Ruleset::V13_1),
