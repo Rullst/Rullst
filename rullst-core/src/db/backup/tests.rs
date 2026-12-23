@@ -487,7 +487,8 @@ async fn backup_pool_executes_vacuum_into_on_sqlite_rullst_pool() {
     let src_db = root.join("src.db");
     #[cfg(not(feature = "strict-sqlite"))]
     sqlx::any::install_default_drivers();
-    let url = format!("sqlite://{}?mode=rwc", src_db.to_string_lossy());
+    // `sqlite:<path>` keeps a Windows drive letter; `sqlite://C:…` reads it as a host.
+    let url = format!("sqlite:{}?mode=rwc", src_db.to_string_lossy());
     let pool = rullst_orm::RullstPoolOptions::new()
         .max_connections(1)
         .connect(&url)
