@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798013622833,
+  "lastUpdate": 1798016517938,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst ORM Benchmark": [
@@ -133829,6 +133829,210 @@ window.BENCHMARK_DATA = {
             "name": "orm_comparison/sqlite/insert_delete/seaorm",
             "value": 191440,
             "range": "± 10562",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "40429cff5cdaa8ed8ee4c9d456c3aa1f47e1c9be",
+          "message": "fix(nexus): keep stored values that a masked edit form sends back (#1138)\n\n* fix(nexus): keep stored values that a masked edit form sends back\n\nWith enable_pii_masking the edit form shows asterisks for e-mail addresses\nand long numbers, and an update could store them. pii_masking_middleware\nnow adds a PiiMasking request extension whose review() recognizes such\nvalues. Nexus drops a value sent back as shown, refuses edited values and\nrecord keys that still hold masked text, and shows a masked number in a\ntext input.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(nexus): run the masked form scenarios on every database\n\nThe scenarios move to the shared SQL matrix, so PostgreSQL, MySQL and\nMariaDB run them as well as SQLite, and mutation testing, which builds the\nPostgreSQL pool, measures the masked form code.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(nexus): refuse partly edited, new and ambiguous masked values\n\n- PiiMasking::review counts masked fragments instead of comparing sets, so a\n  stored literal no longer admits a masked address or number.\n- Single-line fields refuse any asterisk that the masked stored value lacks.\n- Creating a record refuses masked text, keys included.\n- A masked enum option is kept only when it names the stored one alone.\n- Test a batch selection that mixes a normal and a masked key.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(nexus): refuse the rest of a mask beside a stored asterisk\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T05:49:44-03:00",
+          "tree_id": "365ad191c264066f9210b3e5b7a4d72edf21c54f",
+          "url": "https://github.com/Rullst/Rullst/commit/40429cff5cdaa8ed8ee4c9d456c3aa1f47e1c9be"
+        },
+        "date": 1798016516639,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "cpu/validate_identifier/short",
+            "value": 12,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/qualified",
+            "value": 17,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/invalid",
+            "value": 38,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/to_json/user",
+            "value": 243,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/from_json/user",
+            "value": 306,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/query_builder/build",
+            "value": 279,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/save/insert",
+            "value": 1828038,
+            "range": "± 1636594",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/find_by_id",
+            "value": 39087,
+            "range": "± 699",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/where_eq_first",
+            "value": 42696,
+            "range": "± 871",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/count",
+            "value": 37513,
+            "range": "± 1344",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/all_limit_10",
+            "value": 49359,
+            "range": "± 807",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/1",
+            "value": 40365,
+            "range": "± 651",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/10",
+            "value": 49237,
+            "range": "± 856",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/50",
+            "value": 143499,
+            "range": "± 3974",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/100",
+            "value": 259691,
+            "range": "± 7300",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/rullst",
+            "value": 66939,
+            "range": "± 2016",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/diesel",
+            "value": 2992,
+            "range": "± 30",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/seaorm",
+            "value": 86329,
+            "range": "± 2132",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/rullst",
+            "value": 65030,
+            "range": "± 1384",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/diesel",
+            "value": 3213,
+            "range": "± 125",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/seaorm",
+            "value": 90443,
+            "range": "± 3248",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/rullst",
+            "value": 65180,
+            "range": "± 2776",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/diesel",
+            "value": 2494,
+            "range": "± 39",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/seaorm",
+            "value": 81258,
+            "range": "± 2595",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/rullst",
+            "value": 70417,
+            "range": "± 2264",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/diesel",
+            "value": 5575,
+            "range": "± 114",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/seaorm",
+            "value": 88399,
+            "range": "± 4329",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/rullst",
+            "value": 343866,
+            "range": "± 368022",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/diesel",
+            "value": 133037,
+            "range": "± 280850",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/seaorm",
+            "value": 387745,
+            "range": "± 273447",
             "unit": "ns/iter"
           }
         ]
