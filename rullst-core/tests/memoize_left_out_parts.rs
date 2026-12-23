@@ -99,6 +99,22 @@ async fn deferred(count: u32) -> u32 {
     count
 }
 
+#[memoize]
+async fn converted(count: u32) -> u32 {
+    fn first<A, B>(pair: (A, B)) -> A {
+        pair.0
+    }
+    let later = async |count| first::<u32, u32>(std::future::ready((count, 0)).await);
+    drop(later(count));
+    count
+}
+
+#[memoize]
+fn constant<const LIMIT: u32>(count: u32) -> u32 {
+    const LIMIT: u32 = 0;
+    LIMIT + count
+}
+
 /// Runs what a function without `async` builds.
 fn block<T>(future: impl Future<Output = T>) -> T {
     let runtime = tokio::runtime::Builder::new_current_thread().build();
@@ -163,6 +179,8 @@ fn a_function_is_called_without_the_parts_it_does_not_use() {
         assert_eq!(wide(1), 1);
         assert_eq!(joined(1), 1);
         assert_eq!(deferred(1), 1);
+        assert_eq!(converted(1), 1);
+        assert_eq!(constant(1), 1);
         assert_eq!(blocking_page(1), "<p>1</p>");
         assert_eq!(closure_page(1), "<p>1</p>");
         assert_eq!(block(queue_page(1)), "<p>Queue (async jobs: 1)</p>");

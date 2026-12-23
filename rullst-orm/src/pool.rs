@@ -1,6 +1,7 @@
 //! Global database connection pool manager, replica load-balancer, and ORM facade.
 
 use async_trait::async_trait;
+use std::io::Write;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -206,7 +207,8 @@ impl Orm {
         // Detect unconfigured placeholder URLs (e.g. the Turso template uses
         // [your-database-id] which the URL parser misreads as an IPv6 address).
         if dsn::has_placeholder_brackets(database_url) {
-            eprintln!(
+            let _ = writeln!(
+                std::io::stderr(),
                 "⚠️ [CONFIG] Rullst ORM: DATABASE_URL still contains placeholder brackets (e.g. [your-database-id]). \
                 Update your .env file with a real connection string before using database features."
             );
@@ -219,7 +221,8 @@ impl Orm {
             && !database_url.contains("localhost")
             && !database_url.contains("127.0.0.1")
         {
-            eprintln!(
+            let _ = writeln!(
+                std::io::stderr(),
                 "⚠️ [SECURITY WARNING] Rullst ORM: TLS/SSL disabled on external database connection! This is highly discouraged in production environments."
             );
         }

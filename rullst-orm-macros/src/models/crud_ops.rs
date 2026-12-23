@@ -190,7 +190,7 @@ pub fn generate_save_method(parsed: &ParsedModel) -> TokenStream {
             final_sql = rullst_orm::replace_placeholders(&final_sql);
         }
         if rullst_orm::schema::is_query_log_enabled() {
-            println!("[SQL Debug] {:?} | ID: {}", final_sql, self.id);
+            rullst_orm::__stdout_line(::std::format_args!("[SQL Debug] {:?} | ID: {}", final_sql, self.id));
         }
         let query = rullst_orm::_sqlx::query(rullst_orm::_sqlx::AssertSqlSafe(final_sql.as_str()));
         let exec = query #(#bind_updates)*.bind(self.id) #update_tenant_binding;
@@ -263,7 +263,7 @@ pub fn generate_save_method(parsed: &ParsedModel) -> TokenStream {
                         #insert_returning_sql.to_string()
                     };
                     if rullst_orm::schema::is_query_log_enabled() {
-                        println!("[SQL Debug] {:?}", final_sql);
+                        rullst_orm::__stdout_line(::std::format_args!("[SQL Debug] {:?}", final_sql));
                     }
                     let query = rullst_orm::_sqlx::query(rullst_orm::_sqlx::AssertSqlSafe(final_sql.as_str()));
                     let row = {
@@ -297,7 +297,7 @@ pub fn generate_save_method(parsed: &ParsedModel) -> TokenStream {
                     use rullst_orm::_sqlx::Execute;
                     let final_sql = #insert_sql.to_string();
                     if rullst_orm::schema::is_query_log_enabled() {
-                        println!("[SQL Debug] {:?}", final_sql);
+                        rullst_orm::__stdout_line(::std::format_args!("[SQL Debug] {:?}", final_sql));
                     }
                     let query = rullst_orm::_sqlx::query(rullst_orm::_sqlx::AssertSqlSafe(final_sql.as_str()));
                     let result = {

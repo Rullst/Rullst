@@ -2,6 +2,7 @@ use crate::error::SecurityError;
 use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
+use std::io::Write;
 use std::sync::Arc;
 use subtle::ConstantTimeEq;
 use tokio::sync::Mutex;
@@ -37,14 +38,33 @@ pub trait AuditLogger: Send + Sync {
 /// `actor`, `action` and `resource` are printed as quoted, escaped strings, so
 /// a value containing a line break, quote or `key=` text cannot forge another
 /// audit line or field. The payload is not printed.
+///
+/// A line that standard output refuses, as when the program that reads it has
+/// exited, is returned as an error, and [`AuditChain::record_event`] then
+/// returns it and keeps its sequence number for the next event. A process
+/// started without a standard output writes to `/dev/null` on Unix, which
+/// reports no error.
 #[derive(Default)]
 pub struct StdoutAuditLogger;
 
 impl AuditLogger for StdoutAuditLogger {
     fn log(&self, record: &AuditRecord) -> Result<(), SecurityError> {
-        println!("{}", stdout_audit_line(record));
-        Ok(())
+        let mut line = stdout_audit_line(record);
+        line.push('\n');
+        write_audit_line(&mut std::io::stdout().lock(), &line).map_err(|error| {
+            SecurityError::AuditChainError(format!(
+                "the audit line was not written to standard output: {error}"
+            ))
+        })
     }
+}
+
+/// Flushes earlier output first, so that a line reported as lost does not stay
+/// in the buffer of standard output and appear later.
+fn write_audit_line(output: &mut impl Write, line: &str) -> std::io::Result<()> {
+    output.flush()?;
+    output.write_all(line.as_bytes())?;
+    output.flush()
 }
 
 fn stdout_audit_line(record: &AuditRecord) -> String {
