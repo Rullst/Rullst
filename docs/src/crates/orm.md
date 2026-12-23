@@ -328,6 +328,11 @@ and MySQL URLs, and an in-memory SQLite database, ignore the setting.
 power loss as before, and the busy timeout stays SQLx's 5 seconds (writers
 still take turns).
 
+A relative path such as `sqlite://db.sqlite` works on every system. Write an
+absolute Windows path without slashes after the scheme:
+`sqlite:C:/data/app.db`. In `sqlite://C:/data/app.db` the drive letter is read
+as a host name, and connecting fails.
+
 What WAL changes:
 
 - **Two more files.** SQLite keeps `<file>-wal` and `<file>-shm` next to the

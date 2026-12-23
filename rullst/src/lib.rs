@@ -37,7 +37,7 @@
 //! (`from_fn`, `map_response`, `Next`, …) and [`body`] (`Body`, `Bytes`,
 //! `to_bytes`), added in 13.1.0, beside [`response`] and [`http`]. They are
 //! Axum 0.8's types, re-exported. A plain Axum router and `serve` are under
-//! [`web::axum`](web::axum).
+//! [`web::axum`].
 //!
 //! ```
 //! use rullst::extract::Path;
