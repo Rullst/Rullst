@@ -119,6 +119,18 @@ async fn file_uri_names_match_the_file_sqlite_opens() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// The form the documentation gives for an absolute Windows path.
+#[test]
+fn a_windows_drive_letter_is_kept() {
+    for (url, path) in [
+        ("sqlite:C:/data/app.db", "C:/data/app.db"),
+        ("sqlite:C:/data/app.db?mode=rwc", "C:/data/app.db"),
+        (r"sqlite:C:\data\app.db?mode=rwc", r"C:\data\app.db"),
+    ] {
+        assert_eq!(sqlite_path_from_url(url).unwrap(), PathBuf::from(path));
+    }
+}
+
 #[test]
 fn in_memory_and_refused_urls_are_rejected() {
     for url in [

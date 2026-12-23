@@ -54,7 +54,7 @@ rullst-ai = { workspace = true, optional = true }
 rullst-messaging = { workspace = true, features = ["webhooks"], optional = true }
 axum = { workspace = true }
 # Sanitizes the assistant's answers (`ai`).
-ammonia = { version = "4.2.5", optional = true }
+ammonia = { version = "4.2.7", optional = true }
 base64 = { workspace = true }
 subtle = { workspace = true }
 serde = { workspace = true }
