@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797980817585,
+  "lastUpdate": 1797984583973,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -31549,6 +31549,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 1976,
             "range": "± 11",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "97a0d4ef4767a08c6f64f3a1ee92dd39aa013079",
+          "message": "test: wait for a cancelled download's job; cover outbox views and the Studio SQL guard (#1128)\n\n* test(studio): cover empty literals and a leading operator in the SQL guard\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(core): wait for the cancelled download's job before looking for its file\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(orm): enqueue outbox events through a view on PostgreSQL\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T20:54:01-03:00",
+          "tree_id": "ba6b40b76543c3acd875aec98e54cd61b1b06ee5",
+          "url": "https://github.com/Rullst/Rullst/commit/97a0d4ef4767a08c6f64f3a1ee92dd39aa013079"
+        },
+        "date": 1797984582838,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 979,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 724,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1711,
+            "range": "± 53",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 4199,
+            "range": "± 37",
             "unit": "ns/iter"
           }
         ]
