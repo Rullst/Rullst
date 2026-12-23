@@ -36,7 +36,8 @@ pub use audit_delivery::{
 pub use auto::AutoAiConfig;
 pub use client::{AiClient, ChatBuilder};
 pub use durable_audit::{
-    DurableAuditError, DurableAuditSnapshot, MAX_AI_AUDIT_BYTES, MAX_AI_AUDIT_RECORDS,
+    DurableAuditError, DurableAuditRepair, DurableAuditSnapshot, MAX_AI_AUDIT_BYTES,
+    MAX_AI_AUDIT_RECORDS,
 };
 pub use egress::{EgressPolicy, EgressPolicyError, ValidatedEgressUrl};
 pub use egress_fetch::{

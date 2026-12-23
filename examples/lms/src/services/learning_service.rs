@@ -160,7 +160,6 @@ pub async fn record_progress(
         return Err(LearningError::InvalidField("progress"));
     }
     authorize_lesson(context, user_id, lesson_id).await?;
-    let pool = rullst::db::Orm::pool()?;
     let driver = rullst::db::Orm::driver()?;
     if let Some(receipt) = replay(
         driver,
@@ -174,10 +173,7 @@ pub async fn record_progress(
         return Ok(receipt);
     }
 
-    let mut transaction = pool
-        .begin()
-        .await
-        .map_err(|error| LearningError::Database(error.into()))?;
+    let mut transaction = rullst::db::Orm::begin_transaction().await?;
     // The event insert claims the key as the transaction's first write, so a
     // concurrent submission of the same key (a double click) waits for this
     // one and then replays it instead of failing after its own read.

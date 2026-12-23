@@ -1552,6 +1552,28 @@ external; no exactly-once promise is inferred from a delivery ID. HTTP failures
 omit provider bodies while retaining status and bounded retry metadata. The
 Mailjet and Mailtrap transports added in 12.1 were removed in 13.0.
 
+**13.1 Mail reliability:** `LocalAttachmentInspector` scans an attachment of
+64 KiB or more on a thread of its own, not on Tokio's blocking pool, where a
+caller in `Handle::block_on` could wait for the thread it holds. One permit per
+CPU is held until the scan ends; a scan that cannot finish is `Unavailable`, so the guard refuses
+the message. `TrackingVerifier` drops expired tokens in expiry order instead of
+walking every remembered token on each call; it still refuses a new token while
+`max_entries` live ones are remembered. A queued mail job carries an optional
+`delivery_id`, generated when it is enqueued, in the unchanged schema version 1:
+13.0 workers ignore it and 13.1 workers deliver 13.0 jobs without one. The
+worker passes it to `send_with_delivery_id` or, for a tenant,
+`MailDriver::send_for_tenant_with_delivery_id`, whose default keeps the tenant
+and drops the ID; every built-in wrapper and the tenant resolver forward both.
+Only Resend uses it (`Idempotency-Key`, 24 hours), so delivery stays
+at-least-once elsewhere. While Resend still handles an earlier request with the
+ID (409), the driver repeats after 1 and 3 seconds, then returns the transient,
+never failed-over `MailError::DeliveryInProgress`. `PaidInvoiceDelivery::deduplicated` opts in to sending
+its `delivery_key` as that ID. Suppression keys keep the exact local part;
+`CaseInsensitiveSuppressionStore` opts in to ignoring its ASCII case over any
+store by recording and looking up the lowercase address beside the exact one,
+so existing keys, including PostgreSQL's HMACs, stay valid and hosts without
+the wrapper keep finding their own.
+
 **v13 Mail provider scope:** `rullst-mail` keeps Resend, AWS SES (native SigV4
 behind `aws-ses`, or the offline fixture and explicit bearer proxy), SendPulse
 and SMTP, the `log`, `memory` and offline `mock_*` drivers, and the shared
@@ -1858,6 +1880,9 @@ different provider install it before broker startup; trust and hostname checks
 remain mandatory.
 Lua mutations are isolated but do not roll back on runtime errors: a persistent
 in-progress marker must quarantine partial changes rather than silently continue.
+An operation reads and checks first and sets the marker at its first write
+(since 13.1), so a command that Redis refuses before anything was written leaves
+the namespace usable; damage that a check finds quarantines it in every case.
 Bounded batches, retained bytes, subscriptions, operation deadlines and admission
 limits are required. AOF/no-eviction, clock discipline, credentials/ACLs, backups,
 restore reconciliation, topic authorization and destination idempotency remain
@@ -3236,6 +3261,11 @@ the same server-authoritative controls.
   `dispatch_at`, so stored rows and keys are unchanged; Core ships no network
   source and makes no emissions claim. `Scheduler::deferrable_task` applies the
   window rule to each tick within a maximum delay.
+* A waiting scheduler reads the wall clock again at least every 30 seconds
+  (since 13.1), so after a forward clock step or a suspended host a due run
+  starts within 30 seconds; it used to be late by the whole step or pause.
+  After a backward step a task waits for the clock to reach its next tick and
+  repeats none that ran.
 * `Scheduler::task` matches POSIX five-field cron against UTC. Since
   13.0.0-alpha.6 Core evaluates the fields itself instead of with the `cron`
   crate (Messaging's recurring definitions created since then use the same
@@ -4162,7 +4192,9 @@ while portability and semantic review remain the model author's responsibility.
   `SqlStripeEventInbox`, Connect's MySQL `SqlChallengeStore`, Auth's MySQL
   session registry and AI's `SqlChatMemory`. Application code that calls
   `Pool::begin` or `begin_with` on a MySQL pool itself remains exposed; use
-  `Orm::begin_transaction` or `Orm::transaction` there. A second limit of
+  `Orm::begin_transaction` or `Orm::transaction` there, and
+  `SqlQuotaStore::begin` or `SqlWebhookReplayStore::begin` on the pool of a
+  Capital store. A second limit of
   SQLx's MySQL driver (0.9.1): a statement dropped inside a transaction while
   the server answers its first preparation on that connection leaves the
   driver unable to read the answers it still owes, and SQLx's release ping
@@ -4985,8 +5017,12 @@ over-limit creation and compensates an ordinary callback error.
 
 The convenience gate cannot make two unrelated storage systems atomic. A
 relational application that needs exact quota/resource atomicity must open a
-transaction from `SqlQuotaStore::pool`, call `reserve_with_transaction`, perform
-the domain insert through that transaction and commit once. Trusted middleware
+transaction with `SqlQuotaStore::begin` (since 13.1.0), call
+`reserve_with_transaction`, perform the domain insert through that transaction
+and commit once. `begin` returns a `Transaction<'static, Any>` on the store's
+pool or `QuotaError::StorageUnavailable`; unlike `pool().begin()` on
+MySQL/MariaDB, dropping it at any wait never returns the connection to the pool
+inside a transaction. Trusted middleware
 must establish membership and active tenant before constructing the subject.
 Plan/webhook reconciliation, migrations and custom/non-relational stores remain
 explicit application work.
@@ -5169,8 +5205,10 @@ remains for its offline fixtures and has no handle for live operations.
 * SQL-backed middleware admission claims a payload before handler dispatch; it
   is replay protection, not an exactly-once delivery protocol. When billing
   correctness requires atomic domain mutation, the application must verify the
-  provider payload, select the provider's stable event ID, and call
-  `check_and_record_event_key_with_transaction` through the same relational
+  provider payload, select the provider's stable event ID, open a transaction
+  with `SqlWebhookReplayStore::begin` (since 13.1.0; the same guarantee as
+  `SqlQuotaStore::begin`, failing with `WebhookReplayStoreUnavailable`), and
+  call `check_and_record_event_key_with_transaction` through the same
   transaction as the mutation. Cross-system effects still require an outbox,
   idempotent consumers, and reconciliation.
 * The additive `SqlStripeEventInbox` under `webhook-sql` owns the relational
@@ -5282,8 +5320,11 @@ provider](capital-custom-provider.md)); the
   or load balancer nodes numbered from one /64 whose addresses the
   application sees, share its ban; the telemetry ban record's `reason` and
   the `warn` line name the covered range (`2001:db8:1:2::/64` or the IPv4
-  address). Telemetry keeps the
-  exact address. A trap hit sweeps expired records out of the telemetry
+  address). `HoneypotState::unban_ip` (13.1.0-rc.2) lifts the ban that covers
+  an address, in this process and in every clone of the state, and removes its
+  records from the telemetry store (`SecurityStore::forget_ban`) unless another
+  state in the process still bans the peer. Telemetry
+  keeps the exact address. A trap hit sweeps expired records out of the telemetry
   store's ban table (at most 10,000) at most once per second instead of on
   every hit; `active_bans`, `active_banned_count` and `snapshot` still sweep
   on every read.
@@ -5434,6 +5475,34 @@ provider](capital-custom-provider.md)); the
   middleware log an error naming the setting and answer `500` to every
   request. Core's `RateLimiter` and `rullst::rate_limit_middleware` do not
   read the setting and have no /48 ceiling.
+
+### 7.9. Public Form Guard (since 13.1.0-rc.2)
+* **Contract:** `FormGuard::try_new(key, form)` builds an opt-in, stateless
+  check for one named public form. A key under 32 bytes, or a form name that
+  is empty, over 128 bytes or has control characters, is
+  `SecurityError::General`. No `Server` setting, default or generated project
+  uses it.
+* **Token:** `issue` returns the Unix time in milliseconds as 16 letters,
+  followed by the 64 of HMAC-SHA256 over the form name, a NUL byte and those
+  16 letters. A letter is four bits, `a` (0) to `p` (15), most significant
+  first, and only this spelling is accepted. A token has no digits, so Core's
+  PII masking cannot take part of it for a card number. The key is HMAC-SHA256 of `rullst.form-guard.v1` under the
+  given key, which is not retained. `check` requires exactly 80 bytes and
+  compares the tag in constant time before it parses the time.
+* **Result:** `check(token, honeypot)` returns, in this order, `Invalid`
+  (missing, altered, another form or key), `Expired` (older than the maximum
+  age), `Suspicious(HoneypotFilled | IssuedInFuture | TooFast)` or
+  `Accepted`. The limits are 3 seconds and 2 hours, both inclusive;
+  `try_with_times` replaces them and refuses a minimum that is not below the
+  maximum. The guard only reports; the application stores a suspicious
+  message marked as such and shows the form again after `Expired` or
+  `Invalid`.
+* **Limits:** a token can be reused until it expires, and a program that waits
+  or a person passes; the route also needs a rate limit.
+* **Links:** `contains_link` reports `scheme://`, `www.` and a domain with a
+  path that ends in `.com`, `.net`, `.org` or two lowercase letters other than
+  `js` and `ts`, in time linear in the text. What it recognises may change
+  between versions. `FormGuard` never calls it.
 
 ---
 
@@ -5686,7 +5755,8 @@ provider](capital-custom-provider.md)); the
   audit event omits raw question, context, embeddings, provider bodies, and
   answer; its SHA-256 query digest is correlation metadata, not encryption.
 * `InMemoryRagRetriever` and `InMemoryRagAuditTrail` are bounded process-local
-  development/test implementations. `DurableRagAuditTrail` and
+  development/test implementations. The retriever scores every document of the
+  tenant and copies only those it returns (since 13.1). `DurableRagAuditTrail` and
   `DurableToolAuditTrail` add bounded, synchronously persisted, versioned local
   evidence with restart validation and fail-closed corruption/quota handling.
   An append returns only after a `sync_data` that covers its record, and
@@ -5695,7 +5765,14 @@ provider](capital-custom-provider.md)); the
   default calls the synchronous `record` and which `DurableRagAuditTrail`
   overrides to write and flush on Tokio's blocking pool, so concurrent answers
   do not hold runtime workers during the flush. `ToolRegistry::execute` and the
-  trails' `entries` stay synchronous.
+  trails' `entries` stay synchronous. A trail whose last append was cut short
+  by a crash fails to open until the host calls the trail's `discard_torn_tail`
+  (since 13.1), which removes at most one unfinished record, puts back a
+  missing newline after an intact last record, refuses any other defect, and
+  returns which of these it did (`DurableAuditRepair`).
+  An open trail holds a shared file lock (on Windows, the file's sharing mode)
+  that makes the repair fail with `DurableAuditError::InUse`; trails of 13.0
+  and 13.1.0-rc.1 take no lock.
   They are single-process writers; their SHA-256 frames detect corruption but
   do not authenticate events. Production hosts own authoritative tenant and
   ownership predicates, durable/external vector adapters, ingestion/deletion,

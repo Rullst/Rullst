@@ -217,7 +217,8 @@ SQL-backed middleware claims the payload before handler dispatch. It prevents
 cross-process replay but cannot make handler delivery exactly once: a crash can
 still occur between admission and a business mutation. For an atomic
 relational path, verify the exact provider payload through its low-level
-contract, select the provider's stable event ID, and call
+contract, select the provider's stable event ID, open a transaction with
+`SqlWebhookReplayStore::begin` (since 13.1.0), and call
 `check_and_record_event_key_with_transaction` in the same transaction as the
 domain mutation. Do not also pre-claim that event through SQL middleware.
 External calls, e-mail, and queues still need an outbox, idempotent consumers,

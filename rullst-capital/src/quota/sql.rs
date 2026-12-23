@@ -93,9 +93,28 @@ impl SqlQuotaStore {
         self.backend
     }
 
-    /// Returns the dedicated pool for health checks and caller-owned transactions.
+    /// Returns the dedicated pool, for health checks and the application's own
+    /// statements. Open a transaction with [`Self::begin`].
     pub fn pool(&self) -> &AnyPool {
         &self.pool
+    }
+
+    /// Begins a transaction on the store's pool, for
+    /// [`Self::reserve_with_transaction`], [`Self::release_with_transaction`]
+    /// and the application's own statements.
+    ///
+    /// Use it instead of `store.pool().begin()`: with SQLx 0.9.1 on MySQL and
+    /// MariaDB, dropping that future while the server answers `BEGIN` (a
+    /// client that disconnected, a timeout) returns the connection to the pool
+    /// inside a transaction. Dropping this one does not, on any backend. A
+    /// transaction dropped before its commit is rolled back.
+    ///
+    /// Fails with [`QuotaError::StorageUnavailable`] when no connection is
+    /// available or the database refuses to begin.
+    pub async fn begin(&self) -> Result<Transaction<'static, Any>, QuotaError> {
+        rullst_orm::__begin_on(&self.pool)
+            .await
+            .map_err(|_| QuotaError::StorageUnavailable)
     }
 
     /// Creates the fixed-name quota counter and idempotency-claim tables.
@@ -123,7 +142,8 @@ impl SqlQuotaStore {
         self.ensure_case_sensitive_keys(&self.pool).await
     }
 
-    /// Reserves quota inside a caller-owned transaction.
+    /// Reserves quota inside a caller-owned transaction, opened with
+    /// [`Self::begin`].
     ///
     /// Insert the application resource through this same transaction and only
     /// then commit it. On any error, the caller must roll the transaction back.
@@ -232,7 +252,8 @@ impl SqlQuotaStore {
         Ok(QuotaGrant::fresh(request.clone(), used_after, claim_token))
     }
 
-    /// Releases a grant inside a caller-owned transaction.
+    /// Releases a grant inside a caller-owned transaction, opened with
+    /// [`Self::begin`].
     ///
     /// Returns `Ok(false)` when the grant is already released, including by a
     /// concurrent release that committed while this one waited.
@@ -349,9 +370,7 @@ impl QuotaStore for SqlQuotaStore {
         // Checked before the transaction starts, so the first read does not
         // open the MySQL/MariaDB snapshot ahead of the claim insert.
         self.ensure_case_sensitive_keys(&self.pool).await?;
-        let mut transaction = rullst_orm::__begin_on(&self.pool)
-            .await
-            .map_err(|_| QuotaError::StorageUnavailable)?;
+        let mut transaction = self.begin().await?;
         match self
             .reserve_with_transaction(&mut transaction, request)
             .await
@@ -375,9 +394,7 @@ impl QuotaStore for SqlQuotaStore {
 
     async fn release(&self, grant: &QuotaGrant) -> Result<bool, QuotaError> {
         self.ensure_case_sensitive_keys(&self.pool).await?;
-        let mut transaction = rullst_orm::__begin_on(&self.pool)
-            .await
-            .map_err(|_| QuotaError::StorageUnavailable)?;
+        let mut transaction = self.begin().await?;
         match self.release_with_transaction(&mut transaction, grant).await {
             Ok(released) => {
                 transaction

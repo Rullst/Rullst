@@ -227,8 +227,8 @@ before dispatch and therefore does not guarantee exactly-once processing after
 a crash. When a subscription mutation must be atomic, use the provider's
 verified stable event ID with
 `SqlWebhookReplayStore::check_and_record_event_key_with_transaction` in the
-same database transaction as that mutation; do not also pre-claim that event
-through SQL middleware. See the [payment guide](../payment-gateways-guide.md#3-cryptographically-verified-webhook-endpoint)
+same database transaction as that mutation, opened with the store's `begin()`;
+do not also pre-claim that event through SQL middleware. See the [payment guide](../payment-gateways-guide.md#3-cryptographically-verified-webhook-endpoint)
 for setup and operational boundaries.
 
 ## 7. Use a bounded subscription handle and grace period
@@ -316,7 +316,7 @@ async fn create_project(
         1,
     )?;
 
-    let mut transaction = quotas.pool().begin().await?;
+    let mut transaction = quotas.begin().await?;
     let grant = match quotas
         .reserve_with_transaction(&mut transaction, &request)
         .await
@@ -352,6 +352,10 @@ async fn create_project(
     Ok(true)
 }
 ```
+
+`SqlQuotaStore::begin` exists since 13.1.0. Use it rather than
+`quotas.pool().begin()`: on MySQL and MariaDB, a request dropped while that call
+waits for the server returns its connection to the pool inside a transaction.
 
 The placeholder above is SQLite/MySQL syntax; use `$1`, `$2` for a raw
 PostgreSQL insert, or use the ORM operation that participates in the same

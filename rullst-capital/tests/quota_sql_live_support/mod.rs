@@ -12,6 +12,7 @@ use std::time::Duration;
 #[path = "../stripe_inbox_support/mod.rs"]
 mod stripe_inbox_support;
 
+pub mod caller_transaction;
 mod cancelled_begin;
 mod case;
 mod dropped;
@@ -60,6 +61,7 @@ pub async fn exercise_sql_quota(database_url: &str, backend: SqlQuotaBackend) {
     exercise_concurrency(&store).await;
     exercise_concurrent_release(&store).await;
     dropped::exercise_quota(&store).await;
+    caller_transaction::exercise_quota(&store).await;
 }
 
 #[cfg(feature = "webhook-sql")]
@@ -132,7 +134,6 @@ pub async fn exercise_sql_webhook_replay(database_url: &str, backend: SqlWebhook
     .expect("live webhook domain fixture schema");
 
     let mut rolled_back = first
-        .pool()
         .begin()
         .await
         .expect("live webhook rollback transaction");
@@ -152,7 +153,6 @@ pub async fn exercise_sql_webhook_replay(database_url: &str, backend: SqlWebhook
     rolled_back.rollback().await.expect("live webhook rollback");
 
     let mut committed = second
-        .pool()
         .begin()
         .await
         .expect("live webhook commit transaction");
@@ -187,7 +187,6 @@ pub async fn exercise_sql_webhook_replay(database_url: &str, backend: SqlWebhook
     // REPEATABLE READ snapshot on MySQL/MariaDB; a duplicate committed after
     // that read must still be rejected rather than silently re-claimed.
     let mut stale = second
-        .pool()
         .begin()
         .await
         .expect("live webhook stale-snapshot transaction");
@@ -214,6 +213,7 @@ pub async fn exercise_sql_webhook_replay(database_url: &str, backend: SqlWebhook
         .await
         .expect("live stale-snapshot rollback");
 
+    caller_transaction::exercise_webhook_replay(&first).await;
     dropped::exercise_webhook_replay(&first).await;
 
     let drifted = SqlWebhookReplayStore::connect(database_url, 33, Duration::from_secs(60))
@@ -252,11 +252,7 @@ async fn exercise_concurrent_release(store: &SqlQuotaStore) {
     let request = QuotaRequest::try_new(workspace.clone(), "projects", "release-race-1", 1, 3)
         .expect("request");
     let grant = store.reserve(&request).await.expect("reservation");
-    let mut first = store
-        .pool()
-        .begin()
-        .await
-        .expect("first release transaction");
+    let mut first = store.begin().await.expect("first release transaction");
     assert!(
         store
             .release_with_transaction(&mut first, &grant)
@@ -267,7 +263,6 @@ async fn exercise_concurrent_release(store: &SqlQuotaStore) {
     let second_grant = grant.clone();
     let second = tokio::spawn(async move {
         let mut transaction = second_store
-            .pool()
             .begin()
             .await
             .map_err(|_| QuotaError::StorageUnavailable)?;

@@ -14,16 +14,16 @@ return mutate(function(timestamp)
         local stored = call('HGET', state, seq)
         if stored then
             local token = cjson.decode(stored)[2]
-            if token ~= '' then call('HDEL', tokens, token) end
+            if token ~= '' then write('HDEL', tokens, token) end
         end
         if record(seq)[2] ~= topic then error('topic binding corrupt') end
         local pending = number(call('HGET', remaining, seq))
         if pending < 1 then error('terminal counter corrupt') end
-        call('HSET', remaining, seq, pending - 1)
-        if pending == 1 then call('ZADD', terminal, number(seq), seq) end
+        write('HSET', remaining, seq, pending - 1)
+        if pending == 1 then write('ZADD', terminal, number(seq), seq) end
     end
-    call('DEL', ready, state, done, dead)
-    call('SREM', groups, group)
-    call('HDEL', subscriptions, group)
+    write('DEL', ready, state, done, dead)
+    write('SREM', groups, group)
+    write('HDEL', subscriptions, group)
     return {'ok', 1, #entries}
 end)
