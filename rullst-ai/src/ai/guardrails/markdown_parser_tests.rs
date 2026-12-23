@@ -105,7 +105,7 @@ fn many_lone_carriage_returns_before_fences_are_parsed_in_linear_time() {
     let started = std::time::Instant::now();
     assert!(!markdown_parser::has_remote_image(&input));
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(20),
+        started.elapsed() < crate::test_timing::scaled(std::time::Duration::from_secs(20)),
         "{:?}",
         started.elapsed()
     );

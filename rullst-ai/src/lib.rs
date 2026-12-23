@@ -35,3 +35,6 @@
 
 pub mod ai;
 pub use ai::*;
+
+#[cfg(test)]
+mod test_timing;

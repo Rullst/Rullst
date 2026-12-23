@@ -213,7 +213,7 @@ fn definitions_without_white_space_are_read_in_linear_time() {
         let _ = threat(&text);
     }
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(10),
+        started.elapsed() < crate::test_timing::scaled(std::time::Duration::from_secs(10)),
         "{:?}",
         started.elapsed()
     );
