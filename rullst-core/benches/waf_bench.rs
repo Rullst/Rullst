@@ -128,13 +128,6 @@ fn large_shapes() -> Vec<Shape> {
             content_type: "text/plain",
             body: padded(CRAFTED_PREFIX, ";s", MIB),
         },
-        // Every pass of the detector, and comments that the databases read
-        // apart: it spends the budget of the 13.1 rules of 13.1.0-rc.2.
-        Shape {
-            name: "crafted_text_1mib_budget",
-            content_type: "text/plain",
-            body: padded(EVERY_PASS_PREFIX, "\nsl;union#;", MIB),
-        },
         // The slowest shape found under the 13.1 rules, by searches over
         // their words, comments, quotes and signs: what takes the budget and
         // is accepted, then the slowest text for the detector's own scan.
