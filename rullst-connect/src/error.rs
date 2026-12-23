@@ -259,6 +259,9 @@ impl ConnectError {
         Self::Reqwest(err.to_string())
     }
 
+    // The local identity provider encodes its tokens with it; bodies of
+    // responses go through `unexpected_body`, which repeats no value.
+    #[cfg(any(feature = "axum", test))]
     pub(crate) fn json(err: serde_json::Error) -> Self {
         Self::Json(err.to_string())
     }
