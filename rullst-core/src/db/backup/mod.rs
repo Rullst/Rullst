@@ -375,6 +375,9 @@ impl SqliteBackupManager {
     /// When `target_path` did not exist, a database that appears there during
     /// the restore is never replaced: the restore fails with
     /// [`SqliteBackupError::TargetExists`].
+    /// When `target_path` is a symbolic link, the database it leads to is
+    /// replaced and the link stays; the copy below is then beside that
+    /// database.
     /// With `keep_previous_backup`, a new file
     /// `<target>.pre-restore-<UTC time>-<id>.bak` (never an existing one)
     /// receives a `VACUUM INTO` copy of the database with every committed

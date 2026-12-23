@@ -292,3 +292,133 @@ async fn restored_file_keeps_the_previous_permissions() {
 
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// Links `at` to `to`; `false` where Windows does not allow it.
+fn link_file(to: &Path, at: &Path) -> bool {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(to, at).unwrap();
+    #[cfg(windows)]
+    if let Err(error) = std::os::windows::fs::symlink_file(to, at) {
+        eprintln!("skipped: no symbolic links here: {error}");
+        return false;
+    }
+    true
+}
+
+/// A release directory whose `app.db` links to a shared database.
+#[tokio::test]
+async fn a_restore_through_a_link_replaces_the_database_behind_it() {
+    let root = super::tests::temp_dir("safety-link");
+    let (manager, key) = manager_with_snapshot(&root).await;
+    let (shared, release) = (root.join("shared"), root.join("release"));
+    std::fs::create_dir_all(&shared).unwrap();
+    std::fs::create_dir_all(&release).unwrap();
+    let database = shared.join("app.db");
+    let link = release.join("app.db");
+    let to = Path::new("..").join("shared").join("app.db");
+    if !link_file(&to, &link) {
+        return;
+    }
+
+    // Committed rows that are only in the `-wal` beside the shared database.
+    let live = root.join("live.db");
+    let mut conn = open(&live).await;
+    for statement in [
+        "PRAGMA journal_mode = WAL",
+        "PRAGMA wal_autocheckpoint = 0",
+        "CREATE TABLE orders (id INTEGER PRIMARY KEY)",
+        "INSERT INTO orders (id) VALUES (1), (2)",
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(&mut conn)
+            .await
+            .unwrap();
+    }
+    std::fs::copy(&live, &database).unwrap();
+    std::fs::copy(sidecar(&live, "-wal"), sidecar(&database, "-wal")).unwrap();
+    conn.close().await.unwrap();
+
+    let report = manager.restore_key(&key, &link, &force()).await.unwrap();
+
+    assert_eq!(report.target_path, link);
+    assert_eq!(std::fs::read_link(&link).unwrap(), to);
+    assert_eq!(count(&database, "marker").await, 1);
+    let kept = report.previous_backup_path.unwrap();
+    assert_eq!(
+        kept.parent().unwrap(),
+        std::fs::canonicalize(&shared).unwrap()
+    );
+    assert_eq!(count(&kept, "orders").await, 2);
+    // Nothing but the link in the release directory, and no temporary file.
+    let names = |dir: &Path| {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(names(&release), ["app.db"]);
+    let kept_name = kept.file_name().unwrap().to_string_lossy().into_owned();
+    assert_eq!(names(&shared), ["app.db".to_string(), kept_name]);
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// A link that leads nowhere is not a missing database.
+#[tokio::test]
+async fn a_restore_refuses_a_link_that_leads_nowhere() {
+    let root = super::tests::temp_dir("safety-dangling");
+    let (manager, key) = manager_with_snapshot(&root).await;
+    let link = root.join("app.db");
+    if !link_file(Path::new("missing.db"), &link) {
+        return;
+    }
+
+    let result = manager.restore_key(&key, &link, &force()).await;
+    assert!(
+        matches!(result, Err(SqliteBackupError::TargetExists(_))),
+        "{result:?}"
+    );
+    assert!(std::fs::read_link(&link).is_ok());
+    assert!(!root.join("missing.db").exists());
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// Both ways of keeping the replaced database write under another name first:
+/// with that name taken, neither can start, and nothing has the final name.
+#[tokio::test]
+async fn an_unfinished_safety_copy_never_has_the_final_name() {
+    let root = super::tests::temp_dir("safety-partial");
+    let database = root.join("app.db");
+    let mut conn = open(&database).await;
+    sqlx::query("CREATE TABLE t (x INTEGER)")
+        .execute(&mut conn)
+        .await
+        .unwrap();
+    let copy = root.join("app.db.pre-restore-x.bak");
+    let partial = sidecar(&copy, ".partial");
+
+    std::fs::write(&partial, b"taken").unwrap();
+    let vacuumed = super::previous::vacuum_into(&mut conn, &database, &copy).await;
+    assert!(vacuumed.is_err());
+    assert!(!copy.exists());
+
+    std::fs::write(&partial, b"taken").unwrap();
+    assert!(super::previous::copy_files(&database, &copy).is_err());
+    assert!(!copy.exists());
+
+    // Free again, each gives a complete copy its final name.
+    let _ = std::fs::remove_file(&partial);
+    super::previous::vacuum_into(&mut conn, &database, &copy)
+        .await
+        .unwrap();
+    assert!(copy.exists() && !partial.exists());
+    std::fs::remove_file(&copy).unwrap();
+    conn.close().await.unwrap();
+    super::previous::copy_files(&database, &copy).unwrap();
+    assert!(copy.exists() && !partial.exists());
+
+    let _ = std::fs::remove_dir_all(root);
+}
