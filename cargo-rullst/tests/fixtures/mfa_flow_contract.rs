@@ -261,6 +261,35 @@ async fn generated_mfa_flow_contract() {
     assert!(set_cookie(&ended, "rullst_session").is_none());
     advance_epoch(user, -1).await;
 
+    // The same for a password changed between the check of the old one and
+    // the start of the second step: the hook gets the row that was checked.
+    let (raced, new_password) = ("raced@example.test", "another-battery-staple");
+    let form = format!("name=Raced&email={raced}&password={PASSWORD}");
+    let owner = session(&post(app, "/register", &[], &form).await, "/dashboard");
+    let checked = crate::models::user::User::find_by_email(raced).await.unwrap().unwrap();
+    let raced_key = rullst::security::runtime::generate_mfa_secret();
+    execute(&format!(
+        "INSERT INTO user_mfa_factors (user_id, secret, confirmed) VALUES ({}, '{raced_key}', 1)",
+        checked.id
+    ))
+    .await;
+    let form = format!(
+        "current_password={PASSWORD}&password={new_password}&password_confirmation={new_password}"
+    );
+    let changed = post(app, "/password/change", &[&owner], &form).await;
+    assert_eq!(changed.status(), StatusCode::SEE_OTHER);
+    let started = super::second_step_at(checked.id, checked.session_epoch, "/dashboard").await;
+    let old_password = challenged(&started.unwrap().unwrap());
+    let right = format!("code={}", code(&raced_key));
+    let refused = post(app, "/login/mfa", &[&old_password], &right).await;
+    assert_eq!(refused.status(), StatusCode::BAD_REQUEST);
+    assert!(set_cookie(&refused, "rullst_session").is_none());
+    // The new password and the right code sign in.
+    let form = format!("email={raced}&password={new_password}");
+    let new_password = challenged(&post(app, "/login", &[], &form).await);
+    rewind(checked.id).await;
+    session(&post(app, "/login/mfa", &[&new_password], &right).await, "/dashboard");
+
     // Turning it off needs a current code, and five wrong ones use up the
     // same limit as the sign-in codes.
     let disable = "/account/security/mfa/disable";

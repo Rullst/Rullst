@@ -7,6 +7,7 @@
 use rullst::db::{Orm, sqlx};
 use rullst::server::{Body, Extension, IntoResponse, Request, Response, StatusCode};
 use rullst::web::axum::{Router, routing::post};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
@@ -46,6 +47,68 @@ async fn execute(sql: &str) {
         .execute(Orm::pool().unwrap())
         .await
         .unwrap();
+}
+
+/// A statement that the database undoes to end a deadlock runs once more and
+/// counts once; no other failure is repeated.
+async fn deadlock_is_retried_once() {
+    execute("DELETE FROM mfa_challenges").await;
+    for account in [1, 2] {
+        execute(&format!(
+            "INSERT INTO mfa_challenges (user_id, id_hash, target, session_epoch, attempts, expires_at) VALUES ({account}, 'deadlock{account}', '/', 0, 0, 0)"
+        ))
+        .await;
+    }
+    // The other transaction holds row 2 (with more changes, so that InnoDB
+    // undoes the statement), then asks for row 1, which the statement holds
+    // while it waits for row 2.
+    let mut other = Orm::pool().unwrap().begin().await.unwrap();
+    for change in 0..20 {
+        let sql = format!("UPDATE mfa_challenges SET target = '/{change}' WHERE user_id = 2");
+        sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&mut *other).await.unwrap();
+    }
+    let runs = Arc::new(AtomicUsize::new(0));
+    let counted = runs.clone();
+    let statement = rullst::runtime::spawn(async move {
+        super::factor::retried(|| {
+            counted.fetch_add(1, Ordering::Relaxed);
+            sqlx::query("UPDATE mfa_challenges SET attempts = attempts + 1 WHERE user_id IN (1, 2)")
+                .execute(Orm::pool().unwrap())
+        })
+        .await
+        .unwrap()
+        .rows_affected()
+    });
+    rullst::runtime::time::sleep(std::time::Duration::from_millis(300)).await;
+    sqlx::query("UPDATE mfa_challenges SET target = '/other' WHERE user_id = 1")
+        .execute(&mut *other)
+        .await
+        .unwrap();
+    other.commit().await.unwrap();
+    assert_eq!(statement.await.unwrap(), 2);
+    assert_eq!(runs.load(Ordering::Relaxed), 2, "no deadlock was reported");
+    let attempts: Vec<(i32,)> = sqlx::query_as("SELECT attempts FROM mfa_challenges")
+        .fetch_all(Orm::pool().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(attempts, [(1,), (1,)]);
+
+    let runs = AtomicUsize::new(0);
+    let duplicate = super::factor::retried(|| {
+        runs.fetch_add(1, Ordering::Relaxed);
+        sqlx::query("INSERT INTO mfa_challenges (user_id, id_hash, target, session_epoch, attempts, expires_at) VALUES (1, 'again', '/', 0, 0, 0)")
+            .execute(Orm::pool().unwrap())
+    })
+    .await;
+    assert!(duplicate.is_err());
+    let lost = super::factor::retried(|| {
+        runs.fetch_add(1, Ordering::Relaxed);
+        async { Err::<(), _>(sqlx::Error::PoolTimedOut) }
+    })
+    .await;
+    assert!(lost.is_err());
+    assert_eq!(runs.load(Ordering::Relaxed), 2);
+    execute("DELETE FROM mfa_challenges").await;
 }
 
 /// The answers of one flood, by what they say about the code.
@@ -136,6 +199,7 @@ async fn generated_mfa_race_contract() {
         "INSERT INTO user_mfa_factors (user_id, secret, confirmed) VALUES ({user}, '{key}', 1)"
     ))
     .await;
+    deadlock_is_retried_once().await;
     let code = || rullst::security::runtime::generate_totp_code(&key).unwrap();
     let wrong = if code() == "000000" { "111111" } else { "000000" };
     // The real handlers; `/first-factor` stands for the password check, after
@@ -144,7 +208,7 @@ async fn generated_mfa_race_contract() {
         .route(
             "/first-factor",
             post(move || async move {
-                match super::second_step(user, "/dashboard").await {
+                match super::second_step_at(user, 0, "/dashboard").await {
                     Ok(response) => response.unwrap(),
                     Err(error) => super::status_of(error).into_response(),
                 }

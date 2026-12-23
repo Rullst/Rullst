@@ -1753,8 +1753,9 @@ your layout. Every response of these pages is `Cache-Control: no-store`.
 Codes go through `verify_totp_step_after` and an atomic conditional update of
 `last_accepted_step`, so each code is accepted at most once.
 
-The second step: `controllers::mfa::second_step(account_id, target)` runs
-right after the password check (and after a provider sign-in). For an account
+The second step: `controllers::mfa::second_step_at(account_id, epoch, target)`
+runs right after the password check (and after a provider sign-in), with the
+`session_epoch` of the account row that passed it. For an account
 with a confirmed factor it stores a challenge and answers a redirect to
 `/login/mfa` instead of a session. The browser holds only a random 160-bit id
 in the `rullst_mfa_challenge` cookie (`Path=/login/mfa`, five minutes,
@@ -1769,8 +1770,11 @@ deletes it (one use) and only then issues the session. Codes sent to
 `/account/security/mfa/disable` count in the same row, so sign-ins and that
 form share five codes in five minutes for each account; someone who has the
 password or a session can therefore block both for up to five minutes. A
-password change or reset, and "sign out everywhere", end a second step in
-progress (not with the authentication contract, which has no session epoch).
+password change or reset, and "sign out everywhere", after that row was read
+end the second step (not with the authentication contract, which has no session
+epoch: its sign-ins call `second_step(account_id, target)`). When the database
+undoes a statement to end a deadlock or a serialization conflict, it runs once
+more; a code is still counted once. The log line carries only the SQLSTATE.
 Turning the factor on
 ends the account's other sessions through its session epoch
 (`User::revoke_sessions`, or `end_sessions` of the contract).

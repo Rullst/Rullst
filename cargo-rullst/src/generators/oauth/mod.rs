@@ -10,6 +10,7 @@
 //! first provider creates the shared flow, the table and its migration; each
 //! further provider adds only its module, routes, login link and settings.
 //! Each provider is one [`providers::ProviderSpec`].
+use super::auth::mfa::{SecondStep, oauth_hook_lines, second_step_of};
 use super::consumer_files::{self as writes, Edit};
 use clap::{Arg, ArgMatches, Command};
 use project::Accounts;
@@ -82,17 +83,13 @@ pub(crate) fn render_flow(
     database: &str,
     accounts: Accounts,
     registered: bool,
-    second_step: bool,
+    second_step: SecondStep,
 ) -> String {
     let (header, account_part) = match accounts {
         Accounts::Starter => (STARTER_HEADER, STARTER_ACCOUNTS),
         Accounts::Contract => (CONTRACT_HEADER, CONTRACT_ACCOUNTS),
     };
-    let hook = if second_step {
-        crate::generators::auth::mfa::oauth_hook_lines("    ")
-    } else {
-        String::new()
-    };
+    let hook = oauth_hook_lines(second_step, "    ");
     let session_cookie = if registered {
         REGISTERED_SESSION_COOKIE
     } else {
@@ -107,7 +104,7 @@ pub(crate) fn render_flow(
 
 /// The shared flow for the starter's accounts.
 #[cfg(test)]
-pub(crate) fn render_controller(provider: &str, database: &str, second_step: bool) -> String {
+pub(crate) fn render_controller(provider: &str, database: &str, second_step: SecondStep) -> String {
     render_flow(provider, database, Accounts::Starter, true, second_step)
 }
 
@@ -215,7 +212,11 @@ fn plan(root: &Path, name: &str, timestamp: &str) -> Result<Plan, Box<dyn std::e
             )
             .into());
         }
-        let second_step = crate::generators::auth::mfa::has_second_step(root);
+        let second_step = match second_step_of(root) {
+            // The contract's accounts have no session epoch to pass on.
+            SecondStep::ByEpoch if accounts == Accounts::Contract => SecondStep::ById,
+            found => found,
+        };
         let registered = accounts == Accounts::Starter
             && crate::generators::consumer_support::registers_sessions(root);
         let controller = render_flow(
@@ -226,7 +227,7 @@ fn plan(root: &Path, name: &str, timestamp: &str) -> Result<Plan, Box<dyn std::e
             second_step,
         );
         edits.push(Edit::create(oauth_dir.join("mod.rs"), rust(&controller)?)?);
-        if second_step {
+        if second_step != SecondStep::Absent {
             notes.push(
                 "Accounts with two-step verification (make:mfa) finish this sign-in at /login/mfa."
                     .to_owned(),

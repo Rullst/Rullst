@@ -5376,8 +5376,14 @@ provider](capital-custom-provider.md)); the
   sensitive actions, count their codes against the same five (a valid code
   gives its own attempt back); and a challenge started before the account's
   session epoch advanced (a password change or reset, "sign out everywhere")
-  issues no session. The authentication contract has no session epoch, so an
-  application that uses it does not get this last check.
+  issues no session. The epoch is the one of the account row that passed the
+  first factor: the generated sign-ins hand it to `second_step_at(id, epoch,
+  target)`. `second_step(id, target)` reads the current epoch; it stays for
+  the hooks earlier CLIs wrote and for the authentication contract, which has
+  no session epoch and so does not get this last check. A statement that the
+  database undid to end a deadlock or a serialization conflict (SQLSTATE
+  `40001` or `40P01`) runs once more, and no other failure is repeated, so an
+  attempt is counted once.
   `admin:mfa-reset <email>`, run by the application binary before
   `rullst::artisan!`, removes the factor and ends the sessions. The generated
   code reaches accounts through the `cargo rullst auth`/SaaS model or the

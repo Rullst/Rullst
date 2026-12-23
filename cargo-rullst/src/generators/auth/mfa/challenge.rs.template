@@ -9,7 +9,7 @@
 //! their codes in the same row. The challenge ends with the account's
 //! session epoch: a password change or "sign out everywhere" ends it.
 use super::account;
-use super::factor::{MfaError, dialect, is_enrolled, verify_second_factor};
+use super::factor::{MfaError, dialect, is_enrolled, retried, verify_second_factor};
 use rullst::db::{Orm, sqlx};
 use rullst::security::runtime::{sha256_hex, try_generate_mfa_secret};
 use rullst::server::{HeaderMap, HeaderValue, IntoResponse, Redirect, Response, header};
@@ -117,12 +117,15 @@ pub(super) fn redirect_with_cookies(target: &str, cookies: &[String]) -> Respons
 /// that MySQL locks no other account's row.
 async fn clear_expired(owner: i64, now: i64) -> Result<(), MfaError> {
     let sql = dialect("DELETE FROM mfa_challenges WHERE user_id = ? AND expires_at <= ?")?;
-    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
-        .bind(owner)
-        .bind(now)
-        .execute(Orm::pool().map_err(|_| MfaError::Unavailable)?)
-        .await
-        .map_err(|_| MfaError::Unavailable)?;
+    let pool = Orm::pool().map_err(|_| MfaError::Unavailable)?;
+    retried(|| {
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(owner)
+            .bind(now)
+            .execute(pool)
+    })
+    .await
+    .map_err(|_| MfaError::Unavailable)?;
     Ok(())
 }
 
@@ -141,17 +144,20 @@ async fn replace(issue: &Issue<'_>, now: i64) -> Result<bool, MfaError> {
     let sql = dialect(
         "UPDATE mfa_challenges SET id_hash = ?, target = ?, session_epoch = ? WHERE user_id = ? AND attempts < ? AND expires_at > ?",
     )?;
-    let changed = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
-        .bind(issue.digest)
-        .bind(issue.target)
-        .bind(issue.epoch)
-        .bind(issue.owner)
-        .bind(MAX_ATTEMPTS)
-        .bind(now)
-        .execute(Orm::pool().map_err(|_| MfaError::Unavailable)?)
-        .await
-        .map_err(|_| MfaError::Unavailable)?
-        .rows_affected();
+    let pool = Orm::pool().map_err(|_| MfaError::Unavailable)?;
+    let changed = retried(|| {
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(issue.digest)
+            .bind(issue.target)
+            .bind(issue.epoch)
+            .bind(issue.owner)
+            .bind(MAX_ATTEMPTS)
+            .bind(now)
+            .execute(pool)
+    })
+    .await
+    .map_err(|_| MfaError::Unavailable)?
+    .rows_affected();
     Ok(changed == 1)
 }
 
@@ -161,15 +167,18 @@ async fn insert(issue: &Issue<'_>, attempts: i32, now: i64) -> Result<bool, MfaE
     let sql = dialect(
         "INSERT INTO mfa_challenges (user_id, id_hash, target, session_epoch, attempts, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
     )?;
-    let inserted = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
-        .bind(issue.owner)
-        .bind(issue.digest)
-        .bind(issue.target)
-        .bind(issue.epoch)
-        .bind(attempts)
-        .bind(now.saturating_add(CHALLENGE_SECONDS))
-        .execute(Orm::pool().map_err(|_| MfaError::Unavailable)?)
-        .await;
+    let pool = Orm::pool().map_err(|_| MfaError::Unavailable)?;
+    let inserted = retried(|| {
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(issue.owner)
+            .bind(issue.digest)
+            .bind(issue.target)
+            .bind(issue.epoch)
+            .bind(attempts)
+            .bind(now.saturating_add(CHALLENGE_SECONDS))
+            .execute(pool)
+    })
+    .await;
     match inserted {
         Ok(_) => Ok(true),
         Err(sqlx::Error::Database(error)) if error.is_unique_violation() => Ok(false),
@@ -178,27 +187,32 @@ async fn insert(issue: &Issue<'_>, attempts: i32, now: i64) -> Result<bool, MfaE
 }
 
 /// The sign-in hook. Call it right after the first factor succeeded (the
-/// password, or a provider sign-in), before issuing a session:
+/// password, or a provider sign-in), before issuing a session, with the
+/// `session_epoch` of the account row that passed it:
 ///
 /// - `Ok(None)`: the account has no second factor; sign it in as before.
 /// - `Ok(Some(response))`: return this response instead of a session. It
 ///   sends the browser to `/login/mfa` with the challenge cookie; the
 ///   session is issued there, for `target`, after a valid code.
 /// - `Err(error)`: show `error.message()` on the sign-in page.
-pub async fn second_step(account_id: i32, target: &str) -> Result<Option<Response>, MfaError> {
+///
+/// A password change or "sign out everywhere" after that row was read
+/// advances the epoch, and the second step then issues no session.
+pub async fn second_step_at(
+    account_id: i32,
+    epoch: i64,
+    target: &str,
+) -> Result<Option<Response>, MfaError> {
     if !is_enrolled(account_id).await? {
         return Ok(None);
     }
-    let account = account::find(account_id)
-        .await?
-        .ok_or(MfaError::Unavailable)?;
     let id = try_generate_mfa_secret().map_err(|_| MfaError::Unavailable)?;
     let digest = sha256_hex(&id);
     let issue = Issue {
         owner: i64::from(account_id),
         digest: &digest,
         target: safe_target(target),
-        epoch: account.epoch,
+        epoch,
     };
     let now = unix_now();
     clear_expired(issue.owner, now).await?;
@@ -213,6 +227,19 @@ pub async fn second_step(account_id: i32, target: &str) -> Result<Option<Respons
     }
     let cookie = cookie(&id, CHALLENGE_SECONDS, secure_cookies());
     Ok(Some(redirect_with_cookies(CHALLENGE_PATH, &[cookie])))
+}
+
+/// [`second_step_at`] with the session epoch the account has now, for a
+/// sign-in that did not read one: a password change between the first
+/// factor and this call does not end the second step.
+pub async fn second_step(account_id: i32, target: &str) -> Result<Option<Response>, MfaError> {
+    if !is_enrolled(account_id).await? {
+        return Ok(None);
+    }
+    let account = account::find(account_id)
+        .await?
+        .ok_or(MfaError::Unavailable)?;
+    second_step_at(account_id, account.epoch, target).await
 }
 
 /// The live challenge the request's cookie names, if any.
@@ -250,15 +277,18 @@ pub(super) async fn count_attempt(challenge: &Challenge) -> Result<bool, MfaErro
     let sql = dialect(
         "UPDATE mfa_challenges SET attempts = attempts + 1 WHERE user_id = ? AND id_hash = ? AND attempts < ? AND expires_at > ?",
     )?;
-    let changed = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
-        .bind(i64::from(challenge.account_id))
-        .bind(challenge.digest.as_str())
-        .bind(MAX_ATTEMPTS)
-        .bind(unix_now())
-        .execute(Orm::pool().map_err(|_| MfaError::Unavailable)?)
-        .await
-        .map_err(|_| MfaError::Unavailable)?
-        .rows_affected();
+    let pool = Orm::pool().map_err(|_| MfaError::Unavailable)?;
+    let changed = retried(|| {
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(i64::from(challenge.account_id))
+            .bind(challenge.digest.as_str())
+            .bind(MAX_ATTEMPTS)
+            .bind(unix_now())
+            .execute(pool)
+    })
+    .await
+    .map_err(|_| MfaError::Unavailable)?
+    .rows_affected();
     Ok(changed == 1)
 }
 
@@ -278,15 +308,18 @@ async fn count_step_up(owner: i64) -> Result<bool, MfaError> {
         target: "/",
         epoch: 0,
     };
+    let pool = Orm::pool().map_err(|_| MfaError::Unavailable)?;
     for last in [false, true] {
-        let changed = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
-            .bind(owner)
-            .bind(MAX_ATTEMPTS)
-            .bind(now)
-            .execute(Orm::pool().map_err(|_| MfaError::Unavailable)?)
-            .await
-            .map_err(|_| MfaError::Unavailable)?
-            .rows_affected();
+        let changed = retried(|| {
+            sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+                .bind(owner)
+                .bind(MAX_ATTEMPTS)
+                .bind(now)
+                .execute(pool)
+        })
+        .await
+        .map_err(|_| MfaError::Unavailable)?
+        .rows_affected();
         if changed == 1 || (!last && insert(&issue, 1, now).await?) {
             return Ok(true);
         }
@@ -312,10 +345,13 @@ pub async fn verify_step_up(account_id: i32, code: &str) -> Result<(), MfaError>
     let sql = dialect(
         "UPDATE mfa_challenges SET attempts = attempts - 1 WHERE user_id = ? AND attempts > 0",
     )?;
-    let _ = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
-        .bind(owner)
-        .execute(Orm::pool().map_err(|_| MfaError::Unavailable)?)
-        .await;
+    let pool = Orm::pool().map_err(|_| MfaError::Unavailable)?;
+    let _ = retried(|| {
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(owner)
+            .execute(pool)
+    })
+    .await;
     Ok(())
 }
 
@@ -323,13 +359,16 @@ pub async fn verify_step_up(account_id: i32, code: &str) -> Result<(), MfaError>
 /// that deleted it.
 pub(super) async fn take(challenge: &Challenge) -> Result<bool, MfaError> {
     let sql = dialect("DELETE FROM mfa_challenges WHERE user_id = ? AND id_hash = ?")?;
-    let deleted = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
-        .bind(i64::from(challenge.account_id))
-        .bind(challenge.digest.as_str())
-        .execute(Orm::pool().map_err(|_| MfaError::Unavailable)?)
-        .await
-        .map_err(|_| MfaError::Unavailable)?
-        .rows_affected();
+    let pool = Orm::pool().map_err(|_| MfaError::Unavailable)?;
+    let deleted = retried(|| {
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(i64::from(challenge.account_id))
+            .bind(challenge.digest.as_str())
+            .execute(pool)
+    })
+    .await
+    .map_err(|_| MfaError::Unavailable)?
+    .rows_affected();
     Ok(deleted == 1)
 }
 

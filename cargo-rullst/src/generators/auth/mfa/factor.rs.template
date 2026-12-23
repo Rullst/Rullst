@@ -73,6 +73,34 @@ pub(super) fn dialect(sql: &str) -> Result<String, MfaError> {
     )
 }
 
+/// Runs one statement, and once more when the database undid it to end a
+/// deadlock or a serialization conflict. Such a statement stored nothing (it
+/// is its own transaction), so the attempts it counts are counted once. No
+/// other failure is repeated: after a lost connection, for example, nobody
+/// knows whether the statement was stored.
+pub(super) async fn retried<T, F>(statement: impl Fn() -> F) -> Result<T, sqlx::Error>
+where
+    F: std::future::Future<Output = Result<T, sqlx::Error>>,
+{
+    let result = statement().await;
+    let undone = match &result {
+        Err(sqlx::Error::Database(error)) => error
+            .code()
+            // SQLSTATE: serialization failure (also InnoDB's deadlocks) and
+            // PostgreSQL's deadlock.
+            .filter(|code| matches!(code.as_ref(), "40001" | "40P01"))
+            .map(|code| code.into_owned()),
+        _ => None,
+    };
+    let Some(code) = undone else {
+        return result;
+    };
+    eprintln!(
+        "Second factor: the database undid a statement (SQLSTATE {code}); trying it once more"
+    );
+    statement().await
+}
+
 /// Loads the stored secret and last accepted step for one factor state.
 async fn load_factor(
     owner: i64,
@@ -107,15 +135,18 @@ fn accepted_step(secret: &str, code: &str, last: Option<i64>) -> Result<i64, Mfa
 /// Records `step` only when no equal or later step was accepted concurrently.
 async fn record_step(sql: &str, step: i64, owner: i64, secret: &str) -> Result<(), MfaError> {
     let sql = dialect(sql)?;
-    let changed = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
-        .bind(step)
-        .bind(owner)
-        .bind(secret)
-        .bind(step)
-        .execute(Orm::pool().map_err(|_| MfaError::Unavailable)?)
-        .await
-        .map_err(|_| MfaError::Unavailable)?
-        .rows_affected();
+    let pool = Orm::pool().map_err(|_| MfaError::Unavailable)?;
+    let changed = retried(|| {
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(step)
+            .bind(owner)
+            .bind(secret)
+            .bind(step)
+            .execute(pool)
+    })
+    .await
+    .map_err(|_| MfaError::Unavailable)?
+    .rows_affected();
     if changed == 1 {
         Ok(())
     } else {

@@ -10,10 +10,11 @@ use std::io;
 use std::path::Path;
 
 mod edits;
+mod hooks;
 mod starter;
 
 use edits::Changes;
-pub(crate) use edits::{has_second_step, login_hook, oauth_hook_lines};
+pub(crate) use hooks::{SecondStep, oauth_hook_lines, second_step_of, wired_logins};
 
 const CONTROLLER_TEMPLATE: &str = include_str!("mfa/controller.rs.template");
 const FACTOR_TEMPLATE: &str = include_str!("mfa/factor.rs.template");

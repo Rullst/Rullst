@@ -103,7 +103,7 @@ fn the_saas_starter_is_wired_end_to_end() {
         let login = read(&root, "src/controllers/auth_controller.rs");
         assert_eq!(
             login
-                .matches("crate::controllers::mfa::second_step(user.id, \"/dashboard\")")
+                .matches("crate::controllers::mfa::second_step_at(user.id, user.session_epoch, \"/dashboard\")")
                 .count(),
             1
         );
@@ -254,7 +254,7 @@ fn a_project_without_accounts_names_both_ways_in() {
 #[test]
 fn the_password_sign_in_hook_goes_before_the_session_once() {
     let controller = crate::generators::auth::controllers::render_auth_controller(None);
-    let hooked = edits::login_hook(&controller).unwrap().unwrap();
+    let hooked = hooks::login_hook(&controller).unwrap().unwrap();
     let start = hooked.find("pub async fn login_submit").unwrap();
     let register = hooked.find("pub async fn register_submit").unwrap();
     let hook = hooked
@@ -262,20 +262,20 @@ fn the_password_sign_in_hook_goes_before_the_session_once() {
         .unwrap();
     assert!(start < hook && hook < register);
     assert!(hooked.contains("            return auth::login_page(&token, Some(error.message()), None, nonce).into_response();\n"));
-    assert_eq!(edits::login_hook(&hooked).unwrap(), None);
+    assert_eq!(hooks::login_hook(&hooked).unwrap(), None);
     // The registration keeps signing in directly.
     assert_eq!(hooked[register..].matches("mfa::second_step").count(), 0);
     let unrecognized = controller.replace(
         "match login_cookie(&user, &headers).await {\n        Ok(cookie) => redirect_with_cookie(\"/dashboard\"",
         "match other(&user, &headers).await {\n        Ok(cookie) => redirect_with_cookie(\"/dashboard\"",
     );
-    assert_eq!(edits::login_hook(&unrecognized).unwrap(), None);
+    assert_eq!(hooks::login_hook(&unrecognized).unwrap(), None);
     // A starter made before the session registry is still recognized.
     let earlier = controller.replace(
         "match login_cookie(&user, &headers).await {",
         "match login_cookie(&user) {",
     );
-    let hooked_earlier = edits::login_hook(&earlier).unwrap().unwrap();
+    let hooked_earlier = hooks::login_hook(&earlier).unwrap().unwrap();
     assert!(
         hooked_earlier.find("mfa::second_step").unwrap()
             < hooked_earlier.find("match login_cookie(&user) {").unwrap()
@@ -322,11 +322,14 @@ fn the_dashboard_links_the_security_page_once() {
 
 #[test]
 fn the_provider_sign_in_hook_clears_the_provider_cookie() {
-    let flow =
-        crate::generators::oauth::render_controller("google", "rullst::db::sqlx::Sqlite", false);
-    let hooked = edits::oauth_hook(&flow).unwrap().unwrap();
+    let flow = crate::generators::oauth::render_controller(
+        "google",
+        "rullst::db::sqlx::Sqlite",
+        SecondStep::Absent,
+    );
+    let hooked = hooks::oauth_hook(&flow).unwrap().unwrap();
     assert!(
-        hooked.contains("    match crate::controllers::mfa::second_step(user.id, next).await {\n")
+        hooked.contains("    match crate::controllers::mfa::second_step_at(user.id, user.session_epoch, next).await {\n")
     );
     assert!(
         hooked.find("mfa::second_step").unwrap()
@@ -335,11 +338,26 @@ fn the_provider_sign_in_hook_clears_the_provider_cookie() {
                 .unwrap()
     );
     syn::parse_file(&hooked).unwrap();
-    assert_eq!(edits::oauth_hook(&hooked).unwrap(), None);
+    assert_eq!(hooks::oauth_hook(&hooked).unwrap(), None);
     // make:oauth after make:mfa writes the same lines.
-    let generated =
-        crate::generators::oauth::render_controller("google", "rullst::db::sqlx::Sqlite", true);
+    let generated = crate::generators::oauth::render_controller(
+        "google",
+        "rullst::db::sqlx::Sqlite",
+        SecondStep::ByEpoch,
+    );
     assert_eq!(generated, hooked);
+    // The contract's accounts have no epoch, and a second factor of an
+    // earlier CLI exports only `second_step`.
+    let contract = flow.replace("use crate::models::user::User;\n", "");
+    let hooked = hooks::oauth_hook(&contract).unwrap().unwrap();
+    assert!(hooked.contains("mfa::second_step(user.id, next).await {\n"));
+    assert!(!hooked.contains("session_epoch, next"));
+    let earlier = crate::generators::oauth::render_controller(
+        "google",
+        "rullst::db::sqlx::Sqlite",
+        SecondStep::ById,
+    );
+    assert!(earlier.contains("mfa::second_step(user.id, next).await {\n"));
 }
 
 #[test]
@@ -407,11 +425,18 @@ fn generated_sources_are_panic_free_and_csp_strict() {
     assert!(production.contains(
         "UPDATE mfa_challenges SET id_hash = ?, target = ?, session_epoch = ? WHERE user_id = ? AND attempts < ? AND expires_at > ?"
     ));
-    assert!(edits::exports_hook(CONTROLLER_TEMPLATE));
-    assert!(edits::exports_hook(
-        "pub use challenge::{second_step, verify_step_up};"
-    ));
-    assert!(!edits::exports_hook("pub use challenge::verify_step_up;"));
+    for (exports, hook) in [
+        (CONTROLLER_TEMPLATE, SecondStep::ByEpoch),
+        // Every CLI from 13.0.0-alpha.5 to 13.1.0-rc.1.
+        ("pub use challenge::second_step;", SecondStep::ById),
+        (
+            "pub use challenge::{second_step, second_step_at};",
+            SecondStep::ByEpoch,
+        ),
+        ("pub use challenge::verify_step_up;", SecondStep::Absent),
+    ] {
+        assert_eq!(hooks::exported_hook(exports), hook, "{exports}");
+    }
     assert!(CONTROLLER_TEMPLATE.contains("match verify_step_up(user_id, &form.code).await"));
     assert!(CONTROLLER_TEMPLATE.contains("account::end_sessions(user_id)"));
 }

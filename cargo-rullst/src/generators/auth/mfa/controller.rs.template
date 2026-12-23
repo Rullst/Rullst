@@ -11,7 +11,7 @@
 //!   sign-in middleware (the challenge cookie names the account); put the
 //!   credential rate limit on the POST.
 //!
-//! The sign-in handlers call [`second_step`] after the password (and after
+//! The sign-in handlers call [`second_step_at`] after the password (and after
 //! a provider sign-in): an account with a confirmed factor then gets a
 //! five-minute challenge instead of a session. Turning the factor on signs
 //! out every other session, through the account's session epoch. A lost
@@ -21,8 +21,9 @@ pub mod admin;
 mod challenge;
 mod factor;
 
-// `cargo rullst make:oauth` looks for the next line.
+// `cargo rullst make:oauth` looks for the next two lines.
 pub use challenge::second_step;
+pub use challenge::second_step_at;
 pub use challenge::verify_step_up;
 pub use factor::{MfaError, is_enrolled, remove_factor, verify_second_factor};
 
