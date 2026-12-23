@@ -64,14 +64,16 @@ pub(crate) async fn resolve_project_database(
         .validate()
         .map_err(|error| ServerError::Configuration(error.to_string()))?;
     let url = resolve_database_url(explicit, environment, &dotenv, &config)?;
-    Ok((url, orm_config(&config.database)))
+    Ok((url, orm_config(&config)))
 }
 
 /// The pool settings that `[database]` in `Rullst.toml` chooses: the SQLite
 /// journal mode, the pool size, the query timeout and the single-statement
-/// save, each only when its key is present.
+/// save, each only when its key is present; and strict transactions, which
+/// `[app] behavior = "13.1"` turns on.
 #[cfg(feature = "orm")]
-pub(crate) fn orm_config(database: &crate::config::DatabaseConfig) -> rullst_orm::OrmConfig {
+pub(crate) fn orm_config(project: &RullstConfig) -> rullst_orm::OrmConfig {
+    let database = &project.database;
     let mut config = rullst_orm::OrmConfig::default();
     if let Some(mode) = database.sqlite_journal_mode {
         config = config.with_sqlite_journal_mode(mode);
@@ -84,6 +86,9 @@ pub(crate) fn orm_config(database: &crate::config::DatabaseConfig) -> rullst_orm
     }
     if let Some(enabled) = database.single_statement_save {
         config = config.with_single_statement_save(enabled);
+    }
+    if project.app.behavior.has_strict_transactions() {
+        config = config.with_strict_transactions(true);
     }
     config
 }

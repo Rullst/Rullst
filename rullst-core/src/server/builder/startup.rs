@@ -170,7 +170,7 @@ impl Server {
 
         if let Some(db_url) = &self.db_url {
             println!("Initializing Orm database pool...");
-            let config = crate::server::database_url::orm_config(&app_config.database);
+            let config = crate::server::database_url::orm_config(app_config);
             Orm::init_with_config(db_url, config)
                 .await
                 .map_err(|error| ServerError::Database(error.to_string()))?;
