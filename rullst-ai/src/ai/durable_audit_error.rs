@@ -58,6 +58,10 @@ pub enum DurableAuditError {
     /// written and flushed is unknown (13.1).
     #[error("AI audit append was interrupted before its outcome was known")]
     AppendInterrupted,
+    /// The file is open in a trail, so its end cannot be repaired, or it is
+    /// being repaired, so a trail cannot open it (13.1).
+    #[error("AI audit file is in use")]
+    InUse,
     /// A filesystem operation failed. Only the operation and error kind are exposed.
     #[error("AI audit {operation} failed: {kind:?}")]
     Io {
@@ -69,6 +73,24 @@ pub enum DurableAuditError {
     /// JSON encoding failed without exposing event data.
     #[error("AI audit event encoding failed")]
     Encoding,
+}
+
+/// What a trail's `discard_torn_tail` did to the end of its file (13.1).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+#[must_use]
+pub enum DurableAuditRepair {
+    /// The file is complete or missing; nothing was changed.
+    NotNeeded,
+    /// The unfinished append, or the unfinished creation of the file, was
+    /// removed.
+    UnfinishedRemoved {
+        /// Bytes the file lost.
+        bytes: u64,
+    },
+    /// The last record was intact without its newline, and got it back. No
+    /// record was removed.
+    NewlineRestored,
 }
 
 /// Current bounded state of a durable local AI audit file.

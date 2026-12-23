@@ -1,7 +1,8 @@
 //! Secret-minimized audit contract for bounded RAG operations.
 
 use crate::ai::durable_audit::{
-    DurableAuditError, DurableAuditLog, DurableAuditRecord, DurableAuditSnapshot, Reservation,
+    DurableAuditError, DurableAuditLog, DurableAuditRecord, DurableAuditRepair,
+    DurableAuditSnapshot, Reservation, discard_torn_tail,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -170,6 +171,26 @@ impl DurableRagAuditTrail {
         max_bytes: u64,
     ) -> Result<Self, DurableAuditError> {
         DurableAuditLog::try_open_with_max_bytes(path, max_bytes).map(|log| Self { log })
+    }
+
+    /// Removes an append that a crash or power loss cut short, so that the
+    /// file opens again, and returns what it changed. Since 13.1.
+    ///
+    /// Call it before opening the file. While a trail has the file open it
+    /// fails with [`DurableAuditError::InUse`] and changes nothing. A trail
+    /// of 13.0 or 13.1.0-rc.1 does not take that lock (on Windows it is still
+    /// noticed), so stop those processes first.
+    ///
+    /// It removes only a beginning of one record, or zeros no longer than one
+    /// record, after the last complete one: bytes of an append that never
+    /// returned `Ok`, or damage that looks the same. An intact last record
+    /// that lost only its newline is kept and gets the newline back. Any
+    /// other defect is [`DurableAuditError::CorruptRecord`], and the file is
+    /// left as it was.
+    pub fn discard_torn_tail(
+        path: impl Into<PathBuf>,
+    ) -> Result<DurableAuditRepair, DurableAuditError> {
+        discard_torn_tail::<RagAuditEvent>(&path.into())
     }
 
     /// Re-reads and validates all durable entries in sequence order.

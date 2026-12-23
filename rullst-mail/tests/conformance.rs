@@ -154,7 +154,7 @@ async fn an_application_transport_that_runs_the_pipeline_passes() {
     report.assert_passed();
     assert!(report.cases().iter().all(|case| case.detail().is_empty()));
     // accepted 3, attachments 1, suppression 3, deterministic 2.
-    assert_eq!(probe.captured().unwrap().len(), 9);
+    assert_eq!(probe.captured().unwrap().len(), 11);
 }
 
 #[tokio::test]

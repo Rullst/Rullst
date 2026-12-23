@@ -19,11 +19,17 @@ enum MailJobPayload {
 /// Every delivery error fails the job, including transient and rate-limited
 /// provider failures: the queue has no handler-requested retry, so failed mail
 /// jobs are sent again only through `Queue::retry_failed_job`.
+///
+/// Every attempt of a job passes the delivery ID generated when it was
+/// enqueued (since 13.1), so with Resend, whose idempotency keys last 24
+/// hours, a job repeated after a lost response or a stopped worker does not
+/// send a second copy. Other built-in providers have no such key: their
+/// delivery stays at-least-once.
 pub fn register_mail_handler(worker: &mut Worker) {
     worker.register("rullst_mail_send", |payload: Value| async move {
         let payload: MailJobPayload = serde_json::from_value(payload)?;
         match payload {
-            MailJobPayload::Current(job) => {
+            MailJobPayload::Current(mut job) => {
                 if job.schema_version != MAIL_JOB_SCHEMA_VERSION {
                     return Err(format!(
                         "unsupported rullst-mail job schema version: {}",
@@ -31,14 +37,8 @@ pub fn register_mail_handler(worker: &mut Worker) {
                     )
                     .into());
                 }
-                let message = prepare_claimed_message(job.message)?;
-                if let Some(tenant_id) = job.tenant_id {
-                    Mail::send_now_for_tenant(tenant_id, message)
-                        .await
-                        .map_err(Into::into)
-                } else {
-                    Mail::send_now(message).await.map_err(Into::into)
-                }
+                job.message = prepare_claimed_message(job.message)?;
+                Mail::deliver_job(job).await.map_err(Into::into)
             }
             MailJobPayload::Legacy(message) => Mail::send_now(prepare_claimed_message(message)?)
                 .await
@@ -77,6 +77,7 @@ mod tests {
         let payload = serde_json::to_value(QueuedMail {
             schema_version: MAIL_JOB_SCHEMA_VERSION,
             tenant_id: Some("tenant_acme".to_string()),
+            delivery_id: None,
             message: Message::new().to("user@example.com").text("safe"),
         })
         .expect("serialize queue envelope");
@@ -103,6 +104,7 @@ mod tests {
         let payload = serde_json::to_value(QueuedMail {
             schema_version: MAIL_JOB_SCHEMA_VERSION,
             tenant_id: None,
+            delivery_id: None,
             message,
         })
         .expect("serialize queue envelope");

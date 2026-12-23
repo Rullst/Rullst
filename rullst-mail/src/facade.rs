@@ -26,7 +26,25 @@ pub(crate) const MAIL_JOB_SCHEMA_VERSION: u8 = 1;
 pub(crate) struct QueuedMail {
     pub(crate) schema_version: u8,
     pub(crate) tenant_id: Option<String>,
+    /// Identity every attempt of this job sends, so a provider with native
+    /// idempotency delivers one copy. `None` in jobs enqueued before 13.1,
+    /// whose workers in turn ignore the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) delivery_id: Option<String>,
     pub(crate) message: Message,
+}
+
+impl QueuedMail {
+    fn new(tenant_id: Option<String>, delivery_id: Option<String>, message: Message) -> Self {
+        Self {
+            schema_version: MAIL_JOB_SCHEMA_VERSION,
+            tenant_id,
+            delivery_id: Some(
+                delivery_id.unwrap_or_else(|| format!("mail_{:032x}", rand::random::<u128>())),
+            ),
+            message,
+        }
+    }
 }
 
 /// The main Mail facade
@@ -63,30 +81,14 @@ impl Mail {
     /// A message without a `from` uses the configured default sender (see
     /// [`Mail::default_sender`]); an explicit `from` always wins.
     pub async fn send(message: Message) -> Result<(), MailError> {
-        let settings = MailSettings::load().await?;
-        let message = settings.apply_default_sender(message)?;
-        let message = DeliveryPipeline::prepare(&message)?.into_message();
-        if let Some(queue) = MAIL_QUEUE.get() {
-            Self::enqueue_prepared(
-                queue,
-                QueuedMail {
-                    schema_version: MAIL_JOB_SCHEMA_VERSION,
-                    tenant_id: None,
-                    message,
-                },
-            )
-            .await?;
-            Ok(())
-        } else {
-            Self::deliver(&settings, None, message).await
-        }
+        Self::dispatch(None, message, None).await
     }
 
     /// Forces sending the message synchronously, bypassing the background queue.
     pub async fn send_now(message: Message) -> Result<(), MailError> {
         let settings = MailSettings::load().await?;
         let message = settings.apply_default_sender(message)?;
-        Self::deliver(&settings, None, message).await
+        Self::deliver(&settings, None, None, message).await
     }
 
     /// Sends a message for a specific tenant when using a multi-tenant driver or custom resolver.
@@ -94,24 +96,7 @@ impl Mail {
         tenant_id: impl Into<String>,
         message: Message,
     ) -> Result<(), MailError> {
-        let tenant_id = tenant_id.into();
-        let settings = MailSettings::load().await?;
-        let message = settings.apply_default_sender(message)?;
-        let message = DeliveryPipeline::prepare_for_tenant(&tenant_id, &message)?.into_message();
-        if let Some(queue) = MAIL_QUEUE.get() {
-            Self::enqueue_prepared(
-                queue,
-                QueuedMail {
-                    schema_version: MAIL_JOB_SCHEMA_VERSION,
-                    tenant_id: Some(tenant_id),
-                    message,
-                },
-            )
-            .await?;
-            return Ok(());
-        }
-
-        Self::deliver(&settings, Some(&tenant_id), message).await
+        Self::dispatch(Some(tenant_id.into()), message, None).await
     }
 
     /// Forces tenant-aware synchronous delivery, bypassing the background queue.
@@ -122,22 +107,14 @@ impl Mail {
         let tenant_id = tenant_id.into();
         let settings = MailSettings::load().await?;
         let message = settings.apply_default_sender(message)?;
-        Self::deliver(&settings, Some(&tenant_id), message).await
+        Self::deliver(&settings, Some(&tenant_id), None, message).await
     }
 
     /// Enqueues a message on an explicit queue, preserving its optional `send_at` timestamp.
     pub async fn enqueue(queue: &Queue, message: Message) -> Result<(), MailError> {
         let message = MailSettings::load().await?.apply_default_sender(message)?;
         let message = DeliveryPipeline::prepare(&message)?.into_message();
-        Self::enqueue_prepared(
-            queue,
-            QueuedMail {
-                schema_version: MAIL_JOB_SCHEMA_VERSION,
-                tenant_id: None,
-                message,
-            },
-        )
-        .await
+        Self::enqueue_prepared(queue, QueuedMail::new(None, None, message)).await
     }
 
     /// Enqueues a tenant-scoped message on an explicit queue with durable scheduling metadata.
@@ -149,15 +126,7 @@ impl Mail {
         let tenant_id = tenant_id.into();
         let message = MailSettings::load().await?.apply_default_sender(message)?;
         let message = DeliveryPipeline::prepare_for_tenant(&tenant_id, &message)?.into_message();
-        Self::enqueue_prepared(
-            queue,
-            QueuedMail {
-                schema_version: MAIL_JOB_SCHEMA_VERSION,
-                tenant_id: Some(tenant_id),
-                message,
-            },
-        )
-        .await
+        Self::enqueue_prepared(queue, QueuedMail::new(Some(tenant_id), None, message)).await
     }
 
     /// Returns the validated default sender for facade messages without a
@@ -175,10 +144,42 @@ impl Mail {
             .map(str::to_string))
     }
 
+    /// Enqueues on the initialized queue, or delivers now without one. An
+    /// absent `delivery_id` is generated for a queued job and left out of a
+    /// direct delivery, which nothing repeats.
+    pub(crate) async fn dispatch(
+        tenant_id: Option<String>,
+        message: Message,
+        delivery_id: Option<String>,
+    ) -> Result<(), MailError> {
+        let settings = MailSettings::load().await?;
+        let message = settings.apply_default_sender(message)?;
+        let message = match &tenant_id {
+            Some(tenant_id) => DeliveryPipeline::prepare_for_tenant(tenant_id, &message)?,
+            None => DeliveryPipeline::prepare(&message)?,
+        }
+        .into_message();
+        if let Some(queue) = MAIL_QUEUE.get() {
+            let job = QueuedMail::new(tenant_id, delivery_id, message);
+            return Self::enqueue_prepared(queue, job).await;
+        }
+        let tenant_id = tenant_id.as_deref();
+        Self::deliver(&settings, tenant_id, delivery_id.as_deref(), message).await
+    }
+
+    /// Delivers a claimed queue job with the identity it was enqueued with.
+    pub(crate) async fn deliver_job(job: QueuedMail) -> Result<(), MailError> {
+        let settings = MailSettings::load().await?;
+        let message = settings.apply_default_sender(job.message)?;
+        let tenant_id = job.tenant_id.as_deref();
+        Self::deliver(&settings, tenant_id, job.delivery_id.as_deref(), message).await
+    }
+
     /// Runs the pipeline and dispatches through the custom or configured driver.
     async fn deliver(
         settings: &MailSettings,
         tenant_id: Option<&str>,
+        delivery_id: Option<&str>,
         message: Message,
     ) -> Result<(), MailError> {
         let message = match tenant_id {
@@ -190,9 +191,15 @@ impl Mail {
             Some(driver) => driver,
             None => driver::configured_driver(settings)?,
         };
-        match tenant_id {
-            Some(tenant_id) => driver.send_for_tenant(tenant_id, &message).await,
-            None => driver.send(&message).await,
+        match (tenant_id, delivery_id) {
+            (Some(tenant_id), Some(delivery_id)) => {
+                driver
+                    .send_for_tenant_with_delivery_id(tenant_id, &message, delivery_id)
+                    .await
+            }
+            (Some(tenant_id), None) => driver.send_for_tenant(tenant_id, &message).await,
+            (None, Some(delivery_id)) => driver.send_with_delivery_id(&message, delivery_id).await,
+            (None, None) => driver.send(&message).await,
         }
     }
 

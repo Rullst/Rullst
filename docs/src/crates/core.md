@@ -147,6 +147,12 @@ Messaging's [durable recurring publications](../recurring-publications.md)
 read new definitions with this evaluator too.
 See [time zones for scheduled tasks](#time-zones-for-scheduled-tasks) to
 match the fields against a local clock instead of UTC.
+The scheduler reads the wall clock again at least every 30 seconds while it
+waits (since 13.1), so a run is at most that late after the clock was set
+forward or the host was suspended past the tick. Ticks missed meanwhile run
+once, not once each. After the clock was set back, a task waits until it
+reaches the next tick again; ticks that already ran are not repeated.
+
 `WorkerHandle` and `SchedulerHandle` buffer at most 256 undrained errors. Once
 the buffer is full, newer errors are dropped, counted by `dropped_errors()` and
 emitted as `tracing` warnings, so a handle that is kept alive but never drained
