@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798044653638,
+  "lastUpdate": 1798048874208,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -47481,6 +47481,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1608,
             "range": "± 18",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "beb23e7eaf4e08c614346356df96f91535718574",
+          "message": "fix(ai): keep a conversation going when a stored message is refused (#1150)\n\n* fix(ai): keep a conversation going when a stored message is refused\n\nThe guardrail judges the whole stored history on every turn, so an entry it\nnow refuses failed the conversation for good. A refused message marked with\nthe new Message::stored() is replaced in the request by a fixed placeholder;\nthe last user message and what follows it are judged as before.\nStatefulChat marks its history, ChatBuilder::message adds a marked message.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): judge a chat message before make:chat-session saves it\n\nThe generated service saved the user's message before the guardrail judged\nit and replayed refused rows. It now checks first and marks its history. The\nupgrade rule and the migration guide say what a generated service needs.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(spec): state the order in which a chat request is judged\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): keep a refused stored instruction an error\n\nMessage::stored() has no effect on a system message, so the model never\nanswers without its instructions. The generated chat service also judges the\nmasked text before saving it, and the docs say who checks replies.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): judge stored instructions before make:chat-session saves a row\n\nEach failed try saved the user's message, so 100 of them moved a refused\nsystem row out of the window and the next try was answered without it.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T14:50:31-03:00",
+          "tree_id": "f0047db5280f3fcbe2e2523d39b03e3b9567175e",
+          "url": "https://github.com/Rullst/Rullst/commit/beb23e7eaf4e08c614346356df96f91535718574"
+        },
+        "date": 1798048866247,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 726,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 958,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 252,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1610,
+            "range": "± 14",
             "unit": "ns/iter"
           }
         ]
