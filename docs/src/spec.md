@@ -5841,8 +5841,8 @@ provider](capital-custom-provider.md)); the
   text `[This earlier message is not available.]` with the same role; every
   other refused message fails the request with `AiError::BlockedByFirewall`,
   marked or not, and so does a marked one in a request without a `user`
-  message. The new part of a request is judged first. The client, the
-  streaming client and the built-in providers all apply this rule. The stored
+  message. The marked history is judged after the rest of the request. The
+  client, the streaming client and the built-in providers apply this rule. The stored
   text is neither changed nor sent. An `info` event of target
   `rullst_ai::guardrail` carries `reason` (the threat code) and `replaced` (a
   count), and no text. `ChatMemoryEntry::message()` returns marked messages;
