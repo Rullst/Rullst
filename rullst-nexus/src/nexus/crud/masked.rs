@@ -6,7 +6,7 @@
 //! name another record.
 
 use axum::{extract::Request, middleware::Next, response::Response};
-use rullst_core::security::{MaskedInput, PiiMasking};
+use rullst_core::security::{MaskedInput, PiiMasking, mask_pii};
 
 use super::form::{RecordFormError, load_record, stored_value};
 use super::input::FormInputError;
@@ -42,11 +42,9 @@ pub(super) fn is_masked_address(address: &str) -> bool {
 /// shown in a text input, because a number input would show it as empty.
 pub(super) fn shown_field(field: &FieldMeta, text: &str) -> Option<FieldMeta> {
     let number = matches!(field.kind, FieldKind::Number | FieldKind::Integer { .. });
-    (number && current().is_some() && rullst_core::security::mask_pii(text) != text).then(|| {
-        FieldMeta {
-            kind: FieldKind::Text,
-            ..field.clone()
-        }
+    (number && current().is_some() && mask_pii(text) != text).then(|| FieldMeta {
+        kind: FieldKind::Text,
+        ..field.clone()
     })
 }
 
@@ -92,7 +90,8 @@ pub(super) async fn drop_masked_values(
         let (Some((index, (_, value))), None) = (named.next(), named.next()) else {
             continue;
         };
-        match masking.review(stored_value(&row, field).text(), value) {
+        let stored = stored_value(&row, field);
+        match review_change(masking, field, stored.text(), value) {
             MaskedInput::Store => {}
             MaskedInput::KeepStored => {
                 pairs.remove(index);
@@ -108,6 +107,58 @@ pub(super) async fn drop_masked_values(
         }
     }
     Ok(pairs.len() < submitted)
+}
+
+/// [`PiiMasking::review`] with what the field's kind says about its text.
+fn review_change(
+    masking: PiiMasking,
+    field: &FieldMeta,
+    stored: &str,
+    submitted: &str,
+) -> MaskedInput {
+    let review = masking.review(stored, submitted);
+    let refused = match (&field.kind, review) {
+        // Masked options with the same text cannot be told apart.
+        (FieldKind::Enum { options }, MaskedInput::KeepStored) => options
+            .iter()
+            .any(|option| *option != stored && mask_pii(option) == submitted),
+        // Text around the masked part may hold any asterisk, and validation
+        // accepts only a registered option.
+        (FieldKind::Textarea | FieldKind::Json | FieldKind::Enum { .. }, _) => false,
+        // One address or number: an asterisk it lacks is a rest of the mask.
+        (_, MaskedInput::Store) => {
+            submitted.contains('*') && !stored.contains('*') && mask_pii(stored) != stored
+        }
+        _ => false,
+    };
+    if refused { MaskedInput::Refuse } else { review }
+}
+
+/// Refuses a new record that holds masked text, for example copied from the
+/// list. Validation answers for protected and unregistered fields.
+pub(super) fn refuse_masked_values(
+    entry: &RegistryEntry,
+    pairs: &[(String, String)],
+) -> Result<(), FormInputError> {
+    let Some(masking) = current() else {
+        return Ok(());
+    };
+    for field in entry
+        .fields
+        .iter()
+        .filter(|field| !matches!(field.kind, FieldKind::Password))
+    {
+        if pairs.iter().any(|(name, value)| {
+            name == field.name && masking.review("", value) == MaskedInput::Refuse
+        }) {
+            return Err(FormInputError::InvalidField {
+                field: field.name,
+                reason: "contains text masked by response masking (enable_pii_masking): enter \
+                         the full value",
+            });
+        }
+    }
+    Ok(())
 }
 
 /// A field whose stored value the edit form shows and whose submitted value

@@ -1,7 +1,7 @@
 //! Submitted values that were read from a masked page.
 
 use super::{MAX_CARD_DIGITS, card_mask_count, mask_pii, scan::has_email_domain};
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 /// Digits the masker leaves visible at the end of a card number.
 const VISIBLE_DIGITS: usize = 4;
@@ -81,8 +81,15 @@ impl PiiMasking {
     /// is what [`mask_pii`] writes: asterisks directly before the `@` of an
     /// e-mail address, or at least nine asterisks followed by four digits,
     /// with at most two spaces or hyphens between them. Text that looks like
-    /// this and is not in `stored` is refused even when the user typed it on
-    /// purpose, since the two cannot be told apart.
+    /// this is refused even when the user typed it on purpose, since the two
+    /// cannot be told apart, unless `stored` holds the same text at least as
+    /// often and masking `stored` adds no other copy of it.
+    ///
+    /// A masked value of which the user deleted or replaced so much that
+    /// neither shape is left, such as `a**nna@example.com` or `********0123`,
+    /// is `Store`. For a field that holds one address or number and no
+    /// asterisk, also refuse a submitted value that contains `*`. For a new
+    /// value, with nothing stored, pass `""`.
     pub fn review(&self, stored: &str, submitted: &str) -> MaskedInput {
         if !submitted.contains('*') {
             return MaskedInput::Store;
@@ -91,10 +98,19 @@ impl PiiMasking {
         if submitted == stored {
             return MaskedInput::Store;
         }
-        if submitted == mask_pii(&stored) {
+        let shown = mask_pii(&stored);
+        if submitted == shown {
             return MaskedInput::KeepStored;
         }
-        if masked_fragments(&submitted).is_subset(&masked_fragments(&stored)) {
+        // Masked text in the submission is the stored text only if every copy
+        // the page showed was one: the copies cannot be told apart.
+        let (stored, shown) = (masked_fragments(&stored), masked_fragments(&shown));
+        let known = |(fragment, count): (String, usize)| {
+            stored
+                .get(&fragment)
+                .is_some_and(|literal| count <= *literal && shown.get(&fragment) == Some(literal))
+        };
+        if masked_fragments(&submitted).into_iter().all(known) {
             MaskedInput::Store
         } else {
             MaskedInput::Refuse
@@ -108,16 +124,21 @@ fn unix_lines(text: &str) -> String {
 }
 
 /// The masked e-mail addresses (from their asterisks on) and card numbers in
-/// `text`, in time linear in its length.
-fn masked_fragments(text: &str) -> HashSet<String> {
+/// `text` and how often each occurs, in time linear in its length.
+fn masked_fragments(text: &str) -> HashMap<String, usize> {
     let chars: Vec<char> = text.chars().collect();
-    let mut found = masked_addresses(&chars);
-    found.extend(masked_cards(&chars));
+    let mut found = HashMap::new();
+    for fragment in masked_addresses(&chars)
+        .into_iter()
+        .chain(masked_cards(&chars))
+    {
+        *found.entry(fragment).or_insert(0) += 1;
+    }
     found
 }
 
-fn masked_addresses(chars: &[char]) -> HashSet<String> {
-    let mut found = HashSet::new();
+fn masked_addresses(chars: &[char]) -> Vec<String> {
+    let mut found = Vec::new();
     for (at, _) in chars.iter().enumerate().filter(|(_, c)| **c == '@') {
         let (before, after) = chars.split_at(at);
         let stars = before.iter().rev().take_while(|c| **c == '*').count();
@@ -130,14 +151,14 @@ fn masked_addresses(chars: &[char]) -> HashSet<String> {
         if stars > 0 && has_email_domain(&domain) {
             let domain: String = domain.into_iter().collect();
             let domain = domain.trim_end_matches('.');
-            found.insert(format!("{}@{domain}", "*".repeat(stars)));
+            found.push(format!("{}@{domain}", "*".repeat(stars)));
         }
     }
     found
 }
 
-fn masked_cards(chars: &[char]) -> HashSet<String> {
-    let mut found = HashSet::new();
+fn masked_cards(chars: &[char]) -> Vec<String> {
+    let mut found = Vec::new();
     let mut fragment = String::new();
     let (mut stars, mut digits, mut separators) = (0, 0, 0);
     for &c in chars {
@@ -161,7 +182,7 @@ fn masked_cards(chars: &[char]) -> HashSet<String> {
             fragment.push(c);
         }
         if digits == VISIBLE_DIGITS {
-            found.insert(std::mem::take(&mut fragment));
+            found.push(std::mem::take(&mut fragment));
             (stars, digits, separators) = (0, 0, 0);
         }
     }

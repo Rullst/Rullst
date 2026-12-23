@@ -98,6 +98,35 @@ fn stored_asterisks_are_not_masked_text() {
     assert_eq!(review("a**@b.com\r\n", "a**@b.com\n"), Store);
 }
 
+/// Asterisks in the stored text do not vouch for a value that masking turns
+/// into the same text: only the masked page's copies can be counted.
+#[test]
+fn stored_asterisks_do_not_stand_in_for_a_masked_value() {
+    for (stored, last_word_changed, literal_deleted) in [
+        (
+            "was a**@example.com, now ana@example.com. ok",
+            "was a**@example.com, now a**@example.com. done",
+            "now a**@example.com. ok",
+        ),
+        (
+            "was *********1234, now 5678901231234. ok",
+            "was *********1234, now *********1234. done",
+            "now *********1234. ok",
+        ),
+    ] {
+        assert_eq!(review(stored, last_word_changed), Refuse, "{stored}");
+        assert_eq!(review(stored, literal_deleted), Refuse, "{stored}");
+    }
+    // Two copies are stored and none is masked: up to two come back.
+    for text in ["a**@example.com", "*********1234"] {
+        let stored = format!("{text}, {text}, bia@example.org");
+        assert_eq!(review(&stored, &format!("{text}, {text}")), Store);
+        assert_eq!(review(&stored, text), Store);
+        let three = format!("{text}, {text}, {text}");
+        assert_eq!(review(&stored, &three), Refuse);
+    }
+}
+
 proptest! {
     /// The page is masked after escaping and the browser unescapes it again,
     /// so what comes back is the masked text of the stored value.

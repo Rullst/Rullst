@@ -4,6 +4,7 @@
 //! through `pii_masking_middleware` and the panel's own routes. SQLite
 //! (`masked_forms.rs`) and the Docker matrix run them.
 
+use super::masked_values::Ticket;
 use crate::support::{authenticated_test_router, local_request};
 use axum::{Extension, Router, body::Body, http::StatusCode, middleware::from_fn};
 use rullst_core::security::{TenantContext, pii_masking_middleware};
@@ -74,7 +75,7 @@ impl NexusModel for Contract {
 /// Row ids, so that every scenario has its own records.
 static NEXT_ID: AtomicI64 = AtomicI64::new(1);
 
-async fn execute(pool: &RullstPool, sql: &str) {
+pub(super) async fn execute(pool: &RullstPool, sql: &str) {
     sqlx::query(sqlx::AssertSqlSafe(sql))
         .execute(pool)
         .await
@@ -98,22 +99,28 @@ pub async fn create_tables(pool: &RullstPool) {
     create_nexus_audit_table().await.expect("audit table");
 }
 
-fn panel(tenant: &str) -> Router {
+pub(super) fn panel(tenant: &str) -> Router {
     authenticated_test_router(
         Nexus::new()
             .register::<Customer>()
             .register::<Contract>()
+            .register::<Ticket>()
             .with_required_audit(),
     )
     .layer(Extension(TenantContext::try_new(tenant).expect("tenant")))
 }
 
 /// The panel as the application serves it with `enable_pii_masking`.
-fn masked_panel() -> Router {
+pub(super) fn masked_panel() -> Router {
     panel("acme").layer(from_fn(pii_masking_middleware))
 }
 
-async fn send(app: &Router, method: &str, uri: &str, body: &str) -> (StatusCode, String) {
+pub(super) async fn send(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    body: &str,
+) -> (StatusCode, String) {
     let request = local_request()
         .method(method)
         .uri(uri)
@@ -130,7 +137,7 @@ async fn send(app: &Router, method: &str, uri: &str, body: &str) -> (StatusCode,
     (status, String::from_utf8_lossy(&bytes).into_owned())
 }
 
-async fn customer(pool: &RullstPool) -> i64 {
+pub(super) async fn customer(pool: &RullstPool) -> i64 {
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     let email = EMAIL.replace('\'', "''");
     execute(
@@ -145,9 +152,9 @@ async fn customer(pool: &RullstPool) -> i64 {
     id
 }
 
-type Stored = (String, String, String, Option<i64>, String, String, String);
+pub(super) type Stored = (String, String, String, Option<i64>, String, String, String);
 
-async fn stored(pool: &RullstPool, id: i64) -> Stored {
+pub(super) async fn stored(pool: &RullstPool, id: i64) -> Stored {
     let sql = format!(
         "SELECT name, email, card, account, notes, details, secret FROM masked_customers \
          WHERE id = {id}"
@@ -158,7 +165,7 @@ async fn stored(pool: &RullstPool, id: i64) -> Stored {
         .expect("read customer")
 }
 
-fn original(name: &str) -> Stored {
+pub(super) fn original(name: &str) -> Stored {
     (
         name.into(),
         EMAIL.into(),
@@ -170,7 +177,7 @@ fn original(name: &str) -> Stored {
     )
 }
 
-async fn audits(pool: &RullstPool, id: i64) -> i64 {
+pub(super) async fn audits(pool: &RullstPool, id: i64) -> i64 {
     let sql = format!(
         "SELECT COUNT(*) FROM rullst_nexus_audits \
          WHERE table_name = 'masked_customers' AND record_key = '{id}'"
@@ -218,7 +225,7 @@ fn controls(form: &str) -> Vec<(String, String)> {
 }
 
 /// The body of a native form submission: line breaks are sent as CRLF.
-fn body(controls: &[(String, String)]) -> String {
+pub(super) fn body(controls: &[(String, String)]) -> String {
     controls
         .iter()
         .map(|(name, value)| {
@@ -229,7 +236,7 @@ fn body(controls: &[(String, String)]) -> String {
         .join("&")
 }
 
-fn record(id: i64) -> String {
+pub(super) fn record(id: i64) -> String {
     format!("/table/masked_customers/record/{id}")
 }
 
@@ -239,11 +246,11 @@ async fn form_html(app: &Router, id: i64) -> String {
     form
 }
 
-async fn edit_form(app: &Router, id: i64) -> Vec<(String, String)> {
+pub(super) async fn edit_form(app: &Router, id: i64) -> Vec<(String, String)> {
     controls(&form_html(app, id).await)
 }
 
-fn value<'a>(controls: &'a [(String, String)], name: &str) -> &'a str {
+pub(super) fn value<'a>(controls: &'a [(String, String)], name: &str) -> &'a str {
     let control = controls.iter().find(|control| control.0 == name);
     &control.expect("rendered control").1
 }
@@ -401,7 +408,8 @@ pub async fn a_masked_record_key_never_reaches_another_record(pool: &RullstPool)
     let app = masked_panel();
     const REAL: &str = "1234567890123";
     const LITERAL: &str = "*********0123";
-    for code in [REAL, LITERAL] {
+    const PLAIN: &str = "plain-1";
+    for code in [REAL, LITERAL, PLAIN] {
         let title = format!("title of {code}");
         let sql = format!("INSERT INTO masked_contracts VALUES ('{code}', '{title}', 1)");
         execute(pool, &sql).await;
@@ -426,6 +434,12 @@ pub async fn a_masked_record_key_never_reaches_another_record(pool: &RullstPool)
             "/table/masked_contracts/batch".to_string(),
             "action=deactivate&selected_ids=*********0123",
         ),
+        // One masked key refuses the whole selection.
+        (
+            "POST",
+            "/table/masked_contracts/batch".to_string(),
+            "action=delete&selected_ids=plain-1&selected_ids=*********0123",
+        ),
     ] {
         let (status, text) = send(&app, method, &uri, submitted).await;
         assert_eq!(
@@ -442,7 +456,7 @@ pub async fn a_masked_record_key_never_reaches_another_record(pool: &RullstPool)
             .expect("read contracts");
     assert_eq!(
         rows,
-        [LITERAL, REAL].map(|code| (format!("title of {code}"),))
+        [LITERAL, REAL, PLAIN].map(|code| (format!("title of {code}"),))
     );
     // A URL-encoded address is not masked, so its record can be edited.
     execute(

@@ -9,6 +9,7 @@ mod composite;
 mod dropped;
 mod edges;
 mod masked;
+mod masked_values;
 mod temporal;
 
 use crate::support::{authenticated_test_router, local_request};
@@ -210,6 +211,7 @@ pub async fn exercise(database_url: &str, driver: &str) {
     dropped::dropped_requests_leave_no_transaction(&app, pool, driver).await;
     // The answers to a masked form, on this server's column types.
     masked::create_tables(pool).await;
+    masked_values::create_table(pool).await;
     masked::a_form_saved_as_rendered_keeps_every_stored_value(pool).await;
     masked::a_masked_number_becomes_neither_null_nor_zero(pool).await;
     masked::a_changed_value_that_still_holds_masked_text_is_refused(pool).await;
@@ -218,6 +220,11 @@ pub async fn exercise(database_url: &str, driver: &str) {
     masked::another_tenants_record_is_not_found(pool).await;
     masked::asterisks_are_ordinary_text_without_masking(pool).await;
     masked::a_masked_record_key_never_reaches_another_record(pool).await;
+    masked_values::partly_edited_single_line_values_are_refused(pool).await;
+    masked_values::asterisks_beside_a_masked_value_are_ordinary_text(pool).await;
+    masked_values::a_stored_literal_does_not_stand_in_for_a_masked_address(pool).await;
+    masked_values::a_new_record_with_masked_text_is_refused(pool).await;
+    masked_values::masked_options_are_kept_only_when_they_name_the_stored_one(pool).await;
 }
 
 /// NEXUS-05 and NX2-04: numbers, relations and both Boolean column shapes

@@ -787,8 +787,8 @@ or `0`.
 
 - *Rullst Nexus* handles its own forms (since 13.1.0-rc.2): a value that comes
   back as the masked page showed it leaves the stored value unchanged, and an
-  edited value that still holds masked text is refused with `422`. See
-  [Nexus and response masking](4-rullst-nexus.md#response-masking).
+  edited value or a new record that still holds masked text is refused with
+  `422`. See [Nexus and response masking](4-rullst-nexus.md#response-masking).
 - *The code Rullst generates* renders no stored value into an editable field,
   so it needs no change. Fields you add to it do.
 - *Your own forms and JSON endpoints* need the check in the handler. While
@@ -811,15 +811,24 @@ match review {
 ```
 
   Call it before validating the value, and only with the row the user may
-  edit. Show a long number in a text input, or leave the field out of the
+  edit. For a new row, or a form shown again without a stored value, pass
+  `""` as the stored text. Show a long number in a text input, or leave the field out of the
   form. On an earlier version, keep e-mail addresses and long numbers out of
   edit forms, or leave masking off and redact fields in your own serializers.
 
 `review` treats as masked text what the masker writes: asterisks directly
 before the `@` of an address, or at least nine asterisks and four digits.
 While masking is active such text cannot be told from text the user typed on
-purpose, so a new value like `a**@example.com` is refused. If a user deletes
-some of the masked text and leaves less than that, the rest is stored.
+purpose, so a new value like `a**@example.com` is refused. Asterisks that the
+stored value already holds are accepted only while they can be told from
+masked text: if the page showed the same masked text more often than the
+stored value contains it, an edited value that holds it is refused.
+
+If a user deletes or replaces so much of a masked value that less than that is
+left (`a**nna@example.com`, `a**@localhost`, `********0123`), `review` answers
+`Store`. For a field that holds one address or number and no asterisk of its
+own, also refuse a submitted value that contains `*`. Nexus does so for every
+field except textarea and JSON fields.
 
 **Identifiers.** Any 13 or more digits with at most two spaces or hyphens
 between them match, whatever they mean: row IDs of 13 digits or more, and by

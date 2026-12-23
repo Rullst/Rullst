@@ -136,7 +136,20 @@ reach the panel as asterisks, in the list and in the edit form. Since
   nothing else was submitted, nothing is written or audited.
 - An edited value that still holds masked text, such as a note with an address
   in it, is refused with `422` and nothing is saved: enter the full address or
-  number, or remove it. So is new text that looks like masked text.
+  number, or remove it. So is text in a new record that looks like masked
+  text, the key included and a password field excepted.
+- In a single-line field, any asterisk is refused when the stored value has
+  none and was masked, for example `a**nna@example.com` or `********0123`.
+  Textarea and JSON fields are free text, so they refuse only what still looks
+  masked: asterisks directly before the `@` of an address, or at least nine
+  asterisks and four digits. **If an administrator deletes or replaces so much
+  of a masked value there that neither is left, the rest is saved and the
+  original value is lost.**
+- Options of an enum field are masked too. The panel sends only the fields
+  that were changed, so other fields can be saved whatever the enum holds. A
+  masked option cannot be chosen: `422`. A client that posts the complete form
+  keeps the stored option if no other option looks the same once masked;
+  otherwise that is also a `422`, and it must leave the field out.
 - A number that is masked is shown in a text input; a number input would show
   it as empty.
 - A record whose key has 13 or more digits cannot be opened, changed, deleted
@@ -144,6 +157,11 @@ reach the panel as asterisks, in the list and in the edit form. Since
   are answered with `422`, never with another record. A record whose key is an
   e-mail address can be opened and changed, because masking does not recognize
   the URL-encoded address in the link, but not deleted or selected.
+
+This applies to the router that `Nexus::try_build` returns. The crate's
+handler functions, such as `nexus_update_record`, do not know that the
+response is masked when an application mounts them on a router of its own:
+they then store the asterisks.
 
 See
 [masked edit forms and identifiers](security-layers.md#masked-edit-forms-and-identifiers)

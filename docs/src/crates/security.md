@@ -458,9 +458,12 @@ The strict CSP needs no exception. Hide the extra field in your stylesheet:
 - **PII masking.** With `[security] enable_pii_masking = true`, staging and
   production also mask e-mail addresses and long digit runs in the text shown
   again (13 or more digits with at most two spaces or hyphens between them,
-  which includes `+55 11 99999-0000`): the person must type them again, or the
-  masked form is what you store. The token has no digits, so masking leaves it
-  unchanged.
+  which includes `+55 11 99999-0000`), and the person must type them again. To
+  refuse a message that still holds the masked form instead of storing it,
+  call `PiiMasking::review("", &form.message)` and show the form again for
+  `MaskedInput::Refuse`
+  ([masked edit forms](../security-layers.md#masked-edit-forms-and-identifiers)).
+  The token has no digits, so masking leaves it unchanged.
 - **Clocks and caches.** A time stamp later than the server's clock (the clock
   stepped back, or two instances disagree) is `Suspicious(IssuedInFuture)`,
   and a difference between instances counts towards the age. Do not let a

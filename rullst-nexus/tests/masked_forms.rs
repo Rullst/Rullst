@@ -1,9 +1,12 @@
 //! Edit forms under Core's response masking, on SQLite. The scenarios are in
-//! `sql_matrix/masked.rs`, which the Docker matrix also runs.
+//! `sql_matrix/masked.rs` and `masked_values.rs`, which the Docker matrix also
+//! runs.
 #![cfg(not(any(feature = "strict-postgres", feature = "strict-mysql")))]
 
 #[path = "sql_matrix/masked.rs"]
 mod masked;
+#[path = "sql_matrix/masked_values.rs"]
+mod masked_values;
 mod support;
 
 use rullst_orm::{Orm, RullstPool};
@@ -20,7 +23,9 @@ async fn pool() -> &'static RullstPool {
             Orm::init_with_options("sqlite::memory:", 1, 10)
                 .await
                 .expect("isolated single-connection database");
-            masked::create_tables(Orm::try_pool().expect("pool")).await;
+            let pool = Orm::try_pool().expect("pool");
+            masked::create_tables(pool).await;
+            masked_values::create_table(pool).await;
         })
         .await;
     Orm::try_pool().expect("initialized test pool")
@@ -77,5 +82,41 @@ fn asterisks_are_ordinary_text_without_masking() {
 fn a_masked_record_key_never_reaches_another_record() {
     RUNTIME.block_on(async {
         masked::a_masked_record_key_never_reaches_another_record(pool().await).await
+    });
+}
+
+#[test]
+fn partly_edited_single_line_values_are_refused() {
+    RUNTIME.block_on(async {
+        masked_values::partly_edited_single_line_values_are_refused(pool().await).await
+    });
+}
+
+#[test]
+fn asterisks_beside_a_masked_value_are_ordinary_text() {
+    RUNTIME.block_on(async {
+        masked_values::asterisks_beside_a_masked_value_are_ordinary_text(pool().await).await
+    });
+}
+
+#[test]
+fn a_stored_literal_does_not_stand_in_for_a_masked_address() {
+    RUNTIME.block_on(async {
+        masked_values::a_stored_literal_does_not_stand_in_for_a_masked_address(pool().await).await
+    });
+}
+
+#[test]
+fn a_new_record_with_masked_text_is_refused() {
+    RUNTIME.block_on(async {
+        masked_values::a_new_record_with_masked_text_is_refused(pool().await).await
+    });
+}
+
+#[test]
+fn masked_options_are_kept_only_when_they_name_the_stored_one() {
+    RUNTIME.block_on(async {
+        masked_values::masked_options_are_kept_only_when_they_name_the_stored_one(pool().await)
+            .await
     });
 }

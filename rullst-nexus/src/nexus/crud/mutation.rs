@@ -13,7 +13,9 @@ use super::form::RecordFormError;
 use super::handlers::tenant_for_entry;
 use super::input::{FormInputError, FormMode, ValidatedFieldValue, validate_form_values};
 use super::key::{RecordKey, key_predicate, record_address};
-use super::masked::{MASKED_KEY, ReviewError, drop_masked_values, is_masked_address};
+use super::masked::{
+    MASKED_KEY, ReviewError, drop_masked_values, is_masked_address, refuse_masked_values,
+};
 use super::query::sanitize_identifier;
 use crate::nexus::audit::{MutationAudit, append_mutation, auditable_record_key, correlation_id};
 use crate::nexus::{NexusPrincipal, NexusState, RegistryEntry};
@@ -31,6 +33,9 @@ pub(super) async fn create_record(
         Ok(value) => value,
         Err(error) => return error.into_response(),
     };
+    if let Err(error) = refuse_masked_values(entry, &data_vec) {
+        return invalid_form_response(entry, error);
+    }
     let data = match validate_form_values(entry, data_vec, FormMode::Create) {
         Ok(data) => data,
         Err(error) => return invalid_form_response(entry, error),

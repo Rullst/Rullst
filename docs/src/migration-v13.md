@@ -2489,7 +2489,8 @@ These WAF changes apply to every application, whatever `behavior` says:
   edit forms, and a handler that saves them stores the asterisks. Nexus now
   handles its own forms. In your own update handlers take
   `Option<Extension<PiiMasking>>` and call `review` for each e-mail address,
-  long number or free text, as in
+  long number or free text, and in create handlers with `""` as the stored
+  text, as in
   [masked edit forms](security-layers.md#masked-edit-forms-and-identifiers).
   Check rows edited while masking was on for values such as
   `a**@example.com` or `*********0123`: the original value is not recoverable
