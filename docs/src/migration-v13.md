@@ -2315,14 +2315,18 @@ records one you have checked.
      `.map(Some)` before `.map_err(unavailable)`. A project without the
      session registry (no `start_session` in
      `src/middlewares/auth_middleware.rs`) takes the new `account.rs` but
-     keeps the last expression of its own `sign_in_cookie`, with the same
-     `.map(Some)`.
+     replaces the last expression of `sign_in_cookie` with the last two
+     statements of its own function: `let epoch = user.current_session_epoch()…`
+     and the cookie, with the same `.map(Some)`.
   3. In `src/controllers/mfa.rs` add `pub use challenge::second_step_at;` and
      `pub use challenge::verify_step_up;`, call `verify_step_up` instead of
      `verify_second_factor` in `disable`, and copy the two calls of
      `account::sign_in_cookie` in `confirm` and `challenge_submit`, with the
-     `match` around each, from the new file. Call `verify_step_up` in your
-     own step-up checks too.
+     `match` around each, from the new file, and the line
+     `let epoch = Some(challenge.epoch);` above the second. If your `confirm`
+     has no `headers: HeaderMap` parameter (projects made before
+     13.0.0-alpha.6), add it as in the new file. Call `verify_step_up` in
+     your own step-up checks too.
   4. In `login_submit` of `src/controllers/auth_controller.rs` change
      `mfa::second_step(user.id, "/dashboard")` to
      `mfa::second_step_at(user.id, user.session_epoch, "/dashboard")`, and in
