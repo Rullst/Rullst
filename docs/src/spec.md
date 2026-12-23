@@ -260,7 +260,10 @@ keep no digest of the deleted title or description. Provider backups/cache erasu
 Creation is journaled before remote dispatch. Bunny's documented creation API
 does not supply an idempotency key: ambiguous creation must reconcile a persisted
 random opaque creation marker, never blindly retry or claim exactly-once remote
-creation. Updates/deletion are reconciled against authoritative reads; a
+creation. A first create whose connection never opened reached no provider, so
+since 13.1 its lease ends at once and the next management call sends it
+(`VideoProvider::create_reporting_unsent`; a provider that does not implement
+it keeps the search-only rule). Updates/deletion are reconciled against authoritative reads; a
 metadata update writes and verifies the same documented `description` meta tag,
 never Bunny's separate top-level Description that Smart Generate may rewrite.
 A create or update that fails for a non-transient reason (definitive refusal,
@@ -1575,6 +1578,19 @@ without it decode unchanged. Applications implement other providers with `MailDr
 built-in drivers' contract with `conformance::check_mail_driver`
 ([Provider conformance kits](provider-conformance.md)).
 
+**13.1 SMTP connection reuse:** `SmtpDriver` opens and closes one connection
+per message unless `with_connection_reuse(SmtpReuse)` or
+`MAIL_SMTP_REUSE_CONNECTIONS=true` turns reuse on. Reuse is bounded by
+`MAIL_SMTP_MAX_CONNECTIONS` (1 to 100, default 3, busy and idle together),
+`MAIL_SMTP_IDLE_SECONDS` (1 to 600, default 30) and
+`MAIL_SMTP_MESSAGES_PER_CONNECTION` (1 to 10,000, default 100); an invalid
+value is `MailError::ConfigError` naming the setting. A reused connection that
+ends before message content was sent is replaced once. After content was being
+sent, the driver must report an error and must not send the message again. A
+failed or cancelled send never returns its connection, changed connection
+settings never use an earlier connection, and a connection is used only on the
+Tokio runtime that opened it.
+
 **12.1 one-time Stripe foundation:** a separate fixed-price `mode=payment`
 contract checks active provider catalog amount/currency before creation and
 binds session, owner, customer, attempt, price and mode. Receipt reads validate
@@ -2340,7 +2356,8 @@ the same server-authoritative controls.
   baseline before the WAF and CSRF (see WAF Body Screening and Rate-Limit
   Order below), and the CSRF middleware withholds its cookie from every
   response that a shared cache may store (see CSRF Cookie on Cacheable
-  Responses below); `apply_security_baseline_shared`
+  Responses below), and the pool that `Server` or Artisan opens has strict
+  transactions (see ORM Transactions); `apply_security_baseline_shared`
   offers the same shared-`Arc` baseline for custom routers, and removes an
   owned `SecurityConfig` that a layer outside it installed, so the innermost
   baseline's configuration is the one its middlewares read;
@@ -4044,6 +4061,91 @@ while portability and semantic review remain the model author's responsibility.
   savepoint rolls back instead of releasing, a managed transaction rolls back
   and returns an error instead of committing, and the ORM pool closes a
   connection returned while SQLx still reports an open transaction.
+* A managed transaction belongs to the task that runs its closure. Work
+  started with `tokio::spawn` or on another thread does not inherit it: its
+  statements commit on their own, also when the transaction rolls back.
+  Concurrent work of one transaction uses `tokio::join!`. Since 13.1.0-rc.2
+  `Orm::ensure_in_transaction` returns `Validation` when no managed
+  transaction is active on the current task and sends no statement, so code
+  that must be atomic with its caller can require one.
+* The database can end the whole transaction because one statement failed.
+  MySQL/MariaDB roll back a deadlock victim (error 1213) and MariaDB 11.6.2
+  and later a snapshot conflict (1020); a lock wait timeout (1205) undoes only
+  its statement unless `innodb_rollback_on_timeout` is on. SQLite does it for
+  `ON CONFLICT ROLLBACK`, a full disk or an I/O error. Since 13.1.0-rc.2 a
+  closure that ignores such an error cannot go on: the next ORM call fails
+  with `DatabaseError` instead of committing on its own, and
+  `Orm::transaction` returns that error instead of `Ok` and discards its
+  `after_commit` callbacks. A deadlock is recognized by its error number: a
+  trigger that signals SQLSTATE 40001 leaves the transaction open.
+* Once the server has already ended the transaction, whether it rolled it back
+  or committed it (MySQL/MariaDB do for DDL), every application gets the
+  error, because later statements would be stored on their own; where the
+  database stores nothing of the transaction, 13.0's `Ok` stays unless
+  transactions are strict.
+* PostgreSQL refuses every statement after any error and answers `COMMIT` with
+  a rollback. Later saves, deletes, restores and nested transactions in the
+  closure fail before they are sent. Each would open a savepoint in the
+  closure's transaction, and when a `SAVEPOINT` fails, SQLx also rolls back
+  the transaction around it, so later statements would commit on their own.
+  `Orm::raw`, `execute_query!` and `dispatch_executor!` still send
+  their statement, which PostgreSQL refuses unless it is a
+  `ROLLBACK TO SAVEPOINT`, which repairs the transaction, or ends it. With
+  strict transactions `Orm::raw` refuses the latter.
+  A transaction that SQLx rolled back for a savepoint opened on the shared
+  handle fails for every application too. A closure that ignores the error and
+  returns `Ok` gets `Ok`, as in 13.0, and since 13.1.0-rc.2 a warning. With strict transactions
+  (`[app] behavior = "13.1"`, `OrmConfig::with_strict_transactions(true)` or
+  `Orm::set_strict_transactions(true)`; off by default) it gets
+  `DatabaseError`, which names the constraint or SQLSTATE and the ways to go
+  on after an expected error: a nested `Orm::transaction` or `ON CONFLICT`.
+  An error rolled back with a savepoint (a nested `Orm::transaction`) leaves
+  the transaction usable on every database.
+* Strict transactions also make `Orm::raw` return `Validation` for `COMMIT`,
+  `ROLLBACK`, `END`, `ABORT`, PostgreSQL's `PREPARE TRANSACTION` and, on
+  MySQL/MariaDB, `BEGIN` and `START TRANSACTION` inside a managed transaction,
+  before sending them; that transaction then refuses later ORM calls and rolls
+  back even if the closure returns `Ok`. The statement is found behind
+  comments (nested on PostgreSQL, `#` and `/*! */` on MySQL/MariaDB) and in
+  each statement of a SQLite text. Savepoint statements and MariaDB's
+  `BEGIN NOT ATOMIC` stay available. Without the switch such a statement runs
+  as in 13.0, with one warning for each transaction, whose later statements
+  are no longer checked.
+* A transaction is checked only after one of its statements failed, at two
+  round trips on MySQL/MariaDB (for `HY000` errors and SQLSTATE class 40; a
+  deadlock needs none) and one on SQLite and PostgreSQL, where an aborted
+  transaction is asked again before each later call that the ORM refuses
+  itself. The `#[rullst_orm::test]` sandbox has the same checks.
+* `execute_query!` and `dispatch_executor!` receive an SQLx query, whose text
+  SQLx does not let them read, so they send transaction control even when
+  transactions are strict. A strict transaction whose closure used one of them
+  therefore asks the database once more before its commit whether the
+  transaction is still open (two round trips on MySQL/MariaDB, one elsewhere).
+  If a `COMMIT`, a `ROLLBACK` or, on MySQL/MariaDB, DDL has ended it, the call
+  returns `DatabaseError` instead of `Ok`; later statements may already be
+  stored on their own. The ORM's own calls and transactions that are not
+  strict have no such cost.
+* On MySQL/MariaDB the DDL of a migration with `within_transaction()` commits
+  the runner's transaction, which looks the same as a lost one. Such a
+  migration is therefore exempt from that question, and an error its `up()`
+  or `down()` ignores counts only if it is a deadlock (1213) or a snapshot
+  conflict (1020). A `COMMIT` or `ROLLBACK` it sends through the two macros is
+  not reported there, even if work before it was lost. A migration without
+  `within_transaction()` that opens its own `Orm::transaction` is not exempt:
+  with strict transactions, DDL through a macro in it returns the error.
+* Not detected, with strict transactions either: transaction control sent with
+  SQLx on the shared handle, and `COMMIT AND CHAIN` or `ROLLBACK AND CHAIN`
+  through the two macros, which leave a new transaction open; an error of
+  a statement run with SQLx on the shared handle that is never converted to
+  `rullst_orm::Error`; a lock wait timeout on MariaDB with
+  `innodb_rollback_on_timeout` on (MariaDB still reports an open transaction);
+  and, until a later statement fails, statements that commit implicitly or
+  from inside, such as DDL through `Schema` or `Orm::raw` and
+  `SET autocommit = 1` on MySQL/MariaDB, a compound statement or a `CALL`.
+  After a deadlock, a statement run with SQLx on the shared handle still
+  commits on its own, also when `Orm::transaction` then returns the error.
+  Transactions from `Orm::begin_transaction`, which the caller ends, are not
+  checked; use `Orm::transaction` for these guarantees.
 * Dropping `Orm::begin_transaction`, `Orm::transaction` or a generated
   `save()`/`delete()` while its `BEGIN` waits for the server (a disconnected
   client, a timeout layer, a `select!`) never returns the connection to the
@@ -5342,7 +5444,7 @@ provider](capital-custom-provider.md)); the
 
 ### 8.1. Ed25519 OTA Firmware Gate
 * **Firmware Verification:** Strict Ed25519 signature validation over a cryptographic manifest `[target, version, rollback_counter, firmware_len, firmware_sha256]`. Since 13.0.0-alpha.5 `OtaManager::begin_update` checks the target, the counter and the signature before any image byte and returns an `OtaImageVerifier` that hashes the image chunk by chunk and checks its length and digest in `finish`; `verify_update` runs the same checks on one slice. A device builds the manifest from received fields (`OtaManifest::new`) or parses the canonical signing bytes (`OtaManifest::from_signing_bytes`), so it hashes the image once and never needs it as one slice.
-* **Anti-Rollback Protection:** Verification rejects any counter lower than or equal to the state loaded into the manager. The recommended `RollbackCounterStore` path additionally performs an exact compare-and-set and may report success only after a strictly increasing value is durably committed across reset. A retry of the same verified manifest after an ambiguous store failure completes only when the store reports, and a fresh load confirms, exactly that manifest's counter; an equal stored counter without such an earlier attempt remains a conflict. Atomicity, integrity, wear-leveling and power-loss behavior are obligations of the caller's platform adapter and require hardware-specific evidence.
+* **Anti-Rollback Protection:** Verification rejects any counter lower than or equal to the state loaded into the manager. The recommended `RollbackCounterStore` path additionally performs an exact compare-and-set and may report success only after a strictly increasing value is durably committed across reset. A retry of the same verified manifest after an ambiguous store failure completes only when the store reports, and a fresh load confirms, exactly that manifest's counter; an equal stored counter without such an earlier attempt remains a conflict, and so does a retry when the store recorded another manifest with that counter (13.1). Since 13.1, a store that also records the committed manifest's SHA-256 in the same transition (`compare_and_set_with_manifest`, `load_committed_manifest`; the defaults record nothing) lets `OtaManager::resume_committed_update` finish, after a power loss before the bootloader switch, exactly that manifest: target, strict signature, counter and image are checked again, and the commit moves no counter. Atomicity, integrity, wear-leveling and power-loss behavior are obligations of the caller's platform adapter and require hardware-specific evidence.
 * **Commit Invariant:** In-memory partition selection and store-backed counter commit are blocked until full cryptographic verification succeeds. `verified_target_partition` exposes the inactive bank (opposite `current_partition`) for platform flash/read-back before commit. The v13 `new_with_running_partition` constructor takes the bank the bootloader started, while the older constructors assume `PartitionA` and require platform code to call `with_running_partition` (13.0.0-alpha.5), which also discards an update verified for the other bank; since 13.0.0-alpha.5 `current_partition()`, `status()` and `firmware_version()` read the manager's state, whose fields are private. A commit selects the other bank for the next boot but does not change `current_partition()`, so an update verified again before reboot never targets the running bank. The compatibility `commit_verified_update` path is process-local and does not claim persistence, flash or bootloader control.
 
 ### 8.2. Embedded Sensor Frames (`#![no_std]`)
@@ -5391,7 +5493,8 @@ provider](capital-custom-provider.md)); the
   metric 1–64 bytes of `[A-Za-z0-9._-]`, finite value, timestamp at most
   5 minutes ahead and 24 hours old (both configurable), per-device fixed-window
   rate (120/min; `429` with `Retry-After`) with state for at most 10,000
-  devices, and an optional `X-Rullst-Firmware` header (1–64 printable ASCII).
+  devices per window (since 13.1 1–100,000 with `with_max_tracked_devices`; a
+  further device gets `429` until a window ends), and an optional `X-Rullst-Firmware` header (1–64 printable ASCII).
   Every refusal is an `IngestError` with a stable code, a JSON body and
   `Cache-Control: no-store`.
 * **Directories:** `MemoryDeviceDirectory` (process memory, for tests and

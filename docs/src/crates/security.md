@@ -135,12 +135,13 @@ a client that rotates /64s inside its allocation from filling the
   in code and mount it with `peer_rate_limit_middleware`:
 
   ```rust
+  use rullst::web::axum::Router;
   use rullst_security::{PeerRateLimiter, RateLimitError, peer_rate_limit_middleware};
 
-  fn limited(app: axum::Router) -> Result<axum::Router, RateLimitError> {
+  fn limited(app: Router) -> Result<Router, RateLimitError> {
       // Or `PeerRateLimiter::from_security_config(&config.security)?`.
       let limiter = PeerRateLimiter::new().try_with_ipv6_48_per_minute(960)?;
-      Ok(app.layer(axum::middleware::from_fn(move |req, next| {
+      Ok(app.layer(rullst::middleware::from_fn(move |req, next| {
           peer_rate_limit_middleware(limiter.clone(), req, next)
       })))
   }

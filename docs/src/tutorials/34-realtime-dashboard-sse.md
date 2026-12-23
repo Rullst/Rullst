@@ -116,7 +116,7 @@ async fn events(State(dashboard): State<Dashboard>) -> Response {
 }
 
 pub fn dashboard_routes(dashboard: Dashboard) -> rullst::Router {
-    let routes = axum::Router::new()
+    let routes = rullst::web::axum::Router::new()
         .route("/dashboard", get(page))
         .route("/dashboard/events", get(events))
         .with_state(dashboard);

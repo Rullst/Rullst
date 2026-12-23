@@ -43,7 +43,7 @@ pub fn generate_pluck_methods(parsed: &ParsedModel) -> TokenStream {
                     "pluck_string() cannot decode nullable encrypted column `{}`; load the model instead", column
                 )));
             }
-            let rows = rullst_orm::dispatch_executor!(read_pool, |executor| {
+            let rows = rullst_orm::dispatch_executor!(@orm read_pool, |executor| {
                 self.pluck_strings_with_executor(column, executor).await
             })?;
             // Envelopes are bound to the declared column name, whatever case
@@ -64,7 +64,7 @@ pub fn generate_pluck_methods(parsed: &ParsedModel) -> TokenStream {
                     "pluck_i32() cannot decode encrypted column `{}`; load the model instead", column
                 )));
             }
-            rullst_orm::dispatch_executor!(read_pool, |executor| {
+            rullst_orm::dispatch_executor!(@orm read_pool, |executor| {
                 self.pluck_integers_with_executor(column, executor).await
             })
         }

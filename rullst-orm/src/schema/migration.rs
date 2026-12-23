@@ -342,7 +342,7 @@ async fn run_pending_migrations(
                     Box::pin(async move {
                         crate::__transaction_access::run_migration(name, m.up()).await?;
                         let record = sqlx::query(tracking_sql).bind(name).bind(next_batch);
-                        crate::execute_query!(record, execute, pool)?;
+                        crate::execute_query!(@orm record, execute, pool)?;
                         Ok::<(), Error>(())
                     })
                 })
@@ -436,7 +436,7 @@ async fn rollback_last_batch(
                     Box::pin(async move {
                         crate::__transaction_access::run_migration(m.name(), m.down()).await?;
                         let forget = sqlx::query(forget_sql).bind(recorded);
-                        crate::execute_query!(forget, execute, pool)?;
+                        crate::execute_query!(@orm forget, execute, pool)?;
                         Ok::<(), Error>(())
                     })
                 })

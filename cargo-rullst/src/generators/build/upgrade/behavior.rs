@@ -238,7 +238,7 @@ impl BehaviorUpgradeSummary {
 }
 
 /// What `behavior = "13.1"` changes, as `cargo rullst upgrade` prints it.
-const OPT_IN_CHANGES: [(&str, &str); 5] = [
+const OPT_IN_CHANGES: [(&str, &str); 6] = [
     (
         "13.1",
         "release builds refuse to start unless RULLST_ENV, APP_ENV, or [app].env is set",
@@ -258,6 +258,10 @@ const OPT_IN_CHANGES: [(&str, &str); 5] = [
     (
         "13.1",
         "the CSRF middleware no longer sets its rullst_csrf cookie on a response that a shared cache may store, one whose Cache-Control has neither no-store nor private (max-age=300 or no-cache alone, not only public or s-maxage): a page that renders a form for a first-time visitor keeps the default no-store or sets private, or its form is refused with 403",
+    ),
+    (
+        "13.1",
+        "strict ORM transactions for the pool that Server or Artisan opens: on PostgreSQL, Orm::transaction returns an error instead of Ok when its closure ignored a failed statement (a duplicate it caught, an optional read), because PostgreSQL stored nothing; run a statement that may fail in a nested Orm::transaction or use INSERT ... ON CONFLICT. Orm::raw refuses COMMIT, ROLLBACK and, on MySQL/MariaDB, BEGIN inside the closure. 13.1 logs a warning for both without the setting",
     ),
 ];
 

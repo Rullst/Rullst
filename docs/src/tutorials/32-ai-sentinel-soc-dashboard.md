@@ -11,7 +11,7 @@ production. This example composes the `rullst-security` layers on a plain Axum
 router:
 
 ```rust,no_run
-use axum::Router;
+use rullst::web::axum::Router;
 use rullst_security::{CspSecurityLayer, HoneypotLayer, HoneypotState, RaspSecurityLayer};
 use std::net::SocketAddr;
 
@@ -23,7 +23,7 @@ let app = Router::new()
     .layer(HoneypotLayer::new(HoneypotState::default()));
 
 let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;
-axum::serve(
+rullst::web::axum::serve(
     listener,
     app.into_make_service_with_connect_info::<SocketAddr>(),
 )

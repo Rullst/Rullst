@@ -42,7 +42,7 @@ impl Schema {
         let mut query_builder = sqlx::query_builder::QueryBuilder::new("");
         query_builder.push(&sql);
         let query = query_builder.build();
-        crate::execute_query!(query, execute, pool)?;
+        crate::execute_query!(@orm query, execute, pool)?;
         Ok(())
     }
 
@@ -60,7 +60,7 @@ impl Schema {
         }
         let sql = format!("DROP TYPE IF EXISTS \"{}\";", definition.type_name);
         let query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()));
-        crate::execute_query!(query, execute, pool)?;
+        crate::execute_query!(@orm query, execute, pool)?;
         Ok(())
     }
 }
@@ -92,7 +92,7 @@ pub(super) async fn prepare_postgres_enums(
 pub(super) async fn execute_statements(statements: &[String]) -> Result<(), Error> {
     for sql in statements {
         let query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()));
-        crate::execute_query!(query, execute, pool)?;
+        crate::execute_query!(@orm query, execute, pool)?;
     }
     Ok(())
 }
@@ -126,13 +126,13 @@ async fn ensure_postgres_enum(definition: &NativeEnumDefinition) -> Result<(), E
     // The type, its drift check and the table that uses it share the
     // task-scoped transaction when one is active.
     let create = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()));
-    crate::execute_query!(create, execute, pool)?;
+    crate::execute_query!(@orm create, execute, pool)?;
 
     let labels = sqlx::query_as::<_, (String,)>(
         "SELECT e.enumlabel::TEXT FROM pg_type AS t JOIN pg_enum AS e ON e.enumtypid = t.oid WHERE t.typname = $1 AND pg_type_is_visible(t.oid) ORDER BY e.enumsortorder",
     )
     .bind(definition.type_name);
-    let actual = crate::execute_query!(labels, fetch_all, pool)?
+    let actual = crate::execute_query!(@orm labels, fetch_all, pool)?
         .into_iter()
         .map(|(label,)| label)
         .collect::<Vec<_>>();
