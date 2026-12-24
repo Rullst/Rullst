@@ -95,9 +95,10 @@ impl RealtimeSseConfig {
     /// [`Self::with_reconnect_delay`], so the route checks the session and
     /// authorization again.
     ///
-    /// When the client is not reading at that time and the connection's send
-    /// buffer is full, [`crate::Server`] closes the connection instead (since
-    /// 13.1.0, over HTTP/1.1; not in the development hot-reload server).
+    /// When the connection is still waiting to write at that time, because the
+    /// client stopped reading or reads slower than the stream sends,
+    /// [`crate::Server`] closes it instead, without the stream's last bytes
+    /// (since 13.1.0, over HTTP/1.1; not in the development hot-reload server).
     /// Without `Server`, for example under `axum::serve`, such a stream stays
     /// open until its client reads again or disconnects.
     pub fn with_max_lifetime(mut self, lifetime: Duration) -> Self {

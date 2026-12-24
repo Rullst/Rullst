@@ -1853,8 +1853,9 @@ while the connection's send buffer is full. Since 13.1.0 `Server` therefore
 closes, over HTTP/1.1, a connection that is waiting to write when its
 stream's maximum lifetime ends (`server/limits/stream_end.rs`), so a client
 that stopped reading no longer keeps its stream, its place in the connection
-count and its socket for as long as it stays connected. Such a client sees
-the connection close without the final chunk. `shutdown()`, revalidation and
+count and its socket for as long as it stays connected. Such a client, and
+one that reads slower than the stream sends, sees the connection close
+without the stream's last bytes and final chunk. `shutdown()`, revalidation and
 a queue that ran over do not reach a stream while its client is not reading:
 it ends at its lifetime, or earlier with `[server]
 response_write_timeout_seconds` or, in a shutdown, with
@@ -2272,8 +2273,8 @@ the same server-authoritative controls.
   that names it, never an error. Other tables, unknown tables and `[app]` are
   not checked. With none of the five settings
   set, `Server` serves with `axum::serve`, whose connections it only closes
-  itself at the end of a server-sent event stream that is not being read
-  (since 13.1.0, see `RealtimeSseConfig`). With any of them
+  itself when it is still waiting to write at the end of a server-sent event
+  stream (since 13.1.0, see `RealtimeSseConfig`). With any of them
   set it accepts connections with its own loop (`server/limits/connections.rs`),
   which speaks HTTP/1.1 with upgrades only: `axum::serve` also answers a
   client that opens with the HTTP/2 preface (HTTP/2 over cleartext) when the

@@ -225,11 +225,12 @@ about one second of updates every 30 minutes and the next fragment corrects
 it. htmx reports each such reconnect with an `htmx:sseError` event, which it
 also logs to the browser console, followed by `htmx:sseOpen`.
 
-A client can also stop reading while it stays connected. Once the socket's
-buffers are full, the server cannot send it the end of the stream. Since
-13.1.0 `Server` closes such a connection when the stream's lifetime ends
-(over HTTP/1.1, not in the development hot-reload server), so it does not
-keep one of the `with_max_connections` places longer than that. Until then
+A client can also stop reading while it stays connected, or read slower than
+the stream sends. Once the socket's buffers are full, the server cannot send
+it the end of the stream. Since 13.1.0 `Server` closes a connection that is
+still waiting to write when the stream's lifetime ends, without the stream's
+last bytes (over HTTP/1.1, not in the development hot-reload server), so it
+does not keep one of the `with_max_connections` places longer than that. Until then
 `shutdown()` and revalidation do not reach it either. To close it earlier, set
 [`[server] response_write_timeout_seconds`](../security-layers.md#connection-and-request-limits).
 
