@@ -6,10 +6,10 @@ use crate::sql_conflict::{Failure, finish, repeat_conflicts};
 use rullst_orm::sqlx::{self, Any, AnyPool, Row, Transaction, any::AnyPoolOptions};
 use std::time::Duration;
 
+#[cfg(any(feature = "axum", feature = "actix", test))]
+mod release;
 mod statements;
 
-#[cfg(any(feature = "axum", feature = "actix", test))]
-use statements::delete_claim_sql;
 use statements::{
     active_count_sql, claim_expiry_index_sql, claim_schema_sql, config_schema_sql,
     contains_claim_sql, delete_expired_sql, insert_claim_sql, insert_config_sql,
@@ -98,6 +98,12 @@ impl SqlWebhookReplayStore {
     }
 
     /// Wraps a caller-created pool after validating the immutable store profile.
+    ///
+    /// Give a MySQL or MariaDB pool the release hook that [`Self::connect`] and `Orm::init*`
+    /// install, or use the pool of `Orm::pool()`: an `after_release` that runs
+    /// `sqlx::Connection::flush` under a time limit and returns its error. Without
+    /// it, a call cancelled at the wrong moment (a request that timed out, for
+    /// example) can leave its connection waiting for ever, and the pool runs out.
     pub fn from_pool(
         pool: AnyPool,
         backend: SqlWebhookBackend,
@@ -205,30 +211,6 @@ impl SqlWebhookReplayStore {
         let key = payload_key(provider, payload);
         let accepted_at = self.record_key(provider, &key).await?;
         Ok((key, accepted_at))
-    }
-
-    /// Deletes the claim of `key` recorded at `accepted_at`; a later claim of
-    /// the same key, recorded after this one expired, stays.
-    #[cfg(any(feature = "axum", feature = "actix", test))]
-    pub(super) async fn release_claim(
-        &self,
-        provider: &str,
-        key: &str,
-        accepted_at: u64,
-    ) -> Result<(), CapitalError> {
-        let accepted_at = to_i64(accepted_at)?;
-        // One statement that commits by itself: only a deadlock can refuse it.
-        repeat_conflicts(|_| async {
-            sqlx::query(delete_claim_sql(self.backend))
-                .bind(provider)
-                .bind(key)
-                .bind(accepted_at)
-                .execute(&self.pool)
-                .await
-                .map_err(self.during())?;
-            Ok(())
-        })
-        .await
     }
 
     /// Persists a replay claim in a caller-owned transaction.
