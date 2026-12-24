@@ -82,14 +82,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let router = router()?;
 
     #[cfg(debug_assertions)]
-    {
-        rullst::runtime::spawn(async {
-            if let Err(error) = rullst::studio::run_studio(5555).await {
-                eprintln!("Rullst Studio could not start: {error}");
-            }
-        });
-        println!("📊 Rullst Studio running on http://127.0.0.1:5555");
-    }
+    rullst::runtime::spawn(async {
+        // It prints its address once it listens there.
+        if let Err(error) = rullst::studio::run_studio(5555).await {
+            eprintln!("Rullst Studio could not start: {error}");
+        }
+    });
     println!("🚀 SaaS server starting on port 3000...");
     Server::new(router)
         // Stripe deliveries are authenticated before the WAF reads their body.
