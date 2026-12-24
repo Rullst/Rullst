@@ -5782,9 +5782,11 @@ provider](capital-custom-provider.md)); the
   the thread it holds. The verdicts are those of the synchronous check. The
   messages of a request count together and are read in one hand-over for each
   pass; a built-in provider's own pass is a second one. At most one reading
-  per available CPU runs at a time in a process. Of the others the shortest is
-  read first, and every fourth reading is the oldest one that waits, so no
-  text is passed over without end. A call that waits owns no place, also when
+  per available CPU runs at a time in a process. A text
+  that waits is due 150 microseconds per byte after it arrives, at most ten
+  seconds, and what is due first is read first: a short text goes before a
+  longer one that arrived shortly before it, and no text waits for one that
+  arrives more than ten seconds after it. A call that waits owns no place, also when
   its program does not poll it. The wait has no limit of its own: dropping the
   call, or cancelling a stream (`StreamingAiClient` and the built-in
   providers' `stream_chat`) or an evaluation, ends it. Each call that waits

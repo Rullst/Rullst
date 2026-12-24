@@ -18,9 +18,9 @@ use std::sync::LazyLock;
 pub(crate) const INLINE_BYTES: usize = 2 * 1024;
 
 /// Readings at once, one per CPU: more would add memory and no throughput.
-/// Of those that wait, the shortest text goes first, within the queue's bound,
-/// so an ordinary prompt does not wait for every slow one before it. Each
-/// holds a copy of its text: it is read without its caller.
+/// Of those that wait, a short text goes before a longer one that arrived up to
+/// ten seconds earlier, so an ordinary prompt does not wait for every slow one
+/// before it. Each holds a copy of its text: it is read without its caller.
 static READINGS: LazyLock<WorkQueue> =
     LazyLock::new(|| WorkQueue::new("rullst-ai-guardrail", reading_places()));
 

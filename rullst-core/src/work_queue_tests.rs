@@ -76,6 +76,8 @@ async fn order(weights: &[usize]) -> Vec<usize> {
         assert!(poll!(&mut call).is_pending());
         calls.push(call);
     }
+    // Work due at the same instant keeps its order through its number.
+    assert_eq!(queue.lock().arrived, 1 + weights.len() as u64);
     drop((held, ran));
     for call in calls {
         assert_eq!(answer(call).await, Some(()));
@@ -89,32 +91,48 @@ async fn work_of_one_weight_runs_in_arrival_order() {
 }
 
 #[tokio::test]
-async fn the_lightest_goes_first_and_every_fourth_is_the_oldest() {
-    // The held place was the first take. Three of the lightest follow, the
-    // oldest first among equals, then the oldest of all, and so on.
+async fn the_lightest_goes_first_and_equals_in_arrival_order() {
+    // Their delays differ by seconds.
     assert_eq!(
-        order(&[9, 8, 1, 5, 1, 2, 3, 4, 6, 7]).await,
-        [2, 4, 5, 0, 6, 7, 3, 1, 8, 9]
+        order(&[60_000, 20_000, 0, 40_000, 0, 20_000]).await,
+        [2, 4, 1, 5, 3, 0]
     );
 }
 
+#[test]
+fn a_delay_grows_with_the_weight_up_to_ten_seconds() {
+    assert_eq!(delay(0), Duration::ZERO);
+    assert_eq!(delay(2_000), Duration::from_millis(300));
+    assert_eq!(delay(60_000), Duration::from_secs(9));
+    for heavy in [66_667, 1 << 20, usize::MAX] {
+        assert_eq!(delay(heavy), Duration::from_secs(10));
+    }
+}
+
 #[tokio::test]
-async fn heavy_work_is_reached_however_much_lighter_work_arrives() {
+async fn heavy_work_is_not_passed_by_what_arrives_after_its_delay() {
     let queue = queue(1);
     let held = hold(queue);
-    // Every light work submits the next one before it ends.
-    fn light(queue: &'static WorkQueue, runs: Arc<AtomicUsize>) {
-        if runs.fetch_add(1, Ordering::SeqCst) < 1_000 {
-            queue.submit(0, Box::new(move || light(queue, runs)));
-        }
-    }
-    let runs = Arc::new(AtomicUsize::new(0));
-    light(queue, runs.clone());
-    let mut heavy = pin!(queue.run(usize::MAX, move |_| runs.load(Ordering::SeqCst)));
+    let (ran, order) = channel();
+    let run = |weight, name| {
+        let ran = ran.clone();
+        Box::pin(queue.run(weight, move |_| ran.send(name).unwrap()))
+    };
+    let mut heavy = run(2_000, "heavy");
     assert!(poll!(&mut heavy).is_pending());
+    let mut soon = run(0, "soon");
+    assert!(poll!(&mut soon).is_pending());
+    tokio::time::sleep(delay(2_000)).await;
+    let mut late = run(0, "late");
+    assert!(poll!(&mut late).is_pending());
     drop(held);
-    // One light work was before it.
-    assert!(answer(heavy).await.is_some_and(|runs| runs <= 8));
+    for call in [heavy, soon, late] {
+        assert_eq!(answer(call).await, Some(()));
+    }
+    assert_eq!(
+        order.try_iter().collect::<Vec<_>>(),
+        ["soon", "heavy", "late"]
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -191,28 +209,6 @@ async fn work_whose_caller_left_keeps_its_place_until_it_ends() {
     go_on.send(()).unwrap();
     assert_eq!(told.recv_timeout(LONG), Ok(false));
     assert_eq!(answer(next).await, Some(1));
-}
-
-#[test]
-fn a_thread_that_cannot_start_leaves_the_work_to_another_or_does_it() {
-    let ran = Arc::new(AtomicUsize::new(0));
-    let queue = queue(2);
-    for id in 0..2 {
-        let ran = ran.clone();
-        let work: Work = Box::new(move || {
-            ran.fetch_add(1, Ordering::SeqCst);
-        });
-        queue.lock().waiting.push_back(Waiting {
-            id,
-            weight: 0,
-            work,
-        });
-    }
-    queue.lock().threads = 2;
-    queue.without_a_thread();
-    assert_eq!((ran.load(Ordering::SeqCst), queue.lock().threads), (0, 1));
-    queue.without_a_thread();
-    assert_eq!((ran.load(Ordering::SeqCst), queue.lock().threads), (2, 0));
 }
 
 /// Neither the callers nor the queue need a worker of the runtime.

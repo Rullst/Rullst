@@ -5,8 +5,8 @@
   (clients, built-in providers, `StatefulChat`, `RagPipeline`,
   `AdaptiveAiEvaluator`) read text over 2 KiB, a chat's messages counted
   together, on a thread of its own, at most one per available CPU at a time.
-  Of those that wait, the shortest is read first and every fourth one read is
-  the oldest. The verdicts and the synchronous `AiGuardrails` functions are
+  Of those that wait, a short text is read before a longer one that arrived up
+  to ten seconds earlier. The verdicts and the synchronous `AiGuardrails` functions are
   unchanged.
 - The service that `cargo rullst make:chat-session` generates checks a new
   message and stored instructions on Tokio's blocking pool, for the same

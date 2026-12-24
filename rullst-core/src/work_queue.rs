@@ -15,12 +15,17 @@
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 
-/// The lightest work goes first, except that one take in this many is the
-/// oldest: work with `n` older ones before it is taken after at most
-/// `4 * (n + 1)` takes, however much lighter work keeps arriving.
-const OLDEST_EVERY: u64 = 4;
+/// Work is due this long after it arrives for each unit of its weight, at most
+/// [`LONGEST_DELAY`], and what is due first goes first. So lighter work passes
+/// heavier work that arrived shortly before it, and nothing is passed by work
+/// that arrives more than [`LONGEST_DELAY`] after it.
+const DELAY_PER_WEIGHT: Duration = Duration::from_micros(150);
+
+/// Reached by a weight of about 64 Ki.
+const LONGEST_DELAY: Duration = Duration::from_secs(10);
 
 type Work = Box<dyn FnOnce() + Send>;
 
@@ -33,18 +38,26 @@ pub struct WorkQueue {
 
 #[derive(Default)]
 struct State {
-    /// In arrival order, so sorted by `id`.
-    waiting: VecDeque<Waiting>,
+    /// Sorted by turn.
+    waiting: VecDeque<(Turn, Work)>,
     arrived: u64,
-    taken: u64,
     /// Threads that run work; while work waits there is at least one.
     threads: usize,
 }
 
-struct Waiting {
-    id: u64,
-    weight: usize,
-    work: Work,
+/// When work is due, and its number in arrival order.
+type Turn = (Instant, u64);
+
+impl State {
+    /// Where the work with this turn waits, or where it would.
+    fn position(&self, turn: Turn) -> Result<usize, usize> {
+        self.waiting.binary_search_by_key(&turn, |(turn, _)| *turn)
+    }
+}
+
+fn delay(weight: usize) -> Duration {
+    let weight = u32::try_from(weight).unwrap_or(u32::MAX);
+    DELAY_PER_WEIGHT.saturating_mul(weight).min(LONGEST_DELAY)
 }
 
 impl WorkQueue {
@@ -58,23 +71,23 @@ impl WorkQueue {
         }
     }
 
-    /// Runs `work` on one of the queue's threads. Lighter work goes first,
-    /// within a bound; work of the same `weight` runs in arrival order.
+    /// Runs `work` on one of the queue's threads. Lighter work goes before
+    /// heavier work that arrived up to ten seconds earlier; work of the same
+    /// `weight` runs in arrival order.
     ///
     /// `work` receives a function that tells whether the caller still waits.
     /// A caller dropped before its work starts takes it out of the queue; work
     /// that has started runs to its end and keeps its place until then.
     ///
-    /// `None` when the work did not finish, because it panicked. When no
-    /// thread can be started and none runs, the work that waits runs on the
-    /// calling thread.
+    /// `None` when the work did not finish, because it panicked. When a thread
+    /// cannot be started, the calling thread does its part.
     pub async fn run<T: Send + 'static>(
         &'static self,
         weight: usize,
         work: impl FnOnce(&dyn Fn() -> bool) -> T + Send + 'static,
     ) -> Option<T> {
         let (reply, result) = oneshot::channel();
-        let id = self.submit(
+        let turn = self.submit(
             weight,
             Box::new(move || {
                 let done = work(&|| !reply.is_closed());
@@ -82,37 +95,28 @@ impl WorkQueue {
                 let _ = reply.send(done);
             }),
         );
-        let _caller = Caller { queue: self, id };
+        let _caller = Caller { queue: self, turn };
         result.await.ok()
     }
 
-    fn submit(&'static self, weight: usize, work: Work) -> u64 {
+    fn submit(&'static self, weight: usize, work: Work) -> Turn {
         let mut state = self.lock();
-        let id = state.arrived;
+        // Read under the lock, so a later number never has an earlier time.
+        let turn = (Instant::now() + delay(weight), state.arrived);
         state.arrived += 1;
-        state.waiting.push_back(Waiting { id, weight, work });
+        let (Ok(at) | Err(at)) = state.position(turn);
+        state.waiting.insert(at, (turn, work));
         if state.threads == self.places {
-            return id;
+            return turn;
         }
         state.threads += 1;
         drop(state);
         let thread = std::thread::Builder::new().name(self.thread_name.to_string());
         if thread.spawn(|| self.work_off()).is_err() {
-            self.without_a_thread();
+            // Late is better than not at all.
+            self.work_off();
         }
-        id
-    }
-
-    /// Gives back the place of a thread that could not be started. The other
-    /// threads take the work that waits; without one, this thread does.
-    fn without_a_thread(&self) {
-        let mut state = self.lock();
-        if state.threads > 1 {
-            state.threads -= 1;
-            return;
-        }
-        drop(state);
-        self.work_off();
+        turn
     }
 
     /// Runs the work that waits, until none does.
@@ -126,22 +130,11 @@ impl WorkQueue {
     /// The next work, or `None` and one thread less.
     fn take(&self) -> Option<Work> {
         let mut state = self.lock();
-        let next = if state.taken.is_multiple_of(OLDEST_EVERY) {
-            Some(0)
-        } else {
-            // The first of the lightest, which is the oldest of them.
-            let weights = state.waiting.iter().map(|waiting| waiting.weight);
-            weights
-                .enumerate()
-                .min_by_key(|(_, weight)| *weight)
-                .map(|(at, _)| at)
-        };
-        let Some(next) = next.and_then(|at| state.waiting.remove(at)) else {
+        let Some((_, work)) = state.waiting.pop_front() else {
             state.threads -= 1;
             return None;
         };
-        state.taken += 1;
-        Some(next.work)
+        Some(work)
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -153,15 +146,13 @@ impl WorkQueue {
 /// Takes the work of a caller that is dropped out of the queue.
 struct Caller {
     queue: &'static WorkQueue,
-    id: u64,
+    turn: Turn,
 }
 
 impl Drop for Caller {
     fn drop(&mut self) {
         let mut state = self.queue.lock();
-        let at = state
-            .waiting
-            .binary_search_by_key(&self.id, |waiting| waiting.id);
+        let at = state.position(self.turn);
         let left = at.ok().and_then(|at| state.waiting.remove(at));
         drop(state);
         // What the work holds is freed outside the lock.

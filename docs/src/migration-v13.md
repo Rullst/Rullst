@@ -2741,8 +2741,8 @@ Most applications have nothing to change.
   64 KiB on Tokio's blocking pool, with the same verdicts. At most one per
   available CPU is read at a time in each crate (at least two in
   `rullst-security`), and further calls wait without a time limit: in arrival
-  order in `rullst-security`, the shortest first in `rullst-ai`, where every
-  fourth one read is the oldest. In a service generated earlier by
+  order in `rullst-security`, while in `rullst-ai` a short text goes before a
+  longer one that arrived up to ten seconds earlier. In a service generated earlier by
   `make:chat-session`, replace `judge` in `src/ai/chat_service.rs` with the
   async function under [Stored conversations](#stored-conversations) and
   `.await` its two calls, so that this check leaves the worker too. A reading that does not finish returns `AiError::Other`, or `503`
