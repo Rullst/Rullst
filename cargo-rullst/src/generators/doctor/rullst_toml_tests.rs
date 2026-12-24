@@ -108,7 +108,7 @@ fn unknown_server_keys_and_an_ineffective_single_statement_save_warn() {
             (
                 "config.server_keys",
                 Status::Warn,
-                "app/Rullst.toml: `max_connection`, `port` are not a setting Rullst knows; Server ignores it with a warning"
+                "app/Rullst.toml: `max_connection`, `port` are not settings Rullst knows; Server ignores them with a warning"
                     .to_string()
             ),
             (
@@ -149,7 +149,7 @@ fn unknown_database_and_security_keys_warn_for_their_table() {
             (
                 "config.security_keys",
                 Status::Warn,
-                "Rullst.toml: `csp_policy`, `hsts` are not a setting Rullst knows; Server ignores it with a warning"
+                "Rullst.toml: `csp_policy`, `hsts` are not settings Rullst knows; Server ignores them with a warning"
                     .to_string()
             ),
         ]

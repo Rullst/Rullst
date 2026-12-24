@@ -165,14 +165,16 @@ fn unknown_keys_detail(keys: &[String]) -> Option<String> {
         .iter()
         .map(|key| format!("`{}`", crate::ui::home::display_safe(key)))
         .collect();
-    let subject = match shown.as_slice() {
+    Some(match shown.as_slice() {
         [] => return None,
-        [key] => format!("{key} is"),
-        keys => format!("{} are", keys.join(", ")),
-    };
-    Some(format!(
-        "{subject} not a setting Rullst knows; Server ignores it with a warning"
-    ))
+        [key] => {
+            format!("{key} is not a setting Rullst knows; Server ignores it with a warning")
+        }
+        keys => format!(
+            "{} are not settings Rullst knows; Server ignores them with a warning",
+            keys.join(", ")
+        ),
+    })
 }
 
 /// The checks of one `Rullst.toml`, shown as `shown`.
