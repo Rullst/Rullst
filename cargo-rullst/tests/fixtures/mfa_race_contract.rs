@@ -155,6 +155,21 @@ async fn a_replaced_challenge_is_no_lockout(app: &Router) {
     assert_eq!(waiting.await.unwrap(), StatusCode::BAD_REQUEST);
 }
 
+/// Removing the factor also removes the codes counted against it.
+async fn a_removed_factor_takes_its_codes_along(app: &Router, user: i32, key: &str) {
+    execute("DELETE FROM mfa_challenges").await;
+    let signed_in = request(app, "/first-factor", None, String::new()).await;
+    assert!(cookie(&signed_in, "rullst_mfa_challenge").is_some());
+    execute("UPDATE mfa_challenges SET attempts = 5").await;
+    super::remove_factor(user).await.unwrap();
+    assert_eq!(super::is_enrolled(user).await, Ok(false));
+    assert_eq!(attempts().await, []);
+    execute(&format!(
+        "INSERT INTO user_mfa_factors (user_id, secret, confirmed) VALUES ({user}, '{key}', 1)"
+    ))
+    .await;
+}
+
 async fn attempts() -> Vec<(i32,)> {
     sqlx::query_as("SELECT attempts FROM mfa_challenges")
         .fetch_all(Orm::pool().unwrap())
@@ -368,6 +383,7 @@ async fn generated_mfa_race_contract() {
 
     a_late_sign_in_keeps_the_later_expiry(&app).await;
     a_replaced_challenge_is_no_lockout(&app).await;
+    a_removed_factor_takes_its_codes_along(&app, user, &key).await;
     if !sqlite {
         a_refund_leaves_a_newer_challenge_alone(&app, user, code()).await;
     }
