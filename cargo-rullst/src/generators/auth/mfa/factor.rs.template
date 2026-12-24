@@ -31,7 +31,11 @@ impl MfaError {
             Self::InvalidCode => {
                 "That code is wrong, expired or was already used. Enter the current code."
             }
-            Self::TooManyAttempts => "Too many wrong codes. Wait five minutes, then try again.",
+            // From a session waiting is not always enough: each new sign-in
+            // with the password starts the five minutes again.
+            Self::TooManyAttempts => {
+                "Too many wrong codes. Wait five minutes, then try again. If you are signed in and waiting does not help, sign in again with a code."
+            }
             Self::Unavailable => {
                 "Two-step verification is temporarily unavailable. Try again in a moment."
             }
@@ -245,16 +249,29 @@ pub async fn verify_second_factor(user_id: i32, code: &str) -> Result<(), MfaErr
     .await
 }
 
-/// Removes every factor of the account: turning it off, or the
-/// `admin:mfa-reset` command for a lost phone.
+/// Removes every factor of the account, and its challenge with the codes
+/// counted against that factor: turning it off, or the `admin:mfa-reset`
+/// command for a lost phone. A new factor starts with its own five codes.
 pub async fn remove_factor(user_id: i32) -> Result<(), MfaError> {
-    let sql = dialect("DELETE FROM user_mfa_factors WHERE user_id = ?")?;
-    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
-        .bind(i64::from(user_id))
-        .execute(Orm::pool().map_err(|_| MfaError::Unavailable)?)
+    let factors = dialect("DELETE FROM user_mfa_factors WHERE user_id = ?")?;
+    let challenge = dialect("DELETE FROM mfa_challenges WHERE user_id = ?")?;
+    let mut transaction = Orm::begin_transaction()
         .await
         .map_err(|_| MfaError::Unavailable)?;
-    Ok(())
+    for sql in [factors, challenge] {
+        let deleted = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(i64::from(user_id))
+            .execute(&mut *transaction)
+            .await;
+        if deleted.is_err() {
+            let _ = transaction.rollback().await;
+            return Err(MfaError::Unavailable);
+        }
+    }
+    transaction
+        .commit()
+        .await
+        .map_err(|_| MfaError::Unavailable)
 }
 
 #[cfg(test)]

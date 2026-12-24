@@ -258,7 +258,13 @@ pub async fn challenge_submit(
     match challenge::count_attempt(&challenge).await {
         Ok(true) => {}
         Ok(false) => {
-            let error = MfaError::TooManyAttempts;
+            // Its codes are used up, unless a newer sign-in took its place or
+            // its time ended since it was opened.
+            let error = match challenge::open(&headers).await {
+                Ok(Some(_)) => MfaError::TooManyAttempts,
+                Ok(None) => return restart(StatusCode::BAD_REQUEST, EXPIRED, nonce),
+                Err(error) => error,
+            };
             return restart(status_of(error), error.message(), nonce);
         }
         Err(error) => return restart(status_of(error), error.message(), nonce),

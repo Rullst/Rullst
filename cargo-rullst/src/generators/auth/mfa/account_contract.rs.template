@@ -9,8 +9,9 @@ use rullst::server::HeaderMap;
 /// epoch. The contract has none, so `epoch` is 0 and a second step in
 /// progress outlives `end_sessions` by at most its five minutes. To end it at
 /// once, add a number that a password change and `end_sessions` advance to
-/// `ContractAccount` and use it in the `From` below. Save the new number
-/// before the sessions end, or a second step between the two keeps one.
+/// `ContractAccount` and use it in the `From` below. Commit the new number
+/// first and end the sessions after it, not in one transaction, or a second
+/// step between the two keeps its session.
 pub struct Account {
     pub id: i32,
     pub email: String,
@@ -51,7 +52,8 @@ pub(super) async fn find_by_email(email: &str) -> Result<Option<Account>, MfaErr
 
 /// The cookie of a full session for the account; `None` when `epoch` is given
 /// and the account's [`Account::epoch`] changed since. It is compared after
-/// the cookie is made, so a change in between is noticed too.
+/// the cookie is made, so a change in between is noticed too; if the contract
+/// stores a row for each session, a refused one leaves its row unused.
 pub(super) async fn sign_in_cookie(
     id: i32,
     epoch: Option<i64>,

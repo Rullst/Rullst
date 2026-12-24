@@ -92,11 +92,7 @@ async fn deadlock_is_retried_once() {
     other.commit().await.unwrap();
     assert_eq!(statement.await.unwrap(), 2);
     assert_eq!(runs.load(Ordering::Relaxed), 2, "no deadlock was reported");
-    let attempts: Vec<(i32,)> = sqlx::query_as("SELECT attempts FROM mfa_challenges")
-        .fetch_all(Orm::pool().unwrap())
-        .await
-        .unwrap();
-    assert_eq!(attempts, [(1,), (1,)]);
+    assert_eq!(attempts().await, [(1,), (1,)]);
 
     let runs = AtomicUsize::new(0);
     let duplicate = super::factor::retried(|| {
@@ -135,6 +131,66 @@ async fn a_late_sign_in_keeps_the_later_expiry(app: &Router) {
     let signed_in = request(app, "/first-factor", None, String::new()).await;
     assert!(cookie(&signed_in, "rullst_mfa_challenge").is_some());
     assert_eq!(expiry().await, later, "the sign-in moved the expiry back");
+}
+
+/// A code whose challenge a newer sign-in replaces before it is counted: the
+/// page asks to sign in again, it does not say that the codes are used up.
+async fn a_replaced_challenge_is_no_lockout(app: &Router) {
+    execute("DELETE FROM mfa_challenges").await;
+    let signed_in = request(app, "/first-factor", None, String::new()).await;
+    let challenge = cookie(&signed_in, "rullst_mfa_challenge").unwrap();
+    // The newer sign-in holds the row: the code finds its challenge, then
+    // waits to be counted.
+    let mut newer = Orm::pool().unwrap().begin().await.unwrap();
+    sqlx::query("UPDATE mfa_challenges SET id_hash = 'newer'")
+        .execute(&mut *newer)
+        .await
+        .unwrap();
+    let app = app.clone();
+    let waiting = rullst::runtime::spawn(async move {
+        request(&app, "/login/mfa", Some(&challenge), "code=000000".to_owned()).await.status()
+    });
+    rullst::runtime::time::sleep(std::time::Duration::from_millis(300)).await;
+    newer.commit().await.unwrap();
+    assert_eq!(waiting.await.unwrap(), StatusCode::BAD_REQUEST);
+}
+
+async fn attempts() -> Vec<(i32,)> {
+    sqlx::query_as("SELECT attempts FROM mfa_challenges")
+        .fetch_all(Orm::pool().unwrap())
+        .await
+        .unwrap()
+}
+
+/// A valid step-up code gives its attempt back to the challenge that counted
+/// it, not to one that started while the code was checked. Not on SQLite,
+/// where the transaction that holds the code would also stop its count.
+async fn a_refund_leaves_a_newer_challenge_alone(app: &Router, user: i32, code: String) {
+    execute("DELETE FROM mfa_challenges").await;
+    execute("UPDATE user_mfa_factors SET last_accepted_step = NULL").await;
+    let mut factor = Orm::pool().unwrap().begin().await.unwrap();
+    sqlx::query("UPDATE user_mfa_factors SET last_accepted_step = 1")
+        .execute(&mut *factor)
+        .await
+        .unwrap();
+    let step_up = rullst::runtime::spawn(async move { super::verify_step_up(user, &code).await });
+    for _ in 0..100 {
+        if attempts().await == [(1,)] {
+            break;
+        }
+        rullst::runtime::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(attempts().await, [(1,)], "the step-up code was not counted");
+    // That challenge ends, and the next one counts a wrong code.
+    execute("DELETE FROM mfa_challenges").await;
+    rullst::runtime::time::sleep(std::time::Duration::from_millis(1_100)).await;
+    let signed_in = request(app, "/first-factor", None, String::new()).await;
+    let challenge = cookie(&signed_in, "rullst_mfa_challenge").unwrap();
+    request(app, "/login/mfa", Some(&challenge), "code=none".to_owned()).await;
+    assert_eq!(attempts().await, [(1,)]);
+    factor.commit().await.unwrap();
+    assert_eq!(step_up.await.unwrap(), Ok(()));
+    assert_eq!(attempts().await, [(1,)], "the refund went to a newer challenge");
 }
 
 /// The answers of one flood, by what they say about the code.
@@ -311,6 +367,10 @@ async fn generated_mfa_race_contract() {
         .route("/disable", post(super::disable).layer(Extension(user)));
 
     a_late_sign_in_keeps_the_later_expiry(&app).await;
+    a_replaced_challenge_is_no_lockout(&app).await;
+    if !sqlite {
+        a_refund_leaves_a_newer_challenge_alone(&app, user, code()).await;
+    }
 
     let mut failures = Vec::new();
     for (name, disable) in [("sign-in", false), ("sign-in and disable", true)] {

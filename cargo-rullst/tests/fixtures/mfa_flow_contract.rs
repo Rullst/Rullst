@@ -346,14 +346,23 @@ async fn generated_mfa_flow_contract() {
     assert_eq!(super::verify_step_up(user, &code(&key)).await, Ok(()));
     assert_eq!(super::verify_step_up(user, &wrong(&key)).await, Err(super::MfaError::InvalidCode));
     assert_eq!(super::verify_step_up(user, &wrong(&key)).await, Err(super::MfaError::TooManyAttempts));
+    // Not in a challenge that a later sign-in renewed or started since.
     attempts(user, 0).await;
+    execute("UPDATE mfa_challenges SET expires_at = expires_at + 100").await;
+    rewind(user).await;
+    assert_eq!(super::verify_step_up(user, &code(&key)).await, Ok(()));
+    let (counted,): (i32,) = rullst::db::sqlx::query_as("SELECT attempts FROM mfa_challenges")
+        .fetch_one(rullst::orm::Orm::pool().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(counted, 1);
     rewind(user).await;
     let off = post(app, "/account/security/mfa/disable", &[&second], &format!("code={}", code(&key))).await;
     redirected(&off, "/account/security?done=disabled");
     let direct = session(&login(app).await, "/dashboard");
 
-    // A lost phone: the reset command removes the factor and signs out
-    // every session.
+    // A lost phone: the reset command removes the factor, with the codes
+    // counted against it, and signs out every session.
     rullst::db::sqlx::query(
         "INSERT INTO user_mfa_factors (user_id, secret, confirmed, last_accepted_step) VALUES (?, ?, 1, NULL)",
     )
@@ -362,13 +371,27 @@ async fn generated_mfa_flow_contract() {
     .execute(rullst::orm::Orm::pool().unwrap())
     .await
     .unwrap();
-    challenged(&login(app).await);
+    let used_up = challenged(&login(app).await);
+    attempts(user, 0).await;
+    for _ in 0..5 {
+        post(app, "/login/mfa", &[&used_up], &format!("code={}", wrong(&key))).await;
+    }
+    assert!(text(login(app).await).await.contains("Too many wrong codes"));
     assert_eq!(
         super::admin::reset(EMAIL).await.unwrap(),
         format!("Two-step verification was removed for {EMAIL} and every session was signed out.")
     );
     redirected(&get(app, "/dashboard", &[&direct]).await, "/login");
-    session(&login(app).await, "/dashboard");
+    // Enrolled again, the owner signs in with the new factor at once.
+    let enrolling = session(&login(app).await, "/dashboard");
+    post(app, "/account/security/mfa/setup", &[&enrolling], "").await;
+    let new_key = secret(user).await;
+    let confirmed = post(app, "/account/security/mfa/confirm", &[&enrolling], &format!("code={}", code(&new_key))).await;
+    session(&confirmed, "/account/security?done=enabled");
+    rewind(user).await;
+    let challenge = challenged(&login(app).await);
+    let passed = post(app, "/login/mfa", &[&challenge], &format!("code={}", code(&new_key))).await;
+    session(&passed, "/dashboard");
     assert_eq!(
         super::admin::reset("nobody@example.test").await.unwrap_err(),
         "No account uses nobody@example.test."

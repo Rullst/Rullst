@@ -410,7 +410,7 @@ fn generated_sources_are_panic_free_and_csp_strict() {
     assert!(challenge.contains("const CHALLENGE_SECONDS: i64 = 300;"));
     assert!(challenge.contains("pub const MAX_ATTEMPTS: i32 = 5;"));
     // Sessions leave the sign-in at least three of the five.
-    assert!(challenge.contains("pub const STEP_UP_ATTEMPTS: i32 = 2;"));
+    assert!(challenge.contains("pub const STEP_UP_ATTEMPTS: i32 = 2;\nconst _: () = assert!(STEP_UP_ATTEMPTS > 0 && STEP_UP_ATTEMPTS < MAX_ATTEMPTS);\n"));
     let step_up = challenge.split("async fn count_step_up(").nth(1).unwrap();
     let step_up = step_up.split("\n}\n").next().unwrap();
     assert!(step_up.contains(".bind(STEP_UP_ATTEMPTS)"));
@@ -418,7 +418,7 @@ fn generated_sources_are_panic_free_and_csp_strict() {
     assert!(challenge.contains("let digest = sha256_hex(&id);"));
     // The attempts of an account are changed by conditional statements only:
     // nothing reads them to write them back, and only the end of the five
-    // minutes or a valid code deletes the row.
+    // minutes, a valid code or the end of the factor deletes the row.
     let production = challenge.split("#[cfg(test)]").next().unwrap();
     assert!(!production.contains("begin_transaction"));
     assert_eq!(production.matches("DELETE FROM").count(), 2);
@@ -428,6 +428,7 @@ fn generated_sources_are_panic_free_and_csp_strict() {
     ] {
         assert!(production.contains(delete), "{delete}");
     }
+    assert!(factor.contains("dialect(\"DELETE FROM mfa_challenges WHERE user_id = ?\")?"));
     assert!(production.contains(
         "UPDATE mfa_challenges SET id_hash = ?, target = ?, session_epoch = ?, expires_at = CASE WHEN expires_at < ? THEN ? ELSE expires_at END WHERE user_id = ? AND attempts < ? AND expires_at > ?"
     ));

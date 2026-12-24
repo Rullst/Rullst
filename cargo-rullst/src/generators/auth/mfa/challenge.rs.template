@@ -26,9 +26,9 @@ pub const MAX_ATTEMPTS: i32 = 5;
 /// A step-up check counts its code only while the account tried fewer than
 /// this. The other `MAX_ATTEMPTS - STEP_UP_ATTEMPTS` are for the sign-in, so
 /// wrong codes from a session (a stolen one, or one that never passed the
-/// second step) do not keep the owner from signing in. Keep it below
-/// `MAX_ATTEMPTS`.
+/// second step) do not keep the owner from signing in.
 pub const STEP_UP_ATTEMPTS: i32 = 2;
+const _: () = assert!(STEP_UP_ATTEMPTS > 0 && STEP_UP_ATTEMPTS < MAX_ATTEMPTS);
 const COOKIE: &str = "rullst_mfa_challenge";
 /// The random id: 32 Base32 characters (160 bits).
 const ID_LENGTH: usize = 32;
@@ -287,7 +287,7 @@ pub(super) async fn open(headers: &HeaderMap) -> Result<Option<Challenge>, MfaEr
 
 /// Counts one code against the challenge before it is checked, so parallel
 /// requests cannot exceed `MAX_ATTEMPTS`. `false` when the challenge has no
-/// attempt left or expired meanwhile.
+/// attempt left, or expired or was replaced meanwhile.
 pub(super) async fn count_attempt(challenge: &Challenge) -> Result<bool, MfaError> {
     let sql = dialect(
         "UPDATE mfa_challenges SET attempts = attempts + 1 WHERE user_id = ? AND id_hash = ? AND attempts < ? AND expires_at > ?",
@@ -311,11 +311,10 @@ pub(super) async fn count_attempt(challenge: &Challenge) -> Result<bool, MfaErro
 /// a new one whose id no browser has. `false` when the account already tried
 /// `STEP_UP_ATTEMPTS` codes: the statement compares and counts at once, so
 /// parallel checks cannot pass that either.
-async fn count_step_up(owner: i64) -> Result<bool, MfaError> {
+async fn count_step_up(owner: i64, now: i64) -> Result<bool, MfaError> {
     let sql = dialect(
         "UPDATE mfa_challenges SET attempts = attempts + 1 WHERE user_id = ? AND attempts < ? AND expires_at > ?",
     )?;
-    let now = unix_now();
     clear_expired(owner, now).await?;
     let id = try_generate_mfa_secret().map_err(|_| MfaError::Unavailable)?;
     let digest = sha256_hex(&id);
@@ -354,19 +353,23 @@ pub async fn verify_step_up(account_id: i32, code: &str) -> Result<(), MfaError>
         return Err(MfaError::NotEnrolled);
     }
     let owner = i64::from(account_id);
-    if !count_step_up(owner).await? {
+    let now = unix_now();
+    if !count_step_up(owner, now).await? {
         return Err(MfaError::TooManyAttempts);
     }
     verify_second_factor(account_id, code).await?;
     // A valid code is not a guess: give back the attempt it took, only that
-    // one. The code is already used, so a failure here changes nothing else.
+    // one, and only in the challenge that counted it: a later one, or one a
+    // later sign-in renewed, expires later. The code is already used, so a
+    // failure here changes nothing else.
     let sql = dialect(
-        "UPDATE mfa_challenges SET attempts = attempts - 1 WHERE user_id = ? AND attempts > 0",
+        "UPDATE mfa_challenges SET attempts = attempts - 1 WHERE user_id = ? AND attempts > 0 AND expires_at <= ?",
     )?;
     let pool = Orm::pool().map_err(|_| MfaError::Unavailable)?;
     let _ = retried(|| {
         sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(owner)
+            .bind(now.saturating_add(CHALLENGE_SECONDS))
             .execute(pool)
     })
     .await;
