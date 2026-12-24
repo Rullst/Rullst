@@ -320,7 +320,7 @@ use rullst::security::TrustedProxyConfig;
 use rullst::security::runtime::{
     CswsPolicy, DlpResponseLayer, HoneypotLayer, HoneypotState, cswsh_guard_middleware,
 };
-use rullst::web::axum::Router;
+use rullst::web::axum::{Router, http::StatusCode};
 use rullst::{RateLimitConfig, RateLimiter, Server};
 
 /// `pages` holds the application routes, with session, authentication and
@@ -333,6 +333,10 @@ async fn serve(pages: Router, live: Router) -> Result<(), Box<dyn std::error::Er
 
     let app = pages
         .merge(live)
+        // The layers below run on routes and on this fallback. Without it the
+        // `/static` files that `Server` adds leave unmatched paths, and so
+        // the trap paths, outside them.
+        .fallback(|| async { StatusCode::NOT_FOUND })
         // Layer 8: mask private keys, AWS key IDs and database URL passwords.
         .layer(DlpResponseLayer)
         // Layer 7: refuse trap paths such as /.env and ban direct scanners.
@@ -361,7 +365,10 @@ Leave these out unless you have a specific reason:
 - **`RaspSecurityLayer`** overlaps the Core WAF and buffers the same request
   body a second time. Add it when you need its extra signatures (cloud
   metadata hosts, JNDI lookups and every non-credential header) and accept
-  more false positives.
+  more false positives. It does not read `[security] waf_body_exempt_fields`:
+  a field exempted from the Core WAF is still inspected by this layer, and it
+  refuses some text that the 13.1 WAF rules accept, such as
+  `thread::sleep(Duration::from_secs(1))`.
 - **Core PII masking** rewrites e-mail addresses and long digit runs in every
   textual response, including ones your users are meant to see, the values of
   edit forms and some identifiers

@@ -312,6 +312,19 @@ fn is_user_navigation(headers: &HeaderMap) -> bool {
     has("sec-fetch-mode", "navigate") && has("sec-fetch-user", "?1")
 }
 
+/// Refuses trap paths and bans the peers that request them; see
+/// [the module](crate::honey).
+///
+/// Trap paths match no route, so the router needs a fallback of its own
+/// **before** this layer when `rullst::Server` serves it from a project with a
+/// `static/` directory. Without one, unmatched paths never reach the layer:
+/// `/.env` gets a plain `404` and nobody is banned.
+///
+/// ```rust,ignore
+/// let app = routes
+///     .fallback(|| async { StatusCode::NOT_FOUND })
+///     .layer(HoneypotLayer::new(HoneypotState::default()));
+/// ```
 #[derive(Clone)]
 pub struct HoneypotLayer {
     state: HoneypotState,

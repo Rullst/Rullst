@@ -36,6 +36,10 @@ rullst::web::axum::serve(
 behind a proxy must establish and test a trusted client-identity boundary; the
 middleware deliberately does not trust arbitrary forwarding headers.
 
+With `rullst::Server` instead, add `.fallback(|| async { StatusCode::NOT_FOUND })`
+before the layers: `Server` serves `/static` itself, and without a fallback of
+the application, unmatched paths such as `/.env` never reach the honeypot.
+
 ## 2. Understand each signal
 
 - Honeypots match configured exact synthetic paths and keep bounded, expiring

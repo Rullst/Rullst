@@ -2081,8 +2081,10 @@ removes, renames and changes nothing in runtime behaviour or public APIs.
 13.1 is a compatible minor release. It keeps the defaults of 13.0.0 for an
 existing application unless the application opts in with `[app] behavior`,
 apart from security fixes, which apply to every application, and the
-corrections listed below. This section lists everything a 13.0 application can
-notice, by crate, with what to do; most applications only change their pins.
+corrections listed below. This section lists, by crate, what a 13.0
+application can notice, with what to do; most applications only change their
+pins. The [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md)
+has every change, with the smaller ones that need no action.
 
 1. **Change the pins.** A requirement written `"13.0.0"` (caret) already
    admits 13.1.0 once it is published, and `cargo update` moves the lock file
@@ -2502,6 +2504,17 @@ These WAF changes apply to every application, whatever `behavior` says:
   handler. Routes without a placeholder are not affected. If a machine route's
   handler uses a placeholder only as a label (a tenant or version beside the
   real identifier), review what it accepted.
+- **CSRF cookie (security fix).** A `304 Not Modified` response no longer
+  sets the `rullst_csrf` cookie, because a cache could store it (since
+  13.1.0-rc.2). A visitor without the cookie gets it from the next page.
+- **Busy servers.** A body over 64 KiB, or a request head over 64 KiB, that
+  waits five seconds for the WAF gets `503` with `Retry-After` (since
+  13.1.0-rc.2); 13.0.0 screened every such body at once and slowed all
+  requests.
+- **Development error page.** The page with the panic's details is shown only
+  to a direct request from the same machine; others get a short `500` with
+  the error ID (since 13.1.0-rc.2). To read the details from another device,
+  open `/_rullst/errors/{id}` on the machine itself.
 - **Access log.** Only the exact path `/_rullst_hmr` is left out of the access
   log and the development telemetry feed; an application route or a `404`
   under that prefix is now logged.
@@ -2607,7 +2620,7 @@ These WAF changes apply to every application, whatever `behavior` says:
 - **Single-statement `save()`, opt-in.** With
   `Orm::set_single_statement_save(true)` (or `[database]
   single_statement_save = true`, below) and the query timeout off
-  (`Orm::set_query_timeout(0)`, or `query_timeout_secs = 0` below), a direct
+  (`Orm::set_query_timeout(0)`, or `query_timeout_seconds = 0` below), a direct
   `save()` that sends one statement (an insert, a full-row update, or a
   tracked update that writes every column of a model without
   `#[orm(db_default)]` columns or a soft-delete marker), for a model that is
@@ -2627,7 +2640,7 @@ These WAF changes apply to every application, whatever `behavior` says:
   `[database] max_connections` (at least 1; the database server's own
   connection limit applies) sizes the pool that `Server` and the Artisan
   commands open, which otherwise holds SQLx's 10 connections;
-  `[database] query_timeout_secs` (0 turns it off, at most 86,400) sets the
+  `[database] query_timeout_seconds` (0 turns it off, at most 86,400) sets the
   query timeout, otherwise 30 seconds; and `[database] single_statement_save
   = true` allows the single-statement save above, otherwise off. A value out
   of range stops start-up with an error naming the setting. Without the keys
@@ -2635,7 +2648,7 @@ These WAF changes apply to every application, whatever `behavior` says:
   setter call made before that; an application that started its own pool
   before `Server` gets none of them, and a setter call after start replaces
   the key's value. In code, `OrmConfig::with_max_connections`,
-  `with_query_timeout_secs` and `with_single_statement_save` do the same for
+  `with_query_timeout_seconds` and `with_single_statement_save` do the same for
   `Orm::init_with_config`. See
   [Pool size, query timeout and single-statement save](crates/orm.md#pool-size-query-timeout-and-single-statement-save).
 - **Tracked updates of every column** no longer read the row back
@@ -2660,6 +2673,21 @@ These WAF changes apply to every application, whatever `behavior` says:
   deadlock victim (1213) is now retried up to three times inside
   `claim_next`, `acknowledge` and `fail` instead of returning the error at
   once. No rule reports this.
+- **Ignored errors in a transaction.** When the database ended a transaction
+  because a statement failed (a MySQL/MariaDB deadlock, for example) and the
+  closure of `Orm::transaction` ignored that error, 13.0.0 ran the later
+  statements outside the transaction and could return `Ok`. Later calls in
+  the closure and the transaction itself now return `DatabaseError` (since
+  13.1.0-rc.2). Pass the error on, and run the whole transaction again.
+- **Cancelled statements on MySQL and MariaDB.** A connection whose server is
+  silent for five seconds after a statement was cancelled is closed instead
+  of kept (since 13.1.0-rc.2), so the server may abort a cancelled statement
+  that is still running.
+- **`hostaddr` (security fix).** The PostgreSQL stores of the mail
+  suppression list, recurring schedules, privacy, shared passkeys and account
+  recovery decide by the address they connect to, `hostaddr` or `PGHOSTADDR`
+  included, whether TLS must be verified (since 13.1.0-rc.2). With a remote
+  address, the server's certificate must match the host name of the URL.
 - **Added:** `TursoConfig::with_secure_defaults(bool)` and
   `TursoOrm::init_from_env_with_secure_defaults(bool)`, which refuse an empty
   `TURSO_DATABASE_URL` in staging and production. The 13.0 methods are
@@ -2966,6 +2994,11 @@ every later turn of that conversation fails with
   development key in development and test, so sessions sealed with the old
   value stop opening there. Set `APP_KEY`, or move the line to the top level
   or `[app]`. Keys already there resolve as before.
+- **Password hashing (security fix).** `hash_password_async` and
+  `verify_password_async` run at most one hash per CPU at once, at least four
+  (since 13.1.0-rc.2). Further calls wait in order without a time limit, so
+  a burst of sign-ins delays the ones behind it: keep a rate limit on the
+  route.
 - **Session registry on MySQL and MariaDB.** Concurrent first sign-ins no
   longer fail with `Unavailable`. On every database a sign-in now runs one
   more statement, before its transaction.
@@ -3012,6 +3045,11 @@ every later turn of that conversation fails with
   that name `SmtpDriver` or `AwsSesDriver` or set `MAIL_DRIVER` to `smtp`,
   `ses` or `aws_ses` (once per file), and each such driver setting of a root
   `.env` file or `Rullst.toml` (`V13-MAIL-MOCK-CHECKS`).
+- **Queued mail.** Each queued message carries a delivery ID, with which
+  Resend does not send a repeated job twice (since 13.1.0-rc.2). A driver of
+  your own that implements `send_with_delivery_id` now gets queued mail
+  through it. While Resend still handles an earlier attempt, a send can
+  return the new `MailError::DeliveryInProgress`, which the queue retries.
 - **`lettre` 0.11.26** is the minimum, for its security advisories.
 
 ### `rullst-media` and `rullst-labs`
@@ -3074,6 +3112,13 @@ every later turn of that conversation fails with
 
 ### `rullst-connect` and `rullst-supervision`
 
+- **ID tokens (security fix).** A token whose `nbf` is more than 60 seconds
+  ahead or `null`, or whose `iss` is not a single string, is refused (since
+  13.1.0-rc.2). If a provider's tokens are refused, check the server's clock.
+- **Error text (security fix).** `ConnectError` names fields and sizes and no
+  longer quotes the provider's response body, which can hold a token (since
+  13.1.0-rc.2). Code that searched the text for a provider's message finds
+  only `error_description` and `message`.
 - **`SqliteChallengeStore`.** A consume whose commit fails returns
   `ChallengeError::StorageUnavailable("consume challenge")`; 13.0.0 returned
   the challenge although SQLite had undone its deletion.
@@ -3104,6 +3149,9 @@ every later turn of that conversation fails with
 - `cargo rullst audit` lists each advisory that cargo-audit reports (ID,
   title, crate, version, fixed versions), at most 50; `--json` keeps its
   summary unchanged and writes the list to standard error.
+- The Studio of `cargo rullst studio` answers only direct requests from the
+  same machine, opened as `localhost`, `127.0.0.1` or `[::1]`, and does not
+  start in staging or production (security fix, since 13.1.0-rc.2).
 - `make:worker` prints the worker's shutdown after `Server::run` (see above),
   and the comments that `make:controller --api` and the API starter generate
   say that a write route outside `machine_endpoints()` needs its own

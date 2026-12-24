@@ -26,7 +26,8 @@
 //! `Sec-Fetch-*` only over HTTPS (and to `localhost`), so over plain HTTP a
 //! link without a referrer still bans the person who opens it.
 //!
-//! **Operator duties:** take the peer address from the socket or a trusted
+//! **Operator duties:** give the router its own `.fallback(...)` before the
+//! layer (see [`HoneypotLayer`]), take the peer address from the socket or a trusted
 //! proxy, choose trap paths your application never serves, and use network
 //! controls for sustained abuse.
 
