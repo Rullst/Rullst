@@ -447,3 +447,23 @@ async fn blocking<T: Send + 'static>(
         .map_err(|error| SqliteBackupError::Io(format!("safety copy task failed: {error}")))?
         .map_err(|error| SqliteBackupError::Io(format!("keep previous database: {error}")))
 }
+
+#[cfg(all(test, unix))]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// A file whose state is unknown is an error, not a missing file, which
+    /// would look the same before and after an application wrote it.
+    #[tokio::test]
+    async fn a_file_that_cannot_be_examined_is_an_error() {
+        let file = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::write(&file, "").unwrap();
+        let below = last_writes(&file.join("app.db")).await;
+        let missing = last_writes(&file.with_extension("db")).await;
+        std::fs::remove_file(&file).unwrap();
+
+        assert!(matches!(below, Err(SqliteBackupError::Io(_))), "{below:?}");
+        assert!(missing.unwrap().iter().all(Option::is_none));
+    }
+}
