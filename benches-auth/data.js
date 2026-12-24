@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798080557341,
+  "lastUpdate": 1798084439904,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -32557,6 +32557,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 3699,
             "range": "± 18",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ac882187a81096f07ebef76e08276c368af47c42",
+          "message": "chore(release): prepare 13.1.0-rc.2 (#1154)\n\n* docs: correct outdated and overstated public statements before 13.1.0-rc.2\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* chore(release): prepare 13.1.0-rc.2\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(release): assemble the 13.1.0-rc.2 changelog and known limitations\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(site): keep the website on the published release until rc.2 is out\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(ci): give the packaged consent consumer the README its test reads\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-24T00:36:46-03:00",
+          "tree_id": "2899f948ad20967dccd6796b426b8b2522990e51",
+          "url": "https://github.com/Rullst/Rullst/commit/ac882187a81096f07ebef76e08276c368af47c42"
+        },
+        "date": 1798084438918,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 1004,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 722,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1755,
+            "range": "± 110",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 4196,
+            "range": "± 28",
             "unit": "ns/iter"
           }
         ]
