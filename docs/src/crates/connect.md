@@ -402,7 +402,8 @@ async fn start_google(
 SQLite, PostgreSQL or MySQL database instead (features `sqlite`, `postgres`,
 `mysql`), consuming each row with one atomic statement or transaction.
 A full store refuses a new attempt, or with `replace_oldest_when_full()`
-(13.1.0) replaces the one that expires first.
+(13.1.0) replaces the one that expires first and keeps the limit exact on
+every database, also for concurrent saves.
 `cargo rullst make:oauth google|github|microsoft|apple` generates the
 handlers, account linking and sign-in for a Rullst application: the accounts
 of `cargo rullst auth` or the SaaS starter, or an application's own sign-in

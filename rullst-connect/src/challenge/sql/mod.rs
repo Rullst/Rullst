@@ -3,6 +3,8 @@
 use super::{ChallengeError, ChallengeId, ChallengeStore, LoginChallenge, ReturnPath};
 use sqlx::{Database, Pool, Transaction};
 use std::fmt;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[cfg(feature = "mysql")]
 mod mysql;
@@ -39,7 +41,7 @@ mod sealed {
             pool: &Pool<Self>,
             key: &str,
             challenge: &LoginChallenge,
-            limit: super::EntryLimit,
+            limit: &super::EntryLimit,
         ) -> impl Future<Output = Result<(), ChallengeError>> + Send;
 
         fn remove_challenge(
@@ -60,20 +62,67 @@ mod sealed {
 }
 
 /// How many challenges a store holds, and what a save into a full one does.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct EntryLimit {
     max_entries: u32,
     replaces_oldest: bool,
+    /// Whether the last save through this handle or a clone found the store
+    /// near its limit, so that the next one takes its [`Turn`] alone at once.
+    /// Only a hint: every save decides again from the count it reads.
+    near: Arc<AtomicBool>,
+}
+
+/// Which other saves a save that may replace challenges runs beside, on the
+/// servers that run transactions side by side.
+///
+/// Each save counts the entries once it has its turn, so an `Alone` save is
+/// exact. `Shared` saves do not see each other's, so they insert only while
+/// the limit leaves room for as many as can run at once.
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Turn {
+    /// The store refuses when it is full; its saves wait for nobody.
+    Free,
+    /// Beside other `Shared` saves.
+    Shared,
+    Alone,
 }
 
 impl EntryLimit {
-    fn is_reached(self, entries: u64) -> bool {
+    /// Whether a save of this `turn` may use the `entries` it counted, while
+    /// at most `at_once` saves run side by side, itself included.
+    #[cfg(any(feature = "postgres", feature = "mysql"))]
+    fn admits(&self, turn: Turn, entries: u64, at_once: u64) -> bool {
+        if turn == Turn::Free {
+            return true;
+        }
+        let near = entries.saturating_add(at_once) > u64::from(self.max_entries);
+        self.near.store(near, Ordering::Relaxed);
+        turn == Turn::Alone || !near
+    }
+
+    /// Runs `save` with the turns it needs until it reports that it saved.
+    #[cfg(any(feature = "postgres", feature = "mysql"))]
+    async fn take_turns<F>(&self, save: impl Fn(Turn) -> F) -> Result<(), ChallengeError>
+    where
+        F: Future<Output = Result<bool, ChallengeError>>,
+    {
+        if !self.replaces_oldest {
+            return save(Turn::Free).await.map(drop);
+        }
+        if !self.near.load(Ordering::Relaxed) && save(Turn::Shared).await? {
+            return Ok(());
+        }
+        save(Turn::Alone).await.map(drop)
+    }
+
+    fn is_reached(&self, entries: u64) -> bool {
         entries >= u64::from(self.max_entries)
     }
 
     /// How many of `entries` live challenges, the first ones to expire, make
     /// room for one more; an error when the store refuses instead.
-    fn surplus(self, entries: u64) -> Result<Option<i64>, ChallengeError> {
+    fn surplus(&self, entries: u64) -> Result<Option<i64>, ChallengeError> {
         if !self.is_reached(entries) {
             return Ok(None);
         }
@@ -102,9 +151,9 @@ pub trait ChallengeDatabase: Database + sealed::Sealed {}
 /// Consumption is one atomic statement or transaction on every backend:
 /// `DELETE … RETURNING` on SQLite and PostgreSQL, `SELECT … FOR UPDATE` then
 /// `DELETE` in one transaction on MySQL. When a save finds the store at its
-/// entry limit, it first deletes expired rows. On SQLite the limit is exact;
-/// on PostgreSQL and MySQL concurrent saves can pass it by at most their
-/// number. If no row has expired, the save is refused, or with
+/// entry limit, it first deletes expired rows. The limit is exact on SQLite and
+/// with [`Self::replace_oldest_when_full`]; without that option, concurrent
+/// saves on PostgreSQL and MySQL can pass it by at most their number. If no row has expired, the save is refused, or with
 /// [`Self::replace_oldest_when_full`] replaces the oldest challenge.
 ///
 /// MySQL and MariaDB can refuse one of several concurrent transactions; a
@@ -133,6 +182,7 @@ impl<DB: ChallengeDatabase> SqlChallengeStore<DB> {
             limit: EntryLimit {
                 max_entries,
                 replaces_oldest: false,
+                near: Arc::default(),
             },
         })
     }
@@ -147,6 +197,15 @@ impl<DB: ChallengeDatabase> SqlChallengeStore<DB> {
     /// on the start route. Replacing helps when several processes with a
     /// budget each share one table: choose a limit that such a budget cannot
     /// reach within the time a person needs to sign in.
+    ///
+    /// The entry limit then holds on every backend, also while saves run at
+    /// once, as long as every handle on the table sets this option. For that, saves
+    /// that come close to the limit run one at a time on PostgreSQL and MySQL,
+    /// as every save does on SQLite: on PostgreSQL within `max_connections`
+    /// entries of it, on MySQL within 16. A save waits at most five seconds
+    /// for the others on PostgreSQL, and `innodb_lock_wait_timeout` (50 seconds
+    /// by default) on MySQL; it then fails with
+    /// [`ChallengeError::StorageUnavailable`].
     ///
     /// It applies to saves through this handle and its clones, so every
     /// process that shares the table should set it, with the same
@@ -167,7 +226,7 @@ impl<DB: ChallengeDatabase> SqlChallengeStore<DB> {
 impl<DB: ChallengeDatabase> ChallengeStore for SqlChallengeStore<DB> {
     async fn save(&self, challenge: &LoginChallenge) -> Result<ChallengeId, ChallengeError> {
         let id = ChallengeId::generate();
-        DB::insert_challenge(&self.pool, &id.storage_key(), challenge, self.limit).await?;
+        DB::insert_challenge(&self.pool, &id.storage_key(), challenge, &self.limit).await?;
         Ok(id)
     }
 
@@ -184,7 +243,7 @@ impl<DB: ChallengeDatabase> Clone for SqlChallengeStore<DB> {
     fn clone(&self) -> Self {
         Self {
             pool: self.pool.clone(),
-            limit: self.limit,
+            limit: self.limit.clone(),
         }
     }
 }
@@ -273,3 +332,6 @@ mod sqlite_commit_tests;
 #[cfg(all(test, feature = "sqlite"))]
 #[path = "tests.rs"]
 mod tests;
+#[cfg(all(test, any(feature = "postgres", feature = "mysql")))]
+#[path = "turn_tests.rs"]
+mod turn_tests;

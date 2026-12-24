@@ -29,7 +29,38 @@ async fn postgres_challenge_contract() {
         .unwrap();
     challenge_sql_support::exercise(pool.clone()).await;
     challenge_sql_support::exercise_dropped_operations(pool.clone(), Server::Postgres).await;
+    postgres_saves_wait_for_a_stalled_one_for_a_bounded_time(pool.clone()).await;
     pool.close().await;
+}
+
+/// The key of the advisory lock that `SqlChallengeStore` takes.
+#[cfg(feature = "postgres")]
+async fn postgres_saves_wait_for_a_stalled_one_for_a_bounded_time(pool: sqlx::PgPool) {
+    use rullst_connect::challenge::{ChallengeError, ChallengeStore, SqlChallengeStore};
+    use std::time::Duration;
+
+    let mut stalled = pool.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(7212650481207635562)")
+        .execute(&mut *stalled)
+        .await
+        .unwrap();
+    let refusing = SqlChallengeStore::open(pool.clone(), 1_000).await.unwrap();
+    let live = challenge_sql_support::challenge(1_800_000_000, 1_800_000_100);
+    refusing.save(&live).await.unwrap();
+    let replacing = refusing.replace_oldest_when_full();
+    let waiting = tokio::time::timeout(Duration::from_secs(30), replacing.save(&live)).await;
+    assert!(
+        matches!(waiting, Ok(Err(ChallengeError::StorageUnavailable(_)))),
+        "{waiting:?}"
+    );
+    stalled.rollback().await.unwrap();
+    replacing.save(&live).await.unwrap();
+    // The timeout ends with its transaction.
+    let timeout: String = sqlx::query_scalar("SHOW lock_timeout")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(timeout, "0");
 }
 
 #[cfg(feature = "mysql")]
