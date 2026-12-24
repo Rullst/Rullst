@@ -1,3 +1,0 @@
-### Changed
-
-- `rullst-core`: PII masking (`[security] enable_pii_masking` and `mask_pii`) scans the bytes of a textual body first. A body with no run of 13 digits, no `@` that could start an address and, for JSON, no `\u` escape is returned unchanged without being decoded into characters. The output is the same as before, which a differential test and a property test check against the character masker. In a local release-build measurement through the middleware, a 2 MiB HTML page without personal data took 0.8 ms instead of 7.9 ms, a 2 MiB JSON body 0.65 ms instead of 17.7 ms, and a 4 KiB page about 3 µs instead of 13–33 µs; bodies that do contain an address or a card number take as long as before.

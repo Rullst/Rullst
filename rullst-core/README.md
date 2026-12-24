@@ -194,7 +194,7 @@ application needs:
 
 ```toml
 [dependencies]
-rullst-core = { version = "=13.1.0-rc.1", features = ["orm", "queue-sqlite"] }
+rullst-core = { version = "=13.1.0-rc.2", features = ["orm", "queue-sqlite"] }
 ```
 
 Enable `orm`, `queue-sqlite`, `queue-redis`, `cache-redis` (or `redis` for

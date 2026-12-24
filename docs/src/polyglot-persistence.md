@@ -1,8 +1,8 @@
 # Polyglot Persistence
 
 > [!IMPORTANT]
-> This page describes the v13 line (`13.1.0-rc.1`), and its dependency examples
-> target `13.1.0-rc.1` (see the [v13 migration guide](migration-v13.md)). The v12 line (`rullst@12`)
+> This page describes the v13 line (`13.1.0-rc.2`), and its dependency examples
+> target `13.1.0-rc.2` (see the [v13 migration guide](migration-v13.md)). The v12 line (`rullst@12`)
 > reached end of life on 16 October 2026; see the [release record](v12.md). Commit `Cargo.lock` for
 > reproducible builds, and use path dependencies only for checkout-local review.
 
@@ -28,7 +28,7 @@ Using the umbrella crate, next to the primary database profile:
 
 ```toml
 [dependencies]
-rullst = { version = "=13.1.0-rc.1", default-features = false, features = ["strict-postgres", "orm-surrealdb"] }
+rullst = { version = "=13.1.0-rc.2", default-features = false, features = ["strict-postgres", "orm-surrealdb"] }
 ```
 
 Available umbrella features are `orm-turso`, `orm-surrealdb` and

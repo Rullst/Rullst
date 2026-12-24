@@ -207,7 +207,7 @@ route, and the endpoint's own requests are not counted in its statistics.
   "schema": "rullst.monitor.v1",
   "generated_at": 1792648800,
   "application": { "name": "shop", "version": "1.4.0" },
-  "framework": { "name": "rullst", "version": "13.1.0-rc.1" },
+  "framework": { "name": "rullst", "version": "13.1.0-rc.2" },
   "uptime_seconds": 86400,
   "process": {
     "memory_rss_mb": 48.2,

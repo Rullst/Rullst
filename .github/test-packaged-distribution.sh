@@ -199,6 +199,8 @@ mkdir -p "$consent_dir/tests/consent"
 cp "$repository_root/rullst-privacy/tests/consent.rs" "$consent_dir/tests/consent.rs"
 cp "$repository_root/rullst-privacy/tests/consent/adapter_failures.rs" "$consent_dir/tests/consent/adapter_failures.rs"
 cp -R "$repository_root/rullst-privacy/tests/consent/postgres" "$consent_dir/tests/consent/postgres"
+# A test runs the repair statements of the README that the archive ships.
+cp "$packages_dir/rullst-privacy-${version}/README.md" "$consent_dir/README.md"
 python3 - "$consent_dir/tests/consent.rs" <<'PY'
 from pathlib import Path
 import sys
@@ -508,7 +510,7 @@ for blueprint in "${blueprints[@]}"; do
     echo "Generated $blueprint manifest unexpectedly references a source path."
     exit 1
   fi
-  # Prereleases are pinned exactly (for example `=13.1.0-rc.1`) so Cargo cannot move a
+  # Prereleases are pinned exactly (for example `=13.1.0-rc.2`) so Cargo cannot move a
   # generated project to a later, incompatible prerelease; stable versions are not.
   if ! grep -Fq "rullst = { version = \"$version\"" "$manifest" \
     && ! grep -Fq "rullst = { version = \"=$version\"" "$manifest"; then

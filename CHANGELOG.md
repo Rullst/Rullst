@@ -9,6 +9,1722 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 Publication status is recorded in [the v12 release record](docs/src/v12.md).
 A prepared version section does not establish that its tag or crates exist.
 
+## [13.1.0-rc.2] - 2026-12-26
+
+Second release candidate for 13.1.0, and the complete one: 13.1.0 is planned
+from it with fixes only. 13.1 is a compatible minor release of the v13 line: a
+13.0 application keeps the 13.0 defaults unless it opts in with
+`[app] behavior = "13.1"`, apart from the fixes that apply to every
+application. The
+[upgrading a 13.0 application to 13.1](https://github.com/Rullst/Rullst/blob/main/docs/src/migration-v13.md#upgrading-a-130-application-to-131)
+section lists what a 13.0 application can notice, and `cargo rullst upgrade`
+reports the code to review. Change the `rullst` requirement to `=13.1.0-rc.2`
+before running the 13.1 CLI's generators.
+
+- **Upgrading:** six generated projects (Blank, API and SaaS, from 13.0.0 and
+  from 13.1.0-rc.1, on SQLite) were upgraded with `cargo rullst upgrade`. It
+  changed only `Cargo.toml` and `Cargo.lock`; all six compiled, started and
+  kept their data, and an account of the old SaaS version stayed signed in and
+  could sign in again. A project that builds with `-D warnings` has to follow
+  the `V13-HTML-RAW-TEXT-INTERPOLATION` reports first when it comes from 13.0.
+  No upgrade was rehearsed on PostgreSQL, MySQL or MariaDB.
+- **What an application may notice** (security and data-loss fixes that need
+  no setting):
+  - the AI guardrail refuses more forms of remote images, raw HTML image tags
+    included, and a text over 64 KiB that holds an image;
+  - Connect refuses an ID token whose `nbf` lies ahead or whose `iss` is not
+    one string, and its errors no longer quote a provider's response;
+  - password hashing runs one hash per CPU at a time, and a large request body
+    that waits five seconds for the WAF is answered `503` with `Retry-After`;
+  - an error that ended a transaction and was ignored in the closure of
+    `Orm::transaction` is now returned;
+  - a honeypot ban covers an IPv6 /64, and an InfinitePay transaction confirms
+    one order only;
+  - a queued mail is sent once through Resend when its job is repeated;
+  - `#[memoize]` keeps `unsafe` and `where`, so a call that ignored them no
+    longer compiles;
+  - `cargo test` shows log lines that 13.0 hid.
+- **Since 13.1.0-rc.1:** the Nexus webhooks panel shows a tenant's
+  administrator only that tenant's deliveries; `db:restore` needs the
+  application stopped, keeps a symbolic link to the database, and backups are
+  no longer limited to 256 MiB; conversations saved by a chat go on when the
+  guardrail refuses an old message.
+- **With `behavior = "13.1"`:** the Core WAF reads separated function calls and
+  chained SQL statements closer to the way database servers do, the rate
+  limiter runs before the WAF, and transactions are strict: on PostgreSQL, a
+  failed statement that the closure of `Orm::transaction` ignores fails the
+  call.
+- **New, opt-in:** time and connection limits of `Server` in `[server]`; a
+  bound on request bytes under inspection; WAF exemptions for single form
+  fields; `FormGuard` for public forms; SMTP connection reuse; pool size and
+  query timeout in `[database]` and a single-statement `save()`; the
+  `MachineCaller` extractor; one audit row per record in Nexus batch actions;
+  limits per subject in the privacy replay stores; retiring message consumer
+  groups; truncated AI replies as partial text.
+
+### Known limitations
+
+What Rullst does not do by design, and what depends on external services,
+hardware or upstream releases, is on the
+[Scope and limits](https://github.com/Rullst/Rullst/blob/main/docs/src/scope-and-limits.md)
+page; the limitations listed for 13.0.0 still apply. The items below are
+specific to this release.
+
+- **Core WAF.** It is a second layer behind bound parameters. It refuses some
+  ordinary text under `behavior = "13.1"`, such as "sleep (7/10)" or an SQL
+  script with a comment between two statements, and accepts SQL that it cannot
+  tell from prose. A `+` in a body that is not a form is read as a space. The
+  slowest crafted 1 MiB body found costs 21 to 44 ms of CPU under the 13.0
+  rules and 144 to 284 ms under the 13.1 rules, on 32 hosted runners; limit
+  request rate and body size at the reverse proxy. RASP does not read
+  `waf_body_exempt_fields`.
+- **AI guardrail.** Extensions of some Markdown renderers (attribute lists
+  outside code fences, front matter, template comments, some formulas) are
+  outside its model, and some harmless text is refused, such as an image in a
+  code sample inside a list. Sanitize model replies that are rendered as HTML.
+- **`[security] enable_pii_masking`.** Long digit runs inside UUIDs and tokens
+  can be masked, and Nexus cannot edit a record whose key has 13 or more
+  digits while masking is on. A `textarea` or JSON field in which a person
+  edits masked text keeps the asterisks.
+- **MySQL and MariaDB.** A cancelled transaction can hold its connection for up
+  to five seconds, so with a pool of one connection the next request waits. A
+  transaction ended with raw SQLx or with `AND CHAIN` is not detected. With
+  `binlog_format=STATEMENT` and hundreds of simultaneous saves,
+  `SqlChallengeStore` can still answer `StorageUnavailable`. On MariaDB 11.8,
+  Capital's quotas can do so for many simultaneous calls of one subject; the
+  call is refused and nothing is granted twice.
+- **`HoneypotLayer` under `Server`** needs the application's own `.fallback(...)`
+  when the project has a `static/` directory, as the documentation now shows.
+  Without a fallback, unmatched paths have no access-log line either.
+- **Two-step verification.** Someone with an account's password, or a session
+  that has not passed the second step, can use up its five codes and so delay
+  the owner's sign-in by up to five minutes.
+- **Generated chat.** `make:chat-session` sends the newest 100 stored messages,
+  so an instruction that the application stores as a `system` message drops out
+  of a long conversation. Set it on the request instead.
+- **Settings.** An unknown key in `[database]` or `[security]` is ignored
+  without a warning, also by `cargo rullst doctor`; `[server]` reports one.
+- **Server-sent events.** A client that stops reading outlives the stream's
+  `max_lifetime` unless `response_write_timeout_seconds` is set.
+- **Generators.** `cargo fmt --check` fails after `auth`, `make:mfa`,
+  `make:chat` and `make:chat-session` until `cargo fmt` runs; a model file
+  that also has `use sqlx::Connection;` does not compile with `derive(Orm)`.
+  In a Blank project where an earlier CLI ran `make:mfa`, the generated page
+  test expects `/account/security` and fails with `404` until the application
+  mounts that route; a project generated now has no such failure.
+- **`/studio/sql`.** A name that looks like a number with an exponent (`1e5x`)
+  needs quotes.
+- **SQLite backups.** A backup cancelled under 13.1.0-rc.1 can have left a
+  temporary copy in the backup folder; delete it by hand.
+- **External services.** Resend, SendPulse, SMTP, Bunny Stream and Discord
+  sign-in were each run once by hand against the live service in December
+  2026; no automated test uses a live account.
+
+### Added
+
+- `[security] waf_body_exempt_fields` exempts single body fields from the
+  Core WAF's body signatures, by route:
+  `waf_body_exempt_fields = { "/profile" = ["bio"], "/posts/{id}/edit" = ["body"] }`.
+  The body is still read and inspected; only the value of a listed field is
+  skipped, in a URL-encoded form, in the string of a top-level key of a JSON
+  object and in a text field read with `rullst::uploads::Multipart`. Nothing
+  is exempt when the request leaves a doubt about the field: a name sent
+  twice or percent-encoded, a name in another case, a nested JSON key, a
+  value that is not a string, a body that does not parse or does not match
+  its `Content-Type`, and `text/*` or XML bodies. Field names, every other
+  field, the size and encoding checks, the query string, cookies and CSRF are
+  unchanged. `deploy:doctor` accepts the key and `cargo rullst upgrade` names
+  it beside `waf_body_exempt_paths`.
+- Routes in `[security] waf_body_exempt_paths` and `waf_body_exempt_fields`
+  may hold `{name}` parameters, as the router writes them
+  (`/posts/{id}/edit`), so an edit route can be exempted. A parameter stands
+  for exactly one segment that is neither empty nor `.` or `..`; there is no
+  wildcard, and at least one segment must be literal. Start-up now fails when
+  two entries can match the same request path, such as `/posts/new` and
+  `/posts/{id}`.
+- `cargo rullst doctor` runs the checks that `Server` runs on `Rullst.toml`
+  at start-up, without starting the application, and fails
+  `config.rullst_toml` with the error start-up would stop on, which names the
+  setting: a value that does not parse (a `[database] sqlite_journal_mode`
+  other than `"wal"` or `"delete"` included), a `[database]` pool setting, a
+  `[security]` setting (for example `rate_limit_ipv6_48_per_minute` or a
+  `waf_body_exempt_fields` route) or a `[server]` limit out of range. Before,
+  it only parsed the file, so it passed values the application then refused
+  to start with. It warns about `[server]` keys Rullst does not know
+  (`config.server_keys`) and about `[database] single_statement_save = true`
+  while the query timeout is on, which keeps every save in its transaction
+  (`config.single_statement_save`). In a Cargo workspace it checks the root's
+  `Rullst.toml` and each member's, also from a virtual workspace root, and it
+  names a `Rullst.toml` it cannot read instead of skipping it (one it cannot
+  look up only warns: `Server` starts as if there were none). The
+  environment check follows `Server`'s precedence and now also checks
+  `[app].env`, and warns when no environment is set under
+  `[app] behavior = "13.1"`, where a release build refuses to start
+  ([#1051](https://github.com/Rullst/Rullst/issues/1051)).
+- `ServerConfig::validate` checks the `[server]` limits as `Server` start-up
+  does, with the same message in the new
+  `ConfigError::InvalidServerConfiguration`, and
+  `ServerConfig::unknown_keys` lists the `[server]` keys of a `Rullst.toml`
+  text that Rullst does not know.
+- `rullst-core`: opt-in connection and request limits for `Server`, none set
+  by default, so nothing changes for an application that sets nothing. The
+  new `[server]` table of `Rullst.toml` (`config::ServerConfig`) or the
+  `Server` methods that replace it set them:
+  `request_head_timeout_seconds` / `request_head_timeout` closes, without a
+  response, a connection that has not sent a complete request head in time
+  (also the keep-alive idle limit); `request_body_timeout_seconds` /
+  `request_body_timeout` answers `408` with `Connection: close` when a
+  request body is not complete in time after its head (the access log writes
+  `refused by body-timeout`), so a client that sends part of a body and
+  stops no longer holds that memory until a proxy gives up;
+  `response_write_timeout_seconds` / `response_write_timeout` closes a
+  connection whose client has taken none of the bytes being written for
+  that long (a stall, not a response's length: a download is not cut while
+  the client takes about a third of the socket's send buffer within each
+  limit, a slower reader of a large response is cut, and a quiet event
+  stream or WebSocket is not timed; a `debug` event names the limit when it
+  closes a connection);
+  `max_connections` stops accepting at that many open connections, counting
+  keep-alive, server-sent event and upgraded WebSocket connections; and
+  `shutdown_drain_timeout_seconds` / `shutdown_drain_timeout` gives the
+  requests in progress that long after the shutdown signal before their
+  connections are closed. With any of them set the server accepts
+  connections with its own HTTP/1.1 loop and no longer answers HTTP/2 over
+  cleartext with prior knowledge; the development hot-reload server ignores
+  them. A timeout of zero or over a day, or a `max_connections` of zero or
+  over 1,048,576, stops start-up with `ServerError::Configuration` naming the
+  setting; an unknown `[server]` key is named in a start-up warning. The
+  limits close connections that make no progress: a client that keeps
+  completing requests, reads fast enough or holds a stream keeps its
+  place, so limit connections per client address in the reverse proxy. The
+  security-layers guide recommends production values; they may
+  become defaults in 14.0. `cargo rullst deploy:doctor` knows the new keys.
+- `rullst-core`: `SqliteBackupError::InsufficientSpace`. Before writing, a
+  SQLite backup checks that its staging directory has room for the
+  database's pages in use (and the `local` driver that the backup directory
+  has room for the snapshot), and a restore that the database's directory
+  has room for the snapshot plus the copy of the replaced database it keeps;
+  a shortfall fails before anything is written there. Checked on Unix
+  (`statvfs`) and Windows; the check does not reserve the space (#995).
+- `rullst-media` (`sqlite`): `MediaService::with_operation_timeout` sets the
+  total time of each public operation from 5 to 120 seconds, and
+  `MediaService::operation_timeout` reads it. The default stays 20 seconds, so
+  nothing changes for an application that sets nothing. This removes the
+  13.1.0-rc.1 known limitation that the fixed 20-second bound could end one
+  slow Bunny Stream metadata update (a read, a write and a verifying read,
+  each request still limited to 8 seconds by the adapter). Another value
+  returns the new `MediaError::OperationTimeoutOutOfRange`. The timeout covers
+  authorization, SQLite and the provider requests of the call, never upload
+  bodies, which the browser sends to the provider. The lease of a claimed
+  intent stays 45 seconds up to a 20-second timeout and is the timeout plus 25
+  seconds above it, so it outlives the call that holds it.
+- `rullst-media`: the `bunny_live_check` example, a manual check of the Bunny
+  Stream adapter against a dedicated test library (listing, create, TUS upload
+  of a clip generated with `ffmpeg`, processing, publication, signed and
+  tampered playback URLs, the operation timeout on a held-back metadata
+  update, and deletion, attempted again when a step fails). It refuses to
+  start without `RULLST_BUNNY_LIVE_TEST=1` and its credentials, never prints a
+  key or account identifier, and writes a Markdown report. CI only compiles
+  it; no automated test runs against a live Bunny Stream account. It passed
+  against a real test library on 21 December 2026.
+- `rullst-ai`: `DurableToolAuditTrail::discard_torn_tail` and
+  `DurableRagAuditTrail::discard_torn_tail` remove an append that a crash or
+  power loss cut short, so the audit file opens again without a manual edit.
+  They remove at most one unfinished record, put back a missing newline after
+  an intact last record, refuse any other defect, and return what they did as
+  `DurableAuditRepair`.
+  While a trail has the file open they fail with the new
+  `DurableAuditError::InUse`; trails of 13.0 and 13.1.0-rc.1 do not take the
+  file lock this uses outside Windows. Opening still fails closed on such a
+  file.
+- `AnthropicProvider::with_truncated_replies` and
+  `OpenAiCompatibleProvider::with_truncated_replies` (also on the DeepSeek
+  and Ollama presets) return a reply cut at the output token limit from
+  `chat_with_usage` as the partial text, marked by the new
+  `ChatCompletion::is_truncated`, instead of failing with
+  `AiError::ApiError`. The opt-in is off by default, so nothing changes for
+  existing code; the methods that return plain text and streams still fail,
+  and a context-window, refusal or content-filter stop stays an error. In
+  offline mock mode an opted-in provider cuts its reply to as many words as
+  the output token limit and marks it truncated. Custom providers mark an
+  answer with `ChatCompletion::with_truncated`.
+- `rullst-auth`: `SharedPasskeyAuth::with_one_pending_per_binding()` keeps at most one pending shared passkey ceremony per binding and kind: starting a registration or authentication removes that binding's earlier pending one of the same kind, whose challenge is then rejected, in the same transaction as the insertion. It is off by default. `PostgresCeremonyStore` supports it; a custom `PasskeyCeremonyStore` opts in by implementing the new `issue_replacing` and `replaces_pending_per_binding` methods, whose defaults refuse with `PasskeyCeremonyError::Configuration`.
+- Benchmarks of the paths 13.1 changed, each under the 13.0 rules and under
+  `[app] behavior = "13.1"` of the same build: the Core WAF on small, 96 KiB
+  and 1 MiB request bodies (benign, and crafted to exercise the 13.1 decoding
+  passes), eight large bodies screened at once, the CSRF token, `CspNonce`,
+  `csrf_middleware`, and requests through the production security baseline
+  with a per-request `SecurityConfig` (13.0) and the shared
+  `Arc<SecurityConfig>` (13.1). They run in `bench.yml` on every push to
+  `main` and on pull requests that change those paths, and publish to a new
+  "13.1 hot paths" dashboard. The job fails when a ratio of two figures of
+  the same run (a layer over the same request without it, 13.1 over 13.0,
+  or a large body over a fixed reference workload) leaves its bounds in
+  `.github/hot-path-benches/budget.toml`, calibrated per CPU model; a few
+  noisy ratios are only reported. On 32 hosted runners of six CPU models
+  ([run](https://github.com/venelouis/rullst-ci/actions/runs/51342765282),
+  with the WAF rules of commit 9c962150b), the crafted 1 MiB body of the
+  13.1.0-rc.1 Known limitations took 12.2-25.0 ms under the 13.0 rules and
+  37.8-78.3 ms under 13.1 (2.96 to 3.15 times as long), and the slowest 1 MiB
+  body found for the rules of this release 20.9-44.4 ms and 144-284 ms (6.1
+  to 7.1 times). For one in-process request to a handler that does no work,
+  with the default configuration and no query string, `Referer`, `User-Agent`
+  or body, the 13.1 baseline took 0.28 to 0.87 µs less than the 13.0 one
+  (0.78 to 0.90 of its time); with a browser's headers, query string and
+  cookies, 0.29 to 0.62 µs less; but a 162-byte form took 0.24 to 0.82 µs
+  more (separately, the 13.1 WAF rules alone cost 0.38 to 0.72 µs more on a
+  90-byte form). On a CPU model the calibration
+  has no row for, the ratios of the WAF on a crafted body are reported, not
+  enforced.
+  [Performance diagnostics](https://github.com/Rullst/Rullst/blob/main/docs/src/performance-diagnostics.md#6-131-hot-path-benchmarks-and-their-ratio-gate)
+  lists what they do not measure.
+- `rullst-capital`: `SqlQuotaStore::begin` and `SqlWebhookReplayStore::begin`
+  open a transaction on the store's pool for `reserve_with_transaction`,
+  `release_with_transaction`, `check_and_record_event_key_with_transaction` and
+  `check_and_record_payload_with_transaction`. On MySQL and MariaDB, a future of
+  `store.pool().begin()` dropped while the server answers `BEGIN` returns its
+  connection to the pool inside a transaction; the new methods run `BEGIN` in
+  their own Tokio task there, as the stores' own operations do. The guides now
+  use them. `pool()` and the `*_with_transaction` methods are unchanged, so an
+  application that calls `store.pool().begin()` on MySQL or MariaDB should
+  replace it with `store.begin()`.
+- **`MemoryChallengeStore::replace_oldest_when_full` and
+  `SqlChallengeStore::replace_oldest_when_full`** (`rullst-connect`): a save
+  into a store that is still full after dropping expired challenges replaces
+  the one that expires first, instead of failing with
+  `ChallengeError::CapacityExceeded`. The default still refuses. A full
+  store that refuses ends new sign-ins, and one that replaces ends the oldest
+  sign-ins in progress; keep a budget on the start route in both cases. Every
+  process that shares a table needs the option with the same `max_entries`: a
+  save through a smaller limit deletes live challenges down to that limit.
+- `rullst-core` / `rullst-orm`: `[database] max_connections`,
+  `[database] query_timeout_seconds` and `[database] single_statement_save` in
+  `Rullst.toml` size the pool that `Server` and the Artisan commands open
+  (otherwise SQLx's 10 connections; the database server's own connection
+  limit applies), set the ORM query timeout (0 turns it off; otherwise 30
+  seconds) and allow the single-statement `save()` (otherwise off). All
+  three are opt-in: without the keys nothing changes. A key applies where
+  Core starts the pool; an application that started its own pool before
+  `Server` gets none of them, and an `Orm::set_query_timeout` or
+  `Orm::set_single_statement_save` call after start replaces the key's value.
+  `max_connections = 0` or a `query_timeout_seconds` above 86,400 stops start-up
+  with `ConfigError::InvalidDatabaseConfiguration` naming the setting (also
+  `DatabaseConfig::validate`), and `cargo rullst deploy:doctor` reports it as
+  `database_configuration`. Code that initializes the ORM itself uses
+  `OrmConfig::with_max_connections`, `OrmConfig::with_query_timeout_seconds` and
+  `OrmConfig::with_single_statement_save` with `Orm::init_with_config`, which
+  refuses a value out of range with `Error::Validation` before connecting.
+- `rullst-core` (re-exported by `rullst`): `rullst::body` (`Body`, `Bytes`
+  and `to_bytes`, to read a whole body in middleware or tests),
+  `map_response` and `map_response_with_state` in `rullst::middleware`, and
+  `rullst::routing::AxumRouter`, the `axum::Router` type that
+  `Router::nest_axum`, `merge_axum` and `into_axum` take or return. An
+  application no longer needs its own `axum` dependency for these (#1018).
+- `rullst-security`: `HoneypotState::unban_ip` lifts a honeypot ban without a
+  restart. It covers the same range as the ban (an IPv4 address or an IPv6
+  /64), acts on every clone of the state in the process, and removes the
+  matching records that Studio and Nexus list, unless another honeypot state
+  in the process still bans the peer, through the new
+  `SecurityStore::forget_ban` of `rullst-core`.
+- `TelemetryReceiverConfig::with_max_tracked_devices` and
+  `max_tracked_devices`: how many devices one `TelemetryReceiver` keeps rate
+  state for, from 1 to 100,000. The bound of 10,000 could not be changed, and
+  as state lasts one rate window, a fleet with more devices reporting in one
+  window (one minute by default) had the rest answered `429 Too Many
+  Requests`. The default stays 10,000. A refusal at the bound no longer looks
+  at every tracked device while other requests wait, whatever the bound.
+- `rullst-labs`: `LeasedJob::report_margin()` returns the seconds between the
+  exercise's wall limit, counted from the claim, and the lease end: 15, or as
+  little as 6 for a job claimed close to its expiry, whose lease is capped at
+  that expiry. A runner can use it to stop the worker early enough that its
+  `Rejected(TimeLimit)` report still reaches `complete`.
+- `rullst-labs`: `StoreConfig::strict_lease_margin()` (opt-in) claims a job,
+  and queues it again after reconciliation, only while more than its wall
+  limit plus 15 seconds of lifetime remain, so every lease has the full
+  15-second margin; `submit` then refuses shorter lifetimes (`InvalidInput`
+  for `ttl_seconds`, `Expired` for the Submit permission), and a job with less
+  slack ends `Expired` without running. It is not persisted: set it in every
+  process that submits or claims. The default thresholds are unchanged.
+- `rullst-core`: `security::MachineCaller`, a handler argument that requires
+  the request to have been authenticated by a machine endpoint registered
+  with `Server::with_machine_endpoints`, and its rejection
+  `MachineCallerRejection` (`401` with `WWW-Authenticate: Bearer`,
+  `Cache-Control: no-store` and a fixed body; the access log writes
+  `refused by machine-caller`). A JSON write route left out of
+  `machine_endpoints()` is guarded only by the browser CSRF check, which any
+  client passes with a cookie and header it chooses; with this argument such
+  a route refuses every request, in every environment. The extractor reads
+  the proof the machine layer attaches after verifying the credential and
+  never sees the credential. The Blank JSON API starter's example handler and
+  the write handlers that `cargo rullst make:controller --api` writes take
+  it (new code only).
+- **`rullst-mail`: SMTP connection reuse, off by default.** `SmtpDriver` opens one connection per message (DNS lookup, TCP, TLS and `AUTH` each time) and still does. `SmtpDriver::with_connection_reuse(SmtpReuse::new())`, or `MAIL_SMTP_REUSE_CONNECTIONS=true` for the `Mail` facade, keeps connections open between messages. `MAIL_SMTP_MAX_CONNECTIONS` (3), `MAIL_SMTP_IDLE_SECONDS` (30) and `MAIL_SMTP_MESSAGES_PER_CONNECTION` (100) set the limits. A connection the relay closed while idle is replaced before the message content is sent; once content was being sent, a lost connection is an error and the driver does not send that message again. `SmtpDriver::connections_opened` counts the connections, and the `smtp_reuse_check` example compares both modes against a real server.
+- `rullst-mail`: `CaseInsensitiveSuppressionStore` wraps any suppression store
+  so that a bounce or complaint for `alice@example.com` also blocks
+  `Alice@example.com`, and the reverse. It is opt-in because suppression has
+  compared the local part exactly since 13.0; existing entries stay valid.
+- `rullst-mail`: `MailDriver::send_for_tenant_with_delivery_id`, which keeps
+  both the tenant and the delivery ID (the default calls `send_for_tenant`),
+  and `PaidInvoiceDelivery::deduplicated`, which passes the invoice's
+  `delivery_key` to the provider so that Resend delivers it once in 24 hours.
+- `rullst-messaging`: `MessageAdmin::retire_group` removes one consumer group
+  of a topic (`RetireGroupRequest`, `RetireGroupReceipt`) from the in-memory,
+  SQLite and Redis Streams brokers. Until now a group could never be removed,
+  so one that no consumer read any more kept its topic from being purged and,
+  once the namespace's retained-message limit was reached, made every
+  `publish` fail with `CapacityExceeded`. Retiring drops the group's pending,
+  in-flight and dead-letter state, revokes its outstanding acknowledgement
+  tokens (`LeaseNotFound`) and frees its subscription slot; `purge_terminal`
+  can then remove the messages it held back, once the topic has another group
+  (if the retired group was its last, register one that starts at the latest
+  message first). Retiring an unknown group changes nothing. The method has a default body returning the new
+  `MessagingError::Unsupported`, so other implementations still compile.
+- `rullst-messaging`: opt-in byte ceilings,
+  `BrokerConfig::with_retained_byte_limit` (a publication that would exceed it
+  fails with `CapacityExceeded`) and `with_receive_byte_limit` (a `receive`
+  batch stops before the message that would exceed it and always carries at
+  least one), enforced by the in-memory and SQLite brokers. Without them the
+  limits count messages only, as before. With encrypted SQLite storage
+  `connect_encrypted` refuses a retained ceiling that cannot hold one record
+  of the payload limit with its headers and encryption overhead (at most
+  16,650 bytes beyond the payload). `RedisBrokerConfig::try_new` refuses
+  them, because the live Redis adapter has fixed ceilings of its own; its
+  `mock_*` broker applies no byte budget.
+- `rullst-nexus`: `Nexus::with_required_record_audit` (and
+  `NexusAuditPolicy::RequiredPerRecord`). As `with_required_audit`, and a
+  batch delete or deactivation writes one audit row for each record it
+  matched, with that record's key, in the batch's transaction (a record that
+  was already inactive is matched too). A batch with a key that the audit
+  cannot hold is refused.
+  `with_required_audit` still records a batch as one row with a count, which
+  does not say which records it matched.
+- `rullst-orm`: `Orm::ensure_in_transaction` fails with `Validation` when no
+  `Orm::transaction` is active on the current task, for example in a task
+  started with `tokio::spawn` inside one, whose statements commit on their own.
+- **A bound per subject in the replay stores of `rullst-privacy`**:
+  `with_subject_limit(SubjectLimit::new(max, key)?)` on `SqliteReplayStore`,
+  `PostgresReplayStore` and `MemoryReplayStore` refuses the next claim of a
+  subject that holds `max` unexpired ones with the new
+  `AgeError::SubjectCapacity`, so one account cannot use the capacity all
+  subjects share. It is off by default. It needs schema version 2, reached
+  with a migration that keeps the claims: `SqliteReplayStore` runs it in
+  `with_subject_limit`, and `PostgresReplayStore::prepare_subject_limit` is a
+  step for the deployment role. Rullst 13.0 and 13.1.0-rc.1 refuse a
+  version 2 store, so upgrade every process first. `ReplayStore` gains the
+  provided method `claim_for`, and `SubjectBinding` the accessors `subject`
+  and `tenant`.
+- `rullst-orm`: `without_indexing_wait()` on `MeilisearchEngine`,
+  `AlgoliaEngine` and `ElasticsearchEngine` (opt-in, `scout-http`): a save or
+  delete of a searchable model returns once the engine has accepted the
+  write, instead of waiting until it is searchable. Meilisearch and Algolia
+  tasks are then watched in the background (at most 64 per engine; beyond
+  that the call waits as before), and one that fails or does not finish
+  within 10 seconds is logged at `warn` level through `tracing`;
+  Elasticsearch omits `refresh=wait_for`. `waits_for_indexing()` reports the
+  mode.
+- `rullst-security`: `form_guard::FormGuard`, an opt-in check for public HTML
+  forms (contact, waitlist, feedback) that receive automated messages. `issue`
+  returns a time stamp signed for one named form, to put in a hidden field;
+  `check` takes that field and a honeypot field and returns
+  `FormCheck::Accepted`, `Suspicious` (honeypot filled, sent in under 3
+  seconds, or a time stamp later than the server's clock), `Expired` (after 2
+  hours) or `Invalid`. Both times are configurable. It uses no cookie,
+  JavaScript, storage or other service, and it only reports: the application
+  decides what to do with a message. A token can be sent again until it
+  expires, so the route also needs a rate limit.
+  `form_guard::contains_link` tells whether plain text contains a link. No
+  default and no generated project uses either.
+- `rullst_security::rate_limit_middleware`: the ceiling that all IPv6
+  clients of one /48 share is configurable, which removes the 13.1.0-rc.1
+  known limitation that it was fixed. Set `rate_limit_ipv6_48_per_minute`
+  under `[security]` in `Rullst.toml` (Core's
+  `SecurityConfig::rate_limit_ipv6_48_per_minute`), or build a
+  `PeerRateLimiter` with `try_with_ipv6_48_per_minute` (or
+  `from_security_config`) and mount it with `peer_rate_limit_middleware`.
+  The default stays 480 requests per minute, so nothing changes for an
+  application that sets nothing. Accepted values are 120 (the per-client
+  limit, which stays fixed) to 4,096, which keeps one /48 to about half of
+  the 16,384-key per-client table; a `Server` refuses to start outside that
+  range with an error naming the setting, and the builder returns the new
+  `RateLimitError::Ipv6PrefixCeilingOutOfRange`. The ceiling cannot be
+  turned off. `rate_limit_middleware` reads the setting from
+  `RullstConfig::global()` at the first request it handles; without a
+  `Server`, publish the configuration with `RullstConfig::set_global` first.
+  `cargo rullst deploy:doctor` knows the new key.
+- `cargo rullst upgrade` reports, for review, the 13.1 changes that a 13.0
+  application may need to look at although its code still builds:
+  `V13-AUDIT-IGNORE-SQLITE-ADVISORY` (a CI workflow, `Makefile`, `justfile`,
+  root shell script, `deny.toml` or `.cargo/audit.toml` line that still
+  ignores `RUSTSEC-2026-0459`) and `V13-LIBSQLITE3-SYS-UPDATE` (a
+  `libsqlite3-sys` below 0.39 in `Cargo.lock` or a manifest requirement)
+  ([#1052](https://github.com/Rullst/Rullst/issues/1052));
+  `V13-WORKER-HANDLE-DROPPED` (the `let _worker_handle = …start_workers(..)?`
+  that the 13.0 `make:worker` printed, and a `?` on a worker's
+  `shutdown().await`); `V13-SHUTDOWN-CTRL-C-ONLY` (a `run_with_shutdown`
+  future that waits only for Ctrl+C, as tutorial 34 showed in 13.0);
+  `V13-AI-GUARDRAIL-IMAGES` and `V13-AI-TRUNCATED-REPLIES` (once per file that
+  uses the AI client, guardrail or providers, or `OpenAiCompatibleProvider`);
+  `V13-MAIL-MOCK-CHECKS` (the SMTP and SES drivers in code, a `.env` file or
+  `Rullst.toml`); and `V13-LOCAL-ACCESS-ERRORS` (a match on
+  `LocalAccessRequiresDebugBuild` without
+  `LocalAccessRequiresDevelopmentEnvironment`). The migration guide lists
+  them on their rows.
+- `cargo rullst upgrade` adds the must-change rule
+  `V13-STUDIO-LAYOUT-STRING`: Studio's `data_browser::studio_layout` still
+  takes and returns a `String`, so `html!` output passed to it no longer
+  compiles, and its page interpolated in an `html!` body is escaped. The
+  rule reports both, unless the file defines its own `studio_layout`
+  ([#1011](https://github.com/Rullst/Rullst/issues/1011)).
+- `[security] waf_max_body_bytes_in_flight`
+  (`SecurityConfig::waf_max_body_bytes_in_flight`, unset by default) bounds
+  the bytes of the request bodies the WAF holds at once while it reads,
+  waits to screen and screens them. Bodies are counted frame by frame as
+  their bytes arrive; a body whose next bytes would take the total over the
+  setting is refused with `503`, `Retry-After: 5` and rule
+  `body-screening-busy` and the rest is not kept, and the development
+  report logs it and passes the body on uninspected. Set it to the memory
+  the process can spend on bodies under inspection, with `[server]
+  request_body_timeout_seconds` (off by default; `cargo rullst doctor` warns
+  when the bound is set without it); `SecurityConfig::validate` accepts 1 MiB
+  to 1 TiB.
+- The WAF joins a request body's frames into one buffer as they arrive,
+  with or without `waf_max_body_bytes_in_flight`, instead of keeping every
+  frame until the body ends: a body sent in many small pieces now holds at
+  most about twice its own size while it is read, and its own size once
+  read.
+
+### Changed
+
+- `rullst-core` (SQLite backups, changed since 13.1.0-rc.1): snapshots are
+  streamed instead of held in memory. A backup hashes and uploads its
+  `VACUUM INTO` copy in 64 KiB buffers, and a restore writes the snapshot to
+  its temporary file as it arrives, hashing it on the blocking thread pool,
+  so memory use no longer grows with the database. The 256 MiB ceiling on
+  `max_backup_bytes` (`RULLST_BACKUP_MAX_MIB`) is gone; the default stays
+  64 MiB, a backup checks the database's pages in use against it before
+  writing the copy, and a restore checks the snapshot's recorded size before
+  downloading. S3 and R2 receive a snapshot above 5 GiB in parts with the
+  `storage-multipart` feature (without it such a backup fails before
+  uploading). Each streamed request gets one second per MiB it moves, at
+  least the cloud client's deadline; a destination built from
+  `RULLST_BACKUP_*` settings now keeps 16 MiB and 120 seconds for its other
+  requests, and `SqliteBackupManager::new` no longer refuses a cloud
+  destination whose object limit is below `max_backup_bytes`. Backups taken
+  by 13.1.0-rc.1 restore unchanged; backups taken now restore with
+  13.1.0-rc.1 within its 256 MiB limit (#995).
+- `rullst-core` (SQLite backups, changed since 13.1.0-rc.1): a restore over a
+  database in rollback-journal mode, or over an empty file, now fails with
+  `SqliteBackupError::InUseUnknown` before anything is downloaded, because an
+  idle connection in that mode holds no lock and the in-use check cannot see
+  it. Stop the application and confirm it with `db:restore --app-stopped`
+  (`SqliteRestoreOptions::with_application_stopped`). A database in WAL mode is
+  checked with its lock as before (#995).
+- `rullst-ai`'s durable audit trails (`DurableRagAuditTrail`,
+  `DurableToolAuditTrail`) still return from an append only after the file was
+  flushed (`sync_data`) through its record, but appends that run at the same
+  time now share one flush instead of each waiting for its own.
+  `RagPipeline::answer` now records through the new
+  `RagAuditSink::record_async`, whose default calls `record`;
+  `DurableRagAuditTrail` overrides it to write and flush on Tokio's blocking
+  pool, so concurrent answers no longer hold every runtime worker while
+  flushes run one after another. `ToolRegistry::execute` and the trails'
+  `entries` stay synchronous: call them from async code through
+  `tokio::task::spawn_blocking`. `DurableAuditError::AppendInterrupted` reports
+  an append whose blocking task did not report back.
+- The Core WAF screens a request head whose screened parts (path and query,
+  `User-Agent`, `Referer` and cookies) add up to more than 64 KiB on Tokio's
+  blocking pool, in the same slots and with the same five-second wait as a
+  body over 64 KiB, so the async worker that read it keeps serving other
+  requests. Verdicts are unchanged; such a head that waited five seconds for
+  a slot is refused with the existing `503` (`body-screening-busy`). A
+  smaller head is screened on the worker, as before. This applies under
+  every `[app] behavior`.
+- Under `[app] behavior = "13.1"`, `Server::shield` (Traffic Shield) admits
+  requests inside the security baseline, just before `Server::rate_limit`
+  and before the WAF and CSRF, with the same health-probe and
+  development-poll exemptions: a request it sheds gets its `503` before its
+  head is screened or its body read, and an admitted request stays counted
+  as active until the handler is done with it or the request is dropped.
+  Lifecycle admission now runs after the shield, so a server that is
+  draining and overloaded at once answers with Traffic Shield's `503`. Under
+  `behavior = "13.0"` the order is unchanged.
+- `rullst-core`: PII masking (`[security] enable_pii_masking` and `mask_pii`) scans the bytes of a textual body first. A body with no run of 13 digits, no `@` that could start an address and, for JSON, no `\u` escape is returned unchanged without being decoded into characters. The output is the same as before, which a differential test and a property test check against the character masker. In a local release-build measurement through the middleware, a 2 MiB HTML page without personal data took 0.8 ms instead of 7.9 ms, a 2 MiB JSON body 0.65 ms instead of 17.7 ms, and a 4 KiB page about 3 µs instead of 13–33 µs; bodies that do contain an address or a card number take as long as before.
+- `rullst-security` and `rullst-nexus` require `ammonia` 4.2.7 or later
+  (`RUSTSEC-2026-0716`). `HtmlSanitizer` and the Nexus chat were not affected:
+  the defect needs the `math` and `set` tags, and neither allowlist has them.
+  In an existing application, `cargo update -p ammonia` applies it.
+- `rullst-security`'s `JsonSchemaPolicy` validates with `jsonschema` 0.66.1
+  (0.65.0 in 13.1.0-rc.1), whose regular expression engine, `fancy-regex`,
+  moves from 0.20.2 to 0.21.0. Its release notes list no change to JSON
+  validation results other than a `pattern` with a backreference to a
+  repeated group, such as `(a+)+\1`, which now sees the group's last
+  repetition; run the application's schema tests if a schema uses one.
+- The documentation and the website list Discord sign-in among the integrations
+  used with a real account: a manual run on 22 December 2026 signed in twice,
+  read the profile, renewed and revoked access, and cancelled a sign-in.
+- `cargo-rullst`: the generated security tests, `make:chat`, the billing
+  generators, the Nexus access module and `eject` import HTTP types from
+  `rullst::body`, `rullst::http`, `rullst::extract` and `rullst::response`
+  instead of `rullst::web::axum`, which they keep only for `Router`, `routing`
+  and `serve`. The types are the same.
+- `rullst-macros`: the `deprecated` warning for a `{…}` value in a `<script>`
+  or `<style>` body now names `rullst::html::Markup::from_trusted(…)` beside
+  `rullst::html::RawHtml`, the fix the migration guide gives.
+- `rullst-core`: the `401` that a machine endpoint (`Server::with_machine_endpoints`)
+  answers to a request it does not authenticate now carries
+  `WWW-Authenticate: Bearer`, the same challenge as `MachineCallerRejection`.
+- `rullst-mail`'s `PostgresSuppressionStore::lookup` no longer locks the
+  namespace control row or commits a write before each send: it reads in a
+  read-only transaction, so pre-send checks of all hosts sharing a namespace
+  run in parallel instead of one at a time. A suppression committed before a
+  lookup starts is still always seen; lookups no longer advance the
+  namespace clock, which ingestion and retention still do. `SuppressionGuard`
+  now looks a recipient up again after 200 ms and then after 1 s (within 15 s)
+  when the store reports `StorageUnavailable`, so a brief pool or lock wait no
+  longer fails the message or its queued job; only the lookup is repeated,
+  never a send.
+- `cargo-rullst`: every `make:*` command except `make:k8s` now checks the
+  project's `rullst` requirement before writing anything. When it admits a
+  release older than the CLI's minor (for example `"13.0"` with the 13.1 CLI,
+  whose generated code uses `rullst::extract` and `rullst::middleware`) and
+  `Cargo.lock` does not already resolve the CLI's minor, the command stops
+  with the requirement, the locked version and the fix: `cargo rullst upgrade`
+  or a current pin and `cargo update`. An earlier prerelease of the CLI's
+  minor, such as `=13.1.0-rc.1` for the 13.1.0-rc.2 CLI, is stopped too,
+  because it may lack items the generated code uses; `path`, `git` and workspace-inherited dependencies
+  are not compared. `--allow-older-rullst` generates anyway (#997).
+- Nexus webhooks panel: `Nexus::with_tenant_webhook_outbox(name, tenant_id,
+  outbox)` registers the outbox of one tenant, which `/nexus/webhooks` shows
+  and retries only for a request whose trusted `TenantContext` names exactly
+  that tenant; any other request gets `404` on its retry, as for an unknown
+  outbox. An outbox registered with `with_webhook_outbox` is now shown and
+  retried only for requests without tenant machinery, neither a
+  `TenantContext` nor a `TenantMembership` (13.1.0-rc.1 showed every outbox
+  to every administrator the access policy admitted). A request with a
+  `TenantMembership` but no selected `TenantContext` (a member of several
+  tenants without a default, or a tenant layer that selected none) sees no
+  outbox and gets `404` on every retry. An
+  invalid tenant identifier makes `try_build` fail with
+  `NexusBuildError::InvalidWebhookOutbox`, and a required audit row of a
+  retry records the outbox's tenant.
+- `#[orm(encrypted)]` fields and `SecretString` columns no longer read and
+  parse `./.env` for every value encrypted or decrypted when a
+  `RULLST_ENCRYPTION_KEY*` setting is not in the process environment
+  (`RULLST_ENCRYPTION_KEY_ID` is optional, so most applications fell through
+  to the file on every value), and no longer decode the key and run the AES
+  key schedule for every value. The settings are still looked up on every
+  call; each thread reuses the parsed `.env` while one `metadata` call finds
+  the file unchanged, and the cipher of each exact key value. A changed
+  variable and an edited, created or deleted `.env` still take effect on the
+  next call; a `.env` changed less than two seconds before it was read is
+  read again on the next lookup, so a quick same-size edit is not missed.
+  Limits on Windows and on NFS/FUSE mounts with attribute caching are in
+  the field-encryption section of the specification. A cached cipher's
+  AES-256 key schedule is wiped when it is dropped (`aes-gcm`'s `zeroize`
+  feature).
+- A tracked `save()` that reads the row back no longer decrypts the
+  encrypted columns it has just written; it decrypts only the stored values
+  the handle takes, before taking any.
+- `rullst-orm`: dirty tracking fingerprints a `serde_json::Value` column
+  (also inside `Option` or `Json`) from the value itself instead of from a
+  copy, which every read of a model with a `RowSnapshot` used to build. The
+  fingerprint is the same, so `save()` writes the same columns. Measured on
+  in-memory SQLite with 50 rows holding a 400-byte document, the capture fell
+  from about 3.2 µs to 1.0 µs per row and a `get()` of the page from about
+  390 µs to 265 µs. Other JSON column types keep the former fingerprint path.
+- `rullst-orm`: a direct `delete()`, `force_delete()`, `restore()`,
+  `update_partial().save()`, `restore_revision()` and `save()` of an
+  `#[orm(auditable)]` model no longer open a savepoint inside the transaction
+  they open themselves, which a failure rolls back as a whole. Each call sends
+  two fewer statements (`SAVEPOINT` and `RELEASE`), and `update_partial()` and
+  `restore_revision()` four fewer. Called inside `Orm::transaction`, through a
+  `*_with_tx` method or in `#[rullst_orm::test]`, each still runs in one
+  savepoint of the caller's transaction, so a caught failure leaves the rest
+  of it intact; the save inside `update_partial()` and `restore_revision()`
+  now writes in that savepoint instead of opening a second one. Results,
+  rollbacks, errors and post-commit callbacks are unchanged, with two
+  exceptions in the error message of a direct call: when both the operation
+  and its rollback fail, it names the transaction rollback; and after a
+  MySQL/MariaDB deadlock, or another error after which the server has already
+  rolled the transaction back, it is the database's error alone, no longer
+  followed by a failed rollback to a savepoint that no longer exists. A direct
+  `delete()` or auditable `save()` no longer records a nested
+  `delete_with_tx`/`save_with_tx` query span inside its `delete`/`save` span;
+  `update_partial().save()` and `restore_revision()` still record their one
+  `save_with_tx` span.
+- `rullst-orm`: the single-statement `save()` of 13.1.0-rc.1 (one statement
+  without `BEGIN`/`COMMIT` for a direct save of a model without auditing,
+  hooks, a policy or observers) is now an opt-in:
+  `Orm::set_single_statement_save(true)`, `[database] single_statement_save
+  = true` in `Rullst.toml` or `OrmConfig::with_single_statement_save`, off by
+  default, besides the query timeout off that it already needed. In rc.1 the timeout alone
+  (`Orm::set_query_timeout(0)`, a setting 13.0 applications may use)
+  selected it, so such an application lost the transaction around those
+  saves without asking; it now keeps it, as in 13.0. An application that
+  relied on the rc.1 behaviour adds the call or the key. `[app] behavior = "13.1"` does
+  not turn it on, because two outcomes differ from a transaction (an insert
+  whose `id` does not decode keeps its row, and a dropped save may still
+  persist). `rullst_orm::schema::set_single_statement_save` and
+  `is_single_statement_save_enabled` are the switch's setter and getter.
+- `rullst-orm`, `rullst-core`: `[app] behavior = "13.1"` turns on strict
+  transactions for the pool that `Server` or an Artisan command opens; an
+  application that calls `Orm::init` itself sets them in code
+  (`OrmConfig::with_strict_transactions` or `Orm::set_strict_transactions`). On PostgreSQL, `Orm::transaction`
+  then returns `DatabaseError` instead of `Ok` when its closure ignored a
+  failed statement, because PostgreSQL stored nothing, and `Orm::raw` refuses
+  `COMMIT`, `ROLLBACK`, `END`, `ABORT`, `PREPARE TRANSACTION` and, on
+  MySQL/MariaDB, `BEGIN` and `START TRANSACTION` inside the closure with
+  `Validation`. When such a statement (or DDL on MySQL/MariaDB) sent through
+  `execute_query!` or `dispatch_executor!` ended the transaction, the call
+  returns `DatabaseError` instead of `Ok`. Without it all keep their 13.0
+  result, the first two with a warning.
+  `cargo rullst upgrade` lists the change.
+- `Outbox::enqueue` and `enqueue_with_tx` on PostgreSQL send one statement
+  instead of two for a new event: the insert returns the id, and the row is read
+  back only when the key already exists, or `rullst_outbox` has a trigger or is
+  a partitioned table or a view.
+  Results and errors are unchanged, as are MySQL, MariaDB and SQLite.
+- `make:age-gate` and `make:privacy` write `rullst-privacy` with the
+  requirement `cargo rullst new` uses for `rullst`: exact for a prerelease
+  CLI, a caret requirement (`"13.1.0"`) for a stable one. An existing
+  `rullst-privacy` from another release is still refused, but the error now
+  names its requirement and the one this CLI expects, and says to run
+  `cargo rullst upgrade` (or set the version and run `cargo update`); an
+  exact pin of the CLI's own version, as `cargo rullst upgrade` writes it, is
+  accepted.
+- `rullst-ai`: `RagPipeline` masks each retrieved document, cuts it to its
+  context budget and then applies the guardrail to the part it includes,
+  where it checked the whole document before cutting it. A threat in the
+  part of a document that is never sent no longer rejects the query
+  (`UnsafeContext`). The assembled prompt is checked as before: when it is
+  longer than 64 KiB and any included passage holds an image, it is
+  refused as `ContextRejected`.
+- `rullst-core`: an S3 or R2 upload of more than 64 KiB from memory
+  (`Storage::put` and a part of `MultipartUpload`) now computes its SigV4
+  payload hash on Tokio's blocking pool instead of the worker thread that
+  also serves requests, and hashes the copy it sends, so a 16 MiB object no
+  longer holds a worker for about 8 ms or more. Signatures are unchanged.
+- `rullst-orm`: Meilisearch and Algolia indexing tasks are polled 10, 20 and
+  40 ms apart and then every 50 ms, instead of every 100 ms; after one
+  second of waiting they come every 100 ms again, within the same 10-second
+  bound (at most 112 polls per task instead of 100), so a save of a
+  searchable model that waits for its task returns closer to the moment the
+  task finishes. The default still returns only once the write is
+  searchable.
+- **`RaspSecurityLayer` reads a body once for all its signatures** instead of
+  once per signature, and inspects a body over 64 KiB on Tokio's blocking pool
+  instead of the async worker, at most one per available CPU at once (at least
+  two); further ones wait without a time limit. The signatures and verdicts
+  are unchanged. In a release build on one workstation a 1 MB JSON body
+  without a match took about 8 ms instead of 100 to 150 ms.
+- The `rullst-security` documentation says that the TOTP functions do not
+  limit attempts and shows where to count them (`LoginGuard::try_begin_attempt`).
+- The documentation and the website list SendPulse mail among the integrations
+  used with a real account: a manual run on 22 December 2026 on its demo plan
+  sent a plain message and one with an attachment, and both arrived. AWS SES
+  mail is still tested offline only.
+- `RealtimeSse::channel` and `channel_revalidated` encode each message once,
+  when `Channel::broadcast` publishes it, and every stream of the channel
+  writes the same bytes. Before, each stream received its own copy of the
+  message and encoded it again, so one 64 KiB message to 1,024 streams copied
+  and encoded about 128 MiB; in a release-build measurement of 20 such
+  messages to 1,024 streams (read in process, without sockets) the time until
+  every stream had read them fell from 156 ms to 6.7 ms. The bytes on the
+  wire are unchanged. Streams of
+  `subscribe`/`subscribe_revalidated` still encode per stream;
+  `cargo rullst make:chat` now streams the room by channel name with
+  `channel_revalidated`, so its streams share the encoding, and opens the
+  stream before the member joins the room's presence.
+- `/studio/sql` guard (`rullst_studio::nl_sql::validate_read_only_sql`): a
+  word of its keyword list is accepted where every engine can only read it as
+  a name: qualified by a table, schema or quoted identifier with nothing in
+  between (`builds.release`, `b.set`, `"b".lock`; not `b. release` or
+  `1.into`), and the calls `REPLACE(`, `INSERT(` and `TRUNCATE(` with `(`
+  straight after the name. A qualified word is read as a name whatever it
+  is: `t.into` is a column and `s.load_file(...)` a function of schema `s`
+  (functions are not vetted, as before). A word that only starts a statement
+  of its own (`release`, `set`, `commit`, …) is accepted as an unqualified
+  column too (`SELECT id, release FROM builds`), except where a statement
+  could start. The words that act inside a query (`update`, `into`, `lock`,
+  `outfile`, `load_file`, …) are refused unqualified as before, and the
+  refusal now suggests qualifying or quoting the column.
+- `rullst-supervision`'s SQLite store no longer takes its single write lock
+  for an operation that only reads (`authority`, `parental`,
+  `learning_access`, `latest_exam`, `session`, `events`, `observations`).
+  Such an operation now reads one consistent snapshot of committed state in a
+  deferred transaction, with the same configuration, clock and capacity
+  checks, so concurrent lesson-access checks no longer queue behind each other
+  or behind a writer. The first read in a later second still records it as
+  the clock's high-water mark, so a clock that goes back keeps failing with
+  `SupervisionError::Clock`; when a change was committed after its snapshot,
+  the read waits for it and reads again (at most three snapshots, then
+  `SupervisionError::Conflict`), so it never returns a result older than a
+  change recorded at an earlier second. The store's connections now cap the
+  write-ahead log a checkpoint leaves at 4 MiB (`journal_size_limit`), and
+  `purge_expired` ends with a best-effort `wal_checkpoint(TRUNCATE)`, so
+  sustained concurrent reads no longer leave the log file growing.
+- When `cargo rullst upgrade` hides the findings of rules introduced before
+  the project's version, the plan now names each hidden rule with its count
+  (`findings hidden: 29, by rule: V13-TEXT-TIMESTAMPS 1, …`), and the JSON
+  document adds `rule_selection.hidden_by_rule`; `--all-rules` shows them
+  ([#1011](https://github.com/Rullst/Rullst/issues/1011)).
+- `cargo rullst upgrade` now rewrites `RULLST_CLI_VERSION` in
+  `.github/workflows/*.yml|*.yaml` when the value is exactly the Rullst
+  version the project used before, lists each rewrite in the plan, the report
+  and the JSON document (`workflow_pins`), and backs the files up with the
+  manifests. `V13-WORKFLOW-CLI-PIN` no longer reports a pin that already
+  equals the target, and still reports every other pin for review ([#1008](https://github.com/Rullst/Rullst/issues/1008),
+  [#1019](https://github.com/Rullst/Rullst/issues/1019)).
+- The WAF's text scan looks further only at the places where two bytes can
+  start a signature, and the rules added under `[app] behavior = "13.1"` do
+  no work under `"13.0"`. The verdicts do not change. On six hosted runners a
+  request with 1 MiB of JSON took 18 to 25 % less time than before, and one
+  with a small form between 8 % less and 2 % more under the 13.0 rules and 5
+  to 11 % less under the 13.1 ones.
+- The ORM documentation gives the form of an absolute Windows path in a SQLite
+  URL: `sqlite:C:/data/app.db`. In `sqlite://C:/data/app.db` the drive letter is
+  read as a host name, and connecting fails.
+
+### Fixed
+
+- The Core WAF refused ordinary text for two words alone, under every
+  `[app] behavior`: a sentence such as "In JavaScript: use let" (the
+  `javascript:` signature matched anywhere) and Rust source such as
+  `std::thread::sleep(Duration::from_millis(10));` (the `sleep(` signature).
+  `javascript:` now passes inside a sentence, after a letter and one or more
+  spaces when whitespace or the end of the text follows the colon, and is
+  refused in every other position: at the start of a value, after a quote,
+  `=`, `(`, `<`, `>` or another delimiter, after a digit, a tab or a line
+  break, and whenever script follows the colon directly. `sleep(` now passes
+  before a Rust `Duration` constructor (`Duration::from_secs(1)`, also behind
+  `time::`, `std::time::`, `core::time::` or `tokio::time::`) and is refused
+  with any other argument, such as `sleep(5)`, `sleep(delay)` and
+  `time.sleep(1)`. A shell metacharacter before a command name
+  (`cd app && ls src/`) and `../` (`include_str!("../static/page.css")`) are
+  still refused, because that text is byte for byte what an injection looks
+  like; a route that takes it lists the field in the new
+  `[security] waf_body_exempt_fields`.
+- The migration guide and `security-layers.md` said that the WAF rules of
+  `behavior = "13.1"` refuse "a pasted URL that is already percent-encoded"
+  and numeric character references. They decode the value and refuse it only
+  when the decoded text matches a signature: `&#38;` and `%2520` pass,
+  `&#60;script&#62;` does not. Both pages now say so, with one example that
+  passes and one that is refused.
+- `rullst-core` (SQLite backups): `db:restore` brought a database that was in
+  WAL mode back in rollback-journal (`delete`) mode, because `VACUUM INTO`
+  writes its copy in that mode (#1016). A backup now records the source's
+  `PRAGMA journal_mode` in its metadata (`SqliteBackupRecord::journal_mode`),
+  and a restore puts a WAL database back in WAL mode before installing it. A
+  snapshot without a recorded mode (made by 13.1.0-rc.1, or restored with
+  `--sha256`) takes the mode of the database it replaces.
+- `rullst-core` (SQLite backups): when the final rename of a restore failed,
+  the replaced database had already lost its `-wal`, `-shm` and `-journal`
+  files. They are now set aside and put back if the rename fails, and deleted
+  only once the restored file is in place. A restore checksums and writes the
+  snapshot off the async runtime threads, as a backup now checksums it (#995).
+- `rullst-core` (SQLite backups): a restore to a database path that did not
+  exist checked it once, before the download, and then renamed the snapshot
+  over whatever was there; an application that started meanwhile and created
+  its database lost it, without the lock check or a safety copy. The restore
+  now installs a new file only if nothing appeared at that path (a hard link,
+  or a check just before the rename where hard links are not supported) and
+  otherwise fails with `TargetExists`. The directory is synced after the
+  replaced database's sidecar files are set aside and again after the rename.
+- `cargo rullst generate:ai-context --check` prints what is out of date: a
+  missing file, the CLI version that generated the map, the entries that
+  changed and up to ten source files. It said only that the context is stale.
+- `rullst-ai`: the guardrail (`AiGuardrails`, every `AiClient` call, RAG
+  context selection and the reply check of `StatefulChat`) refused any text
+  that held a Markdown image, or code such as `vec![a, b]` that reads like
+  one, next to a link reference definition with a remote destination, such
+  as a citation list (`[1]: https://…`), whatever their labels. It now
+  refuses only an image whose label, or the label right after it, could name
+  such a definition: labels are compared by their ASCII letters (case
+  ignored) and digits, which label matching as CommonMark and GFM specify
+  it does not change, so
+  `vec![1]` beside `[1]: https://…` is still refused. A label with a
+  non-ASCII character, a backslash, `&`, `%` or a bracket, and a definition
+  that does not open its line, could still name any image, so these keep
+  refusing every image beside a remote definition.
+- `rullst-ai` and `rullst-security`: the guardrail, `LlmFirewall` and
+  `ai_firewall_middleware` refused a Japanese name written with an
+  ideographic variation selector, and every subdivision flag emoji other than
+  those of England, Scotland and Wales, as `invisible_unicode` (a `400` from
+  the middleware). One ideographic variation selector (U+E0100 to U+E01EF)
+  directly after a CJK unified ideograph is now accepted, and so is a flag
+  whose tag characters spell an ISO 3166-2 subdivision code of a built-in
+  table of 5,046 codes (Texas, California, Paris and the others).
+  Selectors anywhere else (two on one ideograph, after a letter, inside a
+  phrase), tag runs that spell anything else, uppercase tag letters and the
+  other invisible controls stay refused. An accepted sequence carries a
+  choice among the listed codes or the 240 selectors per visible character,
+  which a person does not see; the filters do not detect encoded
+  instructions.
+- `rullst-ai`'s `InMemoryRagRetriever` copies only the documents a query
+  returns (at most 32), not every document of the tenant, while it holds its
+  lock.
+- `rullst-ai` and `make:chat-session`: a conversation whose stored history
+  held a message that the 13.1 guardrail refuses, such as a reply of 13.0.0
+  with an HTML image example, a linked badge or `vec![x]` beside a link,
+  failed on every later turn with `BlockedByFirewall("data_exfiltration")`.
+  `StatefulChat` now sends a fixed placeholder with the same role in its
+  place and the turn goes on; the refused text does not reach the provider,
+  the stored row is unchanged, and a `tracing` event gives the reason code and
+  the count. The new message of a turn is judged as before, and a refused
+  `system` message still fails the call. An application
+  that sends its own history again marks each message with the new
+  `Message::stored()` and adds it with the new `ChatBuilder::message`.
+- `make:chat-session`: the generated service saved the user's message before
+  the guardrail judged it, so a refused message stayed in the history. It is
+  now judged first, as written and with personal data masked, and a message
+  this check refuses is not saved. A service generated earlier
+  is not rewritten: the migration guide shows the edit under
+  [Stored conversations](https://github.com/Rullst/Rullst/blob/main/docs/src/migration-v13.md#stored-conversations).
+- `rullst-auth`: the in-memory and SQLite JWT revocation stores now remove a subject cutoff that `revoke_token` recorded when a subject's token rows were full, once the cutoff is older than the longest token lifetime (30 days) plus 5 minutes. Every token such a cutoff could reject has expired by then, so revocation results do not change; a store no longer fills with these rows and refuses later sign-outs with `JwtError::RevocationStoreCapacity`. A `revoke_subject_before(subject, 1)` row without a cutoff, which rejects nothing, is removed too, and rows that `revoke_subject_before` raised above session version 1 are kept. Both stores prune when they write, by their own clock, and rely on `ApplicationJwtPolicy` bounding token lifetimes to 30 days and clock skew to 5 minutes. `InMemoryJwtRevocationStore::is_revoked` now only reads, as the SQLite store's does: an expired token entry answers `false` at the time it is given and is removed by the next write. The SQLite schema is unchanged.
+- `rullst-core` (SQLite backups, also in 13.1.0-rc.1): a backup cancelled while SQLite was still
+  writing its staging copy could leave that copy, or part of it, in the
+  staging directory until a run a day later. A removal that fails is now
+  repeated in the background until it succeeds, for up to about an hour.
+- On MySQL and MariaDB, the transactions that Rullst's other crates open on
+  a pool had the defect described in the `rullst-orm` entry of this section:
+  a request dropped while the server was answering `BEGIN` returned its
+  connection to the pool inside a transaction. They now begin in their own
+  Tokio task, as the ORM's do: Nexus record
+  create, update, delete, batch actions and webhook retries; Studio's
+  data-browser row edits; `rullst-capital`'s `SqlQuotaStore`,
+  `SqlWebhookReplayStore` and `SqlStripeEventInbox`; `rullst-connect`'s MySQL
+  `SqlChallengeStore`; `rullst-auth`'s MySQL session registry; and
+  `rullst-ai`'s `SqlChatMemory`, whose `sql-memory` feature now enables
+  Tokio's `rt` feature. Nothing else changes in these operations, and
+  PostgreSQL and SQLite were not affected.
+- Known limitation, in SQLx's MySQL driver (0.9.1): a statement dropped
+  inside a transaction while the server answers its first preparation on
+  that connection takes the connection out of the pool. In a measurement on
+  MySQL 8.4.13 the pool had not freed its slot after 30 s. A pool created by
+  `Orm::init*` now closes such a connection after 5 s (its own entry in this
+  section); a pool built otherwise keeps it until the server or a proxy
+  closes it (for the server, `wait_timeout`), which was not measured. A
+  statement still in the connection's statement cache is not affected, and
+  neither is a statement outside a transaction (the pool replaces that
+  connection).
+- A generator that stops because a file exists reports how to continue under
+  "How to fix". The report suggested only `-v` and `cargo rullst doctor`.
+- `cargo rullst upgrade --all-rules` no longer asks for a review of code that
+  the starters and `make:*` generators of the same CLI just wrote. The starters and the `make:*` generators mark
+  the lines that already follow a review rule with
+  `rullst-upgrade: reviewed <code>` and a short reason: the `no-referrer`
+  pages, the `Mail` sends, the signed or token-checked
+  `with_machine_endpoints` routes, the session registry errors wrapped in
+  `DatabaseError`, the presence tracking of `make:chat`, the GitHub provider
+  of `make:oauth`, the AI client of `make:chat-session`, and the `nexus`
+  dependency of a starter made without `--ai`. `V13-SIGNED-WEBHOOK-WAF-BODY`
+  leaves out the callback that `make:oauth apple` lists in
+  `csrf_signed_webhook_paths`: it is a sign-in callback, not a signed
+  webhook, and the WAF still inspects its body. A test now runs the check on
+  fresh starters and on a SaaS starter after every code generator.
+- New SQLite projects no longer get an empty `rullst.db` file. Development
+  uses `db.sqlite` from `DATABASE_URL`, created on the first start, and the
+  container keeps its database in the data volume; a project made earlier
+  can delete its empty `rullst.db`.
+- When `src/models` or another folder did not exist, a `make:chat` that
+  stopped on a failed write removed the files it wrote but left the empty
+  folders it created; it now removes them too, unless something else was
+  written into them.
+- The output of `make:oauth` says to set `[security] trusted_proxies` behind
+  a reverse proxy, and names the start budgets `STARTS_PER_MINUTE` and
+  `NETWORK_STARTS_PER_MINUTE` in `src/controllers/oauth/mod.rs`.
+- The `V13-SERVER-FUNCTIONS-REMOVED` guidance of `cargo rullst upgrade` and
+  the migration guide name `rullst::extract::Json` for a JSON reply
+  (`rullst::web::axum::Json` before 13.1).
+- `cargo rullst make:mfa` adds `/account/security` to the project's page smoke
+  test only when it mounted the route. In a Blank project, whose routes it
+  prints instead, `cargo test` failed with `404`.
+- A project with `make:age-gate` or `make:privacy` names the variable that is
+  not set when start-up stops with `InvalidConfiguration`.
+- A `rustfmt` that `new`, `make:oauth`, `make:age-gate` and `make:privacy`
+  stop at the 10-second limit is now stopped with every process it started.
+  Only the program itself was killed before, so the real `rustfmt` behind a
+  wrapper script (or, on Windows, behind rustup's proxy) kept running. On
+  Windows, a process whose parent has already exited is not found. Ctrl-C ends
+  them as well.
+- `cargo rullst upgrade` no longer reports `V13-NON-EXHAUSTIVE-MATCH` (a
+  must-change finding that stopped the upgrade) for a `match` whose
+  variants of a non-exhaustive Rullst enum sit inside a constructor that
+  another unguarded arm matches whole, such as
+  `Err(AgeError::MethodNotAllowed)` beside `Err(_)`; that arm already
+  covers a variant a later release adds. The controller `make:age-gate`
+  writes was reported this way.
+- The worker shutdown that `make:worker` prints, and the Mail and migration
+  guides, no longer end `main` with `worker_handle.shutdown().await?`.
+  `shutdown` also returns the first worker error not yet read with
+  `next_error()`, such as a job that failed hours earlier, so with `?` every
+  normal stop after such a failure exited with an error status. The printed
+  code logs that error with `tracing::warn!` instead. `WorkerHandle` is
+  unchanged.
+- A project made with `cargo rullst new` passes the `cargo fmt --all --
+  --check` step of its own workflow: `new` passes the starter's Rust sources
+  through the installed `rustfmt` (edition 2024) before writing them. Without
+  `rustfmt` they are written as before, and `new` prints one warning saying
+  to run `cargo fmt --all` before the first push.
+- The `rustfmt` run that `new`, `make:oauth`, `make:age-gate` and
+  `make:privacy` use is stopped after 10 seconds, so a
+  `rustfmt` that hangs no longer hangs the command. After `rustfmt` fails to
+  start or is stopped, `new` writes the remaining files unformatted without
+  starting it again. When `make:oauth`, `make:age-gate` or `make:privacy`
+  cannot run `rustfmt`, the error names `rustfmt` and how to install it
+  instead of a bare "No such file or directory".
+- `make:chat` prepares every file it writes or edits before writing any,
+  refuses a dangling symlink in place of an output and a symlink inside the
+  project, and removes what it wrote if a later write fails. A failure such
+  as an unreadable `src/migrations` name or a missing `src/main.rs` used to
+  leave the model and controller written, and the next run then refused to
+  overwrite them.
+- `make:age-gate --help` explains `--minimum-age` (whole years, your policy
+  decision) and `--policy-version` (recorded with every age decision).
+- The `Rullst.toml` of a new project names the changes that
+  `[app] behavior = "13.1"` switches on (`RULLST_ENV` required in release
+  builds, `Extension<Arc<SecurityConfig>>`, the added WAF rules, the rate
+  limiter before the WAF and CSRF, the CSRF cookie left off shared-cacheable
+  responses, strict transactions) and links the migration guide, instead
+  of only the first.
+- `cargo rullst doctor` run by a prerelease CLI suggests the exact version
+  (`rullst = "=13.1.0-rc.2"`) for a project pinned to an older minor, as
+  `make:*` does, instead of `rullst = "13.1"`, which admits no 13.1.0
+  prerelease.
+- `make:oauth`, `make:age-gate` and `make:privacy` no longer call themselves
+  a "v13 preview" in their help and in the generated `AGE_GATE.md` and
+  `PRIVACY.md`.
+- **`SqlChallengeStore` on MySQL and MariaDB repeats a save or a consumption
+  that the server refused because of a concurrent one** (error 1213, a
+  deadlock, or MariaDB's 1020, a row changed since the transaction's snapshot),
+  at most nine times. Concurrent saves that delete rows of a full store meet
+  these errors, and each was a `ChallengeError::StorageUnavailable` before. The
+  repeated transactions run at `READ COMMITTED`, or at the server's own
+  isolation level when it logs by statement (`binlog_format=STATEMENT`), where
+  conflicts can remain: with 400 saves at once into a full store of 20,
+  between 23 and 112 of 4,000 still failed on MySQL 8.4 and 2,022 on MariaDB
+  11.8, against none with the default settings.
+- `cargo rullst deploy:doctor` reports a `[server]` limit out of range as
+  `server_configuration` `FAIL`. It printed no finding for one, although the
+  application refuses to start with it
+  unless a `Server` builder method replaces the value.
+- The development panic page now decides whether a request is local with the same rule as `/_rullst/errors/{id}` and the development telemetry (a direct loopback peer naming a loopback `Host`, without forwarding headers) instead of the peer address alone. Any other request receives a short `500` page with the error ID only; the details stay available from localhost at `/_rullst/errors/{id}`. Production behaviour is unchanged.
+- Library code no longer panics when standard output or standard error is
+  closed, as when the program that read it has exited. This covers the SQL
+  debug lines of the ORM, its migration commands and connection warnings,
+  `db:backup`, `db:restore`, the edge emulator, the error of a failed Artisan
+  command, the notice of an updated HTML snapshot and the warning about a
+  generated development `APP_KEY`. Their text is unchanged and a line that
+  cannot be written is dropped, so a migration is always followed by its
+  record. These lines are written directly to the stream, so `cargo test` no
+  longer hides them in passing tests.
+- `StdoutAuditLogger` returns an error when standard output refuses an audit
+  line, where it panicked before. `AuditChain::record_event` returns that error
+  and does not use up the sequence number. A line reported as lost does not
+  appear later.
+- The billing controller that `cargo rullst new --blueprint saas` and
+  `make:billing` generate resolves staging and production with
+  `rullst::config::project_environment()`. Since 13.1.0-rc.1 `main` reads the
+  billing settings before `Server` starts, when `RullstConfig::global()` does
+  not know `.env` or `Rullst.toml` yet: with the environment set only there,
+  incomplete production settings were refused by the first billing request
+  instead of at start-up, and every start logged a warning about an early
+  read. In a project generated earlier, replace
+  `rullst::RullstConfig::global().environment()` with
+  `rullst::config::project_environment()` in the billing controller.
+- `admin:mfa-reset`, which `make:mfa` generates, finds a database whose URL is
+  only under `[database]` in `Rullst.toml`; it answered that no database was
+  configured.
+- The JWT middleware of `make:jwt` passes `cargo clippy -- -D warnings` with
+  Rust 1.100 (`needless_as_bytes`).
+- The documentation of `HoneypotLayer` did not say that, under `Server` with a
+  `static/` directory, unmatched paths such as `/.env` never reach the layers
+  of an application without a fallback of its own: the trap answered a plain
+  `404` and banned nobody. The examples now set `.fallback(...)` before the
+  layer. An application that already mounts `HoneypotLayer` adds that line.
+- A honeypot trap hit swept every record of the security telemetry store's
+  ban table (up to 10,000) for expired bans, taking each `DashMap` shard's
+  write lock in turn. Trap hits now sweep at most once per second; the
+  dashboards' reads (`active_bans`, `active_banned_count`, `snapshot`) still
+  sweep every time, and `is_banned` ignores an expired record either way.
+- The compile error for a value that `html!` cannot write says how to
+  interpolate it, and the one for an unsupported method in `routes!` lists the
+  supported ones.
+- `rullst-iot`: a power loss after an OTA update's rollback counter was
+  committed and before the bootloader selected the new bank left the device on
+  the old firmware, with an update that every check then refused as a
+  rollback; only a newer signed update could follow.
+  `OtaManager::resume_committed_update` (new) verifies that same update again,
+  image included, and the commit then returns its receipt without another
+  counter transition. It needs a `RollbackCounterStore` that also records the
+  committed manifest: implement the new defaulted methods
+  `compare_and_set_with_manifest` and `load_committed_manifest`. Any other
+  manifest with the same counter is still refused
+  (`OtaError::NotTheCommittedUpdate`), and a store without the new methods
+  works as before.
+- `rullst-iot`: the retry of an OTA commit whose outcome was unknown returned
+  a receipt also when another manager had meanwhile committed a different
+  image with the same counter. With a store that records the committed manifest
+  it is now refused; a store with the counter alone cannot tell the two apart
+  and keeps the earlier result.
+- `rullst-labs`: when 32 or more jobs waited for a teardown the controller
+  could not confirm, `SqliteLabs::cleanup_candidates` returned the same ones
+  on every call, and a job whose worker was lost later stayed `Running` and
+  was never returned. The call now returns the jobs it fences first, and
+  `SqliteLabs::cleanup_candidates_after` (new) reads the waiting jobs in
+  pages.
+- The Mail log driver and the telemetry auditor no longer panic when standard
+  output or standard error is closed. Their terminal line is dropped; the log
+  driver still writes its file. These lines are written directly to the
+  stream, so `cargo test` no longer hides them in passing tests.
+- An unterminated comment in `html!` is reported at its `<!--`, and a missing
+  `default` in `i18n::catalog!` at the first argument. Both pointed at the
+  whole macro call.
+- `rullst-mail`'s `LocalAttachmentInspector` no longer scans large attachments
+  on the async runtime's worker thread. An attachment of 64 KiB or more is
+  copied and scanned on a thread of its own, at most one per CPU at a time, so
+  up to 25 MiB of attachments in one message no longer hold up other requests.
+  Verdicts are unchanged.
+- Queued mail no longer sends a second copy through Resend when a job is
+  repeated after a lost response or a stopped worker. Each `rullst_mail_send`
+  job now carries a random delivery ID that every attempt passes to the driver,
+  and Resend deduplicates by it for 24 hours. While Resend is still handling
+  the earlier attempt, the driver asks again twice and then returns the new
+  transient `MailError::DeliveryInProgress`. Other providers have no such key
+  and stay at-least-once. Jobs of 13.0 and 13.1 can share a queue. A driver
+  that implements `send_with_delivery_id` now receives queued mail through it.
+- The `Mail` facade logs a warning when it builds the SMTP driver in staging or
+  production without `MAIL_HOST`. The driver still uses `127.0.0.1`, as before,
+  but a deployment that lost the setting no longer sees only failed sends. An
+  invalid `RULLST_ENV` is named in the warning and does not stop the send.
+- `rullst-mail`'s `TrackingVerifier` no longer walks every remembered token
+  under its lock on each open or click; it removes expired tokens in expiry
+  order. It still refuses new tokens while `max_entries` live ones are
+  remembered; the documentation now says how to size it and how a click
+  endpoint can redirect without counting the click.
+- `rullst-media`'s `bunny_live_check` example counts Bunny's player error page (HTTP 200 with the status in its title) as a refused embed, so a library with embed token authentication on no longer fails the tampered and unsigned embed steps. The check passed against a real Bunny Stream test library on 21 December 2026; `docs/src/managed-video.md` lists what it validated and what it did not.
+- `rullst-media`: a create whose connection to Bunny Stream never opened
+  (refused, name not resolved, TLS failure or connect timeout) was treated as
+  one that may have been received: after its 45-second lease it was only
+  searched for, never sent, and stopped as `CreationUnconfirmed`. Such a create
+  is now sent by the next `create` or `reconcile`, without waiting for the
+  lease. A create that may have reached the provider is still never sent
+  again. `VideoProvider::create_reporting_unsent` (defaulted) and
+  `CreateFailure` carry the difference; a provider that does not implement the
+  method, or a wrapper that does not forward it, keeps the earlier rule.
+- `#[memoize]` no longer returns the result of another instance of a generic
+  function: a function with an `impl Trait` parameter, in a generic `impl` or in
+  a trait shared one entry between types when the arguments were equal.
+- `#[memoize]` returns the floats that the function computed. A cached `f64`
+  could differ from it in the last digit, because it was stored as text that
+  `serde_json` does not always read back as the same number.
+- `#[memoize]` keeps the function's attributes, doc comments, `unsafe`, `where`
+  clause, generic parameters and destructured parameters, and works on `async`
+  functions. It dropped all of them without a word, so an `unsafe fn` could be
+  called without `unsafe`, and `#[must_use]` or `#[allow(..)]` had no effect.
+  Calling such an `unsafe fn` now needs `unsafe`, and a call must meet the
+  `where` clause.
+- A method that uses `self` gets one compile error at `self` that says why it
+  cannot be cached. A part that the function does not use (such as `async`
+  without an `.await`) is still left out; the documentation lists them.
+- `rullst-messaging`'s Redis broker no longer quarantines a healthy namespace
+  when Redis refuses a command, for example one its ACL user may not run,
+  before the operation wrote anything. Its scripts now read and check first
+  and set the in-progress marker at the first write. A refusal after a partial
+  change, and damage found by a check, still quarantine. Keys and stored
+  formats do not change.
+- `rullst-messaging`'s Redis broker reports `CorruptStorage` from the call that
+  quarantines the namespace, or that finds its state corrupt inside a script,
+  and logs it once at `error`. Before, that first call returned
+  `StorageUnavailable`, which reads as a passing outage, and only the next call
+  told the truth. Lost connections, timeouts, conditions of the server itself
+  (`OOM`, `READONLY`, `LOADING`) and a command the user may not run, when
+  nothing was changed yet, still return `StorageUnavailable`.
+- The Nexus webhooks panel showed a Retry button for a dead letter whose
+  delivery window had ended, and the outbox then refused the retry with
+  `409`. The button is now shown only while the new
+  `WebhookOutbox::can_retry` (`rullst-messaging`) says the outbox would
+  accept the retry: a dead letter, not cancelled, before the end of its
+  window by the outbox's clock. The dead-letter count, which includes those
+  past their window, now says "Retry within the delivery window".
+- An unknown `#[orm(..)]`, `#[sqlx(..)]` or `#[nexus(..)]` option, or Nexus
+  field kind, is reported with the valid ones and the nearest match. The error
+  named only the unknown one.
+- `#[derive(Nexus)]` reports an unknown `kind`, and a `primary_key` or `tenant`
+  that names no field, at that value instead of at the whole field or struct.
+- `rullst-orm`: a transaction whose future was dropped while the database was
+  answering its `BEGIN` (a client that disconnected, a timeout layer, a
+  `select!`) could return its connection to the pool still inside a
+  transaction that SQLx did not count. Later requests on that connection then
+  ran inside it: they held its row locks, their writes were never committed
+  although they reported success, and after one failed statement every
+  statement on the connection failed. This happened with SQLx 0.9.0 on
+  PostgreSQL and with every SQLx 0.9 release on MySQL and MariaDB.
+  `Orm::begin_transaction`, and with it `Orm::transaction` and the generated
+  `save()`, `delete()`, `restore()` and `force_delete()`, now run the `BEGIN`
+  round trip of a PostgreSQL or MySQL pool in its own Tokio task, which
+  finishes it and rolls back the transaction nobody received. SQLite was not
+  affected. Rullst now requires `sqlx` 0.9.1, whose PostgreSQL driver also
+  rolls back a cancelled `Pool::begin`, and `cargo rullst new` writes
+  `sqlx = "0.9.1"`.
+- SQLx's MySQL driver still counts a transaction after its `BEGIN`, so on
+  MySQL and MariaDB application code that calls `Pool::begin` or `begin_with`
+  on a pool itself is still exposed; `Orm::begin_transaction` and
+  `Orm::transaction` are not. The transactions Rullst's other crates open on
+  MySQL have their own entry in this section.
+- The complete fix is this Rullst version. Running `cargo update -p sqlx` in
+  an application on an earlier Rullst moves it to SQLx 0.9.1, which fixes
+  PostgreSQL only (MySQL and MariaDB stay affected) and changes two
+  behaviours that earlier Rullst versions do not handle: the `hostaddr` rule
+  described under Security, and a rollback outside a SQLite transaction,
+  which now succeeds, so Studio's SQL runner no longer reports a statement
+  that ended its read-only transaction.
+- `rullst-orm`: after the database rolled back a whole `Orm::transaction`
+  because one statement failed (a MySQL/MariaDB deadlock, MariaDB's snapshot
+  conflict 1020, SQLite `ON CONFLICT ROLLBACK`), a closure that ignored the
+  error went on outside the transaction: its later statements committed on
+  their own and the call could return `Ok`. Later ORM calls in that closure
+  and the call itself now fail with `DatabaseError`, also in a
+  `#[rullst_orm::test]` sandbox. The same holds on MySQL/MariaDB for a
+  transaction that the server had already committed because the closure ran
+  DDL: an ignored error after it (SQLSTATE `HY000` or class 40) now fails the
+  call, where the later statements used to commit on their own. A migration
+  with `within_transaction()` may still ignore such an error there.
+- `rullst-orm`: on PostgreSQL, a closure that ignored a failed statement and
+  then called a generated save stored part of its work: the save's `SAVEPOINT`
+  failed, SQLx rolled the whole transaction back, and later statements
+  committed on their own while the call returned `Ok`. Such calls in that
+  closure now fail before they are sent and nothing is stored; an own
+  `ROLLBACK TO SAVEPOINT` still repairs the transaction.
+- `rullst-orm`: `Orm::init` with `sqlite:////absolute/path.db` created an empty
+  file under the working directory instead of the absolute path, which SQLx
+  then failed to open.
+- A call to `save_to_redis`, `get_from_redis`, `increment_redis_field`,
+  `remember` or `save_with_embedding` without the `redis` or `ai` feature of
+  `rullst-orm` fails with an error that names the feature. The compiler said
+  only that there is no such method.
+- `rullst-orm`: on MySQL and MariaDB, a statement dropped inside a
+  transaction while the server answered its first preparation on that
+  connection (a client that disconnected, a timeout layer, a `select!`) took
+  the connection out of the pool until the server or a proxy closed it: SQLx's
+  MySQL driver (0.9.1) can no longer read the answers that connection still
+  owes, and the ping SQLx runs when a connection returns to the pool waits for
+  them with no time limit. A pool created by `Orm::init*` now reads those
+  answers itself when a MySQL or MariaDB connection returns, and closes the
+  connection when the server has sent nothing for 5 s while answers are still
+  owed; the server rolls back its transaction and the pool opens a new
+  connection when one is needed. A connection that owes no answers reads
+  nothing, so returning it costs no extra round trip. Answers that keep
+  arriving are still read to the end and the connection reused, as before
+  (for example the rest of a large result that a dropped stream left unread).
+  A connection whose server stays quiet for 5 s (a statement still running, a
+  long rollback) is now closed instead of reused, so a statement the
+  application cancelled that is still running after 5 s may be aborted by the
+  server; the application never saw its result either way. A MySQL pool not
+  created by `Orm::init*` still waits without a limit.
+- `Outbox::claim_next` (and the `OrmOutboxRelay` of `rullst-messaging` built on
+  it) read every row its stream ever held on each claim, delivered history
+  included, on SQLite while holding the write lock; on PostgreSQL, MySQL and
+  MariaDB draining a backlog read the delivered rows before the first pending
+  one on every claim. A claim now fixes one status per statement and
+  `Outbox::install` adds the indexes `rullst_outbox_claim_idx (stream, status,
+  id)` and `rullst_outbox_attempts_idx (stream, status, attempts)`, also to an
+  existing table. With 100,000 delivered rows, an idle poll on SQLite went from
+  27 ms to 0.1 ms; with 100,000 delivered and 100,000 pending rows, a claim went
+  from 76 to 2 ms on SQLite, 81 to 3 ms on PostgreSQL, 421 to 4 ms on MySQL and
+  258 to 3 ms on MariaDB. Claim order, leases, dead-lettering and
+  idempotency are unchanged. An `OutboxMigration` that already ran is not run
+  again: run `Outbox::install()` once from a new migration to add the indexes;
+  without them claims behave the same, more slowly.
+- On MySQL/MariaDB, a concurrent `Outbox::claim_next`, `acknowledge` or `fail`
+  that InnoDB chose as a deadlock victim (error 1213) returned the error to
+  the worker: with 16 workers on 1,500 events, hundreds per run. A claim there
+  now takes no range lock: a plain read finds the rows, and each is locked by
+  primary key and checked again. The same run then has no deadlock at all and
+  finishes about three times as fast on MySQL and 1.7 times on MariaDB.
+  Rows at the attempt limit are now dead-lettered before the claim's
+  transaction. A deadlock with a worker of an earlier version or with an
+  application transaction runs again up to three times, after a random pause
+  that doubles per retry, before the error is returned.
+- The lease `Outbox::claim_next` returns starts when the row is claimed. It
+  started before rows at the attempt limit were dead-lettered, so a long
+  backlog of those used up part of it, or all of it.
+- The generated password reset (`cargo rullst auth`, the SaaS starter) issues
+  one token for each account in its 60-second cooldown also when requests
+  arrive in parallel on MySQL and MariaDB. Existing projects copy `issue` of
+  `src/models/password_reset.rs` by hand; `cargo rullst upgrade` reports them
+  (`V13-PASSWORD-RESET-COOLDOWN`).
+- With `[security] enable_pii_masking = true` (off by default), an edit form
+  shows `a**@example.com` or `*********0123` instead of the stored e-mail
+  address or long number, and saving it could store the asterisks over the
+  real value. In Rullst Nexus this happened when an administrator edited part
+  of a text that holds such a value, or when a client submitted the form as it
+  was rendered; a masked number was then stored as `NULL`. Now a value that
+  comes back as it was shown keeps the stored value, an edited value that
+  still holds masked text is refused with `422`, as is a new record that holds
+  it, a masked number is shown in a text input, and a masked record key in a
+  link or a bulk selection is refused instead of being looked up. In textarea
+  and JSON fields, what is left of a masked value is still stored if so much
+  of it was deleted that it no longer looks masked. Without masking nothing
+  changes.
+- New `rullst::security::PiiMasking` request extension, present while the
+  response is masked, whose `review(stored, submitted)` gives an application's
+  own edit forms and JSON endpoints the same check (`MaskedInput`). The
+  documentation of the setting now says that masking also changes edit forms
+  and identifiers with 13 or more digits, among them about 2 % of random UUIDs
+  and about 4 % of random 64-character hexadecimal tokens.
+- **The replay and consent stores of `rullst-privacy` refuse a time past the
+  year 9999**, which a custom clock that reports milliseconds passes, before
+  they store it. Such a time used to become the store's persisted clock, and
+  every correct time after it failed until an operator edited the database.
+  The replay stores answer `AgeError::InvalidChallenge` and the consent stores
+  `ConsentError::ClockRollback`. An application whose custom clock always
+  reported milliseconds, which the consent stores accepted before, gets that
+  error on every call until the clock reports seconds. The README describes the
+  repair of a store that already kept such a time, or another wrong one.
+- `rullst-core` (SQLite backups): a restore whose target is a symbolic link
+  replaces the database the link leads to and keeps the link. 13.1.0-rc.1
+  replaced the link with a regular file and left the real database as it was,
+  so an application that links to a shared database from each release went back
+  to the old data on its next release.
+- `rullst-core` (SQLite backups): the `.pre-restore-….bak` copy gets its name
+  only once it is complete and synced. A process killed while copying leaves a
+  `.bak.partial` file instead.
+- A `Scheduler` task no longer runs late by as long as the host was suspended,
+  or the clock was set forward, since the previous run. The scheduler slept to
+  the next tick in one monotonic sleep; it now reads the wall clock again at
+  least every 30 seconds.
+- **A flood of one type of security event no longer empties the live event
+  feed of the others.** When the 50 places are taken, a new event replaces one
+  of the type that holds the most places, and of its events the oldest from
+  the address that has the most, instead of the oldest event of all. One type
+  caused at will does not push the events of other types out of Studio and
+  Nexus, and one address does not push out events of the same type from other
+  addresses; a flood of one type from many addresses still replaces older
+  events of that type. The counters are unchanged.
+- `cargo-rullst`: the generated `src/security_tests.rs` checked the WAF rules
+  of 13.0 in a project with `[app] behavior = "13.1"`, which `cargo rullst new`
+  writes, because its router carried no `BehaviorVersion` and the WAF fell
+  back to the process-global configuration. The router under test now carries
+  the `[app] behavior` of `Rullst.toml`, as `Server` does, and the new
+  `the_waf_applies_the_rules_of_the_declared_behavior` test checks that a
+  request only the 13.1.0 rules refuse (`?q=<svg>`) is refused under
+  `behavior = "13.1"` and accepted under 13.0. Existing projects can copy
+  the changes from a new project (#1021).
+- `Server` no longer panics at start-up when its standard output is closed, as
+  when the program it was piped to has exited. Its start-up lines are dropped.
+- `rullst-core`: with any `[server]` connection or request limit set, each
+  write now hands the system at most 256 KiB. Windows takes the whole of a
+  non-blocking write of any size while the send buffer is not full, so a
+  large response body was taken at once: the response write-stall limit
+  never started, and the connection of a client that never read it ended
+  and freed its place under `max_connections` while the system still held
+  the response. The `request_body_timeout` documentation now says that a
+  client still sending when the `408` is written may see a connection reset
+  instead.
+- `Server` prints the environment it resolved and the setting that decided it,
+  such as `Rullst environment: staging (from RULLST_ENV in the process
+  environment)`. The start-up output did not show which environment was active
+  (#898).
+- `rullst-auth`: `SessionRegistry::with_accounts_table` could not be used by a
+  least-privilege database role. Its builder's `create_table` and `open` always
+  run `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS`, which
+  PostgreSQL and MySQL refuse to a role without the privilege to create them,
+  even when the table and indexes exist, and the failure was reported as
+  `Unavailable`. The new `SessionRegistryBuilder::connect(pool)` checks that
+  `rullst_auth_sessions` exists with the cascading foreign key without any
+  DDL, and the builder reports a missing privilege as the new
+  `SessionRegistryError::PermissionDenied` (PostgreSQL SQLSTATE `42501`;
+  MySQL errors 1044, 1142, 1143 and 1227). `SessionRegistry::open`,
+  `create_table` and `connect` are unchanged (#1017).
+- `rullst-auth`: `SessionRegistryError::Unavailable` discarded the database
+  error behind it, so the logs did not say why sign-in and session checks
+  failed. The registry now logs a `warn` event (target
+  `rullst_auth::session_registry`) with the error's kind, the database's error
+  code (the SQLSTATE on PostgreSQL and MySQL, the extended result code on
+  SQLite) and the I/O error kind; never its message, SQL text, bound values or
+  connection settings.
+- `/studio/sql` on SQLite: Studio's own connection now also has a commit hook
+  that turns every commit of that connection into a rollback. SQLite does not
+  apply `SQLITE_OPEN_READONLY` to a connection that joins a shared in-memory
+  database (`sqlite::memory:` with `strict-sqlite`, or
+  `sqlite:file:<name>?mode=memory&cache=shared`) that a read-write connection
+  opened, so the hook makes sure nothing Studio's connection does is
+  committed there.
+- `/studio/sql` answers `501` for every in-memory SQLite database that may be
+  private to each connection of the application's pool, with a text that
+  says how to name a database the connections share: `sqlite::memory:` with
+  the default `sqlx::Any` pool, a name that is not a `file:` URI
+  (`sqlite://<name>?mode=memory`), a private cache (with the default pool;
+  under `strict-sqlite` Studio cannot see it and reads an empty database), or
+  a spelling whose sharing Studio cannot tell. It read such a database before as a new, empty
+  one, or answered `501` with "use a database file". CI now runs the
+  `/studio/sql` flow on a named in-memory database with the default pool, and
+  on a file, `sqlite::memory:` and a named in-memory database with
+  `strict-sqlite`.
+- `/studio/sql` on MySQL and MariaDB: the server-side limit Studio sets for
+  the time left until its 5-second deadline was rounded down to the
+  millisecond, so the server could stop a statement just before the
+  deadline. A failure the server reported then read as "Database rejected the
+  read-only query" (`400`) instead of the timeout (`504`), and a `SLEEP()`
+  the server interrupted (which MySQL ends with the value 1 and no error)
+  showed as a result. The limit is now rounded up, so it never expires before
+  Studio's deadline, and an answer that is complete only at or after the
+  deadline is answered `504` on every backend.
+- `/studio/sql` on MySQL and MariaDB: Studio answered `504` after 5 seconds
+  and closed its connection, but the server kept running the statement (a
+  server only notices a closed connection when it writes to it). Studio now
+  sets a server-side limit for the time left until its deadline, MySQL's
+  `max_execution_time` or MariaDB's `max_statement_time` (chosen from
+  `SELECT VERSION()`), so the server stops the statement by itself. MySQL
+  does not apply `max_execution_time` to a `SELECT` that calls a stored
+  function which modifies data. The MySQL 8.0 and MariaDB 11.3 CI flows
+  check the limit and that no statement is left running.
+- `cargo rullst upgrade` wrote its backup and report to
+  `<project>/target/rullst-upgrades` even when `CARGO_TARGET_DIR` or
+  `build.target-dir` pointed elsewhere, leaving an untracked `target/` in a
+  project nested in another repository. It now uses `cargo metadata`'s
+  `target_directory` (falling back to `<project>/target`), prints the
+  directory before writing to it, and `--restore` accepts a backup there as
+  well as under `<project>/target/rullst-upgrades`. Each backup records its
+  project's root and restores only into that project, and on Unix an
+  upgrades directory outside the project must be private to the current
+  user ([#1022](https://github.com/Rullst/Rullst/issues/1022)).
+- The `[app] behavior` section of `cargo rullst upgrade` read only the
+  workspace root's `Rullst.toml` and disappeared without a word when that
+  file could not be read. It now reads `Rullst.toml` in every package of the
+  workspace too (a virtual workspace whose application member holds it),
+  names the file when it is not the root's own, and prints which
+  `Rullst.toml` it could not read and why, next to the files the version it
+  shows comes from (not valid, larger than 1 MiB, not
+  UTF-8, not a regular file). The JSON `behavior_version` adds `sources` and
+  `unreadable`, and its `current` is `null` when no `Rullst.toml` could be
+  read.
+- `cargo rullst upgrade` linked a 13.0 project to the table of changes from
+  12.1.0, and a 13.0.0-rc.2 (or later release candidate) project to the
+  rc.1 to rc.2 checklist. A 13.0.0-rc.2 project now gets "Upgrading an rc.2
+  application to 13.0.0", and a 13.0 project (or a 13.1 prerelease)
+  upgrading to 13.1 or later also gets "Upgrading a 13.0 application to
+  13.1", in the plan (`Then:`), the report and the JSON document, whose new
+  `migration_guides` lists every linked section in reading order ([#1006](https://github.com/Rullst/Rullst/issues/1006),
+  [#1010](https://github.com/Rullst/Rullst/issues/1010)).
+- `V13-CLI-AI-REMOVED` reported every workflow or script line that mentioned
+  `cargo rullst footprint` or `cargo rullst ai`, including comments, step
+  `name:` values and `echo`/`printf` text. It now reports only the parts of a
+  line that run commands ([#1014](https://github.com/Rullst/Rullst/issues/1014)).
+- `V13-CARGO-LOCK-IGNORED` ignored a later `!/Cargo.lock` that re-includes
+  the root lock file. `.gitignore` patterns for it are now read in order, as
+  Git does, and only the ignoring patterns after the last re-inclusion are
+  reported ([#1015](https://github.com/Rullst/Rullst/issues/1015)).
+- `cargo rullst upgrade` suggested setting `[app] behavior = "13.1"` in
+  `Rullst.toml` for a library crate, which has no `Rullst.toml`. Without that
+  file, the advice is now given only for a package that builds an executable
+  (`src/main.rs`, `src/bin/` or a `[[bin]]` target) ([#1011](https://github.com/Rullst/Rullst/issues/1011)).
+- `cargo rullst upgrade` links the migration checklist of every release
+  between the project's version (or `--from`) and the target. It linked only
+  the first one and the 13.0 to 13.1 one, so a plan from 13.0.0-alpha.5 did not
+  mention the checklists for rc.1, rc.2 and 13.0.0. `migration_guides` in the
+  JSON report lists them too.
+- `V13-NEXUS-INFALLIBLE-BUILD-REMOVED` reported any `.build()` or
+  `.into_router()` without arguments in a file that mentioned Nexus, such as a
+  Tokio runtime builder. It now reports only a call whose receiver is a Nexus
+  builder: a chain that starts at `Nexus::…(..)` or `NexusBuilder::…(..)`, or
+  a name the same function binds to one or types as `Nexus` ([#1015](https://github.com/Rullst/Rullst/issues/1015)).
+- `V13-SIGNED-WEBHOOK-WAF-BODY` treated every quoted path in a Rust file
+  containing the text `signed_webhook` as registered, so a comment such as
+  `// listed in [security] csrf_signed_webhook_paths` silenced the finding.
+  A path now counts as registered only when it is an argument of a real
+  `signed_webhook(..)` call (outside comments and strings), as a string
+  literal or a name that a `const` or `let` binds to that literal ([#1019](https://github.com/Rullst/Rullst/issues/1019)).
+
+### Security
+
+- `rullst-core`: a request body over 64 KiB that has waited five seconds
+  for a WAF screening slot (one per available CPU, at least two) when a slot
+  reaches it is refused with `503`, `Retry-After: 5` and the WAF rule
+  `body-screening-busy` (`refused by waf` in the access log; development
+  logs the rule and passes the request), and the slot goes to the next
+  request in line. 13.1.0-rc.1 let it wait without a limit, each waiting
+  request holding its body of up to 1 MiB. The deadline is checked when a
+  slot frees rather than by a timer, so it needs no Tokio timer and a
+  request is refused at the latest when the first screening running at its
+  deadline ends. This applies under every `[app] behavior`; a short burst of
+  more than about five seconds of screening work now answers `503` to the
+  large bodies behind it where rc.1 delayed them. A request dropped while it
+  waits gives up its place, and a slot is released when its screening ends.
+  The wait starts once the body has been read, which the WAF does not limit
+  in time.
+- `rullst-core`: `Server::rate_limit` and Traffic Shield exempt only a bare
+  `GET`/`HEAD` of `/health` or `/ready`: one whose body is empty (by end of
+  stream) and whose query string and headers hold at most 4 KiB. A probe
+  with a body or a larger head now takes a token and can be shed; before,
+  the WAF read and screened its body (up to 1 MiB) with no budget at all.
+  This applies under every `[app] behavior`.
+- `rullst-core`: with `[app] behavior = "13.1"`, `Server::rate_limit` runs
+  inside the security baseline, after the secure headers and CORS and before
+  the WAF and CSRF, in the static and the hot-reload server. A request over
+  its budget gets `429` before the WAF screens its path, query, headers or
+  body, before a signed webhook is verified and before CSRF reads a form
+  body; requests that the WAF, CSRF or lifecycle admission refuse now take a
+  token too. The default client key, the exemptions and
+  the `429` response with its security headers are unchanged; a custom key
+  extractor runs before the WAF step and CSRF, so it no longer sees an
+  extension that a `MachineRequestVerifier` attached or `CsrfToken`. Such a
+  `429` closes the connection with the body unread, so a client still
+  sending may see a reset. With a CORS policy every `OPTIONS` request is
+  answered before the limiter, as before. Without the setting the 13.0.0
+  order is kept (the WAF and CSRF first), so the limitation listed for
+  13.1.0-rc.1 remains for those applications; rate limiters on the
+  application's routes, such as the generated `credential_rate_limit`,
+  still run after the WAF and CSRF, because the router that matches their
+  routes is inside the baseline. `cargo rullst upgrade` lists the change
+  with the other `behavior = "13.1"` items.
+- `rullst-ai`: the guardrail's image check also reads the text as
+  renderers that remove parts of it before parsing do: without certain
+  control characters, without link reference definition lines, and
+  without some blank lines around lists. Text that such a renderer shows as a remote
+  image is now refused with `AiError::BlockedByFirewall("data_exfiltration")`.
+  Measured on the sources of 1,364 crates.io package versions, this
+  refuses no Markdown section, rustdoc comment block or `.rs` file that
+  the guardrail accepted before.
+- `rullst-ai`: when the guardrail judges text after a Markdown image as its
+  destination or reference, it now judges every `]` after the image in the
+  same paragraph, not only the first, whatever stands between; an image
+  inside a code span is skipped there only when renderers pair that span
+  alike. White space before a target includes U+0002, U+0003 and U+001C to U+001F, and the
+  image readers also read the text with its ignorable format characters
+  kept. More text with an image and a remote link in one paragraph is
+  refused with `AiError::BlockedByFirewall("data_exfiltration")`, such as
+  `![logo](logo.png) and [site](https://…)`. Measured on the sources of
+  1,364 crates.io package versions, the rule refuses 24 of 48,714 Markdown
+  sections and 356 of 5,500 whole `.rs` files (344 of them generated
+  `web-sys` bindings) that the guardrail accepts without it. The
+  same-paragraph reading is narrower than the first-target rule it
+  replaces: a label after a blank line, a `>` that does not open a line,
+  and a target after a blank line inside a comment, tag, `$…$` or
+  backticks no longer count as the image's target.
+- `rullst-ai`: the guardrail now inspects raw HTML images, which it ignored:
+  a start tag of `img`, `image`, `source`, `input`, `video` or `audio`
+  anywhere in the text (also in code and HTML comments) whose attribute
+  named `src`, `srcset`, `href`, `poster` or ending in one of these
+  (`lowsrc`, `data-src`, `xlink:href`) holds a value with a `:` (any scheme,
+  `data:` included) or a `//` or backslash authority, as written or after
+  HTML character references, is refused with
+  `AiError::BlockedByFirewall("data_exfiltration")`, as a remote Markdown
+  image is. A tag runs to where the HTML tokenizer ends it, or to the end of
+  the text when left open, and its pairs are read with any quoting or none,
+  any case, line breaks and `/` between attributes, and also inside another
+  attribute's value. More than 64 source pairs in a tag, a value over
+  4 KiB and more than 64 such tags in a text are refused. A prompt, retrieved passage or model reply that
+  13.0 accepted with a remote HTML image, including one quoted as an
+  example in code, now fails. Other elements, CSS `url()` and `<meta>`
+  refresh are not inspected: an application that renders replies as HTML
+  must still sanitize them. The inspection has no setting to turn it off:
+  an application that must pass text with remote image tags through the
+  guardrail, for example an HTML e-mail relayed to a model, must strip or
+  rewrite those tags before calling it.
+- `rullst-ai`: the guardrail's image check also reads the text with the
+  link reference definition steps of more renderers applied as they are
+  written, to the text in its written case, including definitions a
+  renderer keeps or partly gives back as text, definitions removed
+  repeatedly or inside list items at any indentation, and blank lines
+  between list items, also of a list holding a nested list; U+2424 now
+  counts as white space before an image's target. Text that such a
+  renderer shows as a remote image is refused with
+  `AiError::BlockedByFirewall("data_exfiltration")`, and so is text for
+  which these readings cannot be made within their bounds: more than three
+  definitions holding a `!` (each combination of them kept and removed is
+  read), or readings that with the text hold more than 256 KiB, which
+  keeps the check's time within a few times that of one reading (about
+  0.15 s for the slowest 64 KiB text found, in a release build). A text
+  over about 50 KiB with an image, a definition and a quoted list can
+  reach that bound (1 of 2,740 real Markdown files did). Measured on the
+  sources of 1,364 crates.io package versions, this refuses 3 Markdown
+  sections the guardrail accepted before (one changelog section, in three
+  versions of a crate, whose nested list items hold fenced code with
+  `vec![…]`) and no rustdoc comment block or `.rs` file.
+- `rullst-ai`: the guardrail now judges more of the text after a Markdown
+  image as a possible destination or reference of that image, and refuses
+  it with `AiError::BlockedByFirewall("data_exfiltration")` when that
+  destination is not certainly local or the reference could name a remote
+  link reference definition. This covers a later `]` that closes no bracket
+  opened after the image, a label right after the image's own, and the
+  `](` and `]` before a `[` after the image in the same paragraph, whether
+  or not the image has its own local destination. White space, line breaks and block quote
+  markers may stand before the destination or reference. A `]` inside an
+  image label followed by white space and `(` now makes the label unclear,
+  and white space between the two slashes of a `//` address counts as an
+  address. Text such as `[![logo](logo.png)](https://…)`,
+  `[![logo]](https://…)`, `vec![x] (https://…)` and
+  `use vec![x] and see [docs](https://…)` in one paragraph is now refused;
+  an image and a link in different paragraphs, or with the image in a code
+  span, are accepted as before.
+- `rullst-ai`: the guardrail's image check also finds link reference
+  definitions that exist only once a renderer has set `<code>` elements and
+  HTML or fenced blocks aside, and image tags that exist only once a
+  renderer has decoded decimal character references and backslash escapes
+  in its output. Text that such a renderer shows as a remote image is now
+  refused with `AiError::BlockedByFirewall("data_exfiltration")`.
+- `rullst-ai`: the guardrail also refuses, as `data_exfiltration`, an
+  attribute that loads a remote address or runs a script, including the
+  names HTMX, Alpine.js, Vue and Angular read, where a renderer could
+  write it from Markdown text: in a paragraph with a link or image, in
+  braces, and on a line that opens a code block, table or directive. Image
+  and figure directives, and a construct that one renderer writes as an
+  embedded frame, are refused with a source that is not certainly local,
+  and so is an `image` tag that holds a link or a web address.
+  Fenced blocks of backticks at the left margin with a language name or
+  nothing else behind them, and code spans outside brackets, are not
+  judged for these attributes; an indented fenced block, such as one in a
+  list item, is, and so is one where renderers may disagree about where it
+  starts or ends. Text about HTML beside a link and code outside such a
+  block can be refused as well: 4 of 19,837 Markdown sections from npm
+  packages, none of 48,678 Markdown sections and 24 of 5,500 whole `.rs`
+  files from crates.io packages that the guardrail
+  accepted before.
+- `rullst-ai`: the guardrail's image check reads texts of at most 64 KiB,
+  so its time stays bounded. A longer text that holds `![` or an image tag
+  in any of the check's readings is now refused with
+  `AiError::BlockedByFirewall("data_exfiltration")` without its images
+  being read; one that holds neither is not refused for its length. Under
+  the bound the slowest text found takes about 0.15 s in a release build
+  (among 1,812 generated shapes of 64 KiB); for a longer text the slowest
+  shape found takes less than 0.4 s per MiB. Both were measured on one laptop
+  and are no guarantee. Measured on the sources of 1,364 crates.io package
+  versions, this refuses no Markdown section or rustdoc comment block and
+  46 of 5,500 whole `.rs` files (those over 64 KiB with `#![…]` or
+  `vec![…]`) that the guardrail accepted before.
+- **`hash_password_async` and `verify_password_async` run at most one Argon2id
+  hash per available CPU at once in a process** (at least four), which bounds
+  the memory they hold; `SqlRecoveryStore` hashes through them. Further calls
+  wait in arrival order, without a time limit: a burst of hashing delays the
+  logins that arrive after it in proportion to its length, so keep a rate limit
+  on the route and use a timeout where a request must not wait. The synchronous
+  functions do not count towards the limit. The results are unchanged.
+- `rullst-capital`: the InfinitePay adapter's `confirm_one_off_payment` refuses with `InvalidCharge` a transaction already confirmed paid for another order, whatever `payment_check` answers. InfinitePay binds the order, transaction and slug itself (live check, 15 December 2026); this is a local second check. The handle and the transaction are compared without letter case. The record is process-wide, holds at most 65,536 paid transactions (when full, the handle holding the most forgets its oldest, so one merchant's volume never pushes out another's) and is lost on restart; confirming the same order again still succeeds. The README now asks applications to store `transaction_id()` under a case-insensitive unique constraint.
+- The `User` model that `cargo rullst auth` writes marks `password_hash` with
+  `#[orm(hidden)]`, as the SaaS starter's already did, so `to_json()`, audit
+  rows and model events leave the hash out. Add the attribute to a model
+  generated earlier; `cargo rullst upgrade` names the line
+  (`V13-PASSWORD-HASH-HIDDEN`).
+- `rullst-connect` no longer puts a response body in an error. A `4xx` or
+  `5xx` answer without `error_description` or a `message` is described by the
+  names of its JSON fields, or by its kind and size, and a successful answer of
+  the wrong shape by the missing field or the expected type. Before, such a
+  body, which can hold an access token, was copied into `ConnectError` (up to
+  512 bytes for an error status). Plain-text error bodies are described by
+  their size only, and an unknown `alg` in an ID token header is no longer
+  quoted.
+- `rullst-connect` refuses an ID token whose `nbf` is more than 60 seconds
+  ahead of the clock (the leeway of `exp` and `iat`; a token without `nbf` is
+  accepted as before, one with `"nbf": null` is refused) or whose `iss` is an array instead of one string.
+- **The Studio that `cargo rullst studio` serves answers only direct loopback
+  requests**: a request whose `Host` or `Origin` is not a loopback name, that a
+  proxy or tunnel forwarded, or that comes from another peer gets `403`. Open it
+  as `localhost`, `127.0.0.1` or `[::1]`; custom host names and local proxies no
+  longer work. The command also refuses to start in the staging and production
+  environments, with an error that names the settings.
+- The CSRF middleware no longer sets the `rullst_csrf` cookie on a `304 Not Modified` response, under either `[app] behavior`: a `304` has no body to carry a form, and a cache revalidating a stored response copies the `304`'s header fields into it. A visitor without the cookie gets it from the next answer that is neither a `304` nor one a shared cache may store. When the middleware withholds the cookie (for a `304` or a response that a shared cache may store), it logs the path and status at `debug` level.
+- With `[app] behavior = "13.1"`, the `rullst_csrf` cookie that a first `GET`
+  or `HEAD` mints is set only on a response whose `Cache-Control` has
+  `no-store` or a `private` covering `Set-Cookie` (RFC 9111 section 3), and
+  no longer on one with `max-age=300` or `no-cache` alone. A response
+  without `Cache-Control` still gets the cookie, because the secure headers
+  label it `no-store`. A page that renders a form keeps `no-store` or sets
+  `private`, or a first-time visitor's form is refused with `403`. The
+  default `behavior = "13.0"` is unchanged; `cargo rullst upgrade` lists the
+  change among the opt-in items, and new projects' `Rullst.toml` names it.
+  Under either behavior, send `private` or `no-store` on every page that
+  renders a form or a `CsrfToken`.
+- **CLI (`cargo rullst auth`, SaaS starter): a share per IPv6 /48 in the credential limit.** The generated `credential_rate_limit` (on `POST /login`, `/register` and the password change and reset submissions) now takes an attempt from the client's budget (an IPv4 address or an IPv6 /64, ten a minute, as before) and then from a share for the clients of each IPv6 /48 (`NETWORK_CREDENTIAL_ATTEMPTS_PER_MINUTE`, 120 a minute), and answers the framework's `429` beyond either, so the /64s of one IPv6 allocation no longer each get the full budget. The LMS example (`examples/lms`) has the same change. A client over its own budget spends nothing of the share, while a client refused by a used-up share still spends its own attempt and can stay refused for up to a minute after the share refills; IPv4 clients, also IPv4-mapped ones, have none. No library default changes. Limits to know: both budgets are kept in each application process; behind a reverse proxy they count client addresses only with `[security] trusted_proxies`; and the subscribers of one residential or mobile operator can share a /48, and then its share. `cargo rullst upgrade` reports a limit generated by an earlier CLI (`V13-CREDENTIAL-NETWORK-LIMIT`: fewer than two budget checks in `credential_rate_limit` and the functions of its file that it calls), and the migration guide says what to copy.
+- **CLI (`make:oauth`): limits on starting a provider sign-in.** The generated `start` now stores a challenge only after two in-memory budgets, one for all clients together (derived from `MAX_LIVE_CHALLENGES` and a challenge's lifetime, so the attempts started within one lifetime stay below the store's limit) and one for the clients of each IPv6 /48, and answers `429` beyond them without using the database. A browser that starts again replaces the attempt its `rullst_oauth_challenge` cookie still names, and a refusal by the budget of all clients is logged at most once a minute, without client addresses. This hardens availability; no check of the sign-in itself changes, and no library default changes. Limits to know: the budgets are per application process; behind a reverse proxy they count client addresses only with `[security] trusted_proxies`; on residential and mobile networks the subscribers of one operator can share a /48, and then they share that budget; and clients spread over many unrelated networks can still use up the budget of all clients, which refuses new provider sign-ins while they keep sending. Password login and signed-in sessions do not use these budgets, but a refused start has spent one attempt of the per-client limit that the starter shares between the provider routes and `POST /login`.
+- **CLI (`make:age-gate`): a limit on the declarations of one account.** The generated `submit` now limits the declarations assessed for each signed-in account (`DECLARATIONS_PER_MINUTE`, `429` beyond it), keyed by the authenticated account id. The limit is per account and per application process: it does not bound all accounts together, and the replay stores have no per-subject quota (one would need a new schema version).
+- `cargo rullst upgrade`: two review rules for code generated earlier, `V13-OAUTH-START-LIMITS` (the `begin_login` call of a `make:oauth` flow without the budgets or the replacement) and `V13-AGE-GATE-ACCOUNT-LIMIT` (the `.assess(..)` call of a `make:age-gate` controller without a per-account budget); the migration guide says what to copy from a project made with the 13.1 CLI. `make:oauth` run on an earlier flow still adds the provider and prints that the flow lacks the limits.
+- `HoneypotLayer` bans the whole IPv6 /64 of a peer that hits a trap, as the
+  rate limiters key IPv6 peers, and a peer that arrives IPv4-mapped
+  (`::ffff:192.0.2.10`) shares its IPv4 address's ban. Before, a ban covered
+  the exact address, so a client rotating addresses inside its /64 was never
+  refused after the first hit. Clients that share one /64 now share its ban,
+  including proxies or load balancer nodes numbered from one /64 when the
+  application sees their addresses. Peers under the well-known NAT64 prefix
+  `64:ff9b::/96` or in the IPv4-translated form (`::ffff:0:a.b.c.d`) are
+  banned per embedded IPv4 address; a translator on any other prefix puts its
+  IPv4 clients in one /64.
+  Behind a reverse proxy, set `[security] trusted_proxies`; behind a
+  stateless translator on any other prefix, do not mount `HoneypotLayer`.
+  `HoneypotState::is_banned` and `ban_ip` use the same keys; telemetry still
+  records the exact address, and its ban record (`reason`) and the `warn`
+  line name the range the ban covers.
+- The second sign-in step that `cargo rullst make:mfa` generates now enforces
+  its five codes in five minutes for each account also when requests arrive in
+  parallel on PostgreSQL: a new sign-in changes the live challenge with one
+  conditional statement that never writes the attempts. Codes sent to turn the
+  factor off, which had no limit for each account, count against the same
+  five, and so do those of the new `verify_step_up`, for the application's own
+  sensitive actions. A password change or reset and "sign out everywhere" end
+  a second step in progress, also when they happen between the check of the
+  old password and the start of the second step: the generated sign-ins call
+  the new `second_step_at` with the session epoch of the checked account
+  (except with the authentication contract, which has no session epoch). A
+  statement that the database undoes to end a deadlock is tried once more
+  instead of answering `503`. Projects that already ran `make:mfa` keep their
+  code: `cargo rullst upgrade` reports it (`V13-MFA-ATTEMPT-LIMIT`), and the
+  migration guide lists what to change by hand.
+- The PostgreSQL stores that force `sslmode=verify-full` for a remote server
+  (the mail suppression list, recurring message schedules, the privacy
+  consent and age-assurance stores, the shared passkey ceremony store and the
+  account recovery store) decided whether the server is local from the host
+  name alone. SQLx 0.9.1 connects to `hostaddr` (from the URL, else the
+  `PGHOSTADDR` environment variable) and keeps the host name for TLS only.
+  With a Rullst version before this one and a lockfile that resolves SQLx
+  0.9.1, a store whose host is local (`localhost`, a loopback address) while
+  `hostaddr` or `PGHOSTADDR` names a remote address connected to that address
+  in the `sslmode` the URL requested, `disable` included, instead of
+  `verify-full`. That combination comes from the deployment's own
+  configuration, not from request input, and SQLx 0.9.0 was not affected (it
+  used a URL `hostaddr` as the host). The stores now judge the address SQLx
+  connects to: a `hostaddr` in the URL, else `PGHOSTADDR`, and only without
+  either the host name; a Unix socket stays local. A URL such as
+  `postgres://localhost/db?hostaddr=192.0.2.10` is verified, while a loopback
+  `hostaddr` (a tunnel) keeps the requested mode. With `PGHOSTADDR` set to a
+  remote address, the server's certificate must match the URL's host name.
+- **The exception for `RUSTSEC-2026-0459` is removed** (SQLite before 3.54 can return uninitialized page-cache memory when it opens a database together with a crafted `-wal` file; bundled by `libsqlite3-sys` before 0.39). `sqlx` 0.9.1, which Rullst requires since this release, accepts the fixed `libsqlite3-sys`; Rullst's lockfiles moved from 0.37.0 to 0.40.0 (bundled SQLite 3.54.1), and `deny.toml`, the supply-chain workflows and the release evidence audit no longer ignore the advisory. The CI workflow that `cargo rullst new` writes runs `cargo audit` with no ignore. An application that upgrades keeps the `libsqlite3-sys` its `Cargo.lock` names until it runs `cargo update -p libsqlite3-sys`; after that, remove `--ignore RUSTSEC-2026-0459` from a CI workflow written by an earlier release. `diesel`, a dev-dependency of the ORM comparison benchmark that no published crate depends on, moved from 2.3.14 to 2.4.1.
+- `/studio/sql` guard (`rullst_studio::nl_sql::validate_read_only_sql`): a
+  letter, `_` or `.` directly after a number with an exponent or a `0x`, `0o`
+  or `0b` prefix is refused, because the engines disagree on where the number
+  ends. The read-only transaction already refused table writes. A name that
+  starts like such a number (`4e10s`) needs quotes.
+- With `[app] behavior = "13.1"`, the Core WAF also refuses `sleep` and
+  `pg_sleep` called with whitespace or a closed comment before the
+  parenthesis (for `sleep`, when the argument is a number, simple arithmetic
+  on one, a nested expression or a `case when` expression), PostgreSQL's
+  `pg_sleep_for` and `pg_sleep_until`, and a `javascript:` scheme with tabs
+  or line breaks between its characters (raw or as character references),
+  which a browser removes from a URL. Prose such as "enough sleep (7 to 9
+  hours)" and a sentence that names the language keep passing. Under
+  `behavior = "13.0"` the verdicts are unchanged.
+- With `[app] behavior = "13.1"`, the Core WAF also refuses `sleep`,
+  `benchmark` and `load_file` calls whose name and parenthesis are separated
+  by whitespace or comments or whose name is in identifier quotes, unless the
+  argument reads as prose ("our benchmark (see below)", "sleep (7 to 9
+  hours)", "sleep (6-8)"); PostgreSQL's `pg_sleep` functions in the same forms
+  with any argument, and an identifier with Unicode escapes before a
+  parenthesis; the SQL word pairs it knows with a line or nested comment
+  between them, also when a comment that MySQL or MariaDB may execute holds
+  one of them; `union` glued to a number and a chained `truncate` without the
+  word `table`; chained `insert`, `replace`, `update`, `delete`, `select`,
+  `with`, `drop`, `create` and `alter` statements with the optional words that
+  MySQL, MariaDB, PostgreSQL or SQLite allow behind the verb, such as `create
+  temporary table`, and chained `merge`, `do` block, `copy` with a program and
+  `values row`; a `javascript:` scheme whose colon is `&colon;`; and, for every
+  signature, words separated by a vertical tab or a character reference to
+  whitespace. MariaDB's `/*M! … */` comments are read like MySQL's `/*! … */`.
+  "sleep (1/2)", "sleep (7/10)", "; replace missing values (null) with zero"
+  and a comment line between two SQL statements are now refused under that
+  setting. What these rules read is paid from one budget of steps in
+  proportion to the length of the text, and a text that spends it is refused.
+  Under `behavior = "13.0"` the verdicts are unchanged.
+
 ## [13.1.0-rc.1] - 2026-12-17
 
 First release candidate for 13.1.0, for evaluation. 13.1 is a compatible

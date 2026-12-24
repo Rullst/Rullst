@@ -136,7 +136,7 @@ publishes them on the
 
 | Bench | Groups | What one iteration is |
 | :--- | :--- | :--- |
-| `waf_bench` | `waf_body`, `waf_body_large` | One `POST` with a browser `User-Agent` through `waf_middleware`, the rules taken from a `BehaviorVersion` extension: a 90-byte form, 96 KiB and 1 MiB of benign JSON, and 96 KiB and 1 MiB text bodies built like the slowest shapes of [#984](https://github.com/Rullst/Rullst/pull/984), which give the 13.1 decoding passes work. `no_waf` is the same request through the same extension and `from_fn` layers with a pass-through middleware in place of the WAF. |
+| `waf_bench` | `waf_body`, `waf_body_large` | One `POST` with a browser `User-Agent` through `waf_middleware`, the rules taken from a `BehaviorVersion` extension: a 90-byte form, 96 KiB and 1 MiB of benign JSON, and 96 KiB and 1 MiB text bodies built like the slowest shapes of [#984](https://github.com/Rullst/Rullst/pull/984), which give the 13.1 decoding passes work, and `crafted_text_1mib_worst`, the slowest 1 MiB text found for the rules of 13.1.0-rc.2. `no_waf` is the same request through the same extension and `from_fn` layers with a pass-through middleware in place of the WAF. |
 | `waf_bench` | `waf_concurrent` | Eight crafted 1 MiB bodies at once on a four-worker runtime: the screening slots on Tokio's blocking pool. Reported, not gated. |
 | `security_baseline_bench` | `csrf`, `csp_nonce` | `generate_csrf_token`, `mask_csrf_token`, `CspNonce::generate`, and the deferred nonce the header layer stores and a page reads. |
 | `security_baseline_bench` | `csrf_middleware` | `csrf_middleware` alone: minting a token (no cookie), masking it (cookie sent) and verifying a masked `X-CSRF-Token` on a `POST`. |
@@ -207,35 +207,44 @@ the gate's first runs on its pull request
 1 MiB of benign JSON 11 % to 31 % faster than it had on the same CPU models,
 the other figures within about 5 %, so those runs set no limit.
 
+The `waf_body*` limits were set again on 23 December 2026 for the firewall
+rules of 13.1.0-rc.2 (commit 9c962150b), the same way, on 32 runners of six
+CPU models in one [run](https://github.com/venelouis/rullst-ci/actions/runs/51342765282).
+
 ### What the calibration measured
 
-Lowest to highest over the 32 runners of the gate's own setup; the ratios
-are per runner.
+Lowest to highest over the 32 runners of the
+[run](https://github.com/venelouis/rullst-ci/actions/runs/51342765282) of 23 December
+2026; the ratios are per runner. The WAF's rules changed slightly between the
+commit it measured and the release.
 
 - The crafted 1 MiB text body of the 13.1.0-rc.1 Known limitations, which
   measured about 30 ms under the 13.0 rules and 95 ms under 13.1 on a laptop
-  CPU: 16.4-36.5 ms and 47.0-107.0 ms (AMD EPYC 7763: 33.5-36.5 ms and
-  98.1-107.0 ms), the 13.1 rules costing 2.76 to 2.98 times the 13.0 ones.
-  1 MiB of benign JSON: 6.5-13.5 ms and 6.9-14.5 ms (reported, not gated).
+  CPU with rc.1: 12.2-25.0 ms and 37.8-78.3 ms, the 13.1 rules costing 2.96 to
+  3.15 times the 13.0 ones. 1 MiB of benign JSON: 5.1-9.7 ms and 5.7-10.6 ms
+  (reported, not gated).
+- The slowest 1 MiB text found for the 13.1 rules: 20.9-44.4 ms and
+  144-284 ms, 6.1 to 7.1 times. It was found by searches, so a slower one may
+  exist.
 - Eight crafted bodies sent at once on runners with four logical CPUs
-  finished 1.5 to 2.2 times as fast as one after another.
+  finished 1.9 to 2.2 times as fast as one after another.
 - The 90-byte form with a browser `User-Agent`: the WAF made the in-process
-  request 2.1 to 2.5 times as long as the same layers with a pass-through
-  under the 13.0 rules, 2.7 to 3.1 times under 13.1; the 13.1 rules cost
-  0.42 to 1.00 µs more than the 13.0 ones.
-- The production baseline, for one in-process request (about 0.4 to 1.9 µs
+  request 2.1 to 2.4 times as long as the same layers with a pass-through
+  under the 13.0 rules, 2.4 to 2.9 times under 13.1; the 13.1 rules cost
+  0.38 to 0.72 µs more than the 13.0 ones.
+- The production baseline, for one in-process request (about 0.4 to 2.0 µs
   without layers) to a handler that does no work, with the default
-  `SecurityConfig`: a `behavior = "13.1"` request took 0.78 to 0.94 of
+  `SecurityConfig`: a `behavior = "13.1"` request took 0.78 to 0.90 of
   the time of the same request under 13.0 for the four requests that carry
-  only a path, the CSRF cookie or header and an empty body (0.17 to 0.94 µs
+  only a path, the CSRF cookie or header and an empty body (0.28 to 0.87 µs
   less; 13.1 no longer copies `SecurityConfig` per request, but it also
-  changes the WAF rules, and no benchmark separates the two), and 0.80 to 0.93 for `browser_get` (0.36 to 1.16 µs less). For
-  `browser_form` it took 1.04 to 1.09 times as long (0.32 to 0.86 µs more):
-  the 13.1 rules screen its 162-byte form body. Not measured, but inferred
-  from the 90-byte form (where the 13.1 WAF rules alone cost 0.42 to
-  1.00 µs more): a request with a textual body of about 100 bytes likely
-  comes out about even, and a larger body likely makes 13.1 slower.
-- `mask_csrf_token`: 71-130 ns; `CspNonce::generate`: 31-51 ns.
+  changes the WAF rules, and no benchmark separates the two), and 0.91 to
+  0.94 for `browser_get` (0.29 to 0.62 µs less). For `browser_form` it took
+  1.03 to 1.08 times as long (0.24 to 0.82 µs more): the 13.1 rules screen
+  its 162-byte form body. Not measured, but inferred from the 90-byte form: a
+  request with a textual body of about 100 bytes likely comes out about even,
+  and a larger body likely makes 13.1 slower.
+- `mask_csrf_token`: 70-132 ns; `CspNonce::generate`: 31-49 ns.
 
 The gate's own runs in `Rullst/Rullst` are listed in the pull requests that
 change these paths; the first, on the pull request that added the gate

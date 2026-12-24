@@ -1,8 +1,8 @@
 # Cargo feature matrix
 
 > [!IMPORTANT]
-> This page describes the v13 line (`13.1.0-rc.1`), and its dependency examples
-> target `13.1.0-rc.1` (see the [v13 migration guide](migration-v13.md)). The v12 line reached end
+> This page describes the v13 line (`13.1.0-rc.2`), and its dependency examples
+> target `13.1.0-rc.2` (see the [v13 migration guide](migration-v13.md)). The v12 line reached end
 > of life on 16 October 2026; see the [release record](v12.md). Commit
 > Cargo.lock for reproducible builds, and use path dependencies only when
 > intentionally testing checkout-local changes.
@@ -83,7 +83,7 @@ Select what the application uses:
 
 ```toml
 [dependencies]
-rullst = { version = "=13.1.0-rc.1", default-features = false, features = ["strict-sqlite", "queue-sqlite"] }
+rullst = { version = "=13.1.0-rc.2", default-features = false, features = ["strict-sqlite", "queue-sqlite"] }
 ```
 
 Each `strict-*` backend enables `orm`; `drivers-all` enables `orm` with all
@@ -189,7 +189,7 @@ over one file-backed SQLite URL:
 
 ```toml
 [dependencies]
-rullst = { version = "=13.1.0-rc.1", default-features = false, features = [
+rullst = { version = "=13.1.0-rc.2", default-features = false, features = [
   "auth-sqlite",
   "capital-quota-sql",
   "mail-sqlite",
@@ -482,21 +482,21 @@ Minimal HTTP runtime (from 13.0.0-alpha.3 the defaults are empty, so
 `default-features = false` changes nothing there):
 
 ```toml
-rullst = { version = "=13.1.0-rc.1", default-features = false }
+rullst = { version = "=13.1.0-rc.2", default-features = false }
 ```
 
 SQLite application with the ORM, every SQLx driver and the SQLite queue,
 which were the defaults up to 13.0.0-alpha.2 and must be named since alpha.3:
 
 ```toml
-rullst = { version = "=13.1.0-rc.1", features = ["orm", "drivers-all", "queue-sqlite"] }
+rullst = { version = "=13.1.0-rc.2", features = ["orm", "drivers-all", "queue-sqlite"] }
 ```
 
 PostgreSQL application with explicit domain integrations:
 
 ```toml
 rullst = {
-    version = "=13.1.0-rc.1",
+    version = "=13.1.0-rc.2",
     default-features = false,
     features = ["strict-postgres", "auth", "security", "telemetry"]
 }
@@ -505,5 +505,5 @@ rullst = {
 Embedded IoT model without the standard library:
 
 ```toml
-rullst-iot = { version = "=13.1.0-rc.1", default-features = false }
+rullst-iot = { version = "=13.1.0-rc.2", default-features = false }
 ```

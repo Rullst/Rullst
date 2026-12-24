@@ -4,7 +4,7 @@ You do not need to understand every Rullst crate before writing your first
 application. Start small, make one thing work, and learn what each layer does
 as your product needs it.
 
-> **This guide targets `13.1.0-rc.1`, the release candidate for 13.1.0**
+> **This guide targets `13.1.0-rc.2`, the release candidate for 13.1.0**
 > (`13.0.0` is the latest stable release). The v12 line reached end of life on
 > 16 October 2026 and a new 12.x project no longer resolves its dependencies, so
 > install the v13 CLI and pin the framework with the exact version, as

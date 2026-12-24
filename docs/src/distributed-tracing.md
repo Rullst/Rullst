@@ -13,7 +13,7 @@ standard OpenTelemetry Collector 0.161.0 over verified TLS. Hosted workspace/pla
 
 ```toml
 [dependencies]
-rullst = { version = "=13.1.0-rc.1", default-features = false, features = ["telemetry"] }
+rullst = { version = "=13.1.0-rc.2", default-features = false, features = ["telemetry"] }
 tracing = "0.1.44"
 tracing-subscriber = "0.3"
 ```

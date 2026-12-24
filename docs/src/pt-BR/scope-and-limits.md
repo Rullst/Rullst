@@ -177,8 +177,9 @@ Os pacotes promovidos ao nível Extension mantêm o escopo documentado
   exercita os provedores de pagamento, vídeo, OAuth, e-mail e IA contra mocks,
   fixtures e servidores de teste locais, sem credenciais.
 - O login com Google e GitHub é usado pelas aplicações em produção do
-  mantenedor, sem teste automatizado com uma conta real; Microsoft, Apple e os
-  outros provedores OAuth não foram usados com contas reais. O login da Microsoft precisa das claims opcionais `email`
+  mantenedor, sem teste automatizado com uma conta real. O Discord teve uma
+  execução manual (22 de dezembro de 2026); Microsoft, Apple e os outros
+  provedores OAuth não foram usados com contas reais. O login da Microsoft precisa das claims opcionais `email`
   e `xms_edov` para vincular ou criar contas. O `make:oauth` precisa dos
   arquivos de conta do `cargo rullst auth` ou do starter SaaS, ou das funções
   do contrato de autenticação documentado (`src/auth_contract.rs`).

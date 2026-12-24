@@ -1,7 +1,7 @@
 # 39. Scout Search Providers
 
 > [!IMPORTANT]
-> Dependency examples target `13.1.0-rc.1`; the v12 line reached end of life
+> Dependency examples target `13.1.0-rc.2`; the v12 line reached end of life
 > on 16 October 2026 (see the [release record](../v12.md)). Commit Cargo.lock
 > for reproducible builds. Use path dependencies only when intentionally
 > testing checkout-local changes.
@@ -19,7 +19,7 @@ database feature (SQLite here):
 
 ```toml
 [dependencies]
-rullst = { version = "=13.1.0-rc.1", default-features = false, features = ["orm-scout", "strict-sqlite"] }
+rullst = { version = "=13.1.0-rc.2", default-features = false, features = ["orm-scout", "strict-sqlite"] }
 ```
 
 Or enable `scout-http` directly on `rullst-orm`. The feature supplies bounded

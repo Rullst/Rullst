@@ -6,8 +6,9 @@ alike:
 - **`rullst-core`** (`rullst::security`) owns the **runtime baseline**: secure
   headers with a CSP nonce, CORS, a small WAF, double-submit CSRF, optional
   response PII masking, trusted-proxy client resolution, exact machine
-  endpoints and tenant context. `Server` mounts the baseline for you in staging
-  and production.
+  endpoints and tenant context. `Server` mounts the baseline for you in every
+  environment; the WAF refuses requests in staging and production, only logs
+  in development and is off in test.
 - **`rullst-security`** (`rullst::security::runtime`, or the `rullst_security`
   crate that generated applications already depend on) is a toolbox of
   **opt-in** layers and helpers: RASP, response DLP, configurable headers,
@@ -139,7 +140,10 @@ baseline around the router, and those limiters need the route that the
 router matches. Only `Server::rate_limit` and the reverse proxy can refuse a
 request before its body is screened.
 
-Screening a body costs CPU time in proportion to its size. A body over
+Screening a body costs CPU time in proportion to its size. The slowest 1 MiB
+body found took one screening slot 144 to 284 ms under the 13.1 rules and 21
+to 44 ms under the 13.0 ones, on 32 hosted runners
+([run](https://github.com/venelouis/rullst-ci/actions/runs/51342765282)). A body over
 64 KiB is screened on Tokio's blocking pool, so the async workers keep
 serving other requests meanwhile; the process screens at most one such body
 per available CPU (at least two) at a time, and the others wait for a slot
@@ -425,7 +429,7 @@ is a candidate for 14.0, not 13.x.
 
 | | Core `headers_middleware` | `rullst_security::SecureHeadersLayer` |
 | :--- | :--- | :--- |
-| Mounted by | `Server` in staging/production; most blueprints also mount it on the router | You, as a Tower layer |
+| Mounted by | `Server`, in every environment; most blueprints also mount it on the router | You, as a Tower layer |
 | Configuration | `[security] csp` (template with `{NONCE}`), `coep` and the `hsts_*` settings; other values fixed | `SecureHeadersConfig`: every header value replaceable or omitted (`None`), CSP template or static CSP |
 | Headers | HSTS (one year with `includeSubDomains`, no `preload`, by default), `X-Frame-Options: DENY`, `nosniff`, `X-XSS-Protection: 0`, `Referrer-Policy`, `Permissions-Policy`, COOP, CORP, COEP, CSP | The same set, from the config; the default HSTS value is the same |
 | Existing values | Adds each header only when the response has none; leaves all of them alone after an inner `SecureHeadersLayer` | Replaces the handler's values with its configured ones |
@@ -517,7 +521,8 @@ Core WAF applies the signatures and the one percent-decoding pass of 13.0.0,
 so an application that upgrades from 13.0 keeps accepting what it accepted
 (the two exceptions are a
 [JSON body that cannot be parsed](#json-bodies-that-cannot-be-parsed) and a
-[signed webhook](#webhook-bodies)). `behavior = "13.1"`, which
+[signed webhook](#webhook-bodies)), except that under overload a body or
+head over 64 KiB can get `503`. `behavior = "13.1"`, which
 `cargo rullst new` writes for new projects, adds these rules to the ones of
 13.0.0. What 13.0.0 refused is refused under either setting, except the
 [two signatures narrowed in 13.1](#signatures-narrowed-in-131).

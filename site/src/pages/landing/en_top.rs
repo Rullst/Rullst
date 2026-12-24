@@ -160,7 +160,7 @@ fn hero(proof: Markup) -> Markup {
                 <li class="proof-card proof-verification">
                     <span class="proof-index">"CHECKED IN CI"</span>" "
                     <p class="proof-title">"Automated verification"</p>
-                    <p class="proof-figure">"42 fuzz targets, mutation testing, Miri, Kani, sanitizers, OWASP ZAP, CodeQL and dependency audits, across 36 CI workflows."</p>" "
+                    <p class="proof-figure">"42 fuzz targets, mutation testing, Miri, Kani, sanitizers, OWASP ZAP, CodeQL and dependency audits, across 38 CI workflows."</p>" "
                     <a href="#verification">"Verification "<span aria-hidden="true">"↓"</span></a>
                 </li>
             </ul>
@@ -243,7 +243,7 @@ fn security() -> Markup {
                         <li><a href="https://github.com/Rullst/Rullst/actions/workflows/supply-chain.yml">"Dependency audit"</a>": RustSec advisories, licenses and sources on every change and twice a day."</li>
                         <li><a href="https://github.com/Rullst/Rullst/actions/workflows/zero-panics.yml">"No "<code>"unwrap"</code>", "<code>"expect"</code>" or "<code>"panic!"</code></a>" in production code, denied by Clippy."</li>
                     </ul>" "
-                    <a href="https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md">"All 36 workflows and their exact scope "<span aria-hidden="true">"↗"</span></a>
+                    <a href="https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md">"All 38 workflows and their exact scope "<span aria-hidden="true">"↗"</span></a>
                 </article>
             </div>
             <p class="security-compare" id="checked-security">"How the defaults compare: Loco ("<code>"loco-rs 1.4.0"</code>") documents secure-headers middleware that is disabled by default, and CSRF middleware that is disabled by default and enabled in its server-rendered starter; Topcoat ("<code>"topcoat 0.12.1"</code>") rejects cross-origin state-changing requests by default and documents no secure headers or CSRF tokens; Laravel for Rust ("<code>"laravel-rust 0.4.0"</code>") turns on CSRF protection for browser routes and two security headers by default and documents no WAF. Checked on "<time datetime="2026-12-17">"17 December 2026"</time>"; "<a href="/compare/#topic-security">"see them side by side"</a>"."</p>

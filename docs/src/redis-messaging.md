@@ -11,7 +11,7 @@ owner's account or production data.
 
 ```toml
 [dependencies]
-rullst = { version = "=13.1.0-rc.1", default-features = false, features = ["messaging-redis"] }
+rullst = { version = "=13.1.0-rc.2", default-features = false, features = ["messaging-redis"] }
 ```
 
 ```rust,no_run

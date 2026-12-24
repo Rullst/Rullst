@@ -14,7 +14,7 @@ camera findings include `Obscured`);
 combining it with `sqlite` adds authorization, concurrency leases and deadline
 checks around invocation. There are no default
 features or Core dependencies; for example, enable
-`rullst-supervision = { version = "=13.1.0-rc.1", features = ["sqlite"] }`.
+`rullst-supervision = { version = "=13.1.0-rc.2", features = ["sqlite"] }`.
 
 An application can opt into visibility, focus, clipboard occurrence and
 fullscreen events. No clipboard contents, camera/audio model, media capture,

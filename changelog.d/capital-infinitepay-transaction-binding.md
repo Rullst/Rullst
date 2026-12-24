@@ -1,3 +1,0 @@
-### Security
-
-- `rullst-capital`: the InfinitePay adapter's `confirm_one_off_payment` refuses with `InvalidCharge` a transaction already confirmed paid for another order, whatever `payment_check` answers. InfinitePay binds the order, transaction and slug itself (live check, 15 December 2026); this is a local second check. The handle and the transaction are compared without letter case. The record is process-wide, holds at most 65,536 paid transactions (when full, the handle holding the most forgets its oldest, so one merchant's volume never pushes out another's) and is lost on restart; confirming the same order again still succeeds. The README now asks applications to store `transaction_id()` under a case-insensitive unique constraint.
