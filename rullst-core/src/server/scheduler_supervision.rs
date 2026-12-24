@@ -104,7 +104,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn failures_are_logged_while_serving_and_not_returned_at_shutdown() {
         let logs = CapturedLogs::default();
-        let _subscriber = tracing::subscriber::set_default(logs.subscriber());
+        let _subscriber = crate::test_logging::capture(logs.subscriber());
         let mut scheduler = Some(timing_out_scheduler().start().unwrap());
 
         let served = serve_while_draining(
@@ -128,7 +128,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_buffered_failure_does_not_fail_shutdown() {
         let logs = CapturedLogs::default();
-        let _subscriber = tracing::subscriber::set_default(logs.subscriber());
+        let _subscriber = crate::test_logging::capture(logs.subscriber());
         let scheduler = timing_out_scheduler().start().unwrap();
         tokio::time::sleep(Duration::from_millis(2_300)).await;
 
