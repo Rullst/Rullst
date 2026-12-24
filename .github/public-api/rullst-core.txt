@@ -136,7 +136,7 @@ impl core::marker::Unpin for rullst_core::Container
 pub rullst_core::DatabaseConfig::url: core::option::Option<alloc::string::String>
 pub rullst_core::DatabaseConfig::sqlite_journal_mode: core::option::Option<rullst_orm::pool::config::SqliteJournalMode>
 pub rullst_core::DatabaseConfig::max_connections: core::option::Option<u32>
-pub rullst_core::DatabaseConfig::query_timeout_secs: core::option::Option<u64>
+pub rullst_core::DatabaseConfig::query_timeout_seconds: core::option::Option<u64>
 pub rullst_core::DatabaseConfig::single_statement_save: core::option::Option<bool>
 impl rullst_core::DatabaseConfig
 pub fn rullst_core::DatabaseConfig::validate(&self) -> core::result::Result<(), rullst_core::config::ConfigError>

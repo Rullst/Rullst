@@ -7,6 +7,11 @@ use libfuzzer_sys::fuzz_target;
 #[path = "../../../rullst-orm-macros/src/parser.rs"]
 mod parser;
 
+// The parser's messages about unknown options come from this module.
+#[allow(dead_code)]
+#[path = "../../../rullst-orm-macros/src/option_hint.rs"]
+mod option_hint;
+
 fuzz_target!(|data: &[u8]| {
     if data.len() > 2048 {
         return;

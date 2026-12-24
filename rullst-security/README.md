@@ -297,6 +297,10 @@ application you can enable the `security` feature of `rullst` instead
 
 ## ⚡ Quickstart Code Examples
 
+With `rullst::Server` and a `static/` directory, give the application its own
+`.fallback(...)` before `HoneypotLayer`; without one, unmatched paths such as
+`/.env` never reach it.
+
 ### 1. Honeypot & CSP Middleware Setup
 
 ```rust

@@ -320,7 +320,7 @@ use rullst::security::TrustedProxyConfig;
 use rullst::security::runtime::{
     CswsPolicy, DlpResponseLayer, HoneypotLayer, HoneypotState, cswsh_guard_middleware,
 };
-use rullst::web::axum::Router;
+use rullst::web::axum::{Router, http::StatusCode};
 use rullst::{RateLimitConfig, RateLimiter, Server};
 
 /// `pages` holds the application routes, with session, authentication and
@@ -333,6 +333,10 @@ async fn serve(pages: Router, live: Router) -> Result<(), Box<dyn std::error::Er
 
     let app = pages
         .merge(live)
+        // The layers below run on routes and on this fallback. Without it the
+        // `/static` files that `Server` adds leave unmatched paths, and so
+        // the trap paths, outside them.
+        .fallback(|| async { StatusCode::NOT_FOUND })
         // Layer 8: mask private keys, AWS key IDs and database URL passwords.
         .layer(DlpResponseLayer)
         // Layer 7: refuse trap paths such as /.env and ban direct scanners.
@@ -361,7 +365,10 @@ Leave these out unless you have a specific reason:
 - **`RaspSecurityLayer`** overlaps the Core WAF and buffers the same request
   body a second time. Add it when you need its extra signatures (cloud
   metadata hosts, JNDI lookups and every non-credential header) and accept
-  more false positives.
+  more false positives. It does not read `[security] waf_body_exempt_fields`:
+  a field exempted from the Core WAF is still inspected by this layer, and it
+  refuses some text that the 13.1 WAF rules accept, such as
+  `thread::sleep(Duration::from_secs(1))`.
 - **Core PII masking** rewrites e-mail addresses and long digit runs in every
   textual response, including ones your users are meant to see, the values of
   edit forms and some identifiers
@@ -860,7 +867,7 @@ that carry such values before you enable masking.
 | `rate_limit_middleware`, `RateLimiter` | `rullst-security` | Per-peer floods in one process | Fixed window, 16,384 keys, fails closed for new keys when full; the middleware adds a ceiling of admitted requests per minute per IPv6 /48 (480 by default, 120 to 4,096 with `[security] rate_limit_ipv6_48_per_minute`) | Same as the Core limiter; prefer one limiter per policy. All IPv6 clients of one /48 share the ceiling, so clients behind a large shared prefix can receive `429` under ordinary load ([shared IPv6 prefixes](crates/security.md#shared-ipv6-prefixes)) |
 | `LoginGuard` | `rullst-security` | Password guessing on one identity | Progressive delay and an in-memory jail per hashed identity; `try_begin_attempt` counts an attempt before it is verified | Distributed guessing across identities; restarts and other instances (state is local); concurrent attempts on one identity when the handler calls `is_jailed` and `record_login_failure` instead of `try_begin_attempt` (they are counted only after they fail); anyone who knows an identity can jail it |
 | `RedisLoginGuard` | `rullst-security` (`redis-rate-limit` feature; facade `security-redis`) | Password guessing across instances | Progressive delay and an atomic Lua failure window + jail key in Redis; `try_begin_attempt` counts an attempt before it is verified | Distributed guessing across different identities; Redis outages (every method returns `Err`, and the caller must refuse the login to fail closed); the same concurrency and lockout limits as `LoginGuard`, cluster-wide; an unbounded number of Redis keys; call `require_distributed()` so a mock URL fails at startup ([RedisLoginGuard](crates/security.md#redisloginguard)) |
-| Honeypot (`HoneypotLayer`) | `rullst-security` | Automated scanners probing well-known paths | Exact trap paths; direct hits ban the socket peer for 15 minutes by default; a load a page initiated or a navigation its user started is refused without a ban | Scanners that avoid the paths, rotate addresses, send the browser headers that avoid the ban or drive a real browser; bans are per process and per exact IP |
+| Honeypot (`HoneypotLayer`) | `rullst-security` | Automated scanners probing well-known paths | Exact trap paths; direct hits ban the socket peer for 15 minutes by default; a load a page initiated or a navigation its user started is refused without a ban | Scanners that avoid the paths, rotate addresses, send the browser headers that avoid the ban or drive a real browser; bans are per process and per IPv4 address or IPv6 /64 |
 | `deception_trap_middleware` | `rullst-security` | The same, without bans | Global registry of exact trap paths; `403` plus telemetry | Anything beyond recording the probe |
 | [`FormGuard`](crates/security.md#form-guard) (since 13.1.0) | `rullst-security` | Simple automated submissions of a public form | Signed time stamp in a hidden field (3 seconds to 2 hours by default) and a honeypot value; reports only, the handler decides | Reuse of one token until it expires, programs that wait, people paid to send; combine it with a rate limit |
 | CSWSH guard | `rullst-security` | Cross-site WebSocket hijacking with ambient cookies | Exact `Origin` allowlist, or same host/port/scheme when no allowlist is set; missing `Origin` rejected by default | Non-browser clients (they can send any `Origin`); authentication of the socket itself |

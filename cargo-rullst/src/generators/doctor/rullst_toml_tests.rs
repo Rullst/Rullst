@@ -114,7 +114,7 @@ fn unknown_server_keys_and_an_ineffective_single_statement_save_warn() {
             (
                 "config.single_statement_save",
                 Status::Warn,
-                "app/Rullst.toml: single_statement_save = true has no effect while the query timeout is on (query_timeout_secs is not set, so 30 seconds): every save() keeps its transaction"
+                "app/Rullst.toml: single_statement_save = true has no effect while the query timeout is on (query_timeout_seconds is not set, so 30 seconds): every save() keeps its transaction"
                     .to_string()
             ),
         ]
@@ -143,19 +143,19 @@ fn the_single_statement_save_advice_follows_the_query_timeout() {
         unset.1
     );
     let set = single_statement_save_advice(&database(
-        "[database]\nsingle_statement_save = true\nquery_timeout_secs = 5\n",
+        "[database]\nsingle_statement_save = true\nquery_timeout_seconds = 5\n",
     ))
     .unwrap();
-    assert!(set.0.contains("(query_timeout_secs = 5)"), "{}", set.0);
+    assert!(set.0.contains("(query_timeout_seconds = 5)"), "{}", set.0);
     assert!(set.1.contains("after the pool starts"), "{}", set.1);
     assert!(
         set.1
-            .starts_with("Set query_timeout_secs = 0 under [database]")
+            .starts_with("Set query_timeout_seconds = 0 under [database]")
     );
     for quiet in [
-        "[database]\nsingle_statement_save = true\nquery_timeout_secs = 0\n",
-        "[database]\nsingle_statement_save = false\nquery_timeout_secs = 5\n",
-        "[database]\nquery_timeout_secs = 5\n",
+        "[database]\nsingle_statement_save = true\nquery_timeout_seconds = 0\n",
+        "[database]\nsingle_statement_save = false\nquery_timeout_seconds = 5\n",
+        "[database]\nquery_timeout_seconds = 5\n",
     ] {
         assert_eq!(
             single_statement_save_advice(&database(quiet)),

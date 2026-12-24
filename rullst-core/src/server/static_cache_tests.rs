@@ -4,6 +4,7 @@ use super::*;
 use crate::config::{Environment, SecurityConfig};
 use axum::body::Body;
 use axum::http::{HeaderMap, Request};
+use axum::response::IntoResponse;
 use tower::ServiceExt;
 
 const HASHED: &str = "app.3f9a2c1b.css";
@@ -154,6 +155,34 @@ async fn the_working_directory_mount_keeps_the_application_routes_and_its_manife
 }
 
 /// `site.css` as `crate::assets::url` links it while `root` is mounted.
+/// What the documentation of `HoneypotLayer` tells an application to do: with
+/// its own fallback, its layers see the paths that no route matches.
+#[tokio::test]
+async fn layers_behind_an_own_fallback_run_on_unmatched_paths() {
+    let refuse = axum::middleware::from_fn(
+        |req: axum::extract::Request, next: axum::middleware::Next| async move {
+            if req.uri().path() == "/.env" {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+            next.run(req).await
+        },
+    );
+    let root = static_root();
+    let app = axum::Router::new()
+        .route("/", axum::routing::get(|| async { "home" }))
+        .fallback(|| async { StatusCode::NOT_FOUND })
+        .layer(refuse);
+    let app = mount_static_assets_at(app, root.path());
+    for (path, status) in [
+        ("/", StatusCode::OK),
+        ("/.env", StatusCode::FORBIDDEN),
+        ("/missing", StatusCode::NOT_FOUND),
+        ("/static/missing.css", StatusCode::NOT_FOUND),
+    ] {
+        assert_eq!(get(&app, path, &[]).await.0, status, "{path}");
+    }
+}
+
 fn hashed_site_css(root: &std::path::Path) -> String {
     static_manifest(root).url("site.css")
 }

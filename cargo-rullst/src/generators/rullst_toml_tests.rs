@@ -30,7 +30,7 @@ access_log_paths = "route"
 url = "sqlite://app.db"
 sqlite_journal_mode = "wal"
 max_connections = 20
-query_timeout_secs = 0
+query_timeout_seconds = 0
 single_statement_save = true
 
 [security]
@@ -76,8 +76,8 @@ fn one_invalid_value_per_table_is_refused_with_the_setting_named() {
             "invalid database configuration: [database] max_connections must be at least 1",
         ),
         (
-            "[database]\nquery_timeout_secs = 86401\n",
-            "invalid database configuration: [database] query_timeout_secs must be 0 (off) to 86400",
+            "[database]\nquery_timeout_seconds = 86401\n",
+            "invalid database configuration: [database] query_timeout_seconds must be 0 (off) to 86400",
         ),
         (
             "[security]\nrate_limit_ipv6_48_per_minute = 10\n",

@@ -219,14 +219,14 @@ pub struct DatabaseConfig {
     #[serde(default)]
     pub max_connections: Option<u32>,
     /// Query timeout in seconds that `Server` and Artisan set when they open
-    /// the pool (`query_timeout_secs = 0` turns it off; at most 86,400).
+    /// the pool (`query_timeout_seconds = 0` turns it off; at most 86,400).
     /// Without the key it stays 30 seconds, or what the application set with
     /// `Orm::set_query_timeout`. Added in 13.1.0-rc.2.
     #[serde(default)]
-    pub query_timeout_secs: Option<u64>,
+    pub query_timeout_seconds: Option<u64>,
     /// Whether `Server` and Artisan allow the ORM's single-statement save
     /// when they open the pool (`single_statement_save = true`; it also
-    /// needs `query_timeout_secs = 0`). Without the key it stays off, or what
+    /// needs `query_timeout_seconds = 0`). Without the key it stays off, or what
     /// the application set with `Orm::set_single_statement_save`. Added in
     /// 13.1.0-rc.2.
     #[serde(default)]
@@ -240,7 +240,7 @@ impl fmt::Debug for DatabaseConfig {
         #[cfg(feature = "orm")]
         debug.field("sqlite_journal_mode", &self.sqlite_journal_mode);
         debug.field("max_connections", &self.max_connections);
-        debug.field("query_timeout_secs", &self.query_timeout_secs);
+        debug.field("query_timeout_seconds", &self.query_timeout_seconds);
         debug.field("single_statement_save", &self.single_statement_save);
         debug.finish()
     }

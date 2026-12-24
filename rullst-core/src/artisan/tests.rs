@@ -250,7 +250,7 @@ async fn artisan_reads_the_pool_settings_of_rullst_toml() {
     let sized = project(
         None,
         Some(
-            "[database]\nurl = \"sqlite://app.db\"\nmax_connections = 24\nquery_timeout_secs = 0\nsingle_statement_save = true\n",
+            "[database]\nurl = \"sqlite://app.db\"\nmax_connections = 24\nquery_timeout_seconds = 0\nsingle_statement_save = true\n",
         ),
     );
     let (_, config) = resolve_project_database(sized.path(), None, environment(None))
@@ -260,7 +260,7 @@ async fn artisan_reads_the_pool_settings_of_rullst_toml() {
         config,
         OrmConfig::default()
             .with_max_connections(24)
-            .with_query_timeout_secs(0)
+            .with_query_timeout_seconds(0)
             .with_single_statement_save(true)
     );
 
@@ -280,7 +280,7 @@ async fn artisan_reads_the_pool_settings_of_rullst_toml() {
 
     for (toml, setting) in [
         ("max_connections = 0", "max_connections"),
-        ("query_timeout_secs = 86401", "query_timeout_secs"),
+        ("query_timeout_seconds = 86401", "query_timeout_seconds"),
     ] {
         let refused = project(
             None,

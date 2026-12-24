@@ -2365,7 +2365,8 @@ the same server-authoritative controls.
   See [WebSocket message size](security-layers.md#websocket-message-size).
 * **Access log and default log filter:** `Server` prints one `[HTTP] METHOD
   path -> status (ms)` line per request on stdout, never with the query
-  string. Since 13.0.0-alpha.6 a background thread writes the lines: a
+  string. With a `static/` directory, a request that matches no route has a
+  line only when the application sets its own fallback. Since 13.0.0-alpha.6 a background thread writes the lines: a
   request queues its line (at most 8192 lines and 2 MiB) and never waits for
   stdout; when the queue is full the line is dropped and the next batch
   reports the count (`[HTTP] access log: N lines dropped because stdout did
@@ -2857,10 +2858,10 @@ the same server-authoritative controls.
   `DATABASE_URL`, `DATABASE_URL` in `./.env` (never overriding the process
   environment), then `[database].url` parsed as TOML. Both initialize the
   pool with the `[database] sqlite_journal_mode`, `max_connections`,
-  `query_timeout_secs` and `single_statement_save` of `Rullst.toml` (see ORM
+  `query_timeout_seconds` and `single_statement_save` of `Rullst.toml` (see ORM
   Driver Selection); a non-boolean `single_statement_save` is a parse error,
   and a
-  `max_connections` of 0 or a `query_timeout_secs` above 86,400 stops either
+  `max_connections` of 0 or a `query_timeout_seconds` above 86,400 stops either
   before it connects with an error naming the setting
   (`ConfigError::InvalidDatabaseConfiguration`, since 13.1.0-rc.2). There is no implicit
   SQLite fallback: a `db:*` command without a configured database, and any
@@ -4742,13 +4743,13 @@ while portability and semantic review remain the model author's responsibility.
   the single-statement save is off. `OrmConfig::with_max_connections(n)` (at
   least 1, with no upper bound of Rullst's own; the database server's
   connection limit, shared by every process that connects, still applies)
-  sizes the primary pool. `OrmConfig::with_query_timeout_secs(s)` (0 turns it
+  sizes the primary pool. `OrmConfig::with_query_timeout_seconds(s)` (0 turns it
   off, at most 86,400) and `OrmConfig::with_single_statement_save(b)` set the
   timeout and the switch as `Orm::set_query_timeout` and
   `Orm::set_single_statement_save` do, only after the pool is initialized; a
   value out of range fails `init_with_config` with `Error::Validation` before
   connecting and sets neither. `Server` and Artisan read them from
-  `[database] max_connections`, `query_timeout_secs` and
+  `[database] max_connections`, `query_timeout_seconds` and
   `single_statement_save` in `Rullst.toml`. Precedence, the same for all
   three keys: a key applies where Core starts the pool, and only when it is
   present (without the keys nothing changes); there it replaces what a
@@ -5353,7 +5354,8 @@ provider](capital-custom-provider.md)); the
   in time order on every call, and jail telemetry is emitted only for a jail
   that was actually created.
 * **Honeypot bans:** `HoneypotLayer` refuses every request for an exact trap
-  path. A direct hit bans the socket peer in this process (15 minutes and at
+  path. Under `Server` with a `static/` directory it sees unmatched paths only
+  when the application sets its own `.fallback(...)` before the layer. A direct hit bans the socket peer in this process (15 minutes and at
   most 100,000 bans by default); a load a page initiated, or a navigation the
   person at the browser started, is refused but not banned. Since
   13.1.0-rc.2 (security fix) a ban covers the peer's IPv4 address, also when

@@ -2742,7 +2742,7 @@ start-up would stop on, which names the setting: a value that does not parse
 non-boolean `[database] single_statement_save` are parse errors), a
 `[database] sqlite_journal_mode` other than `"wal"` or `"delete"`, a
 `[database]` pool setting out of range (`max_connections` of 0,
-`query_timeout_secs` above 86,400), a `[security]` setting Core refuses (CSP,
+`query_timeout_seconds` above 86,400), a `[security]` setting Core refuses (CSP,
 COEP, SameSite, CORS origins, CSRF and WAF exemption routes and fields, HSTS
 preload, `rate_limit_ipv6_48_per_minute` outside 120 to 4,096,
 `waf_max_body_bytes_in_flight` outside 1 MiB to 1 TiB, trusted proxies), and a `[server]` limit out of range (a timeout outside 1 to 86,400
@@ -2754,8 +2754,8 @@ still reports it. Two warnings (!) follow a valid file: `config.server_keys`
 names the `[server]` keys Rullst does not know, which start-up ignores with a
 warning, and `config.single_statement_save` reports
 `single_statement_save = true` while the query timeout is on
-(`query_timeout_secs` unset, which keeps 30 seconds, or above 0): with a
-timeout every `save()` keeps its transaction, so set `query_timeout_secs = 0`
+(`query_timeout_seconds` unset, which keeps 30 seconds, or above 0): with a
+timeout every `save()` keeps its transaction, so set `query_timeout_seconds = 0`
 or remove the key, unless the application turns the timeout off in code
 (`Orm::set_query_timeout(0)`; with the key set, only a call after the pool
 starts replaces it).

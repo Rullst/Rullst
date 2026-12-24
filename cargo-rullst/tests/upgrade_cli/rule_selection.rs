@@ -53,7 +53,7 @@ fn an_alpha_2_application_sees_only_the_alpha_3_rules() {
             "current_version": "13.0.0-alpha.2",
             "from_version": null,
             "all_rules": false,
-            "skipped_rules": 100,
+            "skipped_rules": 99,
             "hidden_findings": 2,
             "hidden_by_rule": { ALPHA_2_RULE: 1, ALPHA_1_RULE: 1 },
             "target_rules_skipped": false
@@ -61,7 +61,7 @@ fn an_alpha_2_application_sees_only_the_alpha_3_rules() {
     );
     let human = output_text(&fixture.run(&["upgrade", "--dry-run"]));
     assert!(
-        human.contains("Rules: introduced after 13.0.0-alpha.2, the Rullst version this project uses; earlier rules skipped: 100 (findings hidden: 2, by rule: V13-ORM-CONSTRAINT-ERRORS 1, V13-RENDER-PAGE-LANGUAGE 1); --all-rules applies every rule"),
+        human.contains("Rules: introduced after 13.0.0-alpha.2, the Rullst version this project uses; earlier rules skipped: 99 (findings hidden: 2, by rule: V13-ORM-CONSTRAINT-ERRORS 1, V13-RENDER-PAGE-LANGUAGE 1); --all-rules applies every rule"),
         "{human}"
     );
     // The hidden rule is named, but not reported as a finding.
@@ -77,7 +77,7 @@ fn an_alpha_1_application_sees_the_alpha_2_and_alpha_3_rules() {
         report["rule_selection"]["current_version"],
         "13.0.0-alpha.1"
     );
-    assert_eq!(report["rule_selection"]["skipped_rules"], 94);
+    assert_eq!(report["rule_selection"]["skipped_rules"], 93);
     assert_eq!(report["rule_selection"]["hidden_findings"], 1);
 }
 
@@ -121,7 +121,7 @@ fn from_reruns_the_rules_introduced_after_an_earlier_version() {
         "13.0.0-alpha.3"
     );
     assert_eq!(report["rule_selection"]["from_version"], "13.0.0-alpha.1");
-    assert_eq!(report["rule_selection"]["skipped_rules"], 94);
+    assert_eq!(report["rule_selection"]["skipped_rules"], 93);
     // A `--from` newer than the project would skip rules it was never
     // checked against.
     let refused = fixture.run(&["upgrade", "--dry-run", "--from", "13.0.0-alpha.4"]);

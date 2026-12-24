@@ -36,7 +36,7 @@ fn the_default_config_chooses_no_journal_mode() {
 fn the_default_config_keeps_the_pool_size_and_the_query_timeout() {
     let config = OrmConfig::default();
     assert_eq!(config.max_connections(), None);
-    assert_eq!(config.query_timeout_secs(), None);
+    assert_eq!(config.query_timeout_seconds(), None);
     assert_eq!(config.single_statement_save(), None);
     assert_eq!(config.strict_transactions(), None);
     for enabled in [false, true] {
@@ -49,7 +49,7 @@ fn the_default_config_keeps_the_pool_size_and_the_query_timeout() {
 
     let chosen = OrmConfig::default()
         .with_max_connections(32)
-        .with_query_timeout_secs(0)
+        .with_query_timeout_seconds(0)
         .with_single_statement_save(true);
     assert_eq!(chosen.single_statement_save(), Some(true));
     assert_eq!(
@@ -60,7 +60,7 @@ fn the_default_config_keeps_the_pool_size_and_the_query_timeout() {
         Some(false)
     );
     assert_eq!(chosen.max_connections(), Some(32));
-    assert_eq!(chosen.query_timeout_secs(), Some(0));
+    assert_eq!(chosen.query_timeout_seconds(), Some(0));
     assert_eq!(chosen.sqlite_journal_mode(), None);
     let options = chosen.pool_options(crate::RullstPoolOptions::new());
     assert_eq!(options.get_max_connections(), 32);
@@ -72,9 +72,9 @@ fn pool_size_and_query_timeout_are_validated_at_their_bounds() {
     for valid in [
         OrmConfig::default().with_max_connections(1),
         OrmConfig::default().with_max_connections(u32::MAX),
-        OrmConfig::default().with_query_timeout_secs(0),
-        OrmConfig::default().with_query_timeout_secs(1),
-        OrmConfig::default().with_query_timeout_secs(86_400),
+        OrmConfig::default().with_query_timeout_seconds(0),
+        OrmConfig::default().with_query_timeout_seconds(1),
+        OrmConfig::default().with_query_timeout_seconds(86_400),
     ] {
         assert!(valid.validate().is_ok(), "{valid:?}");
     }
@@ -84,10 +84,10 @@ fn pool_size_and_query_timeout_are_validated_at_their_bounds() {
         "{size:?}"
     );
     let timeout = OrmConfig::default()
-        .with_query_timeout_secs(86_401)
+        .with_query_timeout_seconds(86_401)
         .validate();
     assert!(
-        matches!(&timeout, Err(crate::Error::Validation(message)) if message.contains("query_timeout_secs")),
+        matches!(&timeout, Err(crate::Error::Validation(message)) if message.contains("query_timeout_seconds")),
         "{timeout:?}"
     );
 }
