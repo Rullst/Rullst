@@ -79,8 +79,7 @@ fn transactional_entrypoint(
 /// enclosing commit boundary only when the savepoint is released.
 fn savepoint_body(in_tx: &syn::Ident, operation: &str) -> TokenStream {
     quote! {
-        use rullst_orm::_sqlx::Acquire;
-        let mut savepoint = (&mut **tx).begin().await?;
+        let mut savepoint = rullst_orm::_sqlx::Acquire::begin(&mut **tx).await?;
         let operation_callbacks = rullst_orm::post_commit::PostCommitScope::new();
         let result = operation_callbacks
             .run(self.#in_tx(&mut savepoint))
