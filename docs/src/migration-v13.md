@@ -2932,7 +2932,21 @@ every later turn of that conversation fails with
   13.1.0 sends the newest 100 rows, so any `system` row, refused or not, is no
   longer sent once 100 newer rows exist. Add them with `builder.system(…)`
   before the loop, or copy `ChatSession::history` from a newly generated
-  `src/models/chat.rs`, which also returns the newest 10 `system` rows.
+  `src/models/chat.rs`, which also returns the newest 10 `system` rows. **Add
+  this index first**, in a new migration (`cargo rullst make:migration`): the
+  copied method has a second query, and without the index it reads the
+  messages of every conversation on each turn. It speeds up the older
+  `history` too.
+
+  ```rust,ignore
+  Schema::table("chat_messages", |table| {
+      table.index(&["session_id", "id"]);
+  })
+  .await
+  ```
+
+  With Turso, add the statement
+  `CREATE INDEX chat_messages_session_id_id_index ON chat_messages (session_id, id)`.
   Keep values a user chose, such as a display name, out of instructions. The
   service does not judge replies, so the page that shows them must
   [not load remote content](cli_reference.md#cargo-rullst-makechat-session).

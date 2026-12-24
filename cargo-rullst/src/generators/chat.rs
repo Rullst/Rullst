@@ -218,6 +218,9 @@ impl ChatSession {
     /// Returns the newest 100 messages in chronological order. The newest 10
     /// `system` rows are always among them or placed before them, so a stored
     /// instruction is not lost as the conversation grows: 110 rows at most.
+    ///
+    /// `chat_messages` needs an index on `(session_id, id)`, which the chat
+    /// migration creates: without it these queries read every conversation.
     pub async fn history(&self) -> Result<Vec<ChatMessage>, rullst::orm::Error> {
         let mut messages = ChatMessage::query()
             .where_eq("session_id", self.id)
@@ -278,6 +281,9 @@ impl ChatSession {
     /// Returns the newest 100 messages in chronological order. The newest 10
     /// `system` rows are always among them or placed before them, so a stored
     /// instruction is not lost as the conversation grows: 110 rows at most.
+    ///
+    /// `chat_messages` needs an index on `(session_id, id)`, which the chat
+    /// migration creates: without it these queries read every conversation.
     pub async fn history(
         &self,
     ) -> Result<Vec<ChatMessage>, rullst::orm::polyglot::PolyglotError> {
@@ -531,6 +537,8 @@ impl Migration for MigrationImpl {
             table.enum_col("role", vec!["system", "user", "assistant"]).not_null();
             table.string("content").not_null();
             table.big_integer("created_at").not_null();
+            // Both queries of `ChatSession::history` read through it.
+            table.index(&["session_id", "id"]);
         }).await
     }
 
@@ -553,6 +561,11 @@ pub fn migration() -> Result<TursoMigration, PolyglotError> {
             )?,
             TursoStatement::new(
                 "CREATE TABLE chat_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL, role TEXT NOT NULL CHECK(role IN ('system', 'user', 'assistant')), content TEXT NOT NULL, created_at INTEGER NOT NULL)",
+                vec![],
+            )?,
+            // Both queries of `ChatSession::history` read through it.
+            TursoStatement::new(
+                "CREATE INDEX chat_messages_session_id_id_index ON chat_messages (session_id, id)",
                 vec![],
             )?,
         ],

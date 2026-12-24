@@ -5909,7 +5909,8 @@ provider](capital-custom-provider.md)); the
   equality or of the serialized form. The service of `make:chat-session`
   checks the user's text before saving it, as written and with personal data
   masked, and marks its history: the newest 100 rows, with the newest 10
-  `system` rows before them when those are older. It judges the `system` rows it sends the
+  `system` rows before them when those are older, both read through the
+  index on `(session_id, id)` that its migration creates. It judges the `system` rows it sends the
   same way before it saves anything, so a refused one fails every turn. It does not judge replies; the page that shows
   them must not load remote content. `StatefulChat` of the crate does judge
   them, because the application would render them.

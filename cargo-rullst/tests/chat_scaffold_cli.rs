@@ -236,16 +236,47 @@ __INIT__
 }
 "##;
 
-fn contract_source(database: &str) -> String {
+fn contract_source(database: &str, url: Option<&str>) -> String {
+    let server = url.map(|url| format!("    rullst::orm::Orm::init({url:?}).await?;"));
     let (init, row) = if database == "turso" {
         (TURSO_CONTRACT_INIT, "")
     } else {
-        (SQLX_CONTRACT_INIT, SQLX_CONTRACT_ROW)
+        (
+            server.as_deref().unwrap_or(SQLX_CONTRACT_INIT),
+            SQLX_CONTRACT_ROW,
+        )
     };
     CONTRACT.replace("__INIT__", init).replace("__ROW__", row)
 }
 
-fn verify_backend(database: &str) {
+/// The queries of `ChatSession::history` read only their conversation.
+#[tokio::main]
+async fn assert_history_uses_the_index(database: &Path) {
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(database);
+    let pool = sqlx::SqlitePool::connect_with(options)
+        .await
+        .expect("open the chat database");
+    for filter in ["", " AND role = 'system'"] {
+        let plan: Vec<(i64, i64, i64, String)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "EXPLAIN QUERY PLAN SELECT * FROM chat_messages WHERE session_id = 1{filter} ORDER BY id DESC LIMIT 10"
+            )))
+            .fetch_all(&pool)
+            .await
+            .expect("query plan");
+        assert_eq!(plan.len(), 1, "{plan:?}");
+        assert!(
+            plan[0]
+                .3
+                .contains("USING INDEX chat_messages_session_id_id_index (session_id=?)"),
+            "{plan:?}"
+        );
+    }
+    pool.close().await;
+}
+
+/// `url` is a database server's; SQLite and Turso use a file of the project.
+fn verify_backend(database: &str, url: Option<&str>) {
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("workspace root");
@@ -324,7 +355,7 @@ fn verify_backend(database: &str) {
     fs::create_dir_all(project.join("src/bin")).expect("contract bin directory");
     fs::write(
         project.join("src/bin/chat_contract.rs"),
-        contract_source(database),
+        contract_source(database, url),
     )
     .expect("write generated chat runtime contract");
     install_workspace_lock(&project, workspace);
@@ -343,6 +374,7 @@ fn verify_backend(database: &str) {
         Command::new("cargo")
             .current_dir(&project)
             .args(["run", "--quiet", "--bin", &package_name, "--", "db:migrate"])
+            .envs(url.map(|url| ("DATABASE_URL", url)))
             .env("CARGO_TARGET_DIR", workspace.join("target"))
             .env("CARGO_NET_OFFLINE", "true"),
         "run generated chat migrations",
@@ -364,6 +396,13 @@ fn verify_backend(database: &str) {
         "run generated chat-memory runtime contract",
     );
     assert_success(&runtime, "generated chat-memory runtime contract");
+    if url.is_none() {
+        assert_history_uses_the_index(&project.join(if database == "turso" {
+            "turso-development.db"
+        } else {
+            "db.sqlite"
+        }));
+    }
 
     let model_before = fs::read_to_string(project.join("src/models/chat.rs")).expect("model");
     let duplicate = run(
@@ -393,6 +432,17 @@ fn verify_backend(database: &str) {
 #[test]
 fn chat_memory_scaffold_compiles_migrates_and_fails_closed_on_sqlx_and_turso() {
     for database in ["sqlite", "turso"] {
-        verify_backend(database);
+        verify_backend(database, None);
+    }
+}
+
+/// Run with `-- --ignored` and the URL of an empty database per server.
+#[test]
+#[ignore = "needs RULLST_CHAT_POSTGRES_URL, RULLST_CHAT_MYSQL_URL and RULLST_CHAT_MARIADB_URL"]
+fn chat_memory_scaffold_runs_on_database_servers() {
+    for database in ["postgres", "mysql", "mariadb"] {
+        let variable = format!("RULLST_CHAT_{}_URL", database.to_uppercase());
+        let url = std::env::var(&variable).unwrap_or_else(|_| panic!("set {variable}"));
+        verify_backend(database, Some(&url));
     }
 }
