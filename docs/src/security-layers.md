@@ -249,8 +249,9 @@ loop: a client that opens with the HTTP/2 preface over cleartext, which
 `axum::serve` can answer, is no longer served. Rullst does not terminate TLS,
 so browsers reach it over HTTP/1.1 through a proxy anyway. Values of zero or
 over a day (or 1,048,576 connections) stop start-up with an error naming the
-setting; a `[server]` key Rullst does not know is ignored, with a warning
-naming it at start-up. `cargo rullst doctor` reports both without starting
+setting; a key of `[server]` (since 13.1.0 also of `[security]` and
+`[database]`) that Rullst does not know is ignored, with a warning naming it
+at start-up. `cargo rullst doctor` reports both without starting
 the application.
 
 What the limits do not bound: they close connections that make no progress.
@@ -275,7 +276,8 @@ Two interactions to plan for:
   baseline and covers both: the stalled client gets `408`. Without it nothing
   in `Server` limits how long that read waits.
 - **`cargo rullst doctor`.** It runs the checks `Server` runs on the `[server]`
-  table (a value out of range is a failure, an unknown key a warning) without
+  table (a value out of range is a failure, an unknown key a warning, as in
+  `[security]` and `[database]`) without
   starting the application; see
   [Doctor: config and .env](cli_reference.md#doctor-config-and-env) for the
   full list of `Rullst.toml` checks.

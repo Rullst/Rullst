@@ -2252,7 +2252,11 @@ the same server-authoritative controls.
   `ServerConfig::validate` (error `ConfigError::InvalidServerConfiguration`,
   with the same message) and `ServerConfig::unknown_keys` run both checks on
   the file's values without a `Server`; `cargo rullst doctor` uses them, with
-  `RullstConfig::validate`. With none of them
+  `RullstConfig::validate`. Since 13.1.0 start-up and the doctor treat an
+  unknown key of `[database]` and `[security]` the same way
+  (`DatabaseConfig::unknown_keys`, `SecurityConfig::unknown_keys`): a warning
+  that names it, never an error. Other tables, unknown tables and `[app]` are
+  not checked. With none of the five settings
   set, `Server` serves with `axum::serve` exactly as before. With any of them
   set it accepts connections with its own loop (`server/limits/connections.rs`),
   which speaks HTTP/1.1 with upgrades only: `axum::serve` also answers a

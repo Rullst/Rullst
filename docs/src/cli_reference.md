@@ -2750,9 +2750,10 @@ seconds, `max_connections` outside 1 to 1,048,576). It uses Core's own
 validation (`RullstConfig::from_toml`, `RullstConfig::validate`,
 `ServerConfig::validate`). A `[server]` value that a `Server` builder method
 replaces is not checked at start-up, but the doctor, which does not read code,
-still reports it. Two warnings (!) follow a valid file: `config.server_keys`
-names the `[server]` keys Rullst does not know, which start-up ignores with a
-warning, and `config.single_statement_save` reports
+still reports it. Warnings (!) follow a valid file: `config.server_keys` and,
+since 13.1.0, `config.database_keys` and `config.security_keys` name the keys
+of `[server]`, `[database]` and `[security]` that Rullst does not know, which
+start-up ignores with a warning, and `config.single_statement_save` reports
 `single_statement_save = true` while the query timeout is on
 (`query_timeout_seconds` unset, which keeps 30 seconds, or above 0): with a
 timeout every `save()` keeps its transaction, so set `query_timeout_seconds = 0`

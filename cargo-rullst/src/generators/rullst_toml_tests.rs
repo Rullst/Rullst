@@ -46,14 +46,14 @@ max_connections = 1024
 fn a_valid_file_is_accepted_with_its_values() {
     let StartupCheck::Accepted {
         config,
-        unknown_server_keys,
+        unknown_keys,
     } = startup_check(VALID)
     else {
         panic!("refused");
     };
     assert_eq!(config.database.max_connections, Some(20));
     assert_eq!(config.server.max_connections, Some(1024));
-    assert!(unknown_server_keys.is_empty());
+    assert_eq!(unknown_keys, UnknownKeys::default());
     assert!(matches!(startup_check(""), StartupCheck::Accepted { .. }));
 }
 
@@ -110,15 +110,17 @@ fn one_invalid_value_per_table_is_refused_with_the_setting_named() {
 }
 
 #[test]
-fn unknown_server_keys_are_listed_for_an_accepted_file() {
-    let StartupCheck::Accepted {
-        unknown_server_keys,
-        ..
-    } = startup_check("[server]\nmax_connection = 10\nmax_connections = 10\n")
-    else {
+fn unknown_keys_are_listed_by_table_for_an_accepted_file() {
+    let StartupCheck::Accepted { unknown_keys, .. } = startup_check(
+        "[server]\nmax_connection = 10\nmax_connections = 10\n\
+         [database]\nquery_timeout_secs = 5\nurl = \"sqlite://db.sqlite\"\n\
+         [security]\nwaf_body_exempt_field = {}\ncoep = \"require-corp\"\n",
+    ) else {
         panic!("refused");
     };
-    assert_eq!(unknown_server_keys, ["max_connection"]);
+    assert_eq!(unknown_keys.server, ["max_connection"]);
+    assert_eq!(unknown_keys.database, ["query_timeout_secs"]);
+    assert_eq!(unknown_keys.security, ["waf_body_exempt_field"]);
 }
 
 /// The journal-mode rule accepts exactly the values the ORM parses, the

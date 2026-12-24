@@ -128,6 +128,38 @@ fn unknown_server_keys_and_an_ineffective_single_statement_save_warn() {
 }
 
 #[test]
+fn unknown_database_and_security_keys_warn_for_their_table() {
+    let found = file_checks(
+        FILE,
+        ConfigText::Text(
+            "[database]\nquery_timeout_secs = 5\n[security]\ncsp_policy = \"\"\nhsts = true\n"
+                .to_string(),
+        ),
+    );
+    assert_eq!(
+        summary(&found),
+        [
+            (ID, Status::Pass, "Rullst.toml: valid".to_string()),
+            (
+                "config.database_keys",
+                Status::Warn,
+                "Rullst.toml: `query_timeout_secs` is not a setting Rullst knows; Server ignores it with a warning"
+                    .to_string()
+            ),
+            (
+                "config.security_keys",
+                Status::Warn,
+                "Rullst.toml: `csp_policy`, `hsts` are not a setting Rullst knows; Server ignores it with a warning"
+                    .to_string()
+            ),
+        ]
+    );
+    for (check, table) in found[1..].iter().zip(["[database]", "[security]"]) {
+        assert!(check.fix.as_deref().unwrap().contains(table));
+    }
+}
+
+#[test]
 fn the_single_statement_save_advice_follows_the_query_timeout() {
     let database = |text: &str| {
         rullst_core::config::RullstConfig::from_toml(text)
