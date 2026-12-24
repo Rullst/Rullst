@@ -31,14 +31,14 @@ its Studio needs):
 
 <!-- first-hour: install -->
 ```bash
-cargo install cargo-rullst --version =13.1.0-rc.1 --locked
+cargo install cargo-rullst --version =13.1.0-rc.2 --locked
 ```
 
 This book is built from `main`, the source of 13.1, so it installs
-`13.1.0-rc.1`, the release candidate for 13.1.0. Cargo never selects a
+`13.1.0-rc.2`, the release candidate for 13.1.0. Cargo never selects a
 prerelease on its own, so the version is named; a plain
 `cargo install cargo-rullst --locked` installs `13.0.0`, the latest stable
-release. Pin the framework the same way in `Cargo.toml` (`"=13.1.0-rc.1"`).
+release. Pin the framework the same way in `Cargo.toml` (`"=13.1.0-rc.2"`).
 The [v13 migration guide](migration-v13.md) explains what changed from v12.
 
 Source reviewers who intentionally need checkout-local changes can instead

@@ -49,7 +49,7 @@ Its mock grants are deliberately unusable for browser playback/upload.
 
 There is no default Core/Auth/ORM dependency, framework facade feature or automatic
 blueprint modification. Applications opt in explicitly with
-`rullst-media = { version = "=13.1.0-rc.1", features = ["bunny", "sqlite"] }`.
+`rullst-media = { version = "=13.1.0-rc.2", features = ["bunny", "sqlite"] }`.
 
 ## Server composition
 

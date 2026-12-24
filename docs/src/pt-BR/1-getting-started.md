@@ -30,15 +30,15 @@ versão, e um projeto 12.x novo já não resolve suas dependências depois que o
 crates.io retirou (yank) as versões do `zip` de que o Studio dela precisa):
 
 ```bash
-cargo install cargo-rullst --version =13.1.0-rc.1 --locked
+cargo install cargo-rullst --version =13.1.0-rc.2 --locked
 ```
 
 Este livro é gerado a partir da `main`, o código-fonte da 13.1, então instala
-a `13.1.0-rc.1`, a versão candidata da 13.1.0. O Cargo nunca escolhe um
+a `13.1.0-rc.2`, a versão candidata da 13.1.0. O Cargo nunca escolhe um
 pré-lançamento sozinho, por isso a versão é indicada; um simples
 `cargo install cargo-rullst --locked` instala a `13.0.0`, a versão estável
 mais recente. Fixe o framework da mesma forma no `Cargo.toml`
-(`"=13.1.0-rc.1"`). O [guia de migração para a v13](../migration-v13.md)
+(`"=13.1.0-rc.2"`). O [guia de migração para a v13](../migration-v13.md)
 explica o que mudou desde a v12.
 
 Quem revisa o código-fonte e precisa de alterações locais do checkout pode,

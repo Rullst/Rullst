@@ -24,7 +24,7 @@ Install Rust from [rustup.rs](https://rustup.rs/), then the v13 CLI, as
 described in [Getting Started](../1-getting-started.md#1-installation):
 
 ```bash
-cargo install cargo-rullst --version =13.1.0-rc.1 --locked
+cargo install cargo-rullst --version =13.1.0-rc.2 --locked
 ```
 
 ## 2. Create the app from the SaaS starter

@@ -8,7 +8,7 @@ in this file.
 ## Work on the checkout source
 
 From the repository root, install the CLI from the exact checkout (on `main`,
-the v13 `13.1.0-rc.1` CLI; on `v12`, the end-of-life 12.x CLI):
+the v13 `13.1.0-rc.2` CLI; on `v12`, the end-of-life 12.x CLI):
 
 ```bash
 cargo install --locked --path cargo-rullst

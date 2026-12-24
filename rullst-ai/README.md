@@ -10,9 +10,9 @@ for the scope documented here.
 
 ```toml
 [dependencies]
-rullst-ai = "=13.1.0-rc.1"
+rullst-ai = "=13.1.0-rc.2"
 # With durable SQL chat memory (SqlChatMemory):
-# rullst-ai = { version = "=13.1.0-rc.1", features = ["sql-memory"] }
+# rullst-ai = { version = "=13.1.0-rc.2", features = ["sql-memory"] }
 ```
 
 Through the umbrella crate, enable the `ai` feature (and `ai-sql-memory` for `SqlChatMemory`)

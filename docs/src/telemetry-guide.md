@@ -92,7 +92,7 @@ flush/shutdown. Enable the `telemetry` feature:
 
 ```toml
 [dependencies]
-rullst-core = { version = "=13.1.0-rc.1", features = ["telemetry"] }
+rullst-core = { version = "=13.1.0-rc.2", features = ["telemetry"] }
 ```
 
 ```env

@@ -244,20 +244,20 @@ For the login challenge store in the application's database (`sqlite`,
 `postgres` or `mysql`; `axum` adds `finish_login` and the callback extractor):
 
 ```toml
-rullst-connect = { version = "=13.1.0-rc.1", features = ["axum", "postgres"] }
+rullst-connect = { version = "=13.1.0-rc.2", features = ["axum", "postgres"] }
 ```
 
 For the Axum flow with a `tower-sessions` store:
 
 ```toml
-rullst-connect = { version = "=13.1.0-rc.1", features = ["axum-session"] }
+rullst-connect = { version = "=13.1.0-rc.2", features = ["axum-session"] }
 tower-sessions = "0.15"
 ```
 
 Or manually add it to your `Cargo.toml`:
 ```toml
 [dependencies]
-rullst-connect = "=13.1.0-rc.1"
+rullst-connect = "=13.1.0-rc.2"
 tokio = { version = "1.52", features = ["full"] }
 ```
 
@@ -298,7 +298,7 @@ authentication bypass. Enable the feature only in development and test builds.
 
 ```toml
 [dev-dependencies]
-rullst-connect = { version = "=13.1.0-rc.1", features = ["mock"] }
+rullst-connect = { version = "=13.1.0-rc.2", features = ["mock"] }
 ```
 
 In mock mode the authorization URL is the configured `redirect_url` with the fixed
@@ -570,7 +570,7 @@ does not provide a database transaction or distributed refresh lock. Enable
 `sqlite` for the bounded shared-local store:
 
 ```toml
-rullst-connect = { version = "=13.1.0-rc.1", features = ["sqlite"] }
+rullst-connect = { version = "=13.1.0-rc.2", features = ["sqlite"] }
 ```
 
 ```rust,no_run

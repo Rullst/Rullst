@@ -1,5 +1,14 @@
 # v13 delivery plan and evidence
 
+**13.1.0-rc.2 prepared on December 24, 2026.** The release-preparation pull
+request sets all twenty packages of the release order to `13.1.0-rc.2`; the
+coordinator records the tag, the exact-SHA admission and the release run here
+after publication. It is the second release candidate for 13.1.0: the known
+limitations of rc.1, the fixes of the remaining audit passes and the opt-in
+limits and settings of `Server`, the ORM and the security crate. The
+[changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1310-rc2---2026-12-26)
+lists every change and the known limitations.
+
 **13.1.0-rc.1 published on December 17, 2026.** All twenty packages were
 published from tag `v13.1.0-rc.1` at `7d2e0d8f`
 ([release run 50124145633](https://github.com/Rullst/Rullst/actions/runs/50124145633))

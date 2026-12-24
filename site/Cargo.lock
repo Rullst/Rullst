@@ -983,7 +983,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "rullst"
-version = "13.1.0-rc.1"
+version = "13.1.0-rc.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae4946662802d83439687469491e2942e093376dc191cbfc4598949e5986149a"
 dependencies = [
@@ -1011,7 +1011,7 @@ dependencies = [
 
 [[package]]
 name = "rullst-core"
-version = "13.1.0-rc.1"
+version = "13.1.0-rc.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95dce99fd59a9c5eae5b92b58d34b35671159a58d80e679988e4a52591745b17"
 dependencies = [
@@ -1051,7 +1051,7 @@ dependencies = [
 
 [[package]]
 name = "rullst-macros"
-version = "13.1.0-rc.1"
+version = "13.1.0-rc.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "50d1bcee5fb3effc01be16a6cfd3a972a21399c29f20deee3afaebedde2fab17"
 dependencies = [

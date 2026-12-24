@@ -1,7 +1,7 @@
 # Rullst Connect 🦀
 
 > [!IMPORTANT]
-> This page describes Rullst v13 (`13.1.0-rc.1`). The v12 line (`rullst-connect@12`) reached end of life on
+> This page describes Rullst v13 (`13.1.0-rc.2`). The v12 line (`rullst-connect@12`) reached end of life on
 > 16 October 2026; see the [release record](../v12.md). Use a path dependency only for checkout-local
 > review.
 
@@ -248,7 +248,7 @@ For the recommended Axum session transaction, enable `axum-session` and add a
 `tower-sessions` store:
 
 ```toml
-rullst-connect = { version = "=13.1.0-rc.1", features = ["axum-session"] }
+rullst-connect = { version = "=13.1.0-rc.2", features = ["axum-session"] }
 tower-sessions = "0.15"
 ```
 
@@ -260,7 +260,7 @@ stays on that line for all of 13.x (a
 Or manually add it to your `Cargo.toml`:
 ```toml
 [dependencies]
-rullst-connect = "=13.1.0-rc.1"
+rullst-connect = "=13.1.0-rc.2"
 secrecy = "0.10"
 tokio = { version = "1.52", features = ["full"] }
 ```
@@ -308,7 +308,7 @@ or enable it for tests only:
 
 ```toml
 [dev-dependencies]
-rullst-connect = { version = "=13.1.0-rc.1", features = ["mock"] }
+rullst-connect = { version = "=13.1.0-rc.2", features = ["mock"] }
 ```
 
 In mock mode the authorization URL is the configured `redirect_url` with the

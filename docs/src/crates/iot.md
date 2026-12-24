@@ -2,7 +2,7 @@
 ### *"Embedded Sensor Protocols, Ed25519 OTA Gate & Edge Computing for Rust"*
 
 > [!IMPORTANT]
-> This page describes Rullst v13 (`13.1.0-rc.1`). The v12 line (`rullst-iot@12`) reached end of life on
+> This page describes Rullst v13 (`13.1.0-rc.2`). The v12 line (`rullst-iot@12`) reached end of life on
 > 16 October 2026; see the [release record](../v12.md). Use a path dependency only for checkout-local
 > review. Commit `Cargo.lock` for reproducible builds.
 

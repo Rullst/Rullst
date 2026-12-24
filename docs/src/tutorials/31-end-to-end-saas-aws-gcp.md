@@ -6,12 +6,12 @@ operation, secrets, billing and recovery remain deployment responsibilities.
 
 ## 1. Materialize and verify the SaaS starter
 
-Install the `13.1.0-rc.1` CLI (the v12 line reached end of life on
+Install the `13.1.0-rc.2` CLI (the v12 line reached end of life on
 16 October 2026), then generate deterministically. Do not substitute the
 moving `main` branch for an immutable release artifact:
 
 ```bash
-cargo install cargo-rullst --version =13.1.0-rc.1 --locked
+cargo install cargo-rullst --version =13.1.0-rc.2 --locked
 cargo rullst new my_cloud_saas --default --blueprint saas --docker
 cd my_cloud_saas
 cargo fmt --all -- --check

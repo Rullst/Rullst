@@ -12,8 +12,8 @@
 </div>
 
 > [!IMPORTANT]
-> This page describes Rullst v13 (`13.1.0-rc.1`), and its dependency examples
-> target `13.1.0-rc.1` (see the [v13 migration guide](../migration-v13.md)). The v12 line
+> This page describes Rullst v13 (`13.1.0-rc.2`), and its dependency examples
+> target `13.1.0-rc.2` (see the [v13 migration guide](../migration-v13.md)). The v12 line
 > (`rullst-orm@12`) reached end of life on 16 October 2026; see the
 > [release record](../v12.md). Use a path dependency only for checkout-local
 > review.
@@ -757,7 +757,7 @@ native enums specifically require `strict-postgres`, because SQLx's dynamic
 `Any` driver cannot decode custom PostgreSQL types:
 
 ```toml
-rullst-orm = { version = "=13.1.0-rc.1", features = ["strict-postgres"] }
+rullst-orm = { version = "=13.1.0-rc.2", features = ["strict-postgres"] }
 ```
 
 Derive one label contract and use it in schema code:

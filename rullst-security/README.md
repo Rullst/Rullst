@@ -285,7 +285,7 @@ reached end of life on 16 October 2026):
 
 ```toml
 [dependencies]
-rullst-security = "=13.1.0-rc.1"
+rullst-security = "=13.1.0-rc.2"
 ```
 
 The shared Redis limiter needs the `redis-rate-limit` feature. In a Rullst

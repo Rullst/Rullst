@@ -8,7 +8,7 @@ documents the principal commands of the version 13 CLI and their
 security boundaries (the v12 line reached end of life on 16 October 2026):
 
 ```bash
-cargo install cargo-rullst --version =13.1.0-rc.1 --locked
+cargo install cargo-rullst --version =13.1.0-rc.2 --locked
 ```
 
 `cargo-rullst` is a Core package. Three commands carry their own **Maturity**
@@ -229,7 +229,7 @@ source, migration files, Git branch). It reads local files and runs
 {
   "schema": "rullst.cli-info.v1",
   "schema_version": "rullst.cli-info.v1",
-  "cli": { "name": "cargo-rullst", "version": "13.1.0-rc.1" },
+  "cli": { "name": "cargo-rullst", "version": "13.1.0-rc.2" },
   "platform": { "os": "linux", "arch": "x86_64" },
   "toolchain": { "rustc": "1.98.1", "cargo": "1.98.1" },
   "project": {
@@ -2630,7 +2630,7 @@ document below, without ANSI sequences:
 {
   "schema_version": "rullst.cli-audit-report.v1",
   "generated_at": "2026-10-08T12:00:00+00:00",
-  "tool": { "name": "cargo-rullst", "version": "13.1.0-rc.1" },
+  "tool": { "name": "cargo-rullst", "version": "13.1.0-rc.2" },
   "notice": "This report records bounded static checks for a reviewer. ...",
   "standard": { "name": "OWASP Application Security Verification Standard", "version": "5.0.0", "level": 1, "source": "https://github.com/OWASP/ASVS/releases/tag/v5.0.0_release", "level1_requirements": 70, "level1_mapped": 7, "mapping_note": "..." },
   "accessibility_standard": "WCAG 2.2",

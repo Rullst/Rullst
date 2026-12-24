@@ -9,7 +9,7 @@ optional and supported for its documented scope. The 13.x stability promise
 begins with stable `13.0.0`.
 
 For example, enable
-`rullst = { version = "=13.1.0-rc.1", features = ["nexus", "strict-postgres"] }`.
+`rullst = { version = "=13.1.0-rc.2", features = ["nexus", "strict-postgres"] }`.
 
 The AI assistant (`/nexus/chat`) is this crate's `ai` feature, enabled by
 default, and the `rullst` facade's `nexus-ai` feature: since 13.0.0-alpha.4

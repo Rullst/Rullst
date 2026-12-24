@@ -2089,9 +2089,9 @@ has every change, with the smaller ones that need no action.
 1. **Change the pins.** A requirement written `"13.0.0"` (caret) already
    admits 13.1.0 once it is published, and `cargo update` moves the lock file
    to it; replace an exact `"=13.0.0"` with `"=13.1.0"`. A release
-   candidate is used only with an exact requirement such as `"=13.1.0-rc.1"`
+   candidate is used only with an exact requirement such as `"=13.1.0-rc.2"`
    on every Rullst package. Install the matching CLI
-   (`cargo install cargo-rullst --locked --force`, with `--version 13.1.0-rc.1`
+   (`cargo install cargo-rullst --locked --force`, with `--version 13.1.0-rc.2`
    for the candidate) and update `RULLST_CLI_VERSION` in CI. Update the pins
    before running `make:*` with the 13.1 CLI: the code it generates uses
    `rullst::extract` and `rullst::middleware`, which 13.0 does not have, and

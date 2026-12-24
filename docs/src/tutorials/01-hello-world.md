@@ -10,7 +10,7 @@ you will be able to point to the handler that produced the page in your browser.
 [Next: CLI generators](02-cli-generators.md)
 
 This tutorial takes a new developer from installing Rust to a running Rullst
-web application. It targets `13.1.0-rc.1`, the release candidate for 13.1.0
+web application. It targets `13.1.0-rc.2`, the release candidate for 13.1.0
 (`13.0.0` is the latest stable release). The v12 line
 reached end of life on 16 October 2026 (see the [release record](../v12.md));
 existing v12 applications follow the [v13 migration guide](../migration-v13.md).
@@ -59,7 +59,7 @@ never selects a prerelease on its own, so a plain `cargo add rullst` would pick
 
 <!-- first-hour: add -->
 ```bash
-cargo add rullst@=13.1.0-rc.1
+cargo add rullst@=13.1.0-rc.2
 cargo add tokio --features full
 ```
 
@@ -132,11 +132,11 @@ prerelease on its own):
 
 <!-- first-hour: cli -->
 ```bash
-cargo install cargo-rullst --version =13.1.0-rc.1 --locked
+cargo install cargo-rullst --version =13.1.0-rc.2 --locked
 cargo rullst --version
 ```
 
-The second command prints `rullst 13.1.0-rc.1`. [Tutorial 02](02-cli-generators.md)
+The second command prints `rullst 13.1.0-rc.2`. [Tutorial 02](02-cli-generators.md)
 creates a project with it; the hand-written `my_first_app` is not needed there.
 
 The CLI's `new` generator targets the CLI's own framework version. A CLI built
@@ -160,5 +160,5 @@ boundary.
   errors; server startup propagates `ServerError` with `?`.
 - The moving `main` branch is an integration source, not an immutable release
   artifact. For a reproducible application, pin the crates.io version (for
-  example `13.0.0`, or the exact `=13.1.0-rc.1` for the release candidate)
+  example `13.0.0`, or the exact `=13.1.0-rc.2` for the release candidate)
   and commit `Cargo.lock`.
