@@ -362,6 +362,25 @@ impl Batch {
         }
     }
 
+    /// Whether `source` is already as rustfmt prints it. `false` when
+    /// rustfmt cannot say; only a missing or stuck rustfmt is a problem to
+    /// report, not a source it refuses.
+    pub(crate) fn is_formatted(&mut self, source: &str) -> bool {
+        if self.unavailable {
+            return false;
+        }
+        match formatted_with(&self.program, source, self.timeout) {
+            Ok(text) => text == source,
+            Err(error) => {
+                if error.is_unavailable() {
+                    self.unavailable = true;
+                    self.problem.get_or_insert(error);
+                }
+                false
+            }
+        }
+    }
+
     /// The first reason a file was left unformatted, if any.
     pub(crate) fn problem(&self) -> Option<&FormatError> {
         self.problem.as_ref()

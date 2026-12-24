@@ -973,6 +973,13 @@ replaced. Likewise, `.llms.txt` and `.rullst/context-map.json` are refreshed
 only in a project that has them (`cargo rullst new` writes them). Review the
 diff and run `cargo check` after scaffolding.
 
+Since 13.1.0, the Rust that `auth`, `generate:models` and the `make:*` commands
+write is formatted with the installed `rustfmt`, so a project that passed
+`cargo fmt --check` still passes it right after the command. A file the project
+already had is formatted only when it was formatted before the command;
+otherwise the command adds its lines and leaves the layout alone. Without
+`rustfmt` the files are written as rendered and the command says so.
+
 ### The Rullst version check
 
 The CLI generates code for its own minor release: the 13.1 CLI writes

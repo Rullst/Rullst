@@ -1,7 +1,7 @@
 //! `src/migrations/mod.rs`: the generators keep its migration declarations
 //! and `get_migrations()` in step with the migration files, and keep every
 //! other item the project wrote there (seed modules, helpers, comments).
-use crate::generators::ProjectOrmBackend;
+use crate::generators::{ProjectOrmBackend, rustfmt::formatted};
 use std::{cmp::Reverse, io, ops::Range};
 use syn::spanned::Spanned;
 
@@ -22,7 +22,11 @@ pub(crate) fn render(
         .iter()
         .map(|module| format!("pub mod {module};\n"))
         .collect::<String>();
+    // Always generated, so always formatted, also in a file whose own layout
+    // is kept. rustfmt writes `vec![…]` on one line or several depending on
+    // the names and their number.
     let function = get_migrations(modules, backend);
+    let function = formatted(&function).unwrap_or(function);
     let pending = if declarations.is_empty() {
         String::new()
     } else {
@@ -50,6 +54,12 @@ pub(crate) fn render(
             {
                 // Every declaration moves to where the first one was.
                 let text = if declared { "" } else { &declarations };
+                let mut range = range;
+                let rest = existing.get(range.end..).unwrap_or_default();
+                if declarations.is_empty() && rest.starts_with('\n') {
+                    // The blank line after them goes with the last one.
+                    range.end += 1;
+                }
                 edits.push((range, text.to_owned()));
                 declared = true;
             }
@@ -167,10 +177,31 @@ mod tests {
         assert_eq!(
             index,
             format!(
-                "{HEADER}\n\npub mod m1_a;\npub mod m2_b;\n\npub fn get_migrations() -> Vec<Box<dyn rullst::db::schema::Migration>> {{\n    vec![\n        Box::new(m1_a::MigrationImpl),\n        Box::new(m2_b::MigrationImpl),\n    ]\n}}\n"
+                "{HEADER}\n\npub mod m1_a;\npub mod m2_b;\n\npub fn get_migrations() -> Vec<Box<dyn rullst::db::schema::Migration>> {{\n    vec![Box::new(m1_a::MigrationImpl), Box::new(m2_b::MigrationImpl)]\n}}\n"
             )
         );
         syn::parse_file(&index).unwrap();
+    }
+
+    /// Also in an index that an earlier version left unformatted.
+    #[test]
+    fn the_index_is_formatted_for_any_number_of_migrations() {
+        const LONG: &str = "m20261101000000_create_quarterly_subscription_reconciliation_reports";
+        let earlier = "// Kept.\n\npub mod m1_a;\n\npub fn get_migrations() -> Vec<Box<dyn rullst::db::schema::Migration>> {\n    vec![\n        Box::new(m1_a::MigrationImpl),\n    ]\n}\n";
+        for backend in [ProjectOrmBackend::Sqlx, ProjectOrmBackend::Turso] {
+            for names in [
+                &[][..],
+                &["m1_a"],
+                &[LONG],
+                &["m1_a", LONG],
+                &["m1_a", "m2_b", "m3_c"],
+            ] {
+                for existing in [None, Some(earlier)] {
+                    let index = render(existing, &modules(names), backend).unwrap();
+                    assert_eq!(formatted(&index).unwrap(), index, "{names:?} {existing:?}");
+                }
+            }
+        }
     }
 
     #[test]
@@ -216,7 +247,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             index,
-            "pub mod seeds;\npub mod m2_new;\n\npub fn get_migrations() -> Result<\n    Vec<rullst_orm::polyglot::TursoMigration>,\n    rullst_orm::polyglot::PolyglotError,\n> {\n    Ok(vec![\n        m2_new::migration()?,\n    ])\n}\n"
+            "pub mod seeds;\npub mod m2_new;\n\npub fn get_migrations()\n-> Result<Vec<rullst_orm::polyglot::TursoMigration>, rullst_orm::polyglot::PolyglotError> {\n    Ok(vec![m2_new::migration()?])\n}\n"
         );
         assert!(!index.contains("m1_gone"));
         // Without a trailing newline the function still starts its own line.

@@ -110,7 +110,8 @@ impl Migration for MigrationImpl {{
             table.id();
             // Add your fields here (e.g. table.string("title");)
             table.timestamps();
-        }}).await
+        }})
+        .await
     }}
 
     async fn down(&self) -> Result<(), rullst::orm::Error> {{

@@ -103,7 +103,7 @@ class RepositoryTests(unittest.TestCase):
         edited = docs.edit(block(checks.ACTIVE_RECORD, "columns"), products)
         self.assertIn('        Schema::create("products", |table| {\n            table.id();\n'
                       '            table.string("name").not_null();', edited)
-        self.assertIn("        }).await\n    }\n\n    async fn down", edited)
+        self.assertIn("        })\n        .await\n    }\n\n    async fn down", edited)
         catalog = products.replace("m20261030101010_create_products", "m20261030111111_create_catalog_items_table")
         edited = docs.edit(block(checks.MIGRATIONS, "catalog-migration"), catalog)
         self.assertIn('"m20261030111111_create_catalog_items_table"', edited)
