@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798075981534,
+  "lastUpdate": 1798080849308,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -29437,6 +29437,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 405,
             "range": "± 3",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7bb3beb36c49d23dcdaef9e185f48a5ad52796f9",
+          "message": "fix: corrections from the final review of 13.1.0-rc.2 (#1153)\n\n* test(orm): compile the parser fuzz target with the option hints it needs\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): report an unhidden password hash to applications on 13.0 and 13.1.0-rc.1\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* refactor(orm): name the new query timeout setting in seconds like the others\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs: say what the honeypot needs under Server and complete the 13.1 upgrade guide\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T23:34:43-03:00",
+          "tree_id": "0348e9931ab013c1b3ea9f0f14c1f40d945cc902",
+          "url": "https://github.com/Rullst/Rullst/commit/7bb3beb36c49d23dcdaef9e185f48a5ad52796f9"
+        },
+        "date": 1798080848349,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1448,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 254,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 389,
+            "range": "± 4",
             "unit": "ns/iter"
           }
         ]
