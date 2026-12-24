@@ -1,14 +1,17 @@
-//! `V13-MFA-ATTEMPT-LIMIT` and `V13-PASSWORD-RESET-COOLDOWN`: files the CLI
-//! generated before 13.1.0 that read a row and then wrote what they decided
-//! from it, so parallel requests of one account could pass a limit.
+//! `V13-MFA-ATTEMPT-LIMIT`, `V13-MFA-STEP-UP-SHARE` and
+//! `V13-PASSWORD-RESET-COOLDOWN`: files an earlier CLI generated whose
+//! limits for one account a later one corrected.
 //!
 //! - The second sign-in step of `make:mfa`
-//!   (`src/controllers/mfa/challenge.rs`).
+//!   (`src/controllers/mfa/challenge.rs`): before 13.1.0-rc.2 it read the
+//!   attempts and then wrote them; the one of 13.1.0-rc.2 lets step-up
+//!   checks use up the codes of the sign-in.
 //! - The password-reset model of `cargo rullst auth` and the SaaS starter
-//!   (`src/models/password_reset.rs`).
+//!   (`src/models/password_reset.rs`), which read the last token's time.
 //!
-//! Each file is recognized by the SQL of that read, which the 13.1 CLI no
-//! longer writes. Only string literals count, not comments.
+//! Each file is recognized by its SQL, the one of 13.1.0-rc.2 also by the
+//! missing constant. Only string literals and identifiers count, not
+//! comments.
 
 use super::read_small;
 use proc_macro2::{TokenStream, TokenTree};
@@ -27,6 +30,30 @@ pub(super) fn mfa_attempts_read_first(package: &Path) -> Option<usize> {
 
 pub(in super::super) fn mfa_challenge_line(text: &str) -> Option<usize> {
     literal_line(text, "SELECT attempts, expires_at FROM mfa_challenges")
+}
+
+/// The line of the statement with which the second sign-in step of
+/// 13.1.0-rc.2 in `package` counts a step-up code, unless the file has the
+/// constant that keeps a share of the codes for the sign-in.
+pub(super) fn mfa_step_up_without_share(package: &Path) -> Option<usize> {
+    mfa_step_up_line(&read_small(&package.join(MFA_CHALLENGE))?)
+}
+
+pub(in super::super) fn mfa_step_up_line(text: &str) -> Option<usize> {
+    let line = literal_line(
+        text,
+        "SET attempts = attempts + 1 WHERE user_id = ? AND attempts < ?",
+    )?;
+    (!names(text.parse().ok()?, "STEP_UP_ATTEMPTS")).then_some(line)
+}
+
+/// Whether `stream` contains the identifier `name`.
+fn names(stream: TokenStream, name: &str) -> bool {
+    stream.into_iter().any(|tree| match tree {
+        TokenTree::Ident(ident) => ident == name,
+        TokenTree::Group(group) => names(group.stream(), name),
+        _ => false,
+    })
 }
 
 /// The line of the statement with which an earlier reset model of `package`

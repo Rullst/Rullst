@@ -1,12 +1,14 @@
-//! `V13-MFA-ATTEMPT-LIMIT` and `V13-PASSWORD-RESET-COOLDOWN`: the files that
-//! an earlier CLI wrote are reported at the read they decide from; the files
-//! this CLI writes are not.
+//! `V13-MFA-ATTEMPT-LIMIT`, `V13-MFA-STEP-UP-SHARE` and
+//! `V13-PASSWORD-RESET-COOLDOWN`: the files that an earlier CLI wrote are
+//! reported at the statement they decide from; the files this CLI writes are
+//! not.
 
-use super::super::files::{mfa_challenge_line, password_reset_line};
+use super::super::files::{mfa_challenge_line, mfa_step_up_line, password_reset_line};
 use super::files::Project;
 use super::*;
 
 const MFA: &str = "V13-MFA-ATTEMPT-LIMIT";
+const STEP_UP: &str = "V13-MFA-STEP-UP-SHARE";
 const MFA_FILE: &str = "src/controllers/mfa/challenge.rs";
 const RESET: &str = "V13-PASSWORD-RESET-COOLDOWN";
 const RESET_FILE: &str = "src/models/password_reset.rs";
@@ -25,11 +27,21 @@ const EARLIER_RESET: &str = "pub async fn issue(user_id: i32) -> Result<(), Rese
 }
 ";
 
+/// `count_step_up` as the CLI of 13.1.0-rc.2 wrote it.
+const RC2_CHALLENGE: &str = "async fn count_step_up(owner: i64) -> Result<bool, MfaError> {
+    // Up to MAX_ATTEMPTS; STEP_UP_ATTEMPTS came later.
+    let sql = dialect(
+        \"UPDATE mfa_challenges SET attempts = attempts + 1 WHERE user_id = ? AND attempts < ? AND expires_at > ?\",
+    )?;
+    execute(sql, MAX_ATTEMPTS).await
+}
+";
+
 fn findings(project: &Project) -> Vec<(String, &'static str, usize)> {
     project
         .findings("[package]\nname = \"app\"\n")
         .into_iter()
-        .filter(|(_, code, _)| [MFA, RESET].contains(code))
+        .filter(|(_, code, _)| [MFA, STEP_UP, RESET].contains(code))
         .collect()
 }
 
@@ -47,6 +59,7 @@ fn files_of_an_earlier_cli_are_reported_at_the_read() {
     );
     for (rule, code) in [
         (&catalog::MFA_ATTEMPT_LIMIT, MFA),
+        (&catalog::MFA_STEP_UP_SHARE, STEP_UP),
         (&catalog::PASSWORD_RESET_COOLDOWN, RESET),
     ] {
         assert_eq!(rule.code, code);
@@ -62,6 +75,23 @@ fn files_of_an_earlier_cli_are_reported_at_the_read() {
     let project = Project::new();
     project.write("src/models/report.rs", EARLIER_CHALLENGE);
     assert_eq!(findings(&project), []);
+}
+
+#[test]
+fn the_second_step_of_the_release_candidate_is_reported_at_its_step_up_count() {
+    let project = Project::new();
+    project.write(MFA_FILE, RC2_CHALLENGE);
+    assert_eq!(findings(&project), [(MFA_FILE.to_string(), STEP_UP, 4)]);
+    // The corrected statement, with the constant in place of the maximum.
+    let corrected = RC2_CHALLENGE.replace("sql, MAX_ATTEMPTS", "sql, STEP_UP_ATTEMPTS");
+    assert_eq!(mfa_step_up_line(&corrected), None);
+    // The count of a sign-in names the challenge too: it is another one.
+    let sign_in = RC2_CHALLENGE.replace("user_id = ? AND", "user_id = ? AND id_hash = ? AND");
+    assert_eq!(mfa_step_up_line(&sign_in), None);
+    assert_eq!(mfa_step_up_line("fn broken( {"), None);
+    // An application on the release candidate gets the rule.
+    let candidate = semver::Version::parse("13.1.0-rc.2").unwrap();
+    assert!(catalog::MFA_STEP_UP_SHARE.introduced_after(&candidate));
 }
 
 #[test]

@@ -1751,7 +1751,7 @@ Routes, all inside the CSRF layer:
 | `GET /account/security` | yes | status, and the setup or "turn off" form |
 | `POST /account/security/mfa/setup` | yes | a new pending factor: its QR code and the key to type by hand |
 | `POST /account/security/mfa/confirm` | yes (and the credential rate limit) | turns it on with a current code, signs out every other session and renews this one |
-| `POST /account/security/mfa/disable` | yes (and the credential rate limit) | turns it off with a current code, counted with the sign-in codes |
+| `POST /account/security/mfa/disable` | yes (and the credential rate limit) | turns it off with a current code, counted with the sign-in codes but limited to two of the five |
 | `GET`, `POST /login/mfa` | no: the challenge cookie names the account (rate limit on the POST) | the second sign-in step |
 
 The secret is generated and kept on the server; a client never submits one.
@@ -1774,14 +1774,23 @@ in the `rullst_mfa_challenge` cookie (`Path=/login/mfa`, five minutes,
 `HttpOnly`, `SameSite=Lax`, `Secure` in staging and production); the table
 keeps its SHA-256, the account, the same-site path to land on, the attempts,
 the expiry and the account's session epoch. Each account has one live
-challenge: signing in again gives it a new id but keeps its attempts and
-expiry, also when sign-ins arrive in parallel. A challenge accepts five codes (each
+challenge: signing in again gives it a new id and a new expiry but keeps its
+attempts, also when sign-ins arrive in parallel. A challenge accepts five codes (each
 counted atomically before it is checked), and the sixth attempt, or a new
 sign-in after the fifth wrong code, is refused until it expires; a valid code
 deletes it (one use) and only then issues the session. Codes sent to
-`/account/security/mfa/disable` count in the same row, so sign-ins and that
-form share five codes in five minutes for each account; someone who has the
-password or a session can therefore block both for up to five minutes. A
+`/account/security/mfa/disable`, and those of your own `verify_step_up`
+checks, count in the same row, so sign-ins and sessions together try at most
+five codes in five minutes for each account. Sessions may use only the first two
+(`STEP_UP_ATTEMPTS` in `challenge.rs`): once an account has two wrong codes,
+from a sign-in or a session, those checks answer `429` before they read the
+code. Someone who has only a session of the account can therefore not use up
+the codes of its owner's sign-in, which keeps at least three. Someone who has
+the account's password can delay that sign-in: that person's wrong codes use up the five, for up to
+five minutes each time, and each of their sign-ins replaces the challenge that
+is waiting for the owner's code. The way out is a new password (the reset by
+e-mail needs no second factor), after which the used-up codes last at most five
+more minutes. A
 password change or reset, and "sign out everywhere", after that row was read
 end the second step (not with the authentication contract, which has no session
 epoch: its sign-ins call `second_step(account_id, target)`). When the database
@@ -1808,8 +1817,8 @@ failed, 2 wrong usage); no route reaches it. Whatever it could not wire (a
 router or sign-in handler it does not recognize, a custom `main`) is printed
 as a step to do. For a step-up check before a sensitive action of your own,
 call `controllers::mfa::verify_step_up(account_id, code)`, which counts the
-code; `verify_second_factor` stays public and counts nothing. Projects that ran
-`make:mfa` before 13.1.0-rc.2 need the change in
+code and refuses from the third on; `verify_second_factor` stays public and
+counts nothing. Projects that ran `make:mfa` before 13.1.0 need the change in
 [Preparing an application for v13](migration-v13.md#code-the-130-cli-generated).
 
 The command targets the SQLx ORM (Turso-primary projects and projects without

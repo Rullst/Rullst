@@ -409,6 +409,12 @@ fn generated_sources_are_panic_free_and_csp_strict() {
     let challenge = CHALLENGE_TEMPLATE;
     assert!(challenge.contains("const CHALLENGE_SECONDS: i64 = 300;"));
     assert!(challenge.contains("pub const MAX_ATTEMPTS: i32 = 5;"));
+    // Sessions leave the sign-in at least three of the five.
+    assert!(challenge.contains("pub const STEP_UP_ATTEMPTS: i32 = 2;"));
+    let step_up = challenge.split("async fn count_step_up(").nth(1).unwrap();
+    let step_up = step_up.split("\n}\n").next().unwrap();
+    assert!(step_up.contains(".bind(STEP_UP_ATTEMPTS)"));
+    assert!(!step_up.contains("MAX_ATTEMPTS"));
     assert!(challenge.contains("let digest = sha256_hex(&id);"));
     // The attempts of an account are changed by conditional statements only:
     // nothing reads them to write them back, and only the end of the five
@@ -423,7 +429,7 @@ fn generated_sources_are_panic_free_and_csp_strict() {
         assert!(production.contains(delete), "{delete}");
     }
     assert!(production.contains(
-        "UPDATE mfa_challenges SET id_hash = ?, target = ?, session_epoch = ? WHERE user_id = ? AND attempts < ? AND expires_at > ?"
+        "UPDATE mfa_challenges SET id_hash = ?, target = ?, session_epoch = ?, expires_at = ? WHERE user_id = ? AND attempts < ? AND expires_at > ?"
     ));
     for (exports, hook) in [
         (CONTROLLER_TEMPLATE, SecondStep::ByEpoch),

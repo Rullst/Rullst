@@ -199,7 +199,8 @@ pub async fn confirm(
 }
 
 /// `POST /account/security/mfa/disable`: needs a current code, not only the
-/// session; the codes count with the account's sign-ins.
+/// session; the codes count with the account's sign-ins, but cannot use up
+/// theirs.
 pub async fn disable(
     Extension(user_id): Extension<i32>,
     csrf: Option<Extension<CsrfToken>>,

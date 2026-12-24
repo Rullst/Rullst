@@ -99,7 +99,7 @@ Three things outside the Rust code change with every upgrade:
 | Signed webhook bodies and the WAF | From 13.1.0: a route registered with `MachineEndpoint::signed_webhook` is authenticated in the WAF step and its verified body is not inspected; a path listed only in `[security] csrf_signed_webhook_paths`, as the 13.0 SaaS starter lists `/billing/webhook`, keeps its body inspected, so a payer-typed `ACME; cat food` refuses the event with `403` in staging and production on every delivery. Register the route as a `signed_webhook` machine endpoint, as the 13.1 SaaS starter does, or list the path in `waf_body_exempt_paths` too. `cargo rullst upgrade` reports each such path of `Rullst.toml` (`V13-SIGNED-WEBHOOK-WAF-BODY`). |
 | Generated provider sign-in starts | From 13.1.0-rc.2, the shared flow that `cargo rullst make:oauth` writes bounds the starting of a sign-in: `start` passes a budget for all clients together and one for each IPv6 /48 before it stores a challenge (`429` beyond them, without using the database), and deletes the challenge the browser's cookie still names. Library defaults are unchanged. `cargo rullst upgrade` reports a flow generated earlier (`V13-OAUTH-START-LIMITS`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
 | Generated credential limit per IPv6 /48 | From 13.1.0-rc.2, the `credential_rate_limit` that `cargo rullst auth` and the SaaS starter write takes an attempt from the client's budget (an IPv4 address or an IPv6 /64, ten a minute) and then from a share for the clients of each IPv6 /48 (`NETWORK_CREDENTIAL_ATTEMPTS_PER_MINUTE`, 120 a minute), and answers `429` beyond either. Library defaults are unchanged. `cargo rullst upgrade` reports a limit generated earlier (`V13-CREDENTIAL-NETWORK-LIMIT`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
-| Generated second sign-in step | From 13.1.0-rc.2 (security fix), the limit of five codes in five minutes that `cargo rullst make:mfa` generates is exact for each account also under parallel requests and covers the form that turns the factor off, and a password change ends a sign-in that waits for its code. Projects that already ran `make:mfa` keep the earlier code. `cargo rullst upgrade` reports it (`V13-MFA-ATTEMPT-LIMIT`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
+| Generated second sign-in step | From 13.1.0-rc.2 (security fix), the limit of five codes in five minutes that `cargo rullst make:mfa` generates is exact for each account also under parallel requests and covers the form that turns the factor off, and a password change ends a sign-in that waits for its code. From 13.1.0, codes sent from sessions use at most two of the five, so they cannot delay the owner's sign-in. Projects that already ran `make:mfa` keep the earlier code. `cargo rullst upgrade` reports it (`V13-MFA-ATTEMPT-LIMIT`, `V13-MFA-STEP-UP-SHARE`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
 | Generated password-reset cooldown | From 13.1.0-rc.2, the password reset that `cargo rullst auth` and the SaaS starter write issues one token for each account in its 60-second cooldown also under parallel requests on MySQL and MariaDB. `cargo rullst upgrade` reports a model generated earlier (`V13-PASSWORD-RESET-COOLDOWN`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
 | Generated age declarations | From 13.1.0-rc.2, the controller that `cargo rullst make:age-gate` writes limits the declarations assessed for each signed-in account (`DECLARATIONS_PER_MINUTE`, `429` beyond it). `cargo rullst upgrade` reports a controller generated earlier (`V13-AGE-GATE-ACCOUNT-LIMIT`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
 | SQLite advisory exception removed | From 13.1.0-rc.2, Rullst requires `sqlx` 0.9.1, which accepts the `libsqlite3-sys` release (0.39 and later) that fixes `RUSTSEC-2026-0459`, and the CI workflow that `cargo rullst new` writes runs `cargo audit` with no ignore. Cargo keeps the `libsqlite3-sys` that `Cargo.lock` names: run `cargo update -p libsqlite3-sys`, then remove `--ignore RUSTSEC-2026-0459` from the workflow an earlier CLI wrote. `cargo rullst upgrade` reports each workflow, `Makefile`, `justfile`, root shell script, `deny.toml` or `.cargo/audit.toml` line that still ignores the advisory (`V13-AUDIT-IGNORE-SQLITE-ADVISORY`), and a `Cargo.lock` entry or manifest requirement below 0.39 (`V13-LIBSQLITE3-SYS-UPDATE`). |
@@ -2338,6 +2338,22 @@ records one you have checked.
      row whose password or provider identity was checked. An application that
      uses the authentication contract has no session epoch and keeps
      `second_step`.
+- **Two-step verification made by the CLI of 13.1.0-rc.2 (security, change by
+  hand).** Its step-up checks (the form that turns the factor off, and your
+  own `verify_step_up` calls) could use up the account's five codes from a
+  session, and the owner then waited up to five minutes to sign in
+  (`V13-MFA-STEP-UP-SHARE`). Replace `src/controllers/mfa/challenge.rs` with
+  the one of a project made with the 13.1.0 CLI; no other file and no table
+  changes. By hand, in that file:
+  1. Next to `MAX_ATTEMPTS` add `pub const STEP_UP_ATTEMPTS: i32 = 2;`, and in
+     `count_step_up` bind `STEP_UP_ATTEMPTS` instead of `MAX_ATTEMPTS`.
+  2. In `replace` write the expiry again:
+     `SET id_hash = ?, target = ?, session_epoch = ?, expires_at = ? WHERE …`,
+     with `.bind(now.saturating_add(CHALLENGE_SECONDS))` after
+     `.bind(issue.epoch)`.
+
+  Step-up checks then answer `429` from the third wrong code on instead of
+  the sixth. Projects made by an earlier CLI get this with the item above.
 - **Password-reset requests of `cargo rullst auth` and the SaaS starter
   (review).** Until 13.1.0-rc.2 parallel requests for one account could send
   several reset emails within the 60-second cooldown on MySQL and MariaDB

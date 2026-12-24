@@ -4,10 +4,12 @@
 //! scoped to `/login/mfa`, and `mfa_challenges` keeps the SHA-256 of that
 //! id, the account, where the sign-in was going, the attempts and the
 //! expiry. Each account has at most one live challenge: a new sign-in
-//! gives it a new id but keeps its attempts and its expiry, so signing in
+//! gives it a new id and a new expiry but keeps its attempts, so signing in
 //! again, even in parallel, does not buy more guesses. Step-up checks count
-//! their codes in the same row. The challenge ends with the account's
-//! session epoch: a password change or "sign out everywhere" ends it.
+//! their codes in the same row, but may take only the first
+//! `STEP_UP_ATTEMPTS`: a session alone can never use up the codes of the
+//! account's sign-in. The challenge ends with the account's session epoch: a
+//! password change or "sign out everywhere" ends it.
 use super::account;
 use super::factor::{MfaError, dialect, is_enrolled, retried, verify_second_factor};
 use rullst::db::{Orm, sqlx};
@@ -18,8 +20,15 @@ use rullst::server::{HeaderMap, HeaderValue, IntoResponse, Redirect, Response, h
 pub const CHALLENGE_PATH: &str = "/login/mfa";
 /// How long the code may take after the first step.
 const CHALLENGE_SECONDS: i64 = 300;
-/// Codes each challenge accepts before the account must wait for it to expire.
+/// Codes each account may try, in sign-ins and step-up checks together,
+/// before it must wait for the challenge to expire.
 pub const MAX_ATTEMPTS: i32 = 5;
+/// A step-up check counts its code only while the account tried fewer than
+/// this. The other `MAX_ATTEMPTS - STEP_UP_ATTEMPTS` are for the sign-in, so
+/// wrong codes from a session (a stolen one, or one that never passed the
+/// second step) do not keep the owner from signing in. Keep it below
+/// `MAX_ATTEMPTS`.
+pub const STEP_UP_ATTEMPTS: i32 = 2;
 const COOKIE: &str = "rullst_mfa_challenge";
 /// The random id: 32 Base32 characters (160 bits).
 const ID_LENGTH: usize = 32;
@@ -137,12 +146,14 @@ struct Issue<'a> {
     epoch: i64,
 }
 
-/// Gives the account's live challenge a new id. The attempts and the expiry
-/// are not written, so a code counted at the same time is never lost.
-/// `false` when there is no live challenge or it has no attempt left.
+/// Gives the account's live challenge a new id and its full time again: a
+/// row that a step-up check started earlier does not cut this sign-in short.
+/// The attempts are not written, so a code counted at the same time is never
+/// lost, and they last at least as long as before. `false` when there is no
+/// live challenge or it has no attempt left.
 async fn replace(issue: &Issue<'_>, now: i64) -> Result<bool, MfaError> {
     let sql = dialect(
-        "UPDATE mfa_challenges SET id_hash = ?, target = ?, session_epoch = ? WHERE user_id = ? AND attempts < ? AND expires_at > ?",
+        "UPDATE mfa_challenges SET id_hash = ?, target = ?, session_epoch = ?, expires_at = ? WHERE user_id = ? AND attempts < ? AND expires_at > ?",
     )?;
     let pool = Orm::pool().map_err(|_| MfaError::Unavailable)?;
     let changed = retried(|| {
@@ -150,6 +161,7 @@ async fn replace(issue: &Issue<'_>, now: i64) -> Result<bool, MfaError> {
             .bind(issue.digest)
             .bind(issue.target)
             .bind(issue.epoch)
+            .bind(now.saturating_add(CHALLENGE_SECONDS))
             .bind(issue.owner)
             .bind(MAX_ATTEMPTS)
             .bind(now)
@@ -293,7 +305,9 @@ pub(super) async fn count_attempt(challenge: &Challenge) -> Result<bool, MfaErro
 }
 
 /// Counts one code of a step-up check, in the account's live challenge or in
-/// a new one whose id no browser has. `false` when none is left.
+/// a new one whose id no browser has. `false` when the account already tried
+/// `STEP_UP_ATTEMPTS` codes: the statement compares and counts at once, so
+/// parallel checks cannot pass that either.
 async fn count_step_up(owner: i64) -> Result<bool, MfaError> {
     let sql = dialect(
         "UPDATE mfa_challenges SET attempts = attempts + 1 WHERE user_id = ? AND attempts < ? AND expires_at > ?",
@@ -313,7 +327,7 @@ async fn count_step_up(owner: i64) -> Result<bool, MfaError> {
         let changed = retried(|| {
             sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
                 .bind(owner)
-                .bind(MAX_ATTEMPTS)
+                .bind(STEP_UP_ATTEMPTS)
                 .bind(now)
                 .execute(pool)
         })
@@ -328,9 +342,10 @@ async fn count_step_up(owner: i64) -> Result<bool, MfaError> {
 }
 
 /// Verifies a code of a signed-in account before a sensitive action (turning
-/// the factor off, or your own). Wrong codes count against the same
-/// `MAX_ATTEMPTS` per five minutes as the account's sign-ins, so a stolen
-/// session cannot try codes without limit.
+/// the factor off, or your own). Its codes count with those of the account's
+/// sign-ins, `MAX_ATTEMPTS` in five minutes together, and it is refused from
+/// `STEP_UP_ATTEMPTS` on: a stolen session can neither try codes without
+/// limit nor use up those of the owner's sign-in.
 pub async fn verify_step_up(account_id: i32, code: &str) -> Result<(), MfaError> {
     if !is_enrolled(account_id).await? {
         return Err(MfaError::NotEnrolled);
