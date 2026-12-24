@@ -28,12 +28,17 @@ pub(crate) const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 pub(crate) const REVALIDATE: &str = "no-cache";
 
 /// Serves `<working directory>/static` under `/static` and makes its
-/// manifest the one [`crate::assets::url`] reads.
-pub(crate) fn mount_static_assets(app: axum::Router) -> axum::Router {
+/// manifest the one [`crate::assets::url`] reads. With `unmatched_log`, the
+/// mount writes the access-log lines of the unmatched paths it answers (see
+/// [`super::unmatched`]); the hot-reload server logs around the mount instead.
+pub(crate) fn mount_static_assets(
+    app: axum::Router,
+    unmatched_log: Option<super::console::AccessLog>,
+) -> axum::Router {
     let root = Path::new(".");
     let manifest = static_manifest(root);
     crate::assets::activate(Arc::clone(&manifest));
-    mount_static_assets_with(app, root, manifest)
+    mount_static_assets_with(app, root, manifest, unmatched_log)
 }
 
 /// The manifest of `root/static`; debug builds follow edits.
@@ -50,7 +55,17 @@ fn static_manifest(root: &Path) -> Arc<Manifest> {
 #[cfg(test)]
 pub(crate) fn mount_static_assets_at(app: axum::Router, root: &Path) -> axum::Router {
     let manifest = static_manifest(root);
-    mount_static_assets_with(app, root, manifest)
+    mount_static_assets_with(app, root, manifest, None)
+}
+
+/// [`mount_static_assets_at`] with the access log of unmatched paths.
+#[cfg(test)]
+pub(crate) fn mount_static_assets_logged_at(
+    app: axum::Router,
+    root: &Path,
+    log: super::console::AccessLog,
+) -> axum::Router {
+    mount_static_assets_with(app, root, static_manifest(root), Some(log))
 }
 
 /// Serves `root/static` under `/static`: Brotli siblings through `ServeDir`,
@@ -66,10 +81,11 @@ fn mount_static_assets_with(
     app: axum::Router,
     root: &Path,
     manifest: Arc<Manifest>,
+    unmatched_log: Option<super::console::AccessLog>,
 ) -> axum::Router {
     let root: PathBuf = root.to_path_buf();
     let directory = root.join("static");
-    let assets = axum::Router::new()
+    let mut assets = axum::Router::new()
         .nest_service(
             "/static",
             tower_http::services::ServeDir::new(directory).precompressed_br(),
@@ -93,6 +109,9 @@ fn mount_static_assets_with(
                 }
             },
         ));
+    if let Some(log) = unmatched_log {
+        assets = super::unmatched::log_unmatched_paths(assets, log);
+    }
     app.merge(assets)
 }
 

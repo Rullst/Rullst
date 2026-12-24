@@ -341,7 +341,8 @@ async fn serve(pages: Router, live: Router) -> Result<(), Box<dyn std::error::Er
         .merge(live)
         // The layers below run on routes and on this fallback. Without it the
         // `/static` files that `Server` adds leave unmatched paths, and so
-        // the trap paths, outside them.
+        // the trap paths, outside them (since 13.1.0 `Server` warns about it
+        // at start-up when there is a `HoneypotLayer`).
         .fallback(|| async { StatusCode::NOT_FOUND })
         // Layer 8: mask private keys, AWS key IDs and database URL passwords.
         .layer(DlpResponseLayer)

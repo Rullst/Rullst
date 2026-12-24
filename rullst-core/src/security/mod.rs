@@ -12,6 +12,7 @@ mod csrf_mask;
 mod csrf_multipart;
 mod csrf_random;
 mod headers;
+mod honeypot;
 mod machine;
 mod machine_caller;
 mod media_type;
@@ -90,6 +91,9 @@ pub use headers::{
     CspNonce, DEFAULT_CSP_TEMPLATE, SecurityHeadersApplied, apply_referrer_policy,
     headers_middleware, render_csp_policy,
 };
+pub(crate) use honeypot::honeypot_layer_noted;
+#[doc(hidden)]
+pub use honeypot::note_honeypot_layer;
 pub(crate) use machine::rejection as machine_rejection;
 pub use machine::{
     MachineAuthentication, MachineEndpoint, MachineEndpointError, MachineEndpointPolicy,

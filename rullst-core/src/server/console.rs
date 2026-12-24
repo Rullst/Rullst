@@ -212,7 +212,7 @@ pub(crate) async fn access_log_and_vary_middleware(
 }
 
 /// [`access_log_middleware`] around `next`.
-async fn with_access_log<F, Fut>(log: AccessLog, request: Request, next: F) -> Response
+pub(super) async fn with_access_log<F, Fut>(log: AccessLog, request: Request, next: F) -> Response
 where
     F: FnOnce(Request) -> Fut,
     Fut: std::future::Future<Output = Response>,

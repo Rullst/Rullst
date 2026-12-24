@@ -133,8 +133,7 @@ async fn record(request: Request, next: Next, static_mounted: bool) -> Response 
 }
 
 fn is_recorded(path: &str, static_mounted: bool) -> bool {
-    let static_file = path == "/static" || path.starts_with("/static/");
-    super::console::is_logged(path) && !(static_mounted && static_file)
+    super::console::is_logged(path) && !(static_mounted && super::unmatched::is_static_path(path))
 }
 
 fn routes(

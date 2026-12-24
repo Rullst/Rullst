@@ -2542,7 +2542,15 @@ These WAF changes apply to every application, whatever `behavior` says:
 - **`RealtimeSse::shutdown`** ends open streams; `Server` drains with no
   deadline unless `shutdown_drain_timeout` is set (below), so without it an
   open stream holds the shutdown until its `max_lifetime` (30 minutes by
-  default). See the shutdown item above.
+  default). See the shutdown item above. Since 13.1.0 that lifetime also
+  ends a stream whose client stopped reading: over HTTP/1.1 `Server` closes
+  its connection.
+- **`429` and access-log lines (since 13.1.0).** The `429` of
+  `Server::rate_limit` and `rate_limit_middleware` carries `Retry-After`. A
+  request that no route matches has an access-log line also when there is a
+  `static/` directory and the application sets no `.fallback(...)`, so
+  scanners add `404` lines to such an application's log;
+  `RULLST_ACCESS_LOG` bounds the log as before.
 - **Connection and request limits (new, opt-in, since 13.1.0-rc.2).** A
   `[server]` table in `Rullst.toml` (`request_head_timeout_seconds`,
   `request_body_timeout_seconds`, `response_write_timeout_seconds`,
@@ -2709,6 +2717,12 @@ Most applications have nothing to change.
   be turned off. If your traffic needs more, replace the middleware with your
   own on `RateLimiter::check`, or with Core's `rullst::rate_limit_middleware`.
   See [shared IPv6 prefixes](crates/security.md#shared-ipv6-prefixes).
+- **`HoneypotLayer` without a fallback (since 13.1.0).** `Server` logs a
+  start-up warning when the project has a `static/` directory and the router
+  no `.fallback(...)` of its own, because trap paths then never reach the
+  layer. Add the fallback before the layer; the layers after it then also run
+  on unmatched paths, so an authentication layer among them answers those
+  paths instead of a `404`.
 - **`UserContext::is_owner_of` (security exception).** A context with an
   empty `user_id` no longer owns a resource whose owner identifier is empty;
   `authorize_owner_or_role` and `authorize_tenant_owner_or_role` then return

@@ -2385,8 +2385,10 @@ the same server-authoritative controls.
   See [WebSocket message size](security-layers.md#websocket-message-size).
 * **Access log and default log filter:** `Server` prints one `[HTTP] METHOD
   path -> status (ms)` line per request on stdout, never with the query
-  string. With a `static/` directory, a request that matches no route has a
-  line only when the application sets its own fallback. Since 13.0.0-alpha.6 a background thread writes the lines: a
+  string. Since 13.1.0 a request that matches no route has its line also
+  when there is a `static/` directory and the application sets no fallback of
+  its own; before, the `/static` mount answered it outside the access log
+  (`server/unmatched.rs`). Files under `/static/` have no line. Since 13.0.0-alpha.6 a background thread writes the lines: a
   request queues its line (at most 8192 lines and 2 MiB) and never waits for
   stdout; when the queue is full the line is dropped and the next batch
   reports the count (`[HTTP] access log: N lines dropped because stdout did
@@ -5376,7 +5378,11 @@ provider](capital-custom-provider.md)); the
   that was actually created.
 * **Honeypot bans:** `HoneypotLayer` refuses every request for an exact trap
   path. Under `Server` with a `static/` directory it sees unmatched paths only
-  when the application sets its own `.fallback(...)` before the layer. A direct hit bans the socket peer in this process (15 minutes and at
+  when the application sets its own `.fallback(...)` before the layer; since
+  13.1.0 `Server` logs a start-up warning when a `HoneypotLayer` was built in
+  the process, `static/` exists and the router has neither a fallback nor a
+  route for every path. The warning does not notice a fallback added after
+  the layer. A direct hit bans the socket peer in this process (15 minutes and at
   most 100,000 bans by default); a load a page initiated, or a navigation the
   person at the browser started, is refused but not banned. Since
   13.1.0-rc.2 (security fix) a ban covers the peer's IPv4 address, also when
