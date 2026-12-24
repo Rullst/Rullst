@@ -43,6 +43,13 @@ const RC2_REPLACE: &str = "async fn replace() -> Result<bool, MfaError> {
 }
 ";
 
+const RC2_REFUND: &str = "async fn verify_step_up() -> Result<(), MfaError> {
+    let sql = dialect(
+        \"UPDATE mfa_challenges SET attempts = attempts - 1 WHERE user_id = ? AND attempts > 0\",
+    )?;
+}
+";
+
 fn findings(project: &Project) -> Vec<(String, &'static str, usize)> {
     project
         .findings("[package]\nname = \"app\"\n")
@@ -88,8 +95,9 @@ fn the_second_step_of_the_release_candidate_is_reported_at_its_step_up_count() {
     let project = Project::new();
     project.write(MFA_FILE, RC2_CHALLENGE);
     assert_eq!(findings(&project), [(MFA_FILE.to_string(), STEP_UP, 4)]);
-    // Both steps of the guide are needed: the limit bound in the count, not
-    // only declared, and the new sign-in that writes the expiry.
+    // Each step of the guide in this file is needed: the limit bound in the
+    // count, not only declared, the new sign-in that writes the expiry, and
+    // the attempt given back only to the challenge that counted it.
     let declared = format!(
         "{RC2_CHALLENGE}pub const STEP_UP_ATTEMPTS: i32 = 2;\nfn f() {{ other(STEP_UP_ATTEMPTS); }}\n"
     );
@@ -99,6 +107,9 @@ fn the_second_step_of_the_release_candidate_is_reported_at_its_step_up_count() {
     assert_eq!(mfa_step_up_line(&format!("{RC2_REPLACE}{bound}")), Some(2));
     let renewed = RC2_REPLACE.replace("epoch = ? WHERE", "epoch = ?, expires_at = ? WHERE");
     assert_eq!(mfa_step_up_line(&format!("{renewed}{bound}")), None);
+    assert_eq!(mfa_step_up_line(&format!("{RC2_REFUND}{bound}")), Some(3));
+    let tied = RC2_REFUND.replace("attempts > 0", "attempts > 0 AND expires_at <= ?");
+    assert_eq!(mfa_step_up_line(&format!("{tied}{bound}")), None);
     // Wrapped over lines it is the same statement; in a doc comment, none.
     for wrap in ["\n        ", " \\\n        ", " \\\r\n        "] {
         let wrapped = RC2_CHALLENGE.replace(" WHERE user_id", &format!("{wrap}WHERE user_id"));

@@ -34,7 +34,8 @@ pub(in super::super) fn mfa_challenge_line(text: &str) -> Option<usize> {
 
 /// The line of a statement of the second sign-in step of 13.1.0-rc.2 in
 /// `package` that a later CLI corrected: the count of a step-up code without
-/// its own limit, or the new sign-in that does not write the expiry.
+/// its own limit, the new sign-in that does not write the expiry, or the
+/// attempt given back to whatever challenge the account has by then.
 pub(super) fn mfa_step_up_without_share(package: &Path) -> Option<usize> {
     mfa_step_up_line(&read_small(&package.join(MFA_CHALLENGE))?)
 }
@@ -42,12 +43,15 @@ pub(super) fn mfa_step_up_without_share(package: &Path) -> Option<usize> {
 pub(in super::super) fn mfa_step_up_line(text: &str) -> Option<usize> {
     let count = "SET attempts = attempts + 1 WHERE user_id = ? AND attempts < ?";
     let sign_in = "session_epoch = ? WHERE user_id = ? AND attempts < ?";
+    // With the end of the literal: the corrected one goes on.
+    let refund = "SET attempts = attempts - 1 WHERE user_id = ? AND attempts > 0\"";
     literal_line(text, count)
         .filter(|_| {
             text.parse()
                 .is_ok_and(|code| !binds(code, "STEP_UP_ATTEMPTS"))
         })
         .or_else(|| literal_line(text, sign_in))
+        .or_else(|| literal_line(text, refund))
 }
 
 /// Whether `stream` calls `bind(name)`.
