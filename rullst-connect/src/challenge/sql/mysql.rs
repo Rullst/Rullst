@@ -85,12 +85,11 @@ impl sealed::Sealed for MySql {
 /// How often a transaction runs before a conflict is the caller's error.
 const ATTEMPTS: u32 = 10;
 
-/// How an attempt after a conflict begins. The first one uses the server's
-/// default, normally `REPEATABLE READ`, where a delete also locks the gaps
-/// between rows and MariaDB refuses rows newer than the transaction's first
+/// What an attempt after a conflict sets before it begins. The first one uses
+/// the server's default, normally `REPEATABLE READ`, where a delete also locks
+/// the gaps between rows and MariaDB refuses rows newer than the transaction's first
 /// read; without either, repeated saves mostly wait for each other instead.
-const BEGIN_AGAIN: &str =
-    "SET TRANSACTION ISOLATION LEVEL READ COMMITTED; START TRANSACTION READ WRITE";
+const BEGIN_AGAIN: &str = "SET TRANSACTION ISOLATION LEVEL READ COMMITTED";
 
 /// The errors that ask to repeat the transaction, which changed nothing:
 /// `ER_LOCK_DEADLOCK`, where InnoDB already rolled it back, and MariaDB's
@@ -252,12 +251,26 @@ async fn remove_once(
 /// and a transaction nobody receives is dropped, which queues its rollback.
 /// Acquiring the connection stays in the caller. A task that did not finish
 /// (a panic, a runtime shutting down) is reported as [`sqlx::Error::Io`].
+///
+/// `statement`, when there is one, is sent before the `BEGIN` and not with
+/// it: a `KILL QUERY` between two statements of one packet makes the server
+/// announce a second answer and never send it, and SQLx waits for it without
+/// a limit. A connection where it fails is closed.
 async fn begin(
     pool: &MySqlPool,
     statement: Option<&'static str>,
 ) -> Result<Transaction<'static, MySql>, sqlx::Error> {
-    let connection = pool.acquire().await?;
-    let begin = Transaction::begin(connection, statement.map(SqlStr::from_static));
+    let mut connection = pool.acquire().await?;
+    let begin = async move {
+        if let Some(statement) = statement {
+            let first = sqlx::raw_sql(SqlStr::from_static(statement));
+            if let Err(error) = first.execute(&mut *connection).await {
+                connection.close_on_drop();
+                return Err(error);
+            }
+        }
+        Transaction::begin(connection, None).await
+    };
     let Ok(runtime) = tokio::runtime::Handle::try_current() else {
         return begin.await;
     };

@@ -78,3 +78,9 @@ async fn a_refused_isolation_level_does_not_extend_the_bound() {
     assert_eq!(error, Err(ChallengeError::NotFound));
     assert_eq!(runs.load(Ordering::SeqCst), 10);
 }
+
+/// Two statements in one packet can wait for ever: see [`begin`].
+#[test]
+fn the_isolation_level_is_one_statement_of_its_own() {
+    assert!(!BEGIN_AGAIN.contains(';'), "{BEGIN_AGAIN}");
+}

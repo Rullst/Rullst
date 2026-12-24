@@ -5,18 +5,17 @@
 //! Only transactions that a store opens itself are repeated: a caller's own
 //! transaction holds statements the store does not know.
 
-use rullst_orm::sqlx::{self, Any, Transaction};
+use rullst_orm::sqlx::{self, Any, Transaction, mysql::MySqlDatabaseError};
 
 /// How often a transaction runs before a conflict is the caller's error.
 const ATTEMPTS: u32 = 10;
 
-/// How an attempt after a conflict begins. The first one uses the server's
-/// default, normally `REPEATABLE READ`, where MariaDB refuses rows newer than
-/// the transaction's first read; without that, repeated transactions wait for
+/// What an attempt after a conflict sets before it begins. The first one uses
+/// the server's default, normally `REPEATABLE READ`, where MariaDB refuses rows
+/// newer than the transaction's first read; without that, repeated transactions wait for
 /// each other's row locks instead. The stores decide with conditional updates
 /// and unique keys, never with an earlier read, so both levels are exact.
-const BEGIN_AGAIN: &str =
-    "SET TRANSACTION ISOLATION LEVEL READ COMMITTED; START TRANSACTION READ WRITE";
+const BEGIN_AGAIN: &str = "SET TRANSACTION ISOLATION LEVEL READ COMMITTED";
 
 /// The errors that ask to repeat the transaction: `ER_LOCK_DEADLOCK`, where
 /// InnoDB already rolled it back, and MariaDB's `ER_CHECKREAD` for a row
@@ -37,14 +36,14 @@ pub(crate) enum Failure<E> {
 }
 
 impl<E> Failure<E> {
-    /// Maps the failure of a statement inside the transaction to `error`;
-    /// `mysql` is true on MySQL and MariaDB, the only servers repeated here.
-    pub(crate) fn during(mysql: bool, error: E) -> impl FnOnce(sqlx::Error) -> Self {
+    /// Maps the failure of a statement inside the transaction to `error`.
+    /// Only errors of MySQL and MariaDB are ever repeated.
+    pub(crate) fn during(error: E) -> impl FnOnce(sqlx::Error) -> Self {
         move |cause| {
             let number = cause
                 .as_database_error()
-                .filter(|_| mysql)
-                .and_then(|cause| server_number(&cause.to_string()));
+                .and_then(|cause| cause.try_downcast_ref::<MySqlDatabaseError>())
+                .map(MySqlDatabaseError::number);
             Self::classify(number, error)
         }
     }
@@ -70,18 +69,9 @@ impl<E> From<E> for Failure<E> {
     }
 }
 
-/// The number that starts the text of SQLx's MySQL errors, such as
-/// `1213 (40001): Deadlock found`. The SQLSTATE says less: 1020 has the
-/// general `HY000`.
-fn server_number(text: &str) -> Option<u16> {
-    let end = text.find(|character: char| !character.is_ascii_digit())?;
-    text.get(..end)?.parse().ok()
-}
-
 /// Runs a transaction until it commits or fails for another reason than a
 /// conflict, at most [`ATTEMPTS`] times. `attempt` receives the statement to
-/// begin with, or `None` for the driver's own. An attempt that met a conflict
-/// was rolled back by [`finish`] before the next one begins, so nothing is
+/// run before its `BEGIN`, if any. An attempt that met a conflict was rolled back by [`finish`] before the next one begins, so nothing is
 /// done twice; one whose commit or rollback failed is never repeated. A
 /// server that refuses [`BEGIN_AGAIN`]'s isolation level gets the remaining
 /// attempts at its own.

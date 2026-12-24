@@ -123,7 +123,7 @@ pub(super) async fn unwind_leaked(
 }
 
 /// The last step of the pool's `after_release` hook
-/// ([`super::release::settle_then_release`]): a connection whose transaction
+/// ([`super::release::settle_on_release`]): a connection whose transaction
 /// is still open is closed, which makes the server discard that work, instead
 /// of being reused.
 ///
@@ -133,19 +133,16 @@ pub(super) async fn unwind_leaked(
 /// the answer arrived) is invisible here without a query on every release;
 /// `Orm::begin_transaction` prevents that case at its source instead (see
 /// `super::begin`).
-pub(super) fn release_outside_transaction(
-    connection: &mut Connection,
-    _metadata: sqlx::pool::PoolConnectionMetadata,
-) -> BoxFuture<'_, Result<bool, sqlx::Error>> {
-    Box::pin(async move {
-        if current_depth(connection) == 0 {
-            return Ok(true);
-        }
-        // SQLite applies a queued rollback on its worker thread; the ping
-        // runs after it, so the depth is settled when it returns.
-        sqlx::Connection::ping(connection).await?;
-        Ok(current_depth(connection) == 0)
-    })
+pub(super) async fn release_outside_transaction<DB: sqlx::Database>(
+    connection: &mut DB::Connection,
+) -> Result<bool, sqlx::Error> {
+    if DB::TransactionManager::get_transaction_depth(connection) == 0 {
+        return Ok(true);
+    }
+    // SQLite applies a queued rollback on its worker thread; the ping
+    // runs after it, so the depth is settled when it returns.
+    sqlx::Connection::ping(connection).await?;
+    Ok(DB::TransactionManager::get_transaction_depth(connection) == 0)
 }
 
 /// One open savepoint on a shared managed transaction.
