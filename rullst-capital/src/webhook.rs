@@ -272,7 +272,8 @@ async fn verify_webhook_inner(
 /// provider's retry of the same payload is accepted instead of getting 409.
 /// The in-memory store releases at once; the SQL store in a task of its own,
 /// so a slow database neither delays the answer nor loses the release when
-/// the request is dropped. A release that fails keeps the claim.
+/// the request is dropped. A release that fails keeps the claim and is
+/// logged: the provider's retry of that delivery will be refused.
 #[cfg(any(feature = "axum", feature = "actix"))]
 pub(super) async fn release_after_server_error(
     replay_store: &WebhookReplayBackend,
@@ -289,7 +290,14 @@ pub(super) async fn release_after_server_error(
         ReplayClaim::Sql { .. } => {
             let backend = replay_store.clone();
             let release = async move {
-                let _ = backend.release(claim).await;
+                if let Err(error) = backend.release(claim).await {
+                    // The error's text names no payload, key or customer.
+                    tracing::error!(
+                        %error,
+                        "releasing the replay claim of a failed webhook delivery failed; \
+                         the provider's retry will be refused as a replay"
+                    );
+                }
             };
             match tokio::runtime::Handle::try_current() {
                 Ok(runtime) => drop(runtime.spawn(release)),

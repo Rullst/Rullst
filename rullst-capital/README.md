@@ -705,7 +705,14 @@ subject. `reserve` and `release` repeat the refused transaction, which changed
 nothing, at most nine times (since 13.1.0), and then return
 `QuotaError::StorageUnavailable`. A transaction you opened with `begin` is never
 repeated for you: when a statement in it fails, roll it back and run the whole
-transaction again.
+transaction again. A MariaDB server with `binlog_format=STATEMENT` does not
+accept the isolation level that the repetitions use, so under heavy load calls
+can still be refused there (277 of 7,336 in one test); `ROW` and `MIXED`, the
+default, are not affected.
+
+`connect` opens a pool that survives cancelled calls on MySQL and MariaDB. A
+pool of your own, passed to `from_pool`, needs the release hook described
+there, unless it is `Orm::pool()`.
 
 Subject kinds and IDs, features and event keys are case-sensitive on every
 backend, so tenants such as `aB3x` and `Ab3X` keep separate counters. New
@@ -983,7 +990,7 @@ answer means nothing was applied: the work commits in one transaction or is
 idempotent, and no layer between the middleware and the handler (a timeout or
 load-shedding layer, a panic catcher) can answer 5xx after the handler
 committed. The claim is still kept after a `2xx` or `4xx` answer, when its
-removal fails, and when the request is dropped before the handler answers.
+removal fails (logged as an error with `tracing`), and when the request is dropped before the handler answers.
 `verify_webhook`, `verify_webhook_mock_local` and their Actix equivalents
 never remove it.
 

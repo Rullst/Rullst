@@ -33,6 +33,15 @@ pub(super) fn select_claim_sql(backend: SqlQuotaBackend) -> &'static str {
     }
 }
 
+/// [`select_claim_sql`] for a release. On MySQL and MariaDB it locks the
+/// claim, so that no other release can delete it before this one does.
+pub(super) fn select_claim_to_release_sql(backend: SqlQuotaBackend) -> &'static str {
+    match backend {
+        SqlQuotaBackend::Mysql => mysql::SELECT_LOCKED_CLAIM,
+        _ => select_claim_sql(backend),
+    }
+}
+
 pub(super) fn update_counter_sql(backend: SqlQuotaBackend) -> &'static str {
     match backend {
         SqlQuotaBackend::Postgres => POSTGRES_UPDATE_COUNTER,

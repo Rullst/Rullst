@@ -17,6 +17,9 @@ pub(super) const INSERT_COUNTER: &str = "INSERT INTO rullst_capital_quota_counte
 /// concurrent reservation may have changed since.
 pub(super) const SELECT_LOCKED_USAGE: &str = "SELECT used_units FROM rullst_capital_quota_counters WHERE subject_kind = ? AND subject_id = ? AND feature = ? FOR UPDATE";
 
+/// The claim a release is about to delete, locked.
+pub(super) const SELECT_LOCKED_CLAIM: &str = "SELECT units, limit_at_claim, used_after, claim_token FROM rullst_capital_quota_claims WHERE subject_kind = ? AND subject_id = ? AND feature = ? AND event_key = ? FOR UPDATE";
+
 /// Counts the quota key columns that compare byte-exactly: a binary string
 /// type, or a binary (`_bin`) or case-sensitive (`_cs`) collation.
 pub(super) const CASE_SENSITIVE_KEY_COLUMNS: &str = "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND ((TABLE_NAME = 'rullst_capital_quota_counters' AND COLUMN_NAME IN ('subject_kind', 'subject_id', 'feature')) OR (TABLE_NAME = 'rullst_capital_quota_claims' AND COLUMN_NAME IN ('subject_kind', 'subject_id', 'feature', 'event_key'))) AND (DATA_TYPE IN ('binary', 'varbinary') OR RIGHT(COLLATION_NAME, 4) = '_bin' OR RIGHT(COLLATION_NAME, 3) = '_cs')";

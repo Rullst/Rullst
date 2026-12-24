@@ -113,6 +113,12 @@ pub(super) fn delete_claim_sql(backend: SqlWebhookBackend) -> &'static str {
     }
 }
 
+/// The claim a release on MySQL or MariaDB is about to delete, locked.
+#[cfg(any(feature = "axum", feature = "actix", test))]
+pub(super) fn lock_mysql_claim_sql() -> &'static str {
+    "SELECT accepted_at FROM rullst_webhook_replay_claims WHERE provider = ? AND replay_hash = ? AND accepted_at = ? FOR UPDATE"
+}
+
 pub(super) fn contains_claim_sql(backend: SqlWebhookBackend) -> &'static str {
     match backend {
         SqlWebhookBackend::Postgres => {
