@@ -4667,7 +4667,9 @@ while portability and semantic review remain the model author's responsibility.
 * `where_similar`, L2, cosine and inner-product ordering validate column names,
   reject empty/non-finite vectors and invalid distances, and bind vector and
   distance values. ORDER BY bindings are assembled after WHERE bindings
-  regardless of builder call order.
+  regardless of builder call order. `where_similar` is only a condition: a
+  vector index applies to `order_by_*_distance`/`order_by_inner_product` with a
+  `limit()`, for the operator class of that ordering.
 * A digest-pinned PostgreSQL + pgvector container installs the extension, uses
   a typed vector model and proves L2 threshold/cosine ordering queries. The
   application still owns reviewed migrations, vector dimensions, embedding

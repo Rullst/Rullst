@@ -30,6 +30,10 @@ pub enum SriError {
 }
 
 /// Computes the SHA-384 Subresource Integrity (SRI) hash for a byte slice.
+///
+/// Each call hashes the whole content and counts one signed asset in the
+/// security telemetry, so compute the hash of an asset once, at start-up or on
+/// first use, and not on every page render.
 pub fn compute_sri_hash(content: &[u8]) -> String {
     let mut hasher = Sha384::new();
     hasher.update(content);
@@ -40,6 +44,20 @@ pub fn compute_sri_hash(content: &[u8]) -> String {
 }
 
 /// Generates an HTML `<script>` tag with Subresource Integrity (SRI) attributes.
+///
+/// Call it once per asset and keep the tag: each call hashes the content, and
+/// the `_from_file` variants also read the file, with blocking I/O.
+///
+/// ```rust
+/// use std::sync::LazyLock;
+///
+/// const APP_JS: &[u8] = b"console.log('ready')";
+/// static APP_TAG: LazyLock<String> =
+///     LazyLock::new(|| rullst_security::sri::sri_script_tag("/static/app.js", APP_JS));
+///
+/// // Each render reuses the same tag.
+/// assert!(APP_TAG.contains("integrity=\"sha384-"));
+/// ```
 pub fn sri_script_tag(url: &str, content: &[u8]) -> String {
     let hash = compute_sri_hash(content);
     let escaped_url = rullst_core::html::escape_str(url);
@@ -50,6 +68,8 @@ pub fn sri_script_tag(url: &str, content: &[u8]) -> String {
 }
 
 /// Generates an HTML `<link rel="stylesheet">` tag with Subresource Integrity attributes.
+///
+/// Call it once per asset and keep the tag, as with [`sri_script_tag`].
 pub fn sri_link_tag(url: &str, content: &[u8]) -> String {
     let hash = compute_sri_hash(content);
     let escaped_url = rullst_core::html::escape_str(url);
@@ -60,11 +80,17 @@ pub fn sri_link_tag(url: &str, content: &[u8]) -> String {
 }
 
 /// Reads a bounded local JavaScript asset and emits its SRI-protected tag.
+///
+/// It reads and hashes the file on every call, with blocking I/O: call it once
+/// at start-up and keep the tag, as with [`sri_script_tag`].
 pub fn sri_script_tag_from_file(url: &str, path: impl AsRef<Path>) -> Result<String, SriError> {
     read_bounded_asset(path.as_ref()).map(|content| sri_script_tag(url, &content))
 }
 
 /// Reads a bounded local stylesheet and emits its SRI-protected tag.
+///
+/// It reads and hashes the file on every call, with blocking I/O: call it once
+/// at start-up and keep the tag, as with [`sri_script_tag`].
 pub fn sri_link_tag_from_file(url: &str, path: impl AsRef<Path>) -> Result<String, SriError> {
     read_bounded_asset(path.as_ref()).map(|content| sri_link_tag(url, &content))
 }

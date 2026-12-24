@@ -407,6 +407,11 @@ pub fn generate_builder_struct(
                 self
             }
 
+            /// Keeps rows whose L2 distance (`<->`) to `vector` is below
+            /// `distance`. The condition alone reads every row: pgvector uses
+            /// an HNSW or IVFFlat index only for `ORDER BY` with a `LIMIT`, so
+            /// add `order_by_l2_distance` with the same vector (index operator
+            /// class `vector_l2_ops`) and `limit`.
             pub fn where_similar(mut self, column: &str, vector: Vec<f64>, distance: f64) -> Self {
                 self.reject_skipped_column(column);
                 if let Err(e) = rullst_orm::schema::validate_identifier(column) {
