@@ -2733,7 +2733,8 @@ the same server-authoritative controls.
   hot-reload servers) runs inside the security baseline after the secure
   headers and CORS and before the WAF and CSRF, with the same key
   extractor, health-probe and development-poll exemptions: a request over
-  its budget gets the limiter's `429` without its head or body being
+  its budget gets the limiter's `429` (with `Retry-After` since 13.1.0)
+  without its head or body being
   screened or read, and every request it does not exempt takes a token,
   including those the WAF, CSRF or lifecycle admission then refuse. The key
   extractor therefore runs before the WAF step and CSRF: it no longer sees the request a `MachineRequestVerifier::verify` returned
@@ -5534,6 +5535,18 @@ provider](capital-custom-provider.md)); the
   the ceiling before its /64 takes a key in the per-client table, and is
   counted against the /48 only after its /64 admitted it. Each table holds
   at most 16,384 keys and refuses new keys while full.
+* **`Retry-After` (since 13.1.0):** the `429` of a used-up budget says when
+  that window ends, in whole seconds rounded up; at the /48 ceiling it is the
+  later of the /48 window's end and that of the client's own /64, when that
+  is used up too. A client can still be refused then if others use up a
+  shared budget first. The `429` of a full table has no `Retry-After`,
+  because it ends with another client's window. Core's `Server::rate_limit`
+  and `rullst::rate_limit_middleware` compute it from the refused key's
+  bucket and the refill rate: the seconds until it holds a whole token, at
+  least 1, and no header when it never will (no refill, or a capacity below
+  one token). `RateLimiter::check`, `check_and_consume` and `is_rate_limited`
+  still return only a `bool`; `RedisRateLimiter::check` returns `retry_after`
+  for the application's own response.
 * **Ceiling (configurable since 13.1.0-rc.2):** 480 by default, so an
   application that sets nothing keeps the 13.1.0-rc.1 behaviour. `[security]`
   `rate_limit_ipv6_48_per_minute` in `Rullst.toml` (Core's

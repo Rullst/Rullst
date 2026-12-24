@@ -99,7 +99,9 @@ how, its known limits and what you must still do.
   operator can number many unrelated subscribers out of one, so four /64s at
   their own limit use it up and the other clients of that prefix receive
   `429` until the window ends. A request its own /64 limit refuses is not
-  counted against the /48, so one client cannot use it up alone. The /48
+  counted against the /48, so one client cannot use it up alone. Since 13.1.0
+  the `429` of a used-up budget carries `Retry-After`, the seconds until its
+  window ends; the `429` of a full identity table has none. The /48
   ceiling is the `[security]` setting `rate_limit_ipv6_48_per_minute` (120 to
   4,096, default 480; a `Server` refuses to start outside that range), or
   `PeerRateLimiter::try_with_ipv6_48_per_minute` mounted with
