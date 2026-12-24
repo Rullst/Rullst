@@ -4,9 +4,9 @@ use super::support::{
 };
 use super::support::{http_client, read_json, reject_incomplete_choice};
 use crate::ai::{
-    AiError, AiGuardrails, AiProvider, ChatCompletion, JsonCapability, Message,
-    ProviderCapabilities, StructuredOutputSchema, TokenUsage,
-    guardrails::prepare_messages,
+    AiError, AiProvider, ChatCompletion, JsonCapability, Message, ProviderCapabilities,
+    StructuredOutputSchema, TokenUsage,
+    guardrails::{prepare_messages, prepare_text},
     mock::{self, ProviderMode, reject_mock_credential},
 };
 use async_trait::async_trait;
@@ -134,7 +134,7 @@ impl AiProvider for OpenAiProvider {
     }
 
     async fn chat_with_usage(&self, messages: &[Message]) -> Result<ChatCompletion, AiError> {
-        let messages = prepare_messages(messages)?;
+        let messages = prepare_messages(messages).await?;
         if self.mode.is_mock() {
             let text = mock::chat_response(self.provider_name(), &self.model, &messages);
             return Ok(ChatCompletion::new(text, None));
@@ -148,7 +148,7 @@ impl AiProvider for OpenAiProvider {
     }
 
     async fn prompt_with_image(&self, text: &str, image_bytes: &[u8]) -> Result<String, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         if self.mode.is_mock() {
             return Ok(mock::vision_response(
                 self.provider_name(),
@@ -179,7 +179,7 @@ impl AiProvider for OpenAiProvider {
     }
 
     async fn embed(&self, text: &str) -> Result<Vec<f32>, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         if self.mode.is_mock() {
             return Ok(mock::embedding(&text));
         }
@@ -204,7 +204,7 @@ impl AiProvider for OpenAiProvider {
     }
 
     async fn prompt_json(&self, text: &str) -> Result<String, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         if self.mode.is_mock() {
             return Ok(mock::json_response(
                 self.provider_name(),
@@ -229,7 +229,7 @@ impl AiProvider for OpenAiProvider {
         text: &str,
         schema: &StructuredOutputSchema,
     ) -> Result<String, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         if self.mode.is_mock() {
             return mock::structured_response(schema);
         }

@@ -28,6 +28,7 @@ mod markdown_tests;
 mod messages;
 #[cfg(test)]
 mod messages_tests;
+mod off_worker;
 #[cfg(test)]
 mod property_tests;
 mod remote_images;
@@ -48,7 +49,7 @@ mod unicode;
 #[cfg(test)]
 mod unicode_tests;
 
-pub(crate) use messages::prepare_messages;
+pub(crate) use off_worker::{prepare_messages, prepare_text, read};
 #[cfg(test)]
 pub(crate) use remote_images::MAX_READ_BYTES;
 use remote_images::has_remote_image;
@@ -122,6 +123,12 @@ impl GuardrailReport {
 }
 
 /// Stateless mandatory prompt-injection and PII guardrail pipeline.
+///
+/// Its functions read on the thread that calls them, which takes 0.02
+/// to 0.07 ms per KiB of ordinary text and up to 2 ms per KiB for the slowest
+/// text found. The async calls of this crate read text over 2 KiB on another
+/// thread (since 13.1.0); an async handler that calls these functions with
+/// large texts can use `tokio::task::spawn_blocking`.
 pub struct AiGuardrails;
 
 impl AiGuardrails {

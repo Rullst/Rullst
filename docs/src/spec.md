@@ -5774,6 +5774,29 @@ provider](capital-custom-provider.md)); the
   ISO 3166-2 subdivision code of the built-in table, and one ideographic
   variation selector directly after a CJK unified ideograph (13.1.0-rc.2).
   `rullst-security`'s `LlmFirewall` shares the invisible-character rule.
+* **Large texts leave the async worker (13.1.0):** the async calls of
+  `rullst-ai` (the clients, the built-in providers, the fallback chain, the
+  default methods of `AiProvider`, `StatefulChat`, `RagPipeline` and
+  `AdaptiveAiEvaluator`) read a text over 2 KiB on a thread of its own, not on
+  Tokio's blocking pool, where a caller in `Handle::block_on` could wait for
+  the thread it holds. The verdicts are those of the synchronous check. The
+  messages of a request count together and are read in one hand-over for each
+  pass; a built-in provider's own pass is a second one. At most one reading
+  per available CPU runs at a time in a process; the others wait in arrival
+  order, without a limit of their own: dropping the call, or cancelling a
+  `StreamingAiClient` or an evaluation, ends the wait. A reading whose caller
+  is gone stops before the next message. A reading that does not finish (it
+  panicked) fails the call with `AiError::Other` and nothing is sent. Without
+  a Tokio runtime, or when no thread can be started, the text is read in
+  place. `AiGuardrails::inspect` and `prepare` are synchronous and read on the
+  thread that calls them, whatever the size; so does the check that the
+  service of `make:chat-session` makes before it saves a message. The text a
+  stream delivers is not read by the guardrail.
+  `rullst-security`'s `ai_firewall_middleware` parses and inspects a body
+  over 64 KiB on Tokio's blocking pool, as `RaspSecurityLayer` does: at most
+  one per available CPU at a time (at least two) for both layers together,
+  the others waiting in arrival order without a time limit. A body whose
+  inspection does not finish is refused with `503`.
 * **Automated PII Masking:** Scrubs check-digit-valid CPF/CNPJ numbers (canonical formatted or unformatted), card-like digit runs and email usernames prior to outbound LLM dispatch. Alphanumeric CNPJs and other identifiers are not recognized.
 
 * **Token usage (v13):** `chat_with_usage`/`send_with_usage` return a

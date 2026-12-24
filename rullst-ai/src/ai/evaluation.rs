@@ -1,6 +1,6 @@
 //! Bounded adaptive evaluation orchestration for configured AI providers.
 
-use super::{AiCancellation, AiError, AiGuardrails, AiProvider};
+use super::{AiCancellation, AiError, AiProvider, guardrails::prepare_text};
 mod types;
 
 use types::DecisionKind;
@@ -67,7 +67,12 @@ where
         let mut turn = 1_u8;
         loop {
             validate_prompt(&prompt, self.policy.max_prompt_bytes)?;
-            let guarded_prompt = AiGuardrails::prepare(&prompt);
+            // Outside the turn's deadline: waiting for a busy guardrail says
+            // nothing about the provider.
+            let guarded_prompt = tokio::select! {
+                () = cancellation.cancelled() => return Err(AiEvaluationError::Cancelled),
+                guarded_prompt = prepare_text(&prompt) => guarded_prompt,
+            };
             let call = async {
                 let guarded_prompt = guarded_prompt?;
                 self.provider_client.prompt(&guarded_prompt).await

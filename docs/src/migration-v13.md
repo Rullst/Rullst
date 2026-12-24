@@ -2736,6 +2736,13 @@ Most applications have nothing to change.
   are refused as in 13.0.0, and the two joiners are removed before phrase
   matching, so they cannot split a trigger phrase.
   `LlmFirewall::sanitize_unicode` keeps the accepted characters.
+- **Large prompts leave the async worker.** `rullst-ai` reads text over 2 KiB
+  on a thread of its own and `ai_firewall_middleware` inspects a body over
+  64 KiB on Tokio's blocking pool, with the same verdicts. At most one per
+  available CPU is read at a time in each crate (at least two in
+  `rullst-security`), and further calls wait in arrival order without a time
+  limit. A reading that does not finish returns `AiError::Other`, or `503`
+  from the middleware, instead of a panic in the request's task.
 - **Response DLP masks more.** A database URL password with an apostrophe
   (raw, `&#x27;` or `&#39;`) and a URL whose scheme is not lower-case are now
   masked. Text in which an unquoted database URL without credentials is

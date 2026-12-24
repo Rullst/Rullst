@@ -50,7 +50,7 @@ impl StreamingAiProvider for AnthropicProvider {
     where
         S: AiStreamSink,
     {
-        let messages = prepare_messages(messages)?;
+        let messages = prepare_messages(messages).await?;
         if cancellation.is_cancelled() {
             return Err(AiError::Cancelled);
         }

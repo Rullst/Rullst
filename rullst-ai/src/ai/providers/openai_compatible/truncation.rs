@@ -31,7 +31,7 @@ impl OpenAiCompatibleProvider {
         messages: &[Message],
         mark_truncated: bool,
     ) -> Result<ChatCompletion, AiError> {
-        let messages = prepare_messages(messages)?;
+        let messages = prepare_messages(messages).await?;
         let accept_truncated = mark_truncated && self.truncated_replies;
         if self.mode.is_mock() {
             let text = mock::chat_response(self.provider_name(), &self.model, &messages);

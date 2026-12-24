@@ -77,11 +77,22 @@ async fn the_event_gives_reasons_and_counts_without_text() {
         .await
         .expect("the request goes on");
 
+    // A large history is judged on another thread and reported here.
+    AiClient::new(Echo)
+        .chat()
+        .message(Message::user("word ".repeat(1_000)).stored())
+        .message(Message::assistant(REMOTE_IMAGE).stored())
+        .user("next")
+        .send()
+        .await
+        .expect("the request goes on");
+
     let text = recorder.0.lock().expect("recorder").clone();
     let lines = text.lines().collect::<Vec<_>>();
-    assert_eq!(lines.len(), 2, "events: {text}");
+    assert_eq!(lines.len(), 3, "events: {text}");
     assert!(lines[0].contains("reason=\"data_exfiltration\";replaced=2;"));
     assert!(lines[1].contains("reason=\"system_prompt_leakage\";replaced=1;"));
+    assert!(lines[2].contains("reason=\"data_exfiltration\";replaced=1;"));
     for hidden in ["example.invalid", "secret", "reveal"] {
         assert!(!text.contains(hidden), "events: {text}");
     }
