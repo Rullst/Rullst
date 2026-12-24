@@ -352,9 +352,11 @@ fn verify_backend(database: &str, url: Option<&str>) {
             .expect("AI registry")
             .contains("pub mod chat_service;")
     );
+    // The tests of this file share a target directory and may run together.
+    let contract = format!("chat_contract_{database}");
     fs::create_dir_all(project.join("src/bin")).expect("contract bin directory");
     fs::write(
-        project.join("src/bin/chat_contract.rs"),
+        project.join(format!("src/bin/{contract}.rs")),
         contract_source(database, url),
     )
     .expect("write generated chat runtime contract");
@@ -390,7 +392,7 @@ fn verify_backend(database: &str, url: Option<&str>) {
     let runtime = run(
         Command::new("cargo")
             .current_dir(&project)
-            .args(["run", "--quiet", "--bin", "chat_contract"])
+            .args(["run", "--quiet", "--bin", &contract])
             .env("CARGO_TARGET_DIR", workspace.join("target"))
             .env("CARGO_NET_OFFLINE", "true"),
         "run generated chat-memory runtime contract",
