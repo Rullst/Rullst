@@ -5416,7 +5416,9 @@ provider](capital-custom-provider.md)); the
   first factor: the generated sign-ins hand it to `second_step_at(id, epoch,
   target)`. `second_step(id, target)` reads the current epoch; it stays for
   the hooks earlier CLIs wrote and for the authentication contract, which has
-  no session epoch and so does not get this last check. A statement that the
+  no session epoch and so does not get this last check, unless the application
+  adds one to `ContractAccount` and to the `Account` of
+  `src/controllers/mfa/account.rs`, which since 13.1.0 compares it. A statement that the
   database undid to end a deadlock or a serialization conflict (SQLSTATE
   `40001` or `40P01`) runs once more, and no other failure is repeated, so an
   attempt is counted once.

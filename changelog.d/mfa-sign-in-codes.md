@@ -12,3 +12,7 @@
   rullst upgrade` reports it (`V13-MFA-STEP-UP-SHARE` for the CLI of
   13.1.0-rc.2, `V13-MFA-ATTEMPT-LIMIT` for earlier ones), and the migration
   guide lists what to change by hand.
+- With the authentication contract, the second step that `make:mfa` generates
+  can now end at a password change: its `sign_in_cookie` compares the epoch of
+  the account. The contract still has none by default; the CLI reference shows
+  the two lines that add yours. New projects only.

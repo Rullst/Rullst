@@ -1793,7 +1793,8 @@ e-mail needs no second factor), after which the used-up codes last at most five
 more minutes. A
 password change or reset, and "sign out everywhere", after that row was read
 end the second step (not with the authentication contract, which has no session
-epoch: its sign-ins call `second_step(account_id, target)`). When the database
+epoch unless you [add one](#session-epoch-with-the-authentication-contract): its
+sign-ins call `second_step(account_id, target)`). When the database
 undoes a statement to end a deadlock or a serialization conflict, it runs once
 more; a code is still counted once. The log line carries only the SQLSTATE.
 Turning the factor on
@@ -1861,6 +1862,19 @@ calls and names any that are missing. Every error type only needs
 [Rullst Auth](crates/auth.md#authentication-contract-for-generators) shows a
 complete version over an ORM `User` with a `session_epoch` column and the
 `rullst_session` cookie.
+
+<a id="session-epoch-with-the-authentication-contract"></a>
+
+`ContractAccount` has no session epoch, so a second sign-in step that is
+waiting for its code when the password changes can still finish, for at most
+five minutes and only with a valid code. To end it at once, give the account a
+number that a password change and `end_sessions` advance: add it to
+`ContractAccount` (for example `pub session_epoch: i64`) and, since 13.1.0,
+change `epoch: 0` to `epoch: account.session_epoch` in
+`src/controllers/mfa/account.rs`. The generated `sign_in_cookie` there then
+issues no session when it changed. A password that changes between your check
+of the old one and the call of `second_step` is noticed only when your handler
+calls `second_step_at` with the epoch of the row it checked.
 
 What changes with the contract: the generators do not edit the application's
 router, sign-in handler or sign-in page; they print the routes to mount, the
