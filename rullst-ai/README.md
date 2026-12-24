@@ -486,6 +486,8 @@ and every tenant-scoped MySQL/MariaDB statement also compares the key
 byte-exactly. An in-memory SQLite URL (`sqlite::memory:` or `mode=memory`)
 keeps one pooled connection for the pool's lifetime, because a replacement
 connection would open an empty database; its history is still lost on restart.
+`connect` opens a pool that survives cancelled calls on MySQL and MariaDB; a pool
+of your own needs the release hook described at `SqlChatMemory::from_pool`.
 
 ```rust,no_run
 # use rullst_ai::{AiClient, ChatMemoryConfig, ConversationId, SqlChatMemory, StatefulChat, providers::openai::OpenAiProvider};

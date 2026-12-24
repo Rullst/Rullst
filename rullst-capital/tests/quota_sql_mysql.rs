@@ -56,6 +56,7 @@ async fn calls_at_once_are_exact_on_mysql_8_4() {
         .await
         .expect("MySQL port");
     let url = format!("mysql://root@{host}:{port}/test");
+    quota_sql_live_support::cancelled_calls::exercise(&url).await;
     quota_sql_live_support::contention::exercise_quota(&url, SqlQuotaBackend::Mysql).await;
     #[cfg(all(feature = "webhook-sql", feature = "axum"))]
     quota_sql_live_support::webhook_contention::exercise(&url).await;
