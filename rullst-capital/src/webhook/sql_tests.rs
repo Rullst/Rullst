@@ -162,6 +162,19 @@ async fn sqlite_expiry_and_configuration_drift_are_explicit() {
         drifted.prepare_schema().await,
         Err(CapitalError::WebhookReplayConfigurationDrift)
     );
+    // A claim checks the profile too, for a store that never prepared it.
+    assert_eq!(
+        drifted.check_and_record_event_key("stripe", "evt_1").await,
+        Err(CapitalError::WebhookReplayConfigurationDrift)
+    );
+    rullst_orm::sqlx::query("DELETE FROM rullst_webhook_replay_config")
+        .execute(&store.pool)
+        .await
+        .expect("remove the profile");
+    assert_eq!(
+        store.check_and_record_event_key("stripe", "evt_1").await,
+        Err(CapitalError::WebhookReplayCorruptState)
+    );
     store.close().await;
 }
 
