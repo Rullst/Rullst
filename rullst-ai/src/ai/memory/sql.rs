@@ -31,7 +31,9 @@ fn pings_idle_connections(backend: SqlChatBackend) -> bool {
 fn apply_liveness(options: AnyPoolOptions, ping_idle: bool) -> AnyPoolOptions {
     let options = options.test_before_acquire(false);
     if ping_idle {
-        options.before_acquire(|connection, metadata| {
+        // A call cancelled on MySQL or MariaDB can leave its connection out of
+        // step with the server; the hook closes it instead of waiting for ever.
+        rullst_orm::__settle_on_release(options).before_acquire(|connection, metadata| {
             Box::pin(async move {
                 Ok(keep_if_healthy(metadata.idle_for, async {
                     Connection::ping(connection).await.is_ok()
@@ -112,6 +114,12 @@ impl SqlChatMemory {
     }
 
     /// Wraps an application-created Any pool with an explicit matching dialect.
+    ///
+    /// Give a MySQL or MariaDB pool the release hook that [`Self::connect`] and `Orm::init*`
+    /// install, or use the pool of `Orm::pool()`: an `after_release` that runs
+    /// `sqlx::Connection::flush` under a time limit and returns its error. Without
+    /// it, a call cancelled at the wrong moment (a request that timed out, for
+    /// example) can leave its connection waiting for ever, and the pool runs out.
     pub fn from_pool(pool: AnyPool, backend: SqlChatBackend, config: ChatMemoryConfig) -> Self {
         Self {
             pool,

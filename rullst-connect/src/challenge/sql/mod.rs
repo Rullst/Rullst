@@ -132,6 +132,11 @@ pub struct SqlChallengeStore<DB: ChallengeDatabase> {
 impl<DB: ChallengeDatabase> SqlChallengeStore<DB> {
     /// Prepares the table on `pool` and returns a store holding at most
     /// `max_entries` (1 to 1,000,000) live challenges.
+    ///
+    /// A MySQL or MariaDB pool needs an `after_release` hook that runs
+    /// `sqlx::Connection::flush` under a time limit and returns its error, as a
+    /// pool of `Orm::init*` has. Without it, a call cancelled at the wrong moment
+    /// can leave its connection waiting for ever, and the pool runs out.
     pub async fn open(pool: Pool<DB>, max_entries: u32) -> Result<Self, ChallengeError> {
         if !(1..=MAX_SQL_ENTRIES).contains(&max_entries) {
             return Err(ChallengeError::Invalid("entry limit"));

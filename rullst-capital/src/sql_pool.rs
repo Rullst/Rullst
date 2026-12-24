@@ -1,4 +1,4 @@
-//! SQLx pool liveness settings shared by `quota-sql` and `webhook-sql`.
+//! SQLx pool settings shared by `quota-sql` and `webhook-sql`.
 
 use rullst_orm::sqlx::{Connection, any::AnyPoolOptions};
 use std::time::Duration;
@@ -17,7 +17,9 @@ async fn keep_if_healthy(
 pub(crate) fn apply_liveness(options: AnyPoolOptions, ping_idle: bool) -> AnyPoolOptions {
     let options = options.test_before_acquire(false);
     if ping_idle {
-        options.before_acquire(|connection, metadata| {
+        // A call cancelled on MySQL or MariaDB can leave its connection out of
+        // step with the server; the hook closes it instead of waiting for ever.
+        rullst_orm::__settle_on_release(options).before_acquire(|connection, metadata| {
             Box::pin(async move {
                 Ok(keep_if_healthy(metadata.idle_for, async {
                     Connection::ping(connection).await.is_ok()

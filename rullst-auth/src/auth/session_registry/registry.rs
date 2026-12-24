@@ -205,6 +205,11 @@ impl<DB: SessionDatabase> SessionRegistry<DB> {
     /// The registry over `pool`, whose table must exist: nothing is
     /// created. Fails with [`Unavailable`](SessionRegistryError::Unavailable)
     /// when the table is missing or the database does not answer.
+    ///
+    /// A MySQL or MariaDB pool needs an `after_release` hook that runs
+    /// `sqlx::Connection::flush` under a time limit and returns its error, as a
+    /// pool of `Orm::init*` has. Without it, a call cancelled at the wrong moment
+    /// can leave its connection waiting for ever, and the pool runs out.
     pub async fn connect(pool: Pool<DB>) -> Result<Self, SessionRegistryError> {
         bounded(DB::probe(&pool)).await?;
         Ok(Self { pool })

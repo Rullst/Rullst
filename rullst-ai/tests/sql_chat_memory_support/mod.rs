@@ -6,6 +6,8 @@ use rullst_ai::{
 use rullst_core::security::TenantContext;
 
 mod cancelled_begin;
+#[allow(dead_code)] // Used by the MySQL and MariaDB matrix binaries only.
+pub mod cancelled_calls;
 
 pub fn handle_container_start_error(provider: &str, error: impl std::fmt::Display) {
     if std::env::var("RULLST_REQUIRE_TESTCONTAINERS").as_deref() == Ok("true") {

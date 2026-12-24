@@ -51,6 +51,7 @@ async fn contention_on(tag: &str) {
         .await
         .expect("MariaDB port");
     let url = format!("mysql://root@{host}:{port}/test");
+    quota_sql_live_support::cancelled_calls::exercise(&url).await;
     quota_sql_live_support::contention::exercise_quota(&url, SqlQuotaBackend::Mysql).await;
     #[cfg(all(feature = "webhook-sql", feature = "axum"))]
     quota_sql_live_support::webhook_contention::exercise(&url).await;
