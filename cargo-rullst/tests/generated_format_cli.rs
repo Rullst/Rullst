@@ -209,3 +209,62 @@ fn the_migration_index_is_formatted_for_any_number_of_migrations() {
         }
     }
 }
+
+/// Rewrites every Rust source below `directory` with CRLF.
+fn use_crlf(directory: &Path) {
+    for entry in fs::read_dir(directory).expect("source directory") {
+        let path = entry.expect("source entry").path();
+        if path.is_dir() {
+            use_crlf(&path);
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            let text = fs::read_to_string(&path).expect("source");
+            let text = text.replace("\r\n", "\n").replace('\n', "\r\n");
+            fs::write(&path, text).expect("CRLF source");
+        }
+    }
+}
+
+/// A Windows checkout with `core.autocrlf`: the files that had CRLF keep it,
+/// also where a generator added lines, and the project stays formatted.
+#[test]
+fn a_crlf_project_stays_formatted_and_keeps_its_line_endings() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    rullst(
+        directory.path(),
+        &[
+            "new",
+            "windows",
+            "--default",
+            "--skip-initial-migration",
+            "--vcs",
+            "none",
+            "--database",
+            "sqlite",
+        ],
+    );
+    let project = directory.path().join("windows");
+    rullst(&project, &["make:controller", "First"]);
+    use_crlf(&project.join("src"));
+    assert_eq!(unformatted(&project), None, "the CRLF project itself");
+    for command in [
+        &["make:controller", "Second"][..],
+        &["make:migration", "create_logs"],
+        &["make:resource", LONG],
+        &["make:chat-session"],
+        &["auth"],
+        &["make:mfa"],
+        &["make:jwt"],
+    ] {
+        rullst(&project, command);
+        assert_eq!(unformatted(&project), None, "{command:?}");
+        for file in ["main.rs", "controllers/mod.rs", "migrations/mod.rs"] {
+            let text = fs::read_to_string(project.join("src").join(file)).expect(file);
+            assert!(!text.is_empty(), "{command:?}: {file}");
+            assert_eq!(
+                text.matches('\n').count(),
+                text.matches("\r\n").count(),
+                "{command:?}: {file}"
+            );
+        }
+    }
+}

@@ -56,9 +56,12 @@ pub(crate) fn render(
                 let text = if declared { "" } else { &declarations };
                 let mut range = range;
                 let rest = existing.get(range.end..).unwrap_or_default();
-                if declarations.is_empty() && rest.starts_with('\n') {
+                if declarations.is_empty() {
                     // The blank line after them goes with the last one.
-                    range.end += 1;
+                    range.end += ["\r\n", "\n"]
+                        .iter()
+                        .find(|end| rest.starts_with(**end))
+                        .map_or(0, |end| end.len());
                 }
                 edits.push((range, text.to_owned()));
                 declared = true;

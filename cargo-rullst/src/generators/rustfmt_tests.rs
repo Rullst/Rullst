@@ -286,6 +286,30 @@ mod stubs {
     }
 
     #[test]
+    fn a_rustfmt_that_hung_is_not_waited_for_again() {
+        let stub = Stub::new("exec sleep 30");
+        assert!(formatted_with(stub.program.as_os_str(), SOURCE, SHORT).is_err());
+        let mut batch = Batch::with_program(stub.program.as_os_str(), TIMEOUT);
+        assert_eq!(batch.format(SOURCE.to_owned()), SOURCE);
+        assert!(matches!(batch.problem(), Some(FormatError::TimedOut(_))));
+        assert_eq!(stub.starts(), 1);
+    }
+
+    #[test]
+    fn a_rustfmt_that_prints_nothing_does_not_empty_a_source() {
+        for body in ["cat > /dev/null", "cat > /dev/null; echo"] {
+            let stub = Stub::new(body);
+            let mut batch = Batch::with_program(stub.program.as_os_str(), TIMEOUT);
+            assert_eq!(batch.format(SOURCE.to_owned()), SOURCE);
+            assert!(
+                matches!(batch.problem(), Some(FormatError::Failed(reason)) if reason == "it printed nothing")
+            );
+            // Nothing in, nothing out is not a failure.
+            assert!(formatted_with(stub.program.as_os_str(), "\n", TIMEOUT).is_ok());
+        }
+    }
+
+    #[test]
     fn a_batch_keeps_formatting_after_one_refused_source() {
         let stub = Stub::new("cat > /dev/null\nexit 1");
         let mut batch = Batch::with_program(stub.program.as_os_str(), TIMEOUT);

@@ -9,11 +9,12 @@
 #[cfg(unix)]
 use super::dev::process::configure_group;
 use super::dev::process::group::ProcessGroup;
-use std::ffi::OsStr;
+use std::collections::BTreeSet;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::mpsc;
+use std::sync::{Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -70,12 +71,33 @@ pub(crate) fn formatted(source: &str) -> Result<String, FormatError> {
     formatted_with(OsStr::new("rustfmt"), source, TIMEOUT)
 }
 
+/// Programs that hung: a command waits for one only once, also when it
+/// formats in more than one place.
+static HUNG: Mutex<BTreeSet<OsString>> = Mutex::new(BTreeSet::new());
+
 /// [`formatted`] with another program and time limit (the tests use stubs).
 pub(crate) fn formatted_with(
     program: &OsStr,
     source: &str,
     timeout: Duration,
 ) -> Result<String, FormatError> {
+    let hung = || HUNG.lock().unwrap_or_else(PoisonError::into_inner);
+    if hung().contains(program) {
+        return Err(FormatError::TimedOut(timeout));
+    }
+    let result = run_rustfmt(program, source, timeout);
+    if matches!(result, Err(FormatError::TimedOut(_))) {
+        hung().insert(program.to_owned());
+    }
+    let text = result?;
+    // A broken rustfmt or wrapper must not empty a file.
+    if text.trim().is_empty() && !source.trim().is_empty() {
+        return Err(FormatError::Failed("it printed nothing".to_owned()));
+    }
+    Ok(text)
+}
+
+fn run_rustfmt(program: &OsStr, source: &str, timeout: Duration) -> Result<String, FormatError> {
     let mut command = Command::new(program);
     command
         .args([
@@ -327,7 +349,7 @@ fn received<T>(
 /// hangs once, the remaining files are written as rendered without starting
 /// it again, and [`Self::problem`] reports the first reason, once.
 pub(crate) struct Batch {
-    program: std::ffi::OsString,
+    program: OsString,
     timeout: Duration,
     unavailable: bool,
     problem: Option<FormatError>,

@@ -4,8 +4,10 @@
 //! The files are compared before and after the generator. A new file is
 //! formatted. A file the project already had is formatted only when it was
 //! formatted before the command changed it: the application's own layout is
-//! never rewritten around an inserted line.
+//! never rewritten around an inserted line. A file whose lines all ended with
+//! CRLF keeps that ending.
 
+use super::output_guard::write_output;
 use super::rustfmt::Batch;
 use super::source_walk::rust_sources;
 use colored::*;
@@ -54,14 +56,27 @@ fn contents(roots: &[&Path]) -> BTreeMap<PathBuf, String> {
 
 fn format_changed(roots: &[&Path], before: &BTreeMap<PathBuf, String>, rustfmt: &mut Batch) {
     for (path, written) in contents(roots) {
-        match before.get(&path) {
-            Some(old) if *old == written => continue,
-            Some(old) if !old.trim().is_empty() && !rustfmt.is_formatted(old) => continue,
-            _ => {}
+        let old = before.get(&path).map_or("", String::as_str);
+        if old == written {
+            continue;
         }
-        let text = rustfmt.format(written.clone());
+        // rustfmt prints LF, so it reads and is compared with LF; the file
+        // keeps the line ending it had.
+        let crlf = is_crlf(old);
+        let mut text = with_lf(&written);
+        if old.trim().is_empty()
+            || (crlf || !old.contains("\r\n")) && rustfmt.is_formatted(&with_lf(old))
+        {
+            text = rustfmt.format(text);
+        } else if !crlf {
+            continue;
+        }
+        if crlf {
+            text = text.replace('\n', "\r\n");
+        }
+        // Atomic, so an interrupted command leaves the generated file whole.
         if text != written
-            && let Err(error) = fs::write(&path, text)
+            && let Err(error) = write_output(&path, text.as_bytes(), true)
         {
             eprintln!(
                 "{} was generated but could not be formatted: {error}",
@@ -69,6 +84,16 @@ fn format_changed(roots: &[&Path], before: &BTreeMap<PathBuf, String>, rustfmt: 
             );
         }
     }
+}
+
+/// Whether every line of `text` ends with CRLF.
+fn is_crlf(text: &str) -> bool {
+    let lines = text.matches('\n').count();
+    lines > 0 && text.matches("\r\n").count() == lines
+}
+
+fn with_lf(text: &str) -> String {
+    text.replace("\r\n", "\n")
 }
 
 #[cfg(test)]

@@ -6458,6 +6458,22 @@ mount the console; their behaviour is unchanged.
 
 ## 🔄 12. Assisted Framework Upgrade Contract
 
+### 11.4. Formatting and Checks of Generated Projects (13.1.0)
+
+* `auth`, `generate:models` and the `make:*` commands leave the Rust they wrote
+  under `src/`, `tests/` and an `--output` directory as `rustfmt` prints it.
+  A new or empty file is formatted. An existing file is formatted only when it
+  was formatted before the command; its line ending is kept when every line
+  ended with CRLF. `get_migrations()` in `src/migrations/mod.rs` is always
+  generated and formatted.
+* Without `rustfmt`, or when it fails, prints nothing or runs for more than 10
+  seconds, the files stay as rendered, the command says so once and succeeds.
+* `cargo rullst doctor` reports unset `NEXUS_ADMIN_USERNAME` and
+  `NEXUS_ADMIN_PASSWORD` as a note when both are unset and the project's
+  environment is explicitly development or test, and as a warning otherwise.
+
+---
+
 `cargo rullst upgrade` is the canonical application-upgrade boundary. It is an
 assistant, not a claim that compilation proves production compatibility.
 

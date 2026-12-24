@@ -66,3 +66,25 @@ fn a_missing_rustfmt_leaves_the_files_as_written_and_is_reported() {
         assert!(!rustfmt.is_formatted(FORMATTED));
     }
 }
+
+/// A Windows checkout: rustfmt accepts CRLF, and generators add LF lines.
+#[test]
+fn a_crlf_file_is_formatted_and_keeps_its_line_ending() {
+    let mut rustfmt = Batch::new();
+    let added = "fn a() {}\r\nfn b(){}\n";
+    assert_eq!(
+        passed(Some("fn a() {}\r\n"), added, &mut rustfmt),
+        "fn a() {}\r\nfn b() {}\r\n"
+    );
+    // Its own layout is kept, and so is its ending.
+    assert_eq!(
+        passed(Some("fn a()  {}\r\n"), added, &mut rustfmt),
+        "fn a() {}\r\nfn b(){}\r\n"
+    );
+    // Both endings already: rustfmt would change it, so it is left alone.
+    let mixed = "fn a() {}\r\nfn c() {}\n";
+    assert_eq!(passed(Some(mixed), added, &mut rustfmt), added);
+    // A new file is written with LF, whatever rustfmt read.
+    assert_eq!(passed(None, "fn a(){}\r\n", &mut rustfmt), "fn a() {}\n");
+    assert!(rustfmt.problem().is_none());
+}

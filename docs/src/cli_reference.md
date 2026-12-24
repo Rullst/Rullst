@@ -977,7 +977,8 @@ Since 13.1.0, the Rust that `auth`, `generate:models` and the `make:*` commands
 write is formatted with the installed `rustfmt`, so a project that passed
 `cargo fmt --check` still passes it right after the command. A file the project
 already had is formatted only when it was formatted before the command;
-otherwise the command adds its lines and leaves the layout alone. Without
+otherwise the command adds its lines and leaves the layout alone. A file whose
+lines end with CRLF keeps that ending. Without
 `rustfmt` the files are written as rendered and the command says so.
 
 `auth` and the generators for chat, billing, mail, workers and IoT enable the
