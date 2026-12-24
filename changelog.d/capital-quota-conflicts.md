@@ -12,3 +12,7 @@
 - On MySQL and MariaDB, `QuotaError::LimitExceeded` could report as `used` the
   count from before concurrent reservations, even `0` for an exhausted limit.
   It now reports the count that refused the reservation.
+- `SqlWebhookReplayStore` (feature `webhook-sql`) repeats its own claim and the
+  release of a claim in the same way. With webhooks arriving at once, MySQL or
+  MariaDB could rarely refuse the release that follows a failed handler; the
+  provider's retry was then refused as a replay, and the event was lost.

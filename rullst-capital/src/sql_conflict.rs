@@ -1,10 +1,9 @@
 //! Repeats a MySQL/MariaDB transaction that the server refused because of a
-//! concurrent one, as `rullst-connect`'s `SqlChallengeStore` does.
+//! concurrent one, for `quota-sql` and `webhook-sql`, as `rullst-connect`'s
+//! `SqlChallengeStore` does.
 //!
-//! Only transactions that the store opens itself are repeated: a caller's own
-//! transaction holds statements the store does not know. The webhook replay
-//! store needs none of this: its transactions first lock one configuration
-//! row, before any read that opens a snapshot, so they run one at a time.
+//! Only transactions that a store opens itself are repeated: a caller's own
+//! transaction holds statements the store does not know.
 
 use rullst_orm::sqlx::{self, Any, Transaction};
 
@@ -14,7 +13,7 @@ const ATTEMPTS: u32 = 10;
 /// How an attempt after a conflict begins. The first one uses the server's
 /// default, normally `REPEATABLE READ`, where MariaDB refuses rows newer than
 /// the transaction's first read; without that, repeated transactions wait for
-/// each other's row locks instead. The store decides with conditional updates
+/// each other's row locks instead. The stores decide with conditional updates
 /// and unique keys, never with an earlier read, so both levels are exact.
 const BEGIN_AGAIN: &str =
     "SET TRANSACTION ISOLATION LEVEL READ COMMITTED; START TRANSACTION READ WRITE";
@@ -30,7 +29,7 @@ const NEEDS_DEFAULT_ISOLATION: u16 = 1665;
 
 /// Why one attempt failed.
 #[derive(Debug)]
-pub(super) enum Failure<E> {
+pub(crate) enum Failure<E> {
     Conflict(E),
     /// The server does not log changes made at the attempt's isolation level.
     Isolation(E),
@@ -40,7 +39,7 @@ pub(super) enum Failure<E> {
 impl<E> Failure<E> {
     /// Maps the failure of a statement inside the transaction to `error`;
     /// `mysql` is true on MySQL and MariaDB, the only servers repeated here.
-    pub(super) fn during(mysql: bool, error: E) -> impl FnOnce(sqlx::Error) -> Self {
+    pub(crate) fn during(mysql: bool, error: E) -> impl FnOnce(sqlx::Error) -> Self {
         move |cause| {
             let number = cause
                 .as_database_error()
@@ -58,7 +57,7 @@ impl<E> Failure<E> {
         }
     }
 
-    pub(super) fn into_error(self) -> E {
+    pub(crate) fn into_error(self) -> E {
         match self {
             Self::Conflict(error) | Self::Isolation(error) | Self::Other(error) => error,
         }
@@ -86,7 +85,7 @@ fn server_number(text: &str) -> Option<u16> {
 /// done twice; one whose commit or rollback failed is never repeated. A
 /// server that refuses [`BEGIN_AGAIN`]'s isolation level gets the remaining
 /// attempts at its own.
-pub(super) async fn repeat_conflicts<T, E, F>(
+pub(crate) async fn repeat_conflicts<T, E, F>(
     mut attempt: impl FnMut(Option<&'static str>) -> F,
 ) -> Result<T, E>
 where
@@ -114,7 +113,7 @@ where
 /// Commits after a success and rolls back after a failure. When either fails,
 /// what the server kept is unknown and `unavailable` is returned, which
 /// [`repeat_conflicts`] does not repeat.
-pub(super) async fn finish<T, E>(
+pub(crate) async fn finish<T, E>(
     transaction: Transaction<'static, Any>,
     result: Result<T, Failure<E>>,
     unavailable: E,
@@ -131,5 +130,5 @@ pub(super) async fn finish<T, E>(
 }
 
 #[cfg(test)]
-#[path = "conflict_tests.rs"]
+#[path = "sql_conflict_tests.rs"]
 mod tests;

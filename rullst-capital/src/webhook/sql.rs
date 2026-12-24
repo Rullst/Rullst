@@ -2,7 +2,8 @@
 
 use super::{event_key_hash, payload_key, validate_replay_event_key, validate_replay_provider};
 use crate::CapitalError;
-use rullst_orm::sqlx::{Any, AnyPool, Row, Transaction, any::AnyPoolOptions};
+use crate::sql_conflict::{Failure, finish, repeat_conflicts};
+use rullst_orm::sqlx::{self, Any, AnyPool, Row, Transaction, any::AnyPoolOptions};
 use std::time::Duration;
 
 mod statements;
@@ -34,6 +35,12 @@ pub enum SqlWebhookBackend {
 /// retained until their configured TTL expires; reaching capacity fails closed
 /// instead of evicting a still-active replay proof. Expiry uses the selected
 /// database's transaction-time clock rather than an individual process clock.
+///
+/// A claim of the store's own transaction, and the release of a claim, are
+/// repeated at most nine times when MySQL or MariaDB refuses them because of a
+/// concurrent transaction. In a transaction from [`Self::begin`] that refusal
+/// is [`CapitalError::WebhookReplayStoreUnavailable`]: roll back and run the
+/// whole transaction again.
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct SqlWebhookReplayStore {
@@ -131,7 +138,14 @@ impl SqlWebhookReplayStore {
     /// Fails with [`CapitalError::WebhookReplayStoreUnavailable`] when no
     /// connection is available or the database refuses to begin.
     pub async fn begin(&self) -> Result<Transaction<'static, Any>, CapitalError> {
-        rullst_orm::__begin_on(&self.pool)
+        self.begin_with(None).await
+    }
+
+    async fn begin_with(
+        &self,
+        statement: Option<&'static str>,
+    ) -> Result<Transaction<'static, Any>, CapitalError> {
+        rullst_orm::__begin_on_with(&self.pool, statement)
             .await
             .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)
     }
@@ -187,13 +201,10 @@ impl SqlWebhookReplayStore {
         provider: &str,
         payload: &[u8],
     ) -> Result<(String, u64), CapitalError> {
-        let mut transaction = self.begin().await?;
-        let accepted_at = self.database_timestamp(&mut transaction).await?;
-        let result = self
-            .check_and_record_at(&mut transaction, provider, payload, accepted_at)
-            .await;
-        finish_transaction(transaction, result).await?;
-        Ok((payload_key(provider, payload), accepted_at))
+        validate_payload(provider, payload)?;
+        let key = payload_key(provider, payload);
+        let accepted_at = self.record_key(provider, &key).await?;
+        Ok((key, accepted_at))
     }
 
     /// Deletes the claim of `key` recorded at `accepted_at`; a later claim of
@@ -205,14 +216,19 @@ impl SqlWebhookReplayStore {
         key: &str,
         accepted_at: u64,
     ) -> Result<(), CapitalError> {
-        rullst_orm::sqlx::query(delete_claim_sql(self.backend))
-            .bind(provider)
-            .bind(key)
-            .bind(to_i64(accepted_at)?)
-            .execute(&self.pool)
-            .await
-            .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)?;
-        Ok(())
+        let accepted_at = to_i64(accepted_at)?;
+        // One statement that commits by itself: only a deadlock can refuse it.
+        repeat_conflicts(|_| async {
+            sqlx::query(delete_claim_sql(self.backend))
+                .bind(provider)
+                .bind(key)
+                .bind(accepted_at)
+                .execute(&self.pool)
+                .await
+                .map_err(self.during())?;
+            Ok(())
+        })
+        .await
     }
 
     /// Persists a replay claim in a caller-owned transaction.
@@ -228,9 +244,11 @@ impl SqlWebhookReplayStore {
         provider: &str,
         payload: &[u8],
     ) -> Result<(), CapitalError> {
-        let accepted_at = self.database_timestamp(transaction).await?;
-        self.check_and_record_at(transaction, provider, payload, accepted_at)
+        validate_payload(provider, payload)?;
+        self.record_key_in(transaction, provider, &payload_key(provider, payload))
             .await
+            .map(|_| ())
+            .map_err(Failure::into_error)
     }
 
     /// Atomically persists a provider's stable semantic event identifier.
@@ -245,12 +263,7 @@ impl SqlWebhookReplayStore {
         validate_replay_provider(provider)?;
         validate_replay_event_key(event_key)?;
         let key = event_key_hash(provider, event_key);
-        let mut transaction = self.begin().await?;
-        let accepted_at = self.database_timestamp(&mut transaction).await?;
-        let result = self
-            .check_and_record_key_at(&mut transaction, provider, &key, accepted_at)
-            .await;
-        finish_transaction(transaction, result).await
+        self.record_key(provider, &key).await.map(|_| ())
     }
 
     /// Persists a stable provider event ID with domain effects in one
@@ -263,46 +276,63 @@ impl SqlWebhookReplayStore {
     ) -> Result<(), CapitalError> {
         validate_replay_provider(provider)?;
         validate_replay_event_key(event_key)?;
-        let accepted_at = self.database_timestamp(transaction).await?;
-        self.check_and_record_key_at(
+        self.record_key_in(transaction, provider, &event_key_hash(provider, event_key))
+            .await
+            .map(|_| ())
+            .map_err(Failure::into_error)
+    }
+
+    /// Records the claim of `key` in the store's own transaction, which is
+    /// repeated while the server refuses it because of a concurrent one.
+    /// Returns the claim's database timestamp.
+    async fn record_key(&self, provider: &str, key: &str) -> Result<u64, CapitalError> {
+        repeat_conflicts(|begin_statement| self.record_key_once(begin_statement, provider, key))
+            .await
+    }
+
+    async fn record_key_once(
+        &self,
+        begin_statement: Option<&'static str>,
+        provider: &str,
+        key: &str,
+    ) -> Result<u64, Failure<CapitalError>> {
+        let mut transaction = self.begin_with(begin_statement).await?;
+        let result = self.record_key_in(&mut transaction, provider, key).await;
+        finish(
             transaction,
-            provider,
-            &event_key_hash(provider, event_key),
-            accepted_at,
+            result,
+            CapitalError::WebhookReplayStoreUnavailable,
         )
         .await
     }
 
-    async fn check_and_record_at(
+    /// Reports a failed statement, and whether the transaction may be repeated.
+    fn during(&self) -> impl FnOnce(sqlx::Error) -> Failure<CapitalError> + use<> {
+        Failure::during(
+            self.backend == SqlWebhookBackend::Mysql,
+            CapitalError::WebhookReplayStoreUnavailable,
+        )
+    }
+
+    async fn record_key_in(
         &self,
         transaction: &mut Transaction<'_, Any>,
         provider: &str,
-        payload: &[u8],
-        accepted_at: u64,
-    ) -> Result<(), CapitalError> {
-        validate_replay_provider(provider)?;
-        if payload.is_empty() || payload.len() > super::MAX_WEBHOOK_PAYLOAD_BYTES {
-            return Err(CapitalError::ConfigurationError(
-                "Webhook replay payload must contain 1 byte through the configured body limit"
-                    .to_string(),
-            ));
-        }
-        self.check_and_record_key_at(
-            transaction,
-            provider,
-            &payload_key(provider, payload),
-            accepted_at,
-        )
-        .await
+        key: &str,
+    ) -> Result<u64, Failure<CapitalError>> {
+        let accepted_at = self.database_timestamp(transaction).await?;
+        self.record_key_at(transaction, provider, key, accepted_at)
+            .await?;
+        Ok(accepted_at)
     }
 
-    async fn check_and_record_key_at(
+    async fn record_key_at(
         &self,
         transaction: &mut Transaction<'_, Any>,
         provider: &str,
         key: &str,
         accepted_at: u64,
-    ) -> Result<(), CapitalError> {
+    ) -> Result<(), Failure<CapitalError>> {
         self.lock_and_validate_profile(transaction).await?;
 
         let accepted_at = to_i64(accepted_at)?;
@@ -313,7 +343,7 @@ impl SqlWebhookReplayStore {
             .bind(accepted_at)
             .execute(&mut **transaction)
             .await
-            .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)?;
+            .map_err(self.during())?;
 
         let already_present =
             rullst_orm::sqlx::query_scalar::<_, i64>(contains_claim_sql(self.backend))
@@ -321,20 +351,20 @@ impl SqlWebhookReplayStore {
                 .bind(key)
                 .fetch_optional(&mut **transaction)
                 .await
-                .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)?
+                .map_err(self.during())?
                 .is_some();
         if already_present {
-            return Err(CapitalError::WebhookReplay(key.to_string()));
+            return Err(CapitalError::WebhookReplay(key.to_string()).into());
         }
 
         let active = rullst_orm::sqlx::query_scalar::<_, i64>(active_count_sql())
             .fetch_one(&mut **transaction)
             .await
-            .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)?;
+            .map_err(self.during())?;
         let active =
             usize::try_from(active).map_err(|_| CapitalError::WebhookReplayCorruptState)?;
         if active >= self.max_entries {
-            return Err(CapitalError::WebhookReplayStoreFull);
+            return Err(CapitalError::WebhookReplayStoreFull.into());
         }
 
         let inserted = match rullst_orm::sqlx::query(insert_claim_sql(self.backend))
@@ -350,12 +380,12 @@ impl SqlWebhookReplayStore {
             // a claim committed after its snapshot in the SELECT above; the
             // plain INSERT then reports it as a duplicate key.
             Err(rullst_orm::sqlx::Error::Database(error)) if error.is_unique_violation() => {
-                return Err(CapitalError::WebhookReplay(key.to_string()));
+                return Err(CapitalError::WebhookReplay(key.to_string()).into());
             }
-            Err(_) => return Err(CapitalError::WebhookReplayStoreUnavailable),
+            Err(error) => return Err(self.during()(error)),
         };
         if inserted.rows_affected() != 1 {
-            return Err(CapitalError::WebhookReplay(key.to_string()));
+            return Err(CapitalError::WebhookReplay(key.to_string()).into());
         }
         Ok(())
     }
@@ -363,14 +393,14 @@ impl SqlWebhookReplayStore {
     async fn lock_and_validate_profile(
         &self,
         transaction: &mut Transaction<'_, Any>,
-    ) -> Result<(), CapitalError> {
+    ) -> Result<(), Failure<CapitalError>> {
         if self.backend == SqlWebhookBackend::Sqlite {
             let locked = rullst_orm::sqlx::query(lock_sqlite_config_sql())
                 .execute(&mut **transaction)
                 .await
-                .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)?;
+                .map_err(self.during())?;
             if locked.rows_affected() != 1 {
-                return Err(CapitalError::WebhookReplayCorruptState);
+                return Err(CapitalError::WebhookReplayCorruptState.into());
             }
         }
         let query = if self.backend == SqlWebhookBackend::Sqlite {
@@ -381,9 +411,10 @@ impl SqlWebhookReplayStore {
         let row = rullst_orm::sqlx::query(query)
             .fetch_optional(&mut **transaction)
             .await
-            .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)?
+            .map_err(self.during())?
             .ok_or(CapitalError::WebhookReplayCorruptState)?;
-        validate_profile_row(&row, self.max_entries, self.ttl)
+        validate_profile_row(&row, self.max_entries, self.ttl)?;
+        Ok(())
     }
 
     async fn validate_persisted_profile(&self) -> Result<(), CapitalError> {
@@ -398,32 +429,24 @@ impl SqlWebhookReplayStore {
     async fn database_timestamp(
         &self,
         transaction: &mut Transaction<'_, Any>,
-    ) -> Result<u64, CapitalError> {
+    ) -> Result<u64, Failure<CapitalError>> {
         let timestamp = rullst_orm::sqlx::query_scalar::<_, i64>(timestamp_sql(self.backend))
             .fetch_one(&mut **transaction)
             .await
-            .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)?;
-        u64::try_from(timestamp).map_err(|_| CapitalError::WebhookReplayCorruptState)
+            .map_err(self.during())?;
+        u64::try_from(timestamp).map_err(|_| CapitalError::WebhookReplayCorruptState.into())
     }
 }
 
-async fn finish_transaction(
-    transaction: Transaction<'_, Any>,
-    result: Result<(), CapitalError>,
-) -> Result<(), CapitalError> {
-    match result {
-        Ok(()) => transaction
-            .commit()
-            .await
-            .map_err(|_| CapitalError::WebhookReplayStoreUnavailable),
-        Err(error) => {
-            transaction
-                .rollback()
-                .await
-                .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)?;
-            Err(error)
-        }
+fn validate_payload(provider: &str, payload: &[u8]) -> Result<(), CapitalError> {
+    validate_replay_provider(provider)?;
+    if payload.is_empty() || payload.len() > super::MAX_WEBHOOK_PAYLOAD_BYTES {
+        return Err(CapitalError::ConfigurationError(
+            "Webhook replay payload must contain 1 byte through the configured body limit"
+                .to_string(),
+        ));
     }
+    Ok(())
 }
 
 fn validate_profile(max_entries: usize, ttl: Duration) -> Result<(), CapitalError> {

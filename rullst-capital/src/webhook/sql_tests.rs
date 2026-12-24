@@ -30,10 +30,18 @@ async fn record_at(
         .begin()
         .await
         .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)?;
+    validate_payload(provider, payload)?;
+    let key = payload_key(provider, payload);
     let result = store
-        .check_and_record_at(&mut transaction, provider, payload, accepted_at)
+        .record_key_at(&mut transaction, provider, &key, accepted_at)
         .await;
-    finish_transaction(transaction, result).await
+    finish(
+        transaction,
+        result,
+        CapitalError::WebhookReplayStoreUnavailable,
+    )
+    .await
+    .map_err(Failure::into_error)
 }
 
 #[test]
