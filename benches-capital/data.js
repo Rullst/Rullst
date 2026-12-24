@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798076021549,
+  "lastUpdate": 1798080906449,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -25273,6 +25273,48 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/Rullst/Rullst/commit/c9d56392f385b2753f35e78b106aedce29d36ad9"
         },
         "date": 1798076020642,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 12,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 5,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7bb3beb36c49d23dcdaef9e185f48a5ad52796f9",
+          "message": "fix: corrections from the final review of 13.1.0-rc.2 (#1153)\n\n* test(orm): compile the parser fuzz target with the option hints it needs\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): report an unhidden password hash to applications on 13.0 and 13.1.0-rc.1\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* refactor(orm): name the new query timeout setting in seconds like the others\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs: say what the honeypot needs under Server and complete the 13.1 upgrade guide\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T23:34:43-03:00",
+          "tree_id": "0348e9931ab013c1b3ea9f0f14c1f40d945cc902",
+          "url": "https://github.com/Rullst/Rullst/commit/7bb3beb36c49d23dcdaef9e185f48a5ad52796f9"
+        },
+        "date": 1798080905431,
         "tool": "cargo",
         "benches": [
           {
