@@ -8,6 +8,14 @@
 //! nothing. An idle connection in rollback-journal mode holds no lock and
 //! cannot be seen.
 //!
+//! The files of a database SQLite cannot read are left as they were. The
+//! connection never checkpoints or deletes a `-wal` of one
+//! ([`unchanged_close`]), also when the restore is dropped. Opening alone can
+//! change files too: SQLite plays back or clears a `-journal`, and deletes
+//! any sidecar file beside an empty database. A file without a SQLite header
+//! is therefore copied before it is opened, and an empty one that has sidecar
+//! files is not opened at all.
+//!
 //! The safety copy, `<target>.pre-restore-<UTC time>-<id>.bak`, never
 //! overwrites an existing file. While the lock is held, `VACUUM INTO` writes
 //! every committed transaction (those still in `-wal` included) into that one
@@ -18,12 +26,14 @@
 //!
 //! The `.bak` name is given last, to a complete and synced file. A process
 //! killed before that leaves `….bak.partial`, or sidecar files without their
-//! `.bak`, which can be deleted.
+//! `.bak`, which can be deleted. A copy that fails removes what it wrote.
 
 use super::SqliteBackupError;
 use super::install::{InstallFs as _, RealFs};
+use super::journal::{self, FileMode};
 use super::restore::{SIDECARS, restore_parent_dir, with_suffix};
 use super::snapshot::compact_utc_stamp;
+use super::unchanged_close;
 use sqlx::Connection as _;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqliteLockingMode};
 use std::path::{Path, PathBuf};
@@ -39,6 +49,34 @@ pub(super) struct PreviousCopy {
     pub(super) raw: bool,
 }
 
+/// What opening the replaced file with SQLite would do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Contents {
+    /// It has a SQLite header, or is empty with nothing beside it.
+    Database,
+    /// Not a SQLite file, or a damaged header.
+    NoHeader,
+    /// Empty, and SQLite would delete the sidecar files beside it.
+    EmptyWithSidecars,
+}
+
+async fn contents(target: &Path) -> Result<Contents, SqliteBackupError> {
+    if journal::file_mode(target).await? == FileMode::NotDatabase {
+        return Ok(Contents::NoHeader);
+    }
+    let target = target.to_path_buf();
+    blocking(move || {
+        let sidecar = |suffix: &&str| with_suffix(&target, suffix).exists();
+        let loses_files = std::fs::metadata(&target)?.len() == 0 && SIDECARS.iter().any(sidecar);
+        Ok(if loses_files {
+            Contents::EmptyWithSidecars
+        } else {
+            Contents::Database
+        })
+    })
+    .await
+}
+
 /// Refuses a database another connection holds open and, when `keep`, keeps
 /// a copy of it. `target` exists.
 pub(super) async fn secure(
@@ -46,41 +84,69 @@ pub(super) async fn secure(
     keep: bool,
 ) -> Result<Option<PreviousCopy>, SqliteBackupError> {
     let copy = copy_path(target);
-    match lock(target).await {
-        Lock::InUse => Err(SqliteBackupError::DatabaseInUse(
-            target.to_string_lossy().into_owned(),
-        )),
-        // Copied before the connection closes: closing may let SQLite delete
-        // a `-wal` it found nothing valid in.
-        Lock::Unreadable(conn) => {
-            let kept = if keep {
-                copy_raw(target, &copy).await.map(|()| Some(raw(copy)))
-            } else {
-                Ok(None)
-            };
-            if let Some(conn) = conn {
+    let contents = contents(target).await?;
+    if contents == Contents::Database {
+        return secure_database(target, keep, copy).await;
+    }
+    // Copied before SQLite can touch any of the files.
+    if keep {
+        copy_raw(target, &copy).await?;
+    }
+    if contents == Contents::NoHeader {
+        // An application can still hold it open, in WAL mode.
+        match lock(target).await? {
+            Lock::InUse => {
+                if keep {
+                    remove_copy(&copy).await;
+                }
+                return Err(in_use_error(target));
+            }
+            Lock::Held(conn) | Lock::Unreadable(Some(conn)) => {
                 let _ = conn.close().await;
             }
-            kept
-        }
-        Lock::Held(mut conn) => {
-            let kept = if !keep {
-                Ok(None)
-            } else if vacuum_into(&mut conn, target, &copy).await.is_ok() {
-                Ok(Some(PreviousCopy {
-                    path: copy,
-                    raw: false,
-                }))
-            } else {
-                // Damaged beyond its first page: copy the files while the
-                // lock keeps every other connection out.
-                copy_raw(target, &copy).await.map(|()| Some(raw(copy)))
-            };
-            // Closing checkpoints and removes the old `-wal`.
-            let _ = conn.close().await;
-            kept
+            Lock::Unreadable(None) => {}
         }
     }
+    Ok(keep.then(|| raw(copy)))
+}
+
+/// [`secure`] for a file SQLite can open.
+async fn secure_database(
+    target: &Path,
+    keep: bool,
+    copy: PathBuf,
+) -> Result<Option<PreviousCopy>, SqliteBackupError> {
+    let conn = match lock(target).await? {
+        Lock::InUse => return Err(in_use_error(target)),
+        Lock::Unreadable(conn) => conn,
+        Lock::Held(mut conn) => {
+            if !keep || vacuum_into(&mut conn, target, &copy).await.is_ok() {
+                // Closing copies the `-wal` into the database and removes it.
+                let _ = unchanged_close::set(&mut conn, false).await;
+                let _ = conn.close().await;
+                return Ok(keep.then_some(PreviousCopy {
+                    path: copy,
+                    raw: false,
+                }));
+            }
+            // Damaged beyond its first page, or no room for the copy.
+            Some(conn)
+        }
+    };
+    // The files are copied while the lock keeps other connections out.
+    let kept = if keep {
+        copy_raw(target, &copy).await.map(|()| Some(raw(copy)))
+    } else {
+        Ok(None)
+    };
+    if let Some(conn) = conn {
+        let _ = conn.close().await;
+    }
+    kept
+}
+
+fn in_use_error(target: &Path) -> SqliteBackupError {
+    SqliteBackupError::DatabaseInUse(target.to_string_lossy().into_owned())
 }
 
 fn raw(path: PathBuf) -> PreviousCopy {
@@ -108,23 +174,30 @@ enum Lock {
     Unreadable(Option<SqliteConnection>),
 }
 
-/// Opens `target` and takes SQLite's exclusive lock on it.
-async fn lock(target: &Path) -> Lock {
+/// Opens `target` and takes SQLite's exclusive lock on it. The connection
+/// leaves the database and its `-wal` as they are when it closes.
+async fn lock(target: &Path) -> Result<Lock, SqliteBackupError> {
     let options = SqliteConnectOptions::new()
         .filename(target)
         .locking_mode(SqliteLockingMode::Exclusive)
         .busy_timeout(Duration::from_secs(1));
     let locked = match SqliteConnection::connect_with(&options).await {
-        Ok(mut conn) => match sqlx::raw_sql("BEGIN EXCLUSIVE; COMMIT")
-            .execute(&mut conn)
-            .await
-        {
-            Ok(_) => Ok(conn),
-            Err(error) => Err((Some(conn), error)),
-        },
+        Ok(mut conn) => {
+            // Before the first statement that reads the file.
+            unchanged_close::set(&mut conn, true)
+                .await
+                .map_err(|error| SqliteBackupError::Database(error.to_string()))?;
+            match sqlx::raw_sql("BEGIN EXCLUSIVE; COMMIT")
+                .execute(&mut conn)
+                .await
+            {
+                Ok(_) => Ok(conn),
+                Err(error) => Err((Some(conn), error)),
+            }
+        }
         Err(error) => Err((None, error)),
     };
-    match locked {
+    Ok(match locked {
         Ok(conn) => Lock::Held(conn),
         Err((conn, error)) if in_use(&error) => {
             if let Some(conn) = conn {
@@ -133,7 +206,7 @@ async fn lock(target: &Path) -> Lock {
             Lock::InUse
         }
         Err((conn, _)) => Lock::Unreadable(conn),
-    }
+    })
 }
 
 /// `SQLITE_BUSY` or `SQLITE_LOCKED`, extended codes included.
@@ -208,20 +281,39 @@ async fn copy_raw(target: &Path, copy: &Path) -> Result<(), SqliteBackupError> {
     blocking(move || copy_files(&target, &copy)).await
 }
 
-/// The database comes last, so the `.bak` name means that all are there.
+/// The database comes last, so the `.bak` name means that all are there. A
+/// failure removes the files this call wrote and leaves the others.
 pub(super) fn copy_files(target: &Path, copy: &Path) -> std::io::Result<()> {
+    let mut written = Vec::new();
+    let finished = write_files(target, copy, &mut written);
+    if finished.is_err() {
+        for path in &written {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    finished
+}
+
+fn write_files(target: &Path, copy: &Path, written: &mut Vec<PathBuf>) -> std::io::Result<()> {
     for suffix in SIDECARS {
         let from = with_suffix(target, suffix);
         if from.exists() {
-            copy_new(&from, &with_suffix(copy, suffix))?;
+            copy_new(&from, with_suffix(copy, suffix), written)?;
         }
     }
     let partial = with_suffix(copy, PARTIAL);
-    let finished = copy_new(target, &partial).and_then(|()| publish(&partial, copy));
-    if finished.is_err() {
-        let _ = std::fs::remove_file(&partial);
+    copy_new(target, partial.clone(), written)?;
+    std::fs::rename(&partial, copy)?;
+    written.push(copy.to_path_buf());
+    RealFs.sync_dir(restore_parent_dir(copy))
+}
+
+/// Removes a finished copy of a database that turned out to be in use.
+async fn remove_copy(copy: &Path) {
+    let _ = tokio::fs::remove_file(copy).await;
+    for suffix in SIDECARS {
+        let _ = tokio::fs::remove_file(with_suffix(copy, suffix)).await;
     }
-    finished
 }
 
 /// A new owner-only file; fails if anything exists at `path`.
@@ -236,20 +328,22 @@ fn create_private(path: &Path) -> std::io::Result<std::fs::File> {
     options.open(path)
 }
 
-/// Copies `from` into a new file at `to`, then gives it `from`'s permissions,
-/// so the copy is never more readable than the original.
-fn copy_new(from: &Path, to: &Path) -> std::io::Result<()> {
+/// Copies `from` into a new file at `to`, which it adds to `written`, then
+/// gives it `from`'s permissions, so the copy is never more readable than the
+/// original.
+fn copy_new(from: &Path, to: PathBuf, written: &mut Vec<PathBuf>) -> std::io::Result<()> {
     let mut source = std::fs::File::open(from)?;
     let permissions = source.metadata()?.permissions();
-    let mut destination = create_private(to)?;
+    let mut destination = create_private(&to)?;
+    written.push(to.clone());
     std::io::copy(&mut source, &mut destination)?;
     destination.sync_all()?;
     std::fs::set_permissions(to, permissions)
 }
 
-async fn blocking(
-    work: impl FnOnce() -> std::io::Result<()> + Send + 'static,
-) -> Result<(), SqliteBackupError> {
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> std::io::Result<T> + Send + 'static,
+) -> Result<T, SqliteBackupError> {
     tokio::task::spawn_blocking(work)
         .await
         .map_err(|error| SqliteBackupError::Io(format!("safety copy task failed: {error}")))?

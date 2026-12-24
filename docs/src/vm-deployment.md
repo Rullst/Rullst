@@ -339,8 +339,8 @@ Unix) under the system temporary directory or `with_staging_dir`, which needs
 room for one full copy of the database, and removes it when it ends. With the
 `local` driver the stored snapshot is a second copy, written to a temporary
 file in the backup directory and renamed into place. A restore needs room
-beside the database for the snapshot, plus a copy of the replaced database
-unless you pass `--no-previous-backup`. On Unix and Windows each of these is
+beside the database for the snapshot, plus a copy of the replaced database and
+its `-wal`, `-shm` and `-journal` files unless you pass `--no-previous-backup`. On Unix and Windows each of these is
 checked against the space available before it is written, and a shortfall
 fails with "not enough disk space" before anything is written there; the check
 cannot reserve the space, so another process can still fill the disk
@@ -385,7 +385,8 @@ writes a copy of the database it replaces, with every committed transaction
 overwritten, so delete them yourself once you no longer need them. A file
 SQLite cannot read (not a database, or damaged) is copied unchanged instead,
 with its `-wal`, `-shm` and `-journal` files beside the copy, and the command
-says so. The copy gets its `.bak` name only once it is complete: a
+says so. If that copy fails, the restore stops, removes what it copied and
+leaves the original files, `-wal` included, as they were. The copy gets its `.bak` name only once it is complete: a
 `….bak.partial` file, or a `….bak-wal` without its `.bak`, was left by a killed
 restore and can be deleted. The restored file
 keeps the permissions of the file it replaces. If the database path is a
@@ -406,12 +407,18 @@ in place (the directory is synced before and after the rename), so an old
 put back and the replaced database is left as it was. When no database
 existed, the restore never replaces one that appears during the download (an
 application that started meanwhile): it fails with "already exists" and leaves
-that file alone. Checksums and file writes run off the async runtime threads.
+that file and its `-wal` alone. If `-wal`, `-shm` or `-journal` files of an
+earlier database were left at that path, the restore holds the database's name
+with an empty directory while it sets them aside, so no application can create
+a database there at that moment. If one appears right after, the restore fails
+and the message names the `.rullst-restore-<id>.old-*` files it kept: putting
+them beside the new database would damage it. Checksums and file writes run off the async runtime threads.
 If the restore process is killed between setting the files aside and the
 rename, the replaced database's files remain as
 `.rullst-restore-<id>.old-wal` (`-shm`, `-journal`) beside it: if the database
 was not replaced, rename them back to `<database>-wal` and so on before
-starting the application; otherwise delete them. A leftover
+starting the application; otherwise delete them. If an empty directory has the
+database's name, delete it too (`rmdir`). A leftover
 `.rullst-restore-<id>.tmp` is an unfinished restore and can be deleted.
 
 In development, a cloud driver without credentials uses an in-process offline

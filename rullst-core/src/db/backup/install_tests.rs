@@ -66,6 +66,14 @@ impl<F: Fn(&str, &Path, &Path) -> Option<Error>> InstallFs for TestFs<F> {
         RealFs.exists(path)
     }
 
+    fn create_dir(&self, path: &Path) -> std::io::Result<()> {
+        self.run("mkdir", Path::new(""), path, || RealFs.create_dir(path))
+    }
+
+    fn remove_dir(&self, path: &Path) -> std::io::Result<()> {
+        self.run("rmdir", Path::new(""), path, || RealFs.remove_dir(path))
+    }
+
     fn sync_dir(&self, dir: &Path) -> std::io::Result<()> {
         self.run("sync", Path::new(""), Path::new(""), || {
             RealFs.sync_dir(dir)
@@ -292,20 +300,65 @@ fn a_new_target_is_linked_and_an_orphan_wal_never_applies_to_it() {
 
     assert_eq!(std::fs::read(&target).unwrap(), b"restored database");
     assert_eq!(names(&root), vec!["app.db".to_string()]);
-    assert!(
-        fs.log()
-            .contains(&"link .rullst-restore-abc.tmp app.db".to_string())
+    assert_eq!(
+        fs.log(),
+        vec![
+            "mkdir  app.db",
+            "rename app.db-wal .rullst-restore-abc.old-wal",
+            "rename app.db-shm .rullst-restore-abc.old-shm",
+            "rename app.db-journal .rullst-restore-abc.old-journal",
+            "sync",
+            "rmdir  app.db",
+            "link .rullst-restore-abc.tmp app.db",
+            "sync",
+        ]
     );
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// What an application that started during the download has at the target.
+fn application_starts(target: &Path) {
+    std::fs::write(target, b"written by the application").unwrap();
+    std::fs::write(sidecar(target, "-wal"), b"its own frames").unwrap();
+}
+
+fn assert_application_untouched(target: &Path) {
+    assert_eq!(
+        std::fs::read(target).unwrap(),
+        b"written by the application"
+    );
+    assert_eq!(
+        std::fs::read(sidecar(target, "-wal")).unwrap(),
+        b"its own frames"
+    );
+}
+
+/// Its `-wal` is not a leftover: moving it, even for an instant, would let
+/// another connection start a second one.
 #[test]
-fn a_database_created_during_the_restore_is_left_alone() {
-    let (root, target, staged) = setup_new("install-appeared");
-    // The application starts during the download and creates its database.
-    let fs = test_fs(|op, _, to| {
+fn a_database_created_during_the_download_keeps_its_wal_in_place() {
+    let (root, target, staged) = setup_new("install-running");
+    application_starts(&target);
+    let fs = test_fs(no_failure);
+
+    let result = install_with(&fs, &staged, &target, "abc", false);
+
+    assert!(
+        matches!(result, Err(SqliteBackupError::TargetExists(ref path)) if path == &target.to_string_lossy()),
+        "{result:?}"
+    );
+    assert_application_untouched(&target);
+    assert_eq!(fs.log(), vec!["mkdir  app.db"]);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_database_created_without_leftovers_beside_it_is_left_alone() {
+    let (root, target, staged) = setup_new("install-appeared-clean");
+    std::fs::remove_file(sidecar(&target, "-wal")).unwrap();
+    let fs = test_fs(|op, _, _| {
         if op == "link" {
-            std::fs::write(to, b"written by the application").unwrap();
+            application_starts(&target);
         }
         None
     });
@@ -316,15 +369,157 @@ fn a_database_created_during_the_restore_is_left_alone() {
         matches!(result, Err(SqliteBackupError::TargetExists(ref path)) if path == &target.to_string_lossy()),
         "{result:?}"
     );
+    assert_application_untouched(&target);
+    assert_eq!(fs.log(), vec!["link .rullst-restore-abc.tmp app.db"]);
+    assert_eq!(std::fs::read(&staged).unwrap(), b"restored database");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// The leftovers of an earlier database would damage the new one, and
+/// renaming them back would replace its `-wal`.
+#[test]
+fn leftovers_are_not_put_beside_a_database_that_appeared() {
+    let (root, target, staged) = setup_new("install-appeared");
+    let fs = test_fs(|op, _, _| {
+        if op == "link" {
+            application_starts(&target);
+        }
+        None
+    });
+
+    let error = install_with(&fs, &staged, &target, "abc", false).unwrap_err();
+
+    assert_application_untouched(&target);
+    let aside = root.join(".rullst-restore-abc.old-wal");
+    assert_eq!(std::fs::read(&aside).unwrap(), b"old wal frames");
+    assert!(matches!(error, SqliteBackupError::Io(_)), "{error:?}");
+    let error = error.to_string();
+    assert!(error.contains("a database appeared at"), "{error}");
+    assert!(error.contains(&aside.display().to_string()), "{error}");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// While leftovers are renamed, nothing can create a database there.
+#[test]
+fn the_name_is_held_while_leftovers_are_renamed() {
+    let (root, target, staged) = setup_new("install-held");
+    let attempts = std::cell::Cell::new(0);
+    let fs = test_fs(|op, _, _| {
+        if op == "rename" || op == "sync" {
+            let created = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(&target);
+            assert_eq!(created.is_ok(), target.is_file());
+            attempts.set(attempts.get() + usize::from(created.is_err()));
+        }
+        None
+    });
+
+    install_with(&fs, &staged, &target, "abc", false).unwrap();
+
+    // Three renames and the first sync; the last sync follows the link.
+    assert_eq!(attempts.get(), 4);
+    assert_eq!(std::fs::read(&target).unwrap(), b"restored database");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// The leftovers and the staged file, and nothing at the target.
+fn assert_nothing_restored(root: &Path, target: &Path, error: &str) {
+    assert!(error.contains("nothing was restored"), "{error}");
     assert_eq!(
-        std::fs::read(&target).unwrap(),
-        b"written by the application"
+        std::fs::read(sidecar(target, "-wal")).unwrap(),
+        b"old wal frames"
     );
+    assert_eq!(names(root), vec![".rullst-restore-abc.tmp", "app.db-wal"]);
+}
+
+#[test]
+fn a_failure_before_a_new_target_has_its_name_puts_the_leftovers_back() {
+    for (label, failing) in [
+        ("install-new-mkdir", "mkdir  app.db"),
+        ("install-new-aside", "rename app.db-shm"),
+        ("install-new-sync", "sync"),
+    ] {
+        let (root, target, staged) = setup_new(label);
+        let fs = test_fs(|op, from, to| {
+            let step = format!("{op} {} {}", name(from), name(to));
+            step.trim()
+                .starts_with(failing)
+                .then(|| Error::other("injected"))
+        });
+        let error = install_with(&fs, &staged, &target, "abc", false)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("injected"), "{error}");
+        if failing.starts_with("mkdir") {
+            assert!(error.contains("reserve the database's name"), "{error}");
+            assert_eq!(names(&root), vec![".rullst-restore-abc.tmp", "app.db-wal"]);
+        } else {
+            assert_nothing_restored(&root, &target, &error);
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
+
+#[test]
+fn a_directory_that_cannot_be_removed_is_named() {
+    let (root, target, staged) = setup_new("install-new-rmdir");
+    let fs = test_fs(|op, _, _| (op == "rmdir").then(|| Error::other("injected")));
+    let error = install_with(&fs, &staged, &target, "abc", false)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains(&target.display().to_string()), "{error}");
+    assert!(error.contains("nothing was restored"), "{error}");
     assert_eq!(
         std::fs::read(sidecar(&target, "-wal")).unwrap(),
         b"old wal frames"
     );
-    assert_eq!(std::fs::read(&staged).unwrap(), b"restored database");
+    assert!(target.is_dir());
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// Neither linked nor renamed into place, with and without an application
+/// that starts right after.
+#[test]
+fn a_new_target_that_cannot_be_installed_leaves_no_leftover_beside_a_database() {
+    for appears in [false, true] {
+        let (root, target, staged) = setup_new("install-new-place");
+        let fs = test_fs(|op, from, to| {
+            let placing = op == "link" || (op == "rename" && name(from).ends_with(".tmp"));
+            if appears && op == "rename" && name(from).ends_with(".tmp") {
+                application_starts(&target);
+            }
+            (placing && name(to) == "app.db").then(|| Error::other("injected"))
+        });
+        let error = install_with(&fs, &staged, &target, "abc", false)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("injected"), "{error}");
+        if appears {
+            assert_application_untouched(&target);
+            let aside = root.join(".rullst-restore-abc.old-wal");
+            assert!(error.contains(&aside.display().to_string()), "{error}");
+            assert_eq!(std::fs::read(&aside).unwrap(), b"old wal frames");
+        } else {
+            assert_nothing_restored(&root, &target, &error);
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
+
+#[test]
+fn a_failed_install_without_leftovers_changes_nothing() {
+    let (root, target, staged) = setup_new("install-new-clean");
+    std::fs::remove_file(sidecar(&target, "-wal")).unwrap();
+    let fs = test_fs(|op, _, _| (op != "sync").then(|| Error::other("injected")));
+    let error = install_with(&fs, &staged, &target, "abc", false)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("nothing was restored"), "{error}");
+    assert_eq!(names(&root), vec![".rullst-restore-abc.tmp"]);
     let _ = std::fs::remove_dir_all(root);
 }
 
@@ -340,6 +535,7 @@ fn without_hard_links_the_name_is_checked_before_the_rename() {
     let _ = std::fs::remove_dir_all(root);
 
     let (root, target, staged) = setup_new("install-no-links-appeared");
+    std::fs::remove_file(sidecar(&target, "-wal")).unwrap();
     let fs = test_fs(|op, _, to| {
         if op != "link" {
             return None;
@@ -356,27 +552,6 @@ fn without_hard_links_the_name_is_checked_before_the_rename() {
         std::fs::read(&target).unwrap(),
         b"written by the application"
     );
-    let _ = std::fs::remove_dir_all(root);
-}
-
-#[test]
-fn an_appeared_database_with_a_sidecar_not_put_back_is_reported() {
-    let (root, target, staged) = setup_new("install-appeared-back");
-    let fs = test_fs(|op, _, to| {
-        if op == "link" {
-            std::fs::write(to, b"written by the application").unwrap();
-        }
-        (op == "rename" && name(to) == "app.db-wal").then(|| Error::other("injected"))
-    });
-
-    let error = install_with(&fs, &staged, &target, "abc", false).unwrap_err();
-
-    let aside = root.join(".rullst-restore-abc.old-wal");
-    assert!(matches!(error, SqliteBackupError::Io(_)), "{error:?}");
-    let error = error.to_string();
-    assert!(error.contains("appeared"), "{error}");
-    assert!(error.contains(&aside.display().to_string()), "{error}");
-    assert_eq!(std::fs::read(&aside).unwrap(), b"old wal frames");
     let _ = std::fs::remove_dir_all(root);
 }
 
