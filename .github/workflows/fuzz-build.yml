@@ -26,8 +26,12 @@ on:
       - rullst-security/**
       - rullst-studio/**
       - .cargo/**
+      - Cargo.toml
       - rust-toolchain.toml
       - .github/fuzz-targets.json
+      - .github/actions/setup-rust-ci/**
+      - .github/fuzz_build_graph.py
+      - .github/fuzz_source_scan.py
       - .github/plan-fuzz-build.py
       - .github/workflows/fuzz-build.yml
   workflow_dispatch:

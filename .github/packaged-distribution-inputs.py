@@ -22,8 +22,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ".github/test-packaged-distribution.sh"
-# The scripts of the job in ci.yml that come before it.
-JOB_SCRIPTS = (".github/package-release.sh", ".github/audit-packages.sh")
+WORKFLOW = ".github/workflows/ci.yml"
+JOB = "packaged-distribution"
 
 LOOP = re.compile(r"for ([a-z_]+) in ([A-Za-z0-9_ -]+); do")
 REPOSITORY = re.compile(r'"\$repository_root/([^"]+)"(\*\.rs)?')
@@ -62,14 +62,32 @@ def inputs(text: str) -> set[str]:
     return found
 
 
+def named(text: str, root: Path = ROOT) -> set[str]:
+    """The files of `.github/` that `text` names, and the modules it imports."""
+    paths = {match.rstrip(".") for match in re.findall(r"\.github/[A-Za-z0-9_./-]+", text)}
+    paths |= {f".github/{module}.py" for module in re.findall(r"(?m)^(?:from|import) ([a-z_]+)", text)}
+    return {path for path in paths if (root / path).is_file()}
+
+
+def job(workflow: str) -> str:
+    """The text of the job in ci.yml, without its comments."""
+    body = re.search(rf"(?ms)^  {JOB}:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow)
+    if body is None:
+        raise ValueError(f"{WORKFLOW} has no {JOB} job")
+    return re.sub(r"(?m)^ *#.*\n", "", body[1])
+
+
 def all_inputs(root: Path = ROOT) -> set[str]:
-    found = {SCRIPT, *JOB_SCRIPTS}
-    pending = [SCRIPT]
+    found = named(job((root / WORKFLOW).read_text(encoding="utf-8")), root)
+    pending = sorted(found)
     while pending:
-        for path in inputs((root / pending.pop()).read_text(encoding="utf-8")) - found:
-            found.add(path)
-            if path.endswith(".sh"):
-                pending.append(path)
+        path = pending.pop()
+        if not path.endswith((".sh", ".py")):
+            continue
+        text = (root / path).read_text(encoding="utf-8")
+        new = named(text, root) | (inputs(text) if path.endswith(".sh") else set())
+        pending += sorted(new - found)
+        found |= new
     return found
 
 
@@ -85,6 +103,12 @@ def main() -> int:
         changed = subprocess.run(["git", "diff", "--name-only", "--no-renames", "HEAD^1", "HEAD"], cwd=ROOT,
                                  check=True, capture_output=True, text=True).stdout.splitlines()
         hits = touches(changed, all_inputs())
+        # ci.yml changes often; only this job's own text matters here.
+        if WORKFLOW in changed:
+            before = subprocess.run(["git", "show", f"HEAD^1:{WORKFLOW}"], cwd=ROOT, check=True,
+                                    capture_output=True, text=True).stdout
+            if job(before) != job((ROOT / WORKFLOW).read_text(encoding="utf-8")):
+                hits.append(f"{WORKFLOW} ({JOB})")
         required = bool(hits)
         print("\n".join(hits) or "No input of the packaged distribution changed.")
     except (subprocess.CalledProcessError, OSError, ValueError) as error:

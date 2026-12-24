@@ -45,7 +45,11 @@ class PlanFuzzBuild(unittest.TestCase):
                                        "rullst-iot/tests/any.rs", "rullst-iot/examples/any.rs"), [])
 
     def test_shared_build_files_select_every_package(self):
-        self.assertEqual(self.affected("rust-toolchain.toml"), sorted(PLAN.directories()))
+        for path in ("Cargo.toml", "rust-toolchain.toml", ".github/fuzz_source_scan.py",
+                     ".github/actions/setup-rust-ci/action.yml"):
+            with self.subTest(path=path):
+                self.assertEqual(self.affected(path), sorted(PLAN.directories()))
+        self.assertEqual(self.affected("cargo-rullst/Cargo.toml"), [])
 
     def test_the_workflow_starts_for_every_crate_a_fuzz_package_reaches(self):
         text = (HERE / "workflows/fuzz-build.yml").read_text(encoding="utf-8")
@@ -53,7 +57,7 @@ class PlanFuzzBuild(unittest.TestCase):
         patterns = {line.strip()[2:].strip('"') for line in block.splitlines()}
         packages = {path.split("/", 1)[0] for scope in self.scopes.values() for path in scope.packages}
         self.assertLessEqual({f"{name}/**" for name in packages}, patterns)
-        self.assertLessEqual({path if "." in path[1:] else f"{path}/**" for path in PLAN.GLOBAL}, patterns)
+        self.assertLessEqual({f"{path}/**" if (PLAN.ROOT / path).is_dir() else path for path in PLAN.GLOBAL}, patterns)
 
 
 if __name__ == "__main__":

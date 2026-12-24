@@ -22,8 +22,10 @@ from fuzz_source_scan import under
 
 ROOT = Path(__file__).resolve().parent.parent
 INVENTORY = ".github/fuzz-targets.json"
-# Read by every fuzz build, and what decides or runs this check.
-GLOBAL = (".cargo", "rust-toolchain.toml", INVENTORY, ".github/plan-fuzz-build.py",
+# Read by every fuzz build (the crates inherit dependencies from the root
+# manifest), and what decides or runs this check.
+GLOBAL = (".cargo", "Cargo.toml", "rust-toolchain.toml", INVENTORY, ".github/actions/setup-rust-ci",
+          ".github/fuzz_build_graph.py", ".github/fuzz_source_scan.py", ".github/plan-fuzz-build.py",
           ".github/workflows/fuzz-build.yml")
 
 

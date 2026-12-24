@@ -28,13 +28,22 @@ class PackagedDistributionInputs(unittest.TestCase):
                      "rullst-privacy/tests/consent/postgres/mod.rs", "rullst-auth/tests/email_login/limits.rs",
                      "rullst-auth/tests/api_tokens/new_case.rs", "rullst-core/tests/storage_s3_live.rs",
                      ".github/fixtures/session-facade.rs", ".github/check-mail-postgres.py",
-                     ".github/test-labs-package.sh", ".github/media-upload-tests.mjs"):
+                     ".github/test-labs-package.sh", ".github/media-upload-tests.mjs",
+                     ".github/mutation_contract.py", ".github/release-order.json",
+                     ".github/release-preflight.jq", ".github/package-release.sh"):
             with self.subTest(path=path):
                 self.assertEqual(MODULE.touches([path], patterns), [path])
         for path in ("README.md", "rullst-privacy/src/lib.rs", "rullst-auth/tests/session_registry.rs",
                      "rullst-auth/README.md", "docs/src/spec.md", ".github/fixtures/session-facade.rs.bak"):
             with self.subTest(path=path):
                 self.assertEqual(MODULE.touches([path], patterns), [])
+
+    def test_the_job_text_is_compared_without_comments(self):
+        workflow = "jobs:\n  a:\n    x: 1\n  packaged-distribution:\n    # why\n    y: 1\n  b:\n    z: 1\n"
+        self.assertEqual(MODULE.job(workflow), "    y: 1\n")
+        self.assertEqual(MODULE.job(workflow.replace("why", "else").replace("z: 1", "z: 2")), "    y: 1\n")
+        with self.assertRaises(ValueError):
+            MODULE.job("jobs:\n  a:\n    x: 1\n")
 
     def test_copies_are_read_from_the_script(self):
         self.assertEqual(MODULE.inputs('for test in one two; do\n'
