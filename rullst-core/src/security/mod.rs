@@ -91,7 +91,9 @@ pub use headers::{
     CspNonce, DEFAULT_CSP_TEMPLATE, SecurityHeadersApplied, apply_referrer_policy,
     headers_middleware, render_csp_policy,
 };
-pub(crate) use honeypot::honeypot_layer_noted;
+#[cfg(test)]
+pub(crate) use honeypot::TEST_TRAPS_LOCK;
+pub(crate) use honeypot::honeypot_traps;
 #[doc(hidden)]
 pub use honeypot::note_honeypot_layer;
 pub(crate) use machine::rejection as machine_rejection;

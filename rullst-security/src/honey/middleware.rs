@@ -319,9 +319,9 @@ fn is_user_navigation(headers: &HeaderMap) -> bool {
 /// **before** this layer when `rullst::Server` serves it from a project with a
 /// `static/` directory. Without one, unmatched paths never reach the layer:
 /// `/.env` gets a plain `404` and nobody is banned. Since 13.1.0 `Server`
-/// names this in a start-up warning. It knows only that the process built
-/// this layer and whether the router has a fallback, so it does not notice a
-/// fallback added after the layer.
+/// names one trap path that its router leaves to the `/static` files in a
+/// start-up warning. It does not know which router or routes this layer
+/// wraps, so it does not notice a fallback or a route added after the layer.
 ///
 /// ```rust,ignore
 /// let app = routes
@@ -343,7 +343,7 @@ impl<S> Layer<S> for HoneypotLayer {
     type Service = HoneypotService<S>;
 
     fn layer(&self, inner: S) -> Self::Service {
-        rullst_core::security::note_honeypot_layer();
+        rullst_core::security::note_honeypot_layer(&self.state.trap_paths);
         HoneypotService {
             inner,
             state: self.state.clone(),

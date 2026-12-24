@@ -5380,10 +5380,14 @@ provider](capital-custom-provider.md)); the
 * **Honeypot bans:** `HoneypotLayer` refuses every request for an exact trap
   path. Under `Server` with a `static/` directory it sees unmatched paths only
   when the application sets its own `.fallback(...)` before the layer; since
-  13.1.0 `Server` logs a start-up warning when a `HoneypotLayer` was built in
-  the process, `static/` exists and the router has neither a fallback nor a
-  route for every path. The warning does not notice a fallback added after
-  the layer. A direct hit bans the socket peer in this process (15 minutes and at
+  13.1.0, when `static/` exists, `Server` asks its router at start-up for each
+  trap path of the `HoneypotLayer`s in use, without running the application,
+  and logs a warning that names the first one neither a route nor a fallback
+  of the application takes, or that lies under `/static/`
+  (`server/unmatched.rs`); there is no warning when none is missed. It does
+  not know which routes a layer wraps, so it does not notice a fallback or a
+  route added after the layer, and it can name a trap of a layer that guards
+  another router of the process. A direct hit bans the socket peer in this process (15 minutes and at
   most 100,000 bans by default); a load a page initiated, or a navigation the
   person at the browser started, is refused but not banned. Since
   13.1.0-rc.2 (security fix) a ban covers the peer's IPv4 address, also when

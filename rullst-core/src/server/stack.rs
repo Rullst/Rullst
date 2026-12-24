@@ -103,8 +103,7 @@ impl Server {
 
         let static_mounted = Path::new("static").exists();
         if static_mounted {
-            let honeypot = crate::security::honeypot_layer_noted();
-            if let Some(warning) = super::unmatched::honeypot_warning(&app, honeypot) {
+            if let Some(warning) = super::unmatched::honeypot_warning(&app) {
                 tracing::warn!("{warning}");
             }
             app = super::static_cache::mount_static_assets(app, access_log);

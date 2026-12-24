@@ -32,17 +32,21 @@ pub(super) fn is_static_path(path: &str) -> bool {
     path == "/static" || path.starts_with("/static/")
 }
 
-/// Marks a response as the application's in [`answers_unmatched_paths`].
+/// Marks a response as the application's in [`missed_path`].
 #[derive(Clone)]
 struct Answered;
 
-/// Whether the layers of `app` see a path that none of its ordinary routes
-/// matches: it has a fallback of its own or a route for every path.
+/// The first of `paths` that no layer of `app` sees once `app` is merged
+/// with the `/static` mount: no route matches it and `app` has no fallback of
+/// its own, or the mount serves it.
 ///
 /// Asks a copy of `app` in which a layer answers in place of everything
-/// inside it, so nothing of the application runs, merged with a router
-/// without a fallback, as the `/static` mount is.
-pub(super) fn answers_unmatched_paths(app: &axum::Router) -> bool {
+/// inside it, so no request reaches the application, merged with a router
+/// without a fallback, as the mount is.
+fn missed_path<'a>(
+    app: &axum::Router,
+    paths: impl IntoIterator<Item = &'a String>,
+) -> Option<&'a str> {
     let answer = tower::layer::layer_fn(|_: axum::routing::Route| {
         tower::service_fn(|_: Request| {
             let mut response = Response::new(Body::empty());
@@ -51,27 +55,55 @@ pub(super) fn answers_unmatched_paths(app: &axum::Router) -> bool {
         })
     });
     let probe = app.clone().layer(answer).merge(axum::Router::new());
-    let mut request = Request::new(Body::empty());
-    // Deep enough that only a wildcard route matches it.
-    *request.uri_mut() =
-        axum::http::Uri::from_static("/_rullst/unmatched/path/that/no/route/declares");
-    match probe.oneshot(request).now_or_never() {
-        Some(Ok(response)) => response.extensions().get::<Answered>().is_some(),
-        // Not reached: the layer and the default fallback are always ready.
-        Some(Err(never)) => match never {},
-        None => true,
-    }
+    let missed = |path: &str| {
+        // A request cannot carry a path that is not a URI.
+        let Ok(uri) = path.parse::<axum::http::Uri>() else {
+            return false;
+        };
+        if is_static_path(path) {
+            return true;
+        }
+        let mut request = Request::new(Body::empty());
+        *request.uri_mut() = uri;
+        // The layer and the default fallback answer without waiting.
+        matches!(
+            probe.clone().oneshot(request).now_or_never(),
+            Some(Ok(response)) if response.extensions().get::<Answered>().is_none()
+        )
+    };
+    paths
+        .into_iter()
+        .map(String::as_str)
+        .find(|path| missed(path))
 }
 
-/// The start-up warning when the process built a `HoneypotLayer`
-/// (`honeypot`) and the layers of `app`, about to be merged with the
-/// `/static` mount, do not see unmatched paths.
-pub(super) fn honeypot_warning(app: &axum::Router, honeypot: bool) -> Option<&'static str> {
-    (honeypot && !answers_unmatched_paths(app)).then_some(
-        "HoneypotLayer does not see the paths that no route matches, so trap paths such as \
-         /.env get a plain 404 and nobody is banned: the application has a static/ directory \
-         and no fallback of its own. Add \
-         `.fallback(|| async { StatusCode::NOT_FOUND })` to the router before the layer",
+/// The start-up warning when a trap path of a `HoneypotLayer` in use does
+/// not reach the layers of `app`, about to be merged with the `/static`
+/// mount. It does not know which router the layer wraps.
+pub(super) fn honeypot_warning(app: &axum::Router) -> Option<String> {
+    // Axum wraps a handler that takes the state only when it gets one, and
+    // the layer notes its paths when it wraps.
+    let app = app.clone().with_state::<()>(());
+    let traps = crate::security::honeypot_traps();
+    missed_path(&app, traps.iter().flat_map(|paths| paths.iter())).map(warning_text)
+}
+
+fn warning_text(path: &str) -> String {
+    let (reason, advice) = if is_static_path(path) {
+        (
+            "Server answers the paths under /static/ itself",
+            "Choose a trap path outside /static/",
+        )
+    } else {
+        (
+            "no route matches it, and the application has a static/ directory and no fallback \
+             of its own",
+            "Add `.fallback(|| async { StatusCode::NOT_FOUND })` to the router before the layer",
+        )
+    };
+    format!(
+        "HoneypotLayer does not see its trap path {path}: {reason}. A request for such a path \
+         gets a plain 404 and nobody is banned. {advice}"
     )
 }
 

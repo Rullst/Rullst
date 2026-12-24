@@ -100,26 +100,68 @@ fn guarded(app: axum::Router) -> axum::Router {
 }
 
 #[test]
-fn a_fallback_or_a_route_for_every_path_answers_unmatched_ones() {
+fn a_trap_path_is_missed_when_only_the_mount_would_answer_it() {
     let routes = || axum::Router::new().route("/", get(|| async { "home" }));
     let own = || async { StatusCode::NOT_FOUND };
-    for (app, answers) in [
-        (routes(), false),
+    let traps = ["/.env", "/.git/config"].map(String::from);
+    for (app, missed) in [
+        (routes(), Some("/.env")),
         // rullst-access: public — test fixture: routes that match some unknown paths only.
-        (routes().route("/{page}", get(own)), false),
+        (routes().route("/{page}", get(own)), Some("/.git/config")),
+        // rullst-access: public — test fixture: routes that match some unknown paths only.
+        (routes().route("/{a}/{*rest}", get(own)), Some("/.env")),
+        (routes().route("/.env", get(own)), Some("/.git/config")),
         (
             axum::Router::new().nest("/api", routes().fallback(own)),
-            false,
+            Some("/.env"),
         ),
-        (routes().fallback(own), true),
-        (routes().fallback_service(get(own)), true),
+        (
+            routes()
+                .route("/.env", get(own))
+                .route("/.git/config", axum::routing::post(own)),
+            None,
+        ),
+        (routes().fallback(own), None),
+        (routes().fallback_service(get(own)), None),
         // rullst-access: public — test fixture: a route for every path.
-        (routes().route("/{*rest}", get(own)), true),
-        (axum::Router::new().merge(routes().fallback(own)), true),
+        (routes().route("/{*rest}", get(own)), None),
+        (axum::Router::new().merge(routes().fallback(own)), None),
     ] {
         let app = guarded(app);
-        assert_eq!(answers_unmatched_paths(&app), answers, "{app:?}");
-        assert_eq!(honeypot_warning(&app, true).is_none(), answers);
-        assert_eq!(honeypot_warning(&app, false), None);
+        assert_eq!(missed_path(&app, &traps), missed, "{app:?}");
+        assert_eq!(missed_path(&app, &[]), None);
     }
+}
+
+#[test]
+fn the_mount_takes_the_traps_below_it_and_an_impossible_path_is_not_missed() {
+    let app = axum::Router::new().fallback(|| async { StatusCode::NOT_FOUND });
+    let traps = ["/.env", "/static/.env"].map(String::from);
+    assert_eq!(missed_path(&app, &traps), Some("/static/.env"));
+    let impossible = ["/a b".to_string()];
+    assert_eq!(missed_path(&axum::Router::new(), &impossible), None);
+}
+
+#[test]
+fn the_warning_names_the_path_and_what_to_change() {
+    let unmatched = warning_text("/.git/config");
+    assert!(unmatched.contains("its trap path /.git/config: no route matches it"));
+    assert!(unmatched.contains(".fallback("), "{unmatched}");
+    let mounted = warning_text("/static/.env");
+    assert!(mounted.contains("its trap path /static/.env: Server answers"));
+    assert!(!mounted.contains(".fallback("), "{mounted}");
+}
+
+#[test]
+fn a_missed_trap_of_a_layer_in_use_is_warned_about() {
+    let _guard = crate::security::TEST_TRAPS_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let app = axum::Router::new().route("/", get(|| async { "home" }));
+    assert_eq!(honeypot_warning(&app), None);
+    let traps = std::sync::Arc::new(vec!["/.env".to_string()]);
+    crate::security::note_honeypot_layer(&traps);
+    assert_eq!(honeypot_warning(&app), Some(warning_text("/.env")));
+    let answered = app.fallback(|| async { StatusCode::NOT_FOUND });
+    assert_eq!(honeypot_warning(&answered), None);
 }

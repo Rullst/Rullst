@@ -2724,9 +2724,9 @@ Most applications have nothing to change.
   own on `RateLimiter::check`, or with Core's `rullst::rate_limit_middleware`.
   See [shared IPv6 prefixes](crates/security.md#shared-ipv6-prefixes).
 - **`HoneypotLayer` without a fallback (since 13.1.0).** `Server` logs a
-  start-up warning when the project has a `static/` directory and the router
-  no `.fallback(...)` of its own, because trap paths then never reach the
-  layer. Add the fallback before the layer; the layers after it then also run
+  start-up warning when the project has a `static/` directory and a trap path
+  matches neither a route nor a `.fallback(...)` of the router, because that
+  path then never reaches the layer; the warning names it. Add the fallback before the layer; the layers after it then also run
   on unmatched paths, so an authentication layer among them answers those
   paths instead of a `404`.
 - **`UserContext::is_owner_of` (security exception).** A context with an
