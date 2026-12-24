@@ -16,7 +16,7 @@ use crate::generators::{
     introspect::generate_models_from_db,
     mail::{MailableKind, create_new_mailable},
     middleware::create_new_middleware,
-    migration::create_new_migration,
+    migration::{self, create_new_migration},
     model::create_new_model,
     openapi::generate_openapi_spec,
     output_guard::{reject_existing, reject_symlink},
@@ -34,6 +34,9 @@ const REGENERATE_HINT: &str = "; move them aside to regenerate the template";
 pub fn run_cli_command(command: &Commands) -> Result<(), Box<dyn std::error::Error>> {
     // The Rust a generator writes is formatted before the project context,
     // which records digests of the sources, is refreshed.
+    let migrations = Path::new("src/migrations");
+    // An unreadable directory is the generator's to report.
+    let before = migration::migration_files(migrations).unwrap_or_default();
     let refresh = if writes_rust(command) {
         let output = match command {
             Commands::GenerateModels { output, .. } => Some(Path::new(output)),
@@ -52,6 +55,9 @@ pub fn run_cli_command(command: &Commands) -> Result<(), Box<dyn std::error::Err
     if refresh {
         crate::generators::ai_context::refresh_after_scaffold();
         crate::generators::diagram::refresh_after_scaffold();
+    }
+    if writes_rust(command) {
+        migration::require_registered(&before)?;
     }
     Ok(())
 }

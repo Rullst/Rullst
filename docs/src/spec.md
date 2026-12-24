@@ -6464,10 +6464,16 @@ mount the console; their behaviour is unchanged.
   under `src/`, `tests/` and an `--output` directory as `rustfmt` prints it.
   A new or empty file is formatted. An existing file is formatted only when it
   was formatted before the command; its line ending is kept when every line
-  ended with CRLF. `get_migrations()` in `src/migrations/mod.rs` is always
-  generated and formatted.
+  ended with CRLF. `get_migrations()` in `src/migrations/mod.rs` is
+  generated and formatted again while nobody edited it. In an edited one that
+  is a single `vec![...]` or `Ok(vec![...])`, single entries are added, and
+  removed when their file is gone. Any other body leaves the file unchanged,
+  and a command that wrote a migration it does not list ends with an error
+  that names the lines to add. `pub mod` lines change one by one.
 * Without `rustfmt`, or when it fails, prints nothing or runs for more than 10
   seconds, the files stay as rendered, the command says so once and succeeds.
+  `make:privacy` and `make:age-gate` format before they write, so there the
+  same problem is an error and nothing is written.
 * `cargo rullst doctor` reports unset `NEXUS_ADMIN_USERNAME` and
   `NEXUS_ADMIN_PASSWORD` as a note when both are unset and the project's
   environment is explicitly development or test, and as a warning otherwise.

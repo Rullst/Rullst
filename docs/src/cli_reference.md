@@ -1208,9 +1208,15 @@ fallible typed migration registry. The name is lowercased with `-` mapped to
 `add_index.v2`, are rejected. Regenerating `src/migrations/mod.rs` fails, naming
 the file, when an `m*.rs` file there is not a valid Rust module name. The
 generators that add migrations (`make:migration`, `make:model --migration`,
-`auth`, `make:mfa`, `make:oauth`, ...) rewrite only the `pub mod m...;` lines
-and `get_migrations()` of that file; the project's own items there, such as
-`pub mod seeds;`, are kept.
+`auth`, `make:mfa`, `make:oauth`, ...) add and remove only single
+`pub mod m...;` lines and entries of the `vec![...]` in `get_migrations()`: an
+entry for each migration file that is not listed, and out goes a generated entry
+whose file is gone. The project's own items, entries, comments and attributes
+are kept. When `get_migrations()` is anything but one `vec![...]` or
+`Ok(vec![...])`, for example because it also calls
+`all.extend(plugin::migrations())`, the file is left unchanged: the command
+writes its other files and then fails with the lines to add and where. A
+migration that the function already names is not reported.
 
 ### `cargo rullst make:migration:auto`
 Takes no arguments and compares the `#[derive(Orm)]` models under `src/`

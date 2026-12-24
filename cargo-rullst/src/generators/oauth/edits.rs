@@ -3,7 +3,6 @@ use super::super::consumer_files::{self as writes, Edit};
 use super::project::Database;
 use super::{ProviderSpec, invalid};
 use quote::ToTokens;
-use std::fs;
 use std::path::Path;
 use syn::spanned::Spanned;
 use syn::visit::Visit;
@@ -46,21 +45,8 @@ pub(super) fn register_module(path: &Path, module: &str) -> Result<Edit> {
 pub(super) fn migrations_mod(directory: &Path, added: &str) -> Result<Edit> {
     let path = directory.join("mod.rs");
     let source = writes::read(&path)?;
-    let mut modules = vec![added.to_owned()];
-    for entry in fs::read_dir(directory)? {
-        let entry = entry?.path();
-        let stem = entry.file_stem().and_then(|stem| stem.to_str());
-        if entry.extension().is_some_and(|extension| extension == "rs")
-            && let Some(stem) = stem
-            && stem != "mod"
-            && stem.starts_with('m')
-        {
-            if !super::super::is_valid_rust_identifier(stem) {
-                return Err(invalid("a migration file name is not a valid module name").into());
-            }
-            modules.push(stem.to_owned());
-        }
-    }
+    let mut modules = crate::generators::migration::migration_files(directory)?;
+    modules.push(added.to_owned());
     modules.sort();
     modules.dedup();
     // The project's own items in mod.rs (seed modules, helpers) are kept.

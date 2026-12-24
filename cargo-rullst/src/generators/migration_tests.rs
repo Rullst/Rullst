@@ -352,3 +352,28 @@ fn assert_facade_migration(name: &str, source: &str) {
     assert!(!source.contains("rullst_orm"), "{name}");
     assert!(!source.contains("RullstError"), "{name}");
 }
+
+#[test]
+fn a_migration_in_a_directory_of_its_own_is_registered() {
+    let directory = tempfile::tempdir().unwrap();
+    for (name, file) in [
+        ("m2_big", "mod.rs"),
+        ("m3_data", "x.sql"),
+        ("models", "mod.rs"),
+    ] {
+        std::fs::create_dir(directory.path().join(name)).unwrap();
+        std::fs::write(directory.path().join(name).join(file), "").unwrap();
+    }
+    for file in ["m1_a.rs", "mod.rs", "seeds.rs", "m4_notes.txt"] {
+        std::fs::write(directory.path().join(file), "").unwrap();
+    }
+    assert_eq!(
+        migration_files(directory.path()).unwrap(),
+        ["m1_a", "m2_big"]
+    );
+    assert!(
+        migration_files(&directory.path().join("none"))
+            .unwrap()
+            .is_empty()
+    );
+}
