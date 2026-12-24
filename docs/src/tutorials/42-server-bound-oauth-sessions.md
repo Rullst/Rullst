@@ -221,8 +221,13 @@ request.
 - Each store has an entry limit: a save at the limit first deletes expired
   challenges, then refuses with `ChallengeError::CapacityExceeded`
   (`purge_expired` deletes them on demand). The limit is exact on SQLite and in
-  memory; on PostgreSQL and MySQL concurrent saves can pass it by at most
-  their number.
+  memory. On PostgreSQL and MySQL, saves that run at the same time can pass it
+  by at most one less than the number of database connections they use, over
+  all processes: a limit of 10,000 and 20 connections hold at most 10,019
+  challenges. (With a limit below the square of the number of connections,
+  PostgreSQL can hold more while the saves run.) With
+  `replace_oldest_when_full` the next save returns the store to its limit;
+  without it, the store returns as challenges are consumed or expire.
 - The limit is one for the whole store: every provider and every visitor
   shares it, and each `begin_login` adds an entry that stays until its
   callback or its expiry. Bound what reaches `begin_login`, per client and
