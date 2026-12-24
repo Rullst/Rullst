@@ -27,13 +27,19 @@ const EARLIER_RESET: &str = "pub async fn issue(user_id: i32) -> Result<(), Rese
 }
 ";
 
-/// `count_step_up` as the CLI of 13.1.0-rc.2 wrote it.
+/// `count_step_up` and the statement of `replace` as the CLI of 13.1.0-rc.2
+/// wrote them.
 const RC2_CHALLENGE: &str = "async fn count_step_up(owner: i64) -> Result<bool, MfaError> {
     // Up to MAX_ATTEMPTS; STEP_UP_ATTEMPTS came later.
     let sql = dialect(
         \"UPDATE mfa_challenges SET attempts = attempts + 1 WHERE user_id = ? AND attempts < ? AND expires_at > ?\",
     )?;
-    execute(sql, MAX_ATTEMPTS).await
+    query(sql).bind(owner).bind(MAX_ATTEMPTS).await
+}
+";
+
+const RC2_REPLACE: &str = "async fn replace() -> Result<bool, MfaError> {
+    let sql = dialect(\"UPDATE mfa_challenges SET id_hash = ?, target = ?, session_epoch = ? WHERE user_id = ? AND attempts < ? AND expires_at > ?\")?;
 }
 ";
 
@@ -82,9 +88,25 @@ fn the_second_step_of_the_release_candidate_is_reported_at_its_step_up_count() {
     let project = Project::new();
     project.write(MFA_FILE, RC2_CHALLENGE);
     assert_eq!(findings(&project), [(MFA_FILE.to_string(), STEP_UP, 4)]);
-    // The corrected statement, with the constant in place of the maximum.
-    let corrected = RC2_CHALLENGE.replace("sql, MAX_ATTEMPTS", "sql, STEP_UP_ATTEMPTS");
-    assert_eq!(mfa_step_up_line(&corrected), None);
+    // Both steps of the guide are needed: the limit bound in the count, not
+    // only declared, and the new sign-in that writes the expiry.
+    let declared = format!(
+        "{RC2_CHALLENGE}pub const STEP_UP_ATTEMPTS: i32 = 2;\nfn f() {{ other(STEP_UP_ATTEMPTS); }}\n"
+    );
+    assert_eq!(mfa_step_up_line(&declared), Some(4));
+    let bound = declared.replace("bind(MAX_ATTEMPTS)", "bind(STEP_UP_ATTEMPTS)");
+    assert_eq!(mfa_step_up_line(&bound), None);
+    assert_eq!(mfa_step_up_line(&format!("{RC2_REPLACE}{bound}")), Some(2));
+    let renewed = RC2_REPLACE.replace("epoch = ? WHERE", "epoch = ?, expires_at = ? WHERE");
+    assert_eq!(mfa_step_up_line(&format!("{renewed}{bound}")), None);
+    // Wrapped over lines it is the same statement; in a doc comment, none.
+    for wrap in ["\n        ", " \\\n        ", " \\\r\n        "] {
+        let wrapped = RC2_CHALLENGE.replace(" WHERE user_id", &format!("{wrap}WHERE user_id"));
+        assert_eq!(mfa_step_up_line(&wrapped), Some(4), "{wrap:?}");
+    }
+    let documented =
+        "/// SET attempts = attempts + 1 WHERE user_id = ? AND attempts < ?\n//! x\nfn a() {}\n";
+    assert_eq!(mfa_step_up_line(documented), None);
     // The count of a sign-in names the challenge too: it is another one.
     let sign_in = RC2_CHALLENGE.replace("user_id = ? AND", "user_id = ? AND id_hash = ? AND");
     assert_eq!(mfa_step_up_line(&sign_in), None);

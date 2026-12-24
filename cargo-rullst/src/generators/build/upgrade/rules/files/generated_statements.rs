@@ -9,9 +9,9 @@
 //! - The password-reset model of `cargo rullst auth` and the SaaS starter
 //!   (`src/models/password_reset.rs`), which read the last token's time.
 //!
-//! Each file is recognized by its SQL, the one of 13.1.0-rc.2 also by the
-//! missing constant. Only string literals and identifiers count, not
-//! comments.
+//! Each file is recognized by its SQL, also when it is wrapped over lines;
+//! the one of 13.1.0-rc.2 also by the limit it binds. Comments, doc comments
+//! included, never count.
 
 use super::read_small;
 use proc_macro2::{TokenStream, TokenTree};
@@ -32,27 +32,38 @@ pub(in super::super) fn mfa_challenge_line(text: &str) -> Option<usize> {
     literal_line(text, "SELECT attempts, expires_at FROM mfa_challenges")
 }
 
-/// The line of the statement with which the second sign-in step of
-/// 13.1.0-rc.2 in `package` counts a step-up code, unless the file has the
-/// constant that keeps a share of the codes for the sign-in.
+/// The line of a statement of the second sign-in step of 13.1.0-rc.2 in
+/// `package` that a later CLI corrected: the count of a step-up code without
+/// its own limit, or the new sign-in that does not write the expiry.
 pub(super) fn mfa_step_up_without_share(package: &Path) -> Option<usize> {
     mfa_step_up_line(&read_small(&package.join(MFA_CHALLENGE))?)
 }
 
 pub(in super::super) fn mfa_step_up_line(text: &str) -> Option<usize> {
-    let line = literal_line(
-        text,
-        "SET attempts = attempts + 1 WHERE user_id = ? AND attempts < ?",
-    )?;
-    (!names(text.parse().ok()?, "STEP_UP_ATTEMPTS")).then_some(line)
+    let count = "SET attempts = attempts + 1 WHERE user_id = ? AND attempts < ?";
+    let sign_in = "session_epoch = ? WHERE user_id = ? AND attempts < ?";
+    literal_line(text, count)
+        .filter(|_| {
+            text.parse()
+                .is_ok_and(|code| !binds(code, "STEP_UP_ATTEMPTS"))
+        })
+        .or_else(|| literal_line(text, sign_in))
 }
 
-/// Whether `stream` contains the identifier `name`.
-fn names(stream: TokenStream, name: &str) -> bool {
-    stream.into_iter().any(|tree| match tree {
-        TokenTree::Ident(ident) => ident == name,
-        TokenTree::Group(group) => names(group.stream(), name),
-        _ => false,
+/// Whether `stream` calls `bind(name)`.
+fn binds(stream: TokenStream, name: &str) -> bool {
+    let mut after_bind = false;
+    stream.into_iter().any(|tree| {
+        let argument = std::mem::replace(
+            &mut after_bind,
+            matches!(&tree, TokenTree::Ident(ident) if ident == "bind"),
+        );
+        match tree {
+            TokenTree::Group(group) => {
+                argument && group.stream().to_string() == name || binds(group.stream(), name)
+            }
+            _ => false,
+        }
     })
 }
 
@@ -66,12 +77,20 @@ pub(in super::super) fn password_reset_line(text: &str) -> Option<usize> {
     literal_line(text, "SELECT created_at FROM password_reset_tokens")
 }
 
-/// The line of the first literal of `text` that contains `sql`.
+/// The line of the first string literal of `text` that contains `sql`, its
+/// line breaks and indentation read as one space. A doc comment is no
+/// statement, although the parser reads it as `#[doc = "..."]`.
 fn literal_line(text: &str, sql: &str) -> Option<usize> {
     fn find(stream: TokenStream, sql: &str) -> Option<usize> {
+        let documents = matches!(
+            stream.clone().into_iter().next(),
+            Some(TokenTree::Ident(ident)) if ident == "doc"
+        );
+        if documents {
+            return None;
+        }
         stream.into_iter().find_map(|tree| match tree {
-            TokenTree::Literal(literal) => literal
-                .to_string()
+            TokenTree::Literal(literal) => one_line(&literal.to_string())
                 .contains(sql)
                 .then(|| literal.span().start().line),
             TokenTree::Group(group) => find(group.stream(), sql),
@@ -79,4 +98,10 @@ fn literal_line(text: &str, sql: &str) -> Option<usize> {
         })
     }
     find(text.parse().ok()?, sql)
+}
+
+/// `literal` without its line breaks, also those written after a `\`.
+fn one_line(literal: &str) -> String {
+    let joined = literal.replace("\\\r\n", " ").replace("\\\n", " ");
+    joined.split_whitespace().collect::<Vec<_>>().join(" ")
 }
