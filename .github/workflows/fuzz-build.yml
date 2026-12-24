@@ -1,0 +1,88 @@
+name: Fuzz Targets Build
+
+# fuzzing.yml runs the campaigns by hand before a release. This check compiles
+# the fuzz packages a pull request can break, so a missing file or a changed API
+# shows in that pull request and not in the campaign. It runs no target.
+on:
+  pull_request:
+    branches: [main]
+    # Every crate a fuzz package reaches (test-plan-fuzz-build.py compares the
+    # list); the first step selects the packages that build a changed file.
+    paths:
+      - rullst/**
+      - rullst-ai/**
+      - rullst-auth/**
+      - rullst-capital/**
+      - rullst-connect/**
+      - rullst-core/**
+      - rullst-iot/**
+      - rullst-macros/**
+      - rullst-mail/**
+      - rullst-messaging/**
+      - rullst-nexus/**
+      - rullst-orm/**
+      - rullst-orm-macros/**
+      - rullst-privacy/**
+      - rullst-security/**
+      - rullst-studio/**
+      - .cargo/**
+      - rust-toolchain.toml
+      - .github/fuzz-targets.json
+      - .github/plan-fuzz-build.py
+      - .github/workflows/fuzz-build.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  RUSTC_WRAPPER: sccache
+  SCCACHE_GHA_ENABLED: "true"
+  SCCACHE_GHA_VERSION: rullst-fuzz-check-v1
+  SCCACHE_GHA_RW_MODE: READ_WRITE
+
+jobs:
+  check:
+    name: Compile affected fuzz targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the pull request merge commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The pull-request merge commit and its base parent.
+          fetch-depth: 2
+
+      - name: Select the fuzz packages that build a changed file
+        id: plan
+        run: python3 .github/plan-fuzz-build.py
+
+      - name: Set up Rust CI toolchain and sccache
+        if: steps.plan.outputs.directories != ''
+        uses: ./.github/actions/setup-rust-ci
+        with:
+          # `cfg(fuzzing)` is what cargo-fuzz sets.
+          rustflags: "--cfg fuzzing"
+
+      - name: Compile their targets without running them
+        if: steps.plan.outputs.directories != ''
+        env:
+          FUZZ_DIRECTORIES: ${{ steps.plan.outputs.directories }}
+        run: |
+          # One target directory: the packages share most dependencies.
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/fuzz-check"
+          read -ra directories <<< "$FUZZ_DIRECTORIES"
+          for directory in "${directories[@]}"; do
+            echo "::group::$directory"
+            cargo check --locked --bins --manifest-path "$directory/Cargo.toml"
+            echo "::endgroup::"
+          done
