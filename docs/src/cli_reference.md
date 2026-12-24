@@ -1794,7 +1794,8 @@ from that session makes a sign-in that waits for its code start again, once,
 because it ends that session too. Someone who has the account's password can
 delay that sign-in: that person's wrong codes use up the five, for up to five
 minutes each time, and each of their sign-ins replaces the challenge that is
-waiting for the owner's code. The way out is a new password (the reset by
+waiting for the owner's code (the page then says that the sign-in expired). The
+way out is a new password (the reset by
 e-mail needs no second factor), after which the used-up codes last at most five
 more minutes. A password change or reset, and "sign out everywhere", after that
 row was read end the second step (not with the authentication contract, which
@@ -1818,7 +1819,8 @@ reset command runs first:
 cargo run -- admin:mfa-reset member@example.com   # or ./my-app admin:mfa-reset ...
 ```
 
-It removes the account's factor, signs out every session and exits (0 done, 1
+It removes the account's factor and the codes counted against it, signs out
+every session and exits (0 done, 1
 failed, 2 wrong usage); no route reaches it. Whatever it could not wire (a
 router or sign-in handler it does not recognize, a custom `main`) is printed
 as a step to do. For a step-up check before a sensitive action of your own,
@@ -1873,12 +1875,17 @@ complete version over an ORM `User` with a `session_epoch` column and the
 `ContractAccount` has no session epoch, so a second sign-in step that is
 waiting for its code when the password changes can still finish, for at most
 five minutes and only with a valid code. To end it at once, give the account a
-number that a password change and `end_sessions` advance, saved before the
-sessions end (a second step finishing between the two would keep its session):
-add it to `ContractAccount` (for example `pub session_epoch: i64`) and, since 13.1.0,
+number that a password change and `end_sessions` advance: add it to
+`ContractAccount` (for example `pub session_epoch: i64`) and, since 13.1.0,
 change `epoch: 0` to `epoch: account.session_epoch` in
-`src/controllers/mfa/account.rs`. The generated `sign_in_cookie` there then
-issues no session when it changed. In a project whose `make:mfa` ran before
+`src/controllers/mfa/account.rs`. Commit the new number first and end the
+sessions after it, in two steps and not in one transaction: a second step that
+finishes between the two would otherwise keep its session. The generated
+`sign_in_cookie` there then issues no session when the number changed. It
+compares the number after it calls the `sign_in_cookie` of your contract, so if
+yours stores a row for each session, a refused second step can leave a row that
+no browser has the cookie of; it ends as your other unused sessions do. In a
+project whose `make:mfa` ran before
 13.1.0 that function ignores the epoch (its parameter is `_epoch`, or missing
 before 13.1.0-rc.2), so those two changes have no effect until you replace it
 with the function in

@@ -5406,7 +5406,8 @@ provider](capital-custom-provider.md)); the
   attempts, so parallel sign-ins cannot reset the count on any supported SQL server;
   turning the factor off, and `verify_step_up` for the application's own
   sensitive actions, count their codes against the same five (a valid code
-  gives its own attempt back). Since 13.1.0 they are refused, before the code
+  gives its own attempt back, since 13.1.0 only to the challenge that counted
+  it). Since 13.1.0 they are refused, before the code
   is read, once the account has two attempts (`STEP_UP_ATTEMPTS`), so at least
   three of the five remain for the sign-in and a session alone cannot use them
   up. Someone with the first factor can still delay the owner's sign-in, by
@@ -5419,12 +5420,17 @@ provider](capital-custom-provider.md)); the
   the hooks earlier CLIs wrote and for the authentication contract, which has
   no session epoch and so does not get this last check, unless the application
   adds one to `ContractAccount` and to the `Account` of
-  `src/controllers/mfa/account.rs`, which since 13.1.0 compares it. A statement that the
+  `src/controllers/mfa/account.rs`, which since 13.1.0 compares it: the
+  application commits the new number before it ends the sessions. A statement
+  that the
   database undid to end a deadlock or a serialization conflict (SQLSTATE
   `40001` or `40P01`) runs once more, and no other failure is repeated, so an
   attempt is counted once.
   `admin:mfa-reset <email>`, run by the application binary before
-  `rullst::artisan!`, removes the factor and ends the sessions. The generated
+  `rullst::artisan!`, removes the factor and ends the sessions. Removing the
+  factor, by that command or by turning it off, deletes the account's challenge
+  in the same transaction (since 13.1.0), so a new factor starts with five
+  codes. The generated
   code reaches accounts through the `cargo rullst auth`/SaaS model or the
   application's authentication contract (`src/auth_contract.rs`). Recovery
   codes, secret encryption at rest and durable per-account lockout beyond the

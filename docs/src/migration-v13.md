@@ -2325,7 +2325,9 @@ records one you have checked.
      `verify_second_factor` in `disable`, and copy the two calls of
      `account::sign_in_cookie` in `confirm` and `challenge_submit`, with the
      `match` around each, from the new file, and the line
-     `let epoch = Some(challenge.epoch);` above the second. If your `confirm`
+     `let epoch = Some(challenge.epoch);` above the second. Copy the
+     `Ok(false)` arm after `count_attempt` in `challenge_submit` too. If your
+     `confirm`
      has no `headers: HeaderMap` parameter (projects made before
      13.0.0-alpha.6), add it as in the new file. Call `verify_step_up` in
      your own step-up checks too.
@@ -2343,14 +2345,30 @@ records one you have checked.
   own `verify_step_up` calls) could use up the account's five codes from a
   session, and the owner then waited up to five minutes to sign in
   (`V13-MFA-STEP-UP-SHARE`). Replace `src/controllers/mfa/challenge.rs` with
-  the one of a project made with the 13.1.0 CLI; no other file and no table
-  changes. By hand, in that file:
-  1. Next to `MAX_ATTEMPTS` add `pub const STEP_UP_ATTEMPTS: i32 = 2;`, and in
-     `count_step_up` bind `STEP_UP_ATTEMPTS` instead of `MAX_ATTEMPTS`.
+  the one of a project made with the 13.1.0 CLI, which does steps 1 to 3, and
+  do steps 4 and 5; no table changes. By hand:
+  1. In `challenge.rs`, next to `MAX_ATTEMPTS`, add
+     `pub const STEP_UP_ATTEMPTS: i32 = 2;` and
+     `const _: () = assert!(STEP_UP_ATTEMPTS > 0 && STEP_UP_ATTEMPTS < MAX_ATTEMPTS);`,
+     and in `count_step_up` bind `STEP_UP_ATTEMPTS` instead of `MAX_ATTEMPTS`.
   2. In `replace` renew the expiry without ever moving it back:
      `SET id_hash = ?, target = ?, session_epoch = ?, expires_at = CASE WHEN expires_at < ? THEN ? ELSE expires_at END WHERE …`,
      with `.bind(now.saturating_add(CHALLENGE_SECONDS))` twice after
      `.bind(issue.epoch)`.
+  3. Give a valid step-up code's attempt back only to the challenge that
+     counted it: move `let now = unix_now();` from `count_step_up` to
+     `verify_step_up`, before the call, which becomes
+     `count_step_up(owner, now)` (add the parameter `now: i64`); end the SQL
+     with `attempts = attempts - 1` in
+     `WHERE user_id = ? AND attempts > 0 AND expires_at <= ?`, and add
+     `.bind(now.saturating_add(CHALLENGE_SECONDS))` after its `.bind(owner)`.
+  4. In `src/controllers/mfa/factor.rs` copy `remove_factor` from the new
+     project, so that turning the factor off and `admin:mfa-reset` also clear
+     the codes counted against it, and the message of `TooManyAttempts`.
+  5. In `src/controllers/mfa.rs` copy the `Ok(false)` arm after
+     `count_attempt` in `challenge_submit`: when a newer sign-in replaced the
+     challenge, the page says to sign in again instead of "Too many wrong
+     codes".
 
   Step-up checks then answer `429` from the third wrong code on instead of
   the sixth. Projects made by an earlier CLI get this with the item above. An
