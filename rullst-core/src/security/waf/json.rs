@@ -2,8 +2,9 @@
 //! escapes decoded, so JSON syntax (`"`, `:`) never joins a signature.
 
 use super::Ruleset;
+use super::budget::Budget;
 use super::fields::inspected_json_fields;
-use super::text::contains_malicious_pattern;
+use super::text::inspect;
 
 /// Whether a key or a string of the JSON document `payload` carries a
 /// signature. The strings of the top-level `exempt` fields are not read
@@ -20,33 +21,36 @@ pub(super) fn json_contains_malicious_pattern(
     rules: Ruleset,
     exempt: &[String],
 ) -> bool {
+    // One for all strings: each on its own could spend that of a short text.
+    // Text that is no document is read twice for it.
+    let budget = Budget::of(payload.len());
     if let Some(fields) = inspected_json_fields(payload, exempt) {
         return fields.iter().any(|(key, value)| {
-            contains_malicious_pattern(key, rules)
+            inspect(key, rules, &budget)
                 || value
                     .as_ref()
-                    .is_some_and(|value| value_carries_signature(value, rules))
+                    .is_some_and(|value| value_carries_signature(value, rules, &budget))
         });
     }
     let Ok(document) = serde_json::from_str::<serde_json::Value>(payload) else {
-        return contains_malicious_pattern(payload, rules)
-            || any_string(payload, |text| contains_malicious_pattern(text, rules));
+        return inspect(payload, rules, &budget)
+            || any_string(payload, |text| inspect(text, rules, &budget));
     };
-    value_carries_signature(&document, rules)
+    value_carries_signature(&document, rules, &budget)
 }
 
 /// Whether a key or a string of `document` carries a signature.
-fn value_carries_signature(document: &serde_json::Value, rules: Ruleset) -> bool {
+fn value_carries_signature(document: &serde_json::Value, rules: Ruleset, budget: &Budget) -> bool {
     let mut pending = vec![document];
     while let Some(value) = pending.pop() {
         match value {
-            serde_json::Value::String(text) if contains_malicious_pattern(text, rules) => {
+            serde_json::Value::String(text) if inspect(text, rules, budget) => {
                 return true;
             }
             serde_json::Value::Array(items) => pending.extend(items),
             serde_json::Value::Object(fields) => {
                 for (key, field) in fields {
-                    if contains_malicious_pattern(key, rules) {
+                    if inspect(key, rules, budget) {
                         return true;
                     }
                     pending.push(field);

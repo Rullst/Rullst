@@ -67,10 +67,11 @@ jobs:
           bash .github/mutants-pr.sh list > mutants-pr.json
           # An empty diff prints nothing; a diff without mutants prints [].
           count=$(jq -s 'map(length) | add // 0' mutants-pr.json)
-          # About twenty mutants per shard, at most eight shards.
+          # About twenty mutants per shard, at most 24 shards: at 80 seconds a
+          # mutant, eight shards of 180 took the whole job limit.
           shards=$(( (count + 19) / 20 ))
-          if [ "$shards" -gt 8 ]; then
-            shards=8
+          if [ "$shards" -gt 24 ]; then
+            shards=24
           fi
           matrix=$(jq -cn --argjson count "$shards" \
             '{include: [range(0; $count) | {index: ., count: $count}]}')
@@ -88,7 +89,7 @@ jobs:
     timeout-minutes: 240
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 10
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     services:
       redis:

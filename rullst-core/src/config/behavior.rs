@@ -20,10 +20,11 @@ use std::fmt;
 /// - adds the WAF rules introduced in 13.1.0 to the ones 13.0.0 applied: an
 ///   inline `<svg` tag, the event-handler attributes `onload`, `onerror`,
 ///   `onfocus` and `onmouseover` followed by optional spaces and `=`, numeric
-///   HTML character references, a second percent-decoding pass and the
-///   content of MySQL executable comments (`/*!50000 … */`). They refuse
-///   requests that 13.0.0 accepted, such as a form field holding an inline
-///   SVG icon or the text `window.onload = init`;
+///   HTML character references, a second percent-decoding pass, the
+///   content of MySQL executable comments (`/*!50000 … */`) and, since
+///   13.1.0-rc.2, more forms of SQL calls and chained statements. They
+///   refuse requests that 13.0.0 accepted, such as a form field holding an
+///   inline SVG icon or the text `window.onload = init`;
 /// - runs [`Server::rate_limit`](crate::Server::rate_limit)'s limiter inside
 ///   the security baseline, after the secure headers and CORS and before the
 ///   WAF and CSRF, so a request it refuses has nothing of its head or body

@@ -2380,9 +2380,15 @@ WAF applies the signatures and the single percent-decoding pass of 13.0.0. The
 rules that 13.1.0 adds (inline `<svg`, `onload`/`onerror`/`onfocus`/`onmouseover`
 with spaces before `=`, the decoding of numeric HTML character references, a
 second percent-decoding pass, the content of MySQL executable comments and,
-since 13.1.0-rc.2, `sleep` and `pg_sleep` called with whitespace or a comment
-before the parenthesis, PostgreSQL's `pg_sleep_for` and `pg_sleep_until`, and
-`javascript:` split by a tab or line break)
+since 13.1.0-rc.2, `sleep`, `pg_sleep`, `benchmark` and `load_file` called with
+whitespace, a comment or identifier quotes before the parenthesis, PostgreSQL's
+`pg_sleep_for` and `pg_sleep_until`, comments between the words of a SQL
+signature, `union` glued to a number, `truncate` with a table name but without
+the word `table`, the other chained statements with the optional words a
+database server allows behind the verb (`create temporary table`,
+`insert ignore into`), `javascript:` split by a tab or line break or with its colon
+as `&colon;`, and a vertical tab or a character reference to whitespace read as a
+space)
 apply only with that setting, because they refuse ordinary content that 13.0.0
 accepted: an inline SVG icon in a form field, `window.onload = init` in a code
 sample.
@@ -2395,6 +2401,20 @@ signature. `&#60;script&#62;` is refused, and so is the pasted URL
 `https://example.com/?q=%22cats%22%20or%20dogs%20%3D%20love`, because they
 decode to `<script>` and to `"cats" or dogs = love`, a quote followed by `or`
 and a comparison.
+
+The filter reads text: it cannot know what a value is for. It is a second
+layer. What protects a query is parameters (`sqlx::query(...).bind(...)`, or
+the ORM, which binds values), with this setting or without it.
+
+For the same reason a few ordinary phrases are refused under `"13.1"`: the
+words "sleep", "benchmark" and "load_file" followed by a number, a ratio, a
+date or an equation in parentheses ("sleep (7/10)", "sleep (30/12)",
+"benchmark (n = 1000)"), a text that ends with "; truncate" or "; drop
+tables" and a single name, notes about a database such as "fix the schema;
+create unique index on email", and a constant in parentheses after "values",
+as in "clean the sheet; replace missing values (null) with zero". A field that
+takes such text, in a health journal for example, is a case for the exemption
+below.
 
 Before opting in, run the application in development with `behavior = "13.1"`
 and read the `rullst::security::waf` warnings, which name the rule and path of

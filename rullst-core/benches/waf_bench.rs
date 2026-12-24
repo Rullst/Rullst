@@ -43,6 +43,17 @@ const RULES: [(BehaviorVersion, &str); 2] = [
 /// the 13.1 decoding passes something to decode.
 const CRAFTED_PREFIX: &str = "%25 /*x*/ &#65; \u{e9}";
 
+/// Decodes to another text twice and holds an executable comment and both
+/// kinds of character reference.
+const EVERY_PASS_PREFIX: &str = "%2541 /*x*/ /*!x*/ &#65; &tab; \u{e9}";
+
+/// [`EVERY_PASS_PREFIX`] and names that read one long number again, up to just
+/// below the budget of the 13.1 rules.
+fn nearly_spent() -> String {
+    let (names, number) = ("sleep#".repeat(150), "1".repeat(68_000));
+    format!("{EVERY_PASS_PREFIX}{names}\n{number}")
+}
+
 /// `prefix` followed by as many `unit`s as fit in `limit` bytes.
 fn padded(prefix: &str, unit: &str, limit: usize) -> Bytes {
     let mut body = String::from(prefix);
@@ -116,6 +127,14 @@ fn large_shapes() -> Vec<Shape> {
             name: "crafted_text_1mib_s",
             content_type: "text/plain",
             body: padded(CRAFTED_PREFIX, ";s", MIB),
+        },
+        // The slowest shape found under the 13.1 rules, by searches over
+        // their words, comments, quotes and signs: what takes the budget and
+        // is accepted, then the slowest text for the detector's own scan.
+        Shape {
+            name: "crafted_text_1mib_worst",
+            content_type: "text/plain",
+            body: padded(&nearly_spent(), "&&'", MIB),
         },
     ]
 }

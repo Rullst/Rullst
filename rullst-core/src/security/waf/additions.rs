@@ -27,110 +27,6 @@ pub(super) fn event_handler_attr(text: &[u8]) -> bool {
     })
 }
 
-/// Whether the `sleep` at `at` is called with a space before its
-/// parenthesis, as a delay probe calls it: `sleep (5)`, and `sleep/**/(5)`
-/// once the comment is a space.
-///
-/// 13.0.0 refuses `sleep(` with any argument. With the space, the text reads
-/// as prose as often as as SQL ("enough sleep (7 to 9 hours)"), so only an
-/// argument that a delay probe passes and prose does not refuses it: a
-/// number closed at once (`(5)`, `( 0.5 )`, `(.5)`, `('5')`), a number with
-/// an operator and a nested expression (`(5-(`), numbers added or
-/// multiplied and closed at once (`(5+0)`, `(5*1)`), a nested expression
-/// (`((`, `(if(`, `(if (`) or a `case when` expression. A range or a
-/// fraction of plain numbers passes ("sleep (7-9 hours)", "sleep (1/2)"), as
-/// does "sleep (8+ hours)". `sleep` must not continue a word (`asleep (5)`
-/// passes); `pg_sleep (5)` and `x.sleep (5)` are refused.
-pub(super) fn spaced_sleep_call(text: &[u8], at: usize) -> bool {
-    let Some(argument) = text
-        .get(at..)
-        .and_then(|rest| rest.strip_prefix(b"sleep ("))
-    else {
-        return false;
-    };
-    if at > 0
-        && text
-            .get(at - 1)
-            .is_some_and(|byte| byte.is_ascii_alphabetic() || !byte.is_ascii())
-    {
-        return false;
-    }
-    let argument = argument.strip_prefix(b" ").unwrap_or(argument);
-    delay_argument(argument)
-}
-
-/// An argument that only a delay probe passes: see [`spaced_sleep_call`].
-fn delay_argument(argument: &[u8]) -> bool {
-    if let Some(after) = number(argument).or_else(|| quoted_number(argument)) {
-        return computed_delay(after);
-    }
-    [b"(".as_slice(), b"if(", b"if (", b"case when "]
-        .iter()
-        .any(|start| argument.starts_with(start))
-}
-
-/// The bytes after the number at the start of `text` (`5`, `0.5`, `.5`,
-/// `0x5`), or `None` when no number starts it.
-fn number(text: &[u8]) -> Option<&[u8]> {
-    let digits = text.strip_prefix(b".").unwrap_or(text);
-    if !digits.first().is_some_and(u8::is_ascii_digit) {
-        return None;
-    }
-    let length = text
-        .iter()
-        .take_while(|byte| byte.is_ascii_hexdigit() || matches!(byte, b'.' | b'x'))
-        .count();
-    Some(&text[length..])
-}
-
-/// The bytes after a number in quotes closed at once (`'5'`, `"5"`).
-fn quoted_number(text: &[u8]) -> Option<&[u8]> {
-    let quote = *text.first().filter(|byte| matches!(byte, b'\'' | b'"'))?;
-    number(&text[1..])?.strip_prefix(&[quote])
-}
-
-/// Whether the argument goes on, after a number, as a delay probe's does:
-/// `)` after an optional space, an operator and then `(`, or `+` or `*` and
-/// another number that goes on the same way. It reads each byte once.
-fn computed_delay(mut text: &[u8]) -> bool {
-    loop {
-        text = text.strip_prefix(b" ").unwrap_or(text);
-        let Some((&first, rest)) = text.split_first() else {
-            return false;
-        };
-        match first {
-            b')' => return true,
-            b'+' | b'-' | b'*' | b'/' => {
-                let operand = rest.strip_prefix(b" ").unwrap_or(rest);
-                if operand.first() == Some(&b'(') {
-                    return true;
-                }
-                match number(operand) {
-                    Some(after) if matches!(first, b'+' | b'*') => text = after,
-                    _ => return false,
-                }
-            }
-            _ => return false,
-        }
-    }
-}
-
-/// Whether `text` starts with one of PostgreSQL's delay functions called:
-/// `pg_sleep_for(`, `pg_sleep_until(`, or any of them and `pg_sleep` with a
-/// space before the parenthesis (`pg_sleep (5)`). 13.0.0 refuses only
-/// `pg_sleep(`.
-pub(super) fn pg_sleep_call(text: &[u8]) -> bool {
-    let Some(rest) = text.strip_prefix(b"pg_sleep") else {
-        return false;
-    };
-    let rest = rest
-        .strip_prefix(b"_for")
-        .or_else(|| rest.strip_prefix(b"_until"))
-        .unwrap_or(rest);
-    let rest = rest.strip_prefix(b" ").unwrap_or(rest);
-    rest.first() == Some(&b'(')
-}
-
 /// The bytes a browser removes from a URL wherever they stand (tab, line
 /// feed, carriage return), and the character references that spell them in
 /// markup, which an attribute value decodes before the URL is read.
@@ -183,7 +79,8 @@ pub(super) fn script_scheme(text: &[u8], rules: Ruleset) -> bool {
 
 /// Whether `text`, read before whitespace is collapsed, holds `javascript:`
 /// with a tab, line feed or carriage return (or a character reference to
-/// one) between two of its characters, where it can be a URL scheme: a
+/// one) between two of its characters, or with its colon as a named
+/// reference, where it can be a URL scheme: a
 /// browser removes those from a URL, so `java<TAB>script:` runs as
 /// `javascript:`. The scheme is judged in place as
 /// [`has_script_scheme`] judges an intact
@@ -213,14 +110,19 @@ pub(super) fn split_scheme_at(text: &[u8], at: usize) -> bool {
     .is_some()
 }
 
+/// The named reference that spells the colon of a scheme in markup.
+const COLON_REFERENCE: &[u8] = b"&colon;";
+
 /// The offset after `javascript:` spelled from `at` with at least one
-/// character a URL ignores between its characters.
+/// character a URL ignores between its characters, or with its colon as
+/// [`COLON_REFERENCE`].
 fn broken_scheme_end(text: &[u8], at: usize) -> Option<usize> {
     scheme_end(text, at, url_ignored_at)
 }
 
 /// The offset after `javascript:` spelled from `at` with at least one run
-/// that `skipped` measures between its characters.
+/// that `skipped` measures between its characters, or with its colon as
+/// [`COLON_REFERENCE`].
 fn scheme_end(text: &[u8], at: usize, skipped: impl Fn(&[u8]) -> Option<usize>) -> Option<usize> {
     let mut position = at;
     let mut ignored = false;
@@ -231,10 +133,18 @@ fn scheme_end(text: &[u8], at: usize, skipped: impl Fn(&[u8]) -> Option<usize>) 
                 ignored = true;
             }
         }
-        if text.get(position) != Some(expected) {
+        if text.get(position) == Some(expected) {
+            position += 1;
+        } else if *expected == b':'
+            && text
+                .get(position..)
+                .is_some_and(|rest| rest.starts_with(COLON_REFERENCE))
+        {
+            position += COLON_REFERENCE.len();
+            ignored = true;
+        } else {
             return None;
         }
-        position += 1;
     }
     ignored.then_some(position)
 }

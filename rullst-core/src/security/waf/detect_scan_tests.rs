@@ -4,6 +4,7 @@
 
 #![allow(clippy::expect_used)]
 
+use super::super::commands::SHELL_COMMANDS;
 use super::super::context::tests::sleeps;
 use super::super::text::url_decode;
 use super::*;
@@ -15,15 +16,14 @@ use super::*;
 /// the scan does with them.
 mod reference {
     use super::super::super::additions::EVENT_HANDLERS;
+    use super::super::super::commands::{COMMAND_END, SHELL_COMMANDS};
     use super::super::{
-        COMMAND_END, EVENT_HANDLER_SUBSTRINGS, OPERATOR_WINDOW, Ruleset, SCHEMA_OBJECTS,
-        SHELL_COMMANDS, SQL_PROBES, XSS_SIGNATURES,
+        EVENT_HANDLER_SUBSTRINGS, OPERATOR_WINDOW, Ruleset, SCHEMA_OBJECTS, SUBSTRINGS,
     };
 
     pub(super) fn matches_signature(text: &[u8], rules: Ruleset) -> bool {
-        XSS_SIGNATURES
+        SUBSTRINGS
             .iter()
-            .chain(SQL_PROBES)
             .any(|signature| contains(text, signature.as_bytes()))
             || (0..text.len()).any(|at| structural_match(text, at, rules))
     }
@@ -284,8 +284,7 @@ fn fragments() -> Vec<&'static str> {
         "<svg",
         "/bin/",
     ];
-    fragments.extend(XSS_SIGNATURES);
-    fragments.extend(SQL_PROBES);
+    fragments.extend(SUBSTRINGS);
     fragments.extend(SHELL_COMMANDS);
     fragments.extend(SCHEMA_OBJECTS);
     // Signatures with their last byte missing, or another one.
@@ -305,15 +304,15 @@ fn fragments() -> Vec<&'static str> {
 /// What `matches_signature` is given for `text`: each percent decoding,
 /// lowercased, with comments kept, erased and unwrapped, and with entities
 /// decoded.
-fn variants(text: &str) -> Vec<Vec<u8>> {
+fn variants(text: &str, rules: Ruleset) -> Vec<Vec<u8>> {
     let once = url_decode(text);
     let mut variants = Vec::new();
     for decoded in [once.to_lowercase(), url_decode(&once).to_lowercase()] {
         let bytes = decoded.as_bytes();
         for comments in [Comments::Keep, Comments::Erase, Comments::Unwrap] {
-            variants.push(collapse(bytes, comments).0);
+            variants.push(collapse(bytes, comments, rules).0);
         }
-        variants.push(decode_ascii_html_entities(bytes));
+        variants.push(decode_ascii_html_entities(bytes, Whitespace::Decode));
         variants.push(bytes.to_vec());
     }
     variants
@@ -348,21 +347,19 @@ fn the_one_scan_matcher_decides_as_the_one_it_replaced() {
     let mut checked = 0_usize;
     let (mut probes, mut rust_sleeps, mut schemes) = (0_usize, 0_usize, 0_usize);
     for text in &texts {
-        for variant in variants(text) {
-            let shown = String::from_utf8_lossy(&variant);
-            let probe = sleeps(&shown);
-            for rules in [Ruleset::V13_0, Ruleset::V13_1] {
-                // The delay forms added since (`additions`) match under the
-                // 13.1 rules wherever they start.
-                let added = rules == Ruleset::V13_1 && delay_form_anywhere(&variant);
-                let expected = reference::matches_signature(&variant, rules) || probe || added;
+        for rules in [Ruleset::V13_0, Ruleset::V13_1] {
+            for variant in variants(text, rules) {
+                let shown = String::from_utf8_lossy(&variant);
+                let probe = sleeps(&shown);
+                let expected = reference::matches_signature(&variant, rules) || probe;
                 assert_eq!(
                     matches_signature(&variant, rules),
                     expected,
                     "{rules:?}: {shown:?}"
                 );
-                let mut scheme = false;
-                assert_eq!(scan(&variant, rules, &mut scheme), expected, "{shown:?}");
+                let budget = Budget::of(variant.len());
+                let mut seen = Seen::new(&budget);
+                assert_eq!(scan(&variant, rules, &mut seen), expected, "{shown:?}");
                 // The scan stops at a signature, so it has met every
                 // `javascript:` only of a text without one.
                 if !expected {
@@ -371,6 +368,7 @@ fn the_one_scan_matcher_decides_as_the_one_it_replaced() {
                     let split = rules == Ruleset::V13_1
                         && (0..variant.len())
                             .any(|at| super::super::additions::split_scheme_at(&variant, at));
+                    let scheme = seen.scheme;
                     assert_eq!(scheme, shown.contains("javascript:") || split, "{shown:?}");
                     schemes += usize::from(scheme);
                     rust_sleeps += usize::from(shown.contains("sleep("));
@@ -389,18 +387,12 @@ fn the_one_scan_matcher_decides_as_the_one_it_replaced() {
     assert!(schemes > 1_000, "{schemes}");
 }
 
-/// Whether a delay form of the `additions` module starts somewhere in `text`.
-fn delay_form_anywhere(text: &[u8]) -> bool {
-    use super::super::additions::{pg_sleep_call, spaced_sleep_call};
-    (0..text.len()).any(|at| spaced_sleep_call(text, at) || pg_sleep_call(&text[at..]))
-}
-
 #[test]
 fn each_substring_signature_matches_wherever_it_starts() {
-    assert_eq!(XSS_SIGNATURES, ["<script", "document.cookie"]);
-    assert_eq!(SQL_PROBES.len(), 9);
+    assert_eq!(SUBSTRINGS[..2], ["<script", "document.cookie"]);
+    assert_eq!(SUBSTRINGS.len(), 11);
     // `sleep(` is found by its first byte in the same scan.
-    for signature in XSS_SIGNATURES.iter().chain(SQL_PROBES).chain(&["sleep("]) {
+    for signature in SUBSTRINGS.iter().chain(&["sleep("]) {
         for text in [
             (*signature).to_owned(),
             format!("x{signature}"),

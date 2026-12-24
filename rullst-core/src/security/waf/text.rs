@@ -3,6 +3,7 @@
 //! decoding, lowercasing, then the traversal signatures and the structural
 //! detector.
 
+use super::budget::Budget;
 use super::{Ruleset, detect};
 
 /// Path-traversal signatures, checked in the query, headers, bodies and the
@@ -49,11 +50,11 @@ pub(super) fn url_decode(s: &str) -> String {
 /// heap allocation.
 const STACK_LOWERCASE_LIMIT: usize = 256;
 
-fn check_lowered_payload(payload_lower: &str, rules: Ruleset) -> bool {
+fn check_lowered_payload(payload_lower: &str, rules: Ruleset, budget: &Budget) -> bool {
     PATH_TRAVERSAL_PATTERNS
         .iter()
         .any(|pattern| payload_lower.contains(pattern))
-        || detect::is_injection(payload_lower, rules)
+        || detect::is_injection(payload_lower, rules, budget)
 }
 
 /// Fast path for plain-ASCII values without `%` or `+`: avoids allocating a
@@ -61,12 +62,16 @@ fn check_lowered_payload(payload_lower: &str, rules: Ruleset) -> bool {
 /// [`STACK_LOWERCASE_LIMIT`] bytes. Only chooses an equivalent path to
 /// [`contains_malicious_pattern`].
 #[cfg_attr(mutants, mutants::skip)]
-fn contains_malicious_pattern_ascii_fast(payload: &str, rules: Ruleset) -> Option<bool> {
+fn contains_malicious_pattern_ascii_fast(
+    payload: &str,
+    rules: Ruleset,
+    budget: &Budget,
+) -> Option<bool> {
     if !is_plain_ascii(payload) {
         return None;
     }
     if !payload.bytes().any(|byte| byte.is_ascii_uppercase()) {
-        return Some(check_lowered_payload(payload, rules));
+        return Some(check_lowered_payload(payload, rules, budget));
     }
     if payload.len() <= STACK_LOWERCASE_LIMIT {
         let mut buf = [0_u8; STACK_LOWERCASE_LIMIT];
@@ -74,29 +79,34 @@ fn contains_malicious_pattern_ascii_fast(payload: &str, rules: Ruleset) -> Optio
         slice.copy_from_slice(payload.as_bytes());
         slice.make_ascii_lowercase();
         if let Ok(lower) = std::str::from_utf8(slice) {
-            return Some(check_lowered_payload(lower, rules));
+            return Some(check_lowered_payload(lower, rules, budget));
         }
     }
     let lower = payload.to_ascii_lowercase();
-    Some(check_lowered_payload(&lower, rules))
+    Some(check_lowered_payload(&lower, rules, budget))
 }
 
 /// Whether `payload` carries a traversal or injection signature of `rules`
 /// after one percent-decoding pass, as in 13.0.0; under [`Ruleset::V13_1`]
 /// also after a second one.
 pub(super) fn contains_malicious_pattern(payload: &str, rules: Ruleset) -> bool {
-    if let Some(matched) = contains_malicious_pattern_ascii_fast(payload, rules) {
+    inspect(payload, rules, &Budget::of(payload.len()))
+}
+
+/// [`contains_malicious_pattern`] with the `budget` for all decodings.
+pub(super) fn inspect(payload: &str, rules: Ruleset, budget: &Budget) -> bool {
+    if let Some(matched) = contains_malicious_pattern_ascii_fast(payload, rules, budget) {
         return matched;
     }
     let first_decoded = url_decode(payload);
-    if check_lowered_payload(&first_decoded.to_lowercase(), rules) {
+    if check_lowered_payload(&first_decoded.to_lowercase(), rules, budget) {
         return true;
     }
     // One bounded second percent-decoding pass catches double-encoded probes
     // such as `%253cscript` without looping indefinitely.
     rules.adds_13_1()
         && first_decoded.contains('%')
-        && check_lowered_payload(&url_decode(&first_decoded).to_lowercase(), rules)
+        && check_lowered_payload(&url_decode(&first_decoded).to_lowercase(), rules, budget)
 }
 
 /// Whether the percent-decoded request path carries a traversal signature.

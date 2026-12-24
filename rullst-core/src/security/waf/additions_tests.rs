@@ -8,7 +8,7 @@ use super::super::Ruleset;
 use super::super::text::contains_malicious_pattern;
 use super::*;
 
-/// Refused under `behavior = "13.1"`, accepted by 13.0.0: the payload as it
+/// What the 13.1 rules add: the payload as it
 /// arrives (percent-encoded or not), before decoding and lowercasing. A
 /// `+` is a space once decoded, so these write it `%2b`.
 const ADDED: &[&str] = &[
@@ -32,6 +32,9 @@ const ADDED: &[&str] = &[
     "sleep (case when 1=1 then 5 else 0 end)",
     "sleep (5-(if(1=1,0,5)))",
     "sleep (5 - (select 1))",
+    "sleep (5-0)",
+    "sleep (1/2)",
+    "sleep ('a')",
     "sleep (5%2b0)",
     "sleep (5%2B0)",
     "sleep (5 * 1)",
@@ -66,6 +69,10 @@ const ADDED: &[&str] = &[
     "<a href=\"java&NewLine;script:alert(1)\">x</a>",
     "<a href=\"&#106;ava&#9;script:alert(1)\">x</a>",
     "[x](java\tscript:alert(1))",
+    "<a href=\"javascript&colon;alert(1)\">x</a>",
+    "<a href=\"java\tscript&colon;alert(1)\">x</a>",
+    "<a href=\"java&Tab;script&colon;alert(1)\">x</a>",
+    "<a href=\"&#106;avascript&colon;alert(1)\">x</a>",
 ];
 
 /// Ordinary text that both rule sets pass, beside the forms above.
@@ -74,13 +81,9 @@ const PASSES: &[&str] = &[
     "Get enough sleep (7-9 hours)",
     "Sleep (8 hours) matters",
     "Sleep (8+ hours) matters",
-    "sleep (6-8)",
-    "sleep (1/2)",
     "sleep (1/2 an hour)",
-    "sleep (5%2bx)",
+    "sleep (5%2b hours)",
     "sleep (5%2b)",
-    "sleep ('a')",
-    "sleep ('5)",
     "sleep (.)",
     "sleep (if you can)",
     "sleep (case study)",
@@ -89,7 +92,7 @@ const PASSES: &[&str] = &[
     "sleep (",
     "fell asleep (5)",
     "Asleep (5) at the wheel",
-    "sleep(Duration::from_secs(1)) and sleep (well)",
+    "sleep(Duration::from_secs(1)); sleep (well)",
     "std::thread::sleep(Duration::from_millis(10));",
     "tokio::time::sleep (Duration::from_secs(1)).await;",
     "the pg_sleep_for docs",
@@ -107,6 +110,11 @@ const PASSES: &[&str] = &[
     "java&tabs;script:x",
     "java&#xd0;script:x",
     "In Java\tScript: use let",
+    "In JavaScript&colon; use let",
+    "javascript&colon alert(1)",
+    "javascript&colon",
+    "java&colon;script",
+    "typescript&colon; const x = 1",
 ];
 
 #[test]
@@ -118,7 +126,7 @@ fn the_added_forms_refuse_only_under_the_13_1_rules() {
         );
         assert!(
             !contains_malicious_pattern(text, Ruleset::V13_0),
-            "13.0.0 accepted: {text:?}"
+            "only 13.1 should refuse: {text:?}"
         );
     }
 }
@@ -132,74 +140,6 @@ fn ordinary_text_beside_them_passes_under_both() {
                 "{rules:?} should pass: {text:?}"
             );
         }
-    }
-}
-
-#[test]
-fn the_spaced_sleep_call_needs_a_delay_argument_and_a_word_start() {
-    let call = |text: &str, at: usize| spaced_sleep_call(text.as_bytes(), at);
-    assert!(call("sleep (5)", 0));
-    assert!(call("x sleep (5)", 2));
-    assert!(call("_sleep (5)", 1));
-    assert!(call("1sleep (5)", 1));
-    assert!(!call("asleep (5)", 1));
-    assert!(!call("\u{e9}sleep (5)", 2));
-    assert!(!call("sleep(5)", 0));
-    assert!(!call("sleep (5", 0));
-    assert!(!call("sleep (5 h)", 0));
-    assert!(call("sleep (5 )", 0));
-    assert!(call("sleep ( 5)", 0));
-    assert!(!call("sleep (  5)", 0));
-    assert!(!call("sleep (x)", 0));
-    assert!(!call("sleep (if)", 0));
-    assert!(!call("sleep (case)", 0));
-    assert!(call("sleep (12.5)", 0));
-    assert!(call("sleep (0x1f)", 0));
-    assert!(call("sleep (.5)", 0));
-    assert!(!call("sleep (.x)", 0));
-    assert!(call("sleep ('5')", 0));
-    assert!(call("sleep (\"5\" )", 0));
-    assert!(!call("sleep ('5\")", 0));
-    assert!(!call("sleep (\"5)", 0));
-    assert!(call("sleep (5-(", 0));
-    assert!(call("sleep (5 /(", 0));
-    assert!(call("sleep (5* (", 0));
-    assert!(call("sleep (5+0)", 0));
-    assert!(call("sleep (5*1 )", 0));
-    assert!(call("sleep (5 + 0 * 2)", 0));
-    assert!(!call("sleep (5-0)", 0));
-    assert!(!call("sleep (5/2)", 0));
-    assert!(!call("sleep (5+0", 0));
-    assert!(!call("sleep (5+ x)", 0));
-    assert!(!call("sleep (5+0 h)", 0));
-    assert!(!call("sleep (5%0)", 0));
-    assert!(!call("leep (5)", 0));
-    assert!(!call("sleep (5)", 9));
-}
-
-#[test]
-fn the_postgresql_delays_need_their_parenthesis() {
-    for text in [
-        "pg_sleep(1)",
-        "pg_sleep (1)",
-        "pg_sleep_for(1)",
-        "pg_sleep_for (1)",
-        "pg_sleep_until(1)",
-        "pg_sleep_until (1)",
-    ] {
-        assert!(pg_sleep_call(text.as_bytes()), "{text}");
-    }
-    for text in [
-        "pg_sleep",
-        "pg_sleep  (1)",
-        "pg_sleep_for",
-        "pg_sleep_f(1)",
-        "pg_sleep_until x",
-        "pg_sleepy(1)",
-        "pg_sl(1)",
-        "x pg_sleep(1)",
-    ] {
-        assert!(!pg_sleep_call(text.as_bytes()), "{text}");
     }
 }
 
@@ -269,6 +209,7 @@ fn a_broken_scheme_is_judged_in_its_context() {
     assert_eq!(broken_scheme_end(b"xjava\tscript:", 1), Some(13));
     assert_eq!(broken_scheme_end(b"\tjavascript:", 0), None);
     assert_eq!(broken_scheme_end(b"javascript:", 0), None);
+    assert_eq!(broken_scheme_end(b"javascript&colon;x", 0), Some(17));
 }
 
 #[test]

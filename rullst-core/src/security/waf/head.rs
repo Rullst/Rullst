@@ -3,7 +3,8 @@
 //! the parts screened add up to more than 64 KiB.
 
 use super::blocking::{SCREENING_WAIT, off_worker, screening_permits, screens_off_worker};
-use super::text::{contains_malicious_pattern, path_contains_traversal};
+use super::budget::Budget;
+use super::text::{contains_malicious_pattern, inspect, path_contains_traversal};
 use super::{Rule, Ruleset, security_config, user_agent_is_blocked};
 use axum::extract::Request;
 use axum::http::{HeaderValue, Uri, header};
@@ -145,9 +146,10 @@ fn screen<'a>(
     // must not read as a chained shell command.
     cookies
         .any(|cookies| {
+            let budget = Budget::of(cookies.len());
             String::from_utf8_lossy(cookies.as_bytes())
                 .split(';')
-                .any(|pair| contains_malicious_pattern(pair.trim(), rules))
+                .any(|pair| inspect(pair.trim(), rules, &budget))
         })
         .then_some(Rule::Cookie)
 }

@@ -8,14 +8,14 @@ use super::*;
 /// so it holds under `[app] behavior = "13.1"` as well (see
 /// `v13_0_reference_tests`).
 fn is_injection(text: &str) -> bool {
-    super::is_injection(text, Ruleset::V13_0)
+    super::is_injection(text, Ruleset::V13_0, &Budget::of(text.len()))
 }
 
 /// `is_injection` with `rules` on a helper thread, failing instead of hanging.
 fn detects_with(text: &'static str, rules: Ruleset) -> bool {
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = sender.send(super::is_injection(text, rules));
+        let _ = sender.send(super::is_injection(text, rules, &Budget::of(text.len())));
     });
     receiver
         .recv_timeout(std::time::Duration::from_secs(10))
@@ -28,14 +28,17 @@ fn detects(text: &'static str) -> bool {
 
 /// [`collapse`] with comments erased: the text and whether one was executable.
 fn erase(text: &[u8]) -> (Vec<u8>, bool) {
-    collapse(text, Comments::Erase)
+    collapse(text, Comments::Erase, Ruleset::V13_0)
 }
 
 #[test]
 fn collapse_merges_whitespace_and_strips_only_closed_comments() {
-    assert_eq!(collapse(b"a \t\n b", Comments::Keep).0, b"a b");
     assert_eq!(
-        collapse(b"a/* x */b /*!y*/", Comments::Keep),
+        collapse(b"a \t\n b", Comments::Keep, Ruleset::V13_0).0,
+        b"a b"
+    );
+    assert_eq!(
+        collapse(b"a/* x */b /*!y*/", Comments::Keep, Ruleset::V13_0),
         (b"a/* x */b /*!y*/".to_vec(), false)
     );
     assert_eq!(erase(b"a/* x */b"), (b"a b".to_vec(), false));
@@ -48,26 +51,72 @@ fn collapse_merges_whitespace_and_strips_only_closed_comments() {
 }
 
 #[test]
+fn a_comment_starts_with_both_bytes_side_by_side() {
+    for (text, found) in [
+        ("a /* b", true),
+        ("/*", true),
+        ("a / * b", false),
+        ("*/", false),
+        ("", false),
+    ] {
+        assert_eq!(contains(text.as_bytes(), b"/*"), found, "{text:?}");
+    }
+}
+
+#[test]
+fn a_vertical_tab_is_whitespace_under_the_13_1_rules_only() {
+    for comments in [Comments::Keep, Comments::Erase, Comments::Unwrap] {
+        let text = b"a\x0b\x0bb \x0b/*!c\x0bd*/";
+        let read = |rules| collapse(text, comments, rules).0;
+        assert!(!read(Ruleset::V13_1).contains(&b'\x0b'));
+        assert!(read(Ruleset::V13_1).starts_with(b"a b "));
+        assert!(read(Ruleset::V13_0).starts_with(b"a\x0b\x0bb \x0b"));
+    }
+    assert!(needs_whitespace_collapse(b"a\x0bb", Ruleset::V13_1));
+    assert!(!needs_whitespace_collapse(b"a\x0bb", Ruleset::V13_0));
+}
+
+#[test]
 fn an_executable_comment_is_erased_and_reported_or_unwrapped() {
     // 13.0.0 erased it like any other comment.
     assert_eq!(erase(b"a/*!50000 b*/c"), (b"a c".to_vec(), true));
     assert_eq!(erase(b"a/*!*/c"), (b"a c".to_vec(), true));
     assert_eq!(erase(b"a/* ! */c"), (b"a c".to_vec(), false));
     assert_eq!(
-        collapse(b"1 /*!50000 union*/ /*!50000 select*/ 1", Comments::Unwrap),
+        collapse(
+            b"1 /*!50000 union*/ /*!50000 select*/ 1",
+            Comments::Unwrap,
+            Ruleset::V13_0
+        ),
         (b"1 union select 1".to_vec(), true)
     );
     assert_eq!(
-        collapse(b"1 /*!union\t\nselect*/ 1", Comments::Unwrap).0,
+        collapse(
+            b"1 /*!union\t\nselect*/ 1",
+            Comments::Unwrap,
+            Ruleset::V13_0
+        )
+        .0,
         b"1 union select 1"
     );
+    // MariaDB's own form, with its longer versions.
+    assert_eq!(
+        collapse(
+            b"1 /*m!100000 union*/ /*m!select*/ 1",
+            Comments::Unwrap,
+            Ruleset::V13_1
+        ),
+        (b"1 union select 1".to_vec(), true)
+    );
+    assert_eq!(erase(b"a/*m!50000 b*/c"), (b"a c".to_vec(), true));
+    assert_eq!(erase(b"a/*mb*/c"), (b"a c".to_vec(), false));
     // An ordinary comment is erased in both modes.
     assert_eq!(
-        collapse(b"a/* x */b/*!9c*/d", Comments::Unwrap),
+        collapse(b"a/* x */b/*!9c*/d", Comments::Unwrap, Ruleset::V13_0),
         (b"a b c d".to_vec(), true)
     );
     assert_eq!(
-        collapse(b"a/* x */b", Comments::Unwrap),
+        collapse(b"a/* x */b", Comments::Unwrap, Ruleset::V13_0),
         (b"a b".to_vec(), false)
     );
 }
@@ -307,4 +356,28 @@ fn quote_breakouts_accept_symbolic_operators_and_like() {
     assert!(!detects(
         "rock' or roll, and that is the whole story = done"
     ));
+}
+
+/// `&tab;` and `&#9;` may be a tab or stay as they are, so the text is judged as
+/// both; it holds a reference to another character too.
+#[test]
+fn a_reference_to_whitespace_is_read_both_ways() {
+    for text in [
+        "1 &tab;drop&#32;table a",
+        "1 &#9;drop&#32;table a",
+        "1 union&tab;&#115;elect 1",
+        "1 union&#9;&#115;elect 1",
+        "in j&#97;vascript:&tab;x",
+    ] {
+        assert!(detects_with(text, Ruleset::V13_1), "{text}");
+        assert!(!is_injection(text), "{text}");
+    }
+    for text in [
+        "Tom &#38; Jerry",
+        "Tom &tab; Jerry",
+        "Tom&tab;&#38; Jerry",
+        "learn javascript: the&tab;good parts",
+    ] {
+        assert!(!detects_with(text, Ruleset::V13_1), "{text}");
+    }
 }

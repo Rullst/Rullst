@@ -2597,17 +2597,46 @@ the same server-authoritative controls.
   optional spaces and `=`; numeric HTML character references of printable
   ASCII decoded as a browser reads them (leading zeros, optional `;`); a
   second percent-decoding pass, also of the path; the content of MySQL
-  executable comments (`/*!50000 … */`) checked in place of the comment;
-  and, since 13.1.0-rc.2, `sleep` called with whitespace or a closed comment
-  before its parenthesis when the argument is a number closed at once
-  (`5`, `.5`, `'5'`), a number followed by an operator and `(`, numbers
-  joined by `+` or `*` and closed at once, a nested expression (`(`, `if(`,
-  `if (`) or a `case when` expression, and not when `sleep` continues a word
-  after a letter (a range or fraction of plain numbers, such as
-  "sleep (7-9 hours)" or "sleep (1/2)", passes); `pg_sleep`,
-  `pg_sleep_for` and `pg_sleep_until` called with or without one space
-  before the parenthesis; and `javascript:` with tabs, line feeds or
-  carriage returns between its characters, raw or as character references
+  executable comments (`/*!50000 … */`, and MariaDB's `/*M! … */` since
+  13.1.0-rc.2) checked in place of the comment;
+  and, since 13.1.0-rc.2, `sleep`, `benchmark` and `load_file` with any
+  whitespace or comments (MySQL's, line comments and the nested ones of
+  PostgreSQL) between name and parenthesis, or named in backticks or double
+  quotes, and not when the name continues a word after a letter, unless the
+  argument is recognised as prose: it consists of words, numbers with or
+  without a unit, currency and sentence punctuation, and holds something no
+  server parses, such as two values side by side in "sleep (7 to 9 hours)",
+  or is a range that rises ("sleep (6-8)"); for `benchmark` also two small
+  numbers. Words alone pass unless a SQL condition or `select` precedes the
+  name, and so do a number with something glued to it ("sleep (8h)") and an
+  amount ("sleep ($5)"), which MySQL and MariaDB can read as column names;
+  as the whole argument of `sleep` or `load_file`, a unit of the letters a to
+  f and x alone ("sleep (3d)") is refused whatever stands before the name. Everything else is refused, "sleep (7/10)"
+  and "sleep (5)" included;
+  `pg_sleep`, `pg_sleep_for` and `pg_sleep_until` before a parenthesis with
+  any separators and any argument, also in double quotes (in backticks by
+  the rule for `sleep`), and an identifier with Unicode escapes (`u&"…"`)
+  before a parenthesis; a line comment or a nested comment between the words
+  of `union select`, `waitfor delay`, `into outfile`, `into dumpfile` and of
+  a statement chained behind `;`, with an executable comment read both as
+  executed and as skipped; `union` directly behind a number; `truncate`
+  chained behind `;` with table names and options up to the end of the
+  statement, without the word `table`; the chained forms of `insert`,
+  `replace`, `update`, `delete`, `select`, `with`, `drop`, `create` and
+  `alter` in which the grammar of MySQL, MariaDB, PostgreSQL or SQLite lets
+  optional words stand between the verb and what follows, or does not need
+  the word that the 13.0 signature expects, and the chained `merge`, `do`
+  block, `copy` with a program and `values row`, each read until what follows
+  is SQL where a sentence may start the same way; what is read on from a place
+  in the text is paid from one budget of steps in proportion to its length
+  (one for all readings of a JSON body and its strings), and a text that
+  spends it is refused under the rule of its place; references to whitespace
+  (`&#9;`, `&tab;`, `&newline;`) decoded like the printable ones, and the
+  signatures of 13.1.0-rc.1 also judged with them as they stand; a vertical
+  tab read as a space by
+  every signature; and `javascript:` with its colon as `&colon;` or with
+  tabs, line feeds or carriage returns between its characters, raw or as
+  character references
   (decimal or hexadecimal with any leading zeros and an optional `;`,
   `&tab;`, `&newline;`), judged with them taken out in the context that
   applies to `javascript:`. The default JSON path still reads a duplicated
