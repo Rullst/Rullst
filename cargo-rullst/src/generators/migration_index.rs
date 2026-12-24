@@ -429,12 +429,45 @@ fn declared<'a>(file: &'a syn::File, modules: &[String]) -> Vec<&'a ItemMod> {
 }
 
 /// The first line that names `module` outside its declaration, the bodies of
-/// `get_migrations()` and the unit tests: an import, a helper, a macro.
+/// `get_migrations()` and the unit tests: an import, a helper, a macro, or the
+/// `#[path]` of a module with another name.
 fn line_elsewhere(file: &syn::File, module: &str) -> Option<usize> {
     file.items.iter().find_map(|item| match item {
         Item::Mod(item) if item.ident == module || item.ident == "tests" => None,
         Item::Fn(function) if function.sig.ident == "get_migrations" => None,
+        Item::Mod(item) => item
+            .attrs
+            .iter()
+            .find_map(|attribute| line_of_path(attribute.meta.to_token_stream(), module))
+            .or_else(|| line_of(item.to_token_stream(), module)),
         _ => line_of(item.to_token_stream(), module),
+    })
+}
+
+/// The line of a `path = "..."`, also inside a `cfg_attr`, that leads to the
+/// file of `module`.
+fn line_of_path(attribute: TokenStream, module: &str) -> Option<usize> {
+    let tokens = attribute.into_iter().collect::<Vec<_>>();
+    let written = tokens.windows(3).find_map(|window| match window {
+        [
+            TokenTree::Ident(name),
+            TokenTree::Punct(equals),
+            TokenTree::Literal(path),
+        ] if name == "path" && equals.as_char() == '=' => {
+            let syn::Lit::Str(path) = syn::Lit::new(path.clone()) else {
+                return None;
+            };
+            let path = path.value().replace('\\', "/");
+            let file = path.strip_suffix("/mod.rs").or(path.strip_suffix(".rs"))?;
+            (file.rsplit('/').next() == Some(module)).then(|| name.span().start().line)
+        }
+        _ => None,
+    });
+    written.or_else(|| {
+        tokens.into_iter().find_map(|token| match token {
+            TokenTree::Group(group) => line_of_path(group.stream(), module),
+            _ => None,
+        })
     })
 }
 

@@ -309,6 +309,48 @@ fn a_migration_named_outside_the_list_is_not_listed_again() {
     }
 }
 
+/// The file of a migration may be a module with another name.
+#[test]
+fn a_migration_declared_through_a_path_is_not_listed_again() {
+    let index = |attribute: &str| {
+        format!(
+            "{attribute}\npub mod users;\n\npub fn get_migrations() -> L {{\n    vec![Box::new(users::MigrationImpl)]\n}}\n"
+        )
+    };
+    for attribute in [
+        "#[path = \"m1_a.rs\"]",
+        "#[path = \"./m1_a.rs\"]",
+        "#[path = r\"..\\migrations\\m1_a.rs\"]",
+        "#[path = \"m1_a/mod.rs\"]",
+        "#[cfg_attr(all(), path = \"m1_a.rs\")]",
+    ] {
+        let existing = index(attribute);
+        let names = modules(&["m1_a", "m2_b"]);
+        let updated = render(Some(&existing), &names, SQLX).unwrap();
+        assert!(updated.contains(attribute), "{updated}");
+        assert!(!updated.contains("mod m1_a;"), "{updated}");
+        assert!(!updated.contains("m1_a::"), "{updated}");
+        assert_eq!(updated.matches("m2_b::MigrationImpl").count(), 1);
+        let left = steps(&updated, &names, &modules(&["m2_b"]), SQLX).unwrap();
+        assert!(!left.required);
+        assert!(left.text.contains("names `m1_a`"), "{}", left.text);
+    }
+    // Other strings, and paths to other files, hide no omission.
+    for attribute in [
+        "#[doc = \"m1_a.rs\"]",
+        "#[path = \"m1_ab.rs\"]",
+        "#[path = \"m1_a.txt\"]",
+        "#[path = \"m1_a/users.rs\"]",
+    ] {
+        let updated = render(Some(&index(attribute)), &modules(&["m1_a"]), SQLX).unwrap();
+        assert!(updated.contains("pub mod m1_a;"), "{updated}");
+        assert!(
+            updated.contains("Box::new(m1_a::MigrationImpl)"),
+            "{updated}"
+        );
+    }
+}
+
 #[test]
 fn a_deleted_migration_of_an_edited_index_is_a_step() {
     let existing = with_body(
