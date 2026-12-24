@@ -119,7 +119,12 @@ async fn check_unused(
 ) -> Result<(), SqliteBackupError> {
     let in_use = last_writes(target).await? != *before
         || match contents {
-            Contents::EmptyWithSidecars => empty_in_use(target).await?,
+            // Looking into an empty file changes none of its files, so an
+            // application that wrote them meanwhile is seen as well. Opening
+            // a damaged one can change them.
+            Contents::EmptyWithSidecars => {
+                empty_in_use(target).await? || last_writes(target).await? != *before
+            }
             _ => in_use_now(target).await?,
         };
     if in_use {
