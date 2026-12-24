@@ -91,11 +91,12 @@ fn mask_run(chars: &mut [char], start: usize, end: usize, context: &mut Context)
             continue;
         }
         let token = context.token_at(chars, index);
-        index = token.end.min(end);
+        // Always ahead of `index`, so that the loop ends.
+        index = token.end.max(index.saturating_add(1)).min(end);
         if let Some((from, to)) = token.identifier(chars) {
             mask_digits(chars, open, from);
             open = to;
-            index = to;
+            index = index.max(to);
         }
     }
     mask_digits(chars, open, end);
@@ -227,13 +228,14 @@ fn before_opening(before: &[char]) -> Option<&[char]> {
     if let None | Some('"' | '\'' | '`' | '>') = before.last() {
         return Some(before.split_last().map_or(before, |(_, rest)| rest));
     }
-    let mut rest = ["quot;", "#x27;", "gt;"]
+    let rest = ["quot;", "#x27;", "gt;"]
         .iter()
         .find_map(|entity| strip_end(before, entity))?;
-    while let Some(shorter) = strip_end(rest, "amp;") {
-        rest = shorter;
-    }
-    strip_end(rest, "&")
+    let escapes = rest
+        .rchunks(4)
+        .take_while(|chars| chars.iter().copied().eq("amp;".chars()))
+        .count();
+    strip_end(rest.get(..rest.len() - escapes * 4)?, "&")
 }
 
 /// Whether path data starts here: an `M` and the two numbers of a point.

@@ -201,6 +201,8 @@ fn svg_shapes_are_left_unchanged() {
         r#"<path d="M153.84615384615384,76.92307692307692L10 1">"#,
         r#"<polyline points="0,0.000000000000000012 153.84615384615384 10">"#,
         "M153.84615384615384 76.92307692307692L10 1",
+        // The command stands directly after the run.
+        "<td>M1 2 3 4 5 6 7 8 9 0 1 2 3 4L5 6</td>",
     ]);
     let icon = r#"{"icon":"M12 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"}"#;
     assert_eq!(mask_json_strings(icon), icon);
@@ -258,6 +260,10 @@ fn near_misses_of_svg_shapes_are_masked() {
             r#"d="M1a * * * * * * * * * 0 1 2 3""#,
         ),
         (
+            r#"d="M1.5a 1 2 3 4 5 6 7 8 9 0 1 2 3""#,
+            r#"d="M1.5a * * * * * * * * * 0 1 2 3""#,
+        ),
+        (
             r#"d="M, 45 2 3 4 5 6 7 8 9 0 1 2 3""#,
             r#"d="M, ** * * * * * * * * 0 1 2 3""#,
         ),
@@ -278,6 +284,10 @@ fn near_misses_of_svg_shapes_are_masked() {
         // end of the numbers, and nothing else follows it.
         ("M 351 912 345 678 901 Ana", "M *** *** *** **8 901 Ana"),
         ("M 351 912 345 678 901, 2a", "M *** *** *** **8 901, 2a"),
+        (
+            r#"<td class="phone">M 351 912 345 678 901, 2a</td>"#,
+            r#"<td class="phone">M *** *** *** **8 901, 2a</td>"#,
+        ),
         (
             "M12 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z Ana",
             "M12 2a* * * * *-** * * * * * 1 18 0z Ana",
