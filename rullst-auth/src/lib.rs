@@ -1,6 +1,6 @@
 //! Authentication and authorization helpers for Rullst applications.
 //!
-//! - Passwords: Argon2id hashing on Tokio's blocking pool with
+//! - Passwords: Argon2id hashing away from the async workers with
 //!   [`hash_password_async`] and [`verify_password_async`]; [`needs_rehash`]
 //!   flags hashes made with other parameters.
 //! - Sessions: `rullst_session` cookies sealed with AES-256-GCM under

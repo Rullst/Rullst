@@ -2,27 +2,22 @@
 
 use super::{AttachmentInspectionError, LocalAttachmentInspector};
 use crate::Attachment;
-use std::sync::{Arc, LazyLock};
-use tokio::sync::Semaphore;
+use rullst_core::work_queue::WorkQueue;
+use std::sync::LazyLock;
 
 /// Content of at least this size is scanned on its own thread. A
 /// message holds at most 32 attachments, so at most 2 MiB of it is scanned
 /// on the calling task.
 const BLOCKING_SCAN_BYTES: usize = 65_536;
 
-/// Scans at once, one for each CPU: each holds its own copy of the content,
-/// so more would add memory and no throughput.
-static SCANS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| {
-    Arc::new(Semaphore::new(
-        std::thread::available_parallelism().map_or(1, std::num::NonZero::get),
-    ))
+/// Scans at once, one for each CPU: more would add no throughput.
+static SCANS: LazyLock<WorkQueue> = LazyLock::new(|| {
+    let cpus = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    WorkQueue::new("rullst-mail-scan", cpus)
 });
 
-/// Scans a large attachment on a thread of its own. Tokio's blocking pool
-/// would do, except that a caller already on it, as in `Handle::block_on`
-/// from `spawn_blocking`, holds a pool thread while it waits for another one:
-/// enough such callers fill the pool and wait forever. A scan waits for
-/// nothing, so its thread always ends and frees its permit.
+/// Scans a large attachment on a thread of its own, in arrival order. A scan
+/// that waits holds its own copy of the content: it runs without its caller.
 pub(super) async fn inspect(
     inspector: LocalAttachmentInspector,
     attachment: &Attachment,
@@ -32,25 +27,10 @@ pub(super) async fn inspect(
     if in_place || attachment.content.len() < BLOCKING_SCAN_BYTES {
         return inspector.inspect_local(attachment);
     }
-    let permit = Arc::clone(&SCANS)
-        .acquire_owned()
-        .await
-        .map_err(|_| AttachmentInspectionError::Unavailable)?;
-    let (verdict, scanned) = tokio::sync::oneshot::channel();
     let copy = attachment.clone();
-    let thread = std::thread::Builder::new().name("rullst-mail-scan".to_string());
-    let started = thread.spawn(move || {
-        // Kept until the scan ends, also when the caller stops waiting.
-        let _permit = permit;
-        let _ = verdict.send(inspector.inspect_local(&copy));
-    });
-    match started {
-        Ok(_) => scanned
-            .await
-            .unwrap_or(Err(AttachmentInspectionError::Unavailable)),
-        // No thread to be had: scanning late is better than not at all.
-        Err(_) => inspector.inspect_local(attachment),
-    }
+    let scan = SCANS.run(0, move |_| inspector.inspect_local(&copy));
+    scan.await
+        .unwrap_or(Err(AttachmentInspectionError::Unavailable))
 }
 
 #[cfg(test)]
@@ -59,6 +39,7 @@ mod tests {
     use crate::AttachmentInspector;
     use std::future::Future;
     use std::pin::pin;
+    use std::sync::Arc;
     use std::task::{Context, Poll, Waker};
 
     fn text(bytes: usize) -> Attachment {
@@ -92,6 +73,24 @@ mod tests {
             inspector.inspect(&attachment).await,
             Err(AttachmentInspectionError::Rejected("binary_text_content"))
         );
+    }
+
+    /// A program that holds scans it does not poll, as `buffer_unordered`
+    /// does, while it awaits one more.
+    #[tokio::test]
+    async fn scans_that_are_not_polled_hold_up_nobody() {
+        let inspector = LocalAttachmentInspector::strict();
+        let attachment = text(BLOCKING_SCAN_BYTES);
+        let cpus = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+        let mut held: Vec<_> = (0..4 * cpus)
+            .map(|_| Box::pin(inspector.inspect(&attachment)))
+            .collect();
+        for scan in &mut held {
+            let _ = scan.as_mut().poll(&mut Context::from_waker(Waker::noop()));
+        }
+        let next = inspector.inspect(&attachment);
+        let verdict = tokio::time::timeout(std::time::Duration::from_secs(60), next).await;
+        assert_eq!(verdict, Ok(Ok(())));
     }
 
     #[test]
