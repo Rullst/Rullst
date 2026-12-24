@@ -255,7 +255,10 @@ async fn remove_once(
 /// `statement`, when there is one, is sent before the `BEGIN` and not with
 /// it: a `KILL QUERY` between two statements of one packet makes the server
 /// announce a second answer and never send it, and SQLx waits for it without
-/// a limit. A connection where it fails is closed.
+/// a limit. A connection where it fails is closed. When the `BEGIN` fails
+/// instead, SQLx returns the connection to the pool: an isolation level that
+/// `statement` set then applies to the connection's next transaction, whoever
+/// opens it, and to no later one.
 async fn begin(
     pool: &MySqlPool,
     statement: Option<&'static str>,
