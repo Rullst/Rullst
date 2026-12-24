@@ -64,6 +64,9 @@ enum Failure {
 /// `in_task`, the `BEGIN` round trip runs in a spawned task that completes
 /// even when this future is dropped. `statement`, when there is one, runs on
 /// the connection before the `BEGIN`; a connection where it fails is closed.
+/// When the `BEGIN` fails instead, SQLx returns the connection to the pool:
+/// an isolation level that `statement` set then applies to the connection's
+/// next transaction, whoever opens it, and to no later one.
 async fn open<DB: sqlx::Database>(
     pool: &sqlx::Pool<DB>,
     in_task: bool,
