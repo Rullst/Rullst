@@ -9,6 +9,7 @@
 #[cfg(unix)]
 use super::dev::process::configure_group;
 use super::dev::process::group::ProcessGroup;
+use super::format_written::with_lf;
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -384,7 +385,8 @@ impl Batch {
         }
     }
 
-    /// Whether `source` is already as rustfmt prints it. `false` when
+    /// Whether `source`, which has LF, is already as rustfmt prints it, apart
+    /// from the line ending a `newline_style` asks for. `false` when
     /// rustfmt cannot say; only a missing or stuck rustfmt is a problem to
     /// report, not a source it refuses.
     pub(crate) fn is_formatted(&mut self, source: &str) -> bool {
@@ -392,7 +394,7 @@ impl Batch {
             return false;
         }
         match formatted_with(&self.program, source, self.timeout) {
-            Ok(text) => text == source,
+            Ok(text) => with_lf(&text) == source,
             Err(error) => {
                 if error.is_unavailable() {
                     self.unavailable = true;

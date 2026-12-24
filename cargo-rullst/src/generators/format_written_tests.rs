@@ -88,3 +88,38 @@ fn a_crlf_file_is_formatted_and_keeps_its_line_ending() {
     assert_eq!(passed(None, "fn a(){}\r\n", &mut rustfmt), "fn a() {}\n");
     assert!(rustfmt.problem().is_none());
 }
+
+/// `newline_style = "Windows"` makes rustfmt print CRLF for every file.
+#[cfg(unix)]
+#[test]
+fn a_newline_style_does_not_make_a_formatted_file_look_unformatted() {
+    let dir = tempfile::tempdir().unwrap();
+    let program = dir.path().join("rustfmt-windows");
+    let script = dir.path().join("script");
+    fs::write(
+        &script,
+        "#!/bin/sh\nexec rustfmt --config newline_style=Windows \"$@\"\n",
+    )
+    .unwrap();
+    // Copied by another process, as in rustfmt_tests.rs (ETXTBSY).
+    let copied = std::process::Command::new("sh")
+        .args(["-c", "cp \"$0\" \"$1\" && chmod 755 \"$1\""])
+        .args([&script, &program])
+        .status();
+    assert!(copied.unwrap().success());
+    let mut rustfmt = Batch::with_program(program.as_os_str(), Duration::from_secs(10));
+    let formatted = "fn a() {}\r\nfn b() {}\r\n";
+    let added = "fn a() {}\r\nfn b(){}\n";
+    assert_eq!(
+        passed(Some("fn a() {}\r\n"), added, &mut rustfmt),
+        formatted
+    );
+    assert_eq!(passed(Some("\r\n"), added, &mut rustfmt), formatted);
+    // A new file has the ending the project asks for.
+    assert_eq!(passed(None, added, &mut rustfmt), formatted);
+    assert_eq!(
+        passed(Some("fn a() {}\n"), added, &mut rustfmt),
+        "fn a() {}\nfn b() {}\n"
+    );
+    assert!(rustfmt.problem().is_none());
+}

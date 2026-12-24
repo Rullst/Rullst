@@ -60,14 +60,17 @@ fn format_changed(roots: &[&Path], before: &BTreeMap<PathBuf, String>, rustfmt: 
         if old == written {
             continue;
         }
-        // rustfmt prints LF, so it reads and is compared with LF; the file
-        // keeps the line ending it had.
+        // rustfmt reads LF and its output is compared as LF, because the
+        // project's `newline_style` may make it print CRLF. The file keeps the
+        // line ending it had; a new one has the ending rustfmt printed.
         let crlf = is_crlf(old);
         let mut text = with_lf(&written);
-        if old.trim().is_empty()
+        if old.is_empty() {
+            text = rustfmt.format(text);
+        } else if old.trim().is_empty()
             || (crlf || !old.contains("\r\n")) && rustfmt.is_formatted(&with_lf(old))
         {
-            text = rustfmt.format(text);
+            text = with_lf(&rustfmt.format(text));
         } else if !crlf {
             continue;
         }
@@ -87,12 +90,12 @@ fn format_changed(roots: &[&Path], before: &BTreeMap<PathBuf, String>, rustfmt: 
 }
 
 /// Whether every line of `text` ends with CRLF.
-fn is_crlf(text: &str) -> bool {
+pub(crate) fn is_crlf(text: &str) -> bool {
     let lines = text.matches('\n').count();
     lines > 0 && text.matches("\r\n").count() == lines
 }
 
-fn with_lf(text: &str) -> String {
+pub(crate) fn with_lf(text: &str) -> String {
     text.replace("\r\n", "\n")
 }
 

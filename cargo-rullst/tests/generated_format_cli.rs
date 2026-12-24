@@ -268,3 +268,44 @@ fn a_crlf_project_stays_formatted_and_keeps_its_line_endings() {
         }
     }
 }
+
+/// `newline_style = "Windows"` in the project's rustfmt.toml.
+#[test]
+fn a_project_with_a_newline_style_stays_formatted() {
+    let directory = tempfile::tempdir().expect("temporary directory");
+    rullst(
+        directory.path(),
+        &[
+            "new",
+            "styled",
+            "--default",
+            "--skip-initial-migration",
+            "--vcs",
+            "none",
+        ],
+    );
+    let project = directory.path().join("styled");
+    rullst(&project, &["make:controller", "First"]);
+    fs::write(
+        project.join("rustfmt.toml"),
+        "newline_style = \"Windows\"\n",
+    )
+    .expect("rustfmt.toml");
+    let formatted = Command::new(env!("CARGO"))
+        .current_dir(&project)
+        .arg("fmt")
+        .status()
+        .expect("run cargo fmt");
+    assert!(formatted.success());
+    for command in [
+        &["make:controller", "Second"][..],
+        &["make:migration", "create_logs"],
+        &["make:resource", LONG],
+        &["auth"],
+    ] {
+        rullst(&project, command);
+        assert_eq!(unformatted(&project), None, "{command:?}");
+        let index = fs::read_to_string(project.join("src/migrations/mod.rs")).expect("index");
+        assert!(!index.contains("\r\r"), "{command:?}: {index:?}");
+    }
+}
