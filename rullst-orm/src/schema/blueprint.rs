@@ -10,6 +10,9 @@ pub struct Blueprint {
     /// `enum_col` columns with a variant that is not a safe DDL literal;
     /// reported by `build` because `enum_col` itself cannot fail.
     pub(super) invalid_enum_columns: Vec<String>,
+    /// The `CHECK(...)` text of every `enum_col`, which `build` moves from
+    /// [`Column::col_type`] to the end of the column definition.
+    pub(super) enum_checks: Vec<String>,
     /// Columns whose DDL type is chosen per driver when the schema is built.
     driver_typed_columns: Vec<(String, DriverType)>,
     pub(super) indexes: Vec<Index>,
@@ -29,6 +32,7 @@ impl Blueprint {
             columns: vec![],
             native_enum_columns: vec![],
             invalid_enum_columns: vec![],
+            enum_checks: vec![],
             driver_typed_columns: vec![],
             indexes: vec![],
             foreign_keys: vec![],
@@ -154,6 +158,10 @@ impl Blueprint {
     ///
     /// Single quotes in a variant are doubled. A variant containing a
     /// backslash or a control character makes [`Blueprint::build`] fail.
+    ///
+    /// [`Column::col_type`] reads `TEXT CHECK(...)`; the schema is built with
+    /// the `CHECK` after `NOT NULL` and `DEFAULT`, the only place MariaDB
+    /// accepts it.
     pub fn enum_col(&mut self, name: &str, variants: Vec<&str>) -> &mut Column {
         if variants
             .iter()
@@ -167,7 +175,9 @@ impl Blueprint {
             .map(|v| format!("'{}'", v.replace('\'', "''")))
             .collect::<Vec<_>>()
             .join(", ");
-        let col_type = format!("TEXT CHECK({} IN ({}))", name, check_clause);
+        let check = format!("CHECK({name} IN ({check_clause}))");
+        let col_type = format!("TEXT {check}");
+        self.enum_checks.push(check);
         self.add_column(name, &col_type)
     }
 

@@ -9,7 +9,7 @@ mod outbox_claims;
 
 use rullst_orm::Orm;
 use rullst_orm::schema::{Blueprint, Schema};
-use testcontainers::runners::AsyncRunner;
+use testcontainers::{ImageExt, runners::AsyncRunner};
 use testcontainers_modules::mariadb::Mariadb;
 
 #[derive(Debug, Clone, Orm)]
@@ -29,7 +29,7 @@ enum AccountStatus {
 
 #[tokio::test]
 async fn test_matrix_mariadb_crud() {
-    let container = match Mariadb::default().start().await {
+    let container = match Mariadb::default().with_tag("11.4").start().await {
         Ok(container) => container,
         Err(error) => {
             support::handle_container_start_error("MariaDB", error);

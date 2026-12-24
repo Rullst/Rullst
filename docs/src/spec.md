@@ -3801,7 +3801,8 @@ while portability and semantic review remain the model author's responsibility.
   variants are emitted as single-quoted literals with doubled single quotes,
   and building the schema rejects such text when it contains a backslash
   (an escape character in MySQL/MariaDB's default SQL mode) or a control
-  character.
+  character. The `CHECK` of an `enum_col` ends its column definition, after
+  `NOT NULL`, `DEFAULT` and `UNIQUE`: MariaDB accepts no attribute after it.
 * Generated builders assemble bindings by emitted clause position (CTE,
   SELECT, JOIN, WHERE/HAVING, ORDER BY), not by the order in which fluent
   methods were called. Nested typed subqueries export that ordered binding

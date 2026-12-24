@@ -8,6 +8,7 @@ mod aggregate_counts;
 mod atomic_counters;
 mod bulk_delete;
 mod cancelled_begin;
+mod column_modifiers;
 mod column_types;
 mod constraint_violations;
 mod dirty_tracking;
@@ -37,6 +38,7 @@ pub async fn exercise() {
     soft_delete_lifecycle::exercise().await;
     nested_transaction::exercise().await;
     column_types::exercise().await;
+    column_modifiers::exercise().await;
     aggregate_counts::exercise().await;
     offset_paging::exercise().await;
     missing_rows::exercise().await;
