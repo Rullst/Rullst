@@ -95,49 +95,10 @@ fn a_deleted_migration_is_dropped_and_a_missing_function_appended() {
 fn an_index_that_does_not_parse_is_left_unchanged() {
     let error = render(Some("pub mod seeds"), &[], ProjectOrmBackend::Sqlx).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::InvalidData);
-    assert!(error.to_string().contains("left unchanged"), "{error}");
-}
-
-#[test]
-fn only_migration_shaped_names_count_as_gone() {
-    assert!(is_gone("m20260101000000_old", &[]));
-    assert!(!is_gone("m1_a", &modules(&["m1_a"])));
-    for name in ["maintenance", "m", "seeds", "s1"] {
-        assert!(!is_gone(name, &[]), "{name}");
-    }
-}
-
-/// An entry in the generated shape is still the project's when its module is
-/// no migration file of the directory.
-#[test]
-fn migrations_from_elsewhere_stay_registered() {
-    for own in [
-        "pub mod plugin;\n",
-        "pub mod plugin {}\n",
-        "use crate::shop::m9_shop as plugin;\n",
-    ] {
-        let body = "    vec![\n        Box::new(m1_a::MigrationImpl),\n        Box::new(plugin::MigrationImpl),\n    ]\n";
-        let signature =
-            "pub fn get_migrations() -> Vec<Box<dyn rullst::db::schema::Migration>> {\n";
-        let existing = format!("pub mod m1_a;\n{own}\n{signature}{body}}}\n");
-        let updated = render(Some(&existing), &modules(&["m1_a", "m2_b"]), SQLX).unwrap();
-        assert!(updated.contains(own), "{updated}");
-        assert!(
-            updated.contains("plugin::MigrationImpl),\n        Box::new(m2_b::MigrationImpl),\n"),
-            "{updated}"
-        );
-    }
-    for own in [
-        "use crate::shop::m9_shop;",
-        "pub mod m9_shop {}",
-        "#[path = \"shop/m9.rs\"]\npub mod m9_shop;",
-    ] {
-        let existing = format!("{own}\n\n{}", get_migrations(&modules(&["m9_shop"]), TURSO));
-        let updated = render(Some(&existing), &modules(&["m1_a"]), TURSO).unwrap();
-        assert!(updated.starts_with(own), "{updated}");
-        assert!(updated.contains("m9_shop::migration()?"), "{updated}");
-        assert!(updated.contains("m1_a::migration()?"), "{updated}");
-    }
+    assert_eq!(
+        error.to_string(),
+        "src/migrations/mod.rs is not valid Rust (line 1: unexpected end of input, expected `;` or curly braces); nothing was written. Correct it, then run the command again"
+    );
 }
 
 const SQLX: ProjectOrmBackend = ProjectOrmBackend::Sqlx;
@@ -150,13 +111,6 @@ fn index(names: &[&str], backend: ProjectOrmBackend) -> String {
         "{HEADER}\n\n{}\n{}",
         declarations(&names),
         get_migrations(&names, backend)
-    )
-}
-
-/// `body` in a file that declares m1_a and m3_c.
-fn with_body(body: &str) -> String {
-    format!(
-        "pub mod m1_a;\npub mod m3_c;\n\n/// Ours.\n#[must_use]\npub fn get_migrations() -> List {{\n{body}}}\n"
     )
 }
 
@@ -189,177 +143,278 @@ fn an_index_nobody_edited_is_generated_again() {
     );
 }
 
-#[test]
-fn an_edited_list_keeps_comments_attributes_and_own_entries() {
-    let entries = "    // The order matters.\n    vec![\n        // Accounts.\n        Box::new(m1_a::MigrationImpl), // first\n        Box::new(plugin::MigrationImpl),\n        // Reports.\n        Box::new(m3_c::MigrationImpl)\n        // Add yours above.\n    ]\n";
-    let existing = with_body(entries);
-    let names = modules(&["m0_z", "m1_a", "m2_b", "m3_c", "m4_d", "m5_e"]);
-    let updated = render(Some(&existing), &names, SQLX).unwrap();
-    assert_eq!(
-        updated,
-        "pub mod m0_z;\npub mod m1_a;\npub mod m2_b;\npub mod m3_c;\npub mod m4_d;\npub mod m5_e;\n\n/// Ours.\n#[must_use]\npub fn get_migrations() -> List {\n    // The order matters.\n    vec![\n        Box::new(m0_z::MigrationImpl),\n        // Accounts.\n        Box::new(m1_a::MigrationImpl), // first\n        Box::new(plugin::MigrationImpl),\n        Box::new(m2_b::MigrationImpl),\n        // Reports.\n        Box::new(m3_c::MigrationImpl),\n        Box::new(m4_d::MigrationImpl),\n        Box::new(m5_e::MigrationImpl),\n        // Add yours above.\n    ]\n}\n"
-    );
-    assert_eq!(render(Some(&updated), &names, SQLX).unwrap(), updated);
-    let crlf = existing.replace('\n', "\r\n");
-    assert_eq!(
-        render(Some(&crlf), &names, SQLX).unwrap(),
-        updated.replace('\n', "\r\n")
-    );
-    let marked = format!("\u{feff}{existing}");
-    assert_eq!(
-        render(Some(&marked), &names, SQLX).unwrap(),
-        format!("\u{feff}{updated}")
-    );
-    // Only the generated entry of the missing file goes.
-    let without = render(Some(&existing), &modules(&["m1_a"]), SQLX).unwrap();
-    assert!(!without.contains("m3_c"), "{without}");
-    for kept in [
-        "// Reports.\n",
-        "plugin::",
-        "// Add yours above.\n",
-        "// first\n",
-    ] {
-        assert!(without.contains(kept), "{kept}: {without}");
-    }
+/// `body` in a file that declares m1_a and m3_c.
+fn with_body(body: &str) -> String {
+    format!(
+        "pub mod m1_a;\npub mod m3_c; // reports\n\n/// Ours.\npub fn get_migrations() -> List {{\n{body}}}\n"
+    )
+}
+
+/// Unchanged by `render`; the steps, and whether a migration of `added` waits
+/// for them.
+fn left_alone(source: &str, names: &[&str], added: &[&str]) -> Option<(bool, String)> {
+    let names = modules(names);
+    let backend = SQLX;
+    assert_eq!(render(Some(source), &names, backend).unwrap(), source);
+    steps(source, &names, &modules(added), backend).map(|steps| (steps.required, steps.text))
 }
 
 #[test]
-fn single_line_and_empty_lists_take_and_lose_entries() {
-    for (body, names, backend, expected) in [
-        (
-            "    Ok(vec![m1_a::migration()?, plugin::migration()?])\n",
-            &["m1_a", "m3_c"][..],
-            TURSO,
-            "    Ok(vec![m1_a::migration()?, plugin::migration()?, m3_c::migration()?])\n",
-        ),
-        (
-            "    vec![Box::new(m1_a::MigrationImpl), Box::new(m3_c::MigrationImpl), own()]\n",
-            &["m0_z", "m1_a", "m2_b"],
-            SQLX,
-            "    vec![Box::new(m0_z::MigrationImpl), Box::new(m1_a::MigrationImpl), own(), Box::new(m2_b::MigrationImpl)]\n",
-        ),
-        (
-            "    vec![own(), Box::new(m3_c::MigrationImpl)]\n",
-            &["m1_a"],
-            SQLX,
-            "    vec![own(), Box::new(m1_a::MigrationImpl),]\n",
-        ),
-        (
-            "    vec![Box::new(m1_a::MigrationImpl), Box::new(m3_c::MigrationImpl)]\n",
-            &["m1_a", "m2_b", "m3_c"],
-            SQLX,
-            "    vec![Box::new(m1_a::MigrationImpl), Box::new(m2_b::MigrationImpl), Box::new(m3_c::MigrationImpl)]\n",
-        ),
-        (
-            "    vec![]\n",
-            &["m1_a", "m2_b"],
-            SQLX,
-            "    vec![Box::new(m1_a::MigrationImpl), Box::new(m2_b::MigrationImpl)]\n",
-        ),
-        (
-            "    vec![\n        // None yet.\n    ]\n",
-            &["m1_a"],
-            SQLX,
-            "    vec![\n        // None yet.\n        Box::new(m1_a::MigrationImpl),\n    ]\n",
-        ),
-        // An entry the project wrote for a migration is its registration.
-        (
-            "    vec![Box::new(Slow(m1_a::MigrationImpl)), Box::new(m3_c::Other)]\n",
-            &["m1_a"],
-            SQLX,
-            "    vec![Box::new(Slow(m1_a::MigrationImpl)), Box::new(m3_c::Other)]\n",
-        ),
-    ] {
-        let updated = render(Some(&with_body(body)), &modules(names), backend).unwrap();
-        assert!(
-            updated.contains(&format!("{{\n{expected}}}\n")),
-            "{updated}"
+fn an_edited_index_only_gets_new_lines_at_the_end() {
+    let existing = with_body(
+        "    // The order matters.\n    vec![\n        // Accounts.\n        Box::new(m1_a::MigrationImpl), // first\n        Box::new(plugin::MigrationImpl),\n        Box::new(Slow(m3_c::MigrationImpl)) // last\n        /* , ] */\n    ]\n",
+    );
+    let names = modules(&["m1_a", "m2_b", "m3_c", "m4_d"]);
+    let expected = existing
+        .replace("// reports\n", "// reports\npub mod m2_b;\npub mod m4_d;\n")
+        .replace("Impl)) // last", "Impl)), // last")
+        .replace(
+            "/* , ] */\n",
+            "/* , ] */\n        Box::new(m2_b::MigrationImpl),\n        Box::new(m4_d::MigrationImpl),\n",
         );
-        assert!(updated.contains("/// Ours.\n#[must_use]\n"));
+    for (from, to) in [
+        (existing.clone(), expected.clone()),
+        (
+            existing.replace('\n', "\r\n"),
+            expected.replace('\n', "\r\n"),
+        ),
+        (format!("\u{feff}{existing}"), format!("\u{feff}{expected}")),
+    ] {
+        let updated = render(Some(&from), &names, SQLX).unwrap();
+        assert_eq!(updated, to);
+        assert_eq!(render(Some(&updated), &names, SQLX).unwrap(), updated);
+        assert!(steps(&updated, &names, &names, SQLX).is_none());
     }
 }
 
 #[test]
-fn any_other_function_is_left_alone_and_named_with_the_lines_to_add() {
-    let names = modules(&["m1_a", "m2_b", "m3_c"]);
-    let added = modules(&["m2_b"]);
-    let own = with_body(
-        "    let mut all = vec![Box::new(m1_a::MigrationImpl), Box::new(m3_c::MigrationImpl)];\n    all.extend(plugin::migrations());\n    all\n",
-    );
-    assert_eq!(render(Some(&own), &names, SQLX).unwrap(), own);
-    let steps = unregistered(&own, &added, &names, SQLX).unwrap();
-    for step in [
-        "- add `Box::new(m2_b::MigrationImpl),` after `Box::new(m3_c::MigrationImpl)` on line 7\n",
-        "\n- add `pub mod m2_b;` after `pub mod m3_c;` on line 2",
+fn the_new_entries_fit_every_form_of_the_list() {
+    for (body, backend, expected) in [
+        (
+            "Ok(vec![m1_a::migration()?, own()])",
+            TURSO,
+            "Ok(vec![m1_a::migration()?, own(), m2_b::migration()?, m4_d::migration()?])",
+        ),
+        (
+            "vec![Box::new(m1_a::MigrationImpl),]",
+            SQLX,
+            "vec![Box::new(m1_a::MigrationImpl), Box::new(m2_b::MigrationImpl), Box::new(m4_d::MigrationImpl)]",
+        ),
+        (
+            "vec![m1_a::x()]",
+            TURSO,
+            "vec![m1_a::x(), m2_b::migration()?, m4_d::migration()?]",
+        ),
+        (
+            "{ vec![m1_a::x(), m2_b::x(), m4_d::x()] }",
+            TURSO,
+            "{ vec![m1_a::x(), m2_b::x(), m4_d::x()] }",
+        ),
     ] {
-        assert!(steps.contains(step), "{steps}");
+        let source = |body: &str, lines: &str| {
+            format!(
+                "pub mod m1_a; pub mod seeds;\n{lines}pub fn get_migrations() -> L {{ {body} }}\n"
+            )
+        };
+        let updated = render(
+            Some(&source(body, "")),
+            &modules(&["m1_a", "m2_b", "m4_d"]),
+            backend,
+        );
+        let expected = if body.starts_with('{') {
+            source(expected, "")
+        } else {
+            source(expected, "").replace("m1_a; ", "m1_a; pub mod m2_b; pub mod m4_d; ")
+        };
+        assert_eq!(updated.unwrap(), expected);
     }
-    let only_one = modules(&["m1_a", "m2_b"]);
-    let steps = unregistered(&own, &added, &only_one, SQLX).unwrap();
-    assert!(
-        steps.contains("\n- remove `pub mod m3_c;` on line 2 and its entry"),
-        "{steps}"
-    );
-    // Done by hand: nothing to report, and still left alone.
-    let done = own
-        .replace("pub mod m3_c;", "pub mod m2_b;\npub mod m3_c;")
-        .replace("vec![", "vec![Box::new(m2_b::MigrationImpl), ");
-    assert_eq!(render(Some(&done), &names, SQLX).unwrap(), done);
-    assert_eq!(unregistered(&done, &added, &names, SQLX), None);
+    // No declaration and no entry yet.
+    for (list, expected) in [
+        ("vec![]", "vec![Box::new(m1_a::MigrationImpl)]"),
+        (
+            "vec![\n    // None.\n    ]",
+            "vec![\n    // None.\n        Box::new(m1_a::MigrationImpl),\n    ]",
+        ),
+    ] {
+        let source = format!(
+            "pub mod seeds;\n\n/// Ours.\npub fn get_migrations() -> L {{\n    {list}\n}}\n"
+        );
+        let updated = render(Some(&source), &modules(&["m1_a"]), SQLX).unwrap();
+        let expected = source
+            .replace("/// Ours", "pub mod m1_a;\n\n/// Ours")
+            .replace(list, expected);
+        assert_eq!(updated, expected);
+    }
+}
 
-    for (body, place) in [
-        ("    all().collect()\n", "(line 6) returns"),
-        ("    Ok(all(vec![])?)\n", "(line 6) returns"),
-        ("    vec![Box::new(m1_a::MigrationImpl)];\n", "on line 7"),
-        ("    vec![m1_a::migration()?; 1]\n", "(line 6) returns"),
-        ("    list![Box::new(m1_a::MigrationImpl)]\n", "on line 7"),
-        ("    Err(vec![m1_a::migration()?])\n", "on line 7"),
+/// The module of an entry may come from a glob import, a macro or a `#[path]`,
+/// so an entry never goes, also when no file has its name.
+#[test]
+fn entries_whose_module_has_no_file_stay() {
+    for own in [
+        "use crate::shop::*;",
+        "use crate::shop::m9_goods;",
+        "declare!(goods);",
+        "#[cfg_attr(unix, path = \"shop/m9.rs\")]\npub mod m9_goods;",
+        "pub mod m9_goods {}",
+    ] {
+        for list in [&["m1_a", "m9_goods"][..], &["m9_goods"]] {
+            let declared = if list.len() == 2 {
+                "pub mod m1_a;\n"
+            } else {
+                ""
+            };
+            let function = generated(&modules(list), SQLX);
+            let existing = format!("{declared}{own}\n\n{function}");
+            let updated = render(Some(&existing), &modules(&["m1_a", "m2_b"]), SQLX).unwrap();
+            assert!(updated.contains(own), "{updated}");
+            for (name, count) in [("m9_goods", 1), ("m1_a", 1), ("m2_b", 1)] {
+                let entry = format!("Box::new({name}::MigrationImpl)");
+                assert_eq!(updated.matches(&entry).count(), count, "{updated}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_migration_named_outside_the_list_is_not_listed_again() {
+    for (own, line, entry) in [
+        ("use m1_a::MigrationImpl as Users;", 3, "Box::new(Users)"),
+        (
+            "fn users() -> M {\n    Box::new(m1_a::MigrationImpl)\n}",
+            4,
+            "users()",
+        ),
+        ("entries!(m1_a);", 3, "all!()"),
+    ] {
+        let existing = format!(
+            "pub mod m1_a;\n\n{own}\n\npub fn get_migrations() -> L {{\n    vec![{entry}]\n}}\n"
+        );
+        let names = modules(&["m1_a", "m2_b"]);
+        let updated = render(Some(&existing), &names, SQLX).unwrap();
+        assert_eq!(
+            updated,
+            existing
+                .replace("mod m1_a;\n", "mod m1_a;\npub mod m2_b;\n")
+                .replace("]\n}", ", Box::new(m2_b::MigrationImpl)]\n}")
+        );
+        let left = steps(&updated, &names, &modules(&["m2_b"]), SQLX).unwrap();
+        assert!(!left.required);
+        let expected = format!(
+            "- Line {} names `m1_a`, but `get_migrations()` does not.",
+            line + 1
+        );
+        assert!(left.text.starts_with(&expected), "{}", left.text);
+        assert!(!left.text.contains("m2_b"), "{}", left.text);
+    }
+}
+
+#[test]
+fn a_deleted_migration_of_an_edited_index_is_a_step() {
+    let existing = with_body(
+        "    vec![own(), Box::new(m1_a::MigrationImpl), Box::new(m3_c::MigrationImpl)]\n",
+    );
+    let (required, text) = left_alone(&existing, &[], &[]).unwrap();
+    assert!(!required);
+    assert_eq!(
+        text,
+        "- src/migrations/m3_c.rs is gone: remove `pub mod m3_c;` on line 2 and the entry that uses it.\n- src/migrations/m1_a.rs is gone: remove `pub mod m1_a;` on line 1 and the entry that uses it."
+    );
+    // The new one is registered all the same.
+    let updated = render(Some(&existing), &modules(&["m4_d"]), SQLX).unwrap();
+    assert!(updated.contains("m3_c::MigrationImpl), Box::new(m4_d::MigrationImpl)]"));
+}
+
+/// Does what `text` says, word for word.
+fn follow(source: &str, text: &str) -> String {
+    let mut lines = source.lines().map(str::to_owned).collect::<Vec<_>>();
+    for step in text.strip_prefix("- ").unwrap().split("\n- ") {
+        let (place, code) = step.split_once(":\n    ").unwrap();
+        if place.starts_with("At the top") {
+            lines.insert(0, code.to_owned());
+            continue;
+        }
+        let line = place.split("on line ").nth(1).unwrap();
+        let line = line.split(',').next().unwrap().parse::<usize>().unwrap();
+        if place.starts_with("After the declaration") {
+            lines.insert(line, code.to_owned());
+        } else if place.starts_with("Between the brackets") {
+            lines[line - 1] = lines[line - 1].replace("vec![]", &format!("vec![{code}]"));
+        } else {
+            let after = place.split('`').nth(1).unwrap();
+            let at = lines[line - 1].rfind(after).unwrap() + after.len();
+            lines[line - 1].insert_str(at, code);
+        }
+    }
+    lines.join("\n") + "\n"
+}
+
+#[test]
+fn the_steps_for_an_own_body_compile_when_followed() {
+    let names = &["m1_a", "m2_b", "m3_c", "m4_d"];
+    let added = &["m2_b", "m4_d"];
+    for body in [
+        "    let mut all = vec![Box::new(m1_a::MigrationImpl), Box::new(m3_c::MigrationImpl)];\n    all.extend(plugin::migrations());\n    all\n",
+        "    let mut all: L = vec![\n        Box::new(m1_a::MigrationImpl),\n        Box::new(m3_c::MigrationImpl), // last\n    ];\n    all.extend(vec![]);\n    all\n",
+        "    vec![Box::new(m1_a::MigrationImpl), Box::new(m3_c::MigrationImpl)].into_iter().rev().collect()\n",
+        "    return vec![Box::new(m1_a::MigrationImpl), Box::new(m3_c::MigrationImpl)];\n",
     ] {
         let own = with_body(body);
-        assert_eq!(render(Some(&own), &names, TURSO).unwrap(), own, "{body}");
-        let steps = unregistered(&own, &added, &names, TURSO).unwrap();
-        assert!(steps.contains("add `m2_b::migration()?,`"), "{steps}");
-        assert!(steps.contains(place), "{steps}");
+        let (required, text) = left_alone(&own, names, added).unwrap();
+        assert!(required);
+        let done = follow(&own, &text);
+        assert!(syn::parse_file(&done).is_ok(), "{text}\n{done}");
+        assert_eq!(left_alone(&done, names, added), None, "{done}");
+        let at = |name: &str| {
+            done.find(&format!("Box::new({name}::MigrationImpl)"))
+                .unwrap()
+        };
+        assert!(at("m1_a") < at("m3_c") && at("m3_c") < at("m2_b") && at("m2_b") < at("m4_d"));
+        // Not followed: the next command names them all again.
+        let (_, next) = left_alone(&own, names, &["m4_d"]).unwrap();
+        assert_eq!(next, text);
     }
-    // A function from elsewhere, or one per configuration.
-    for own in [
-        "pub use crate::plugin::get_migrations;\n".to_owned(),
-        format!("{0}{0}", "pub fn get_migrations() -> L {\n    vec![]\n}\n"),
-    ] {
-        assert_eq!(render(Some(&own), &names, SQLX).unwrap(), own);
-        let steps = unregistered(&own, &added, &names, SQLX).unwrap();
-        assert!(steps.contains("above `get_migrations()`"), "{steps}");
-    }
-    // A test that names the migration does not register it.
-    let tested = format!("{own}mod tests {{\n    use super::m2_b;\n}}\n");
-    assert!(unregistered(&tested, &added, &names, SQLX).is_some());
+    let empty = "pub fn get_migrations() -> L {\n    let mut all = vec![];\n    all.extend(plugin::migrations());\n    all\n}\n";
+    let (_, text) = left_alone(empty, &["m1_a", "m2_b"], &["m2_b"]).unwrap();
+    let done = follow(empty, &text);
+    assert_eq!(
+        left_alone(&done, &["m1_a", "m2_b"], &["m2_b"]),
+        None,
+        "{done}"
+    );
 }
 
 #[test]
-fn declarations_change_line_by_line() {
-    let existing = "pub mod m1_a; // first\n\n/// Seeds.\npub mod seeds;\n#[cfg(test)]\npub mod m3_c;\npub(crate) mod m4_d;\n\npub fn get_migrations() -> L {\n    vec![own(), m1_a::x(), m2_b::x(), m3_c::x(), m4_d::x(), m5_e::x()]\n}\n";
-    let updated = render(
-        Some(existing),
-        &modules(&["m1_a", "m2_b", "m4_d", "m5_e"]),
-        SQLX,
-    )
-    .unwrap();
+fn each_get_migrations_of_the_file_is_named() {
+    let own = "pub mod m1_a;\n#[cfg(unix)]\npub fn get_migrations() -> L {\n    vec![Box::new(m1_a::MigrationImpl)]\n}\n#[cfg(not(unix))]\npub fn get_migrations() -> L {\n    vec![\n        Box::new(m1_a::MigrationImpl),\n    ]\n}\n";
+    let (required, text) = left_alone(own, &["m1_a", "m2_b"], &["m2_b"]).unwrap();
+    assert!(required);
     assert_eq!(
-        updated,
-        "pub mod m1_a; // first\npub mod m2_b;\n\n/// Seeds.\npub mod seeds;\npub(crate) mod m4_d;\npub mod m5_e;\n\npub fn get_migrations() -> L {\n    vec![own(), m1_a::x(), m2_b::x(), m3_c::x(), m4_d::x(), m5_e::x()]\n}\n"
+        text,
+        "- After `Box::new(m1_a::MigrationImpl),` on line 9, add:\n    Box::new(m2_b::MigrationImpl),\n- After `Box::new(m1_a::MigrationImpl)` on line 4, add, with the first comma:\n    , Box::new(m2_b::MigrationImpl)\n- After the declaration of `m1_a` on line 1, add:\n    pub mod m2_b;"
     );
-    // Two on one line, and none yet.
-    let same_line =
-        "pub mod m1_a; pub mod seeds;\npub fn get_migrations() -> L {\n    vec![own()]\n}\n";
-    let updated = render(Some(same_line), &modules(&["m1_a", "m2_b"]), SQLX).unwrap();
-    assert!(
-        updated.starts_with("pub mod m1_a;\npub mod m2_b; pub mod seeds;\n"),
-        "{updated}"
+    let done = follow(own, &text);
+    assert_eq!(
+        left_alone(&done, &["m1_a", "m2_b"], &["m2_b"]),
+        None,
+        "{done}"
     );
-    let none = "pub mod seeds;\n\npub fn get_migrations() -> L {\n    vec![own()]\n}\n";
-    let updated = render(Some(none), &modules(&["m1_a"]), SQLX).unwrap();
-    assert!(
-        updated.starts_with("pub mod seeds;\n\npub mod m1_a;\n\npub fn get_migrations()"),
-        "{updated}"
-    );
+    // Without a list to name, the entries are.
+    for (own, place) in [
+        (
+            "pub fn get_migrations() -> L {\n    all()\n}\n",
+            "- Make `get_migrations()` (line 1) also return:\n    Box::new(m1_a::MigrationImpl)\n- At the top",
+        ),
+        (
+            "pub use crate::plugin::get_migrations;\n",
+            "- Add to the list that `get_migrations()` returns:\n    Box::new(m1_a::MigrationImpl)\n- At the top",
+        ),
+    ] {
+        let (required, text) = left_alone(own, &["m1_a"], &["m1_a"]).unwrap();
+        assert!(required && text.starts_with(place), "{text}");
+    }
+    // A unit test that names the migration does not register it.
+    let tested =
+        "pub fn get_migrations() -> L {\n    all()\n}\nmod tests {\n    use super::m1_a;\n}\n";
+    assert!(left_alone(tested, &["m1_a"], &["m1_a"]).unwrap().0);
 }

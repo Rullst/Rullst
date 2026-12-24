@@ -35,7 +35,9 @@ pub fn run_cli_command(command: &Commands) -> Result<(), Box<dyn std::error::Err
     // The Rust a generator writes is formatted before the project context,
     // which records digests of the sources, is refreshed.
     let migrations = Path::new("src/migrations");
-    // An unreadable directory is the generator's to report.
+    if writes_migration(command) {
+        migration::require_readable()?;
+    }
     let before = migration::migration_files(migrations).unwrap_or_default();
     let refresh = if writes_rust(command) {
         let output = match command {
@@ -86,6 +88,25 @@ fn writes_rust(command: &Commands) -> bool {
             | Commands::MakeResource { .. }
             | Commands::MakeScalar
             | Commands::MakeWorker { .. }
+    )
+}
+
+/// Whether `command` may add a file to `src/migrations`.
+fn writes_migration(command: &Commands) -> bool {
+    matches!(
+        command,
+        Commands::Auth
+            | Commands::MakeBilling { .. }
+            | Commands::MakeChat
+            | Commands::MakeChatSession
+            | Commands::MakeMfa
+            | Commands::MakeMigration { .. }
+            | Commands::MakeMigrationAuto
+            | Commands::MakeModel {
+                migration: true,
+                ..
+            }
+            | Commands::MakeResource { .. }
     )
 }
 

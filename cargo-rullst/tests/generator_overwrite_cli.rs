@@ -522,8 +522,8 @@ fn commands_leave_an_own_get_migrations_alone_and_name_the_missing_lines() {
                     .and_then(|stem| stem.to_str())
                     .expect("migration name");
                 for step in [
-                    format!("add `Box::new({module}::MigrationImpl),` to the list"),
-                    format!("add `pub mod {module};` above `get_migrations()`"),
+                    format!("Box::new({module}::MigrationImpl)"),
+                    format!("pub mod {module};"),
                 ] {
                     assert!(message.contains(&step), "{command:?}: {step}\n{message}");
                 }
@@ -533,4 +533,49 @@ fn commands_leave_an_own_get_migrations_alone_and_name_the_missing_lines() {
         assert!(project.read("src/controllers/mod.rs").contains("mfa"));
         project.succeeds(&["make:controller", "Post"]);
     }
+}
+
+/// A `mod.rs` that does not parse stops a command before its first write.
+#[test]
+fn commands_write_nothing_beside_a_migration_index_with_a_syntax_error() {
+    let project = Project::with_migration_runner();
+    project.succeeds(&["auth"]);
+    let index = project.path("src/migrations/mod.rs");
+    let broken = format!("{}pub mod seeds\n", project.read("src/migrations/mod.rs"));
+    fs::write(&index, &broken).expect("broken index");
+    let sources = || {
+        [
+            "src",
+            "src/migrations",
+            "src/models",
+            "src/controllers",
+            "src/pages",
+        ]
+        .into_iter()
+        .flat_map(|directory| fs::read_dir(project.path(directory)).expect(directory))
+        .map(|entry| entry.expect("source entry").path())
+        .map(|path| (fs::read_to_string(&path).unwrap_or_default(), path))
+        .collect::<std::collections::BTreeSet<_>>()
+    };
+    let before = sources();
+    for command in [
+        &["make:migration", "add_index"][..],
+        &["make:model", "Post", "--migration"],
+        &["make:resource", "Post"],
+        &["auth"],
+        &["make:mfa"],
+        &["make:oauth", "google"],
+        &["make:billing"],
+        &["make:chat"],
+        &["make:chat-session"],
+        &["make:migration:auto"],
+    ] {
+        let message = project.fails(command);
+        assert!(
+            message.contains("nothing was written"),
+            "{command:?}: {message}"
+        );
+        assert_eq!(sources(), before, "{command:?}");
+    }
+    project.succeeds(&["make:controller", "Post"]);
 }

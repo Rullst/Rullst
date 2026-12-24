@@ -1208,15 +1208,21 @@ fallible typed migration registry. The name is lowercased with `-` mapped to
 `add_index.v2`, are rejected. Regenerating `src/migrations/mod.rs` fails, naming
 the file, when an `m*.rs` file there is not a valid Rust module name. The
 generators that add migrations (`make:migration`, `make:model --migration`,
-`auth`, `make:mfa`, `make:oauth`, ...) add and remove only single
-`pub mod m...;` lines and entries of the `vec![...]` in `get_migrations()`: an
-entry for each migration file that is not listed, and out goes a generated entry
-whose file is gone. The project's own items, entries, comments and attributes
-are kept. When `get_migrations()` is anything but one `vec![...]` or
-`Ok(vec![...])`, for example because it also calls
+`auth`, `make:mfa`, `make:oauth`, ...) generate the `pub mod m...;` lines and
+`get_migrations()` of that file again while both are as they wrote them; the
+project's own items there, such as `pub mod seeds;`, are kept.
+
+Once the project edited those lines or that function, the commands only append.
+A migration that the file names nowhere goes to the end of the list, when
+`get_migrations()` is one `vec![...]` or `Ok(vec![...])`, and to the end of the
+`pub mod` lines. Nothing there is changed or removed: the command prints what is
+left to do by hand, such as the lines of a migration whose file is gone, or a
+migration that the file names outside `get_migrations()`. With any other
+`get_migrations()`, for example one that also calls
 `all.extend(plugin::migrations())`, the file is left unchanged: the command
-writes its other files and then fails with the lines to add and where. A
-migration that the function already names is not reported.
+writes its other files, then fails with the code to add and the place for it.
+Do not run it again then; follow the steps. When `mod.rs` has a syntax error,
+the command stops before it writes anything.
 
 ### `cargo rullst make:migration:auto`
 Takes no arguments and compares the `#[derive(Orm)]` models under `src/`

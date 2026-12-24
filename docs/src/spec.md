@@ -6464,12 +6464,19 @@ mount the console; their behaviour is unchanged.
   under `src/`, `tests/` and an `--output` directory as `rustfmt` prints it.
   A new or empty file is formatted. An existing file is formatted only when it
   was formatted before the command; its line ending is kept when every line
-  ended with CRLF. `get_migrations()` in `src/migrations/mod.rs` is
-  generated and formatted again while nobody edited it. In an edited one that
-  is a single `vec![...]` or `Ok(vec![...])`, single entries are added, and
-  removed when their file is gone. Any other body leaves the file unchanged,
-  and a command that wrote a migration it does not list ends with an error
-  that names the lines to add. `pub mod` lines change one by one.
+  ended with CRLF. The `pub mod` lines of the migrations and
+  `get_migrations()` in `src/migrations/mod.rs` are generated and formatted
+  again while both are as generated.
+* In an edited `src/migrations/mod.rs`, commands only append, and only a
+  migration that the file names nowhere, to a `get_migrations()` that is a
+  single `vec![...]` or `Ok(vec![...])`. Any other body leaves the file
+  unchanged, and a command whose new migration is then not registered ends with
+  an error that says what to add and where. Entries and `pub mod` lines of
+  deleted migrations are reported, not removed. A `mod.rs` that does not parse
+  stops a command that writes a migration before its first write.
+* The `make:migration` of `rullst_orm::schema::run_artisan_with_args` replaces
+  only a `mod.rs` that is as it wrote it; otherwise it writes the migration and
+  returns an error with the lines to add.
 * Without `rustfmt`, or when it fails, prints nothing or runs for more than 10
   seconds, the files stay as rendered, the command says so once and succeeds.
   `make:privacy` and `make:age-gate` format before they write, so there the

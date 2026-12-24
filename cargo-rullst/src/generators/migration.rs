@@ -9,6 +9,9 @@ use colored::*;
 use std::fs;
 use std::path::Path;
 
+/// Where a project keeps its migrations.
+const MIGRATIONS: &str = "src/migrations";
+
 pub fn create_new_migration(name: &str) -> Result<(), Box<dyn std::error::Error>> {
     if !is_rullst_project() {
         return Err(crate::ui::error_report::ProjectRequired.into());
@@ -174,37 +177,53 @@ pub fn regenerate_migrations_mod() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Fails when `get_migrations()` is the project's own code and does not list a
-/// migration written since `before` (the earlier [`migration_files`]): the
-/// generators leave such a file alone, so the error names the lines to add.
+/// Refuses a `src/migrations` that the generators cannot read (a `mod.rs`
+/// with a syntax error, a file name that is no module name) before a command
+/// that writes a migration writes anything.
+pub(crate) fn require_readable() -> Result<(), Box<dyn std::error::Error>> {
+    migration_files(Path::new(MIGRATIONS))?;
+    index::parse(migrations_index()?.trim_start_matches('\u{feff}'))?;
+    Ok(())
+}
+
+/// Says what is left to do in `src/migrations/mod.rs` after a command that
+/// wrote a migration (`before` has the earlier [`migration_files`]), where it
+/// is the project's own code. An error when the new migration does not run.
 pub(crate) fn require_registered(before: &[String]) -> Result<(), Box<dyn std::error::Error>> {
-    let directory = Path::new("src/migrations");
     // A file name that cannot be a module is an error of the commands that
     // write migrations, not of the others.
-    let Ok(modules) = migration_files(directory) else {
-        return Ok(());
-    };
-    let added = modules
-        .iter()
-        .filter(|module| !before.contains(module))
-        .cloned()
-        .collect::<Vec<_>>();
+    let modules = migration_files(Path::new(MIGRATIONS)).unwrap_or_default();
+    let mut added = modules.clone();
+    added.retain(|module| !before.contains(module));
     if added.is_empty() {
         return Ok(());
     }
-    let source = match fs::read_to_string(directory.join("mod.rs")) {
-        Ok(source) => source,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(error.into()),
-    };
-    match index::unregistered(&source, &added, &modules, project_orm_backend()) {
-        // Running the command again would write a second migration.
-        Some(steps) => Err(report(
+    let source = migrations_index()?;
+    match index::steps(&source, &modules, &added, project_orm_backend()) {
+        Some(steps) if steps.required => Err(report(
             "The new migration is not registered",
-            "The files were written, but src/migrations/mod.rs was left unchanged because its `get_migrations()` is not a single `vec![...]`, so the new migration does not run yet.",
-            &format!("Do not run the command again. In src/migrations/mod.rs:\n{steps}"),
+            "The command wrote its files, but src/migrations/mod.rs is the project's own code there, so it was left unchanged and the new migration does not run yet.",
+            &format!(
+                "Do not run the command again; change src/migrations/mod.rs, in this order:\n{}",
+                steps.text
+            ),
         )),
+        Some(steps) => {
+            println!(
+                "{}",
+                format!("⚠️ Check src/migrations/mod.rs:\n{}", steps.text).yellow()
+            );
+            Ok(())
+        }
         None => Ok(()),
+    }
+}
+
+/// `src/migrations/mod.rs`, empty when it is missing.
+fn migrations_index() -> std::io::Result<String> {
+    match fs::read_to_string(Path::new(MIGRATIONS).join("mod.rs")) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        read => read,
     }
 }
 
@@ -462,8 +481,6 @@ fn report(title: &str, happened: &str, fix: &str) -> Box<dyn std::error::Error> 
 mod auto;
 #[path = "migration_index.rs"]
 mod index;
-#[path = "migration_list.rs"]
-mod list;
 pub(crate) use auto::{destructive_differences, render_auto_migration};
 pub(crate) use index::render as render_migrations_index;
 
