@@ -8,6 +8,7 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 
 use async_trait::async_trait;
+use futures_util::StreamExt;
 use rullst_ai::ai::rag::{
     InMemoryRagAuditTrail, RagConfig, RagDocument, RagPipeline, RagRetrievalError, RagRetriever,
 };
@@ -29,6 +30,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 
@@ -380,6 +382,57 @@ async fn a_large_evaluation_prompt_leaves_the_worker() {
         };
         assert_eq!(leaves(is_large, run).await, is_large);
     }
+}
+
+/// How much more than one reading per CPU a program below asks for.
+fn many() -> usize {
+    8 * std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
+}
+
+/// A document import: embeddings some at a time, and for each result a
+/// summary, while nothing polls the other embeddings.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_import_that_awaits_a_prompt_between_embeddings_finishes() {
+    let client = AiClient::new(Echo);
+    let import = async {
+        let embeddings = (0..4 * many()).map(|_| {
+            let client = client.clone();
+            async move { client.embed(&large()).await }
+        });
+        let mut results = futures_util::stream::iter(embeddings).buffer_unordered(many());
+        let mut done = 0;
+        while let Some(result) = results.next().await {
+            result.unwrap();
+            client.prompt(&large()).await.unwrap();
+            done += 1;
+        }
+        done
+    };
+    let done = tokio::time::timeout(Duration::from_secs(60), import).await;
+    assert_eq!(done, Ok(4 * many()));
+}
+
+/// A branch of `select!` that prompts while the other branch, already
+/// polled, waits for prompts of its own.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_select_branch_that_prompts_while_other_prompts_wait_finishes() {
+    let client = AiClient::new(Echo);
+    let text = large();
+    let program = async {
+        let prompts = (0..many()).map(|_| client.prompt(&text));
+        let mut prompts = std::pin::pin!(futures_util::future::join_all(prompts));
+        loop {
+            tokio::select! {
+                biased;
+                answers = &mut prompts => break answers.len(),
+                () = tokio::task::yield_now() => {
+                    client.prompt(&text).await.unwrap();
+                }
+            }
+        }
+    };
+    let answers = tokio::time::timeout(Duration::from_secs(60), program).await;
+    assert_eq!(answers, Ok(many()));
 }
 
 /// Every case of the packaged corpus, as it is and inside a large text, gets

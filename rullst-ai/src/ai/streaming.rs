@@ -294,7 +294,7 @@ where
 
 /// Ends the wait for a guardrail reading when `cancellation` is requested. A
 /// verdict that is already there comes first.
-async fn unless_cancelled<T>(
+pub(crate) async fn unless_cancelled<T>(
     cancellation: &AiCancellation,
     reading: impl Future<Output = Result<T, AiError>>,
 ) -> Result<T, AiError> {

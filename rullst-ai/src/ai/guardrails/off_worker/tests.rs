@@ -2,7 +2,8 @@ use super::*;
 use proptest::prelude::*;
 use std::future::Future;
 use std::pin::pin;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
@@ -19,8 +20,31 @@ fn first_poll<T>(future: impl Future<Output = T>) -> Poll<T> {
     pin!(future).poll(&mut Context::from_waker(Waker::noop()))
 }
 
-fn permits(count: usize) -> Arc<Semaphore> {
-    Arc::new(Semaphore::new(count))
+/// Every place of [`READINGS`], until dropped. One test at a time holds them:
+/// two would each wait for the places the other has.
+struct AllPlaces {
+    _release: Vec<std::sync::mpsc::Sender<()>>,
+    _turn: tokio::sync::MutexGuard<'static, ()>,
+}
+
+async fn hold_all_places() -> AllPlaces {
+    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let turn = TURN.lock().await;
+    let mut release = Vec::new();
+    for _ in 0..reading_places() {
+        let (sender, released) = std::sync::mpsc::channel::<()>();
+        let (started, has_started) = tokio::sync::oneshot::channel();
+        tokio::spawn(READINGS.run(0, move |_| {
+            let _ = started.send(());
+            let _ = released.recv();
+        }));
+        has_started.await.expect("a place");
+        release.push(sender);
+    }
+    AllPlaces {
+        _release: release,
+        _turn: turn,
+    }
 }
 
 /// The outcome of a reading, comparable.
@@ -30,9 +54,8 @@ fn outcome<T>(result: Result<T, AiError>) -> Result<T, String> {
 
 #[tokio::test]
 async fn only_text_over_the_threshold_leaves_the_calling_task() {
-    // With every permit taken, a text that leaves waits.
-    let all = u32::try_from(reading_places()).expect("permits");
-    let _held = READINGS.acquire_many(all).await.expect("permits");
+    // With every place taken, a text that leaves waits.
+    let _held = hold_all_places().await;
     assert_eq!(INLINE_BYTES, 2_048);
     let at = text(INLINE_BYTES, "");
     let over = text(INLINE_BYTES + 1, "");
@@ -60,7 +83,6 @@ async fn a_large_text_is_read_on_another_thread() {
 fn the_process_reads_one_large_text_per_cpu() {
     let cpus = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     assert_eq!(reading_places(), cpus);
-    assert!(READINGS.available_permits() <= cpus);
 }
 
 #[tokio::test]
@@ -149,88 +171,49 @@ fn without_a_runtime_a_large_text_is_read_in_place() {
 }
 
 #[tokio::test]
-async fn a_reading_that_panics_is_an_error_and_frees_its_permit() {
-    let permits = permits(1);
-    let failed = on_own_thread(&permits, |_| -> Result<String, AiError> { panic!("bug") }).await;
+async fn a_reading_that_panics_is_an_error() {
+    let failed = read(INLINE_BYTES + 1, || -> String { panic!("bug") }).await;
     assert!(matches!(failed, Err(AiError::Other(_))));
-    let next = tokio::time::timeout(
-        Duration::from_secs(20),
-        on_own_thread(&permits, |caller| caller.waits()),
-    );
-    assert!(matches!(next.await, Ok(Ok(true))));
 }
 
+/// A program that holds calls it does not poll, as `buffer_unordered` and
+/// `select!` do, while it awaits one more.
 #[tokio::test]
-async fn a_closed_semaphore_reads_nothing() {
-    let permits = permits(1);
-    permits.close();
-    let refused = on_own_thread(&permits, |_| ()).await;
-    assert!(matches!(refused, Err(AiError::Other(_))));
-}
-
-#[tokio::test]
-async fn at_most_one_reading_runs_per_permit_and_all_get_an_answer() {
-    let permits = permits(2);
-    let running = Arc::new(AtomicUsize::new(0));
-    let most = Arc::new(AtomicUsize::new(0));
-    let readings = (0..16).map(|index| {
-        let (permits, running, most) = (permits.clone(), running.clone(), most.clone());
-        tokio::spawn(async move {
-            on_own_thread(&permits, move |_| {
-                most.fetch_max(running.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
-                std::thread::sleep(Duration::from_millis(5));
-                running.fetch_sub(1, Ordering::SeqCst);
-                index
-            })
-            .await
-        })
-    });
-    for (index, reading) in readings.collect::<Vec<_>>().into_iter().enumerate() {
-        assert_eq!(outcome(reading.await.expect("task")), Ok(index));
+async fn calls_that_are_not_polled_hold_up_nobody() {
+    let text = text(INLINE_BYTES + 1, "");
+    let mut held: Vec<_> = (0..4 * reading_places())
+        .map(|_| Box::pin(prepare_text(&text)))
+        .collect();
+    for call in &mut held {
+        let _ = futures_util::poll!(call);
     }
-    assert!(most.load(Ordering::SeqCst) <= 2);
+    let next = tokio::time::timeout(Duration::from_secs(60), prepare_text(&text)).await;
+    assert_eq!(next.map(outcome), Ok(Ok(text.clone())));
 }
 
 #[tokio::test]
-async fn a_caller_dropped_while_it_waits_leaves_the_queue() {
-    let permits = permits(1);
-    let held = permits.clone().acquire_owned().await.expect("permit");
-    let ran = Arc::new(AtomicBool::new(false));
-    let flag = ran.clone();
-    {
-        let mut waiting = pin!(on_own_thread(&permits, move |_| {
-            flag.store(true, Ordering::SeqCst);
-        }));
-        assert!(futures_util::poll!(&mut waiting).is_pending());
-    }
-    drop(held);
-    assert_eq!(permits.available_permits(), 1);
-    assert!(!ran.load(Ordering::SeqCst));
-}
+async fn cancelling_a_stream_ends_the_wait_of_a_built_in_provider() {
+    use crate::ai::providers::{
+        anthropic::AnthropicProvider, gemini::GeminiProvider,
+        openai_compatible::OpenAiCompatibleProvider,
+    };
+    use crate::ai::{AiCancellation, StreamLimits, StreamingAiProvider};
 
-#[tokio::test]
-async fn a_dropped_caller_keeps_its_permit_until_the_reading_ends() {
-    let permits = permits(1);
-    let (started, has_started) = std::sync::mpsc::channel();
-    let (go_on, may_go_on) = std::sync::mpsc::channel::<()>();
-    let (waits, waited) = std::sync::mpsc::channel();
-    let may_go_on = std::sync::Mutex::new(may_go_on);
-    {
-        let mut reading = pin!(on_own_thread(&permits, move |caller| {
-            waits.send(caller.waits()).expect("test");
-            started.send(()).expect("test");
-            may_go_on.lock().expect("test").recv().expect("test");
-            waits.send(caller.waits()).expect("test");
-        }));
-        assert!(futures_util::poll!(&mut reading).is_pending());
-        has_started.recv().expect("reading");
-        assert_eq!(permits.available_permits(), 0);
+    async fn cancelled(provider: impl StreamingAiProvider) {
+        let cancellation = AiCancellation::new();
+        cancellation.cancel();
+        let messages = [Message::user(text(INLINE_BYTES + 1, ""))];
+        let mut sink = |_: &str| -> Result<(), AiError> { panic!("output") };
+        let limits = StreamLimits::default();
+        let stream = provider.stream_chat(&messages, limits, &cancellation, &mut sink);
+        let ended = tokio::time::timeout(Duration::from_secs(20), stream).await;
+        assert!(matches!(ended, Ok(Err(AiError::Cancelled))));
     }
-    assert_eq!(permits.available_permits(), 0);
-    go_on.send(()).expect("reading");
-    let freed = tokio::time::timeout(Duration::from_secs(20), permits.acquire()).await;
-    assert!(matches!(freed, Ok(Ok(_))));
-    assert_eq!(waited.iter().collect::<Vec<_>>(), [true, false]);
+
+    let _held = hold_all_places().await;
+    cancelled(AnthropicProvider::new("mock_key")).await;
+    cancelled(GeminiProvider::new("mock_key")).await;
+    cancelled(OpenAiCompatibleProvider::mock("mock").expect("provider")).await;
 }
 
 #[test]

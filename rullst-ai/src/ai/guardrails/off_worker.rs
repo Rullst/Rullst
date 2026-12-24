@@ -7,8 +7,8 @@
 use super::AiGuardrails;
 use super::messages::{judge_messages, report_replaced};
 use crate::ai::{AiError, Message};
-use std::sync::{Arc, LazyLock};
-use tokio::sync::{Semaphore, oneshot};
+use rullst_core::work_queue::WorkQueue;
+use std::sync::LazyLock;
 
 /// Text of at most this size, all messages of a request together, is read on
 /// the thread that asks. Measured on a 4-CPU runner, handing a text over
@@ -18,9 +18,11 @@ use tokio::sync::{Semaphore, oneshot};
 pub(crate) const INLINE_BYTES: usize = 2 * 1024;
 
 /// Readings at once, one per CPU: more would add memory and no throughput.
-/// The others wait in arrival order.
-static READINGS: LazyLock<Arc<Semaphore>> =
-    LazyLock::new(|| Arc::new(Semaphore::new(reading_places())));
+/// Of those that wait, the shortest text goes first, within the queue's bound,
+/// so an ordinary prompt does not wait for every slow one before it. Each
+/// holds a copy of its text: it is read without its caller.
+static READINGS: LazyLock<WorkQueue> =
+    LazyLock::new(|| WorkQueue::new("rullst-ai-guardrail", reading_places()));
 
 fn reading_places() -> usize {
     std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
@@ -31,8 +33,9 @@ pub(crate) async fn prepare_text(text: &str) -> Result<String, AiError> {
     if reads_in_place(text.len()) {
         return AiGuardrails::prepare(text);
     }
-    let text = text.to_string();
-    on_own_thread(&READINGS, move |_| AiGuardrails::prepare(&text)).await?
+    let copy = text.to_string();
+    let reading = READINGS.run(text.len(), move |_| AiGuardrails::prepare(&copy));
+    reading.await.ok_or_else(unread)?
 }
 
 /// Judges and masks the messages of a request ([`judge_messages`]), all of
@@ -43,10 +46,10 @@ pub(crate) async fn prepare_messages(messages: &[Message]) -> Result<Vec<Message
         judge_messages(messages, || true)?
     } else {
         let messages = messages.to_vec();
-        on_own_thread(&READINGS, move |caller| {
-            judge_messages(&messages, || caller.waits())
-        })
-        .await??
+        let reading = READINGS.run(bytes, move |caller_waits| {
+            judge_messages(&messages, caller_waits)
+        });
+        reading.await.ok_or_else(unread)??
     };
     // Reported here: a subscriber or a span can belong to this task.
     report_replaced(&judged.replaced);
@@ -56,62 +59,21 @@ pub(crate) async fn prepare_messages(messages: &[Message]) -> Result<Vec<Message
 /// Runs `read`, which reads `bytes` of text, where [`prepare_text`] would.
 pub(crate) async fn read<T: Send + 'static>(
     bytes: usize,
-    read: impl Fn() -> T + Send + Sync + 'static,
+    read: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, AiError> {
     if reads_in_place(bytes) {
         return Ok(read());
     }
-    on_own_thread(&READINGS, move |_| read()).await
+    READINGS
+        .run(bytes, move |_| read())
+        .await
+        .ok_or_else(unread)
 }
 
 /// Whether text of `bytes` is read on the calling thread: it is small, or
 /// there is no Tokio runtime and so no worker to spare.
 fn reads_in_place(bytes: usize) -> bool {
     bytes <= INLINE_BYTES || tokio::runtime::Handle::try_current().is_err()
-}
-
-/// Whether the caller of a reading still waits for it.
-struct Caller<'a>(&'a dyn Fn() -> bool);
-
-impl Caller<'_> {
-    fn waits(&self) -> bool {
-        (self.0)()
-    }
-}
-
-/// Runs `read` on a thread of its own once one of `permits` is free. A
-/// reading that does not finish is an error, never a pass.
-///
-/// Tokio's blocking pool would do, except that a caller already on it, as in
-/// `Handle::block_on` from `spawn_blocking`, holds a pool thread while it
-/// waits for another one: enough such callers fill the pool and wait forever.
-/// A reading waits for nothing, so its thread always ends and frees its
-/// permit, also when the caller was dropped meanwhile.
-async fn on_own_thread<T: Send + 'static>(
-    permits: &Arc<Semaphore>,
-    read: impl Fn(&Caller) -> T + Send + Sync + 'static,
-) -> Result<T, AiError> {
-    let permit = Arc::clone(permits)
-        .acquire_owned()
-        .await
-        .map_err(|_| unread())?;
-    let read = Arc::new(read);
-    let (reply, verdict) = oneshot::channel();
-    let started = std::thread::Builder::new()
-        .name("rullst-ai-guardrail".to_string())
-        .spawn({
-            let read = Arc::clone(&read);
-            move || {
-                let _permit = permit;
-                let result = read(&Caller(&|| !reply.is_closed()));
-                let _ = reply.send(result);
-            }
-        });
-    match started {
-        Ok(_) => verdict.await.map_err(|_| unread()),
-        // No thread to be had: read late is better than not at all.
-        Err(_) => Ok(read(&Caller(&|| true))),
-    }
 }
 
 /// The error for a text whose reading did not finish: the text is not sent.

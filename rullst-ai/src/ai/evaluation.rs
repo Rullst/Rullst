@@ -67,8 +67,8 @@ where
         let mut turn = 1_u8;
         loop {
             validate_prompt(&prompt, self.policy.max_prompt_bytes)?;
-            // Outside the turn's deadline: waiting for a busy guardrail says
-            // nothing about the provider.
+            // This reading, and the wait for it, are outside the turn's
+            // deadline. A built-in provider reads the prompt again, inside it.
             let guarded_prompt = tokio::select! {
                 () = cancellation.cancelled() => return Err(AiEvaluationError::Cancelled),
                 guarded_prompt = prepare_text(&prompt) => guarded_prompt,

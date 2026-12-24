@@ -148,6 +148,11 @@ pub mod uploads;
 /// Strongly-typed request validation extractors.
 pub mod validation;
 #[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)]
+/// CPU-bound work for async callers on a few threads; shared by the Rullst
+/// crates, not part of the public API.
+pub mod work_queue;
+#[cfg(not(target_arch = "wasm32"))]
 /// WebSocket live connection and messaging system.
 pub mod ws;
 
