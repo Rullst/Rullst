@@ -2347,13 +2347,18 @@ records one you have checked.
   changes. By hand, in that file:
   1. Next to `MAX_ATTEMPTS` add `pub const STEP_UP_ATTEMPTS: i32 = 2;`, and in
      `count_step_up` bind `STEP_UP_ATTEMPTS` instead of `MAX_ATTEMPTS`.
-  2. In `replace` write the expiry again:
-     `SET id_hash = ?, target = ?, session_epoch = ?, expires_at = ? WHERE …`,
-     with `.bind(now.saturating_add(CHALLENGE_SECONDS))` after
+  2. In `replace` renew the expiry without ever moving it back:
+     `SET id_hash = ?, target = ?, session_epoch = ?, expires_at = CASE WHEN expires_at < ? THEN ? ELSE expires_at END WHERE …`,
+     with `.bind(now.saturating_add(CHALLENGE_SECONDS))` twice after
      `.bind(issue.epoch)`.
 
   Step-up checks then answer `429` from the third wrong code on instead of
-  the sixth. Projects made by an earlier CLI get this with the item above.
+  the sixth. Projects made by an earlier CLI get this with the item above. An
+  application that uses the authentication contract and wants a password change
+  to end a waiting second step also replaces `sign_in_cookie` in
+  `src/controllers/mfa/account.rs` with the one of a new project: the earlier
+  one ignores the epoch
+  ([how to add one](cli_reference.md#session-epoch-with-the-authentication-contract)).
 - **Password-reset requests of `cargo rullst auth` and the SaaS starter
   (review).** Until 13.1.0-rc.2 parallel requests for one account could send
   several reset emails within the 60-second cooldown on MySQL and MariaDB
