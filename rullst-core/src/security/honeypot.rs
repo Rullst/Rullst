@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 /// The trap list of every layer still in use. A list is dropped with the
-/// last router and layer that hold it.
+/// last router, layer and `HoneypotState` that hold it.
 static TRAPS: Mutex<Vec<Weak<Vec<String>>>> = Mutex::new(Vec::new());
 
 /// Called by `rullst_security::HoneypotLayer` with its trap paths each time

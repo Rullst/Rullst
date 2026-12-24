@@ -53,6 +53,15 @@ async fn scenario() {
             app = app.fallback(|| async { StatusCode::NOT_FOUND });
             honeypot = HoneypotState::new(vec!["/static/.env".to_string()]);
         }
+        "routed-static-trap" => {
+            app = app.route("/static/.env", page());
+            honeypot = HoneypotState::new(vec!["/static/.env".to_string()]);
+        }
+        // Nothing but a fallback, which Axum wraps later than a route.
+        "only-fallback" => {
+            app = axum::Router::new().fallback(|| async { StatusCode::NOT_FOUND });
+            honeypot = HoneypotState::new(vec!["/static/.env".to_string()]);
+        }
         _ => {}
     }
     if scenario != "no-honeypot" {
@@ -173,11 +182,7 @@ fn a_wildcard_below_another_segment_does_not_hide_a_missed_trap() {
 
 #[test]
 fn a_trap_below_static_is_named_even_with_an_own_fallback() {
-    check(
-        "static-trap",
-        true,
-        "/static/.env",
-        404,
-        Some("/static/.env"),
-    );
+    for scenario in ["static-trap", "only-fallback"] {
+        check(scenario, true, "/static/.env", 404, Some("/static/.env"));
+    }
 }

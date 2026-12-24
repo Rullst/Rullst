@@ -41,8 +41,8 @@ struct Answered;
 /// its own, or the mount serves it.
 ///
 /// Asks a copy of `app` in which a layer answers in place of everything
-/// inside it, so no request reaches the application, merged with a router
-/// without a fallback, as the mount is.
+/// inside it, so no request reaches the application, merged with a mount
+/// that serves no file.
 fn missed_path<'a>(
     app: &axum::Router,
     paths: impl IntoIterator<Item = &'a String>,
@@ -54,15 +54,18 @@ fn missed_path<'a>(
             std::future::ready(Ok::<_, Infallible>(response))
         })
     });
-    let probe = app.clone().layer(answer).merge(axum::Router::new());
+    let mount = tower::service_fn(|_: Request| {
+        std::future::ready(Ok::<_, Infallible>(Response::new(Body::empty())))
+    });
+    let probe = app
+        .clone()
+        .layer(answer)
+        .merge(axum::Router::new().nest_service("/static", mount));
     let missed = |path: &str| {
         // A request cannot carry a path that is not a URI.
         let Ok(uri) = path.parse::<axum::http::Uri>() else {
             return false;
         };
-        if is_static_path(path) {
-            return true;
-        }
         let mut request = Request::new(Body::empty());
         *request.uri_mut() = uri;
         // The layer and the default fallback answer without waiting.

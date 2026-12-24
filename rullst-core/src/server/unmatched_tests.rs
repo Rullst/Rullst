@@ -138,6 +138,8 @@ fn the_mount_takes_the_traps_below_it_and_an_impossible_path_is_not_missed() {
     let app = axum::Router::new().fallback(|| async { StatusCode::NOT_FOUND });
     let traps = ["/.env", "/static/.env"].map(String::from);
     assert_eq!(missed_path(&app, &traps), Some("/static/.env"));
+    let routed = app.route("/static/.env", get(|| async { StatusCode::NOT_FOUND }));
+    assert_eq!(missed_path(&guarded(routed), &traps), None);
     let impossible = ["/a b".to_string()];
     assert_eq!(missed_path(&axum::Router::new(), &impossible), None);
 }
