@@ -186,3 +186,57 @@ async fn non_orm_pools_skip_acquire_pings_and_ping_idle_remote_connections() {
     let remote = apply_liveness(AnyPoolOptions::new(), true);
     assert!(!remote.get_test_before_acquire());
 }
+
+/// MariaDB can answer a stopped statement with zero rows and no error; a
+/// trigger does the same here. That is neither another writer's revision nor
+/// a conversation that does not exist.
+#[tokio::test]
+async fn a_statement_that_changed_nothing_is_a_storage_error() {
+    let memory = SqlChatMemory::connect("sqlite::memory:", ChatMemoryConfig::default())
+        .await
+        .expect("SQLite memory");
+    memory.prepare_schema().await.expect("chat schema");
+    let tenant = TenantContext::try_new("tenant-stopped").expect("tenant");
+    let conversation = ConversationId::try_new("chat-1").expect("conversation");
+    let unknown = ConversationId::try_new("chat-2").expect("conversation");
+    memory
+        .ensure_conversation(&tenant, &conversation)
+        .await
+        .expect("conversation");
+    memory
+        .append_exchange(&tenant, &conversation, 0, "hello", "one")
+        .await
+        .expect("first exchange");
+    for trigger in [
+        "CREATE TRIGGER stopped_update BEFORE UPDATE ON rullst_ai_chat_sessions BEGIN SELECT RAISE(IGNORE); END",
+        "CREATE TRIGGER stopped_delete BEFORE DELETE ON rullst_ai_chat_sessions BEGIN SELECT RAISE(IGNORE); END",
+    ] {
+        sqlx::query(trigger)
+            .execute(memory.pool())
+            .await
+            .expect("trigger");
+    }
+
+    for (revision, error) in [
+        (2, ChatMemoryError::StorageUnavailable),
+        (0, ChatMemoryError::RevisionConflict),
+    ] {
+        let appended = memory
+            .append_exchange(&tenant, &conversation, revision, "hello", "two")
+            .await;
+        assert_eq!(appended, Err(error));
+    }
+    assert_eq!(
+        memory.delete_conversation(&tenant, &conversation).await,
+        Err(ChatMemoryError::StorageUnavailable)
+    );
+    assert_eq!(
+        memory.delete_conversation(&tenant, &unknown).await,
+        Ok(false)
+    );
+    let history = memory
+        .history(&tenant, &conversation)
+        .await
+        .expect("history");
+    assert_eq!((history.revision(), history.entries().len()), (2, 2));
+}

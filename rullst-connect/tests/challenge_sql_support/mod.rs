@@ -29,6 +29,11 @@ fn challenge(created_at: u64, expires_at: u64) -> LoginChallenge {
     .unwrap()
 }
 
+#[allow(dead_code)] // Only the MySQL and MariaDB contracts use it.
+pub fn live_challenge() -> LoginChallenge {
+    challenge(NOW, NOW + 600)
+}
+
 pub async fn exercise<DB: ChallengeDatabase>(pool: sqlx::Pool<DB>) {
     for limit in [0, 1_000_001] {
         assert_eq!(

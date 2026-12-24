@@ -235,7 +235,12 @@ async fn remove_once(
             .execute(&mut *connection)
             .await
             .map_err(Failure::during("consume challenge"))?;
-        Ok((deleted.rows_affected() == 1).then_some(row))
+        if deleted.rows_affected() == 0 {
+            // The row is locked: MariaDB can answer a DELETE that `KILL QUERY`
+            // or `max_statement_time` stopped with zero rows and no error.
+            return Err(Failure::Other(unavailable("consume challenge")));
+        }
+        Ok(Some(row))
     }
     .await;
     finish(transaction, result, "finish challenge consumption").await
