@@ -4,7 +4,6 @@
 
 use super::SessionRegistryError;
 use super::repeat::{Refusal, repeat};
-use sqlx::query::Query;
 use sqlx::{ColumnIndex, Database, Decode, Encode, Executor, IntoArguments, Pool, Type};
 use std::marker::PhantomData;
 
@@ -186,6 +185,11 @@ pub(crate) trait Dialect: Database {
     /// [`super::begin`]): only where SQLx's driver needs it.
     const BEGIN_IN_TASK: bool;
 
+    /// Whether a revocation that deleted nothing looks for the sessions
+    /// again: MariaDB can answer a DELETE that `KILL QUERY` or
+    /// `max_statement_time` stopped with zero rows and no error.
+    const CONFIRMS_NONE: bool = false;
+
     /// `table`, `column`: counts the foreign keys from
     /// `rullst_auth_sessions.user_id` to that column with `ON DELETE
     /// CASCADE`, read from the database's catalog.
@@ -219,6 +223,17 @@ pub(crate) fn unavailable(error: sqlx::Error) -> SessionRegistryError {
         "session storage is unavailable"
     );
     SessionRegistryError::Unavailable
+}
+
+/// The answer to a revocation, from what `Ops::delete_on` found.
+fn confirmed(deleted: Option<u64>) -> Result<u64, SessionRegistryError> {
+    deleted.ok_or_else(|| {
+        tracing::warn!(
+            target: "rullst_auth::session_registry",
+            "the database did not delete the revoked sessions"
+        );
+        SessionRegistryError::Unavailable
+    })
 }
 
 /// The generic implementation, instantiated by each database's `Backend`.
@@ -296,12 +311,8 @@ where
         connection: &mut <DB as Database>::Connection,
         user_id: i32,
     ) -> Result<u64, SessionRegistryError> {
-        let result = sqlx::query::<DB>(Self::SQL.delete_user)
-            .bind(user_id)
-            .execute(&mut *connection)
-            .await
-            .map_err(unavailable)?;
-        Ok(DB::rows_affected(&result))
+        let deleted = Self::delete_on(connection, Self::SQL.delete_user, user_id, None).await;
+        confirmed(deleted.map_err(unavailable)?)
     }
 
     /// Prunes the account's expired sessions on its own, then evicts its
@@ -322,12 +333,15 @@ where
         row: NewRow,
         per_user: u32,
     ) -> Result<(), SessionRegistryError> {
-        let prune = || {
+        repeat(DB::refusal, |_| async {
             sqlx::query::<DB>(Self::SQL.prune_user)
                 .bind(row.user_id)
                 .bind(row.created_at)
-        };
-        Self::execute(pool, prune).await?;
+                .execute(pool)
+                .await
+        })
+        .await
+        .map_err(unavailable)?;
         repeat(DB::refusal, |before| {
             Self::insert_once(pool, before, &row, per_user)
         })
@@ -385,21 +399,6 @@ where
         Ok(())
     }
 
-    /// Runs one statement that commits by itself, again after a conflict;
-    /// returns how many rows it changed.
-    async fn execute<'q>(
-        pool: &Pool<DB>,
-        query: impl Fn() -> Query<'q, DB, <DB as Database>::Arguments>,
-    ) -> Result<u64, SessionRegistryError> {
-        repeat(DB::refusal, |_| {
-            let query = query();
-            async move { query.execute(pool).await }
-        })
-        .await
-        .map(|result| DB::rows_affected(&result))
-        .map_err(unavailable)
-    }
-
     pub(crate) async fn find(
         pool: &Pool<DB>,
         token_hash: &str,
@@ -432,14 +431,54 @@ where
         user_id: i32,
         text: Option<&str>,
     ) -> Result<u64, SessionRegistryError> {
-        let query = || {
-            let query = sqlx::query::<DB>(statement).bind(user_id);
-            match text {
-                Some(text) => query.bind(text.to_owned()),
-                None => query,
+        // Sessions can be left by a DELETE that did not run, or by a sign-in
+        // between the DELETE and the look after it: delete again before
+        // reporting it.
+        let mut deleted = None;
+        for _ in 0..3 {
+            deleted = repeat(DB::refusal, |_| async {
+                Self::delete_on(&mut *pool.acquire().await?, statement, user_id, text).await
+            })
+            .await
+            .map_err(unavailable)?;
+            if deleted.is_some() {
+                break;
             }
+        }
+        confirmed(deleted)
+    }
+
+    /// Runs one of the `DELETE` statements of a revocation: how many sessions
+    /// it deleted, or `None` when it deleted none although some are stored
+    /// (see [`Dialect::CONFIRMS_NONE`]).
+    async fn delete_on(
+        connection: &mut <DB as Database>::Connection,
+        statement: &'static str,
+        user_id: i32,
+        text: Option<&str>,
+    ) -> Result<Option<u64>, sqlx::Error> {
+        let query = sqlx::query::<DB>(statement).bind(user_id);
+        let query = match text {
+            Some(text) => query.bind(text.to_owned()),
+            None => query,
         };
-        Self::execute(pool, query).await
+        let deleted = DB::rows_affected(&query.execute(&mut *connection).await?);
+        let Some(rows) = statement
+            .strip_prefix("DELETE ")
+            .filter(|_| DB::CONFIRMS_NONE && deleted == 0)
+        else {
+            return Ok(Some(deleted));
+        };
+        // A locking read sees what the DELETE would delete now, also inside a
+        // caller's transaction with an older snapshot.
+        let left = sqlx::AssertSqlSafe(format!("SELECT COUNT(*) {rows} FOR UPDATE"));
+        let query = sqlx::query_as::<DB, (i64,)>(left).bind(user_id);
+        let query = match text {
+            Some(text) => query.bind(text.to_owned()),
+            None => query,
+        };
+        let (left,) = query.fetch_one(connection).await?;
+        Ok((left == 0).then_some(0))
     }
 
     pub(crate) async fn delete_token(

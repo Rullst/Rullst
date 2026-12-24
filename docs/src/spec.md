@@ -1060,7 +1060,10 @@ TABLE ... ADD CONSTRAINT` after it).
   `revoke_session(user_id, reference)` deletes one row of that account only;
   `revoke_other_sessions` keeps the current row; `revoke_all_sessions` deletes
   every row of the account, and `revoke_all_sessions_on` does so on the
-  caller's connection or transaction. `list_sessions` returns at most 50 live
+  caller's connection or transaction. On MySQL/MariaDB, one that deleted
+  nothing looks for the sessions again. When some are stored it deletes up to
+  twice more, except on the caller's connection, and then fails with
+  `Unavailable`. `list_sessions` returns at most 50 live
   rows, most recently used first. A request is authenticated when it starts,
   so one already running when its session is revoked completes.
 - Long-lived responses: `SessionRegistry::revalidation(&current)` is the

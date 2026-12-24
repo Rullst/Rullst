@@ -44,6 +44,8 @@ impl Dialect for MySql {
     // SQLx's MySQL driver counts a transaction only after its `BEGIN`.
     const BEGIN_IN_TASK: bool = true;
 
+    const CONFIRMS_NONE: bool = true;
+
     // Table names ignore case under `lower_case_table_names`; columns always.
     const ACCOUNTS_KEY: &'static str = "SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS c JOIN information_schema.KEY_COLUMN_USAGE k ON k.CONSTRAINT_SCHEMA = c.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME = c.CONSTRAINT_NAME AND k.TABLE_NAME = c.TABLE_NAME WHERE c.CONSTRAINT_SCHEMA = DATABASE() AND c.TABLE_NAME = 'rullst_auth_sessions' AND c.DELETE_RULE = 'CASCADE' AND k.COLUMN_NAME = 'user_id' AND k.REFERENCED_TABLE_SCHEMA = DATABASE() AND LOWER(k.REFERENCED_TABLE_NAME) = LOWER(?) AND LOWER(k.REFERENCED_COLUMN_NAME) = LOWER(?)";
 

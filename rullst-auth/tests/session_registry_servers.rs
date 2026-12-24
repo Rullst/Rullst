@@ -356,6 +356,8 @@ async fn mysql_contract(url: &str) {
     sign_ins_of_a_full_account(url).await;
     refused_deletions(url).await;
     eviction::mysql(&pool, url).await;
+    revocations_that_delete_nothing(&pool).await;
+    revocations_that_delete_later(url).await;
     assert_dropping_leaves_no_transaction(&pool, cancelled_begin::Server::MySql).await;
 
     assert_cascading_fk(
@@ -367,6 +369,104 @@ async fn mysql_contract(url: &str) {
     )
     .await;
     mysql_least_privilege_user(&pool, url).await;
+}
+
+/// A revocation whose DELETE changes nothing although a session is stored is
+/// an error, not "nothing to revoke". MariaDB answers a stopped DELETE that
+/// way; here the table is a view that hides its rows from DELETE statements.
+#[cfg(feature = "session-registry-mysql")]
+async fn revocations_that_delete_nothing(pool: &sqlx::MySqlPool) {
+    use rullst_auth::session_registry::{MySqlSessionRegistry, NewSession, SessionRegistryError};
+    const USER: i32 = 203;
+    let run = async |sql: &'static str| {
+        sqlx::raw_sql(sql).execute(pool).await.unwrap();
+    };
+    let registry = MySqlSessionRegistry::connect(pool.clone()).await.unwrap();
+    let mut sessions = Vec::new();
+    for _ in 0..3 {
+        let session = NewSession::new(USER, 0);
+        let issued = registry.create_session(&session, contract::KEY, contract::NOW);
+        sessions.push(issued.await.unwrap());
+    }
+    let authenticated = registry
+        .authenticate(sessions[0].token(), contract::KEY, contract::NOW)
+        .await
+        .unwrap();
+    let current = authenticated.current();
+
+    run("RENAME TABLE rullst_auth_sessions TO stored_sessions").await;
+    run("CREATE FUNCTION deleting() RETURNS INT NOT DETERMINISTIC READS SQL DATA RETURN (SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID = CONNECTION_ID() AND INFO LIKE 'DELETE%')").await;
+    run("CREATE VIEW rullst_auth_sessions AS SELECT * FROM stored_sessions WHERE deleting() = 0")
+        .await;
+
+    let failed = SessionRegistryError::Unavailable;
+    let token = sessions[0].token();
+    let reference = sessions[1].reference();
+    for (user_id, wrong) in [(USER, true), (USER + 1, false)] {
+        let one = registry.revoke_session(user_id, reference).await;
+        assert_eq!(one.err(), wrong.then_some(failed));
+        let all = registry.revoke_all_sessions(user_id).await;
+        assert_eq!(all.err(), wrong.then_some(failed));
+        let mut transaction = pool.begin().await.unwrap();
+        let all = MySqlSessionRegistry::revoke_all_sessions_on(&mut transaction, user_id).await;
+        assert_eq!(all.err(), wrong.then_some(failed));
+        transaction.rollback().await.unwrap();
+    }
+    assert_eq!(registry.revoke(current).await, Err(failed));
+    let revoked = registry.revoke_token(token, contract::KEY).await;
+    assert_eq!(revoked, Err(failed));
+    let others = registry.revoke_other_sessions(current).await;
+    assert_eq!(others, Err(failed));
+
+    run("DROP VIEW rullst_auth_sessions").await;
+    run("DROP FUNCTION deleting").await;
+    run("RENAME TABLE stored_sessions TO rullst_auth_sessions").await;
+    assert_eq!(registry.revoke_other_sessions(current).await, Ok(2));
+    assert_eq!(registry.revoke_other_sessions(current).await, Ok(0));
+    assert_eq!(registry.revoke(current).await, Ok(true));
+    assert_eq!(registry.revoke(current).await, Ok(false));
+}
+
+/// A revocation deletes again when the first DELETE left sessions: the view
+/// hides its rows until the look after that DELETE.
+#[cfg(feature = "session-registry-mysql")]
+async fn revocations_that_delete_later(url: &str) {
+    use rullst_auth::session_registry::{MySqlSessionRegistry, NewSession};
+    const USER: i32 = 208;
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(url)
+        .await
+        .unwrap();
+    let run = async |sql: &'static str| {
+        sqlx::raw_sql(sql).execute(&pool).await.unwrap();
+    };
+    let registry = MySqlSessionRegistry::connect(pool.clone()).await.unwrap();
+    let mut sessions = Vec::new();
+    for _ in 0..3 {
+        let session = NewSession::new(USER, 0);
+        let issued = registry.create_session(&session, contract::KEY, contract::NOW);
+        sessions.push(issued.await.unwrap());
+    }
+    run("RENAME TABLE rullst_auth_sessions TO stored_sessions").await;
+    run("CREATE FUNCTION hidden() RETURNS INT NOT DETERMINISTIC READS SQL DATA BEGIN \
+         IF (SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID = CONNECTION_ID() AND INFO LIKE 'DELETE%') = 1 \
+         THEN RETURN @looked IS NULL; END IF; \
+         SET @looked = 1; RETURN 0; END")
+    .await;
+    run("CREATE VIEW rullst_auth_sessions AS SELECT * FROM stored_sessions WHERE hidden() = 0")
+        .await;
+
+    let one = registry.revoke_session(USER, sessions[0].reference()).await;
+    run("SET @looked = NULL").await;
+    let all = registry.revoke_all_sessions(USER).await;
+
+    run("DROP VIEW rullst_auth_sessions").await;
+    run("DROP FUNCTION hidden").await;
+    run("RENAME TABLE stored_sessions TO rullst_auth_sessions").await;
+    assert_eq!(one, Ok(true));
+    assert_eq!(all, Ok(2));
+    pool.close().await;
 }
 
 /// A user with only row privileges on the two tables: `assert_cascading_fk`
@@ -469,7 +569,7 @@ async fn concurrent_first_sign_ins(url: &str) {
 #[cfg(feature = "session-registry-mysql")]
 async fn sign_ins_of_a_full_account(url: &str) {
     use rullst_auth::session_registry::{MAX_SESSIONS_PER_USER, MySqlSessionRegistry, NewSession};
-    const USER: i32 = 204;
+    const USER: i32 = 205;
     let pool = sqlx::mysql::MySqlPoolOptions::new()
         .max_connections(16)
         .connect(url)
