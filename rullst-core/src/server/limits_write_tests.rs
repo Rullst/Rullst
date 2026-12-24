@@ -40,7 +40,7 @@ const BIG: &[u8] = b"GET /big HTTP/1.1\r\nHost: localhost\r\nConnection: close\r
 async fn a_client_that_never_reads_is_closed_and_frees_its_place() {
     // The test runtime has one thread, so the connection tasks log here too.
     let captured = Captured::default();
-    let _logging = tracing::subscriber::set_default(
+    let _logging = crate::test_logging::capture(
         tracing_subscriber::fmt()
             .with_max_level(tracing::Level::DEBUG)
             .with_writer(captured.clone())
