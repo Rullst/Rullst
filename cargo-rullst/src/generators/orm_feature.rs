@@ -41,7 +41,8 @@ pub(crate) fn hint(what: &str) {
 
 /// Whether `manifest` declares `rullst` and shows that `orm` is off. A
 /// dependency whose features are declared elsewhere (`workspace = true`)
-/// shows nothing.
+/// shows nothing, and neither does a project whose own feature enables it
+/// (`db = ["rullst/orm"]`): that feature may be on.
 fn is_missing(manifest: &str) -> bool {
     let Ok(manifest) = toml::from_str::<toml::Value>(manifest) else {
         return false;
@@ -53,6 +54,23 @@ fn is_missing(manifest: &str) -> bool {
         return false;
     };
     if dependency.get("workspace").is_some() {
+        return false;
+    }
+    let own_feature = manifest
+        .get("features")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flat_map(toml::Table::values)
+        .filter_map(toml::Value::as_array)
+        .flatten()
+        .filter_map(toml::Value::as_str)
+        .filter_map(|value| {
+            value
+                .strip_prefix("rullst/")
+                .or_else(|| value.strip_prefix("rullst?/"))
+        })
+        .any(|feature| ENABLING.contains(&feature));
+    if own_feature {
         return false;
     }
     !dependency
@@ -99,6 +117,18 @@ mod tests {
             (
                 "rullst = { workspace = true, features = [\"mail\"] }",
                 false,
+            ),
+            (
+                "rullst = \"13.1\"\n[features]\ndb = [\"rullst/strict-sqlite\"]",
+                false,
+            ),
+            (
+                "rullst = { version = \"13.1\", optional = true }\n[features]\ndb = [\"rullst?/orm\"]",
+                false,
+            ),
+            (
+                "rullst = \"13.1\"\n[features]\nmail = [\"rullst/mail\", \"other/orm\", \"orm\"]",
+                true,
             ),
             ("serde = \"1\"", false),
             ("rullst = ", false),
