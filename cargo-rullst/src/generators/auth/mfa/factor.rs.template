@@ -3,7 +3,9 @@
 //! table and its backups like credentials. A client never submits a secret.
 use super::account::Account;
 use rullst::db::{Orm, sqlx};
-use rullst::security::runtime::{build_mfa_qr_svg, try_generate_mfa_secret, verify_totp_step_after};
+use rullst::security::runtime::{
+    build_mfa_qr_svg, try_generate_mfa_secret, verify_totp_step_after,
+};
 
 /// Second-factor failures; none of them carries secret material.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
