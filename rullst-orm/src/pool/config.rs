@@ -75,14 +75,14 @@ impl SqliteJournalMode {
 pub struct OrmConfig {
     sqlite_journal_mode: Option<SqliteJournalMode>,
     max_connections: Option<u32>,
-    query_timeout_secs: Option<u64>,
+    query_timeout_seconds: Option<u64>,
     single_statement_save: Option<bool>,
     strict_transactions: Option<bool>,
 }
 
-/// Largest query timeout [`OrmConfig::with_query_timeout_secs`] accepts: one
+/// Largest query timeout [`OrmConfig::with_query_timeout_seconds`] accepts: one
 /// day, as for the acquire timeout of [`Orm::init_with_options`]. Core's
-/// `[database] query_timeout_secs` check uses the same bound.
+/// `[database] query_timeout_seconds` check uses the same bound.
 const MAX_QUERY_TIMEOUT_SECS: u64 = super::MAX_ACQUIRE_TIMEOUT_SECS;
 
 impl OrmConfig {
@@ -118,15 +118,15 @@ impl OrmConfig {
     /// pool has connected: `0` turns it off, other values are seconds up to
     /// 86,400 (one day). Without it the timeout stays as it is (30
     /// seconds unless the application changed it). Added in 13.1.0-rc.2.
-    pub const fn with_query_timeout_secs(mut self, secs: u64) -> Self {
-        self.query_timeout_secs = Some(secs);
+    pub const fn with_query_timeout_seconds(mut self, secs: u64) -> Self {
+        self.query_timeout_seconds = Some(secs);
         self
     }
 
-    /// The query timeout that [`Self::with_query_timeout_secs`] chose, if
+    /// The query timeout that [`Self::with_query_timeout_seconds`] chose, if
     /// any.
-    pub const fn query_timeout_secs(&self) -> Option<u64> {
-        self.query_timeout_secs
+    pub const fn query_timeout_seconds(&self) -> Option<u64> {
+        self.query_timeout_seconds
     }
 
     /// Turns the single-statement save on or off, as
@@ -166,11 +166,11 @@ impl OrmConfig {
             ));
         }
         if self
-            .query_timeout_secs
+            .query_timeout_seconds
             .is_some_and(|secs| secs > MAX_QUERY_TIMEOUT_SECS)
         {
             return Err(crate::Error::Validation(format!(
-                "query_timeout_secs must be 0 (off) to {MAX_QUERY_TIMEOUT_SECS}"
+                "query_timeout_seconds must be 0 (off) to {MAX_QUERY_TIMEOUT_SECS}"
             )));
         }
         Ok(())
@@ -228,7 +228,7 @@ impl Orm {
             dsn::driver_for_url(database_url),
             Vec::new(),
         ))?;
-        if let Some(secs) = config.query_timeout_secs {
+        if let Some(secs) = config.query_timeout_seconds {
             crate::schema::set_query_timeout(secs);
         }
         if let Some(enabled) = config.single_statement_save {

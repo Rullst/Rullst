@@ -137,14 +137,14 @@ pub(crate) fn single_statement_save_advice(database: &DatabaseConfig) -> Option<
     if database.single_statement_save != Some(true) {
         return None;
     }
-    let (timeout, unless) = match database.query_timeout_secs {
+    let (timeout, unless) = match database.query_timeout_seconds {
         Some(0) => return None,
         None => (
-            "query_timeout_secs is not set, so 30 seconds".to_string(),
+            "query_timeout_seconds is not set, so 30 seconds".to_string(),
             "unless the application turns the timeout off in code with Orm::set_query_timeout(0)",
         ),
         Some(secs) => (
-            format!("query_timeout_secs = {secs}"),
+            format!("query_timeout_seconds = {secs}"),
             "unless the application calls Orm::set_query_timeout(0) after the pool starts",
         ),
     };
@@ -153,7 +153,7 @@ pub(crate) fn single_statement_save_advice(database: &DatabaseConfig) -> Option<
             "single_statement_save = true has no effect while the query timeout is on ({timeout}): every save() keeps its transaction"
         ),
         format!(
-            "Set query_timeout_secs = 0 under [database] for the single-statement save, or remove single_statement_save ({unless}); a statement that outlives the timeout keeps running on the server and only a transaction undoes it"
+            "Set query_timeout_seconds = 0 under [database] for the single-statement save, or remove single_statement_save ({unless}); a statement that outlives the timeout keeps running on the server and only a transaction undoes it"
         ),
     ))
 }

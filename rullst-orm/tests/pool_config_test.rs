@@ -16,7 +16,7 @@ async fn init_with_config_sizes_the_pool_and_sets_the_query_timeout() {
             .with_max_connections(0)
             .with_single_statement_save(true),
         OrmConfig::default()
-            .with_query_timeout_secs(86_401)
+            .with_query_timeout_seconds(86_401)
             .with_single_statement_save(true),
     ] {
         let error = Orm::init_with_config("sqlite::memory:", refused)
@@ -33,7 +33,7 @@ async fn init_with_config_sizes_the_pool_and_sets_the_query_timeout() {
 
     let config = OrmConfig::default()
         .with_max_connections(3)
-        .with_query_timeout_secs(7)
+        .with_query_timeout_seconds(7)
         .with_single_statement_save(true)
         .with_strict_transactions(true);
     Orm::init_with_config("sqlite::memory:", config)

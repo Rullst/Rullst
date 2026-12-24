@@ -381,13 +381,13 @@ url = "postgres://app@db/app"
 # Most connections of the pool (at least 1). Without the key: 10.
 max_connections = 20
 # Query timeout in seconds; 0 turns it off (at most 86400). Without the key: 30.
-query_timeout_secs = 0
+query_timeout_seconds = 0
 # One statement without BEGIN/COMMIT for a qualifying save(); needs the
 # timeout off. Without the key: off.
 single_statement_save = true
 ```
 
-`max_connections = 0` or a `query_timeout_secs` above 86,400 stops start-up
+`max_connections = 0` or a `query_timeout_seconds` above 86,400 stops start-up
 with an error naming the setting, and a `single_statement_save` that is not
 `true` or `false` is a configuration parse error; `cargo rullst doctor`
 reports each of them as `config.rullst_toml`, and `single_statement_save =
@@ -402,7 +402,7 @@ use rullst_orm::{Orm, OrmConfig};
 
 let config = OrmConfig::default()
     .with_max_connections(20)
-    .with_query_timeout_secs(0)
+    .with_query_timeout_seconds(0)
     .with_single_statement_save(true);
 Orm::init_with_config("postgres://app@db/app", config).await?;
 ```
@@ -501,7 +501,7 @@ async fn rename(id: i32, name: String) -> Result<(), rullst_orm::Error> {
   13.1.0-rc.2; off by default, and `[app] behavior = "13.1"` does not turn it
   on), or sets `single_statement_save = true` under `[database]`, and turns
   the query timeout off (`Orm::set_query_timeout(0)` or
-  `query_timeout_secs = 0`; it is 30 seconds by default). A model that is not
+  `query_timeout_seconds = 0`; it is 30 seconds by default). A model that is not
   auditable and has no hooks, policy or registered observers then saves
   without a transaction when the save is one statement: an insert, or an
   `UPDATE` that writes every column of a model without `#[orm(db_default)]` columns or a soft-delete marker (a full-row

@@ -192,7 +192,7 @@ fn has_unknown_config(value: &toml::Table) -> bool {
                 "url",
                 "sqlite_journal_mode",
                 "max_connections",
-                "query_timeout_secs",
+                "query_timeout_seconds",
                 "single_statement_save",
             ],
         ),
@@ -356,7 +356,7 @@ mod tests {
             ));
             assert!(!has_unknown_config(&document), "{mode}");
             let pool = table(
-                "[database]\nmax_connections = 20\nquery_timeout_secs = 0\nsingle_statement_save = true\n",
+                "[database]\nmax_connections = 20\nquery_timeout_seconds = 0\nsingle_statement_save = true\n",
             );
             assert!(!has_unknown_config(&pool));
             assert!(journal_mode_is_valid(&document), "{mode}");

@@ -81,8 +81,8 @@ pub(crate) fn orm_config(project: &RullstConfig) -> rullst_orm::OrmConfig {
     if let Some(max_connections) = database.max_connections {
         config = config.with_max_connections(max_connections);
     }
-    if let Some(secs) = database.query_timeout_secs {
-        config = config.with_query_timeout_secs(secs);
+    if let Some(secs) = database.query_timeout_seconds {
+        config = config.with_query_timeout_seconds(secs);
     }
     if let Some(enabled) = database.single_statement_save {
         config = config.with_single_statement_save(enabled);
