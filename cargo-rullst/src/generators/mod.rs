@@ -50,6 +50,7 @@ pub mod migration;
 pub mod model;
 pub(crate) mod oauth;
 pub mod openapi;
+pub(crate) mod orm_feature;
 pub(crate) mod output_guard;
 pub(crate) mod pin_check;
 pub(crate) mod platform_name;

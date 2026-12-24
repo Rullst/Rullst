@@ -980,6 +980,13 @@ already had is formatted only when it was formatted before the command;
 otherwise the command adds its lines and leaves the layout alone. Without
 `rustfmt` the files are written as rendered and the command says so.
 
+`auth` and the generators for chat, billing, mail, workers and IoT enable the
+`rullst` features their code needs. `make:model`, `make:resource`,
+`make:migration` and `generate:models` do not choose a database driver for you:
+in a project without the `orm` feature (a `--no-database` starter, for example)
+they write the files and, since 13.1.0, name the features to add. The `db:*`
+commands print the same hint before they run the application.
+
 ### The Rullst version check
 
 The CLI generates code for its own minor release: the 13.1 CLI writes

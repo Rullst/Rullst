@@ -39,7 +39,11 @@ pub fn run_cli_command(command: &Commands) -> Result<(), Box<dyn std::error::Err
             Commands::GenerateModels { output, .. } => Some(Path::new(output)),
             _ => None,
         };
-        format_written::after(output, || execute(command))?
+        let refresh = format_written::after(output, || execute(command))?;
+        if needs_orm(command) {
+            crate::generators::orm_feature::hint("The generated code");
+        }
+        refresh
     } else {
         execute(command)?
     };
@@ -76,6 +80,18 @@ fn writes_rust(command: &Commands) -> bool {
             | Commands::MakeResource { .. }
             | Commands::MakeScalar
             | Commands::MakeWorker { .. }
+    )
+}
+
+/// Whether the code of `command` uses the ORM without the command enabling
+/// its feature, as `auth` and the chat and billing generators do.
+fn needs_orm(command: &Commands) -> bool {
+    matches!(
+        command,
+        Commands::GenerateModels { .. }
+            | Commands::MakeMigration { .. }
+            | Commands::MakeModel { .. }
+            | Commands::MakeResource { .. }
     )
 }
 
