@@ -280,6 +280,140 @@ async fn a_damaged_database_in_use_is_refused_and_not_copied() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// Checks that a restore refuses `target`, which `app` holds open, with and
+/// without a safety copy, and changes and leaves nothing.
+async fn refused_as_in_use(root: &Path, target: &Path) {
+    let names = |dir: &Path| files(dir).into_keys().collect::<Vec<_>>();
+    assert_eq!(std::fs::metadata(target).unwrap().len(), 0);
+    let before = names(root);
+    for keep in [true, false] {
+        let result = secure(target, keep).await;
+        assert!(
+            matches!(result, Err(SqliteBackupError::DatabaseInUse(_))),
+            "keep: {keep}"
+        );
+        assert_eq!(names(root), before, "keep: {keep}");
+        assert_eq!(std::fs::metadata(target).unwrap().len(), 0);
+    }
+}
+
+/// The first transaction of a new database: its file is still empty.
+#[tokio::test]
+async fn an_empty_database_in_its_first_transaction_is_in_use() {
+    let root = super::tests::temp_dir("preserved-first-transaction");
+    let target = root.join("app.db");
+    let mut app = open(&target).await;
+    run(
+        &mut app,
+        &[
+            "BEGIN IMMEDIATE",
+            "CREATE TABLE orders (id INTEGER PRIMARY KEY)",
+        ],
+    )
+    .await;
+    assert!(sidecar(&target, "-journal").exists());
+
+    refused_as_in_use(&root, &target).await;
+
+    run(&mut app, &["COMMIT", "INSERT INTO orders (id) VALUES (1)"]).await;
+    app.close().await.unwrap();
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// A database emptied behind the application's back.
+#[tokio::test]
+async fn an_emptied_wal_database_with_an_application_is_in_use() {
+    let root = super::tests::temp_dir("preserved-emptied-in-use");
+    let target = root.join("app.db");
+    let mut app = open(&target).await;
+    run(
+        &mut app,
+        &[
+            "PRAGMA journal_mode = WAL",
+            "CREATE TABLE orders (id INTEGER PRIMARY KEY)",
+        ],
+    )
+    .await;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&target)
+        .unwrap()
+        .set_len(0)
+        .unwrap();
+
+    refused_as_in_use(&root, &target).await;
+
+    drop(app);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// Another program writes the files while they are copied.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn files_written_during_their_copy_are_in_use() {
+    let root = super::tests::temp_dir("preserved-written");
+    let target = root.join("app.db");
+    std::fs::write(&target, vec![0xAA; 20_000_000]).unwrap();
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let writer = std::thread::spawn({
+        let (wal, stop) = (sidecar(&target, "-wal"), stop.clone());
+        move || {
+            while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                use std::io::Write as _;
+                let mut file = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&wal)
+                    .unwrap();
+                file.write_all(b"row").unwrap();
+            }
+        }
+    });
+    let result = secure(&target, true).await;
+    stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    writer.join().unwrap();
+    assert!(matches!(result, Err(SqliteBackupError::DatabaseInUse(_))));
+    let names: Vec<_> = files(&root).into_keys().collect();
+    assert_eq!(names, ["app.db", "app.db-wal"]);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// What a restore killed while it reserved the database's name leaves.
+#[tokio::test]
+async fn an_empty_directory_at_the_target_is_explained() {
+    let root = super::tests::temp_dir("preserved-empty-directory");
+    let (manager, key) = manager_with_snapshot(&root).await;
+    let target = root.join("data").join("app.db");
+    std::fs::create_dir_all(&target).unwrap();
+    let refused = async |options: &SqliteRestoreOptions| {
+        manager
+            .restore_key(&key, &target, options)
+            .await
+            .unwrap_err()
+            .to_string()
+    };
+    for options in [force(), SqliteRestoreOptions::new()] {
+        let error = refused(&options).await;
+        let command = format!("`rmdir {}`", target.display());
+        assert!(error.contains(&command), "{error}");
+        assert!(target.is_dir());
+    }
+
+    // A directory in use for something else is not to be removed.
+    std::fs::write(target.join("other"), b"").unwrap();
+    for options in [force(), SqliteRestoreOptions::new()] {
+        let error = refused(&options).await;
+        assert!(!error.contains("rmdir"), "{error}");
+    }
+    std::fs::remove_file(target.join("other")).unwrap();
+
+    std::fs::remove_dir(&target).unwrap();
+    manager
+        .restore_key(&key, &target, &SqliteRestoreOptions::new())
+        .await
+        .unwrap();
+    let _ = std::fs::remove_dir_all(root);
+}
+
 /// SQLite closes a dropped connection on its own thread.
 #[tokio::test]
 async fn a_restore_dropped_at_any_point_keeps_the_wal() {

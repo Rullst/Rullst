@@ -22,7 +22,7 @@ pub(super) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 
 /// Removes the staged file, and any `-wal`, `-shm` or `-journal` SQLite
 /// left beside it, unless the restore installed it.
-struct TempRestoreGuard(PathBuf);
+pub(super) struct TempRestoreGuard(pub(super) PathBuf);
 
 impl Drop for TempRestoreGuard {
     fn drop(&mut self) {
@@ -57,6 +57,14 @@ pub(super) async fn restore(
     let replacing = tokio::fs::try_exists(target_path)
         .await
         .map_err(|error| SqliteBackupError::Io(format!("check restore target: {error}")))?;
+    if replacing && is_empty_directory(target_path).await {
+        return Err(SqliteBackupError::Io(format!(
+            "an empty directory has the database's name, probably left by an interrupted \
+             restore: remove it with `rmdir {0}`, look for `.rullst-restore-*.old-*` files \
+             beside it that belong to the database, and restore again",
+            target_path.display()
+        )));
+    }
     if replacing && !options.overwrite_existing {
         return Err(SqliteBackupError::TargetExists(
             target_path.to_string_lossy().into_owned(),
@@ -201,6 +209,22 @@ async fn check_staged(staged: &Path, wal: bool) -> Result<(), SqliteBackupError>
         journal::switch_to_wal(staged).await?;
     }
     Ok(())
+}
+
+/// Whether `path` is a directory (not a link to one) with nothing in it, as
+/// a restore killed while it reserved the database's name leaves it.
+async fn is_empty_directory(path: &Path) -> bool {
+    // `read_dir` follows a link, `symlink_metadata` does not.
+    let directory = tokio::fs::symlink_metadata(path)
+        .await
+        .is_ok_and(|metadata| metadata.is_dir());
+    if !directory {
+        return false;
+    }
+    match tokio::fs::read_dir(path).await {
+        Ok(mut entries) => matches!(entries.next_entry().await, Ok(None)),
+        Err(_) => false,
+    }
 }
 
 /// The file a symbolic link at `path` leads to, or `None` when `path` is not

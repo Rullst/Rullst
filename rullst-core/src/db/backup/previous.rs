@@ -8,13 +8,18 @@
 //! nothing. An idle connection in rollback-journal mode holds no lock and
 //! cannot be seen.
 //!
-//! The files of a database SQLite cannot read are left as they were. The
+//! With a safety copy, the files of a database SQLite cannot read are left as
+//! they were. Without one, only a damaged header and an empty file with
+//! sidecar files are recognised; a database damaged further on is closed like
+//! a healthy one, which merges its `-wal` into it. The
 //! connection never checkpoints or deletes a `-wal` of one
 //! ([`unchanged_close`]), also when the restore is dropped. Opening alone can
 //! change files too: SQLite plays back or clears a `-journal`, and deletes
 //! any sidecar file beside an empty database. A file without a SQLite header
 //! is therefore copied before it is opened, and an empty one that has sidecar
-//! files is not opened at all.
+//! files is opened only under a second name, where SQLite sees none of them.
+//! If any of the files changed during that copy, an application is writing
+//! them, and the database counts as in use.
 //!
 //! The safety copy, `<target>.pre-restore-<UTC time>-<id>.bak`, never
 //! overwrites an existing file. While the lock is held, `VACUUM INTO` writes
@@ -31,6 +36,8 @@
 use super::SqliteBackupError;
 use super::install::{InstallFs as _, RealFs};
 use super::journal::{self, FileMode};
+#[cfg(not(windows))]
+use super::restore::TempRestoreGuard;
 use super::restore::{SIDECARS, restore_parent_dir, with_suffix};
 use super::snapshot::compact_utc_stamp;
 use super::unchanged_close;
@@ -41,6 +48,9 @@ use std::time::Duration;
 
 /// Ends the name of a copy that is still being written.
 const PARTIAL: &str = ".partial";
+
+/// How long the check waits for another connection's lock.
+const BUSY_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// The copy kept of a replaced database.
 pub(super) struct PreviousCopy {
@@ -89,25 +99,110 @@ pub(super) async fn secure(
         return secure_database(target, keep, copy).await;
     }
     // Copied before SQLite can touch any of the files.
+    let before = last_writes(target).await?;
     if keep {
         copy_raw(target, &copy).await?;
     }
-    if contents == Contents::NoHeader {
-        // An application can still hold it open, in WAL mode.
-        match lock(target).await? {
-            Lock::InUse => {
-                if keep {
-                    remove_copy(&copy).await;
-                }
-                return Err(in_use_error(target));
-            }
-            Lock::Held(conn) | Lock::Unreadable(Some(conn)) => {
-                let _ = conn.close().await;
-            }
-            Lock::Unreadable(None) => {}
-        }
+    let unused = check_unused(target, contents, &before).await;
+    if unused.is_err() && keep {
+        remove_copy(&copy).await;
     }
-    Ok(keep.then(|| raw(copy)))
+    unused.map(|()| keep.then(|| raw(copy)))
+}
+
+/// Refuses a file SQLite cannot open as a database when an application holds
+/// it, or wrote it after `before` was read.
+async fn check_unused(
+    target: &Path,
+    contents: Contents,
+    before: &LastWrites,
+) -> Result<(), SqliteBackupError> {
+    let in_use = last_writes(target).await? != *before
+        || match contents {
+            Contents::EmptyWithSidecars => empty_in_use(target).await?,
+            _ => in_use_now(target).await?,
+        };
+    if in_use {
+        Err(in_use_error(target))
+    } else {
+        Ok(())
+    }
+}
+
+/// Size and time of the last change of the database and each sidecar file.
+type LastWrites = Vec<Option<(u64, std::time::SystemTime)>>;
+
+async fn last_writes(target: &Path) -> Result<LastWrites, SqliteBackupError> {
+    let target = target.to_path_buf();
+    blocking(move || {
+        std::iter::once("")
+            .chain(SIDECARS)
+            .map(
+                |suffix| match std::fs::metadata(with_suffix(&target, suffix)) {
+                    Ok(file) => Ok(Some((file.len(), file.modified()?))),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                    Err(error) => Err(error),
+                },
+            )
+            .collect()
+    })
+    .await
+}
+
+async fn in_use_now(target: &Path) -> Result<bool, SqliteBackupError> {
+    match lock(target).await? {
+        Lock::InUse => Ok(true),
+        Lock::Held(conn) | Lock::Unreadable(Some(conn)) => {
+            let _ = conn.close().await;
+            Ok(false)
+        }
+        Lock::Unreadable(None) => Ok(false),
+    }
+}
+
+/// [`in_use_now`] for an empty file with sidecar files, which SQLite would
+/// delete. It is opened under a second name that has none: SQLite's locks
+/// belong to the file. Where that name cannot be made (a file system without
+/// hard links), an application that holds the file cannot be seen.
+#[cfg(not(windows))]
+async fn empty_in_use(target: &Path) -> Result<bool, SqliteBackupError> {
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let name = restore_parent_dir(target).join(format!(".rullst-restore-{id}.tmp"));
+    if tokio::fs::hard_link(target, &name).await.is_err() {
+        return Ok(false);
+    }
+    let name = TempRestoreGuard(name);
+    in_use_now(&name.0).await
+}
+
+/// Whether any program has the empty file open: Windows then refuses to open
+/// it for this process alone. A second name could not be removed again there
+/// while an application has the file open. Tries for as long as SQLite would.
+#[cfg(windows)]
+#[cfg_attr(mutants, mutants::skip)] // The mutation runs are on Linux.
+async fn empty_in_use(target: &Path) -> Result<bool, SqliteBackupError> {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+
+    let target = target.to_path_buf();
+    blocking(move || {
+        let start = std::time::Instant::now();
+        loop {
+            let opened = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&target);
+            match opened {
+                Ok(_) => return Ok(false),
+                Err(error) if error.raw_os_error() != Some(ERROR_SHARING_VIOLATION) => {
+                    return Err(error);
+                }
+                Err(_) if start.elapsed() >= BUSY_TIMEOUT => return Ok(true),
+                Err(_) => std::thread::sleep(Duration::from_millis(50)),
+            }
+        }
+    })
+    .await
 }
 
 /// [`secure`] for a file SQLite can open.
@@ -180,14 +275,15 @@ async fn lock(target: &Path) -> Result<Lock, SqliteBackupError> {
     let options = SqliteConnectOptions::new()
         .filename(target)
         .locking_mode(SqliteLockingMode::Exclusive)
-        .busy_timeout(Duration::from_secs(1));
+        .busy_timeout(BUSY_TIMEOUT);
     let locked = match SqliteConnection::connect_with(&options).await {
         Ok(mut conn) => {
             // Before the first statement that reads the file.
             unchanged_close::set(&mut conn, true)
                 .await
                 .map_err(|error| SqliteBackupError::Database(error.to_string()))?;
-            match sqlx::raw_sql("BEGIN EXCLUSIVE; COMMIT")
+            // A commit would write the first page of an empty database.
+            match sqlx::raw_sql("BEGIN EXCLUSIVE; ROLLBACK")
                 .execute(&mut conn)
                 .await
             {
@@ -240,6 +336,8 @@ pub(super) async fn vacuum_into(
         .await
     {
         let _ = tokio::fs::remove_file(&partial).await;
+        // SQLite leaves its own journal behind when the disk is full.
+        let _ = tokio::fs::remove_file(with_suffix(&partial, "-journal")).await;
         return Err(SqliteBackupError::Database(error.to_string()));
     }
     let published = copy.to_path_buf();
