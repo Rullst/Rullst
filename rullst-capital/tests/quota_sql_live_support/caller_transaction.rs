@@ -6,7 +6,7 @@
 use super::cancelled_begin::{self, RUNS};
 use super::dropped;
 use rullst_capital::{
-    BillingSubject, QuotaRequest, QuotaStore as _, SqlQuotaBackend, SqlQuotaStore,
+    BillingSubject, QuotaError, QuotaRequest, QuotaStore as _, SqlQuotaBackend, SqlQuotaStore,
 };
 use rullst_orm::sqlx::{self, Any, Transaction};
 
@@ -68,6 +68,8 @@ pub async fn exercise_quota(store: &SqlQuotaStore) {
         assert_eq!(rows.unsigned_abs(), kept, "{how:?}");
     }
 
+    refused_then_committed(store).await;
+
     let requests: Vec<_> = (0..RUNS)
         .map(|run| request(format!("caller-cancelled-{run}")))
         .collect();
@@ -90,6 +92,36 @@ pub async fn exercise_quota(store: &SqlQuotaStore) {
     .await
     .expect("the first caller transaction");
     assert!(store.release(&first).await.expect("the committed grant"));
+}
+
+/// A caller that commits although the limit refused its reservation keeps no
+/// claim: the same event is refused again, and accepted once it fits.
+async fn refused_then_committed(store: &SqlQuotaStore) {
+    let subject = BillingSubject::try_new("workspace", "caller-refused").expect("subject");
+    let request = |key: &str, units, limit| {
+        QuotaRequest::try_new(subject.clone(), "projects", key, units, limit).expect("request")
+    };
+    let first = store.reserve(&request("first", 3, 5)).await.expect("first");
+    // Refused by the count in use, then by the limit alone.
+    for (key, units, limit) in [("too-many", 3, 5), ("above-limit", 6, 5)] {
+        for attempt in 0..2 {
+            let mut transaction = store.begin().await.expect("begin");
+            let refused = store
+                .reserve_with_transaction(&mut transaction, &request(key, units, limit))
+                .await;
+            assert!(
+                matches!(refused, Err(QuotaError::LimitExceeded { used: 3, .. })),
+                "{key} {attempt}: {refused:?}"
+            );
+            end(transaction, End::Commit).await;
+        }
+    }
+    assert!(store.release(&first).await.expect("release"));
+    for (key, units, limit) in [("too-many", 3, 5), ("above-limit", 6, 10)] {
+        let grant = store.reserve(&request(key, units, limit)).await.expect(key);
+        assert!(!grant.is_replay(), "{key}");
+        assert!(store.release(&grant).await.expect(key), "{key}");
+    }
 }
 
 #[cfg(feature = "webhook-sql")]

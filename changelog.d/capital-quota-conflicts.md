@@ -25,3 +25,7 @@
 - A webhook claim that could not be released after a server error
   (`with_retry_after_server_error`) is logged as an error with `tracing`; the
   failure was silent before.
+- `SqlQuotaStore::reserve_with_transaction` removes its claim also when one
+  request asks for more units than the whole limit. A caller that committed
+  after that `LimitExceeded`, instead of rolling back, kept the claim without
+  units, and the same event then answered `CorruptState`.

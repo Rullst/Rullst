@@ -271,37 +271,35 @@ impl SqlQuotaStore {
             .execute(&mut **transaction)
             .await
             .map_err(self.during())?;
-        let Some(remaining_before) = request.limit().checked_sub(request.units()) else {
-            return Err(QuotaError::LimitExceeded {
-                used: self
-                    .usage_in(transaction, request.subject(), request.feature())
-                    .await?,
-                requested: request.units(),
-                limit: request.limit(),
+        let remaining_before = request.limit().checked_sub(request.units());
+        let reserved = match remaining_before {
+            Some(remaining) => {
+                rullst_orm::sqlx::query(update_counter_sql(self.backend))
+                    .bind(to_i64(request.units())?)
+                    .bind(request.subject.kind())
+                    .bind(request.subject.id())
+                    .bind(request.feature())
+                    .bind(to_i64(remaining)?)
+                    .execute(&mut **transaction)
+                    .await
+                    .map_err(self.during())?
+                    .rows_affected()
+                    == 1
             }
-            .into());
+            None => false,
         };
-        let updated = rullst_orm::sqlx::query(update_counter_sql(self.backend))
-            .bind(to_i64(request.units())?)
-            .bind(request.subject.kind())
-            .bind(request.subject.id())
-            .bind(request.feature())
-            .bind(to_i64(remaining_before)?)
-            .execute(&mut **transaction)
-            .await
-            .map_err(self.during())?;
-        if updated.rows_affected() != 1 {
+        if !reserved {
             let used = self
                 .usage_in(transaction, request.subject(), request.feature())
                 .await?;
-            // The limit did not refuse the update, or the claim would stay
-            // without its units if the caller committed.
-            if self.holds_its_rows()
-                && (used <= remaining_before
-                    || !self
-                        .delete_claim_in(transaction, request, &claim_token)
-                        .await?)
-            {
+            // On every database: a caller that commits must not keep a claim
+            // without its units.
+            let deleted = self
+                .delete_claim_in(transaction, request, &claim_token)
+                .await?;
+            // The limit did not refuse the update, or the claim is still there.
+            let fits = remaining_before.is_some_and(|remaining| used <= remaining);
+            if self.holds_its_rows() && (fits || !deleted) {
                 return Err(QuotaError::StorageUnavailable.into());
             }
             return Err(QuotaError::LimitExceeded {
