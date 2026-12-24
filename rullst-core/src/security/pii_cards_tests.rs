@@ -2,7 +2,6 @@
 //! wherever it is written.
 
 use super::super::{mask_json_strings, mask_pii};
-use super::is_luhn_valid;
 use proptest::prelude::*;
 
 fn assert_unchanged(texts: &[&str]) {
@@ -37,12 +36,10 @@ fn identifiers_are_left_unchanged() {
         "1734000000-12345a7b8c9d0e1f",
         "00-0af7651916cd43dd8448eb211c80319c-a1b2c34567890123-01",
         // The names of static files.
-        "/static/app.1234567890123456.css",
         "/static/app.a123456789012345.js",
         "/static/logo.123456789012345a.woff2",
-        // Shorter keys, whose digits are no valid card number.
-        "key a1234567890123b4.",
-        "key a1234567890123b4",
+        // Shorter keys without 13 digits in a row, next to other numbers.
+        "46 a123456789012b34 12",
     ]);
 }
 
@@ -61,21 +58,6 @@ fn a_number_next_to_an_identifier_is_masked_on_its_own() {
             "4111111111111111 1234a5b6c7d8e9f0 4222222222222",
             "************1111 1234a5b6c7d8e9f0 *********2222",
         ),
-    ]);
-}
-
-/// A run may go on past a short key into the number beside it. The key stays
-/// whole unless the digits of both together hold a valid card number.
-#[test]
-fn a_run_that_leaves_a_short_key_decides_with_the_digits_beside_it() {
-    assert_unchanged(&[
-        "a1b1234567890123",
-        "a1b1234567890123 45",
-        "46 1234567890123b1a",
-    ]);
-    assert_masked(&[
-        ("a1b1234567890123 42", "a1b***********23 42"),
-        ("45 1234567890123b1a", "** *********0123b1a"),
     ]);
 }
 
@@ -126,7 +108,10 @@ fn near_misses_of_identifiers_are_masked() {
         ("app.1234567890123456-css", "app.************3456-css"),
         ("app.1234567890123456.pdf", "app.************3456.pdf"),
         ("app.123456789012345.css", "app.***********2345.css"),
-        ("app.4111111111111111.css", "app.************1111.css"),
+        ("app.a1234567890123456.css", "app.a************3456.css"),
+        // It has a letter: a file may be named after a number.
+        ("app.1234567890123456.css", "app.************3456.css"),
+        ("app.a123456789012345.pdf", "app.a***********2345.pdf"),
     ]);
 }
 
@@ -153,28 +138,32 @@ fn numbers_with_letters_beside_them_are_still_masked() {
     ]);
 }
 
-/// In a key that is too short to be a hash, a valid card number is masked
-/// wherever it is in the run, and so are the other digits of the key.
+/// A key of fewer than 32 characters with 13 digits in a row is not told from
+/// a number with letters beside it.
 #[test]
-fn a_valid_card_number_in_a_short_key_is_masked() {
+fn long_numbers_in_short_keys_are_masked() {
     assert_masked(&[
+        ("key a1234567890123b4.", "key a*********0123b4."),
+        ("b12345678000195b", "b**********0195b"),
+        ("c5511912345678a", "c*********5678a"),
         ("a4111111111111111b2", "a************1111b2"),
         ("5A084111111111111111", "5A**************1111"),
-        ("a1b411111111111111100", "a1b**************1100"),
         ("411111 1111111111b2c3", "****** ******1111b2c3"),
+        ("a1b1234567890123 42", "a1b***********23 42"),
+        // 31 characters, 32 of them, and 32 with three letters.
         (
-            "a1234567890123b4111111111111111",
-            "a*********0123b************1111",
+            "a1234567890123456b1c1d1e1f1a1b1",
+            "a************3456b1c1d1e1f1a1b1",
         ),
         (
-            "a4111111111111111b1234567890123",
-            "a************1111b*********0123",
+            "a1234567890123456b1c1d1e1f1a1b1c",
+            "a1234567890123456b1c1d1e1f1a1b1c",
+        ),
+        (
+            "a1234567890123456b1c111111111111",
+            "a************3456b1c111111111111",
         ),
     ]);
-    // A run too long to search counts as a card number.
-    let long = |digits: usize| format!("a{}b2", "7".repeat(digits));
-    assert_eq!(mask_pii(&long(64)), long(64));
-    assert_ne!(mask_pii(&long(65)), long(65));
 }
 
 #[test]
@@ -196,6 +185,22 @@ fn svg_shapes_are_left_unchanged() {
         "\n  M12 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
         "<td>M12 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z</td>",
         "`m12 2 9 9 0 1 1-18 0 9 9 0 0 1 18 0z`",
+        "M12 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z'",
+        "M12 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z>",
+        "M12 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z\\\"",
+        // Escaped once more for each page that shows the source of a page.
+        "&amp;lt;path d=&amp;quot;M12 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z&amp;quot;&amp;gt;",
+        "&amp;amp;gt;M12 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z&amp;amp;lt;",
+        // The two numbers of the first point.
+        r#"d="M.123456789012 1""#,
+        r#"d="M.5.5a1 1 0 1 1-18 0 9 9 0 0 1 18 0z""#,
+        r#"d="M-1-2a1 1 0 1 1-18 0 9 9 0 0 1 18 0z""#,
+        r#"d="m +1 , +2 1 1 0 1 1-18 0 9 9 0 0 1 18 0z""#,
+        // An `f64` as Rust prints it.
+        r#"<path d="M0,153.84615384615384L10,76.92307692307692">"#,
+        r#"<path d="M153.84615384615384,76.92307692307692L10 1">"#,
+        r#"<polyline points="0,0.000000000000000012 153.84615384615384 10">"#,
+        "M153.84615384615384 76.92307692307692L10 1",
     ]);
     let icon = r#"{"icon":"M12 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"}"#;
     assert_eq!(mask_json_strings(icon), icon);
@@ -217,8 +222,10 @@ fn near_misses_of_svg_shapes_are_masked() {
             r#"points="1 1 1 1 1 1 1 1 1 1111""#,
             r#"points="* * * * * * * * * 1111""#,
         ),
-        // 13 decimals.
-        (r#"d="M1.1234567890123 1""#, r#"d="M1.**********123 1""#),
+        // 13 decimals without a digit before the point.
+        (r#"d="M.1234567890123 1""#, r#"d="M.**********123 1""#),
+        // Decimals, with a longer number after them.
+        (r#"d="M1.123456789012 1234""#, r#"d="M1.************ 1234""#),
         // Another attribute, or a name that only ends in one of the two.
         (
             r#"value="1 2 3 4 5 6 7 8 9 0 1 2 3""#,
@@ -245,8 +252,40 @@ fn near_misses_of_svg_shapes_are_masked() {
             r#"d="MC 1 2 3 4 5 6 7 8 9 0 1 2 3""#,
             r#"d="MC * * * * * * * * * 0 1 2 3""#,
         ),
-        // On its own, path data also has a command after a digit.
+        // The first point has two numbers.
+        (
+            r#"d="M1a 1 2 3 4 5 6 7 8 9 0 1 2 3""#,
+            r#"d="M1a * * * * * * * * * 0 1 2 3""#,
+        ),
+        (
+            r#"d="M, 45 2 3 4 5 6 7 8 9 0 1 2 3""#,
+            r#"d="M, ** * * * * * * * * 0 1 2 3""#,
+        ),
+        (
+            r#"d="M1,,1 2 3 4 5 6 7 8 9 0 1 2 3""#,
+            r#"d="M1,,* * * * * * * * * 0 1 2 3""#,
+        ),
+        (
+            r#"d="M1 . 1 2 3 4 5 6 7 8 9 0 1 2 3""#,
+            r#"d="M1 . * * * * * * * * * 0 1 2 3""#,
+        ),
+        (
+            "<td>M, 45a, 1 23 45 67 890 123 45</td>",
+            "<td>M, 45a, * ** ** ** *** *23 45</td>",
+        ),
+        ("M, 45a, +49 151 234 567 89", "M, 45a, +** *** *** *67 89"),
+        // On its own, path data also has a command after a digit, before the
+        // end of the numbers, and nothing else follows it.
         ("M 351 912 345 678 901 Ana", "M *** *** *** **8 901 Ana"),
+        ("M 351 912 345 678 901, 2a", "M *** *** *** **8 901, 2a"),
+        (
+            "M12 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z Ana",
+            "M12 2a* * * * *-** * * * * * 1 18 0z Ana",
+        ),
+        (
+            "amp;quot;M12 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
+            "amp;quot;M12 2a* * * * *-** * * * * * 1 18 0z",
+        ),
         (
             "on M12 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
             "on M12 2a* * * * *-** * * * * * 1 18 0z",
@@ -351,7 +390,6 @@ fn visible_digits(masked: &str, before: usize, written: &str) -> usize {
 fn card_numbers_are_masked_in_every_place_and_grouping() {
     for card in CARDS {
         let digits: Vec<char> = card.chars().collect();
-        assert!(is_luhn_valid(&digits), "{card}");
         let grouped = |separator: &str| {
             let sizes = if matches!(card.len(), 14 | 15) {
                 [4, 6, 5, 4, 4]
@@ -392,22 +430,6 @@ fn card_numbers_are_masked_in_every_place_and_grouping() {
     }
 }
 
-#[test]
-fn the_check_digit_rule() {
-    for (digits, valid) in [
-        ("4111111111111111", true),
-        ("4111111111111112", false),
-        ("1411111111111111", false),
-        ("79927398713", true),
-        ("79927398710", false),
-        ("18", true),
-        ("0", true),
-    ] {
-        let digits: Vec<char> = digits.chars().collect();
-        assert_eq!(is_luhn_valid(&digits), valid, "{digits:?}");
-    }
-}
-
 /// Text that makes each rule read around many runs, 400,000 characters each.
 /// Every rule reads a character a bounded number of times.
 #[test]
@@ -420,6 +442,9 @@ fn identifiers_are_read_in_linear_time() {
         "1 1 1 1 1 1 1 1 1 1 1 1 1 M",
         "\"M1 1 1 1 1 1 1 1 1 1 1 1 1 1Z",
         "d=        \"1234567890123",
+        "\"M1 1 1 1 1 1 1 1 1 1 1 1 1 1",
+        "amp;amp;amp;quot;1234567890123",
+        "1234-1234-1234-123456789012-",
         ".1234567890123456.css ",
     ] {
         let text = unit.repeat(400_000 / unit.len());
@@ -458,7 +483,7 @@ proptest! {
     /// escaped page showed, so escaping must not change what is masked.
     #[test]
     fn escaping_does_not_change_what_is_masked(
-        text in "(d=|points=|[\"'>]|M|z|a9 |[0-9]{4}|[0-9]{8}-|[0-9]{12}|[a-f][0-9]|-|[.]|[.]css| |1 2 3 4 5 6 7 8 9 0 1 2 3|<|&){0,12}",
+        text in "(d=|points=|[\"'>]|M|z|a9 |[0-9]{4}|[0-9]{8}-|[0-9]{12}|[a-f][0-9]|-|[.]|[.]css| |1 2 3 4 5 6 7 8 9 0 1 2 3|<|&|&(amp;){0,2}(quot;|#x27;|gt;|lt;)|M1 2a3 ){0,12}",
     ) {
         let escaped = crate::html::escape_str(&text);
         let masked = mask_pii(&text);

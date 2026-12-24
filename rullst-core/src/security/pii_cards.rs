@@ -9,8 +9,6 @@ use super::scan::is_asset_extension;
 
 /// Fewest digits in a run masked as a payment card number.
 const MIN_CARD_DIGITS: usize = 13;
-/// Most digits in a payment card number.
-const MAX_CARD_DIGITS: usize = 19;
 
 /// Letters a long hexadecimal token holds before its digits are never read as
 /// a card number: one more than a currency code (`4111111111111111CAD1500`).
@@ -20,8 +18,6 @@ const LONG_TOKEN: usize = 32;
 /// Length of the hash in `app.<hash>.css`, and the shortest token whose digits
 /// are kept apart from a number written next to it.
 const SHORT_TOKEN: usize = 16;
-/// Most digits in a run that is searched for a valid card number.
-const MAX_CHECKED_DIGITS: usize = 64;
 /// Longest whole number in an SVG shape; a printed card has groups of four.
 const MAX_COORDINATE_DIGITS: usize = 3;
 
@@ -96,7 +92,7 @@ fn mask_run(chars: &mut [char], start: usize, end: usize, context: &mut Context)
         }
         let token = context.token_at(chars, index);
         index = token.end.min(end);
-        if let Some((from, to)) = token.identifier(chars, start, end) {
+        if let Some((from, to)) = token.identifier(chars) {
             mask_digits(chars, open, from);
             open = to;
             index = to;
@@ -150,17 +146,21 @@ impl Context {
             .skip(self.shape_end)
             .rev()
             .find(|(_, c)| !is_shape_char(**c));
+        // The run starts with the decimals of a number, of which Rust prints
+        // all that an `f64` needs. No phone number is written like that.
+        let decimals = matches!(before, [.., '0'..='9', '.']);
         // Without one, this run continues the list the last one was in.
         if opening.is_some() || self.shape_end == 0 {
             let from = opening.map_or(0, |(index, _)| index + 1);
-            self.in_shape = opens_shape(chars, from, end);
+            self.in_shape = opens_shape(chars, from, if decimals { chars.len() } else { end });
         }
         self.shape_end = end;
         if !self.in_shape {
             return false;
         }
-        // The run starts inside a number when a decimal point is before it.
-        let first_digits = if before.last() == Some(&'.') {
+        let first_digits = if decimals {
+            usize::MAX
+        } else if before.last() == Some(&'.') {
             MIN_CARD_DIGITS - 1
         } else {
             MAX_COORDINATE_DIGITS
@@ -191,33 +191,86 @@ fn is_path_command(c: char) -> bool {
 }
 
 /// Whether the text from `from` is the value of a `points` or `d` attribute,
-/// or a whole string or element that reads as path data up to the run that
-/// ends at `end`: a move to a number, then a command written after a digit.
+/// or a whole string or element that is path data, in which a command follows
+/// a digit up to `end`.
+///
+/// Reads on to the next character of no shape only, so each part of a text is
+/// read for one opening.
 fn opens_shape(chars: &[char], from: usize, end: usize) -> bool {
-    const OPENINGS: [&str; 7] = ["\"", "'", "`", ">", "&quot;", "&#x27;", "&gt;"];
     let before = chars.get(..from).unwrap_or_default();
-    let opening = OPENINGS
-        .iter()
-        .find(|opening| ends_with(before, opening))
-        .map_or(0, |opening| opening.len());
-    if opening == 0 && from > 0 {
+    let Some(before) = before_opening(before) else {
         return false;
-    }
-    let before = before.get(..from - opening).unwrap_or_default();
+    };
     if is_attribute(before, "points") {
         return true;
     }
-    let data = chars
-        .get(from..=end)
-        .or_else(|| chars.get(from..))
-        .unwrap_or_default();
-    let mut letters = data.iter().skip_while(|c| c.is_ascii_whitespace());
-    matches!(letters.next(), Some('M' | 'm'))
-        && !letters.next().is_some_and(char::is_ascii_alphabetic)
-        && (is_attribute(before, "d")
-            || data
-                .windows(2)
-                .any(|pair| pair[0].is_ascii_digit() && is_path_command(pair[1])))
+    let rest = chars.get(from..).unwrap_or_default();
+    if !starts_with_a_move(rest) {
+        return false;
+    }
+    let len = rest.iter().take_while(|c| is_shape_char(**c)).count();
+    is_attribute(before, "d")
+        || (matches!(
+            rest.get(len),
+            None | Some('"' | '\'' | '`' | '<' | '>' | '&' | '\\')
+        ) && rest
+            .get(..len.min(end + 1 - from))
+            .unwrap_or_default()
+            .windows(2)
+            .any(|pair| pair[0].is_ascii_digit() && is_path_command(pair[1])))
+}
+
+/// The text before the quote or the `>` that ends `before`; the start of the
+/// text counts as one. An escaped page writes it as an entity, and a page
+/// that shows escaped text has the `&` of that entity escaped again.
+fn before_opening(before: &[char]) -> Option<&[char]> {
+    if let None | Some('"' | '\'' | '`' | '>') = before.last() {
+        return Some(before.split_last().map_or(before, |(_, rest)| rest));
+    }
+    let mut rest = ["quot;", "#x27;", "gt;"]
+        .iter()
+        .find_map(|entity| strip_end(before, entity))?;
+    while let Some(shorter) = strip_end(rest, "amp;") {
+        rest = shorter;
+    }
+    strip_end(rest, "&")
+}
+
+/// Whether path data starts here: an `M` and the two numbers of a point.
+fn starts_with_a_move(text: &[char]) -> bool {
+    let ['M' | 'm', point @ ..] = skip_spaces(text) else {
+        return false;
+    };
+    after_number(skip_spaces(point)).is_some_and(|rest| {
+        let rest = skip_spaces(rest);
+        let rest = rest.strip_prefix(&[',']).unwrap_or(rest);
+        after_number(skip_spaces(rest)).is_some()
+    })
+}
+
+fn skip_spaces(text: &[char]) -> &[char] {
+    let spaces = text.iter().take_while(|c| c.is_ascii_whitespace()).count();
+    text.get(spaces..).unwrap_or_default()
+}
+
+/// The text after the number that `text` starts with.
+fn after_number(text: &[char]) -> Option<&[char]> {
+    let digits = |text: &[char]| text.iter().take_while(|c| c.is_ascii_digit()).count();
+    let text = match text {
+        ['-' | '+', rest @ ..] => rest,
+        _ => text,
+    };
+    let whole = digits(text);
+    let rest = text.get(whole..)?;
+    let decimals = match rest {
+        ['.', decimals @ ..] => digits(decimals),
+        _ => 0,
+    };
+    match (whole, decimals) {
+        (0, 0) => None,
+        (_, 0) => Some(rest),
+        _ => rest.get(decimals + 1..),
+    }
 }
 
 /// Whether `before`, the text up to a quote, ends in `name=` or `name:`. In a
@@ -228,12 +281,11 @@ fn is_attribute(before: &[char], name: &str) -> bool {
         return false;
     };
     let before = trim_end(before, |c| c == ' ');
-    ends_with(before, name)
-        && !before
-            .len()
-            .checked_sub(name.len() + 1)
-            .and_then(|index| before.get(index))
+    strip_end(before, name).is_some_and(|before| {
+        !before
+            .last()
             .is_some_and(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ':'))
+    })
 }
 
 fn trim_end(chars: &[char], trimmed: impl Fn(char) -> bool) -> &[char] {
@@ -243,15 +295,10 @@ fn trim_end(chars: &[char], trimmed: impl Fn(char) -> bool) -> &[char] {
         .unwrap_or_default()
 }
 
-/// Whether `chars` ends in the ASCII text `suffix`.
-fn ends_with(chars: &[char], suffix: &str) -> bool {
-    chars.len() >= suffix.len()
-        && chars
-            .iter()
-            .rev()
-            .copied()
-            .zip(suffix.chars().rev())
-            .all(|(a, b)| a == b)
+/// `chars` without the ASCII text `suffix`, if they end in it.
+fn strip_end<'a>(chars: &'a [char], suffix: &str) -> Option<&'a [char]> {
+    let (rest, end) = chars.split_at_checked(chars.len().checked_sub(suffix.len())?)?;
+    end.iter().copied().eq(suffix.chars()).then_some(rest)
 }
 
 /// The longest stretch of ASCII hexadecimal digits around a position, without
@@ -264,10 +311,6 @@ struct Token {
     /// Alternating stretches of letters and of digits.
     stretches: usize,
     longest_digits: usize,
-    /// One of its stretches of digits holds a valid card number. Only read
-    /// where the answer matters: letters and digits alternate, but not enough
-    /// for [`Token::is_hash`].
-    holds_card: bool,
 }
 
 impl Token {
@@ -276,7 +319,7 @@ impl Token {
         let is_hex = |c: &&char| c.is_ascii_hexdigit();
         let mut start = index - before.iter().rev().take_while(is_hex).count();
         let end = index + after.iter().take_while(is_hex).count();
-        if ends_with(chars.get(..start).unwrap_or_default(), "%") {
+        if before.get(..start).and_then(<[char]>::last) == Some(&'%') {
             start = (start + 2).min(end);
         }
         let mut token = Self {
@@ -295,13 +338,6 @@ impl Token {
                 token.letters += stretch.len();
             }
         }
-        token.holds_card = token.stretches >= 3
-            && !token.is_hash()
-            && token
-                .text(chars)
-                .split(|c| !c.is_ascii_digit())
-                .filter(|digits| digits.len() >= MIN_CARD_DIGITS)
-                .any(holds_card);
         token
     }
 
@@ -309,26 +345,13 @@ impl Token {
         chars.get(self.start..self.end).unwrap_or_default()
     }
 
-    /// The bounds of the identifier that covers this token's part of the run
-    /// `start..end`.
-    fn identifier(&self, chars: &[char], start: usize, end: usize) -> Option<(usize, usize)> {
+    /// The bounds of the identifier that this token is, or is a group of.
+    fn identifier(&self, chars: &[char]) -> Option<(usize, usize)> {
         if let Some(uuid) = self.uuid(chars) {
             return Some(uuid);
         }
-        if !is_delimited(chars, self.start, self.end) {
-            return None;
-        }
-        if self.is_hash() || self.is_asset_hash(chars) {
-            return Some((self.start, self.end));
-        }
-        // The token's own digits are read already: only a run that leaves it
-        // can hold another number.
-        let holds_card = |start, end| holds_card(chars.get(start..end).unwrap_or_default());
-        (self.stretches >= 3
-            && self.longest_digits >= MIN_CARD_DIGITS
-            && !self.holds_card
-            && ((start >= self.start && end <= self.end) || !holds_card(start, end)))
-        .then_some((self.start, self.end.min(end)))
+        (is_delimited(chars, self.start, self.end) && (self.is_hash() || self.is_asset_hash(chars)))
+            .then_some((self.start, self.end))
     }
 
     /// Whether the token is a hash or a random key whatever its digits are,
@@ -346,14 +369,13 @@ impl Token {
     }
 
     /// Whether the token is the hash in `app.<hash>.css`, the name the server
-    /// gives to a static file. A hash without letters must not be a valid
-    /// card number.
+    /// gives to a static file. Without a letter it may be a card number.
     fn is_asset_hash(&self, chars: &[char]) -> bool {
+        let after = chars.get(self.end..).unwrap_or_default();
         self.end - self.start == SHORT_TOKEN
-            && ends_with(chars.get(..self.start).unwrap_or_default(), ".")
-            && chars.get(self.end) == Some(&'.')
-            && is_asset_extension(chars.get(self.end + 1..).unwrap_or_default())
-            && (self.letters > 0 || !is_luhn_valid(self.text(chars)))
+            && self.letters > 0
+            && chars.get(..self.start).and_then(<[char]>::last) == Some(&'.')
+            && matches!(after, ['.', extension @ ..] if is_asset_extension(extension))
     }
 
     /// The bounds of the UUID (8-4-4-4-12) that has this token as a group. No
@@ -372,10 +394,10 @@ impl Token {
             .map(|start| (start, start + UUID_LEN))
             .find(|&(start, end)| {
                 chars.get(start..end).is_some_and(|text| {
-                    text.split(|c| *c == '-')
-                        .map(<[char]>::len)
-                        .eq(GROUPS.map(|(_, len)| len))
-                        && text.iter().all(|c| *c == '-' || c.is_ascii_hexdigit())
+                    text.iter().enumerate().all(|(index, c)| match index {
+                        8 | 13 | 18 | 23 => *c == '-',
+                        _ => c.is_ascii_hexdigit(),
+                    })
                 }) && is_delimited(chars, start, end)
             })
     }
@@ -388,48 +410,6 @@ fn is_delimited(chars: &[char], start: usize, end: usize) -> bool {
     let escaped = matches!(before, [.., '%', _, _] | [.., '\\', 'n' | 'r' | 't']);
     (escaped || !before.last().is_some_and(char::is_ascii_alphanumeric))
         && !chars.get(end).is_some_and(char::is_ascii_alphanumeric)
-}
-
-/// Whether 13 to 19 consecutive digits of `run` may be a valid card number. A
-/// run too long to search counts as one.
-fn holds_card(run: &[char]) -> bool {
-    let mut digits = [0; MAX_CHECKED_DIGITS];
-    let mut count = 0;
-    for digit in run.iter().filter_map(|c| c.to_digit(10)) {
-        let Some(slot) = digits.get_mut(count) else {
-            return true;
-        };
-        *slot = digit;
-        count += 1;
-    }
-    let digits = digits.get(..count).unwrap_or_default();
-    // One pass to the left from each end covers every length.
-    (MIN_CARD_DIGITS..=count).any(|end| {
-        let before = digits.get(..end).unwrap_or_default();
-        luhn_sums(before.iter().copied())
-            .take(MAX_CARD_DIGITS)
-            .skip(MIN_CARD_DIGITS - 1)
-            .any(|sum| sum.is_multiple_of(10))
-    })
-}
-
-/// The check digit rule (ISO/IEC 7812-1) that card numbers follow.
-fn is_luhn_valid(token: &[char]) -> bool {
-    luhn_sums(token.iter().filter_map(|c| c.to_digit(10)))
-        .last()
-        .is_some_and(|sum| sum.is_multiple_of(10))
-}
-
-/// The check sums of the last digit, of the last two, and so on.
-fn luhn_sums(digits: impl DoubleEndedIterator<Item = u32>) -> impl Iterator<Item = u32> {
-    digits
-        .rev()
-        .zip([1, 2].into_iter().cycle())
-        .scan(0, |sum, (digit, weight)| {
-            let product = digit * weight;
-            *sum += product / 10 + product % 10;
-            Some(*sum)
-        })
 }
 
 #[cfg(test)]
