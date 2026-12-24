@@ -53,7 +53,7 @@ enum Piece {
     Open,
     /// A keyword between values that is also common English ("or", "in").
     Infix,
-    /// One that stands before a value, or after one ("not", "all", "end").
+    /// One whose place says nothing ("not", "all", "end", "like").
     Common,
     /// A keyword that lets values stand side by side in a valid expression,
     /// or that prose hardly has.
@@ -71,10 +71,10 @@ enum Piece {
 }
 
 const INFIX: &[&[u8]] = &[
-    b"and", b"as", b"between", b"else", b"from", b"in", b"is", b"like", b"or", b"then", b"when",
+    b"and", b"as", b"between", b"else", b"from", b"in", b"is", b"or", b"then", b"when",
 ];
 
-const COMMON: &[&[u8]] = &[b"all", b"any", b"end", b"not", b"some"];
+const COMMON: &[&[u8]] = &[b"all", b"any", b"end", b"like", b"not", b"some"];
 
 const RARE: &[&[u8]] = &[
     b"binary",

@@ -2616,7 +2616,7 @@ the same server-authoritative controls.
   `+` is prose where no server parses the call: "sleep (C++ and Rust)", and
   words in `benchmark` without a comma ("benchmark (CPU + GPU)"). Everything
   else is refused, "sleep (7/10)" and "sleep (5)" included, except that every
-  rule reads a `+` as a space, also outside a form, where an expression that
+  rule reads a `+` as a space and decodes percent escapes, also outside a form, where an expression that
   holds one is therefore judged less exactly;
   `pg_sleep`, `pg_sleep_for` and `pg_sleep_until` before a parenthesis with
   any separators and any argument, also in double quotes (in backticks by
