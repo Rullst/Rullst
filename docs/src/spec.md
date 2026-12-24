@@ -5098,10 +5098,9 @@ MariaDB since 11.6.2, because a row changed since the transaction's snapshot
 transaction, which changed nothing, at most nine times, at `READ COMMITTED` or,
 where `binlog_format=STATEMENT` does not allow that, at the server's own
 isolation level; after that, and for any other failure, they return
-`StorageUnavailable`. A claim that `release` found and could not delete is an
-error, not an already released one: MariaDB can answer a DELETE that
-`KILL QUERY` or `max_statement_time` stopped with zero rows and no error. A
-commit that fails is not repeated, and neither is a
+`StorageUnavailable`. MariaDB can answer an UPDATE or DELETE that `KILL QUERY`
+or `max_statement_time` stopped with zero rows and no error. Both calls return
+`StorageUnavailable` then, not "limit reached" or "already released". A commit that fails is not repeated, and neither is a
 caller's own transaction: roll it back and run it again from its first
 statement. Trusted middleware
 must establish membership and active tenant before constructing the subject.
