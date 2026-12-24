@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798054029886,
+  "lastUpdate": 1798075459183,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst ORM Benchmark": [
@@ -136073,6 +136073,210 @@ window.BENCHMARK_DATA = {
             "name": "orm_comparison/sqlite/insert_delete/seaorm",
             "value": 240364,
             "range": "± 37247",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c9d56392f385b2753f35e78b106aedce29d36ad9",
+          "message": "fix(core): read separated calls and chained SQL statements in the 13.1 WAF rules (#1149)\n\n* fix(security): read separated and quoted function calls in the 13.1 WAF rules\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(security): judge WAF call arguments as prose, read comments between words\n\nUnder the 13.1 rules: one separator table per text, a vertical tab as\nwhitespace instead of a second detector run, word pairs with a line or nested\ncomment between them, escaped identifiers, and references to whitespace.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(security): state the measured screening cost\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(security): recognise prose by a positive grammar in the 13.1 WAF rules\n\nRead an argument as prose only when each piece is known, judge bare words\nby the condition before the call, read executable comments both as executed\nand as skipped, treat MariaDB's own form like MySQL's, and store only the\nseparators on which the dialects differ.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* perf(security): match the WAF's statement verbs and dispatch once per byte\n\nRefuses the same texts. A crafted body of `;s` costs less than before the\n13.1 call rules; the slowest crafted 1 MiB body found takes about 220 ms.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(security): split a number from a glued keyword and read truncate without table\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(security): describe the 13.1 text filter as a second layer and its slowest body\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(security): reword two sentences of the truncate tests\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* perf(security): keep the state of the comment reader in place and reuse its memory\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(security): correct the screening time of the slowest body\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(security): cover the changed lines of the text filter that mutants survived\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(security): pin where each piece of an argument ends\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(security): cover a third argument and a comparison behind a value\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(security): cover a word that only starts as into does\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(security): cover a group glued to its operator\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(security): read chained statements with a server's optional words (WAF, 13.1)\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(security): read skipped comments by server version in chained statements (WAF, 13.1)\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(security): cover long and executed comments in chained statements\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): bound the reading of the 13.1 WAF rules by one budget\n\nCharge every reader, look-ahead and comment pass to one budget of steps per\nscreened text (one per JSON body and cookie header) and refuse a text that\nspends it. Read versioned comments once for each server version that reads\nthem apart, and refuse instead of accepting at a limit. Add chained merge,\ndo block, copy with a program and values row. The 13.0 rules are unchanged.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): charge every repeated read of the 13.1 WAF rules\n\n- A run takes steps for each turn, empty or not, forward and backward, and\n  a search takes steps by what it searches; all readings of a JSON body\n  share one budget.\n- Read the comment versions of MySQL 8.1 and later: six digits when a space\n  follows them, five otherwise.\n- Judge a text also with its references to whitespace as they stand, as\n  13.1.0-rc.1 did.\n- Restate the screening cost, as measured on one laptop.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(spec): say which signatures read whitespace references as written\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* perf(core): measure one crafted body just below the WAF's step limit\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* perf(core): scan WAF texts by two bytes, with a scan for each rule set\n\n- Compile the scan and the collapsing once for each rule set, so that the\n  13.0 rules do no work for those added in 13.1.\n- Look further only where two bytes can start a signature.\n- Dismiss a separator at once when no statement or command can follow it.\n- Keep the substring signatures in one list, and the shell commands in a\n  module of their own.\n\nThe verdicts and the steps taken from the budget do not change.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* ci: calibrate the hot-path limits for the rc.2 WAF rules\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): read a number with something glued to it as a name in the 13.1 WAF rules\n\nMySQL and MariaDB take 8h, 5º and $5 as column names, so the text before\nthe call decides, as for any word.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): read six more valid argument forms as SQL in the 13.1 WAF rules\n\nQualified names that start with digits, a dot with a space, the name at,\na prepared parameter, an introducer before a string and a column as the\nsecond argument of benchmark.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(core): say where a unit of hexadecimal letters is refused\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(core): cover the nine firewall mutants that no test noticed\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* ci: split a large mutation diff into up to 24 shards\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T22:11:06-03:00",
+          "tree_id": "71711da6bcb7e4fe9fecac9ce4b34b97ee4c814b",
+          "url": "https://github.com/Rullst/Rullst/commit/c9d56392f385b2753f35e78b106aedce29d36ad9"
+        },
+        "date": 1798075458201,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "cpu/validate_identifier/short",
+            "value": 10,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/qualified",
+            "value": 15,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/invalid",
+            "value": 36,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/to_json/user",
+            "value": 218,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/from_json/user",
+            "value": 283,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/query_builder/build",
+            "value": 258,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/save/insert",
+            "value": 1852483,
+            "range": "± 560675",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/find_by_id",
+            "value": 35460,
+            "range": "± 403",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/where_eq_first",
+            "value": 38245,
+            "range": "± 1046",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/count",
+            "value": 33909,
+            "range": "± 507",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/all_limit_10",
+            "value": 44447,
+            "range": "± 669",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/1",
+            "value": 35711,
+            "range": "± 694",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/10",
+            "value": 44509,
+            "range": "± 5774",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/50",
+            "value": 125386,
+            "range": "± 2997",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/100",
+            "value": 227662,
+            "range": "± 3773",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/rullst",
+            "value": 58440,
+            "range": "± 1224",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/diesel",
+            "value": 2623,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/seaorm",
+            "value": 77729,
+            "range": "± 5180",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/rullst",
+            "value": 58607,
+            "range": "± 2078",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/diesel",
+            "value": 2886,
+            "range": "± 44",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/seaorm",
+            "value": 78360,
+            "range": "± 1778",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/rullst",
+            "value": 58380,
+            "range": "± 1234",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/diesel",
+            "value": 2224,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/seaorm",
+            "value": 72406,
+            "range": "± 2972",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/rullst",
+            "value": 64894,
+            "range": "± 1637",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/diesel",
+            "value": 4945,
+            "range": "± 29",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/seaorm",
+            "value": 81770,
+            "range": "± 5937",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/rullst",
+            "value": 280599,
+            "range": "± 186274",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/diesel",
+            "value": 76205,
+            "range": "± 6720",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/seaorm",
+            "value": 229559,
+            "range": "± 82809",
             "unit": "ns/iter"
           }
         ]
