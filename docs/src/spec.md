@@ -5978,7 +5978,9 @@ provider](capital-custom-provider.md)); the
 * Process observations sourced from `RadarSnapshot::collect()` and explicitly
   supplied local collectors; unsupported values remain unavailable.
 * Generated applications start the standalone Studio only in debug builds and
-  bind it to loopback. Its local capability verifies the direct loopback peer,
+  bind it to loopback. Since 13.1.0 `run_studio` prints its address once it
+  listens there, and the starters print none themselves. Its local capability
+  verifies the direct loopback peer,
   accepts only a local `Host` authority, requires same-origin `Origin` on unsafe
   methods, and rejects missing origins on mutations. Responses carry
   `Referrer-Policy: same-origin` so that browser form posts keep the real
@@ -6456,8 +6458,6 @@ serve it with `into_make_service_with_connect_info::<SocketAddr>()` to apply
 the rule. Production, Staging and Test never
 mount the console; their behaviour is unchanged.
 
-## 🔄 12. Assisted Framework Upgrade Contract
-
 ### 11.4. Formatting and Checks of Generated Projects (13.1.0)
 
 * `auth`, `generate:models` and the `make:*` commands leave the Rust they wrote
@@ -6473,6 +6473,8 @@ mount the console; their behaviour is unchanged.
   environment is explicitly development or test, and as a warning otherwise.
 
 ---
+
+## 🔄 12. Assisted Framework Upgrade Contract
 
 `cargo rullst upgrade` is the canonical application-upgrade boundary. It is an
 assistant, not a claim that compilation proves production compatibility.
