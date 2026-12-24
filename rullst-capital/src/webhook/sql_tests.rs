@@ -330,6 +330,36 @@ async fn sqlite_store_debug_index_clock_bounds_and_close_are_observable() {
     assert!(store.pool().is_closed());
 }
 
+/// MariaDB can answer a stopped DELETE with zero rows and no error; a trigger
+/// does the same here.
+#[tokio::test]
+async fn a_claim_that_its_release_did_not_delete_is_an_error() {
+    let store = SqlWebhookReplayStore::connect("sqlite::memory:", 4, Duration::from_secs(60))
+        .await
+        .expect("SQLite replay store");
+    store.prepare_schema().await.expect("replay schema");
+    let (key, accepted_at) = store
+        .record_payload_claim("stripe", b"body")
+        .await
+        .expect("payload claim");
+    rullst_orm::sqlx::query("CREATE TRIGGER stopped BEFORE DELETE ON rullst_webhook_replay_claims BEGIN SELECT RAISE(IGNORE); END")
+        .execute(store.pool())
+        .await
+        .expect("trigger");
+    assert!(matches!(
+        store.release_claim("stripe", &key, accepted_at).await,
+        Err(CapitalError::WebhookReplayStoreUnavailable)
+    ));
+    rullst_orm::sqlx::query("DROP TRIGGER stopped")
+        .execute(store.pool())
+        .await
+        .expect("drop");
+    store
+        .release_claim("stripe", &key, accepted_at)
+        .await
+        .expect("release");
+}
+
 #[tokio::test]
 async fn a_released_payload_claim_is_accepted_again() {
     let store = Arc::new(
