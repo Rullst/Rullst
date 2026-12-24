@@ -197,9 +197,14 @@ pub use polyglot::{
 // `rullst-capital`.
 #[doc(hidden)]
 pub use pool::begin_on as __begin_on;
-// The same with another `BEGIN` statement. Used by `rullst-capital`.
+// The same after a `SET TRANSACTION`. Used by `rullst-capital`.
 #[doc(hidden)]
 pub use pool::begin_on_with as __begin_on_with;
+// The `after_release` hook of an `Orm::init*` pool, for a pool that a Rullst
+// crate opens itself for MySQL or MariaDB. Used by `rullst-capital` and
+// `rullst-ai`.
+#[doc(hidden)]
+pub use pool::settle_on_release as __settle_on_release;
 // Used by `#[derive(Orm)]`.
 #[doc(hidden)]
 pub use console::__stdout_line;

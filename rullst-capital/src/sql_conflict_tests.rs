@@ -91,24 +91,13 @@ async fn a_success_after_a_conflict_is_the_result() {
     assert_eq!((result, runs), (Ok(3), 3));
 }
 
+/// Two statements in one packet can wait for ever: see `begin_on_with`.
 #[test]
-fn the_server_number_starts_the_text() {
-    assert_eq!(
-        server_number("1213 (40001): Deadlock found when trying to get lock"),
-        Some(1213)
-    );
-    assert_eq!(
-        server_number("1020 (HY000): Record has changed since last read"),
-        Some(1020)
-    );
-    assert_eq!(server_number("1213: no SQLSTATE"), Some(1213));
-    assert_eq!(server_number("deadlock 1213"), None);
-    assert_eq!(server_number("1213"), None);
-    assert_eq!(server_number("99999 (HY000): out of range"), None);
+fn the_isolation_level_is_one_statement_of_its_own() {
+    assert!(!BEGIN_AGAIN.contains(';'), "{BEGIN_AGAIN}");
 }
 
-/// Only a database error of MySQL/MariaDB is read: another driver's text can
-/// start with a number too.
+/// Only a database error of MySQL/MariaDB is read.
 #[tokio::test]
 async fn only_mysql_errors_are_conflicts() {
     sqlx::any::install_default_drivers();
@@ -119,15 +108,11 @@ async fn only_mysql_errors_are_conflicts() {
         .unwrap();
     let syntax = || async { sqlx::query("NOT SQL").execute(&pool).await.unwrap_err() };
     assert!(matches!(
-        Failure::during(true, ())(syntax().await),
+        Failure::during(())(syntax().await),
         Failure::Other(())
     ));
     assert!(matches!(
-        Failure::during(false, ())(syntax().await),
-        Failure::Other(())
-    ));
-    assert!(matches!(
-        Failure::during(true, ())(sqlx::Error::PoolClosed),
+        Failure::during(())(sqlx::Error::PoolClosed),
         Failure::Other(())
     ));
 }

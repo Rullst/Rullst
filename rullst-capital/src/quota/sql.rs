@@ -198,10 +198,7 @@ impl SqlQuotaStore {
 
     /// Reports a failed statement, and whether the transaction may be repeated.
     fn during(&self) -> impl FnOnce(sqlx::Error) -> Failure<QuotaError> + use<> {
-        Failure::during(
-            self.backend == SqlQuotaBackend::Mysql,
-            QuotaError::StorageUnavailable,
-        )
+        Failure::during(QuotaError::StorageUnavailable)
     }
 
     async fn reserve_once(

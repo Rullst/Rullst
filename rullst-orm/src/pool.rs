@@ -20,6 +20,9 @@ mod placeholders;
 mod release;
 mod savepoint;
 mod telemetry;
+// Used by `rullst-capital` and `rullst-ai`.
+#[doc(hidden)]
+pub use release::settle_on_release;
 // Used by `rullst-nexus`, `rullst-studio` and `rullst-capital`.
 #[doc(hidden)]
 pub use begin::{begin_on, begin_on_with};
@@ -103,11 +106,12 @@ pub struct Orm;
 
 impl Orm {
     fn pool_options() -> RullstPoolOptions {
-        RullstPoolOptions::new()
-            .acquire_time_level(tracing::log::LevelFilter::Info)
-            .acquire_slow_level(tracing::log::LevelFilter::Warn)
-            .acquire_slow_threshold(POOL_SLOW_ACQUIRE_THRESHOLD)
-            .after_release(release::settle_then_release)
+        settle_on_release(
+            RullstPoolOptions::new()
+                .acquire_time_level(tracing::log::LevelFilter::Info)
+                .acquire_slow_level(tracing::log::LevelFilter::Warn)
+                .acquire_slow_threshold(POOL_SLOW_ACQUIRE_THRESHOLD),
+        )
     }
 
     /// `options` adjusted for the database `database_url` names: see

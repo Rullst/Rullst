@@ -308,10 +308,7 @@ impl SqlWebhookReplayStore {
 
     /// Reports a failed statement, and whether the transaction may be repeated.
     fn during(&self) -> impl FnOnce(sqlx::Error) -> Failure<CapitalError> + use<> {
-        Failure::during(
-            self.backend == SqlWebhookBackend::Mysql,
-            CapitalError::WebhookReplayStoreUnavailable,
-        )
+        Failure::during(CapitalError::WebhookReplayStoreUnavailable)
     }
 
     async fn record_key_in(
