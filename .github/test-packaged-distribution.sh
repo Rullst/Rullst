@@ -199,6 +199,8 @@ mkdir -p "$consent_dir/tests/consent"
 cp "$repository_root/rullst-privacy/tests/consent.rs" "$consent_dir/tests/consent.rs"
 cp "$repository_root/rullst-privacy/tests/consent/adapter_failures.rs" "$consent_dir/tests/consent/adapter_failures.rs"
 cp -R "$repository_root/rullst-privacy/tests/consent/postgres" "$consent_dir/tests/consent/postgres"
+# A test runs the repair statements of the README that the archive ships.
+cp "$packages_dir/rullst-privacy-${version}/README.md" "$consent_dir/README.md"
 python3 - "$consent_dir/tests/consent.rs" <<'PY'
 from pathlib import Path
 import sys
