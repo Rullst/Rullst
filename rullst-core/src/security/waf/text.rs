@@ -103,10 +103,19 @@ pub(super) fn inspect(payload: &str, rules: Ruleset, budget: &Budget) -> bool {
         return true;
     }
     // One bounded second percent-decoding pass catches double-encoded probes
-    // such as `%253cscript` without looping indefinitely.
+    // such as `%253cscript` without looping indefinitely. A `%` that stands
+    // for itself decodes nothing: the same text need not be read again.
     rules.adds_13_1()
         && first_decoded.contains('%')
+        && (has_escape(&first_decoded) || first_decoded.contains('+'))
         && check_lowered_payload(&url_decode(&first_decoded).to_lowercase(), rules, budget)
+}
+
+/// Whether `text` holds an escape that [`url_decode`] decodes.
+fn has_escape(text: &str) -> bool {
+    text.as_bytes()
+        .windows(3)
+        .any(|bytes| bytes[0] == b'%' && hex_decode_char(bytes[1], bytes[2]).is_some())
 }
 
 /// Whether the percent-decoded request path carries a traversal signature.
