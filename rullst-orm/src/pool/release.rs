@@ -142,4 +142,39 @@ mod tests {
             other => panic!("unexpected error {other}"),
         }
     }
+
+    /// Whether a pool of one gives the same connection out again.
+    #[cfg(any(feature = "drivers-all", feature = "strict-sqlite", feature = "turso"))]
+    async fn keeps_the_connection(leaves_a_transaction_open: bool) -> bool {
+        use sqlx_core::transaction::TransactionManager as _;
+
+        let pool = super::settle_on_release(sqlx::sqlite::SqlitePoolOptions::new())
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("pool");
+        let mut connection = pool.acquire().await.expect("connection");
+        sqlx::query("CREATE TEMP TABLE same (id INTEGER)")
+            .execute(&mut *connection)
+            .await
+            .expect("mark");
+        if leaves_a_transaction_open {
+            <sqlx::Sqlite as sqlx::Database>::TransactionManager::begin(&mut connection, None)
+                .await
+                .expect("begin");
+        }
+        drop(connection);
+        let mut connection = pool.acquire().await.expect("next connection");
+        sqlx::query("SELECT id FROM same")
+            .execute(&mut *connection)
+            .await
+            .is_ok()
+    }
+
+    #[cfg(any(feature = "drivers-all", feature = "strict-sqlite", feature = "turso"))]
+    #[tokio::test]
+    async fn only_a_connection_with_an_open_transaction_is_closed() {
+        assert!(keeps_the_connection(false).await);
+        assert!(!keeps_the_connection(true).await);
+    }
 }
