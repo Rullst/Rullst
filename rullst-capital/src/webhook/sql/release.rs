@@ -28,19 +28,18 @@ impl SqlWebhookReplayStore {
                 .map_err(self.during())
         })
         .await?;
-        if deleted.rows_affected() > 0 {
-            return Ok(());
-        }
-        // The claim expired, or MariaDB stopped the DELETE (`KILL QUERY`,
-        // `max_statement_time`) and answered zero rows and no error.
-        let current = sqlx::query_scalar::<_, i64>(contains_claim_sql(self.backend))
-            .bind(provider)
-            .bind(key)
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)?;
-        if current == Some(accepted_at) {
-            return Err(CapitalError::WebhookReplayStoreUnavailable);
+        if deleted.rows_affected() == 0 {
+            // The claim expired, or MariaDB stopped the DELETE (`KILL QUERY`,
+            // `max_statement_time`) and answered zero rows and no error.
+            let current = sqlx::query_scalar::<_, i64>(contains_claim_sql(self.backend))
+                .bind(provider)
+                .bind(key)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)?;
+            if current == Some(accepted_at) {
+                return Err(CapitalError::WebhookReplayStoreUnavailable);
+            }
         }
         Ok(())
     }
