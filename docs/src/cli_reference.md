@@ -1880,31 +1880,11 @@ change `epoch: 0` to `epoch: account.session_epoch` in
 issues no session when it changed. In a project whose `make:mfa` ran before
 13.1.0 that function ignores the epoch (its parameter is `_epoch`, or missing
 before 13.1.0-rc.2), so those two changes have no effect until you replace it
-with this one. A project from before 13.1.0-rc.2 first needs the steps of
-[Preparing an application for v13](migration-v13.md#code-the-130-cli-generated).
-
-```rust,ignore
-pub(super) async fn sign_in_cookie(
-    id: i32,
-    epoch: Option<i64>,
-    _headers: &HeaderMap,
-) -> Result<Option<String>, MfaError> {
-    let cookie = auth_contract::sign_in_cookie(id)
-        .await
-        .map_err(unavailable)?;
-    if let Some(epoch) = epoch {
-        let account = find(id).await?.ok_or(MfaError::Unavailable)?;
-        if account.epoch != epoch {
-            return Ok(None);
-        }
-    }
-    Ok(Some(cookie))
-}
-```
-
-A password that changes between your check
-of the old one and the call of `second_step` is noticed only when your handler
-calls `second_step_at` with the epoch of the row it checked.
+with the function in
+[Preparing an application for v13](migration-v13.md#code-the-130-cli-generated),
+after the other steps there. A password that changes between your check of the
+old one and the call of `second_step` is noticed only when your handler calls
+`second_step_at` with the epoch of the row it checked.
 
 What changes with the contract: the generators do not edit the application's
 router, sign-in handler or sign-in page; they print the routes to mount, the

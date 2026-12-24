@@ -2356,9 +2356,27 @@ records one you have checked.
   the sixth. Projects made by an earlier CLI get this with the item above. An
   application that uses the authentication contract and wants a password change
   to end a waiting second step also replaces `sign_in_cookie` in
-  `src/controllers/mfa/account.rs` with the one of a new project: the earlier
-  one ignores the epoch
-  ([how to add one](cli_reference.md#session-epoch-with-the-authentication-contract)).
+  `src/controllers/mfa/account.rs`, because the earlier one ignores the epoch
+  ([how to add one](cli_reference.md#session-epoch-with-the-authentication-contract)):
+
+  ```rust,ignore
+  pub(super) async fn sign_in_cookie(
+      id: i32,
+      epoch: Option<i64>,
+      _headers: &HeaderMap,
+  ) -> Result<Option<String>, MfaError> {
+      let cookie = auth_contract::sign_in_cookie(id)
+          .await
+          .map_err(unavailable)?;
+      if let Some(epoch) = epoch {
+          let account = find(id).await?.ok_or(MfaError::Unavailable)?;
+          if account.epoch != epoch {
+              return Ok(None);
+          }
+      }
+      Ok(Some(cookie))
+  }
+  ```
 - **Password-reset requests of `cargo rullst auth` and the SaaS starter
   (review).** Until 13.1.0-rc.2 parallel requests for one account could send
   several reset emails within the 60-second cooldown on MySQL and MariaDB
