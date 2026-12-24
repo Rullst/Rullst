@@ -3046,7 +3046,8 @@ every later turn of that conversation fails with
   `ses` or `aws_ses` (once per file), and each such driver setting of a root
   `.env` file or `Rullst.toml` (`V13-MAIL-MOCK-CHECKS`).
 - **Queued mail.** Each queued message carries a delivery ID, with which
-  Resend does not send a repeated job twice (since 13.1.0-rc.2). A driver of
+  Resend does not send a job repeated within 24 hours twice (since
+  13.1.0-rc.2); other providers can still send a second copy. A driver of
   your own that implements `send_with_delivery_id` now gets queued mail
   through it. While Resend still handles an earlier attempt, a send can
   return the new `MailError::DeliveryInProgress`, which the queue retries.

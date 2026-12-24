@@ -167,8 +167,9 @@ The packages promoted to the Extension tier keep their documented scope
   payment, video, OAuth, mail and AI providers against local mocks, fixtures
   and test servers, without credentials.
 - Google and GitHub sign-in are used by the maintainer's production
-  applications, with no automated test against a live account; Microsoft,
-  Apple and the other OAuth providers have not been used with real accounts. Microsoft sign-in needs the optional claims
+  applications, with no automated test against a live account. Discord had one
+  manual run (22 December 2026); Microsoft, Apple and the other OAuth
+  providers have not been used with real accounts. Microsoft sign-in needs the optional claims
   `email` and `xms_edov` to link or create accounts. `make:oauth` needs the
   account files of `cargo rullst auth` or the SaaS starter, or the functions
   of the documented authentication contract (`src/auth_contract.rs`).

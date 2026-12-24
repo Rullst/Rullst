@@ -19,5 +19,5 @@
   update, and deletion, attempted again when a step fails). It refuses to
   start without `RULLST_BUNNY_LIVE_TEST=1` and its credentials, never prints a
   key or account identifier, and writes a Markdown report. CI only compiles
-  it; no automated test runs against a live Bunny Stream account, and the run
-  against a real account remains to be done.
+  it; no automated test runs against a live Bunny Stream account. It passed
+  against a real test library on 21 December 2026.

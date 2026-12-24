@@ -71,7 +71,7 @@ Ele pula os globs de `.github/mutants-pr-exclude.txt` e os arquivos do
 `cargo-rullst` que não estão em `.github/mutants-pr-cli.txt`. Timeouts e
 mutantes inviáveis não o fazem falhar. A proteção de branch não o exige, e ele
 não faz parte da admissão da release
-([inventário de workflows](https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md#workflow-inventory-36-definitions),
+([inventário de workflows](https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md#workflow-inventory-38-definitions),
 [portão de mutação nos pull requests](https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md#pull-request-mutation-gate)).
 O [`mutants.yml`](https://github.com/Rullst/Rullst/blob/main/.github/workflows/mutants.yml),
 manual, roda campanhas completas e direcionadas, e um mutante que sobrevive a
@@ -132,7 +132,7 @@ projeto.
 
 Eles rodam em agenda (Kani e Miri semanalmente, os sanitizers diariamente) ou
 são iniciados à mão para uma release; nenhum é uma verificação de pull request
-([inventário de workflows](https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md#workflow-inventory-36-definitions)).
+([inventário de workflows](https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md#workflow-inventory-38-definitions)).
 
 - O **Kani** prova propriedades limitadas de decisões puras, com vinte
   harnesses em dez pacotes. O **Miri** roda 15 escopos nomeados de Rust puro.
@@ -183,8 +183,8 @@ encontram uma falha num projeto que elas não enxergam.
 
 - `cargo deny` e `cargo audit` rodam no
   [`supply-chain.yml`](https://github.com/Rullst/Rullst/blob/main/.github/workflows/supply-chain.yml).
-  Dois avisos têm exceções com prazo até 2027-01-28, listadas com seus motivos
-  em [Security Advisory Exceptions](../security-advisory-exceptions.md).
+  Um aviso, de uma dependência usada só nos testes, tem uma exceção com prazo
+  até 2027-01-28, listada com seu motivo em [Security Advisory Exceptions](../security-advisory-exceptions.md).
 - O OSV-Scanner roda pelo workflow do OpenSSF Scorecard
   ([`scorecards.yml`](https://github.com/Rullst/Rullst/blob/main/.github/workflows/scorecards.yml));
   seus ignores estão listados na mesma página. A pontuação é evidência da

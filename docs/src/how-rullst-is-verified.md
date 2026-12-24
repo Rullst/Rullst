@@ -67,7 +67,7 @@ a time, and fails when no test notices (a missed mutant). It skips the globs in
 `.github/mutants-pr-exclude.txt` and the `cargo-rullst` files not listed in
 `.github/mutants-pr-cli.txt`. Timeouts and unviable mutants do not fail it.
 Branch protection does not require it, and it is not part of release
-admission ([workflow inventory](https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md#workflow-inventory-36-definitions),
+admission ([workflow inventory](https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md#workflow-inventory-38-definitions),
 [pull-request mutation gate](https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md#pull-request-mutation-gate)).
 The manual
 [`mutants.yml`](https://github.com/Rullst/Rullst/blob/main/.github/workflows/mutants.yml)
@@ -133,7 +133,7 @@ project.
 
 These run on a schedule (Kani and Miri weekly, the sanitizers daily) or are
 started by hand for a release; none is a pull-request check
-([workflow inventory](https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md#workflow-inventory-36-definitions)).
+([workflow inventory](https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md#workflow-inventory-38-definitions)).
 
 - **Kani** proves bounded properties of pure decisions with twenty harnesses
   in ten packages. **Miri** runs 15 named pure-Rust scopes. Neither covers
@@ -183,8 +183,8 @@ in a design they cannot see.
 
 - `cargo deny` and `cargo audit` run in
   [`supply-chain.yml`](https://github.com/Rullst/Rullst/blob/main/.github/workflows/supply-chain.yml).
-  Two advisories have time-limited exceptions until 2027-01-28, listed with
-  their reasons in [Security Advisory Exceptions](security-advisory-exceptions.md).
+  One advisory, of a test-only dependency, has a time-limited exception until
+  2027-01-28, listed with its reason in [Security Advisory Exceptions](security-advisory-exceptions.md).
 - OSV-Scanner runs through the OpenSSF Scorecard workflow
   ([`scorecards.yml`](https://github.com/Rullst/Rullst/blob/main/.github/workflows/scorecards.yml));
   its ignores are listed in the same page. The score is supply-chain evidence,

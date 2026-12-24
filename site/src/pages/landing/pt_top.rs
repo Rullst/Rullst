@@ -161,7 +161,7 @@ fn hero(proof: Markup) -> Markup {
                 <li class="proof-card proof-verification">
                     <span class="proof-index">"VERIFICADO NA CI"</span>" "
                     <p class="proof-title">"Verificação automatizada"</p>
-                    <p class="proof-figure">"42 alvos de fuzzing, testes de mutação, Miri, Kani, sanitizers, OWASP ZAP, CodeQL e auditoria de dependências, em 36 workflows de CI."</p>" "
+                    <p class="proof-figure">"42 alvos de fuzzing, testes de mutação, Miri, Kani, sanitizers, OWASP ZAP, CodeQL e auditoria de dependências, em 38 workflows de CI."</p>" "
                     <a href="#verification">"Verificação "<span aria-hidden="true">"↓"</span></a>
                 </li>
             </ul>
@@ -244,7 +244,7 @@ fn security() -> Markup {
                         <li><a href="https://github.com/Rullst/Rullst/actions/workflows/supply-chain.yml">"Auditoria de dependências"</a>": alertas do RustSec, licenças e origens a cada mudança e duas vezes por dia."</li>
                         <li><a href="https://github.com/Rullst/Rullst/actions/workflows/zero-panics.yml">"Nada de "<code>"unwrap"</code>", "<code>"expect"</code>" ou "<code>"panic!"</code></a>" no código de produção, proibidos pelo Clippy."</li>
                     </ul>" "
-                    <a href="https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md">"Os 36 workflows e o escopo exato de cada um (em inglês) "<span aria-hidden="true">"↗"</span></a>
+                    <a href="https://github.com/Rullst/Rullst/blob/main/WORKFLOWS.md">"Os 38 workflows e o escopo exato de cada um (em inglês) "<span aria-hidden="true">"↗"</span></a>
                 </article>
             </div>
             <p class="security-compare" id="checked-security">"Comparando os padrões: o Loco ("<code>"loco-rs 1.4.0"</code>") documenta um middleware de cabeçalhos seguros desligado por padrão, e um middleware de CSRF desligado por padrão e ligado no starter com renderização no servidor; o Topcoat ("<code>"topcoat 0.12.1"</code>") rejeita por padrão requisições de outras origens que alteram estado e não documenta cabeçalhos seguros nem tokens de CSRF; o Laravel for Rust ("<code>"laravel-rust 0.4.0"</code>") liga por padrão a proteção contra CSRF nas rotas do navegador e dois cabeçalhos de segurança, e não documenta um WAF. Verificado em "<time datetime="2026-12-17">"17 de dezembro de 2026"</time>"; "<a href="/pt-br/comparar/#topic-security">"veja lado a lado"</a>"."</p>
