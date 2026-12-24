@@ -700,6 +700,13 @@ for the server returns the connection to the pool inside a transaction. See the
 [SaaS billing tutorial](https://rullst.github.io/Rullst/book/tutorials/19-saas-billing-capital.html#8-enforce-one-shared-workspace-quota-before-creation)
 for the complete flow.
 
+MySQL and MariaDB can refuse one of several concurrent transactions on one
+subject. `reserve` and `release` repeat the refused transaction, which changed
+nothing, at most nine times (since 13.1.0), and then return
+`QuotaError::StorageUnavailable`. A transaction you opened with `begin` is never
+repeated for you: when a statement in it fails, roll it back and run the whole
+transaction again.
+
 Subject kinds and IDs, features and event keys are case-sensitive on every
 backend, so tenants such as `aB3x` and `Ab3X` keep separate counters. New
 MySQL/MariaDB tables declare those columns `CHARACTER SET ascii COLLATE

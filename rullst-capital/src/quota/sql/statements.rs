@@ -54,6 +54,14 @@ pub(super) fn select_usage_sql(backend: SqlQuotaBackend) -> &'static str {
     }
 }
 
+/// [`select_usage_sql`] inside a transaction that already locked the counter.
+pub(super) fn select_locked_usage_sql(backend: SqlQuotaBackend) -> &'static str {
+    match backend {
+        SqlQuotaBackend::Mysql => mysql::SELECT_LOCKED_USAGE,
+        _ => select_usage_sql(backend),
+    }
+}
+
 pub(super) fn delete_claim_sql(backend: SqlQuotaBackend) -> &'static str {
     match backend {
         SqlQuotaBackend::Postgres => POSTGRES_DELETE_CLAIM,

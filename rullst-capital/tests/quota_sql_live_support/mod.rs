@@ -15,6 +15,7 @@ mod stripe_inbox_support;
 pub mod caller_transaction;
 mod cancelled_begin;
 mod case;
+pub mod contention;
 mod dropped;
 
 pub fn handle_container_start_error(provider: &str, error: impl std::fmt::Display) {

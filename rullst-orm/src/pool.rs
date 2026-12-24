@@ -22,7 +22,7 @@ mod savepoint;
 mod telemetry;
 // Used by `rullst-nexus`, `rullst-studio` and `rullst-capital`.
 #[doc(hidden)]
-pub use begin::begin_on;
+pub use begin::{begin_on, begin_on_with};
 // Used by `#[derive(Orm)]`.
 pub use config::{OrmConfig, SqliteJournalMode};
 #[doc(hidden)]
