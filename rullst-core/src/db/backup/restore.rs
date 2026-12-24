@@ -102,12 +102,9 @@ pub(super) async fn restore(
         .map_err(|error| SqliteBackupError::Io(format!("create target directory: {error}")))?;
     // The temporary file, and the copy of the replaced database kept beside it.
     let kept = if replacing && options.keep_previous_backup {
-        tokio::fs::metadata(target_path)
-            .await
-            .map_err(|error| {
-                SqliteBackupError::Io(format!("read the replaced file's metadata: {error}"))
-            })?
-            .len()
+        copied_bytes(target_path).await.map_err(|error| {
+            SqliteBackupError::Io(format!("read the replaced file's metadata: {error}"))
+        })?
     } else {
         0
     };
@@ -179,6 +176,21 @@ pub(super) async fn restore(
         previous_backup_path: previous.map(|copy| copy.path),
     };
     Ok((report, received.largest_buffer))
+}
+
+/// The most a copy of the database at `target` can take. Its `-wal` counts
+/// like the file itself: one self-contained copy holds the transactions
+/// still in it, and an unchanged copy has every sidecar file beside it.
+pub(super) async fn copied_bytes(target: &Path) -> std::io::Result<u64> {
+    let mut bytes = tokio::fs::metadata(target).await?.len();
+    for suffix in SIDECARS {
+        match tokio::fs::metadata(with_suffix(target, suffix)).await {
+            Ok(sidecar) => bytes = bytes.saturating_add(sidecar.len()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(bytes)
 }
 
 /// `PRAGMA integrity_check` on the staged copy, then WAL mode when `wal`;

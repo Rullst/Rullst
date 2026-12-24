@@ -36,6 +36,9 @@ ALLOWED = (
     "cargo-rullst/src/update/project/permissions_windows.rs",
     # The hot-reload `#[unsafe(no_mangle)]` router export of the example.
     "examples/blog/src/lib.rs",
+    # Closes SQLite without touching the files of a database it cannot read
+    # (`sqlite3_db_config`).
+    "rullst-core/src/db/backup/unchanged_close.rs",
     "rullst-core/src/radar.rs",
     "rullst-core/src/server/dylib_loader.rs",
     # Free space before a SQLite backup or restore writes (`statvfs`,

@@ -5795,6 +5795,7 @@ dependencies = [
  "jiff 1.0.0",
  "libc",
  "libloading",
+ "libsqlite3-sys",
  "opentelemetry",
  "opentelemetry-http",
  "opentelemetry-otlp",
