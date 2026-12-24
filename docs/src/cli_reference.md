@@ -1873,8 +1873,9 @@ complete version over an ORM `User` with a `session_epoch` column and the
 `ContractAccount` has no session epoch, so a second sign-in step that is
 waiting for its code when the password changes can still finish, for at most
 five minutes and only with a valid code. To end it at once, give the account a
-number that a password change and `end_sessions` advance: add it to
-`ContractAccount` (for example `pub session_epoch: i64`) and, since 13.1.0,
+number that a password change and `end_sessions` advance, saved before the
+sessions end (a second step finishing between the two would keep its session):
+add it to `ContractAccount` (for example `pub session_epoch: i64`) and, since 13.1.0,
 change `epoch: 0` to `epoch: account.session_epoch` in
 `src/controllers/mfa/account.rs`. The generated `sign_in_cookie` there then
 issues no session when it changed. In a project whose `make:mfa` ran before

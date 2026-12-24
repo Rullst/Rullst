@@ -9,7 +9,8 @@ use rullst::server::HeaderMap;
 /// epoch. The contract has none, so `epoch` is 0 and a second step in
 /// progress outlives `end_sessions` by at most its five minutes. To end it at
 /// once, add a number that a password change and `end_sessions` advance to
-/// `ContractAccount` and use it in the `From` below.
+/// `ContractAccount` and use it in the `From` below. Save the new number
+/// before the sessions end, or a second step between the two keeps one.
 pub struct Account {
     pub id: i32,
     pub email: String,
