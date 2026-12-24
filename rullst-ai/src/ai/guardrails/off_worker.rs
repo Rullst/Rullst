@@ -19,11 +19,12 @@ pub(crate) const INLINE_BYTES: usize = 2 * 1024;
 
 /// Readings at once, one per CPU: more would add memory and no throughput.
 /// The others wait in arrival order.
-static READINGS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| {
-    Arc::new(Semaphore::new(
-        std::thread::available_parallelism().map_or(1, std::num::NonZero::get),
-    ))
-});
+static READINGS: LazyLock<Arc<Semaphore>> =
+    LazyLock::new(|| Arc::new(Semaphore::new(reading_places())));
+
+fn reading_places() -> usize {
+    std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
+}
 
 /// [`AiGuardrails::prepare`] for an async caller.
 pub(crate) async fn prepare_text(text: &str) -> Result<String, AiError> {

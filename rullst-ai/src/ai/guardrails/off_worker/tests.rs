@@ -30,6 +30,10 @@ fn outcome<T>(result: Result<T, AiError>) -> Result<T, String> {
 
 #[tokio::test]
 async fn only_text_over_the_threshold_leaves_the_calling_task() {
+    // With every permit taken, a text that leaves waits.
+    let all = u32::try_from(reading_places()).expect("permits");
+    let _held = READINGS.acquire_many(all).await.expect("permits");
+    assert_eq!(INLINE_BYTES, 2_048);
     let at = text(INLINE_BYTES, "");
     let over = text(INLINE_BYTES + 1, "");
     assert!(first_poll(prepare_text(&at)).is_ready());
@@ -42,6 +46,21 @@ async fn only_text_over_the_threshold_leaves_the_calling_task() {
     assert!(first_poll(prepare_messages(&messages)).is_ready());
     messages.push(Message::user("b"));
     assert!(first_poll(prepare_messages(&messages)).is_pending());
+}
+
+#[tokio::test]
+async fn a_large_text_is_read_on_another_thread() {
+    let here = std::thread::current().id();
+    let reader = |bytes| read(bytes, || std::thread::current().id());
+    assert_eq!(outcome(reader(INLINE_BYTES).await), Ok(here));
+    assert_ne!(outcome(reader(INLINE_BYTES + 1).await), Ok(here));
+}
+
+#[test]
+fn the_process_reads_one_large_text_per_cpu() {
+    let cpus = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    assert_eq!(reading_places(), cpus);
+    assert!(READINGS.available_permits() <= cpus);
 }
 
 #[tokio::test]

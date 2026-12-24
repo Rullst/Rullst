@@ -2,7 +2,9 @@
 //! with the verdicts of the synchronous check.
 //!
 //! Each test runs on a runtime with one thread. A call that reads its text on
-//! that thread returns before any other task has run.
+//! that thread returns before any other task has run. One that leaves it can
+//! do so too, when the other thread is done before the call first waits, so
+//! those are tried again.
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 
 use async_trait::async_trait;
@@ -22,6 +24,7 @@ use rullst_ai::{
     StreamingAiProvider, StructuredOutputSchema,
 };
 use rullst_core::security::TenantContext;
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -38,6 +41,30 @@ async fn lets_others_run(call: impl Future<Output = ()>) -> bool {
     tokio::spawn(async move { flag.store(true, Ordering::SeqCst) });
     call.await;
     ran.load(Ordering::SeqCst)
+}
+
+/// How often a call that leaves the worker is tried.
+const TRIES: usize = 20;
+
+/// Whether `call` lets another task run: in one of [`TRIES`] when it should.
+async fn leaves<F: Future<Output = ()>>(expected: bool, call: impl Fn() -> F) -> bool {
+    for _ in 0..if expected { TRIES } else { 1 } {
+        if lets_others_run(call()).await {
+            return true;
+        }
+    }
+    false
+}
+
+/// The names of `calls` that let another task run.
+async fn leaving(calls: Vec<Call<'_>>) -> BTreeSet<String> {
+    let mut left = BTreeSet::new();
+    for (name, call) in calls {
+        if lets_others_run(call).await {
+            left.insert(name);
+        }
+    }
+    left
 }
 
 fn small() -> String {
@@ -139,32 +166,41 @@ async fn a_large_text_leaves_the_worker_in_every_provider_call() {
         Arc::new(FallbackProvider::new(vec![Arc::new(Echo)])),
     ];
     let schema = schema();
-    let mut left = Vec::new();
-    for (text, leaves) in [(small(), false), (large(), true)] {
-        let messages = [Message::system("Be brief."), Message::user(text.as_str())];
-        for provider in &providers {
-            for (name, call) in provider_calls(provider.as_ref(), &text, &messages, &schema) {
-                if lets_others_run(call).await {
-                    left.push(name);
-                } else if leaves {
-                    // Refused as unsupported before the text matters.
-                    assert_eq!(name, "Anthropic embed", "read on the worker");
-                }
-            }
-        }
-        if !leaves {
-            assert_eq!(left, Vec::<String>::new());
+    let calls = |text: &'static str, messages: &'static [Message]| {
+        let mut calls = providers
+            .iter()
+            .flat_map(|provider| provider_calls(provider.as_ref(), text, messages, &schema))
+            .collect::<Vec<_>>();
+        // The optional methods a custom provider inherits judge the text too.
+        calls.push(call("image", Echo.prompt_with_image(text, PNG)));
+        calls.push(call("JSON", Echo.prompt_json(text)));
+        calls.push(call("schema", Echo.structured_output(text, &schema)));
+        calls
+    };
+    let request = |text: String| -> (&'static str, &'static [Message]) {
+        let text: &'static str = text.leak();
+        (
+            text,
+            vec![Message::system("Be brief."), Message::user(text)].leak(),
+        )
+    };
+
+    let (text, messages) = request(small());
+    assert_eq!(leaving(calls(text, messages)).await, BTreeSet::new());
+
+    let (text, messages) = request(large());
+    let expected = calls(text, messages)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect::<BTreeSet<_>>();
+    let mut left = BTreeSet::new();
+    for _ in 0..TRIES {
+        left.extend(leaving(calls(text, messages)).await);
+        if left == expected {
+            break;
         }
     }
-    // The optional methods a custom provider inherits judge the text too.
-    let text = large();
-    for inherited in [
-        call("image", Echo.prompt_with_image(&text, PNG)),
-        call("JSON", Echo.prompt_json(&text)),
-        call("schema", Echo.structured_output(&text, &schema)),
-    ] {
-        assert!(lets_others_run(inherited.1).await, "{}", inherited.0);
-    }
+    assert_eq!(left, expected);
 }
 
 fn stream<'a>(
@@ -185,33 +221,61 @@ fn stream<'a>(
     })
 }
 
+fn prompt_stream<'a>(
+    client: &'a StreamingAiClient<OpenAiCompatibleProvider>,
+    text: &'a str,
+) -> Call<'a> {
+    call("stream prompt", async move {
+        let mut discard = |_: &str| -> Result<(), AiError> { Ok(()) };
+        let cancellation = AiCancellation::new();
+        client
+            .stream_prompt(text, &cancellation, &mut discard)
+            .await
+    })
+}
+
+fn chat_stream<'a>(
+    client: &'a StreamingAiClient<OpenAiCompatibleProvider>,
+    messages: &'a [Message],
+) -> Call<'a> {
+    call("stream chat", async move {
+        let mut discard = |_: &str| -> Result<(), AiError> { Ok(()) };
+        let cancellation = AiCancellation::new();
+        client
+            .stream_chat(messages, &cancellation, &mut discard)
+            .await
+    })
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn a_large_text_leaves_the_worker_in_every_client_and_stream_call() {
     let client = AiClient::new(Echo);
     let streaming = StreamingAiClient::new(OpenAiCompatibleProvider::mock("mock").unwrap());
-    let cancellation = AiCancellation::new();
-    for (text, leaves) in [(small(), false), (large(), true)] {
+    for (text, is_large) in [(small(), false), (large(), true)] {
         let messages = [Message::user(text.as_str())];
-        let mut discard = |_: &str| -> Result<(), AiError> { Ok(()) };
-        let mut discard_too = |_: &str| -> Result<(), AiError> { Ok(()) };
-        for (name, call) in [
-            call("prompt", client.prompt(&text)),
-            call("image", client.prompt_with_image(&text, PNG)),
-            call("embed", client.embed(&text)),
-            call("chat", client.chat().user(text.as_str()).send()),
-            call("usage", client.chat().user(text.as_str()).send_with_usage()),
-            call(
-                "stream prompt",
-                streaming.stream_prompt(&text, &cancellation, &mut discard),
-            ),
-            call(
-                "stream chat",
-                streaming.stream_chat(&messages, &cancellation, &mut discard_too),
-            ),
-            stream("Anthropic", AnthropicProvider::new("mock_key"), &messages),
-            stream("Gemini", GeminiProvider::new("mock_key"), &messages),
-        ] {
-            assert_eq!(lets_others_run(call).await, leaves, "{name}");
+        let calls = || {
+            vec![
+                call("prompt", client.prompt(&text)),
+                call("image", client.prompt_with_image(&text, PNG)),
+                call("embed", client.embed(&text)),
+                call("chat", client.chat().user(text.as_str()).send()),
+                call("usage", client.chat().user(text.as_str()).send_with_usage()),
+                prompt_stream(&streaming, &text),
+                chat_stream(&streaming, &messages),
+                stream("Anthropic", AnthropicProvider::new("mock_key"), &messages),
+                stream("Gemini", GeminiProvider::new("mock_key"), &messages),
+            ]
+        };
+        let mut left = leaving(calls()).await;
+        if is_large {
+            for _ in 1..TRIES {
+                if left.len() < calls().len() {
+                    left.extend(leaving(calls()).await);
+                }
+            }
+            assert_eq!(left.len(), calls().len(), "{left:?}");
+        } else {
+            assert_eq!(left, BTreeSet::new());
         }
     }
 }
@@ -238,19 +302,19 @@ impl AiProvider for LongReply {
 async fn a_large_reply_of_a_stateful_chat_leaves_the_worker() {
     let tenant = TenantContext::try_new("tenant-1").unwrap();
     let conversation = ConversationId::try_new("one").unwrap();
-    for (client, leaves) in [
+    for (client, is_large) in [
         (AiClient::new(Echo), false),
         (AiClient::new(LongReply), true),
     ] {
-        let memory = InMemoryChatMemory::new(ChatMemoryConfig::default());
-        let chat = StatefulChat::new(client, memory);
-        chat.ensure_conversation(&tenant, &conversation)
-            .await
-            .unwrap();
-        let turn = lets_others_run(async {
+        // A new conversation each time, so its history stays empty.
+        let turn = || async {
+            let memory = InMemoryChatMemory::new(ChatMemoryConfig::default());
+            let chat = StatefulChat::new(client.clone(), memory);
+            let created = chat.ensure_conversation(&tenant, &conversation).await;
+            created.unwrap();
             chat.send(&tenant, &conversation, "hello").await.unwrap();
-        });
-        assert_eq!(turn.await, leaves);
+        };
+        assert_eq!(leaves(is_large, turn).await, is_large);
     }
 }
 
@@ -277,16 +341,16 @@ impl RagRetriever for Retriever {
 #[tokio::test(flavor = "current_thread")]
 async fn large_retrieved_documents_leave_the_worker() {
     let tenant = TenantContext::try_new("tenant-1").unwrap();
-    for (words, leaves) in [(20, false), (300, true)] {
-        let audit = InMemoryRagAuditTrail::new(4).unwrap();
+    for (words, is_large) in [(20, false), (300, true)] {
+        let audit = InMemoryRagAuditTrail::new(TRIES).unwrap();
         let pipeline = RagPipeline::new(AiClient::new(Echo), Retriever(words), audit)
             .with_config(RagConfig::try_new(2, 20, 40).unwrap());
-        let answer = lets_others_run(async {
+        let answer = || async {
             let answer = pipeline.answer(&tenant, "Which words?").await.unwrap();
             assert_eq!(answer.sources().len(), 2);
             assert!(answer.sources().iter().all(|source| source.truncated()));
-        });
-        assert_eq!(answer.await, leaves, "{words}");
+        };
+        assert_eq!(leaves(is_large, answer).await, is_large, "{words}");
     }
 }
 
@@ -305,15 +369,16 @@ impl AiEvaluationStrategy for OnePrompt {
 #[tokio::test(flavor = "current_thread")]
 async fn a_large_evaluation_prompt_leaves_the_worker() {
     let evaluator = AdaptiveAiEvaluator::new(Echo);
-    for (text, leaves) in [(small(), false), (large(), true)] {
-        let run = lets_others_run(async {
+    for (text, is_large) in [(small(), false), (large(), true)] {
+        let run = || async {
             let cancellation = AiCancellation::new();
+            let mut strategy = OnePrompt(text.clone());
             evaluator
-                .run("suite", "subject", &mut OnePrompt(text), &cancellation)
+                .run("suite", "subject", &mut strategy, &cancellation)
                 .await
                 .unwrap();
-        });
-        assert_eq!(run.await, leaves);
+        };
+        assert_eq!(leaves(is_large, run).await, is_large);
     }
 }
 
