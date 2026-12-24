@@ -5397,7 +5397,8 @@ provider](capital-custom-provider.md)); the
   `SameSite=Lax` cookie, and `mfa_challenges` keeps its SHA-256 with the
   account, a same-site target, an attempt counter, the expiry and the account's
   session epoch. One live challenge per account keeps its attempts across new
-  sign-ins, each of which gives it a new id and expiry; five codes are counted
+  sign-ins, each of which gives it a new id and renews its expiry without ever
+  moving it back; five codes are counted
   atomically before verification, a valid code deletes the challenge before the
   session is issued, and turning the factor on advances the account's session
   epoch so every other session ends. Since 13.1.0-rc.2 a new sign-in changes

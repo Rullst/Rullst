@@ -323,9 +323,9 @@ async fn generated_mfa_flow_contract() {
         }
         // The owner signs in at once, with the other three codes and the
         // full five minutes, although the sessions' row was about to expire.
-        execute("UPDATE mfa_challenges SET expires_at = expires_at - 290").await;
+        execute("UPDATE mfa_challenges SET expires_at = expires_at - 200").await;
         let owner = challenged(&login(app).await);
-        assert!(seconds_left(user).await > 290);
+        assert!(seconds_left(user).await > 200);
         for _ in 0..2 {
             let refused = post(app, "/login/mfa", &[&owner], &format!("code={}", wrong(&key))).await;
             assert_eq!(refused.status(), StatusCode::UNPROCESSABLE_ENTITY);

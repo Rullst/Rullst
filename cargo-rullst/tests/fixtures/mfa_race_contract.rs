@@ -116,6 +116,27 @@ async fn deadlock_is_retried_once() {
     execute("DELETE FROM mfa_challenges").await;
 }
 
+/// A sign-in never moves the expiry of a live challenge back. One that waited
+/// for the row has read the clock before the row's own sign-in did; here the
+/// row is 100 seconds ahead of it instead.
+async fn a_late_sign_in_keeps_the_later_expiry(app: &Router) {
+    execute("DELETE FROM mfa_challenges").await;
+    let expiry = async || {
+        let (expires_at,): (i64,) = sqlx::query_as("SELECT expires_at FROM mfa_challenges")
+            .fetch_one(Orm::pool().unwrap())
+            .await
+            .unwrap();
+        expires_at
+    };
+    let signed_in = request(app, "/first-factor", None, String::new()).await;
+    assert!(cookie(&signed_in, "rullst_mfa_challenge").is_some());
+    execute("UPDATE mfa_challenges SET expires_at = expires_at + 100").await;
+    let later = expiry().await;
+    let signed_in = request(app, "/first-factor", None, String::new()).await;
+    assert!(cookie(&signed_in, "rullst_mfa_challenge").is_some());
+    assert_eq!(expiry().await, later, "the sign-in moved the expiry back");
+}
+
 /// The answers of one flood, by what they say about the code.
 #[derive(Default)]
 struct Answers {
@@ -288,6 +309,8 @@ async fn generated_mfa_race_contract() {
         )
         .route("/login/mfa", post(super::challenge_submit))
         .route("/disable", post(super::disable).layer(Extension(user)));
+
+    a_late_sign_in_keeps_the_later_expiry(&app).await;
 
     let mut failures = Vec::new();
     for (name, disable) in [("sign-in", false), ("sign-in and disable", true)] {

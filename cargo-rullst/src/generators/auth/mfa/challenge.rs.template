@@ -149,19 +149,22 @@ struct Issue<'a> {
 /// Gives the account's live challenge a new id and its full time again: a
 /// row that a step-up check started earlier does not cut this sign-in short.
 /// The attempts are not written, so a code counted at the same time is never
-/// lost, and they last at least as long as before. `false` when there is no
-/// live challenge or it has no attempt left.
+/// lost, and the expiry is never moved back: `now` may be older than the row
+/// when this sign-in waited for it. `false` when there is no live challenge
+/// or it has no attempt left.
 async fn replace(issue: &Issue<'_>, now: i64) -> Result<bool, MfaError> {
     let sql = dialect(
-        "UPDATE mfa_challenges SET id_hash = ?, target = ?, session_epoch = ?, expires_at = ? WHERE user_id = ? AND attempts < ? AND expires_at > ?",
+        "UPDATE mfa_challenges SET id_hash = ?, target = ?, session_epoch = ?, expires_at = CASE WHEN expires_at < ? THEN ? ELSE expires_at END WHERE user_id = ? AND attempts < ? AND expires_at > ?",
     )?;
+    let expires_at = now.saturating_add(CHALLENGE_SECONDS);
     let pool = Orm::pool().map_err(|_| MfaError::Unavailable)?;
     let changed = retried(|| {
         sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(issue.digest)
             .bind(issue.target)
             .bind(issue.epoch)
-            .bind(now.saturating_add(CHALLENGE_SECONDS))
+            .bind(expires_at)
+            .bind(expires_at)
             .bind(issue.owner)
             .bind(MAX_ATTEMPTS)
             .bind(now)

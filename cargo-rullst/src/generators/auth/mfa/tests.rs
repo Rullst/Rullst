@@ -429,7 +429,7 @@ fn generated_sources_are_panic_free_and_csp_strict() {
         assert!(production.contains(delete), "{delete}");
     }
     assert!(production.contains(
-        "UPDATE mfa_challenges SET id_hash = ?, target = ?, session_epoch = ?, expires_at = ? WHERE user_id = ? AND attempts < ? AND expires_at > ?"
+        "UPDATE mfa_challenges SET id_hash = ?, target = ?, session_epoch = ?, expires_at = CASE WHEN expires_at < ? THEN ? ELSE expires_at END WHERE user_id = ? AND attempts < ? AND expires_at > ?"
     ));
     for (exports, hook) in [
         (CONTROLLER_TEMPLATE, SecondStep::ByEpoch),
