@@ -322,11 +322,18 @@ impl From<AiError> for StatefulChatError {
 }
 
 /// Judges a text as the client does and, with personal data masked, as a
-/// built-in provider then does.
-fn judge(text: &str) -> Result<(), AiError> {
-    let masked = AiGuardrails::prepare(text)?;
-    AiGuardrails::prepare(&masked)?;
-    Ok(())
+/// built-in provider then does. A long text takes a while to read, so it is
+/// read away from the async worker.
+async fn judge(text: &str) -> Result<(), AiError> {
+    let text = text.to_string();
+    let judged = tokio::task::spawn_blocking(move || {
+        let masked = AiGuardrails::prepare(&text)?;
+        AiGuardrails::prepare(&masked).map(drop)
+    });
+    // A text that could not be judged is refused.
+    judged
+        .await
+        .unwrap_or_else(|_| Err(AiError::Other("the text could not be judged".to_string())))
 }
 
 impl StatefulChat {
@@ -338,7 +345,7 @@ impl StatefulChat {
         let _send_guard = self.send_lock.lock().await;
         if self.session.id == 0 { return Err(StatefulChatError::UnsavedSession); }
         // Judged before it is saved: a refused message leaves no row.
-        judge(text)?;
+        judge(text).await?;
         let history = self.session.history().await?;
         let mut builder = self.client.chat();
         for message in history {
@@ -346,7 +353,7 @@ impl StatefulChat {
                 "system" => {
                     // A refused instruction is an error, and no row is saved
                     // that would move it out of the newest 100.
-                    judge(&message.content)?;
+                    judge(&message.content).await?;
                     Message::system(message.content)
                 }
                 "user" => Message::user(message.content),
@@ -423,11 +430,18 @@ impl From<AiError> for StatefulChatError {
 }
 
 /// Judges a text as the client does and, with personal data masked, as a
-/// built-in provider then does.
-fn judge(text: &str) -> Result<(), AiError> {
-    let masked = AiGuardrails::prepare(text)?;
-    AiGuardrails::prepare(&masked)?;
-    Ok(())
+/// built-in provider then does. A long text takes a while to read, so it is
+/// read away from the async worker.
+async fn judge(text: &str) -> Result<(), AiError> {
+    let text = text.to_string();
+    let judged = tokio::task::spawn_blocking(move || {
+        let masked = AiGuardrails::prepare(&text)?;
+        AiGuardrails::prepare(&masked).map(drop)
+    });
+    // A text that could not be judged is refused.
+    judged
+        .await
+        .unwrap_or_else(|_| Err(AiError::Other("the text could not be judged".to_string())))
 }
 
 impl StatefulChat {
@@ -439,7 +453,7 @@ impl StatefulChat {
         let _send_guard = self.send_lock.lock().await;
         if self.session.id == 0 { return Err(StatefulChatError::UnsavedSession); }
         // Judged before it is saved: a refused message leaves no row.
-        judge(text)?;
+        judge(text).await?;
         let history = self.session.history().await?;
         let mut builder = self.client.chat();
         for message in history {
@@ -447,7 +461,7 @@ impl StatefulChat {
                 "system" => {
                     // A refused instruction is an error, and no row is saved
                     // that would move it out of the newest 100.
-                    judge(&message.content)?;
+                    judge(&message.content).await?;
                     Message::system(message.content)
                 }
                 "user" => Message::user(message.content),

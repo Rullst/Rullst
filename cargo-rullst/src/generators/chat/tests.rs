@@ -105,11 +105,12 @@ fn the_service_checks_new_text_before_saving_it_and_marks_replayed_messages() {
     for backend in [ProjectOrmBackend::Sqlx, ProjectOrmBackend::Turso] {
         let service = render_chat_service(backend);
         let order = [
-            "let masked = AiGuardrails::prepare(text)?;",
-            "AiGuardrails::prepare(&masked)?;",
-            "judge(text)?;",
+            "tokio::task::spawn_blocking(move || {",
+            "let masked = AiGuardrails::prepare(&text)?;",
+            "AiGuardrails::prepare(&masked).map(drop)",
+            "judge(text).await?;",
             "self.session.history().await?;",
-            "judge(&message.content)?;",
+            "judge(&message.content).await?;",
             "builder = builder.message(message.stored());",
             "builder = builder.user(text);",
             "user_message.save().await?;",
