@@ -64,6 +64,21 @@ fn a_number_next_to_an_identifier_is_masked_on_its_own() {
     ]);
 }
 
+/// A run may go on past a short key into the number beside it. The key stays
+/// whole unless the digits of both together hold a valid card number.
+#[test]
+fn a_run_that_leaves_a_short_key_decides_with_the_digits_beside_it() {
+    assert_unchanged(&[
+        "a1b1234567890123",
+        "a1b1234567890123 45",
+        "46 1234567890123b1a",
+    ]);
+    assert_masked(&[
+        ("a1b1234567890123 42", "a1b***********23 42"),
+        ("45 1234567890123b1a", "** *********0123b1a"),
+    ]);
+}
+
 /// The shapes are recognized exactly: one character more or less, or a letter
 /// or digit that touches them, and the digits count as before.
 #[test]
