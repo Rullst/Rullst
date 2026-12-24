@@ -5,6 +5,13 @@
 //! and even when nothing in the `-wal` was usable. SQLite's
 //! `SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE` turns both off, for a close and for a
 //! connection that is dropped. SQLx has no setting for it.
+//!
+//! No safe way does the same on every system. `immutable` takes no lock and
+//! ignores the `-wal`; a read-only connection cannot take the exclusive lock; a
+//! copy opened alone does not show that the original is in use; a second
+//! connection has to close too. A hard link opened instead gives the same
+//! lock, but closing it writes the `-wal` into the shared file, except on Unix
+//! once the link is removed, and FAT file systems have no hard links.
 
 use libsqlite3_sys::{SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, SQLITE_OK, sqlite3_db_config};
 use sqlx::sqlite::SqliteConnection;
