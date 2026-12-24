@@ -2737,7 +2737,10 @@ rebuild it, `cargo rullst dev` and `cargo rullst build` do.
 
 #### Doctor: config and .env
 Whether `.env` parses, which keys listed in `.env.example` are set neither in
-`.env` nor in the process environment (names only), and the environment
+`.env` nor in the process environment (names only; since 13.1.0 a project
+whose environment is set to development or test gets a note instead of a
+warning for `NEXUS_ADMIN_USERNAME` and `NEXUS_ADMIN_PASSWORD` when neither is
+set, because a debug build opens Nexus to loopback without them), and the environment
 `Server` selects: the process `RULLST_ENV`, the process `APP_ENV`, the same
 two in `.env`, then `[app].env` of `Rullst.toml` (✗ for a name Rullst does
 not know, such as `live`; ! when none is set and

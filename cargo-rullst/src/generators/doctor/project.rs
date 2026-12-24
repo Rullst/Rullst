@@ -186,6 +186,10 @@ pub(crate) fn missing_keys(project: &ProjectContext, vars: &impl Vars) -> Option
     Some(missing)
 }
 
+/// The credentials `cargo rullst add nexus` lists in `.env.example`.
+const NEXUS_KEYS: [&str; 2] = ["NEXUS_ADMIN_USERNAME", "NEXUS_ADMIN_PASSWORD"];
+const NEXUS_LATER: &str = "NEXUS_ADMIN_USERNAME and NEXUS_ADMIN_PASSWORD are not set: a debug build opens /nexus to loopback without them; set both where a release build runs, unless Nexus uses the application's sign-in";
+
 fn env_keys_check(project: &ProjectContext, vars: &impl Vars) -> Option<Check> {
     const ID: &str = "config.env_keys";
     const TITLE: &str = "Keys from .env.example";
@@ -193,23 +197,50 @@ fn env_keys_check(project: &ProjectContext, vars: &impl Vars) -> Option<Check> {
         return None;
     }
     let missing = missing_keys(project, vars)?;
-    Some(if missing.is_empty() {
-        Check::pass(ID, TITLE, "every key is set")
+    // Both unset is what `cargo rullst add nexus` leaves. Only one set is a
+    // half-written credential, which is still a warning.
+    let unset = |key: &str| missing.iter().any(|missing| missing == key);
+    let later = (NEXUS_KEYS.iter().all(|key| unset(key)) && in_development(project, vars))
+        .then_some(NEXUS_LATER);
+    let needed: Vec<&str> = missing
+        .iter()
+        .map(String::as_str)
+        .filter(|key| later.is_none() || !NEXUS_KEYS.contains(key))
+        .collect();
+    Some(if needed.is_empty() {
+        match later {
+            Some(later) => Check::info(ID, TITLE, later),
+            None => Check::pass(ID, TITLE, "every key is set"),
+        }
     } else {
-        let shown: Vec<&str> = missing.iter().take(8).map(String::as_str).collect();
-        let more = missing.len().saturating_sub(shown.len());
+        let shown = &needed[..needed.len().min(8)];
+        let more = needed.len().saturating_sub(shown.len());
         let suffix = if more > 0 {
             format!(" (+{more} more)")
         } else {
             String::new()
         };
+        let later = later.map(|later| format!("; {later}")).unwrap_or_default();
         Check::warn(
             ID,
             TITLE,
-            format!("missing: {}{suffix}", shown.join(", ")),
+            format!("missing: {}{suffix}{later}", shown.join(", ")),
             "Add the missing keys to .env (see .env.example for their meaning)",
         )
     })
+}
+
+/// Whether the project says it runs in development or test. Without a
+/// setting nothing is assumed, so a deployment that sets none is told about
+/// every missing key.
+fn in_development(project: &ProjectContext, vars: &impl Vars) -> bool {
+    let config = project
+        .rullst_toml
+        .as_deref()
+        .and_then(|text| RullstConfig::from_toml(text).ok());
+    environment_source(project, vars, config.as_ref())
+        .and_then(|(_, value, _)| rullst_core::config::Environment::from_str(&value).ok())
+        .is_some_and(|environment| !environment.requires_secure_defaults())
 }
 
 /// The environment `Server` start-up selects: the process `RULLST_ENV`, the
