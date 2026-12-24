@@ -53,8 +53,7 @@ async fn contention_on(tag: &str) {
     let url = format!("mysql://root@{host}:{port}/test");
     quota_sql_live_support::contention::exercise_quota(&url, SqlQuotaBackend::Mysql).await;
     #[cfg(all(feature = "webhook-sql", feature = "axum"))]
-    quota_sql_live_support::contention::exercise_webhook_replay(&url, SqlWebhookBackend::Mysql)
-        .await;
+    quota_sql_live_support::webhook_contention::exercise(&url).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

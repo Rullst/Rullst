@@ -4,6 +4,7 @@ use super::{
     BillingSubject, QuotaError, QuotaGrant, QuotaRequest, QuotaStore, random_claim_token,
     tokens_match, validate_replay,
 };
+use crate::sql_conflict::{Failure, finish, repeat_conflicts};
 use async_trait::async_trait;
 use rullst_orm::sqlx::{self, Any, AnyPool, Executor, Row, Transaction, any::AnyPoolOptions};
 use std::sync::{
@@ -12,11 +13,9 @@ use std::sync::{
 };
 use std::time::Duration;
 
-mod conflict;
 mod mysql;
 mod statements;
 
-use conflict::{Failure, finish, repeat_conflicts};
 use statements::{
     decrement_counter_sql, delete_claim_sql, insert_claim_sql, insert_counter_sql, schema_sql,
     select_claim_sql, select_locked_usage_sql, select_usage_sql, update_claim_usage_sql,

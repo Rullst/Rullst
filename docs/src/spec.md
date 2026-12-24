@@ -5269,6 +5269,9 @@ remains for its offline fixtures and has no handle for live operations.
   failures reject the request. MySQL/MariaDB claims use a plain `INSERT` whose
   duplicate-key error is a replay, so a caller-owned REPEATABLE READ transaction
   whose snapshot predates a concurrently committed claim cannot re-claim it.
+  Since 13.1.0 the store repeats its own claim, and the release of a claim, when
+  MySQL or MariaDB refuses them because of a concurrent transaction, as
+  `SqlQuotaStore` does; a claim in a caller-owned transaction is never repeated.
 * SQL-backed middleware admission claims a payload before handler dispatch; it
   is replay protection, not an exactly-once delivery protocol. When billing
   correctness requires atomic domain mutation, the application must verify the
