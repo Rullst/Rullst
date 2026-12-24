@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798075030435,
+  "lastUpdate": 1798079943880,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -47697,6 +47697,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1228,
             "range": "± 9",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7bb3beb36c49d23dcdaef9e185f48a5ad52796f9",
+          "message": "fix: corrections from the final review of 13.1.0-rc.2 (#1153)\n\n* test(orm): compile the parser fuzz target with the option hints it needs\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): report an unhidden password hash to applications on 13.0 and 13.1.0-rc.1\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* refactor(orm): name the new query timeout setting in seconds like the others\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs: say what the honeypot needs under Server and complete the 13.1 upgrade guide\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-23T23:34:43-03:00",
+          "tree_id": "0348e9931ab013c1b3ea9f0f14c1f40d945cc902",
+          "url": "https://github.com/Rullst/Rullst/commit/7bb3beb36c49d23dcdaef9e185f48a5ad52796f9"
+        },
+        "date": 1798079937585,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 571,
+            "range": "± 18",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 743,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 202,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1235,
+            "range": "± 11",
             "unit": "ns/iter"
           }
         ]
