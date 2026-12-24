@@ -2612,8 +2612,12 @@ the same server-authoritative controls.
   name, and so do a number with something glued to it ("sleep (8h)") and an
   amount ("sleep ($5)"), which MySQL and MariaDB can read as column names;
   as the whole argument of `sleep` or `load_file`, a unit of the letters a to
-  f and x alone ("sleep (3d)") is refused whatever stands before the name. Everything else is refused, "sleep (7/10)"
-  and "sleep (5)" included;
+  f and x alone ("sleep (3d)") is refused whatever stands before the name. A
+  `+` is prose where no server parses the call: "sleep (C++ and Rust)", and
+  words in `benchmark` without a comma ("benchmark (CPU + GPU)"). Everything
+  else is refused, "sleep (7/10)" and "sleep (5)" included, except that every
+  rule reads a `+` as a space, also outside a form, where an expression that
+  holds one is therefore judged less exactly;
   `pg_sleep`, `pg_sleep_for` and `pg_sleep_until` before a parenthesis with
   any separators and any argument, also in double quotes (in backticks by
   the rule for `sleep`), and an identifier with Unicode escapes (`u&"…"`)
