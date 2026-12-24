@@ -852,11 +852,16 @@ and a masked copy of it can still lose the value: an edit may shorten the
 masked text to exactly the copy that was stored.
 
 **Identifiers.** Any 13 or more digits with at most two spaces or hyphens
-between them match, whatever they mean: a card number, a long phone number, a
+between them are masked up to the last four, whatever they mean: a card number, a long phone number, a
 bank account, but also a row ID or a time stamp in milliseconds. A masked link
 or hidden field no longer works. JSON numbers are not masked; the same ID in a
 JSON string is. Check the pages and API responses that carry such numbers
 before you enable masking.
+
+A number written beside another, separated only by a space, belongs to the same
+run. Since 13.1.0 the whole run is masked up to its last four digits, so a card
+number followed by a date or by another card is hidden in full, and so is the
+start of the date; before, only the last 19 digits of the run were considered.
 
 Since 13.1.0 the digits of these values are left alone, and a number next to
 one is masked on its own. "Hexadecimal" means that no other letter or digit

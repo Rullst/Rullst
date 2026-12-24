@@ -9,8 +9,8 @@ use super::scan::is_asset_extension;
 
 /// Fewest digits in a run masked as a payment card number.
 const MIN_CARD_DIGITS: usize = 13;
-/// Longest digit run masked as a single payment card number.
-pub(super) const MAX_CARD_DIGITS: usize = 19;
+/// Most digits in a payment card number.
+const MAX_CARD_DIGITS: usize = 19;
 
 /// Letters a long hexadecimal token holds before its digits are never read as
 /// a card number: one more than a currency code (`4111111111111111CAD1500`).
@@ -26,7 +26,7 @@ const MAX_CHECKED_DIGITS: usize = 64;
 const MAX_COORDINATE_DIGITS: usize = 3;
 
 pub(in crate::security) const fn card_mask_count(digit_count: usize) -> Option<usize> {
-    if digit_count >= MIN_CARD_DIGITS && digit_count <= MAX_CARD_DIGITS {
+    if digit_count >= MIN_CARD_DIGITS {
         Some(digit_count - 4)
     } else {
         None
@@ -106,21 +106,17 @@ fn mask_run(chars: &mut [char], start: usize, end: usize, context: &mut Context)
     index.max(end)
 }
 
-/// Masks one run without identifiers.
-///
-/// 13 to 19 digits keep only the last four. More digits are treated as ending
-/// in a 19-digit card number: the leading digits stay visible, the next 15 are
-/// masked and the last four stay visible.
+/// Masks one run without identifiers: from 13 digits on, only the last four
+/// stay visible. A longer run may be a card number with another number beside
+/// it, which cannot be told apart, so both are masked.
 fn mask_digits(chars: &mut [char], start: usize, end: usize) {
     let Some(run) = chars.get_mut(start..end) else {
         return;
     };
     let count = run.iter().filter(|c| c.is_ascii_digit()).count();
-    let window = count.min(MAX_CARD_DIGITS);
-    if let Some(mask_count) = card_mask_count(window) {
+    if let Some(mask_count) = card_mask_count(count) {
         run.iter_mut()
             .filter(|c| c.is_ascii_digit())
-            .skip(count - window)
             .take(mask_count)
             .for_each(|c| *c = '*');
     }
@@ -304,6 +300,7 @@ impl Token {
             && token
                 .text(chars)
                 .split(|c| !c.is_ascii_digit())
+                .filter(|digits| digits.len() >= MIN_CARD_DIGITS)
                 .any(holds_card);
         token
     }
@@ -324,11 +321,13 @@ impl Token {
         if self.is_hash() || self.is_asset_hash(chars) {
             return Some((self.start, self.end));
         }
-        let run = chars.get(start..end).unwrap_or_default();
+        // The token's own digits are read already: only a run that leaves it
+        // can hold another number.
+        let holds_card = |start, end| holds_card(chars.get(start..end).unwrap_or_default());
         (self.stretches >= 3
             && self.longest_digits >= MIN_CARD_DIGITS
             && !self.holds_card
-            && !holds_card(run))
+            && ((start >= self.start && end <= self.end) || !holds_card(start, end)))
         .then_some((self.start, self.end.min(end)))
     }
 
@@ -362,6 +361,10 @@ impl Token {
     fn uuid(&self, chars: &[char]) -> Option<(usize, usize)> {
         const GROUPS: [(usize, usize); 5] = [(0, 8), (9, 4), (14, 4), (19, 4), (24, 12)];
         const UUID_LEN: usize = 36;
+        let before = chars.get(..self.start).and_then(<[char]>::last);
+        if before != Some(&'-') && chars.get(self.end) != Some(&'-') {
+            return None;
+        }
         GROUPS
             .into_iter()
             .filter(|(_, len)| self.end - self.start == *len)
@@ -390,29 +393,43 @@ fn is_delimited(chars: &[char], start: usize, end: usize) -> bool {
 /// Whether 13 to 19 consecutive digits of `run` may be a valid card number. A
 /// run too long to search counts as one.
 fn holds_card(run: &[char]) -> bool {
-    let digits: Vec<char> = run
-        .iter()
-        .copied()
-        .filter(char::is_ascii_digit)
-        .take(MAX_CHECKED_DIGITS + 1)
-        .collect();
-    digits.len() > MAX_CHECKED_DIGITS
-        || (MIN_CARD_DIGITS..=MAX_CARD_DIGITS).any(|len| digits.windows(len).any(is_luhn_valid))
+    let mut digits = [0; MAX_CHECKED_DIGITS];
+    let mut count = 0;
+    for digit in run.iter().filter_map(|c| c.to_digit(10)) {
+        let Some(slot) = digits.get_mut(count) else {
+            return true;
+        };
+        *slot = digit;
+        count += 1;
+    }
+    let digits = digits.get(..count).unwrap_or_default();
+    // One pass to the left from each end covers every length.
+    (MIN_CARD_DIGITS..=count).any(|end| {
+        let before = digits.get(..end).unwrap_or_default();
+        luhn_sums(before.iter().copied())
+            .take(MAX_CARD_DIGITS)
+            .skip(MIN_CARD_DIGITS - 1)
+            .any(|sum| sum.is_multiple_of(10))
+    })
 }
 
 /// The check digit rule (ISO/IEC 7812-1) that card numbers follow.
-fn is_luhn_valid(digits: &[char]) -> bool {
-    let sum: u32 = digits
-        .iter()
+fn is_luhn_valid(token: &[char]) -> bool {
+    luhn_sums(token.iter().filter_map(|c| c.to_digit(10)))
+        .last()
+        .is_some_and(|sum| sum.is_multiple_of(10))
+}
+
+/// The check sums of the last digit, of the last two, and so on.
+fn luhn_sums(digits: impl DoubleEndedIterator<Item = u32>) -> impl Iterator<Item = u32> {
+    digits
         .rev()
-        .filter_map(|c| c.to_digit(10))
         .zip([1, 2].into_iter().cycle())
-        .map(|(digit, weight)| {
+        .scan(0, |sum, (digit, weight)| {
             let product = digit * weight;
-            product / 10 + product % 10
+            *sum += product / 10 + product % 10;
+            Some(*sum)
         })
-        .sum();
-    sum.is_multiple_of(10)
 }
 
 #[cfg(test)]

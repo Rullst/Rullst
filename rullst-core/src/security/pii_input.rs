@@ -1,6 +1,6 @@
 //! Submitted values that were read from a masked page.
 
-use super::{MAX_CARD_DIGITS, card_mask_count, mask_pii, scan::has_email_domain};
+use super::{card_mask_count, mask_pii, scan::has_email_domain};
 use std::collections::HashMap;
 
 /// Digits the masker leaves visible at the end of a card number.
@@ -9,10 +9,6 @@ const VISIBLE_DIGITS: usize = 4;
 const MIN_MASKED_DIGITS: usize = 13 - VISIBLE_DIGITS;
 const _: () = assert!(matches!(card_mask_count(13), Some(MIN_MASKED_DIGITS)));
 const _: () = assert!(card_mask_count(12).is_none());
-const _: () = assert!(matches!(
-    card_mask_count(MAX_CARD_DIGITS),
-    Some(count) if count + VISIBLE_DIGITS == MAX_CARD_DIGITS
-));
 
 /// Request extension that [`super::pii_masking_middleware`] adds: this
 /// request's response is masked, and so was the page or JSON document its

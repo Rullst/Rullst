@@ -1650,7 +1650,8 @@ row. A token counts only when no other ASCII letter or digit touches it (a
 percent-escape or `\n`, `\r`, `\t` before it does not count). The coordinates of
 an SVG `d` or `points` attribute, or of a string or element that is path data,
 are left unchanged when no number has more than three digits before its decimal
-point. Every other run of 13 or more digits is masked without a check digit
+point. Every other run of 13 or more digits is masked up to its last four, also
+beyond 19 digits (a card number and a number beside it), without a check digit
 test, because long phone, bank and national numbers are masked with it.
 Since 13.1.0-rc.2 a handler argument, `security::MachineCaller`
 (`FromRequestParts`), requires that proof: it reads the private

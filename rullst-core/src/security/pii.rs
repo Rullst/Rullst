@@ -22,7 +22,7 @@ mod input;
 #[path = "pii_scan.rs"]
 mod scan;
 pub(super) use cards::card_mask_count;
-use cards::{MAX_CARD_DIGITS, mask_card_numbers};
+use cards::mask_card_numbers;
 pub use input::{MaskedInput, PiiMasking};
 use scan::has_email_domain;
 
@@ -232,8 +232,9 @@ pub async fn pii_masking_middleware(mut req: Request, next: Next) -> Response {
 /// extension, so `htmx.org@2.0.4` and `logo@2x.png` are left unchanged.
 ///
 /// Card masking treats ASCII digits separated by at most two consecutive
-/// spaces or hyphens as one run. A run of 13 to 19 digits keeps only its last
-/// four digits; a longer run masks only the first 15 of its trailing 19 digits.
+/// spaces or hyphens as one run. A run of 13 or more digits keeps only its last
+/// four, so a card number with another number beside it is masked in full (since
+/// 13.1.0; before, a run kept its digits up to the last 19 visible).
 /// Since 13.1.0 the digits of UUIDs, of hexadecimal tokens and of SVG shapes are
 /// not part of a run. A card number written inside a hexadecimal value of 32 or
 /// more characters, without a separator, is therefore not masked.
