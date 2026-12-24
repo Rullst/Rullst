@@ -15,4 +15,5 @@
 - With the authentication contract, the second step that `make:mfa` generates
   can now end at a password change: its `sign_in_cookie` compares the epoch of
   the account. The contract still has none by default; the CLI reference shows
-  the two lines that add yours. New projects only.
+  the two lines that add yours, and the function to copy into a project whose
+  `make:mfa` ran earlier.
