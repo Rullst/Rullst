@@ -1821,7 +1821,8 @@ grew) is no longer needed.
 comments (default 15 s, 1 s–5 min), the reconnect delay every stream sends
 first as its `retry:` field (1 s, 100 ms–5 min), a maximum lifetime after
 which the stream ends and the browser reconnects through the route's
-authentication again (30 min, 1 s–24 h), connections shared by every clone
+authentication again (30 min, 1 s–24 h; see below for a client that does not
+read), connections shared by every clone
 (1,024, 1–65,536) and the event payload (64 KiB). A request beyond the limit,
 or after `shutdown()`, opens no channel: it receives a `200` stream with a
 comment naming the reason and a `retry:` of a random 5–10 s (once to twice
@@ -1846,7 +1847,20 @@ hands each one its own copy; to share the encoding, pass the channel name
 (`TenantRealtime::namespaced_channel` gives a tenant's) to `channel` or
 `channel_revalidated` instead. The bytes on the wire are unchanged.
 `shutdown()` ends every stream and refuses new ones, so
-open streams do not hold the server's graceful drain. Responses carry
+open streams do not hold the server's graceful drain. A stream ends itself
+when the server asks it for its next event, which the server does not do
+while the connection's send buffer is full. Since 13.1.0 `Server` therefore
+closes, over HTTP/1.1, a connection that is waiting to write when its
+stream's maximum lifetime ends (`server/limits/stream_end.rs`), so a client
+that stopped reading no longer keeps its stream, its place in the connection
+count and its socket for as long as it stays connected. Such a client sees
+the connection close without the final chunk. `shutdown()`, revalidation and
+a queue that ran over do not reach a stream while its client is not reading:
+it ends at its lifetime, or earlier with `[server]
+response_write_timeout_seconds` or, in a shutdown, with
+`shutdown_drain_timeout_seconds`. Under another server (`axum::serve`), over
+HTTP/2 and in the development hot-reload server the lifetime ends only a
+stream whose client reads. Responses carry
 `Cache-Control: no-cache` and `X-Accel-Buffering: no`. Delivery is
 process-local and best effort; authentication, authorization of the channel
 and cross-instance fan-out remain application responsibilities.
@@ -2257,7 +2271,9 @@ the same server-authoritative controls.
   (`DatabaseConfig::unknown_keys`, `SecurityConfig::unknown_keys`): a warning
   that names it, never an error. Other tables, unknown tables and `[app]` are
   not checked. With none of the five settings
-  set, `Server` serves with `axum::serve` exactly as before. With any of them
+  set, `Server` serves with `axum::serve`, whose connections it only closes
+  itself at the end of a server-sent event stream that is not being read
+  (since 13.1.0, see `RealtimeSseConfig`). With any of them
   set it accepts connections with its own loop (`server/limits/connections.rs`),
   which speaks HTTP/1.1 with upgrades only: `axum::serve` also answers a
   client that opens with the HTTP/2 preface (HTTP/2 over cleartext) when the

@@ -94,6 +94,12 @@ impl RealtimeSseConfig {
     /// The stream then ends and the browser reconnects after
     /// [`Self::with_reconnect_delay`], so the route checks the session and
     /// authorization again.
+    ///
+    /// When the client is not reading at that time and the connection's send
+    /// buffer is full, [`crate::Server`] closes the connection instead (since
+    /// 13.1.0, over HTTP/1.1; not in the development hot-reload server).
+    /// Without `Server`, for example under `axum::serve`, such a stream stays
+    /// open until its client reads again or disconnects.
     pub fn with_max_lifetime(mut self, lifetime: Duration) -> Self {
         self.max_lifetime = lifetime.clamp(LIFETIME_RANGE.0, LIFETIME_RANGE.1);
         self
@@ -375,12 +381,13 @@ impl RealtimeSse {
         revalidator: Option<Revalidator<R>>,
     ) -> Response {
         let now = Instant::now();
+        let deadline = now + self.config.max_lifetime;
         let connection = Connection {
             feed,
             revalidator,
             shutdown: self.shutdown.subscribe(),
             _shutdown_sender: Arc::clone(&self.shutdown),
-            deadline: now + self.config.max_lifetime,
+            deadline,
             keep_alive: self.config.keep_alive,
             keep_alive_at: now + self.config.keep_alive,
             max_payload_bytes: self.config.max_payload_bytes,
@@ -393,6 +400,11 @@ impl RealtimeSse {
         // The events arrive as encoded bytes, so the body streams them
         // with the headers Axum's `Sse` sets.
         let mut response = Body::from_stream(stream).into_response();
+        // Nothing asks the stream for its next event while its client reads
+        // nothing; the server's connection ends it then.
+        response
+            .extensions_mut()
+            .insert(crate::server::StreamEnd(deadline));
         let headers = response.headers_mut();
         headers.insert(
             header::CONTENT_TYPE,

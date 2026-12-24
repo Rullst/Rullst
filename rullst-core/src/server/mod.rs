@@ -24,6 +24,7 @@ mod static_cache;
 mod traffic;
 
 pub(crate) use access_log::{Refusal, refused};
+pub(crate) use limits::StreamEnd;
 pub(crate) use static_cache::is_fingerprinted;
 pub(crate) use traffic::BaselineAdmission;
 
