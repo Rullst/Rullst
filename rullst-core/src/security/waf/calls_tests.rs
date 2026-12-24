@@ -63,6 +63,13 @@ const ADDED: &[&str] = &[
     // Arguments that are no prose.
     "sleep%0b(5-0)",
     "sleep (true)",
+    "sleep (5 %2b 0)",
+    "sleep (%2b5)",
+    "sleep (id %2b 5)",
+    "id or sleep (id%2bid)",
+    "1 and benchmark (id%2bid)",
+    "id or benchmark (id%2bid,id)",
+    "benchmark (1000000 %2b 0,md5(1))",
     "sleep (@a)",
     "sleep (pi())",
     "sleep (char(53))",
@@ -150,6 +157,12 @@ const ADDED: &[&str] = &[
 /// Ordinary text that both rule sets pass, beside the forms above.
 const PASSES: &[&str] = &[
     "Our benchmark (see below) is new",
+    "Our benchmark (C%2b%2b and Rust) is new",
+    "Our benchmark (C%2b%2b17) is new",
+    "The benchmark (CPU %2b GPU) is slow",
+    "More sleep (C%2b%2b or Rust)",
+    "sleep (%2b1 hour)",
+    "benchmark (Ctrl%2bC)",
     "The benchmark (10,000 requests) took 3 s",
     "benchmark (100,000)",
     "benchmark (1000000 rows)",
