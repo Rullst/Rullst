@@ -71,10 +71,11 @@ impl<E> From<E> for Failure<E> {
 
 /// Runs a transaction until it commits or fails for another reason than a
 /// conflict, at most [`ATTEMPTS`] times. `attempt` receives the statement to
-/// run before its `BEGIN`, if any. An attempt that met a conflict was rolled back by [`finish`] before the next one begins, so nothing is
-/// done twice; one whose commit or rollback failed is never repeated. A
-/// server that refuses [`BEGIN_AGAIN`]'s isolation level gets the remaining
-/// attempts at its own.
+/// run before its `BEGIN`, if any. An attempt that met a conflict was rolled
+/// back by [`finish`] before the next one begins, so nothing is done twice;
+/// one whose commit or rollback failed is never repeated. A server that
+/// refuses [`BEGIN_AGAIN`]'s isolation level gets the remaining attempts at
+/// its own.
 pub(crate) async fn repeat_conflicts<T, E, F>(
     mut attempt: impl FnMut(Option<&'static str>) -> F,
 ) -> Result<T, E>
