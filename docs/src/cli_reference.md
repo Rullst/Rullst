@@ -1137,8 +1137,9 @@ cargo rullst db:migrate
 ```
 
 Save the generated `ChatSession` before constructing `StatefulChat`. Each
-service instance serializes concurrent sends, restores at most the newest 100
-messages in chronological order, checks the user message with the AI guardrail,
+service instance serializes concurrent sends, restores the newest 100
+messages in chronological order (since 13.1.0 with the newest 10 `system` rows
+before them when those are older, so 110 rows at most), checks the user message with the AI guardrail,
 persists it before provider dispatch and persists the assistant response only
 after success. A message this check refuses is returned as an error and not
 persisted; an earlier user or assistant message that the guardrail refuses when

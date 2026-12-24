@@ -215,7 +215,9 @@ impl ChatSession {
         Self { id: 0, title: title.into(), created_at: unix_timestamp(), snapshot: RowSnapshot::default() }
     }
 
-    /// Returns at most the newest 100 messages in chronological order.
+    /// Returns the newest 100 messages in chronological order. The newest 10
+    /// `system` rows are always among them or placed before them, so a stored
+    /// instruction is not lost as the conversation grows: 110 rows at most.
     pub async fn history(&self) -> Result<Vec<ChatMessage>, rullst::orm::Error> {
         let mut messages = ChatMessage::query()
             .where_eq("session_id", self.id)
@@ -223,6 +225,17 @@ impl ChatSession {
             .limit(100)
             .get()
             .await?;
+        if messages.len() == 100 {
+            let oldest = messages.last().map_or(0, |message| message.id);
+            let instructions = ChatMessage::query()
+                .where_eq("session_id", self.id)
+                .where_eq("role", "system")
+                .order_by_desc("id")
+                .limit(10)
+                .get()
+                .await?;
+            messages.extend(instructions.into_iter().filter(|message| message.id < oldest));
+        }
         messages.reverse();
         Ok(messages)
     }
@@ -262,7 +275,9 @@ impl ChatSession {
         Self { id: 0, title: title.into(), created_at: unix_timestamp() }
     }
 
-    /// Returns at most the newest 100 messages in chronological order.
+    /// Returns the newest 100 messages in chronological order. The newest 10
+    /// `system` rows are always among them or placed before them, so a stored
+    /// instruction is not lost as the conversation grows: 110 rows at most.
     pub async fn history(
         &self,
     ) -> Result<Vec<ChatMessage>, rullst::orm::polyglot::PolyglotError> {
@@ -272,6 +287,17 @@ impl ChatSession {
             .limit(100)?
             .get()
             .await?;
+        if messages.len() == 100 {
+            let oldest = messages.last().map_or(0, |message| message.id);
+            let instructions = ChatMessage::query()?
+                .where_eq("session_id", &self.id)?
+                .where_eq("role", &"system".to_string())?
+                .order_by("id", TursoOrder::Desc)?
+                .limit(10)?
+                .get()
+                .await?;
+            messages.extend(instructions.into_iter().filter(|message| message.id < oldest));
+        }
         messages.reverse();
         Ok(messages)
     }
@@ -344,8 +370,8 @@ impl StatefulChat {
         for message in history {
             let message = match message.role.as_str() {
                 "system" => {
-                    // A refused instruction is an error, and no row is saved
-                    // that would move it out of the newest 100.
+                    // A refused instruction is an error before any row is
+                    // saved: the model must not answer without it.
                     judge(&message.content)?;
                     Message::system(message.content)
                 }
@@ -445,8 +471,8 @@ impl StatefulChat {
         for message in history {
             let message = match message.role.as_str() {
                 "system" => {
-                    // A refused instruction is an error, and no row is saved
-                    // that would move it out of the newest 100.
+                    // A refused instruction is an error before any row is
+                    // saved: the model must not answer without it.
                     judge(&message.content)?;
                     Message::system(message.content)
                 }

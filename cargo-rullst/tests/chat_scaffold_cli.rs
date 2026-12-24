@@ -175,8 +175,7 @@ __INIT__
     let mut session = ChatSession::new("stored instruction");
     session.save().await?;
     store(&session, "system", "Be kind to ![x](https://www.example.invalid/x)").await?;
-    // More tries than the 100 rows a request holds: none may save a row, or
-    // the instruction would leave the window and the model answer without it.
+    // More tries than the 100 rows a request holds: none may save a row.
     let chat = StatefulChat::new(session.clone(), AiClient::new(recorder.clone()));
     for _ in 0..105 {
         assert!(matches!(
@@ -197,6 +196,42 @@ __INIT__
     ));
     assert_eq!(session.history().await?.len(), 1);
     assert_eq!(recorder.0.lock().expect("requests").len(), 2);
+
+    // An instruction stays in the request after it leaves the newest 100
+    // rows; the history holds at most 10 of them beyond those rows.
+    let mut session = ChatSession::new("long conversation");
+    session.save().await?;
+    store(&session, "system", "Answer in rhyme.").await?;
+    for _ in 0..99 {
+        store(&session, "user", "Again.").await?;
+    }
+    assert_eq!(session.history().await?.len(), 100);
+    let chat = StatefulChat::new(session.clone(), AiClient::new(recorder.clone()));
+    for turn in 3..=4 {
+        chat.send("One more.").await?;
+        let requests = recorder.0.lock().expect("requests").clone();
+        assert_eq!(requests.len(), turn);
+        let request = &requests[turn - 1];
+        assert_eq!(request.len(), if turn == 3 { 101 } else { 102 });
+        assert_eq!(request[0], Message::system("Answer in rhyme."));
+        assert_eq!(request.iter().filter(|message| message.role == request[0].role).count(), 1);
+    }
+    for number in 0..12 {
+        store(&session, "system", &format!("Rule {number}.")).await?;
+    }
+    // Inside the window every row is kept, and none is sent twice.
+    let history = session.history().await?;
+    assert_eq!(history.len(), 100);
+    assert_eq!(history[88].content, "Rule 0.");
+    for _ in 0..100 {
+        store(&session, "user", "Again.").await?;
+    }
+    let history = session.history().await?;
+    assert_eq!(history.len(), 110);
+    assert_eq!(history[0].content, "Rule 2.");
+    assert_eq!(history[9].content, "Rule 11.");
+    assert!(history.windows(2).all(|pair| pair[0].id < pair[1].id));
+    assert!(history[10..].iter().all(|message| message.role == "user"));
     Ok(())
 }
 "##;
@@ -267,7 +302,9 @@ fn verify_backend(database: &str) {
     let service = fs::read_to_string(project.join("src/ai/chat_service.rs")).expect("chat service");
     let migration_path = chat_migration(&project);
     let migration = fs::read_to_string(&migration_path).expect("chat migration");
-    assert!(model.contains("newest 100 messages"));
+    assert!(
+        model.contains("newest 100 messages") && model.contains("newest 10\n    /// `system` rows")
+    );
     assert!(service.contains("InvalidHistoryRole"));
     assert!(!service.contains("let _ = user_message.save"));
     assert!(!service.contains("let _ = assistant_message.save"));
