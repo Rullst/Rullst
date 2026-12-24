@@ -44,7 +44,7 @@ impl sealed::Sealed for Sqlite {
         pool: &SqlitePool,
         key: &str,
         challenge: &LoginChallenge,
-        limit: EntryLimit,
+        limit: &EntryLimit,
     ) -> Result<(), ChallengeError> {
         let mut transaction = pool
             .begin_with("BEGIN IMMEDIATE")

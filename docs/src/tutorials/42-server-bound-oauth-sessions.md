@@ -222,7 +222,7 @@ request.
   challenges, then refuses with `ChallengeError::CapacityExceeded`
   (`purge_expired` deletes them on demand). The limit is exact on SQLite and in
   memory; on PostgreSQL and MySQL concurrent saves can pass it by at most
-  their number.
+  their number, unless every handle uses `replace_oldest_when_full()`.
 - The limit is one for the whole store: every provider and every visitor
   shares it, and each `begin_login` adds an entry that stays until its
   callback or its expiry. Bound what reaches `begin_login`, per client and
@@ -240,7 +240,12 @@ request.
   with its own budget, share one table and together can reach the limit. Set
   it in every process that shares the table, with the same entry limit: a save
   through a handle with a smaller limit deletes live challenges down to that
-  limit.
+  limit. The limit is then exact on every database. For that, saves near it run
+  one at a time on PostgreSQL (within `max_connections` entries of the limit)
+  and on MySQL and MariaDB (within 16), so a full store takes fewer sign-ins per
+  second, and a save whose process stalled there holds the others up for at
+  most five seconds on PostgreSQL and `innodb_lock_wait_timeout` on MySQL,
+  after which they fail with `ChallengeError::StorageUnavailable`.
 
 Concurrent login tabs each have their own challenge, unlike the one active
 challenge of a `tower-sessions` session.

@@ -5,7 +5,7 @@
 //! Exercised against an owned server by `.github/check-connect-sql.py`.
 
 use super::{
-    ChallengeDatabase, ChallengeRow, EntryLimit, count_from, decode, finish, sealed, seconds,
+    ChallengeDatabase, ChallengeRow, EntryLimit, Turn, count_from, decode, finish, sealed, seconds,
     unavailable,
 };
 use crate::challenge::{ChallengeError, LoginChallenge};
@@ -24,6 +24,20 @@ const DELETE: &str = "DELETE FROM rullst_connect_login_challenges WHERE id_key =
 const PURGE: &str =
     "DELETE FROM rullst_connect_login_challenges WHERE expires_at <= ? ORDER BY expires_at LIMIT ?";
 
+/// How many `Shared` saves can run at once, one for each value of a key's
+/// first hexadecimal digit.
+const TURNS: u64 = 16;
+/// A turn is a row that the transaction deletes again before anyone can see
+/// it: InnoDB keeps a second transaction that inserts the same key waiting
+/// until the first one ends. No key of a challenge has this form. `REPLACE`
+/// takes an exclusive lock at once, where two waiting `INSERT`s would
+/// deadlock.
+const TAKE_SHARED_TURN: &str = "REPLACE INTO rullst_connect_login_challenges (id_key, provider, state, code_verifier, created_at, expires_at) VALUES (CONCAT('turn-', LEFT(?, 1)), '', '', '', 0, 0)";
+const LEAVE_SHARED_TURN: &str =
+    "DELETE FROM rullst_connect_login_challenges WHERE id_key = CONCAT('turn-', LEFT(?, 1))";
+const TAKE_EVERY_TURN: &str = "REPLACE INTO rullst_connect_login_challenges (id_key, provider, state, code_verifier, created_at, expires_at) VALUES ('turn-0', '', '', '', 0, 0), ('turn-1', '', '', '', 0, 0), ('turn-2', '', '', '', 0, 0), ('turn-3', '', '', '', 0, 0), ('turn-4', '', '', '', 0, 0), ('turn-5', '', '', '', 0, 0), ('turn-6', '', '', '', 0, 0), ('turn-7', '', '', '', 0, 0), ('turn-8', '', '', '', 0, 0), ('turn-9', '', '', '', 0, 0), ('turn-a', '', '', '', 0, 0), ('turn-b', '', '', '', 0, 0), ('turn-c', '', '', '', 0, 0), ('turn-d', '', '', '', 0, 0), ('turn-e', '', '', '', 0, 0), ('turn-f', '', '', '', 0, 0)";
+const LEAVE_EVERY_TURN: &str = "DELETE FROM rullst_connect_login_challenges WHERE id_key IN ('turn-0', 'turn-1', 'turn-2', 'turn-3', 'turn-4', 'turn-5', 'turn-6', 'turn-7', 'turn-8', 'turn-9', 'turn-a', 'turn-b', 'turn-c', 'turn-d', 'turn-e', 'turn-f')";
+
 impl ChallengeDatabase for MySql {}
 
 impl sealed::Sealed for MySql {
@@ -40,12 +54,15 @@ impl sealed::Sealed for MySql {
         pool: &MySqlPool,
         key: &str,
         challenge: &LoginChallenge,
-        limit: EntryLimit,
+        limit: &EntryLimit,
     ) -> Result<(), ChallengeError> {
-        repeat_conflicts(|begin_statement| {
-            insert_once(pool, begin_statement, key, challenge, limit)
-        })
-        .await
+        limit
+            .take_turns(|turn| {
+                repeat_conflicts(move |begin_statement| {
+                    insert_once(pool, begin_statement, turn, key, challenge, limit)
+                })
+            })
+            .await
     }
 
     async fn remove_challenge(
@@ -169,19 +186,27 @@ where
     }
 }
 
+/// `false` when the store is too close to its limit for this `turn`; nothing
+/// was saved then.
 async fn insert_once(
     pool: &MySqlPool,
     begin_statement: Option<&'static str>,
+    turn: Turn,
     key: &str,
     challenge: &LoginChallenge,
-    limit: EntryLimit,
-) -> Result<(), Failure> {
+    limit: &EntryLimit,
+) -> Result<bool, Failure> {
     let mut transaction = begin(pool, begin_statement)
         .await
         .map_err(|_| unavailable("begin challenge insert"))?;
     let result = async {
         let connection = &mut *transaction;
-        if limit.is_reached(count(connection).await?) {
+        take_turn(connection, turn, key).await?;
+        let entries = count(connection).await?;
+        if !limit.admits(turn, entries, TURNS) {
+            return Ok(false);
+        }
+        if limit.is_reached(entries) {
             sqlx::query(DELETE_EXPIRED)
                 .bind(seconds(challenge.created_at()))
                 .execute(&mut *connection)
@@ -207,10 +232,31 @@ async fn insert_once(
             .execute(&mut *connection)
             .await
             .map_err(Failure::during("insert challenge"))?;
-        Ok(())
+        Ok(true)
     }
     .await;
     finish(transaction, result, "finish challenge insert").await
+}
+
+/// Waits for the saves this one must not run beside, until its transaction
+/// ends. It comes before the first plain read, whose snapshot then has
+/// everything they committed.
+async fn take_turn(connection: &mut MySqlConnection, turn: Turn, key: &str) -> Result<(), Failure> {
+    let statements = match turn {
+        Turn::Free => return Ok(()),
+        Turn::Shared => [
+            sqlx::query(TAKE_SHARED_TURN).bind(key),
+            sqlx::query(LEAVE_SHARED_TURN).bind(key),
+        ],
+        Turn::Alone => [sqlx::query(TAKE_EVERY_TURN), sqlx::query(LEAVE_EVERY_TURN)],
+    };
+    for statement in statements {
+        statement
+            .execute(&mut *connection)
+            .await
+            .map_err(Failure::during("wait for concurrent saves"))?;
+    }
+    Ok(())
 }
 
 async fn remove_once(
