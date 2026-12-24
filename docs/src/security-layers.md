@@ -902,11 +902,17 @@ routes yourself; it then runs in every environment, and handlers still get the
 `PiiMasking` extension:
 
 ```rust,ignore
+use rullst::middleware::from_fn;
 use rullst::security::pii_masking_middleware;
 
-let masked = customers.layer(axum::middleware::from_fn(pii_masking_middleware));
-let app = masked.merge(pix_checkout); // a separate `Router`, not masked
+// `customers` and `pix_checkout` are two `rullst::Router`s.
+let masked = customers.layer(from_fn(pii_masking_middleware));
+let app = masked.merge_axum(pix_checkout.into_axum()); // not masked
 ```
+
+The layer covers only the routes that `customers` holds at that point, nested
+ones included. Add the others, such as Nexus, before it: a route added after
+`.layer` is not masked.
 
 A QR code sent as a PNG image is not text and is never masked.
 
@@ -915,6 +921,9 @@ What the exceptions let through:
 - a card number written without any separator inside a hexadecimal value of 32
   or more characters, or with its first or last group touching the hexadecimal
   characters of a key of 16 or more, as in a dump of payment terminal data;
+- a number of 13 to 15 digits that makes up 16 characters with hexadecimal
+  letters in a file name such as `scan.<16 characters>.png`, the form of the
+  server's hashed asset names;
 - a number spelled in groups of one to three digits among the coordinates of an
   SVG shape, or written as the decimals of one (`12.4111111111111111`).
 
