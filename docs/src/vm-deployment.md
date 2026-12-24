@@ -373,7 +373,10 @@ nothing is deleted and the index lists the newest 256.
 
 **What a restore checks and keeps.** `db:restore` refuses to replace a
 database that another process holds open (an application in WAL mode, or any
-connection inside a transaction) and changes nothing. An idle connection in
+connection inside a transaction) and changes nothing. An application that has
+opened an empty file, and has files beside it, is noticed as well, except on a
+file system without hard links (FAT, for example); so is one that writes to an
+unreadable database while the restore copies it. An idle connection in
 rollback-journal mode holds no lock and cannot be seen, so a restore over a
 database in that mode (or over an empty file) also refuses, before anything is
 downloaded, until you stop the application and say so with `--app-stopped`
@@ -386,9 +389,24 @@ overwritten, so delete them yourself once you no longer need them. A file
 SQLite cannot read (not a database, or damaged) is copied unchanged instead,
 with its `-wal`, `-shm` and `-journal` files beside the copy, and the command
 says so. If that copy fails, the restore stops, removes what it copied and
-leaves the original files, `-wal` included, as they were. The copy gets its `.bak` name only once it is complete: a
-`….bak.partial` file, or a `….bak-wal` without its `.bak`, was left by a killed
-restore and can be deleted. The restored file
+leaves the original files, `-wal` included, as they were.
+
+With `--no-previous-backup` there is no such copy, and less protects a damaged
+database when the restore fails after its checks. The files stay as they were
+when the database has no valid SQLite header, or is empty with a `-wal`,
+`-shm` or `-journal` beside it. A database whose header is intact and whose
+later pages are damaged is not recognised without the copy: SQLite closes it
+like a healthy one, which merges its `-wal` into it and deletes the `-wal`.
+Copy the files yourself first if you may still want to repair it.
+
+The copy gets its `.bak` name only once it is complete: a `….bak.partial`
+file (with or without a `-journal`), or a `….bak-wal` without its `.bak`, was
+left by a killed restore and can be deleted. So was a
+`.rullst-restore-<id>.tmp`. Never delete a `.rullst-restore-<id>.old-wal`,
+`.old-shm` or `.old-journal` before you have looked at it: it holds a sidecar
+file of an earlier database. An empty directory with the database's name is
+left by a restore killed while it set such files aside; the next restore says
+so and names it, and `rmdir <path>` removes it. The restored file
 keeps the permissions of the file it replaces. If the database path is a
 symbolic link (a release directory that links to a shared one, for example),
 the database it leads to is replaced, the link stays, and the copy is beside

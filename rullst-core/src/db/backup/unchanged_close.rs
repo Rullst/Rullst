@@ -11,7 +11,9 @@
 //! copy opened alone does not show that the original is in use; a second
 //! connection has to close too. A hard link opened instead gives the same
 //! lock, but closing it writes the `-wal` into the shared file, except on Unix
-//! once the link is removed, and FAT file systems have no hard links.
+//! once the link is removed, and FAT file systems have no hard links. (An empty
+//! database has no page a `-wal` could be written into, so `previous` does use
+//! a link to see whether one is in use.)
 
 use libsqlite3_sys::{SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, SQLITE_OK, sqlite3_db_config};
 use sqlx::sqlite::SqliteConnection;

@@ -3554,9 +3554,16 @@ during those checks, the task is dropped with them and the temporary file can
 remain on Windows (a leftover `.rullst-restore-<id>.tmp` can be deleted).
 A restore that fails leaves the files of a database SQLite cannot read as they
 were, `-wal` included: it copies a file without a SQLite header before SQLite
-opens it, does not open an empty file that has sidecar files, and turns off
+opens it, opens an empty file that has sidecar files only under a second name
+(a hard link; on Windows it asks for exclusive access instead), and turns off
 SQLite's own checkpoint and `-wal` deletion on the connection that checks the
-database. A safety copy that fails removes what it wrote. When no database
+database. Without a safety copy (`--no-previous-backup`) only a missing or
+damaged header and an empty file with sidecar files are recognised: a database
+whose header is intact and whose later pages are damaged is closed like a
+healthy one, and SQLite merges its `-wal` into it and deletes it. Files that
+change while they are copied belong to a running application, and the restore
+is refused as for any database in use. On a file system without hard links an
+application holding an empty file is not noticed. A safety copy that fails removes what it wrote. When no database
 existed, a restore renames leftover sidecar files aside only while an empty
 directory holds the database's name, so it never moves the `-wal` of a
 database an application creates meanwhile, and never puts a leftover beside
