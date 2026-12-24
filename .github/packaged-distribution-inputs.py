@@ -14,6 +14,7 @@ fails, the job runs.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 import os
 from pathlib import Path
 import re
@@ -27,6 +28,8 @@ JOB = "packaged-distribution"
 
 LOOP = re.compile(r"for ([a-z_]+) in ([A-Za-z0-9_ -]+); do")
 REPOSITORY = re.compile(r'"\$repository_root/([^"]+)"(\*\.rs)?')
+COPIES = re.compile(r"(?:^|[\s;&|(])(?:cp|mv|ln|install|rsync|tar|cat|dd)\s")
+SOURCE = re.compile(r"\$\{?(?:repository_root|packages_dir)\}?/")
 ARCHIVE = re.compile(r'"\$packages_dir/([a-z-]+)-\$\{version\}/([^"]+)"')
 
 
@@ -35,13 +38,18 @@ def inputs(text: str) -> set[str]:
     directory followed by `/`."""
     found: set[str] = set()
     names: dict[str, list[str]] = {}
-    for number, line in enumerate(text.splitlines(), 1):
+    # A command split with backslashes is read as one line.
+    for number, line in enumerate(re.sub(r"\\\n\s*", "", text).splitlines(), 1):
         line = line.strip()
         if loop := LOOP.fullmatch(line):
             names[loop[1]] = loop[2].split()
             continue
         copies = re.match(r"cp( -R)? ", line)
         if not copies and not re.match(r"(bash|python3|node) \"\$repository_root/", line):
+            # Any other use of a repository or archive file by a command that
+            # copies: `install`, `rsync`, a `cp` after `&&` or with options.
+            if not line.startswith("#") and COPIES.search(line) and SOURCE.search(line):
+                raise ValueError(f"line {number}: unknown copy: {line}")
             continue
         source = line[copies.end():] if copies else line.split(" ", 1)[1]
         if match := REPOSITORY.match(source):
@@ -50,7 +58,7 @@ def inputs(text: str) -> set[str]:
                 path = path.rstrip("/") + "/"
         elif match := ARCHIVE.match(source):
             path = f"{match[1]}/{match[2]}"
-        elif copies and not source.startswith('"$repository_root') and not source.startswith('"$packages_dir'):
+        elif copies and not SOURCE.search(line):
             continue  # a file the job made itself
         else:
             raise ValueError(f"line {number}: unknown input: {line}")
@@ -62,11 +70,16 @@ def inputs(text: str) -> set[str]:
     return found
 
 
-def named(text: str, root: Path = ROOT) -> set[str]:
-    """The files of `.github/` that `text` names, and the modules it imports."""
+def named(text: str, root: Path = ROOT, changed: Iterable[str] = ()) -> set[str]:
+    """The files and actions of `.github/` that `text` names, and the modules it
+    imports, when they exist or `changed` lists them (a deleted file)."""
+    changed = set(changed)
     paths = {match.rstrip(".") for match in re.findall(r"\.github/[A-Za-z0-9_./-]+", text)}
     paths |= {f".github/{module}.py" for module in re.findall(r"(?m)^(?:from|import) ([a-z_]+)", text)}
-    return {path for path in paths if (root / path).is_file()}
+    found = {path for path in paths if (root / path).is_file() or path in changed}
+    directories = {f"{path}/" for path in paths if not path.endswith("/")}
+    return found | {path for path in directories
+                    if (root / path).is_dir() or any(item.startswith(path) for item in changed)}
 
 
 def job(workflow: str) -> str:
@@ -77,15 +90,21 @@ def job(workflow: str) -> str:
     return re.sub(r"(?m)^ *#.*\n", "", body[1])
 
 
-def all_inputs(root: Path = ROOT) -> set[str]:
-    found = named(job((root / WORKFLOW).read_text(encoding="utf-8")), root)
+def settings(workflow: str) -> tuple[str, str]:
+    """What ci.yml gives the job: its own text and the workflow's `env`."""
+    env = re.search(r"(?m)^env:\n((?:[ #].*\n|\n)*)", workflow)
+    return job(workflow), re.sub(r"(?m)^ *#.*\n", "", env[1]) if env else ""
+
+
+def all_inputs(root: Path = ROOT, changed: Iterable[str] = ()) -> set[str]:
+    found = named(job((root / WORKFLOW).read_text(encoding="utf-8")), root, changed)
     pending = sorted(found)
     while pending:
         path = pending.pop()
-        if not path.endswith((".sh", ".py")):
+        if not path.endswith((".sh", ".py")) or not (root / path).is_file():
             continue
         text = (root / path).read_text(encoding="utf-8")
-        new = named(text, root) | (inputs(text) if path.endswith(".sh") else set())
+        new = named(text, root, changed) | (inputs(text) if path.endswith(".sh") else set())
         pending += sorted(new - found)
         found |= new
     return found
@@ -102,12 +121,12 @@ def main() -> int:
         # The pull-request merge commit and its base parent.
         changed = subprocess.run(["git", "diff", "--name-only", "--no-renames", "HEAD^1", "HEAD"], cwd=ROOT,
                                  check=True, capture_output=True, text=True).stdout.splitlines()
-        hits = touches(changed, all_inputs())
-        # ci.yml changes often; only this job's own text matters here.
+        hits = touches(changed, all_inputs(changed=changed))
+        # ci.yml changes often; only what reaches this job matters here.
         if WORKFLOW in changed:
             before = subprocess.run(["git", "show", f"HEAD^1:{WORKFLOW}"], cwd=ROOT, check=True,
                                     capture_output=True, text=True).stdout
-            if job(before) != job((ROOT / WORKFLOW).read_text(encoding="utf-8")):
+            if settings(before) != settings((ROOT / WORKFLOW).read_text(encoding="utf-8")):
                 hits.append(f"{WORKFLOW} ({JOB})")
         required = bool(hits)
         print("\n".join(hits) or "No input of the packaged distribution changed.")
