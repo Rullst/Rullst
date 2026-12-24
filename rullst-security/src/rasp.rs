@@ -22,8 +22,9 @@
 //! reads it once for all signatures, twice when it contains `%` or `+`, and
 //! JSON with an escape also string by string; a body over 64 KiB is inspected
 //! on Tokio's blocking pool, at most one per available CPU at once (at least
-//! two); further ones wait for a place without a time limit, holding their
-//! body, so put a request timeout outside this layer.
+//! two, counted together with the prompt filter's); further ones wait for a
+//! place without a time limit, holding their body, so put a request timeout
+//! outside this layer.
 //!
 //! **Operator duties:** keep parameterized SQL, typed validation, URL
 //! allowlists for outgoing requests and shell-free process APIs. Put a request
@@ -39,13 +40,11 @@ use axum::{
 use std::{
     future::Future,
     pin::Pin,
-    sync::{Arc, LazyLock},
     task::{Context, Poll},
 };
-use tokio::sync::Semaphore;
 use tower::{Layer, Service};
 
-use crate::media_type;
+use crate::{inspection, media_type};
 
 mod signatures;
 mod user_agent;
@@ -53,19 +52,6 @@ mod user_agent;
 use signatures::has_attack_pattern;
 
 const MAX_INSPECTED_REQUEST_BYTES: usize = 1024 * 1024;
-
-/// The largest body inspected on the async worker, as in the Core WAF.
-const MAX_INLINE_BYTES: usize = 64 * 1024;
-
-/// How many large bodies the process inspects at once: one per available CPU,
-/// so that they do not fill the blocking pool other work shares.
-static INSPECTIONS: LazyLock<Arc<Semaphore>> =
-    LazyLock::new(|| Arc::new(Semaphore::new(inspection_places())));
-
-fn inspection_places() -> usize {
-    let cpus = std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get);
-    cpus.clamp(2, 1024)
-}
 
 /// Applies the signatures to the raw text and to one percent-decoded layer.
 fn inspect_value(payload: &str, is_user_agent: bool) -> bool {
@@ -129,21 +115,15 @@ fn inspect_json_value(value: &serde_json::Value) -> bool {
 /// [`RaspInspector::inspect_body`], for a large body on the blocking pool so
 /// that it does not hold up the other requests of a worker.
 async fn refuses_body(payload: &str, bytes: &Bytes, media_type: String) -> bool {
-    if bytes.len() > MAX_INLINE_BYTES
-        && let Ok(runtime) = tokio::runtime::Handle::try_current()
-    {
-        // The semaphore is never closed; if it were, the body is still read.
-        let permit = Arc::clone(&INSPECTIONS).acquire_owned().await.ok();
+    if inspection::leaves_worker(bytes.len()) {
         let bytes = bytes.clone();
-        let inspection = runtime.spawn_blocking(move || {
-            // Released when the inspection ends, even if the request is gone.
-            let _permit = permit;
+        let refused = inspection::on_pool(move || {
             std::str::from_utf8(&bytes).map_or(true, |payload| {
                 RaspInspector::inspect_body(payload, &media_type)
             })
         });
         // An inspection that did not finish refuses the body.
-        return inspection.await.unwrap_or(true);
+        return refused.await.unwrap_or(true);
     }
     RaspInspector::inspect_body(payload, &media_type)
 }

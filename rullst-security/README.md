@@ -199,7 +199,11 @@ how, its known limits and what you must still do.
   ideographic variation selectors elsewhere, bidirectional overrides and the
   other invisible controls are refused. Rephrased,
   translated or encoded instructions and indirect injection through retrieved
-  content pass; treat model output as untrusted regardless.
+  content pass; treat model output as untrusted regardless. Since 13.1.0
+  the middleware inspects a body over 64 KiB on Tokio's blocking pool, at
+  most one per available CPU at once (at least two, counted together with
+  `RaspSecurityLayer`); further ones wait for a place without a time limit,
+  so put a request timeout outside it.
 - **Session fingerprint (`zero_trust`):** an HMAC of `User-Agent`,
   `Accept-Language` and the client's /24 or /64. All three are
   client-controlled or shared, so a copying attacker on the same network
