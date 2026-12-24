@@ -318,6 +318,17 @@ async fn the_space_for_the_safety_copy_counts_the_sidecar_files() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// Here the sidecar files' names are longer than a file name can be.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_sidecar_file_that_cannot_be_measured_is_not_taken_for_a_missing_one() {
+    let root = super::tests::temp_dir("preserved-unmeasured");
+    let target = root.join("x".repeat(253));
+    std::fs::write(&target, [0; 100]).unwrap();
+    assert!(super::restore::copied_bytes(&target).await.is_err());
+    let _ = std::fs::remove_dir_all(root);
+}
+
 /// The `-wal` is a file with a hole, larger than any disk of a test machine.
 #[cfg(unix)]
 #[tokio::test]
