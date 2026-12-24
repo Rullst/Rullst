@@ -3,8 +3,11 @@
 use super::{ChallengeError, ChallengeId, ChallengeStore, LoginChallenge, ReturnPath};
 use sqlx::{Database, Pool, Transaction};
 use std::fmt;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 #[cfg(feature = "mysql")]
 mod mysql;
@@ -69,6 +72,7 @@ pub struct EntryLimit {
     /// Whether the last save through this handle or a clone found the store
     /// near its limit, so that the next one takes its [`Turn`] alone at once.
     /// Only a hint: every save decides again from the count it reads.
+    #[cfg(any(feature = "postgres", feature = "mysql"))]
     near: Arc<AtomicBool>,
 }
 
@@ -182,6 +186,7 @@ impl<DB: ChallengeDatabase> SqlChallengeStore<DB> {
             limit: EntryLimit {
                 max_entries,
                 replaces_oldest: false,
+                #[cfg(any(feature = "postgres", feature = "mysql"))]
                 near: Arc::default(),
             },
         })
