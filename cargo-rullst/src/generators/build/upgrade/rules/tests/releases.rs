@@ -187,6 +187,9 @@ fn rules_carry_the_release_of_their_change() {
     assert_eq!(
         codes_introduced_in("13.1.0"),
         [
+            // A 13.0.0-alpha.1 rule, for the SaaS starter then: `cargo rullst
+            // auth` wrote the field without the attribute until 13.1.0-rc.2.
+            "V13-PASSWORD-HASH-HIDDEN",
             "V13-HTML-RAW-TEXT-INTERPOLATION",
             "V13-SIGNED-WEBHOOK-WAF-BODY",
             "V13-OAUTH-START-LIMITS",
@@ -220,8 +223,9 @@ fn rules_carry_the_release_of_their_change() {
         assert!(!rule.introduced_after(&alpha5), "{}", rule.code);
     }
     // 95 until 13.0.0-alpha.6 removed `V13-STUDIO-UTOIPA-6`: Studio takes any
-    // utoipa version's document.
-    assert_eq!(codes_introduced_in("13.0.0-alpha.1").len(), 94);
+    // utoipa version's document. 94 until 13.1.0-rc.2 dated
+    // `V13-PASSWORD-HASH-HIDDEN` again.
+    assert_eq!(codes_introduced_in("13.0.0-alpha.1").len(), 93);
     assert!(codes_introduced_in("13.0.0-alpha.1").contains(&"V13-RENDER-PAGE-LANGUAGE"));
 }
 
@@ -281,7 +285,7 @@ fn a_prerelease_application_sees_only_the_rules_introduced_after_it() {
             current: Some(version("13.0.0-alpha.2")),
             from: None,
             all_rules: false,
-            skipped_rules: 100,
+            skipped_rules: 99,
             hidden_findings: 2,
             hidden_by_rule: BTreeMap::from([
                 ("V13-ORM-CONSTRAINT-ERRORS", 1),
@@ -297,7 +301,7 @@ fn a_prerelease_application_sees_only_the_rules_introduced_after_it() {
     );
     assert_eq!(
         (selection.skipped_rules, selection.hidden_findings),
-        (94, 1)
+        (93, 1)
     );
 }
 
@@ -347,7 +351,7 @@ fn a_from_version_selects_the_rules_introduced_after_it() {
             current: Some(version("13.0.0-alpha.3")),
             from: Some(version("13.0.0-alpha.1")),
             all_rules: false,
-            skipped_rules: 94,
+            skipped_rules: 93,
             hidden_findings: 1,
             hidden_by_rule: BTreeMap::from([("V13-RENDER-PAGE-LANGUAGE", 1)]),
         }

@@ -307,7 +307,7 @@ release:
 
 | Release | Rules |
 | :--- | :--- |
-| 13.0.0-alpha.1 | The other 94 rules |
+| 13.0.0-alpha.1 | The other 93 rules |
 | 13.0.0-alpha.2 | `V13-HTML-MARKUP-RETURN`, `V13-HTML-RAW-MARKUP`, `V13-STUDIO-LAYOUT-STRING`, `V13-ORM-CONSTRAINT-ERRORS`, `V13-TEXT-TIMESTAMPS`, `V13-POLYGLOT-FEATURE` |
 | 13.0.0-alpha.3 | `V13-CONNECT-GITHUB-EMAIL`, `V13-ORM-TRANSACTION-ERRORS`, `V13-ORM-SKIP-MANAGED-COLUMNS`, `V13-ORM-DEFAULT-FEATURES` (reworded: `rullst-orm` has no default driver), `V13-RULLST-DEFAULT-FEATURES`, `V13-OMNI-REMOVED`, `V13-OFFLINE-SYNC-REMOVED` |
 | 13.0.0-alpha.4 | `V13-DEPLOY-TARGETS-REMOVED`, `V13-DEPLOY-GENERATORS-REMOVED`, `V13-CLI-SELF-UPDATE-REMOVED`, `V13-CLI-AI-REMOVED`, `V13-ORM-FROM-ROW`, `V13-SQLX-MACROS`, `V13-NEXUS-AI-FEATURE`, `V13-SQLX-TLS-RING` |
@@ -352,6 +352,7 @@ release:
 | 13.0.0-rc.1 | `V13-AUTH-SESSION-EPOCH-CALLS` (epoch-cookie calls beside the session registry) |
 | 13.1.0 | `V13-WORKFLOW-CLI-PIN` (workflow CLI pins reported on every upgrade) |
 | 13.1.0 | `V13-HTML-RAW-TEXT-INTERPOLATION` (the `html!` raw-text deprecation) |
+| 13.1.0 | `V13-PASSWORD-HASH-HIDDEN` (the `User` model of `cargo rullst auth`; the SaaS starter's since 13.0.0-alpha.1) |
 | 13.1.0 | `V13-SIGNED-WEBHOOK-WAF-BODY` (signed webhooks authenticated before the WAF's body rules) |
 | 13.1.0 | `V13-OAUTH-START-LIMITS` (limits on starting a generated provider sign-in) |
 | 13.1.0 | `V13-AGE-GATE-ACCOUNT-LIMIT` (a per-account limit on generated age declarations) |
