@@ -1636,8 +1636,22 @@ extension to the request; `PiiMasking::review(stored, submitted)` returns
 page showed it) or `Refuse` (an edited value that still holds masked text), so
 an application's own edit form does not store the asterisks. Masked text in
 the submission is accepted only if `stored` holds it at least as often and the
-masked page showed it exactly as often as `stored` holds it. What the masker
-recognizes is unchanged.
+masked page showed it exactly as often as `stored` holds it.
+Since 13.1.0 `mask_pii`, and with it the middleware, `PiiMasking::review` and
+the prompt masking of `rullst-ai`, ends a card-like digit run at an identifier
+and leaves its digits unchanged: a UUID; a hexadecimal token of at least 32
+characters with at least four letters and at least three alternating stretches
+of letters and digits; 16 hexadecimal digits between two dots before a
+static-asset extension, unless they are all digits and pass the Luhn check; a
+shorter hexadecimal token with three such stretches when no 13 to 19
+consecutive digits of it, or of the run, pass that check; and a hexadecimal
+token of at least 16 characters with four such stretches and no 13 digits in a
+row. A token counts only when no other ASCII letter or digit touches it (a
+percent-escape or `\n`, `\r`, `\t` before it does not count). The coordinates of
+an SVG `d` or `points` attribute, or of a string or element that is path data,
+are left unchanged when no number has more than three digits before its decimal
+point. Every other run of 13 or more digits is masked without a check digit
+test, because long phone, bank and national numbers are masked with it.
 Since 13.1.0-rc.2 a handler argument, `security::MachineCaller`
 (`FromRequestParts`), requires that proof: it reads the private
 authentication marker the policy attaches after verification, checks that it
@@ -5774,7 +5788,7 @@ provider](capital-custom-provider.md)); the
   ISO 3166-2 subdivision code of the built-in table, and one ideographic
   variation selector directly after a CJK unified ideograph (13.1.0-rc.2).
   `rullst-security`'s `LlmFirewall` shares the invisible-character rule.
-* **Automated PII Masking:** Scrubs check-digit-valid CPF/CNPJ numbers (canonical formatted or unformatted), card-like digit runs and email usernames prior to outbound LLM dispatch. Alphanumeric CNPJs and other identifiers are not recognized.
+* **Automated PII Masking:** Scrubs check-digit-valid CPF/CNPJ numbers (canonical formatted or unformatted), card-like digit runs (Core's `mask_pii`, which since 13.1.0 leaves the digits of UUIDs, hexadecimal tokens and SVG shapes alone) and email usernames prior to outbound LLM dispatch. Alphanumeric CNPJs and other identifiers are not recognized.
 
 * **Token usage (v13):** `chat_with_usage`/`send_with_usage` return a
   `ChatCompletion` with optional `TokenUsage` parsed only from documented

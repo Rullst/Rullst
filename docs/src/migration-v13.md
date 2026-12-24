@@ -2589,6 +2589,12 @@ These WAF changes apply to every application, whatever `behavior` says:
   Check rows edited while masking was on for values such as
   `a**@example.com` or `*********0123`: the original value is not recoverable
   from them.
+- **PII masking leaves identifiers alone (since 13.1.0).** With
+  `enable_pii_masking`, and in prompts masked by `rullst-ai`, the digits of
+  UUIDs, hexadecimal tokens, hashed static file names and SVG shapes are no
+  longer masked as a card number. Nothing to do, unless a response or prompt
+  can hold a card number inside a longer hexadecimal value
+  ([rules and limits](security-layers.md#masked-edit-forms-and-identifiers)).
 
 ### `html!` (`rullst-macros`)
 

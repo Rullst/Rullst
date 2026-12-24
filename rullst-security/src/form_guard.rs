@@ -74,8 +74,9 @@ const DOMAIN: &[u8] = b"rullst.form-guard.v1";
 const DEFAULT_MIN_TIME: Duration = Duration::from_secs(3);
 const DEFAULT_MAX_AGE: Duration = Duration::from_secs(2 * 60 * 60);
 /// A token is the Unix time in milliseconds as 16 letters, then the tag as 64.
-/// Each letter is four bits, `a` (0) to `p` (15). There are no digits, because
-/// Core's PII masking would take some runs of them for a card number.
+/// Each letter is four bits, `a` (0) to `p` (15). There are no digits, so that
+/// no filter takes a run of them for a card number, as Core's PII masking did
+/// with some hexadecimal tokens before 13.1.0.
 const STAMP_CHARS: usize = 16;
 const TOKEN_CHARS: usize = STAMP_CHARS + 64;
 
