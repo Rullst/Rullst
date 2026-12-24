@@ -62,13 +62,15 @@ enum Failure {
 
 /// Acquires a connection from `pool` and opens a transaction on it; with
 /// `in_task`, the `BEGIN` round trip runs in a spawned task that completes
-/// even when this future is dropped.
+/// even when this future is dropped. `statement` replaces the driver's own
+/// `BEGIN`.
 async fn open<DB: sqlx::Database>(
     pool: &sqlx::Pool<DB>,
     in_task: bool,
+    statement: Option<&'static str>,
 ) -> Result<sqlx::Transaction<'static, DB>, Failure> {
     let connection = pool.acquire().await.map_err(Failure::Database)?;
-    let begin = sqlx::Transaction::begin(connection, None);
+    let begin = sqlx::Transaction::begin(connection, statement.map(sqlx::SqlStr::from_static));
     let runtime = tokio::runtime::Handle::try_current()
         .ok()
         .filter(|_| in_task);
@@ -89,7 +91,7 @@ pub(super) async fn begin(
     pool: &RullstPool,
     in_task: bool,
 ) -> Result<Transaction<'static>, crate::Error> {
-    match open(pool, in_task).await {
+    match open(pool, in_task, None).await {
         Ok(transaction) => Ok(transaction),
         Err(Failure::Database(error)) => Err(error.into()),
         Err(Failure::Task(error)) => Err(crate::Error::Internal(format!(
@@ -109,7 +111,17 @@ pub(super) async fn begin(
 pub async fn begin_on<DB: sqlx::Database>(
     pool: &sqlx::Pool<DB>,
 ) -> Result<sqlx::Transaction<'static, DB>, sqlx::Error> {
-    match open(pool, pool_begins_in_task(pool)).await {
+    begin_on_with(pool, None).await
+}
+
+/// [`begin_on`] with `statement`, when there is one, in place of the driver's
+/// own `BEGIN`; it must leave the connection inside a transaction.
+// Used by `rullst-capital`.
+pub async fn begin_on_with<DB: sqlx::Database>(
+    pool: &sqlx::Pool<DB>,
+    statement: Option<&'static str>,
+) -> Result<sqlx::Transaction<'static, DB>, sqlx::Error> {
+    match open(pool, pool_begins_in_task(pool), statement).await {
         Ok(transaction) => Ok(transaction),
         Err(Failure::Database(error)) => Err(error),
         Err(Failure::Task(error)) => Err(sqlx::Error::Io(std::io::Error::other(error))),

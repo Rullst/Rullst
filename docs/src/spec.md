@@ -5069,7 +5069,16 @@ transaction with `SqlQuotaStore::begin` (since 13.1.0), call
 and commit once. `begin` returns a `Transaction<'static, Any>` on the store's
 pool or `QuotaError::StorageUnavailable`; unlike `pool().begin()` on
 MySQL/MariaDB, dropping it at any wait never returns the connection to the pool
-inside a transaction. Trusted middleware
+inside a transaction. MySQL and MariaDB can refuse one of several
+concurrent transactions on a subject, to end a deadlock (error 1213) or, on
+MariaDB since 11.6.2, because a row changed since the transaction's snapshot
+(error 1020). Since 13.1.0 `reserve` and `release` repeat the refused
+transaction, which changed nothing, at most nine times, at `READ COMMITTED` or,
+where `binlog_format=STATEMENT` does not allow that, at the server's own
+isolation level; after that, and for any other failure, they return
+`StorageUnavailable`. A commit that fails is not repeated, and neither is a
+caller's own transaction: roll it back and run it again from its first
+statement. Trusted middleware
 must establish membership and active tenant before constructing the subject.
 Plan/webhook reconciliation, migrations and custom/non-relational stores remain
 explicit application work.

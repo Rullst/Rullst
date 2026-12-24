@@ -197,6 +197,9 @@ pub use polyglot::{
 // `rullst-capital`.
 #[doc(hidden)]
 pub use pool::begin_on as __begin_on;
+// The same with another `BEGIN` statement. Used by `rullst-capital`.
+#[doc(hidden)]
+pub use pool::begin_on_with as __begin_on_with;
 // Used by `#[derive(Orm)]`.
 #[doc(hidden)]
 pub use console::__stdout_line;

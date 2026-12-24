@@ -1,0 +1,14 @@
+### Fixed
+
+- `SqlQuotaStore` (`rullst-capital`, feature `quota-sql`) repeats a reservation
+  or a release that MySQL or MariaDB refused because of a concurrent one on the
+  same subject (error 1213, a deadlock, or error 1020 of MariaDB since 11.6.2, a
+  row changed since the transaction's snapshot), at most nine times. Each was a
+  `QuotaError::StorageUnavailable` before: with 16 calls at once on one subject
+  of MariaDB 11.8, 596 of 960 reservations failed in a test, and none does now.
+  Nothing was granted or released twice in either case. A transaction the
+  application opened itself is never repeated; `reserve_with_transaction` and
+  `release_with_transaction` say what to do.
+- On MySQL and MariaDB, `QuotaError::LimitExceeded` could report as `used` the
+  count from before concurrent reservations, even `0` for an exhausted limit.
+  It now reports the count that refused the reservation.
