@@ -278,6 +278,8 @@ async fn a_waiting_write_fails_at_the_end_of_the_current_response_only() {
 
     // Everything else is the stream's own answer.
     assert!(!stream.is_write_vectored());
+    let (vectored, _other) = tokio::io::duplex(1);
+    assert!(Ending::new(vectored).is_write_vectored());
     assert_eq!(stream.flush().await.unwrap_err().to_string(), "flush");
     assert_eq!(stream.shutdown().await.unwrap_err().to_string(), "shutdown");
 }
