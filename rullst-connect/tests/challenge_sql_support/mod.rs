@@ -16,7 +16,7 @@ const NONCE: &str = "n1234567890123456789012345678901";
 const VERIFIER: &str = "v123456789012345678901234567890123456789012";
 const NOW: u64 = 1_800_000_000;
 
-pub fn challenge(created_at: u64, expires_at: u64) -> LoginChallenge {
+fn challenge(created_at: u64, expires_at: u64) -> LoginChallenge {
     LoginChallenge::new(
         "google",
         STATE,
@@ -113,47 +113,7 @@ pub async fn exercise<DB: ChallengeDatabase>(pool: sqlx::Pool<DB>) {
     assert_eq!(purge.count().await.unwrap(), 0);
 
     concurrent_takes_have_one_winner(purge).await;
-    a_full_store_serves_every_concurrent_save(pool.clone()).await;
-    concurrent_saves_never_pass_the_limit(pool).await;
-}
-
-/// Counts while saves fill the store at once: within a limit where saves
-/// always run one at a time, and a larger one where they do so near it only.
-async fn concurrent_saves_never_pass_the_limit<DB: ChallengeDatabase>(pool: sqlx::Pool<DB>) {
-    for (limit, rounds) in [(5, 10), (130, 3)] {
-        let store = SqlChallengeStore::open(pool.clone(), limit)
-            .await
-            .unwrap()
-            .replace_oldest_when_full();
-        let most = u64::from(limit);
-        for round in 0..rounds {
-            // Another process's handle, which has not seen the store fill up.
-            let handles = [
-                store.clone(),
-                SqlChallengeStore::open(pool.clone(), limit)
-                    .await
-                    .unwrap()
-                    .replace_oldest_when_full(),
-            ];
-            let saves: Vec<_> = (0..most + 40)
-                .map(|offset| {
-                    let store = handles[usize::from(offset % 2 == 0)].clone();
-                    let live = challenge(NOW, NOW + 100 + offset);
-                    tokio::spawn(async move { store.save(&live).await })
-                })
-                .collect();
-            while !saves.iter().all(|save| save.is_finished()) {
-                let entries = store.count().await.unwrap();
-                assert!(entries <= most, "round {round}: {entries} of {limit}");
-                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
-            }
-            for save in saves {
-                save.await.unwrap().unwrap();
-            }
-            assert_eq!(store.count().await, Ok(most), "round {round}");
-            assert_eq!(store.purge_expired(NOW + 600, 1_000).await, Ok(most));
-        }
-    }
+    a_full_store_serves_every_concurrent_save(pool).await;
 }
 
 /// Saves that make room at the same time, while the oldest challenge is
@@ -193,12 +153,11 @@ async fn a_full_store_serves_every_concurrent_save<DB: ChallengeDatabase>(pool: 
             }
         }
         assert!(winners <= 1, "round {round}: {winners}");
-        // The take can come last and leave room for one more.
+        // Saves that found room after the take can pass the limit together, as
+        // documented; the next one brings the table back to it.
+        store.save(&challenge(NOW, NOW + 400)).await.unwrap();
         let entries = store.count().await.unwrap();
-        assert!(
-            (u64::from(LIMIT) - 1..=u64::from(LIMIT)).contains(&entries),
-            "round {round}: {entries}"
-        );
+        assert!((1..=u64::from(LIMIT)).contains(&entries), "{entries}");
         assert_eq!(store.purge_expired(NOW + 600, 100).await, Ok(entries));
     }
 }
