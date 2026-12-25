@@ -66,9 +66,8 @@ pub(super) fn generate(
             audit_id: i32,
             reason: impl Into<String>,
         ) -> Result<Self, rullst_orm::Error> {
-            use rullst_orm::_sqlx::Acquire;
             let reason = reason.into();
-            let mut savepoint = (&mut **tx).begin().await?;
+            let mut savepoint = rullst_orm::_sqlx::Acquire::begin(&mut **tx).await?;
             let restore_callbacks = rullst_orm::post_commit::PostCommitScope::new();
             let restore_result = restore_callbacks
                 .run(self.__rullst_restore_revision_in_tx(&mut savepoint, audit_id, reason))

@@ -130,10 +130,9 @@ pub fn generate_update_builder(parsed: &ParsedModel) -> (TokenStream, TokenStrea
                 self,
                 tx: &mut rullst_orm::db::Transaction<'_>,
             ) -> Result<(), rullst_orm::Error> {
-                use rullst_orm::_sqlx::Acquire;
                 if !self.__rullst_has_partial_changes() { return Ok(()); }
                 self.__rullst_check_partial()?;
-                let mut savepoint = (&mut **tx).begin().await?;
+                let mut savepoint = rullst_orm::_sqlx::Acquire::begin(&mut **tx).await?;
                 let callbacks = rullst_orm::post_commit::PostCommitScope::new();
                 let result = callbacks
                     .run(self.__rullst_apply_partial(&mut savepoint))

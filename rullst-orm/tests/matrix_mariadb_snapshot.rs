@@ -6,6 +6,9 @@
 
 mod support;
 
+#[path = "driver_contract/column_modifiers.rs"]
+mod column_modifiers;
+
 use rullst_orm::{Error, Orm};
 use testcontainers::{ImageExt, runners::AsyncRunner};
 use testcontainers_modules::mariadb::Mariadb;
@@ -27,6 +30,7 @@ async fn a_snapshot_conflict_ends_the_managed_transaction() {
     Orm::init(&format!("mysql://root@{host}:{port}/test"))
         .await
         .expect("initialize MariaDB");
+    column_modifiers::exercise().await;
     let pool = Orm::pool().expect("pool");
     for sql in [
         "CREATE TABLE snapshot_rows (id INT PRIMARY KEY, n INT NOT NULL)",

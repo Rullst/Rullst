@@ -192,7 +192,7 @@ fn mysql_text_like_defaults_are_expressions_and_other_defaults_are_literals() {
         "{mysql}"
     );
     assert!(
-        mysql.contains("kind TEXT CHECK(kind IN ('a', 'b')) DEFAULT ('a')"),
+        mysql.contains("kind TEXT DEFAULT ('a') CHECK(kind IN ('a', 'b'))"),
         "{mysql}"
     );
     assert!(mysql.contains("payload json DEFAULT ('{}')"), "{mysql}");
@@ -385,6 +385,30 @@ fn test_blueprint_enum_column() {
         "TEXT CHECK(status IN ('Active', 'Pending', 'Canceled'))"
     );
     assert!(col.is_nullable);
+}
+
+/// MariaDB refuses any attribute after the CHECK of a column.
+#[test]
+fn an_enum_column_ends_with_its_check() {
+    let mut blueprint = Blueprint::new();
+    blueprint
+        .enum_col("role", vec!["a", "it's"])
+        .not_null()
+        .unique()
+        .default(ColumnDefault::Text("a".to_string()));
+    let postgres = blueprint.build_for_driver("postgres").expect("DDL");
+    assert_eq!(
+        postgres.trim(),
+        "role TEXT NOT NULL DEFAULT 'a' UNIQUE CHECK(role IN ('a', 'it''s'))"
+    );
+
+    // A type the application replaced is used as it is.
+    blueprint.columns[0].col_type = "VARCHAR(8)".to_string();
+    let replaced = blueprint.build_for_driver("mysql").expect("DDL");
+    assert_eq!(
+        replaced.trim(),
+        "role VARCHAR(8) NOT NULL DEFAULT 'a' UNIQUE"
+    );
 }
 
 struct AccountStatus;

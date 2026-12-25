@@ -12,6 +12,10 @@ body:
 
         Never include credentials, access tokens, real user data, private
         source code or an unredacted production database in this report.
+
+        `cargo rullst bug-report`, run in your project, prints the versions,
+        enabled features and platform asked for below, with a link that opens
+        an issue with them. It sends nothing and includes no source code.
   - type: input
     id: version
     attributes:

@@ -193,8 +193,7 @@ pub fn generate_delete_methods(parsed: &ParsedModel) -> TokenStream {
         "delete_with_tx",
         &[],
         quote! {
-            use rullst_orm::_sqlx::Acquire;
-            let mut savepoint = (&mut **tx).begin().await?;
+            let mut savepoint = rullst_orm::_sqlx::Acquire::begin(&mut **tx).await?;
             let operation_callbacks = rullst_orm::post_commit::PostCommitScope::new();
             let delete_result = operation_callbacks
                 .run(self.__rullst_delete_in_tx(&mut savepoint))

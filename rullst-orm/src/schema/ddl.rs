@@ -116,7 +116,8 @@ impl Blueprint {
         Ok(col_type)
     }
 
-    /// One column definition: `name TYPE [PRIMARY KEY] ... [DEFAULT x] [UNIQUE]`.
+    /// One column definition:
+    /// `name TYPE [PRIMARY KEY] ... [DEFAULT x] [UNIQUE] [CHECK(...)]`.
     pub(super) fn column_sql(
         &self,
         col: &Column,
@@ -137,7 +138,8 @@ impl Blueprint {
         // Defensive re-validation: column names must always be safe
         // identifiers regardless of how the Column was constructed.
         validate_identifier(&col.name)?;
-        let col_type_str = self.column_type_sql(col, driver, any_pool)?;
+        let full_type = self.column_type_sql(col, driver, any_pool)?;
+        let (col_type_str, check) = self.split_enum_check(&full_type);
         let mut def = format!("{} {}", col.name, col_type_str);
         if col.is_primary_key {
             def.push_str(" PRIMARY KEY");
@@ -161,9 +163,7 @@ impl Blueprint {
                 Some(kind) => kind.default_sql(driver, any_pool, default, &col.name)?,
                 None => default.to_sql(),
             };
-            if driver == "mysql"
-                && *default != ColumnDefault::Null
-                && mysql_blob_like(&col_type_str)
+            if driver == "mysql" && *default != ColumnDefault::Null && mysql_blob_like(col_type_str)
             {
                 let _ = write!(def, " DEFAULT ({default_sql})");
             } else {
@@ -173,7 +173,20 @@ impl Blueprint {
         if unique {
             def.push_str(" UNIQUE");
         }
+        if let Some(check) = check {
+            def.push(' ');
+            def.push_str(check);
+        }
         Ok(def)
+    }
+
+    /// The type and the `CHECK` of an `enum_col` column. MariaDB refuses any
+    /// other column attribute after the `CHECK`, so it is written last.
+    fn split_enum_check<'a>(&self, col_type: &'a str) -> (&'a str, Option<&'a str>) {
+        col_type
+            .strip_prefix("TEXT ")
+            .filter(|check| self.enum_checks.iter().any(|known| known == check))
+            .map_or((col_type, None), |check| ("TEXT", Some(check)))
     }
 
     /// Table-level unique, foreign-key and CHECK constraints, plus the

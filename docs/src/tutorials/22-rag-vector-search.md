@@ -139,6 +139,35 @@ distance (`<->`) is below the bound, while `order_by_cosine_distance` sorts by
 cosine distance (`<=>`). `order_by_l2_distance` and `order_by_inner_product`
 (`<#>`) are also available; choose the bound for the L2 metric.
 
+### Let the query use a vector index
+
+pgvector uses an HNSW or IVFFlat index only for a query that sorts by the
+distance and has a `LIMIT`, and only when the index was created for the
+operator that sorts. `where_similar` alone is a condition: PostgreSQL computes
+the distance of every row. Sort by the same metric and set a limit:
+
+```rust,ignore
+KnowledgeChunk::query()
+    .where_similar("embedding", query.clone(), 0.8)
+    .order_by_l2_distance("embedding", query)
+    .limit(5)
+```
+
+with an index for L2 distance, created in a migration:
+
+```sql
+CREATE INDEX knowledge_chunks_embedding_l2
+    ON knowledge_chunks USING hnsw (embedding vector_l2_ops);
+```
+
+The query at the start of this section sorts by cosine distance, so its index
+needs `vector_cosine_ops`; its L2 bound is then checked on the rows the index
+returns. With an index the conditions, the tenant's among them, filter the rows
+that the index scan found, so a query can return fewer rows than its limit
+although more match; pgvector's `hnsw.ef_search` and, from pgvector 0.8,
+`hnsw.iterative_scan` widen the scan. On a small table PostgreSQL may prefer to
+read every row. Check with `EXPLAIN` on your own data.
+
 Vector and distance values are SQL bindings, not interpolated literals. Column
 names use the normal identifier validation, vectors must be finite/non-empty,
 and the distance must be finite and non-negative. The `pgvector` feature also

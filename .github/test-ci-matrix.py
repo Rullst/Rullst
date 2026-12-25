@@ -454,6 +454,11 @@ class MatrixTests(unittest.TestCase):
             context("pull_request", base="main", labels=("packaged-distribution",), live_draft=True)
         )
         normal = reported_contexts(context("pull_request", base="main", head_ref="feat/something"))
+        for inputs, live_draft, expected in (("true", False, True), ("true", True, False), ("false", False, False)):
+            with self.subTest(packaged_inputs=inputs, live_draft=live_draft):
+                ctx = context("pull_request", base="main", live_draft=live_draft)
+                ctx["needs"]["scope"]["outputs"]["packaged_inputs"] = inputs
+                self.assertEqual(job in reported_contexts(ctx), expected)
         self.assertIn(job, ready_release)
         self.assertNotIn(job, draft_release)
         self.assertIn(job, ready_labeled)

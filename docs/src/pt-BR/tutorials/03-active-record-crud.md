@@ -24,7 +24,8 @@ Schema::create("products", |table| {
     table.string("name").not_null();
     table.integer("price_cents").not_null();
     table.timestamps();
-}).await
+})
+.await
 ```
 
 Depois, adicione os campos correspondentes ao `src/models/product.rs`:

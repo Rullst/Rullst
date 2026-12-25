@@ -75,3 +75,21 @@ async fn seeding_with_registered_migrations_needs_the_database() {
     .await;
     assert!(matches!(seeded, Err(Error::NotInitialized)), "{seeded:?}");
 }
+
+#[test]
+fn only_a_generated_mod_file_is_replaced() {
+    use super::{is_generated_mod, migrations_mod};
+    let generated = migrations_mod(&["m1_a".to_owned(), "m2_b".to_owned()]);
+    assert!(is_generated_mod(""));
+    assert!(is_generated_mod(&generated));
+    assert!(is_generated_mod(&generated.replace('\n', "\r\n")));
+    assert!(is_generated_mod(&generated.replace(",\n    ]", "]")));
+    for edited in [
+        generated.replace("    vec![", "    // Ours.\n    vec!["),
+        generated.replace("    ]", "        Box::new(plugin::MigrationImpl),\n    ]"),
+        generated.replace("pub mod m2_b;", "pub mod m2_b;\npub mod seeds;"),
+        format!("{generated}\nfn helper() {{}}\n"),
+    ] {
+        assert!(!is_generated_mod(&edited), "{edited}");
+    }
+}

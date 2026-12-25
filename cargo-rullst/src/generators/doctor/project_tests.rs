@@ -98,6 +98,53 @@ fn more_than_eight_missing_keys_are_summarized() {
 }
 
 #[test]
+fn unset_nexus_credentials_do_not_warn_in_development() {
+    let nexus = [("NEXUS_ADMIN_USERNAME", ""), ("NEXUS_ADMIN_PASSWORD", "")];
+    let checked = |dotenv: &[(&str, &str)], example: &[(&str, &str)], vars: &[(&str, &str)]| {
+        let vars: HashMap<String, String> = vars
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect();
+        env_keys_check(&context(Path::new("."), dotenv, example), &vars).unwrap()
+    };
+    let development = [("RULLST_ENV", "development")];
+    for environment in ["development", "test"] {
+        let check = checked(&[("RULLST_ENV", environment)], &nexus, &[]);
+        assert_eq!(check.status, Status::Info, "{environment}");
+        assert_eq!(check.detail, NEXUS_LATER);
+    }
+    // A deployment, and a project that does not say where it runs.
+    for (dotenv, vars) in [
+        (&[("RULLST_ENV", "production")][..], &[][..]),
+        (&[("RULLST_ENV", "staging")], &[]),
+        (&development, &[("RULLST_ENV", "production")]),
+        (&[("RULLST_ENV", "elsewhere")], &[]),
+        (&[], &[]),
+    ] {
+        let check = checked(dotenv, &nexus, vars);
+        assert_eq!(check.status, Status::Warn, "{dotenv:?} {vars:?}");
+        assert_eq!(
+            check.detail,
+            "missing: NEXUS_ADMIN_PASSWORD, NEXUS_ADMIN_USERNAME"
+        );
+    }
+    // Half configured, or a key the application added itself.
+    let half = [development[0], ("NEXUS_ADMIN_USERNAME", "admin")];
+    let check = checked(&half, &nexus, &[]);
+    assert_eq!(check.status, Status::Warn);
+    assert_eq!(check.detail, "missing: NEXUS_ADMIN_PASSWORD");
+    let check = checked(&development, &[nexus[0], nexus[1], ("OWN_KEY", "")], &[]);
+    assert_eq!(check.status, Status::Warn);
+    assert_eq!(check.detail, format!("missing: OWN_KEY; {NEXUS_LATER}"));
+    // Both set: only the other key is named.
+    let set = [half[0], half[1], ("NEXUS_ADMIN_PASSWORD", "secret")];
+    let check = checked(&set, &[nexus[0], nexus[1], ("OWN_KEY", "")], &[]);
+    assert_eq!(check.detail, "missing: OWN_KEY");
+    let check = checked(&half, &[("NEXUS_ADMIN_USERNAME", "")], &[]);
+    assert_eq!(check.status, Status::Pass);
+}
+
+#[test]
 fn app_keys_must_be_real_and_at_least_32_characters() {
     let check = |key: &str| {
         let project = context(Path::new("."), &[("APP_KEY", key)], &[]);

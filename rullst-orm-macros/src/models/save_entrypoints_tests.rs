@@ -263,7 +263,7 @@ fn only_a_save_in_a_callers_transaction_opens_a_savepoint() {
         // save_with_tx() and, when auditable, restore_revision_with_tx().
         assert_eq!(
             generated
-                .matches("let mut savepoint = (& mut * * tx) . begin () . await ? ;")
+                .matches("let mut savepoint = rullst_orm :: _sqlx :: Acquire :: begin (& mut * * tx) . await ? ;")
                 .count(),
             savepoints,
             "{generated}"
@@ -321,7 +321,9 @@ fn restore_revision_opens_one_savepoint_only_in_a_callers_transaction() {
     let (with_tx, body) = rest
         .split_once("async fn __rullst_restore_revision_in_tx")
         .expect("the restore body");
-    assert!(with_tx.contains("let mut savepoint = (& mut * * tx) . begin () . await ? ;"));
+    assert!(with_tx.contains(
+        "let mut savepoint = rullst_orm :: _sqlx :: Acquire :: begin (& mut * * tx) . await ? ;"
+    ));
     assert!(with_tx.contains(
         ". run (self . __rullst_restore_revision_in_tx (& mut savepoint , audit_id , reason))"
     ));
