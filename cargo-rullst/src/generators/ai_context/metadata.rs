@@ -176,7 +176,10 @@ pub(super) fn toml_keys(bytes: &[u8]) -> Result<Vec<String>, ContextError> {
                     return Err(ContextError::Limit);
                 }
                 keys.insert(key.clone());
-                visit(child, &key, depth + 1, keys)?;
+                // Its own keys are routes of the application, not settings.
+                if key != "security.waf_body_exempt_fields" {
+                    visit(child, &key, depth + 1, keys)?;
+                }
             }
         } else if let Some(array) = value.as_array() {
             for child in array {

@@ -167,6 +167,25 @@ See
 [masked edit forms and identifiers](security-layers.md#masked-edit-forms-and-identifiers)
 for the application's own forms.
 
+### Columns that hold code or commands
+
+In staging and production the Core WAF inspects what the panel saves, as it
+does any other form. A text column with shell commands, SQL or paths, such as
+the transcript of a programming lesson, can hold text it refuses: the panel
+then shows "Save failed: Access Denied: Malicious pattern detected by Rullst
+Shield WAF." and nothing is saved. Name such columns in `Rullst.toml` (since
+13.1.0), for the route that creates a record and for the one that changes it:
+
+```toml
+[security.waf_body_exempt_fields]
+"/nexus/table/lessons" = ["transcript"]
+"/nexus/table/lessons/record/{id}" = ["transcript"]
+```
+
+The other columns stay inspected. In development the WAF only logs what it
+would refuse, so save such a record there first. See
+[accepting false positives](security-layers.md#seeing-and-accepting-waf-false-positives).
+
 ### Composite primary keys
 
 A table keyed by several columns, such as `lesson_progress (user_id,

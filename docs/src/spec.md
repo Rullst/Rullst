@@ -2601,7 +2601,11 @@ the same server-authoritative controls.
   inspected. Field names, every other field, the size, encoding and UTF-8
   checks, the request line, the headers and CSRF are unchanged. Startup fails
   for a route without fields, an invalid or repeated field name, and two
-  entries of the two settings that one request path can match. In
+  entries of the two settings that one request path can match, except two
+  routes of `waf_body_exempt_fields` of which one is literal where the other
+  has a parameter (`/posts/new`, `/posts/{id}`): of the listed routes, the
+  request then has the fields of the literal one alone, as the router picks
+  it. A route with parameters or fields holds no empty segment (`//`). In
   development `apply_security_baseline`
   mounts a report-only WAF instead of none: it applies the same rules,
   passes every request (replaying bodies over the 1 MiB limit in full) and

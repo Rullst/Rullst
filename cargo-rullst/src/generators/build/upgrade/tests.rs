@@ -229,7 +229,7 @@ fn the_plan_counts_the_locations_marked_reviewed() {
     assert!(scan.reviewed.is_empty());
 }
 
-/// Only a plan with findings links the guide; nothing points at the removed
+/// A plan links the guide, with findings or without; nothing points at the removed
 /// `cargo rullst ai upgrade`, and a gate that fails after --keep-on-failure
 /// with must-change findings says to fix them in the kept files.
 #[test]
@@ -237,7 +237,7 @@ fn findings_reach_the_plan_text_with_the_guide_link() {
     let root = Path::new("/project");
     let target = Version::parse("13.0.0").unwrap();
     let clean = report::plan_text(root, &target, &[], &SourceScan::default());
-    assert!(!clean.contains("Migration guide:"), "{clean}");
+    assert!(clean.contains("Migration guide: "), "{clean}");
     let scan = selected_scan(None, false);
     let text = report::plan_text(root, &target, &[], &scan);
     assert!(text.contains("Migration guide: "), "{text}");

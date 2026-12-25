@@ -247,7 +247,10 @@ it takes.
 Setting any of them makes `Server` accept connections with its own HTTP/1.1
 loop: a client that opens with the HTTP/2 preface over cleartext, which
 `axum::serve` can answer, is no longer served. Rullst does not terminate TLS,
-so browsers reach it over HTTP/1.1 through a proxy anyway. Values of zero or
+so browsers reach it over HTTP/1.1 through a proxy anyway. A managed platform
+can be set to speak HTTP/2 to the container: Cloud Run with `--use-http2`,
+Azure Container Apps with the ingress `transport` `http2`. With these limits
+leave the first out and set the second to `http`. Values of zero or
 over a day (or 1,048,576 connections) stop start-up with an error naming the
 setting; a key of `[server]` (since 13.1.0 also of `[security]` and
 `[database]`) that Rullst does not know is ignored, with a warning naming it
@@ -288,10 +291,12 @@ measure your own traffic):
 ```toml
 [server]
 # Behind a reverse proxy, above the proxy's idle time for its connections to
-# the application (nginx `keepalive_timeout` in an `upstream` block, 60 s by
-# default), so the application never closes a connection the proxy is about
-# to reuse. Without a proxy in front, 10 to 20.
-request_head_timeout_seconds = 75
+# the application, so the application never closes a connection the proxy is
+# about to reuse, which can answer a form with 502: Caddy, which `cargo rullst
+# deploy` sets up, keeps them for 2 minutes by default (`keepalive`), nginx
+# for 60 s (`keepalive_timeout` in an `upstream` block). Without a proxy in
+# front, 10 to 20.
+request_head_timeout_seconds = 150
 # Above the time your largest accepted body takes on the slowest connection
 # you serve: 1 MiB at 256 kbit/s is about 33 s. A proxy that buffers bodies
 # (nginx's default) delivers them at once, so this only bounds what slips past it.
@@ -745,9 +750,15 @@ was sent, without percent-decoding: `/posts/{id}/edit` is `/posts/42/edit`
 and not `/posts/42/edit/`, `/posts//edit` or `/posts/42/x/edit`. Wildcards
 (`{*rest}`, `*`), `:id`, queries, fragments, dot segments, a route without a
 literal segment (`/{id}`), a repeated entry and two entries that one request
-path can match (`/posts/new` and `/posts/{id}`, in either setting) fail
-validation, so the server refuses to start. Each entry is a deliberate risk
-acceptance: for that route or field the handler alone (parameterized SQL,
+path can match fail validation, so the server refuses to start. The one
+exception is a literal route beside a parameter route in
+`waf_body_exempt_fields`: with `/posts/new` and `/posts/{id}` listed, a request
+for `/posts/new` has the fields of `/posts/new` alone, as the router picks that
+route. The choice is among the listed routes: with only `/posts/{id}` listed, a
+separate `/posts/new` route has its fields too, so list every route that
+overlaps a listed one and give it the fields it needs. A route with parameters,
+and every route of `waf_body_exempt_fields`, holds no empty segment (`//`).
+Each entry is a deliberate risk acceptance: for that route or field the handler alone (parameterized SQL,
 output encoding, validation) must make the content safe.
 
 **Not covered by either:** binary bodies, `multipart/form-data` file contents

@@ -14,6 +14,9 @@ fn behavior_summary_requires_13_1_or_newer_target_and_older_project_config() {
     let v13_1 = Version::parse("13.1.0").unwrap();
 
     // A library crate without Rullst.toml has no `[app]` to set (#1011).
+    std::fs::create_dir_all(root.path().join("src")).unwrap();
+    let source = root.path().join("src/web.rs");
+    std::fs::write(&source, "use rullst::Server;\n").unwrap();
     assert_eq!(summary(root.path(), &[], &v13_1_rc), None);
     std::fs::write(
         root.path().join("Cargo.toml"),
@@ -27,6 +30,14 @@ fn behavior_summary_requires_13_1_or_newer_target_and_older_project_config() {
     std::fs::remove_dir(root.path().join("src/bin")).unwrap();
     assert_eq!(summary(root.path(), &[], &v13_1_rc), None);
     std::fs::write(root.path().join("src/main.rs"), "fn main() {}\n").unwrap();
+
+    // Neither has a program that starts no `Server`, such as a generator of
+    // static pages.
+    std::fs::write(&source, "struct ServerList; // my_Server, Servers\n").unwrap();
+    assert_eq!(summary(root.path(), &[], &v13_1_rc), None);
+    std::fs::write(&source, "let app = apply_security_baseline(app);\n").unwrap();
+    assert!(summary(root.path(), &[], &v13_1_rc).is_some());
+    std::fs::write(&source, "use rullst::Server;\n").unwrap();
 
     // An application without Rullst.toml runs with the 13.0 defaults:
     // omitted for 13.0.0, shown for 13.1+.
@@ -167,7 +178,11 @@ fn a_workspace_member_rullst_toml_is_read() {
         &root.path().join("app"),
         "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
     );
-    std::fs::write(root.path().join("app/src/main.rs"), "fn main() {}\n").unwrap();
+    std::fs::write(
+        root.path().join("app/src/main.rs"),
+        "fn main() { rullst::Server::new(); }\n",
+    )
+    .unwrap();
     let shared = package(
         &root.path().join("shared"),
         "[package]\nname = \"shared\"\nversion = \"0.1.0\"\n",

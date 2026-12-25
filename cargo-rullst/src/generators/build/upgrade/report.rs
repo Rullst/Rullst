@@ -212,15 +212,13 @@ pub(super) fn plan_text(
             "{must_change} must-change finding(s) stop `cargo rullst upgrade` before it changes anything: fix them first, or pass --keep-on-failure to change the versions anyway and fix them in the kept files."
         ));
     }
-    if !scan.findings.is_empty() {
-        for (index, url) in guide_urls(&scan.selection, target).iter().enumerate() {
-            let label = if index == 0 {
-                "Migration guide"
-            } else {
-                "Then"
-            };
-            lines.push(format!("{label}: {url}"));
-        }
+    for (index, url) in guide_urls(&scan.selection, target).iter().enumerate() {
+        let label = if index == 0 {
+            "Migration guide"
+        } else {
+            "Then"
+        };
+        lines.push(format!("{label}: {url}"));
     }
     if let Some(behavior) = super::behavior::summary(root, plans, target) {
         lines.extend(behavior.text_lines(target));

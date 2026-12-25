@@ -346,7 +346,10 @@ pub struct SecurityConfig {
     /// Body fields whose values skip the WAF's body signatures, by route:
     /// `{ "/profile" = ["bio"], "/posts/{id}/edit" = ["body"] }` (13.1.0).
     /// Routes are written as in `waf_body_exempt_paths`, and a route may be
-    /// in only one of the two settings. A name is 1 to 64 ASCII letters,
+    /// in only one of the two settings. Of a literal route beside a parameter
+    /// route here (`/posts/new`, `/posts/{id}`), a request has the fields of
+    /// the literal one, as the router picks it; list every route that
+    /// overlaps a listed one. A name is 1 to 64 ASCII letters,
     /// digits, `_` or `-`. Only the value of a field sent once under exactly
     /// that name is skipped: in a URL-encoded form encoded as browsers encode
     /// it, in the string of a top-level key of a JSON object, and in a text
