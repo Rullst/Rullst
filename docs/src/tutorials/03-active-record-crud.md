@@ -17,14 +17,15 @@ This tutorial continues in the `shop` project of
 
 Give the generated migration the columns the model will use. In its `up()`:
 
-<!-- first-hour: columns replace=src/migrations/m*_create_products.rs from='Schema::create("products"' through='}).await' -->
+<!-- first-hour: columns replace=src/migrations/m*_create_products.rs from='Schema::create("products"' through='.await' -->
 ```rust,ignore
 Schema::create("products", |table| {
     table.id();
     table.string("name").not_null();
     table.integer("price_cents").not_null();
     table.timestamps();
-}).await
+})
+.await
 ```
 
 Then add the matching fields to `src/models/product.rs`:

@@ -81,7 +81,7 @@ fn force_delete_and_restore_open_a_savepoint_only_in_a_callers_transaction() {
     });
     assert_eq!(
         generated
-            .matches("let mut savepoint = (& mut * * tx) . begin () . await ? ;")
+            .matches("let mut savepoint = rullst_orm :: _sqlx :: Acquire :: begin (& mut * * tx) . await ? ;")
             .count(),
         2,
         "{generated}"
@@ -101,7 +101,7 @@ fn force_delete_and_restore_open_a_savepoint_only_in_a_callers_transaction() {
             .expect("body")
             .0;
         for expected in [
-            "let mut savepoint = (& mut * * tx) . begin () . await ? ;",
+            "let mut savepoint = rullst_orm :: _sqlx :: Acquire :: begin (& mut * * tx) . await ? ;",
             &format!(". run (self . __rullst_{operation}_in_tx (& mut savepoint))"),
             "savepoint . rollback () . await",
             "savepoint . commit () . await ? ;",

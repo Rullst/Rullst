@@ -7,6 +7,9 @@ pub fn run_project_db_command(command: &str) -> Result<(), Box<dyn std::error::E
     if !is_rullst_project() {
         return Err(crate::ui::error_report::ProjectRequired.into());
     }
+    if command.starts_with("db:") {
+        super::orm_feature::hint(&format!("`{command}`"));
+    }
 
     println!(
         "{}",

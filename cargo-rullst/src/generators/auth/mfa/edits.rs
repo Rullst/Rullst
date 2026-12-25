@@ -4,7 +4,7 @@
 use super::Accounts;
 use super::hooks::{indented, login_hook, oauth_hook};
 use crate::generators::consumer_files::{self as writes, Edit};
-use crate::generators::{ProjectOrmBackend, insert_module_declaration, is_valid_rust_identifier};
+use crate::generators::{ProjectOrmBackend, insert_module_declaration};
 use std::error::Error;
 use std::fs;
 use std::io;
@@ -129,27 +129,8 @@ pub(super) fn migrations_ending(root: &Path, suffix: &str) -> io::Result<Vec<Str
 /// `src/migrations/mod.rs` listing every migration plus `added`; the
 /// project's own items there (seed modules, helpers) are kept.
 pub(super) fn migrations_index(changes: &mut Changes, directory: &Path, added: &str) -> Result<()> {
-    let mut modules = vec![added.to_owned()];
-    let entries = match fs::read_dir(directory) {
-        Ok(entries) => entries.collect::<io::Result<Vec<_>>>()?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => return Err(error.into()),
-    };
-    for entry in entries {
-        let path = entry.path();
-        if path.extension().is_some_and(|extension| extension == "rs")
-            && let Some(stem) = path.file_stem().and_then(|stem| stem.to_str())
-            && stem != "mod"
-            && stem.starts_with('m')
-        {
-            if !is_valid_rust_identifier(stem) {
-                return Err(super::invalid(format!(
-                    "src/migrations/{stem}.rs is not a valid migration module name; rename it to ASCII letters, digits and '_'"
-                )));
-            }
-            modules.push(stem.to_owned());
-        }
-    }
+    let mut modules = crate::generators::migration::migration_files(directory)?;
+    modules.push(added.to_owned());
     modules.sort();
     modules.dedup();
     changes.change(&directory.join("mod.rs"), |source| {

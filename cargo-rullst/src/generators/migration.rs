@@ -9,6 +9,9 @@ use colored::*;
 use std::fs;
 use std::path::Path;
 
+/// Where a project keeps its migrations.
+const MIGRATIONS: &str = "src/migrations";
+
 pub fn create_new_migration(name: &str) -> Result<(), Box<dyn std::error::Error>> {
     if !is_rullst_project() {
         return Err(crate::ui::error_report::ProjectRequired.into());
@@ -110,7 +113,8 @@ impl Migration for MigrationImpl {{
             table.id();
             // Add your fields here (e.g. table.string("title");)
             table.timestamps();
-        }}).await
+        }})
+        .await
     }}
 
     async fn down(&self) -> Result<(), rullst::orm::Error> {{
@@ -173,16 +177,62 @@ pub fn regenerate_migrations_mod() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// The `mod.rs` of `migrations_dir` registering its migration files and
-/// `adding`, a migration not written yet: its path, current content (none
-/// when it is missing) and updated content. The project's own items in
-/// mod.rs (seed modules, helpers) are kept.
-pub(crate) fn planned_migrations_mod(
+/// Refuses a `src/migrations` that the generators cannot read (a `mod.rs`
+/// with a syntax error, a file name that is no module name) before a command
+/// that writes a migration writes anything.
+pub(crate) fn require_readable() -> Result<(), Box<dyn std::error::Error>> {
+    migration_files(Path::new(MIGRATIONS))?;
+    index::parse(migrations_index()?.trim_start_matches('\u{feff}'))?;
+    Ok(())
+}
+
+/// Says what is left to do in `src/migrations/mod.rs` after a command that
+/// wrote a migration (`before` has the earlier [`migration_files`]), where it
+/// is the project's own code. An error when the new migration does not run.
+pub(crate) fn require_registered(before: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    // A file name that cannot be a module is an error of the commands that
+    // write migrations, not of the others.
+    let modules = migration_files(Path::new(MIGRATIONS)).unwrap_or_default();
+    let mut added = modules.clone();
+    added.retain(|module| !before.contains(module));
+    if added.is_empty() {
+        return Ok(());
+    }
+    let source = migrations_index()?;
+    match index::steps(&source, &modules, &added, project_orm_backend()) {
+        Some(steps) if steps.required => Err(report(
+            "The new migration is not registered",
+            "The command wrote its files, but src/migrations/mod.rs is the project's own code there, so it was left unchanged and the new migration does not run yet.",
+            &format!(
+                "Do not run the command again; change src/migrations/mod.rs, in this order:\n{}",
+                steps.text
+            ),
+        )),
+        Some(steps) => {
+            println!(
+                "{}",
+                format!("⚠️ Check src/migrations/mod.rs:\n{}", steps.text).yellow()
+            );
+            Ok(())
+        }
+        None => Ok(()),
+    }
+}
+
+/// `src/migrations/mod.rs`, empty when it is missing.
+fn migrations_index() -> std::io::Result<String> {
+    match fs::read_to_string(Path::new(MIGRATIONS).join("mod.rs")) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        read => read,
+    }
+}
+
+/// The migration files of `migrations_dir` as sorted module names; none when
+/// the directory is missing.
+pub(crate) fn migration_files(
     migrations_dir: &Path,
-    adding: Option<&str>,
-    backend: ProjectOrmBackend,
-) -> Result<(std::path::PathBuf, Option<String>, String), Box<dyn std::error::Error>> {
-    let mut modules = adding.map(str::to_owned).into_iter().collect::<Vec<_>>();
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let mut modules = Vec::new();
     let paths = match fs::read_dir(migrations_dir) {
         Ok(paths) => Some(paths),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -190,7 +240,15 @@ pub(crate) fn planned_migrations_mod(
     };
     for path in paths.into_iter().flatten() {
         let path = path?.path();
-        if let Some(ext) = path.extension()
+        // A migration kept as `m<timestamp>_<name>/mod.rs`.
+        if path.join("mod.rs").is_file()
+            && let Some(name) = path.file_name().and_then(|name| name.to_str())
+            && name.starts_with('m')
+            && name.as_bytes().get(1).is_some_and(u8::is_ascii_digit)
+            && is_migration_module_name(name)
+        {
+            modules.push(name.to_owned());
+        } else if let Some(ext) = path.extension()
             && ext == "rs"
             && let Some(stem) = path.file_stem()
         {
@@ -211,6 +269,21 @@ pub(crate) fn planned_migrations_mod(
             }
         }
     }
+    modules.sort();
+    Ok(modules)
+}
+
+/// The `mod.rs` of `migrations_dir` registering its migration files and
+/// `adding`, a migration not written yet: its path, current content (none
+/// when it is missing) and updated content. The project's own items in
+/// mod.rs (seed modules, helpers) are kept.
+pub(crate) fn planned_migrations_mod(
+    migrations_dir: &Path,
+    adding: Option<&str>,
+    backend: ProjectOrmBackend,
+) -> Result<(std::path::PathBuf, Option<String>, String), Box<dyn std::error::Error>> {
+    let mut modules = migration_files(migrations_dir)?;
+    modules.extend(adding.map(str::to_owned));
     modules.sort();
     modules.dedup();
 
@@ -377,9 +450,14 @@ fn auto_migration_database_url() -> Result<String, Box<dyn std::error::Error>> {
 
 /// Prints the "No migration generated" report; the exit status is 1.
 fn no_migration(happened: &str, fix: &str) -> Box<dyn std::error::Error> {
+    report("No migration generated", happened, fix)
+}
+
+/// Prints a report and returns the error for exit status 1.
+fn report(title: &str, happened: &str, fix: &str) -> Box<dyn std::error::Error> {
     use crate::ui::error_report::{self, AlreadyReported, Friendly};
     let friendly = Friendly {
-        title: "No migration generated".to_string(),
+        title: title.to_string(),
         happened: happened.to_string(),
         fix: Some(fix.to_string()),
         docs: Some(
@@ -396,7 +474,7 @@ fn no_migration(happened: &str, fix: &str) -> Box<dyn std::error::Error> {
             crate::ui::style::Style::stderr()
         )
     );
-    AlreadyReported::new(1, format!("make:migration:auto: {happened}")).into()
+    AlreadyReported::new(1, format!("{title}: {happened}")).into()
 }
 
 #[path = "migration_auto.rs"]

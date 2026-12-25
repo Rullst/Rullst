@@ -3833,7 +3833,8 @@ while portability and semantic review remain the model author's responsibility.
   variants are emitted as single-quoted literals with doubled single quotes,
   and building the schema rejects such text when it contains a backslash
   (an escape character in MySQL/MariaDB's default SQL mode) or a control
-  character.
+  character. The `CHECK` of an `enum_col` ends its column definition, after
+  `NOT NULL`, `DEFAULT` and `UNIQUE`: MariaDB accepts no attribute after it.
 * Generated builders assemble bindings by emitted clause position (CTE,
   SELECT, JOIN, WHERE/HAVING, ORDER BY), not by the order in which fluent
   methods were called. Nested typed subqueries export that ordered binding
@@ -4699,7 +4700,9 @@ while portability and semantic review remain the model author's responsibility.
 * `where_similar`, L2, cosine and inner-product ordering validate column names,
   reject empty/non-finite vectors and invalid distances, and bind vector and
   distance values. ORDER BY bindings are assembled after WHERE bindings
-  regardless of builder call order.
+  regardless of builder call order. `where_similar` is only a condition: a
+  vector index applies to `order_by_*_distance`/`order_by_inner_product` with a
+  `limit()`, for the operator class of that ordering.
 * A digest-pinned PostgreSQL + pgvector container installs the extension, uses
   a typed vector model and proves L2 threshold/cosine ordering queries. The
   application still owns reviewed migrations, vector dimensions, embedding
@@ -6011,7 +6014,9 @@ provider](capital-custom-provider.md)); the
   `ChatBuilder::message` adds a message with its mark; the mark is not part of
   equality or of the serialized form. The service of `make:chat-session`
   checks the user's text before saving it, as written and with personal data
-  masked, and marks its history. It judges the `system` rows of its window the
+  masked, and marks its history: the newest 100 rows, with the newest 10
+  `system` rows before them when those are older, both read through the
+  index on `(session_id, id)` that its migration creates. It judges the `system` rows it sends the
   same way before it saves anything, so a refused one fails every turn. It does not judge replies; the page that shows
   them must not load remote content. `StatefulChat` of the crate does judge
   them, because the application would render them.
@@ -6079,7 +6084,9 @@ provider](capital-custom-provider.md)); the
 * Process observations sourced from `RadarSnapshot::collect()` and explicitly
   supplied local collectors; unsupported values remain unavailable.
 * Generated applications start the standalone Studio only in debug builds and
-  bind it to loopback. Its local capability verifies the direct loopback peer,
+  bind it to loopback. Since 13.1.0 `run_studio` prints its address once it
+  listens there, and the starters print none themselves. Its local capability
+  verifies the direct loopback peer,
   accepts only a local `Host` authority, requires same-origin `Origin` on unsafe
   methods, and rejects missing origins on mutations. Responses carry
   `Referrer-Policy: same-origin` so that browser form posts keep the real
@@ -6556,6 +6563,35 @@ rather than `Server`), which cannot tell a local request from a remote one;
 serve it with `into_make_service_with_connect_info::<SocketAddr>()` to apply
 the rule. Production, Staging and Test never
 mount the console; their behaviour is unchanged.
+
+### 11.4. Formatting and Checks of Generated Projects (13.1.0)
+
+* `auth`, `generate:models` and the `make:*` commands leave the Rust they wrote
+  under `src/`, `tests/` and an `--output` directory as `rustfmt` prints it.
+  A new or empty file is formatted. An existing file is formatted only when it
+  was formatted before the command; its line ending is kept when every line
+  ended with CRLF. The `pub mod` lines of the migrations and
+  `get_migrations()` in `src/migrations/mod.rs` are generated and formatted
+  again while both are as generated.
+* In an edited `src/migrations/mod.rs`, commands only append, and only a
+  migration that the file names nowhere, to a `get_migrations()` that is a
+  single `vec![...]` or `Ok(vec![...])`. Any other body leaves the file
+  unchanged, and a command whose new migration is then not registered ends with
+  an error that says what to add and where. Entries and `pub mod` lines of
+  deleted migrations are reported, not removed. A `mod.rs` that does not parse
+  stops a command that writes a migration before its first write.
+* The `make:migration` of `rullst_orm::schema::run_artisan_with_args` replaces
+  only a `mod.rs` that is as it wrote it; otherwise it writes the migration and
+  returns an error with the lines to add.
+* Without `rustfmt`, or when it fails, prints nothing or runs for more than 10
+  seconds, the files stay as rendered, the command says so once and succeeds.
+  `make:privacy` and `make:age-gate` format before they write, so there the
+  same problem is an error and nothing is written.
+* `cargo rullst doctor` reports unset `NEXUS_ADMIN_USERNAME` and
+  `NEXUS_ADMIN_PASSWORD` as a note when both are unset and the project's
+  environment is explicitly development or test, and as a warning otherwise.
+
+---
 
 ## 🔄 12. Assisted Framework Upgrade Contract
 

@@ -11,11 +11,12 @@ use crate::generators::{
     controller::create_new_controller,
     cors_jwt::{create_cors_middleware, create_jwt_middleware},
     db::run_project_db_command,
+    format_written,
     inspect::inspect_project,
     introspect::generate_models_from_db,
     mail::{MailableKind, create_new_mailable},
     middleware::create_new_middleware,
-    migration::create_new_migration,
+    migration::{self, create_new_migration},
     model::create_new_model,
     openapi::generate_openapi_spec,
     output_guard::{reject_existing, reject_symlink},
@@ -31,6 +32,99 @@ const REGENERATE_HINT: &str = "; move them aside to regenerate the template";
 
 /// Central command dispatcher. Routes each CLI command to its generator function.
 pub fn run_cli_command(command: &Commands) -> Result<(), Box<dyn std::error::Error>> {
+    // The Rust a generator writes is formatted before the project context,
+    // which records digests of the sources, is refreshed.
+    let migrations = Path::new("src/migrations");
+    if writes_migration(command) {
+        migration::require_readable()?;
+    }
+    let before = migration::migration_files(migrations).unwrap_or_default();
+    let refresh = if writes_rust(command) {
+        let output = match command {
+            Commands::GenerateModels { output, .. } => Some(Path::new(output)),
+            _ => None,
+        };
+        let refresh = format_written::after(output, || execute(command))?;
+        if needs_orm(command) {
+            crate::generators::orm_feature::hint("The generated code");
+        }
+        refresh
+    } else {
+        execute(command)?
+    };
+    // Keep the generated project context and ER diagram current after scaffolds;
+    // both refreshes are best effort and never replace hand-written files.
+    if refresh {
+        crate::generators::ai_context::refresh_after_scaffold();
+        crate::generators::diagram::refresh_after_scaffold();
+    }
+    if writes_rust(command) {
+        migration::require_registered(&before)?;
+    }
+    Ok(())
+}
+
+/// Whether `command` generates Rust in the current project.
+fn writes_rust(command: &Commands) -> bool {
+    matches!(
+        command,
+        Commands::Auth
+            | Commands::GenerateModels { .. }
+            | Commands::MakeBilling { .. }
+            | Commands::MakeChat
+            | Commands::MakeChatSession
+            | Commands::MakeController { .. }
+            | Commands::MakeCors
+            | Commands::MakeIot { .. }
+            | Commands::MakeJwt
+            | Commands::MakeMail { .. }
+            | Commands::MakeMailDunning { .. }
+            | Commands::MakeMailInvoice { .. }
+            | Commands::MakeMfa
+            | Commands::MakeMiddleware { .. }
+            | Commands::MakeMigration { .. }
+            | Commands::MakeMigrationAuto
+            | Commands::MakeModel { .. }
+            | Commands::MakeResource { .. }
+            | Commands::MakeScalar
+            | Commands::MakeWorker { .. }
+    )
+}
+
+/// Whether `command` may add a file to `src/migrations`.
+fn writes_migration(command: &Commands) -> bool {
+    matches!(
+        command,
+        Commands::Auth
+            | Commands::MakeBilling { .. }
+            | Commands::MakeChat
+            | Commands::MakeChatSession
+            | Commands::MakeMfa
+            | Commands::MakeMigration { .. }
+            | Commands::MakeMigrationAuto
+            | Commands::MakeModel {
+                migration: true,
+                ..
+            }
+            | Commands::MakeResource { .. }
+    )
+}
+
+/// Whether the code of `command` uses the ORM without the command enabling
+/// its feature, as `auth` and the chat and billing generators do.
+fn needs_orm(command: &Commands) -> bool {
+    matches!(
+        command,
+        Commands::GenerateModels { .. }
+            | Commands::MakeMigration { .. }
+            | Commands::MakeModel { .. }
+            | Commands::MakeResource { .. }
+    )
+}
+
+/// Runs the command; returns whether it wrote files the project context and
+/// ER diagram describe.
+fn execute(command: &Commands) -> Result<bool, Box<dyn std::error::Error>> {
     match command {
         Commands::New {
             name,
@@ -103,10 +197,7 @@ pub fn run_cli_command(command: &Commands) -> Result<(), Box<dyn std::error::Err
         }
         Commands::Auth => {
             // Nothing written (the scaffold already exists) refreshes nothing.
-            if scaffold_auth()? {
-                crate::generators::ai_context::refresh_after_scaffold();
-                crate::generators::diagram::refresh_after_scaffold();
-            }
+            return scaffold_auth();
         }
         Commands::MakeBilling { model } => {
             scaffold_billing_system(model)?;
@@ -311,21 +402,14 @@ pub fn run_cli_command(command: &Commands) -> Result<(), Box<dyn std::error::Err
         }
     }
 
-    // Keep the generated project context and ER diagram current after scaffolds;
-    // both refreshes are best effort and never replace hand-written files.
-    match command {
+    Ok(matches!(
+        command,
         Commands::MakeController { .. }
-        | Commands::MakeModel { .. }
-        | Commands::MakeMiddleware { .. }
-        | Commands::MakeWorker { .. }
-        | Commands::MakeBilling { .. }
-        | Commands::MakeCors
-        | Commands::MakeJwt => {
-            crate::generators::ai_context::refresh_after_scaffold();
-            crate::generators::diagram::refresh_after_scaffold();
-        }
-        _ => {}
-    }
-
-    Ok(())
+            | Commands::MakeModel { .. }
+            | Commands::MakeMiddleware { .. }
+            | Commands::MakeWorker { .. }
+            | Commands::MakeBilling { .. }
+            | Commands::MakeCors
+            | Commands::MakeJwt
+    ))
 }

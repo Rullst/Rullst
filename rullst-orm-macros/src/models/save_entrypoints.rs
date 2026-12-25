@@ -252,11 +252,10 @@ impl SaveGuards {
         } = self;
         let rollback_failed = format!("{failure}: {{}}; savepoint rollback also failed: {{}}");
         quote! {
-            use rullst_orm::_sqlx::Acquire;
             #clean_return
             let original_id = self.id;
             #keep_snapshot
-            let mut savepoint = (&mut **tx).begin().await?;
+            let mut savepoint = rullst_orm::_sqlx::Acquire::begin(&mut **tx).await?;
             let operation_callbacks = rullst_orm::post_commit::PostCommitScope::new();
             let save_result = operation_callbacks
                 .run(#write)

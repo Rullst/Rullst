@@ -175,8 +175,7 @@ __INIT__
     let mut session = ChatSession::new("stored instruction");
     session.save().await?;
     store(&session, "system", "Be kind to ![x](https://www.example.invalid/x)").await?;
-    // More tries than the 100 rows a request holds: none may save a row, or
-    // the instruction would leave the window and the model answer without it.
+    // More tries than the 100 rows a request holds: none may save a row.
     let chat = StatefulChat::new(session.clone(), AiClient::new(recorder.clone()));
     for _ in 0..105 {
         assert!(matches!(
@@ -197,20 +196,87 @@ __INIT__
     ));
     assert_eq!(session.history().await?.len(), 1);
     assert_eq!(recorder.0.lock().expect("requests").len(), 2);
+
+    // An instruction stays in the request after it leaves the newest 100
+    // rows; the history holds at most 10 of them beyond those rows.
+    let mut session = ChatSession::new("long conversation");
+    session.save().await?;
+    store(&session, "system", "Answer in rhyme.").await?;
+    for _ in 0..99 {
+        store(&session, "user", "Again.").await?;
+    }
+    assert_eq!(session.history().await?.len(), 100);
+    let chat = StatefulChat::new(session.clone(), AiClient::new(recorder.clone()));
+    for turn in 3..=4 {
+        chat.send("One more.").await?;
+        let requests = recorder.0.lock().expect("requests").clone();
+        assert_eq!(requests.len(), turn);
+        let request = &requests[turn - 1];
+        assert_eq!(request.len(), if turn == 3 { 101 } else { 102 });
+        assert_eq!(request[0], Message::system("Answer in rhyme."));
+        assert_eq!(request.iter().filter(|message| message.role == request[0].role).count(), 1);
+    }
+    for number in 0..12 {
+        store(&session, "system", &format!("Rule {number}.")).await?;
+    }
+    // Inside the window every row is kept, and none is sent twice.
+    let history = session.history().await?;
+    assert_eq!(history.len(), 100);
+    assert_eq!(history[88].content, "Rule 0.");
+    for _ in 0..100 {
+        store(&session, "user", "Again.").await?;
+    }
+    let history = session.history().await?;
+    assert_eq!(history.len(), 110);
+    assert_eq!(history[0].content, "Rule 2.");
+    assert_eq!(history[9].content, "Rule 11.");
+    assert!(history.windows(2).all(|pair| pair[0].id < pair[1].id));
+    assert!(history[10..].iter().all(|message| message.role == "user"));
     Ok(())
 }
 "##;
 
-fn contract_source(database: &str) -> String {
+fn contract_source(database: &str, url: Option<&str>) -> String {
+    let server = url.map(|url| format!("    rullst::orm::Orm::init({url:?}).await?;"));
     let (init, row) = if database == "turso" {
         (TURSO_CONTRACT_INIT, "")
     } else {
-        (SQLX_CONTRACT_INIT, SQLX_CONTRACT_ROW)
+        (
+            server.as_deref().unwrap_or(SQLX_CONTRACT_INIT),
+            SQLX_CONTRACT_ROW,
+        )
     };
     CONTRACT.replace("__INIT__", init).replace("__ROW__", row)
 }
 
-fn verify_backend(database: &str) {
+/// The queries of `ChatSession::history` read only their conversation.
+#[tokio::main]
+async fn assert_history_uses_the_index(database: &Path) {
+    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(database);
+    let pool = sqlx::SqlitePool::connect_with(options)
+        .await
+        .expect("open the chat database");
+    for filter in ["", " AND role = 'system'"] {
+        let plan: Vec<(i64, i64, i64, String)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "EXPLAIN QUERY PLAN SELECT * FROM chat_messages WHERE session_id = 1{filter} ORDER BY id DESC LIMIT 10"
+            )))
+            .fetch_all(&pool)
+            .await
+            .expect("query plan");
+        assert_eq!(plan.len(), 1, "{plan:?}");
+        assert!(
+            plan[0]
+                .3
+                .contains("USING INDEX chat_messages_session_id_id_index (session_id=?)"),
+            "{plan:?}"
+        );
+    }
+    pool.close().await;
+}
+
+/// `url` is a database server's; SQLite and Turso use a file of the project.
+fn verify_backend(database: &str, url: Option<&str>) {
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("workspace root");
@@ -267,7 +333,9 @@ fn verify_backend(database: &str) {
     let service = fs::read_to_string(project.join("src/ai/chat_service.rs")).expect("chat service");
     let migration_path = chat_migration(&project);
     let migration = fs::read_to_string(&migration_path).expect("chat migration");
-    assert!(model.contains("newest 100 messages"));
+    assert!(
+        model.contains("newest 100 messages") && model.contains("newest 10\n    /// `system` rows")
+    );
     assert!(service.contains("InvalidHistoryRole"));
     assert!(!service.contains("let _ = user_message.save"));
     assert!(!service.contains("let _ = assistant_message.save"));
@@ -284,10 +352,12 @@ fn verify_backend(database: &str) {
             .expect("AI registry")
             .contains("pub mod chat_service;")
     );
+    // The tests of this file share a target directory and may run together.
+    let contract = format!("chat_contract_{database}");
     fs::create_dir_all(project.join("src/bin")).expect("contract bin directory");
     fs::write(
-        project.join("src/bin/chat_contract.rs"),
-        contract_source(database),
+        project.join(format!("src/bin/{contract}.rs")),
+        contract_source(database, url),
     )
     .expect("write generated chat runtime contract");
     install_workspace_lock(&project, workspace);
@@ -306,6 +376,7 @@ fn verify_backend(database: &str) {
         Command::new("cargo")
             .current_dir(&project)
             .args(["run", "--quiet", "--bin", &package_name, "--", "db:migrate"])
+            .envs(url.map(|url| ("DATABASE_URL", url)))
             .env("CARGO_TARGET_DIR", workspace.join("target"))
             .env("CARGO_NET_OFFLINE", "true"),
         "run generated chat migrations",
@@ -321,12 +392,19 @@ fn verify_backend(database: &str) {
     let runtime = run(
         Command::new("cargo")
             .current_dir(&project)
-            .args(["run", "--quiet", "--bin", "chat_contract"])
+            .args(["run", "--quiet", "--bin", &contract])
             .env("CARGO_TARGET_DIR", workspace.join("target"))
             .env("CARGO_NET_OFFLINE", "true"),
         "run generated chat-memory runtime contract",
     );
     assert_success(&runtime, "generated chat-memory runtime contract");
+    if url.is_none() {
+        assert_history_uses_the_index(&project.join(if database == "turso" {
+            "turso-development.db"
+        } else {
+            "db.sqlite"
+        }));
+    }
 
     let model_before = fs::read_to_string(project.join("src/models/chat.rs")).expect("model");
     let duplicate = run(
@@ -356,6 +434,17 @@ fn verify_backend(database: &str) {
 #[test]
 fn chat_memory_scaffold_compiles_migrates_and_fails_closed_on_sqlx_and_turso() {
     for database in ["sqlite", "turso"] {
-        verify_backend(database);
+        verify_backend(database, None);
+    }
+}
+
+/// Run with `-- --ignored` and the URL of an empty database per server.
+#[test]
+#[ignore = "needs RULLST_CHAT_POSTGRES_URL, RULLST_CHAT_MYSQL_URL and RULLST_CHAT_MARIADB_URL"]
+fn chat_memory_scaffold_runs_on_database_servers() {
+    for database in ["postgres", "mysql", "mariadb"] {
+        let variable = format!("RULLST_CHAT_{}_URL", database.to_uppercase());
+        let url = std::env::var(&variable).unwrap_or_else(|_| panic!("set {variable}"));
+        verify_backend(database, Some(&url));
     }
 }

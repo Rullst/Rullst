@@ -11,6 +11,8 @@ pub(crate) mod portable;
 mod search;
 
 #[cfg(test)]
+mod listen_tests;
+#[cfg(test)]
 mod tests;
 
 pub use db::{TableQuery, ensure_pool_initialized, resolve_db_url};
@@ -18,6 +20,7 @@ pub use handlers::*;
 pub use layout::studio_layout;
 
 use axum::{Router, extract::DefaultBodyLimit};
+use std::io::Write as _;
 
 /// Raw Studio browser routes, without an authentication boundary.
 ///
@@ -182,14 +185,28 @@ impl IntoStudioPort for Option<u16> {
     }
 }
 
-/// Run Rullst Studio standalone dev server on specified port (default 5555)
+/// A listener on loopback `port`, and the address it has.
+async fn listen(port: u16) -> std::io::Result<(tokio::net::TcpListener, std::net::SocketAddr)> {
+    let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
+    let address = listener.local_addr()?;
+    Ok((listener, address))
+}
+
+/// Run Rullst Studio standalone dev server on specified port (default 5555).
+///
+/// Prints its address to stdout once it listens there, so a port in use or a
+/// refused configuration is only the returned error (since 13.1.0).
 pub async fn run_studio(
     port: impl IntoStudioPort,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let port_num = port.into_port();
     let app = crate::Studio::new().into_router(crate::LocalStudioAccess::loopback_only())?;
-    let addr = format!("127.0.0.1:{}", port_num);
-    let listener = tokio::net::TcpListener::bind(&addr).await?;
+    let (listener, address) = listen(port_num).await?;
+    // Not `println!`, which panics when stdout is closed.
+    let _ = writeln!(
+        std::io::stdout(),
+        "📊 Rullst Studio running on http://{address}"
+    );
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),

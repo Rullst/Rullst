@@ -973,6 +973,21 @@ replaced. Likewise, `.llms.txt` and `.rullst/context-map.json` are refreshed
 only in a project that has them (`cargo rullst new` writes them). Review the
 diff and run `cargo check` after scaffolding.
 
+Since 13.1.0, the Rust that `auth`, `generate:models` and the `make:*` commands
+write is formatted with the installed `rustfmt`, so a project that passed
+`cargo fmt --check` still passes it right after the command. A file the project
+already had is formatted only when it was formatted before the command;
+otherwise the command adds its lines and leaves the layout alone. A file whose
+lines end with CRLF keeps that ending. Without
+`rustfmt` the files are written as rendered and the command says so.
+
+`auth` and the generators for chat, billing, mail, workers and IoT enable the
+`rullst` features their code needs. `make:model`, `make:resource`,
+`make:migration` and `generate:models` do not choose a database driver for you:
+in a project without the `orm` feature (a `--no-database` starter, for example)
+they write the files and, since 13.1.0, name the features to add. The `db:*`
+commands print the same hint before they run the application.
+
 ### The Rullst version check
 
 The CLI generates code for its own minor release: the 13.1 CLI writes
@@ -1130,8 +1145,10 @@ cargo rullst db:migrate
 ```
 
 Save the generated `ChatSession` before constructing `StatefulChat`. Each
-service instance serializes concurrent sends, restores at most the newest 100
-messages in chronological order, checks the user message with the AI guardrail,
+service instance serializes concurrent sends, restores the newest 100
+messages in chronological order (since 13.1.0 with the newest 10 `system` rows
+before them when those are older, so 110 rows at most; the migration creates
+the index on `(session_id, id)` that both queries use), checks the user message with the AI guardrail,
 persists it before provider dispatch and persists the assistant response only
 after success. A message this check refuses is returned as an error and not
 persisted; an earlier user or assistant message that the guardrail refuses when
@@ -1194,9 +1211,21 @@ fallible typed migration registry. The name is lowercased with `-` mapped to
 `add_index.v2`, are rejected. Regenerating `src/migrations/mod.rs` fails, naming
 the file, when an `m*.rs` file there is not a valid Rust module name. The
 generators that add migrations (`make:migration`, `make:model --migration`,
-`auth`, `make:mfa`, `make:oauth`, ...) rewrite only the `pub mod m...;` lines
-and `get_migrations()` of that file; the project's own items there, such as
-`pub mod seeds;`, are kept.
+`auth`, `make:mfa`, `make:oauth`, ...) generate the `pub mod m...;` lines and
+`get_migrations()` of that file again while both are as they wrote them; the
+project's own items there, such as `pub mod seeds;`, are kept.
+
+Once the project edited those lines or that function, the commands only append.
+A migration that the file names nowhere goes to the end of the list, when
+`get_migrations()` is one `vec![...]` or `Ok(vec![...])`, and to the end of the
+`pub mod` lines. Nothing there is changed or removed: the command prints what is
+left to do by hand, such as the lines of a migration whose file is gone, or a
+migration that the file names outside `get_migrations()`. With any other
+`get_migrations()`, for example one that also calls
+`all.extend(plugin::migrations())`, the file is left unchanged: the command
+writes its other files, then fails with the code to add and the place for it.
+Do not run it again then; follow the steps. When `mod.rs` has a syntax error,
+the command stops before it writes anything.
 
 ### `cargo rullst make:migration:auto`
 Takes no arguments and compares the `#[derive(Orm)]` models under `src/`
@@ -2773,7 +2802,10 @@ rebuild it, `cargo rullst dev` and `cargo rullst build` do.
 
 #### Doctor: config and .env
 Whether `.env` parses, which keys listed in `.env.example` are set neither in
-`.env` nor in the process environment (names only), and the environment
+`.env` nor in the process environment (names only; since 13.1.0 a project
+whose environment is set to development or test gets a note instead of a
+warning for `NEXUS_ADMIN_USERNAME` and `NEXUS_ADMIN_PASSWORD` when neither is
+set, because a debug build opens Nexus to loopback without them), and the environment
 `Server` selects: the process `RULLST_ENV`, the process `APP_ENV`, the same
 two in `.env`, then `[app].env` of `Rullst.toml` (✗ for a name Rullst does
 not know, such as `live`; ! when none is set and

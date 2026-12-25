@@ -150,7 +150,7 @@ fn every_blueprint_variant_has_safe_paths_valid_rust_and_valid_manifest() {
                             }
                             assert!(
                                 rust_sources.contains(
-                                    "#[cfg(debug_assertions)]\n    {\n        rullst::runtime::spawn"
+                                    "#[cfg(debug_assertions)]\n    rullst::runtime::spawn(async {"
                                 ) && rust_sources.contains("run_studio(5555)"),
                                 "{case}: Studio must be a debug-build-only local service"
                             );

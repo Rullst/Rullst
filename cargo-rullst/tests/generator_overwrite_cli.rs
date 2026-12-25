@@ -483,3 +483,99 @@ fn account_scaffolds_refuse_projects_without_a_migration_runner() {
         assert!(!source.contains("rullst_orm"), "{source}");
     }
 }
+
+/// A `get_migrations()` that is the project's own code is never replaced: each
+/// command writes its files, then fails with the lines to add.
+#[test]
+fn commands_leave_an_own_get_migrations_alone_and_name_the_missing_lines() {
+    const INDEX: &str = "src/migrations/mod.rs";
+    for ending in ["\n", "\r\n"] {
+        let project = Project::with_migration_runner();
+        fs::create_dir_all(project.path("src/migrations")).expect("migrations");
+        fs::write(project.path("src/migrations/plugin.rs"), "").expect("plugin");
+        let own = "pub mod plugin;\n\npub fn get_migrations() -> Vec<Box<dyn rullst::db::schema::Migration>> {\n    let mut all = vec![];\n    all.extend(plugin::migrations());\n    all\n}\n".replace('\n', ending);
+        fs::write(project.path(INDEX), &own).expect("own index");
+        for (command, suffixes) in [
+            (&["make:migration", "add_index"][..], &["_add_index.rs"][..]),
+            (
+                &["make:model", "Post", "--migration"],
+                &["_create_posts.rs"],
+            ),
+            (
+                &["auth"],
+                &[
+                    "_create_users_table.rs",
+                    "_create_password_reset_tokens_table.rs",
+                    "_create_rullst_auth_sessions_table.rs",
+                ],
+            ),
+            (&["make:mfa"], &["_create_user_mfa_factors_table.rs"]),
+            (&["make:chat"], &["_create_realtime_chat_tables.rs"]),
+        ] {
+            let message = project.fails(command);
+            assert_eq!(project.read(INDEX), own, "{command:?}");
+            for suffix in suffixes {
+                let written = project.migrations_ending_with(suffix);
+                assert_eq!(written.len(), 1, "{command:?}: {suffix}");
+                let module = written[0]
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .expect("migration name");
+                for step in [
+                    format!("Box::new({module}::MigrationImpl)"),
+                    format!("pub mod {module};"),
+                ] {
+                    assert!(message.contains(&step), "{command:?}: {step}\n{message}");
+                }
+            }
+        }
+        // The whole command ran, and one without a migration succeeds.
+        assert!(project.read("src/controllers/mod.rs").contains("mfa"));
+        project.succeeds(&["make:controller", "Post"]);
+    }
+}
+
+/// A `mod.rs` that does not parse stops a command before its first write.
+#[test]
+fn commands_write_nothing_beside_a_migration_index_with_a_syntax_error() {
+    let project = Project::with_migration_runner();
+    project.succeeds(&["auth"]);
+    let index = project.path("src/migrations/mod.rs");
+    let broken = format!("{}pub mod seeds\n", project.read("src/migrations/mod.rs"));
+    fs::write(&index, &broken).expect("broken index");
+    let sources = || {
+        [
+            "src",
+            "src/migrations",
+            "src/models",
+            "src/controllers",
+            "src/pages",
+        ]
+        .into_iter()
+        .flat_map(|directory| fs::read_dir(project.path(directory)).expect(directory))
+        .map(|entry| entry.expect("source entry").path())
+        .map(|path| (fs::read_to_string(&path).unwrap_or_default(), path))
+        .collect::<std::collections::BTreeSet<_>>()
+    };
+    let before = sources();
+    for command in [
+        &["make:migration", "add_index"][..],
+        &["make:model", "Post", "--migration"],
+        &["make:resource", "Post"],
+        &["auth"],
+        &["make:mfa"],
+        &["make:oauth", "google"],
+        &["make:billing"],
+        &["make:chat"],
+        &["make:chat-session"],
+        &["make:migration:auto"],
+    ] {
+        let message = project.fails(command);
+        assert!(
+            message.contains("nothing was written"),
+            "{command:?}: {message}"
+        );
+        assert_eq!(sources(), before, "{command:?}");
+    }
+    project.succeeds(&["make:controller", "Post"]);
+}

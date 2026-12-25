@@ -122,10 +122,14 @@ fn run_command(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
     } else if let Some(ui) = matches.subcommand_matches("ui") {
         generators::components::run(ui)?;
     } else if let Some(pwa) = matches.subcommand_matches("make:pwa") {
-        generators::pwa::run(pwa)?;
+        generators::format_written::after(None, || generators::pwa::run(pwa))?;
     } else if let Some(oauth) = matches.subcommand_matches("make:oauth") {
-        generators::oauth::run(oauth)?;
+        generators::migration::require_readable()?;
+        let migrations = std::path::Path::new("src/migrations");
+        let before = generators::migration::migration_files(migrations).unwrap_or_default();
+        generators::format_written::after(None, || generators::oauth::run(oauth))?;
         generators::ai_context::refresh_after_scaffold();
+        generators::migration::require_registered(&before)?;
     } else if let Some(update) = matches.subcommand_matches("update") {
         update::run(update)?;
     } else if let Some(tour) = matches.subcommand_matches("tour") {
