@@ -196,6 +196,9 @@ fn values_an_svg_animation_writes_into_a_link_are_guarded() {
             "{script:?}"
         );
     }
+    // A template whose only animated value is conditional has the guard too.
+    let script = Some(SCRIPT);
+    assert_eq!(html! { <set to?={script} /> }, "<set to=\"#\"></set>");
     // Every other animated value is written as it is.
     for kept in [
         "0;0.5;1",
