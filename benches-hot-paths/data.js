@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798182504919,
+  "lastUpdate": 1798185916047,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst 13.1 Hot Paths Benchmark": [
@@ -17271,6 +17271,300 @@ window.BENCHMARK_DATA = {
             "name": "security_stack/browser_form/13.1",
             "value": 7147,
             "range": "± 59",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "38aaf315360c10f2822575a6d97f6281d25eedc3",
+          "message": "fix(core): accept phrases with a plus sign and read a lone percent once (#1163)\n\n* perf(core): read a text once when a percent sign decodes nothing\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): accept a plus sign between words that no database can run\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(security): state how the WAF rules read a plus sign\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): read one more keyword of the WAF prose rule without conclusions\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(core): keep the crafted WAF benchmark bodies on the second decoding pass\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T04:39:11-03:00",
+          "tree_id": "8adf73d617b593476e72c3d657c2c24076b58ac0",
+          "url": "https://github.com/Rullst/Rullst/commit/38aaf315360c10f2822575a6d97f6281d25eedc3"
+        },
+        "date": 1798185908242,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "reference/fnv_table_1mib",
+            "value": 1088452,
+            "range": "± 2852",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reference/ascii_lowercase_1mib",
+            "value": 39209,
+            "range": "± 329",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/13.0",
+            "value": 2450,
+            "range": "± 19",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/13.1",
+            "value": 2626,
+            "range": "± 89",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/no_waf",
+            "value": 1116,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_96kib/13.0",
+            "value": 696504,
+            "range": "± 32159",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_96kib/13.1",
+            "value": 702492,
+            "range": "± 15821",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_96kib/13.0",
+            "value": 1534313,
+            "range": "± 35306",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_96kib/13.1",
+            "value": 4586586,
+            "range": "± 45003",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_1mib/13.0",
+            "value": 6939524,
+            "range": "± 63793",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_1mib/13.1",
+            "value": 7626435,
+            "range": "± 38604",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib/13.0",
+            "value": 15873506,
+            "range": "± 62616",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib/13.1",
+            "value": 48210061,
+            "range": "± 120694",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_s/13.0",
+            "value": 16455557,
+            "range": "± 71799",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_s/13.1",
+            "value": 49922610,
+            "range": "± 150705",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_worst/13.0",
+            "value": 35474997,
+            "range": "± 38327",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_worst/13.1",
+            "value": 227346464,
+            "range": "± 705275",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_concurrent/8x_crafted_text_1mib/13.0",
+            "value": 62356782,
+            "range": "± 749551",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_concurrent/8x_crafted_text_1mib/13.1",
+            "value": 189576117,
+            "range": "± 1799736",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf/generate_csrf_token",
+            "value": 102,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf/mask_csrf_token",
+            "value": 93,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csp_nonce/generate",
+            "value": 38,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csp_nonce/get_or_insert_and_read",
+            "value": 93,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reference/rng_base64_64b",
+            "value": 68,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/text_mint",
+            "value": 1454,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/text_cookie",
+            "value": 1320,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/post_verify",
+            "value": 1578,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/no_layers",
+            "value": 493,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/13.0",
+            "value": 2757,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/13.1",
+            "value": 2262,
+            "range": "± 51",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/no_layers",
+            "value": 555,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/13.0",
+            "value": 2923,
+            "range": "± 16",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/13.1",
+            "value": 2510,
+            "range": "± 17",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/no_layers",
+            "value": 580,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/13.0",
+            "value": 3031,
+            "range": "± 16",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/13.1",
+            "value": 2604,
+            "range": "± 19",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/no_layers",
+            "value": 654,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/13.0",
+            "value": 3217,
+            "range": "± 16",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/13.1",
+            "value": 2686,
+            "range": "± 18",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/no_layers",
+            "value": 961,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/13.0",
+            "value": 5016,
+            "range": "± 22",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/13.1",
+            "value": 4694,
+            "range": "± 25",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/no_layers",
+            "value": 1190,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/13.0",
+            "value": 6755,
+            "range": "± 32",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/13.1",
+            "value": 6604,
+            "range": "± 37",
             "unit": "ns/iter"
           }
         ]
