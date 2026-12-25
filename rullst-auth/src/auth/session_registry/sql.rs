@@ -236,6 +236,21 @@ fn confirmed(deleted: Option<u64>) -> Result<u64, SessionRegistryError> {
     })
 }
 
+/// The query that counts what `statement`, a `DELETE`, left: only for a
+/// database that `confirms_none`, after a `DELETE` of no rows. It is a locking
+/// read, which sees what the `DELETE` would delete now, also inside a caller's
+/// transaction with an older snapshot.
+fn count_of_left(statement: &str, confirms_none: bool, deleted: u64) -> Option<String> {
+    let rows = statement.strip_prefix("DELETE ")?;
+    (confirms_none && deleted == 0).then(|| format!("SELECT COUNT(*) {rows} FOR UPDATE"))
+}
+
+/// What a `DELETE` of no rows did when `left` sessions are stored after it:
+/// zero deleted, or `None` when it should have deleted some.
+fn deleted_none(left: i64) -> Option<u64> {
+    (left == 0).then_some(0)
+}
+
 /// The generic implementation, instantiated by each database's `Backend`.
 pub(crate) struct Ops<DB>(PhantomData<DB>);
 
@@ -463,22 +478,17 @@ where
             None => query,
         };
         let deleted = DB::rows_affected(&query.execute(&mut *connection).await?);
-        let Some(rows) = statement
-            .strip_prefix("DELETE ")
-            .filter(|_| DB::CONFIRMS_NONE && deleted == 0)
-        else {
+        let Some(left) = count_of_left(statement, DB::CONFIRMS_NONE, deleted) else {
             return Ok(Some(deleted));
         };
-        // A locking read sees what the DELETE would delete now, also inside a
-        // caller's transaction with an older snapshot.
-        let left = sqlx::AssertSqlSafe(format!("SELECT COUNT(*) {rows} FOR UPDATE"));
+        let left = sqlx::AssertSqlSafe(left);
         let query = sqlx::query_as::<DB, (i64,)>(left).bind(user_id);
         let query = match text {
             Some(text) => query.bind(text.to_owned()),
             None => query,
         };
         let (left,) = query.fetch_one(connection).await?;
-        Ok((left == 0).then_some(0))
+        Ok(deleted_none(left))
     }
 
     pub(crate) async fn delete_token(
@@ -701,3 +711,26 @@ macro_rules! backend {
     };
 }
 pub(crate) use backend;
+
+#[cfg(test)]
+mod tests {
+    use super::{count_of_left, deleted_none};
+
+    #[test]
+    fn only_a_delete_of_no_rows_is_looked_after() {
+        let delete = "DELETE FROM sessions WHERE user_id = ?";
+        assert_eq!(
+            count_of_left(delete, true, 0).as_deref(),
+            Some("SELECT COUNT(*) FROM sessions WHERE user_id = ? FOR UPDATE")
+        );
+        assert_eq!(count_of_left(delete, true, 1), None);
+        assert_eq!(count_of_left(delete, false, 0), None);
+        assert_eq!(count_of_left("UPDATE sessions", true, 0), None);
+    }
+
+    #[test]
+    fn sessions_left_by_a_delete_of_no_rows_are_not_zero_deleted() {
+        assert_eq!(deleted_none(0), Some(0));
+        assert_eq!(deleted_none(2), None);
+    }
+}
