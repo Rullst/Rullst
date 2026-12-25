@@ -1,7 +1,12 @@
 //! Token-bucket rate limiting and its Axum middleware.
 
 use super::{RateLimitConfig, RateLimiter, TokenBucket, buckets};
-use axum::{extract::Request, http::StatusCode, middleware::Next, response::Response};
+use axum::{
+    extract::Request,
+    http::{HeaderValue, StatusCode, header},
+    middleware::Next,
+    response::Response,
+};
 use dashmap::DashMap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
@@ -13,6 +18,19 @@ pub(super) fn refill_token_count(
     config: &RateLimitConfig,
 ) -> f64 {
     (current_tokens + elapsed_secs * config.refill_rate).min(config.max_tokens)
+}
+
+/// Longest `Retry-After` sent (68 years); a longer wait counts as never.
+const MAX_RETRY_AFTER_SECONDS: f64 = i32::MAX as f64;
+
+/// The whole seconds, at least 1, until a bucket holding `tokens` (fewer than
+/// one) has a full one, or `None` when it never will: it does not refill, or
+/// holds less than one token when full.
+pub(super) fn seconds_until_token(tokens: f64, config: &RateLimitConfig) -> Option<u64> {
+    let seconds = ((1.0 - tokens) / config.refill_rate).ceil();
+    // `contains` is false for the NaN of a setting that is not a number.
+    let ever = config.max_tokens >= 1.0 && (0.0..=MAX_RETRY_AFTER_SECONDS).contains(&seconds);
+    ever.then_some((seconds as u64).max(1))
 }
 
 impl RateLimiter {
@@ -48,6 +66,12 @@ impl RateLimiter {
     /// token, say) cannot make each of the at most 100,000 buckets hold an
     /// attacker-sized key.
     pub fn check_and_consume(&self, key: &str) -> bool {
+        self.take_token(key).is_ok()
+    }
+
+    /// [`Self::check_and_consume`]; a refusal carries the whole seconds
+    /// until `key` has a token again, or `None` when it never will.
+    fn take_token(&self, key: &str) -> Result<(), Option<u64>> {
         let now = Instant::now();
         let key = buckets::bounded_bucket_key(key);
         if !self.buckets.contains_key(key.as_ref()) {
@@ -67,9 +91,9 @@ impl RateLimiter {
 
         if entry.tokens >= 1.0 {
             entry.tokens -= 1.0;
-            true
+            Ok(())
         } else {
-            false
+            Err(seconds_until_token(entry.tokens, &self.config))
         }
     }
 
@@ -102,6 +126,11 @@ pub fn default_key_extractor(req: &Request) -> String {
 }
 
 /// Native Axum middleware enforcing rate limiting.
+///
+/// A refused request gets `429` with, since 13.1.0, `Retry-After`: the whole
+/// seconds until its key has a token again, which another request with the
+/// same key may take first. The header is left out when the key never gets
+/// one (a limit without refill, or of less than one token).
 pub async fn rate_limit_middleware(limiter: RateLimiter, req: Request, next: Next) -> Response {
     match limiter.refusal(&req) {
         Some(refusal) => refusal,
@@ -112,36 +141,34 @@ pub async fn rate_limit_middleware(limiter: RateLimiter, req: Request, next: Nex
 impl RateLimiter {
     /// The `429` for `req` when its key has no token left, or `None` when
     /// the request takes one: the decision of [`rate_limit_middleware`],
-    /// with the same key.
+    /// with the same key. Its `Retry-After` is when the key has a token
+    /// again; there is none when it never will.
     pub(crate) fn refusal(&self, req: &Request) -> Option<Response> {
         let key = (self.key_extractor)(req);
-        if self.check_and_consume(&key) {
-            return None;
-        }
-        Some(too_many_requests())
+        self.take_token(&key).err().map(too_many_requests)
     }
 }
 
 /// The limiter's refusal, which the access log names
 /// ([`crate::server::Refusal`]).
-fn too_many_requests() -> Response {
-    crate::server::refused(
-        match Response::builder()
-            .status(StatusCode::TOO_MANY_REQUESTS)
-            .header(
-                axum::http::header::CONTENT_TYPE,
-                "text/plain; charset=utf-8",
-            )
-            .body(axum::body::Body::from(
-                "Rate limit exceeded. Please try again later.",
-            )) {
-            Ok(res) => res,
-            Err(_) => {
-                let mut res = Response::new(axum::body::Body::empty());
-                *res.status_mut() = StatusCode::TOO_MANY_REQUESTS;
-                res
-            }
-        },
-        crate::server::Refusal::RATE_LIMIT,
-    )
+fn too_many_requests(retry_after: Option<u64>) -> Response {
+    let mut response = match Response::builder()
+        .status(StatusCode::TOO_MANY_REQUESTS)
+        .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
+        .body(axum::body::Body::from(
+            "Rate limit exceeded. Please try again later.",
+        )) {
+        Ok(res) => res,
+        Err(_) => {
+            let mut res = Response::new(axum::body::Body::empty());
+            *res.status_mut() = StatusCode::TOO_MANY_REQUESTS;
+            res
+        }
+    };
+    if let Some(seconds) = retry_after {
+        response
+            .headers_mut()
+            .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+    }
+    crate::server::refused(response, crate::server::Refusal::RATE_LIMIT)
 }

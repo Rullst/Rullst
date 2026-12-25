@@ -134,7 +134,7 @@ pub fn load_dylib_router(
 
     // Serve static files from "static" directory if it exists
     if std::path::Path::new("static").exists() {
-        axum_router = super::static_cache::mount_static_assets(axum_router);
+        axum_router = super::static_cache::mount_static_assets(axum_router, None);
     }
 
     // Attach development explain / console routes

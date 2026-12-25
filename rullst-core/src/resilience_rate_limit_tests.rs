@@ -234,3 +234,85 @@ fn long_bucket_keys_use_the_sha256_known_answer() {
         "\0sha256:cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
     );
 }
+
+#[test]
+fn retry_after_follows_the_tokens_and_the_refill_rate() {
+    let wait = |tokens: f64, max_tokens: f64, refill_rate: f64| {
+        super::rate_limit::seconds_until_token(
+            tokens,
+            &RateLimitConfig::new(max_tokens, refill_rate),
+        )
+    };
+    for (tokens, refill_rate, seconds) in [
+        (0.0, 1.0, 1),
+        (0.0, 0.5, 2),
+        (0.5, 0.1, 5),
+        // A part of a second counts as a whole one.
+        (0.0, 0.4, 3),
+        (0.999, 100.0, 1),
+        (0.0, 0.001, 1_000),
+        (0.0, 1.0 / 60.0, 60),
+        (0.0, 1.0 / 2_147_483_647.0, 2_147_483_647),
+    ] {
+        assert_eq!(
+            wait(tokens, 1.0, refill_rate),
+            Some(seconds),
+            "{tokens} {refill_rate}"
+        );
+    }
+    // Buckets that never hold a token again.
+    for (max_tokens, refill_rate) in [
+        (1.0, 0.0),
+        (1.0, -1.0),
+        (1.0, f64::NAN),
+        (1.0, 1.0 / 4_294_967_296.0),
+        (0.9, 1.0),
+        (0.0, 0.0),
+        (f64::NAN, 1.0),
+    ] {
+        assert_eq!(
+            wait(0.0, max_tokens, refill_rate),
+            None,
+            "{max_tokens} {refill_rate}"
+        );
+    }
+}
+
+/// The `Retry-After` of the refusal of a request, if it is refused.
+fn refused_after(limiter: &RateLimiter, ip: &str) -> Option<Option<String>> {
+    limiter.refusal(&peer_request(ip)).map(|response| {
+        assert_eq!(response.status(), axum::http::StatusCode::TOO_MANY_REQUESTS);
+        response
+            .headers()
+            .get(axum::http::header::RETRY_AFTER)
+            .map(|seconds| seconds.to_str().unwrap().to_string())
+    })
+}
+
+#[test]
+fn a_refusal_says_when_its_own_key_has_a_token_again() {
+    let limiter = RateLimiter::new(RateLimitConfig::new(2.0, 0.05));
+    let seconds = |text: &str| Some(Some(text.to_string()));
+    assert_eq!(refused_after(&limiter, "192.0.2.7"), None);
+    assert_eq!(refused_after(&limiter, "192.0.2.7"), None);
+    assert_eq!(refused_after(&limiter, "192.0.2.7"), seconds("20"));
+    // Another key's bucket is further along.
+    assert_eq!(refused_after(&limiter, "192.0.2.8"), None);
+    limiter.buckets.get_mut("192.0.2.8").unwrap().tokens = 0.75;
+    assert_eq!(refused_after(&limiter, "192.0.2.8"), seconds("5"));
+
+    let closed = RateLimiter::new(RateLimitConfig::new(0.0, 1.0));
+    assert_eq!(refused_after(&closed, "192.0.2.7"), Some(None));
+}
+
+#[test]
+fn a_client_that_waits_as_told_is_admitted() {
+    let limiter = RateLimiter::new(RateLimitConfig::new(1.0, 1.25));
+    assert_eq!(refused_after(&limiter, "192.0.2.7"), None);
+    assert_eq!(
+        refused_after(&limiter, "192.0.2.7"),
+        Some(Some("1".to_string()))
+    );
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(refused_after(&limiter, "192.0.2.7"), None);
+}

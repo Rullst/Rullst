@@ -210,6 +210,8 @@ fn rules_carry_the_release_of_their_change() {
             "V13-CREDENTIAL-NETWORK-LIMIT",
             // Generated limits that parallel requests could pass.
             "V13-MFA-ATTEMPT-LIMIT",
+            // Sessions could use up the codes of the owner's sign-in.
+            "V13-MFA-STEP-UP-SHARE",
             "V13-PASSWORD-RESET-COOLDOWN",
         ]
     );

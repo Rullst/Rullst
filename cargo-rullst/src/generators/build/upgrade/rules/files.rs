@@ -47,7 +47,7 @@ use features::{
 #[cfg(test)]
 pub(super) use generated_limits::{age_controller_line, auth_controller_line, oauth_flow_line};
 #[cfg(test)]
-pub(super) use generated_statements::{mfa_challenge_line, password_reset_line};
+pub(super) use generated_statements::{mfa_challenge_line, mfa_step_up_line, password_reset_line};
 #[cfg(test)]
 pub(super) use minor_13_1::{
     advisory_ignore_lines, env_mail_driver_lines, old_libsqlite3_lock_lines, requirement_below_fix,
@@ -626,6 +626,10 @@ pub(super) fn project_findings(
         if let Some(line) = generated_statements::mfa_attempts_read_first(package) {
             let challenge = package.join(generated_statements::MFA_CHALLENGE);
             findings.push(finding(&MFA_ATTEMPT_LIMIT, challenge, line));
+        }
+        if let Some(line) = generated_statements::mfa_step_up_without_share(package) {
+            let challenge = package.join(generated_statements::MFA_CHALLENGE);
+            findings.push(finding(&MFA_STEP_UP_SHARE, challenge, line));
         }
         if let Some(line) = generated_statements::reset_cooldown_read_first(package) {
             let model = package.join(generated_statements::PASSWORD_RESET);

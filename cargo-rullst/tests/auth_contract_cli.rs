@@ -92,8 +92,17 @@ fn generated_code_compiles_against_the_authentication_contract() {
             fs::write(&path, moved).unwrap();
         }
     }
+    // With a session epoch, as the CLI reference describes.
     let contract = include_str!("../src/generators/auth_contract/reference.rs.template")
-        .replace("crate::models::user::User", "crate::models::account::User");
+        .replace("crate::models::user::User", "crate::models::account::User")
+        .replace(
+            "    pub id: i32,\n",
+            "    pub id: i32,\n    pub session_epoch: i64,\n",
+        )
+        .replace(
+            "            id: user.id,\n",
+            "            id: user.id,\n            session_epoch: user.session_epoch,\n",
+        );
     fs::write(root.join("src/auth_contract.rs"), contract).unwrap();
     let main = fs::read_to_string(root.join("src/main.rs")).unwrap();
     fs::write(
@@ -131,6 +140,15 @@ fn generated_code_compiles_against_the_authentication_contract() {
     );
     let flow = fs::read_to_string(root.join("src/controllers/oauth/mod.rs")).unwrap();
     assert!(flow.contains("crate::controllers::mfa::second_step(user.id, next)"));
+
+    let adapter = root.join("src/controllers/mfa/account.rs");
+    let source = fs::read_to_string(&adapter).unwrap();
+    assert_eq!(source.matches("epoch: 0,").count(), 1);
+    fs::write(
+        &adapter,
+        source.replace("epoch: 0,", "epoch: account.session_epoch,"),
+    )
+    .unwrap();
 
     let privacy_source = workspace.join("rullst-privacy");
     let privacy = success(rullst(

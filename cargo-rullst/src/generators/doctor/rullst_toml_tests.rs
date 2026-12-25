@@ -108,7 +108,7 @@ fn unknown_server_keys_and_an_ineffective_single_statement_save_warn() {
             (
                 "config.server_keys",
                 Status::Warn,
-                "app/Rullst.toml: `max_connection`, `port` are not a setting Rullst knows; Server ignores it with a warning"
+                "app/Rullst.toml: `max_connection`, `port` are not settings Rullst knows; Server ignores them with a warning"
                     .to_string()
             ),
             (
@@ -125,6 +125,38 @@ fn unknown_server_keys_and_an_ineffective_single_statement_save_warn() {
         "Rullst.toml: `port` is not a setting Rullst knows; Server ignores it with a warning"
     );
     assert_eq!(one.len(), 2);
+}
+
+#[test]
+fn unknown_database_and_security_keys_warn_for_their_table() {
+    let found = file_checks(
+        FILE,
+        ConfigText::Text(
+            "[database]\nquery_timeout_secs = 5\n[security]\ncsp_policy = \"\"\nhsts = true\n"
+                .to_string(),
+        ),
+    );
+    assert_eq!(
+        summary(&found),
+        [
+            (ID, Status::Pass, "Rullst.toml: valid".to_string()),
+            (
+                "config.database_keys",
+                Status::Warn,
+                "Rullst.toml: `query_timeout_secs` is not a setting Rullst knows; Server ignores it with a warning"
+                    .to_string()
+            ),
+            (
+                "config.security_keys",
+                Status::Warn,
+                "Rullst.toml: `csp_policy`, `hsts` are not settings Rullst knows; Server ignores them with a warning"
+                    .to_string()
+            ),
+        ]
+    );
+    for (check, table) in found[1..].iter().zip(["[database]", "[security]"]) {
+        assert!(check.fix.as_deref().unwrap().contains(table));
+    }
 }
 
 #[test]

@@ -5,6 +5,7 @@ mod access_log;
 mod behavior;
 mod csrf_static;
 mod database_validation;
+mod known_keys;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod project_setting;
 mod security_validation;
@@ -13,6 +14,8 @@ mod waf_exemptions;
 
 pub use access_log::AccessLogPaths;
 pub use behavior::BehaviorVersion;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use known_keys::unknown_keys;
 pub use server_limits::ServerConfig;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use server_limits::{MAX_CONNECTIONS, MAX_TIMEOUT, file_max_connections, file_timeout};
@@ -197,6 +200,9 @@ pub struct AppConfig {
 #[non_exhaustive]
 /// Database connection configuration.
 ///
+/// A key of `[database]` not listed here is ignored, and `Server` logs a
+/// warning naming it at start-up ([`DatabaseConfig::unknown_keys`]).
+///
 /// `Debug` prints only the URL scheme (for example `postgres://<redacted>`),
 /// never credentials, host, path or query parameters.
 pub struct DatabaseConfig {
@@ -265,6 +271,9 @@ pub(crate) fn redacted_url(url: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[non_exhaustive]
 /// Configuration options for application security layers.
+///
+/// A key of `[security]` not listed here is ignored, and `Server` logs a
+/// warning naming it at start-up ([`SecurityConfig::unknown_keys`]).
 pub struct SecurityConfig {
     /// SameSite policy for the CSRF cookie ("Lax", "Strict", or "None").
     #[serde(default = "default_same_site")]

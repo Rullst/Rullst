@@ -36,7 +36,7 @@ pub fn page(cx: &Context, proof: Markup, summary: Markup) -> Markup {
             <body>
                 <a class="skip-link" href="#main">"Skip to content"</a>" "
                 <div class="ambient-scene" aria-hidden="true"><span></span><span></span><span></span></div>
-                <aside class="release-banner" aria-label="Rullst release status"><span class="status-dot" aria-hidden="true"></span>" "<strong>"Rullst 13.1.0-rc.1"</strong>" "<span>"The release candidate for 13.1, published on 17 December 2026, fixes ten security advisories that affect 13.0.0 and earlier, so it is the version to install. 13.0.0 (4 December 2026) is the latest stable release. v12 reached end of life on 16 October 2026."</span>" "<a href="/Rullst/book/compatibility-policy.html#source-branches">"Release status ↗"</a></aside>
+                <aside class="release-banner" aria-label="Rullst release status"><span class="status-dot" aria-hidden="true"></span>" "<strong>"Rullst 13.1.0-rc.2"</strong>" "<span>"The second release candidate for 13.1, published on 25 December 2026, has the fixes for the ten security advisories that affect 13.0.0 and earlier, so it is the version to install. 13.0.0 (4 December 2026) is the latest stable release. v12 reached end of life on 16 October 2026."</span>" "<a href="/Rullst/book/compatibility-policy.html#source-branches">"Release status ↗"</a></aside>
                 {nav()}
                 <main id="main">
                     {hero(proof)}
@@ -114,11 +114,11 @@ fn hero(proof: Markup) -> Markup {
                 </div>
             </div>
             <div class="hero-install">
-                <p class="install-label"><span class="status-dot" aria-hidden="true"></span>" INSTALL RULLST 13.1.0-rc.1"</p>
-                <div class="terminal" aria-label="Install commands for Rullst 13.1.0-rc.1">
+                <p class="install-label"><span class="status-dot" aria-hidden="true"></span>" INSTALL RULLST 13.1.0-rc.2"</p>
+                <div class="terminal" aria-label="Install commands for Rullst 13.1.0-rc.2">
                     <div class="terminal-bar"><span class="terminal-dots" aria-hidden="true"><span></span><span></span><span></span></span>" "<span>"~/your-next-idea"</span><span class="terminal-mode">"Rust 1.96+"</span></div>
                     <div class="terminal-body">
-                        <p class="terminal-comment">"# Install the 13.1.0-rc.1 CLI, the release candidate with the latest security fixes"</p>
+                        <p class="terminal-comment">"# Install the 13.1.0-rc.2 CLI, the release candidate with the latest security fixes"</p>
                         <div class="command-row"><code><span class="prompt">"$"</span>" "<span id="install-command">"cargo install cargo-rullst --version ="{INSTALL_VERSION}" --locked"</span></code><button class="copy-command" type="button" data-copy-command="install-command" aria-label="Copy CLI install command">"Copy"</button></div>
                         <p class="terminal-comment">"# Then choose the Blank, API or SaaS starter"</p>
                         <div class="command-row"><code><span class="prompt">"$"</span>" "<span id="new-command">"cargo rullst new my_app"</span></code><button class="copy-command" type="button" data-copy-command="new-command" aria-label="Copy project creation command">"Copy"</button></div>
@@ -137,7 +137,7 @@ fn hero(proof: Markup) -> Markup {
                         <details class="workflow-details upgrade-details">
                             <summary>"Already on 13.0? Upgrade in four steps "<span aria-hidden="true">"↗"</span></summary>
                             <p><code><span class="prompt">"$"</span>" cargo rullst upgrade --dry-run"<br /><span class="prompt">"$"</span>" cargo rullst upgrade"<br /><span class="prompt">"$"</span>" cargo test"</code></p>
-                            <p class="terminal-comment terminal-caption">"With the 13.1.0-rc.1 CLI installed above: review the report, let it change the pins, build with -D warnings and run your tests. Then decide about "<code>"[app] behavior = \"13.1\""</code>": its stricter WAF rules refuse some content that 13.0 accepted, so run the application in development with it first. "<a href="/Rullst/book/migration-v13.html#upgrading-a-130-application-to-131">"Full checklist"</a></p>
+                            <p class="terminal-comment terminal-caption">"With the 13.1.0-rc.2 CLI installed above: review the report, let it change the pins, build with -D warnings and run your tests. Then decide about "<code>"[app] behavior = \"13.1\""</code>": its stricter WAF rules refuse some content that 13.0 accepted, so run the application in development with it first. "<a href="/Rullst/book/migration-v13.html#upgrading-a-130-application-to-131">"Full checklist"</a></p>
                         </details>
                     </div>
                 </div>
@@ -225,7 +225,7 @@ fn security() -> Markup {
                     <ul>
                         <li><b>"Passkeys"</b>" (WebAuthn) in "<code>"rullst-auth"</code>", with an optional shared PostgreSQL ceremony store."</li>
                         <li><b>"OAuth2/OIDC sign-in"</b>": "<code>"cargo rullst make:oauth"</code>" for Google, GitHub, Microsoft or Apple."</li>
-                        <li><b>"Two-step verification"</b>" with TOTP and recovery codes: "<code>"cargo rullst make:mfa"</code>"."</li>
+                        <li><b>"Two-step verification"</b>" with TOTP codes from an authenticator app: "<code>"cargo rullst make:mfa"</code>"."</li>
                         <li>"A "<b>"login jail"</b>" ("<code>"LoginGuard"</code>") and more layers in "<code>"rullst-security"</code>": honeypot paths, response secret masking, a WebSocket origin guard and JSON schema guards."</li>
                     </ul>" "
                     <a href="/Rullst/book/security-layers.html#recommended-production-composition">"Recommended production stack "<span aria-hidden="true">"↗"</span></a>

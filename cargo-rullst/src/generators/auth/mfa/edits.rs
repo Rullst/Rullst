@@ -216,23 +216,53 @@ pub(super) fn insert_before(
     Ok(Some(updated))
 }
 
-/// The routes of the starter router, after its password login route.
-const ROUTES: &str = "
-    // Two-step verification (cargo rullst make:mfa): the second sign-in step,
-    // then the signed-in account's security page.
-    .route(\"/login/mfa\", rullst::routing::get(controllers::mfa::challenge_view))
-    .route(\"/login/mfa\", rullst::routing::post(controllers::mfa::challenge_submit)
-        .layer(rullst::server::from_fn(controllers::auth_controller::credential_rate_limit)))
-    .route(\"/account/security\", rullst::routing::get(controllers::mfa::security_view)
-        .layer(rullst::server::from_fn(middlewares::auth_middleware::auth_middleware)))
-    .route(\"/account/security/mfa/setup\", rullst::routing::post(controllers::mfa::setup)
-        .layer(rullst::server::from_fn(middlewares::auth_middleware::auth_middleware)))
-    .route(\"/account/security/mfa/confirm\", rullst::routing::post(controllers::mfa::confirm)
-        .layer(rullst::server::from_fn(controllers::auth_controller::credential_rate_limit))
-        .layer(rullst::server::from_fn(middlewares::auth_middleware::auth_middleware)))
-    .route(\"/account/security/mfa/disable\", rullst::routing::post(controllers::mfa::disable)
-        .layer(rullst::server::from_fn(controllers::auth_controller::credential_rate_limit))
-        .layer(rullst::server::from_fn(middlewares::auth_middleware::auth_middleware)))";
+/// The routes of the starter router, after its password login route, as
+/// rustfmt writes them there.
+const ROUTES: &str = r#"
+        // Two-step verification (cargo rullst make:mfa): the second sign-in step,
+        // then the signed-in account's security page.
+        .route(
+            "/login/mfa",
+            rullst::routing::get(controllers::mfa::challenge_view),
+        )
+        .route(
+            "/login/mfa",
+            rullst::routing::post(controllers::mfa::challenge_submit).layer(
+                rullst::server::from_fn(controllers::auth_controller::credential_rate_limit),
+            ),
+        )
+        .route(
+            "/account/security",
+            rullst::routing::get(controllers::mfa::security_view).layer(rullst::server::from_fn(
+                middlewares::auth_middleware::auth_middleware,
+            )),
+        )
+        .route(
+            "/account/security/mfa/setup",
+            rullst::routing::post(controllers::mfa::setup).layer(rullst::server::from_fn(
+                middlewares::auth_middleware::auth_middleware,
+            )),
+        )
+        .route(
+            "/account/security/mfa/confirm",
+            rullst::routing::post(controllers::mfa::confirm)
+                .layer(rullst::server::from_fn(
+                    controllers::auth_controller::credential_rate_limit,
+                ))
+                .layer(rullst::server::from_fn(
+                    middlewares::auth_middleware::auth_middleware,
+                )),
+        )
+        .route(
+            "/account/security/mfa/disable",
+            rullst::routing::post(controllers::mfa::disable)
+                .layer(rullst::server::from_fn(
+                    controllers::auth_controller::credential_rate_limit,
+                ))
+                .layer(rullst::server::from_fn(
+                    middlewares::auth_middleware::auth_middleware,
+                )),
+        )"#;
 
 /// The starter router with the routes after its password login route;
 /// `None` when it is not recognized or already has them.

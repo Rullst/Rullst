@@ -139,6 +139,7 @@ pub rullst_core::DatabaseConfig::max_connections: core::option::Option<u32>
 pub rullst_core::DatabaseConfig::query_timeout_seconds: core::option::Option<u64>
 pub rullst_core::DatabaseConfig::single_statement_save: core::option::Option<bool>
 impl rullst_core::DatabaseConfig
+pub fn rullst_core::DatabaseConfig::unknown_keys(content: &str) -> alloc::vec::Vec<alloc::string::String>
 pub fn rullst_core::DatabaseConfig::validate(&self) -> core::result::Result<(), rullst_core::config::ConfigError>
 impl core::clone::Clone for rullst_core::DatabaseConfig
 impl core::cmp::PartialEq for rullst_core::DatabaseConfig
@@ -764,6 +765,7 @@ pub rullst_core::SecurityConfig::rate_limit_ipv6_48_per_minute: u64
 pub rullst_core::SecurityConfig::waf_max_body_bytes_in_flight: core::option::Option<u64>
 impl rullst_core::SecurityConfig
 pub fn rullst_core::SecurityConfig::is_csrf_static_path(&self, path: &str) -> bool
+pub fn rullst_core::SecurityConfig::unknown_keys(content: &str) -> alloc::vec::Vec<alloc::string::String>
 pub fn rullst_core::SecurityConfig::validate(&self) -> core::result::Result<(), rullst_core::config::ConfigError>
 pub fn rullst_core::SecurityConfig::with_csrf_static_path(self, path: impl core::convert::Into<alloc::string::String>) -> Self
 pub fn rullst_core::SecurityConfig::with_csrf_static_prefix(self, prefix: impl core::convert::Into<alloc::string::String>) -> Self

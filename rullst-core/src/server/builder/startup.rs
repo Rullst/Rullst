@@ -37,6 +37,16 @@ fn report_global_conflict(outcome: crate::config::GlobalOutcome) {
     }
 }
 
+/// Names each key of `Rullst.toml` that Rullst ignores, with its table.
+fn report_unknown_keys(keys: &[(&'static str, String)]) {
+    for (table, key) in keys {
+        tracing::warn!(
+            "Rullst.toml: `[{table}] {key}` is not a setting Rullst knows and is ignored; \
+             check its spelling (`cargo rullst doctor` names such keys)"
+        );
+    }
+}
+
 impl Server {
     pub(super) async fn run_inner<F>(mut self, port: u16, shutdown: F) -> Result<(), ServerError>
     where
@@ -137,17 +147,12 @@ impl Server {
 
     #[cfg_attr(mutants, mutants::skip)]
     async fn load_config() -> Result<crate::config::RullstConfig, ServerError> {
-        let (app_config, unknown_server_keys) =
-            crate::server::database_url::load_config_file_and_unknown_server_keys(
-                std::path::Path::new("Rullst.toml"),
-            )
+        let (app_config, unknown_keys) =
+            crate::server::database_url::load_config_file_and_unknown_keys(std::path::Path::new(
+                "Rullst.toml",
+            ))
             .await?;
-        for key in unknown_server_keys {
-            tracing::warn!(
-                "Rullst.toml: `[server] {key}` is not a setting Rullst knows and is ignored; \
-                 check its spelling (`cargo rullst doctor` names such keys)"
-            );
-        }
+        report_unknown_keys(&unknown_keys);
 
         app_config
             .validate()
@@ -419,8 +424,8 @@ async fn flush_access_log() {
 }
 
 #[cfg(test)]
-mod global_conflict_tests {
-    use super::report_global_conflict;
+mod warning_tests {
+    use super::{report_global_conflict, report_unknown_keys};
     use crate::config::GlobalOutcome;
     use std::sync::{Arc, Mutex};
 
@@ -447,12 +452,16 @@ mod global_conflict_tests {
     }
 
     fn logged(outcome: GlobalOutcome) -> String {
+        logged_by(|| report_global_conflict(outcome))
+    }
+
+    fn logged_by(report: impl FnOnce()) -> String {
         let captured = Captured::default();
         let subscriber = tracing_subscriber::fmt()
             .with_writer(captured.clone())
             .with_ansi(false)
             .finish();
-        tracing::subscriber::with_default(subscriber, || report_global_conflict(outcome));
+        tracing::subscriber::with_default(subscriber, report);
         let bytes = captured
             .0
             .lock()
@@ -474,5 +483,18 @@ mod global_conflict_tests {
         ] {
             assert_eq!(logged(quiet), "");
         }
+    }
+    #[test]
+    fn each_unknown_key_is_named_with_its_table_and_none_is_silent() {
+        let log = logged_by(|| {
+            report_unknown_keys(&[
+                ("database", "query_timeout_secs".to_string()),
+                ("security", "csp_policy".to_string()),
+            ]);
+        });
+        assert_eq!(log.matches(" WARN ").count(), 2, "{log}");
+        assert!(log.contains("`[database] query_timeout_secs` is not a setting"));
+        assert!(log.contains("`[security] csp_policy` is not a setting"));
+        assert_eq!(logged_by(|| report_unknown_keys(&[])), "");
     }
 }

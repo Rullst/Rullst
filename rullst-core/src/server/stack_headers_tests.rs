@@ -370,6 +370,7 @@ limited: 200
   content-length: 734
 limited: 429
   content-type: text/plain; charset=utf-8
+  retry-after: 1000
   set-cookie: rullst_csrf=<token>; Path=/; SameSite=Lax; Secure
 {BASELINE}
 {HSTS}
