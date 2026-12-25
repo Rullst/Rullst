@@ -13,7 +13,7 @@
   1.2 % of MongoDB ObjectIds, time stamps in milliseconds and Pix payment codes
   written as text. The rules, what is still masked and how to keep a page out
   of masking, and the forms in which a card number is not recognized, are in
-  [masked edit forms and identifiers](docs/src/security-layers.md#masked-edit-forms-and-identifiers).
+  `docs/src/security-layers.md`, "Masked edit forms and identifiers".
 - PII masking hides every digit but the last four of a run of digits longer
   than 19, such as a card number followed by a date or by another card number.
   Before, only the last 19 digits of such a run were considered.
