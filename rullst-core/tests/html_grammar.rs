@@ -43,6 +43,19 @@ fn dynamic_values_of_names_with_colons_are_escaped_and_url_checked() {
 }
 
 #[test]
+fn animated_values_are_link_checked_after_escaping() {
+    let render = |values: &str| html! { <animate values={values} /> };
+    assert_eq!(
+        render("/a?b=1&c=2;/d"),
+        "<animate values=\"/a?b=1&amp;c=2;/d\"></animate>"
+    );
+    // A character reference ends with the `;` that separates items.
+    for script in ["/a;javascript:x", "/a?b=1&javascript:x", "'javascript:x'"] {
+        assert_eq!(render(script), "<animate values=\"#\"></animate>");
+    }
+}
+
+#[test]
 fn unquoted_text_keeps_words_punctuation_and_single_spaces() {
     let name = "Ana";
     let count = 3;

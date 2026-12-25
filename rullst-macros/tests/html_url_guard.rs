@@ -175,6 +175,54 @@ fn conditional_url_attributes_are_guarded() {
 }
 
 #[test]
+fn values_an_svg_animation_writes_into_a_link_are_guarded() {
+    for script in [
+        SCRIPT,
+        "VBScript:x",
+        " \u{1}java\tscript\n:x",
+        "/a;javascript:x",
+        "/a; \r\njavascript:x;/b",
+        ";;javascript:x",
+    ] {
+        let optional = Some(script);
+        assert_eq!(
+            html! {
+                <a href="/"><set attributeName="href" to={script} />
+                <SET to?={optional} />
+                <animate attributeName="xlink:href" from={script} TO={script} values?={optional} /></a>
+            },
+            "<a href=\"/\"><set attributeName=\"href\" to=\"#\"></set><SET to=\"#\"></SET>\
+             <animate attributeName=\"xlink:href\" from=\"#\" TO=\"#\" values=\"#\"></animate></a>",
+            "{script:?}"
+        );
+    }
+    // A template whose only animated value is conditional has the guard too.
+    let script = Some(SCRIPT);
+    assert_eq!(html! { <set to?={script} /> }, "<set to=\"#\"></set>");
+    // Every other animated value is written as it is.
+    for kept in [
+        "0;0.5;1",
+        "/a;/b?c=javascript:x",
+        "data:image/png;base64,AA",
+        "",
+        ";",
+        "é;à",
+    ] {
+        assert_eq!(
+            html! { <animate from={kept} to={kept} values={kept} /> }.0,
+            format!("<animate from=\"{kept}\" to=\"{kept}\" values=\"{kept}\"></animate>")
+        );
+    }
+    // The names mean something else on other elements.
+    let (script, seconds) = (SCRIPT, 3);
+    assert_eq!(
+        html! { <p to={script} values={script}><set by={script} to={seconds} /></p> },
+        "<p to=\"javascript:alert(1)\" values=\"javascript:alert(1)\">\
+         <set by=\"javascript:alert(1)\" to=\"3\"></set></p>"
+    );
+}
+
+#[test]
 fn safe_urls_and_static_values_are_written_unchanged() {
     let url = "https://example.com/a?b=\"c\"";
     assert_eq!(

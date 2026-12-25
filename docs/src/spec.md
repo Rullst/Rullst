@@ -3004,7 +3004,10 @@ the same server-authoritative controls.
   controls or spaces and embedded tab/LF/CR are ignored while reading the
   scheme, as browsers do. Static attribute strings are author-owned and not
   checked; entity references inside an explicit `RawHtml` value are not
-  decoded before the check.
+  decoded before the check. Since 13.1.0 a dynamic `to`, `from` or `values` on
+  SVG's `<set>` and `<animate>`, which can write a link's `href`, also renders
+  as `#` when the value or an item of its `;` list has a `javascript:` or
+  `vbscript:` scheme.
 * **Event-handler attributes:** A dynamic value for an `on*` attribute or
   htmx's `hx-on`/`hx-on-*` (also `data-` prefixed) is a compile-time error,
   because the browser runs it as JavaScript and escaping cannot make

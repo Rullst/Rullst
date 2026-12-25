@@ -24,7 +24,7 @@ use declarations::{HtmlComment, misplaced_doctype, parse_doctype, starts_comment
 
 #[path = "html_attributes.rs"]
 mod attributes;
-use attributes::{HtmlAttribute, allows_data_urls};
+use attributes::HtmlAttribute;
 
 #[path = "html_guards.rs"]
 mod guards;
@@ -272,12 +272,11 @@ impl HtmlElement {
     /// its children.
     fn write(&self, out: &mut Writer, helpers: &mut Helpers, in_raw_text: bool) {
         let tag = self.tag_name.to_string();
-        let allow_data_urls = allows_data_urls(&tag);
         let child_raw_text = in_raw_text || guards::is_raw_text_element(&tag);
         out.text("<");
         out.text(&tag);
         for attr in &self.attributes {
-            attr.write(out, helpers, allow_data_urls);
+            attr.write(out, helpers, &tag);
         }
         if self.children.is_empty() && VOID_ELEMENTS.contains(&tag.as_str()) {
             out.text(" />");
