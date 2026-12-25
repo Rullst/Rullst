@@ -2,7 +2,7 @@
 //! file ignores them, `Server` names each in a start-up warning and
 //! `cargo rullst doctor` reports them.
 
-use super::{DatabaseConfig, SecurityConfig, ServerConfig};
+use super::{DatabaseConfig, SecurityConfig};
 
 /// The keys of `[database]`. `sqlite_journal_mode` is known without the
 /// `orm` feature too, which only leaves it without effect.
@@ -81,7 +81,7 @@ pub(crate) fn unknown_keys(content: &str) -> Vec<(&'static str, String)> {
     [
         ("database", DatabaseConfig::unknown_keys(content)),
         ("security", SecurityConfig::unknown_keys(content)),
-        ("server", ServerConfig::unknown_keys(content)),
+        ("server", super::ServerConfig::unknown_keys(content)),
     ]
     .into_iter()
     .flat_map(|(table, keys)| keys.into_iter().map(move |key| (table, key)))

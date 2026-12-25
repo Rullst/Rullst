@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use super::super::server_limits::KNOWN_KEYS as SERVER_KEYS;
+use super::super::{ServerConfig, server_limits::KNOWN_KEYS as SERVER_KEYS};
 use super::*;
 use serde::de::value::Error;
 use serde::de::{Deserialize, Deserializer, Error as _, Visitor};
