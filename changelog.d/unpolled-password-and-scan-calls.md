@@ -9,8 +9,9 @@
   call are the same. Password hashing now runs on threads of its own instead
   of Tokio's blocking pool, and an attachment scan that waits holds its copy
   of the content. Tokio does not see these threads: in a test with a paused
-  clock, a timeout around a password call, around an AI call with over 2 KiB
-  of text or around the scan of an attachment of 64 KiB or more expires at
-  once, so call `tokio::time::resume()` before it. The limitation remains for an
-  application that calls its own router with many bodies over 64 KiB and stops
-  polling them.
+  clock, the clock runs ahead while a password call, an AI call with over
+  2 KiB of text or the scan of an attachment of 64 KiB or more is awaited, so
+  every pending timer of the runtime can fire: a timeout around the call, and
+  the sleeps and intervals of other tasks. Call `tokio::time::resume()` before
+  such a call. The limitation remains for an application that calls its own
+  router with many bodies over 64 KiB and stops polling them.

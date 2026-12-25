@@ -2746,8 +2746,8 @@ Most applications have nothing to change.
   `make:chat-session`, replace `judge` in `src/ai/chat_service.rs` with the
   async function under [Stored conversations](#stored-conversations) and
   `.await` its two calls, so that this check leaves the worker too. A reading
-  that does not finish returns `AiError::Other`, or `503` from the middleware,
-  instead of a panic in the request's task.
+  that does not finish returns an `AiError`, or `503` from the middleware,
+  instead of a panic in the request's task; the text is not sent.
 - **Response DLP masks more.** A database URL password with an apostrophe
   (raw, `&#x27;` or `&#39;`) and a URL whose scheme is not lower-case are now
   masked. Text in which an unquoted database URL without credentials is
@@ -3020,11 +3020,13 @@ every later turn of that conversation fails with
   route. Since 13.1.0 they run on threads of their own instead of Tokio's
   blocking pool, so `max_blocking_threads` no longer bounds them, and Tokio
   does not know that they run. In a test with a paused clock
-  (`start_paused = true`, `tokio::time::pause()`), a timeout around such a
-  call, around an AI call with over 2 KiB of text or around the scan of a mail
-  attachment of 64 KiB or more therefore expires at once: call
-  `tokio::time::resume()` before it (and `pause()` again after it), or use the
-  synchronous `hash_password` and `verify_password`.
+  (`start_paused = true`, `tokio::time::pause()`), the whole clock therefore
+  runs ahead, by days if a timer is that far away, while such a call, an AI
+  call with over 2 KiB of text or the scan of a mail attachment of 64 KiB or
+  more is awaited. Every pending timer of the runtime can fire: a timeout
+  around the call, and the sleeps and intervals of other tasks. Call
+  `tokio::time::resume()` before the call (and `pause()` again after it), or
+  use the synchronous `hash_password` and `verify_password`.
 - **Session registry on MySQL and MariaDB.** Concurrent first sign-ins no
   longer fail with `Unavailable`. On every database a sign-in now runs one
   more statement, before its transaction.

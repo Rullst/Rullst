@@ -61,8 +61,11 @@ pub enum AiError {
     /// A local or remote vision source failed its explicit intake policy.
     #[error("Vision input error: {0}")]
     VisionInput(#[from] VisionInputError),
-    /// A legacy catch-all error. Since 13.1.0 also the error for a text whose
-    /// guardrail reading did not finish; the text is not sent.
+    /// A legacy catch-all error.
+    ///
+    /// A text whose guardrail reading does not finish is an error, never
+    /// allowed, and is not sent. Which variant reports it can change: handle
+    /// unknown variants, as this enum is `#[non_exhaustive]`.
     #[error("Error: {0}")]
     Other(String),
 }

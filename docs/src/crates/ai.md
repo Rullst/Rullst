@@ -249,8 +249,8 @@ Since 13.1.0 the async calls (the clients, the built-in providers, the fallback 
 so a slow text does not hold up the other requests of an async worker. The messages of a request
 count together. At most one text or request per available CPU is read at a time. Of those that wait,
 a short text is read before a longer one that arrived shortly before it, and no text waits for one
-that arrives more than ten seconds after it. The wait has no time limit, and each waiting call holds a copy of its text:
-limit the size and number of requests, and put a timeout around the call, when many clients can send
+that arrives more than ten seconds after it. These sizes and times are current values and can change.
+The wait has no time limit, and each waiting call holds a copy of its text: limit the size and number of requests, and put a timeout around the call, when many clients can send
 large texts. The verdicts do not change. `AiGuardrails::inspect` and `prepare` are synchronous and read on
 the thread that calls them: in an async handler, run them in `tokio::task::spawn_blocking` for a
 large text.

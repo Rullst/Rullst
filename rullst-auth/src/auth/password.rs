@@ -52,6 +52,9 @@ pub fn hash_password(password: &str) -> Result<String, AuthError> {
 /// length, and the wait has no limit of its own: bound how many requests reach it with a rate limit,
 /// and drop the future (a timeout) to give up waiting. The synchronous functions do not count
 /// towards the limit.
+///
+/// In a test with a paused Tokio clock, call `tokio::time::resume()` first: the clock runs ahead
+/// while this function is awaited, and every pending timer of the runtime can fire.
 pub async fn hash_password_async(password: impl Into<String>) -> Result<String, AuthError> {
     let password = password.into();
     bounded(move || hash_password(&password))
@@ -79,7 +82,8 @@ pub fn verify_password(password: &str, hash: &str) -> bool {
 
 /// Asynchronously verifies a plain-text password against a hashed Argon2 password, on a thread of its own.
 /// This prevents CPU-bound verification from stalling concurrent async HTTP request handling.
-/// It waits for its turn as [`hash_password_async`] does.
+/// It waits for its turn as [`hash_password_async`] does, and in a test with a paused Tokio clock
+/// it needs `tokio::time::resume()` first for the same reason.
 pub async fn verify_password_async(password: impl Into<String>, hash: impl Into<String>) -> bool {
     let password = password.into();
     let hash = hash.into();

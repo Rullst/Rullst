@@ -5782,19 +5782,25 @@ provider](capital-custom-provider.md)); the
   the thread it holds. The verdicts are those of the synchronous check. The
   messages of a request count together and are read in one hand-over for each
   pass; a built-in provider's own pass is a second one. At most one reading
-  per available CPU runs at a time in a process. A text
-  that waits is due 150 microseconds per byte after it arrives, at most ten
-  seconds, and what is due first is read first: a short text goes before a
-  longer one that arrived shortly before it, and no text waits for one that
-  arrives more than ten seconds after it. A call that waits owns no place, also
-  when its program does not poll it. The wait has no limit of its own: dropping the
-  call, or cancelling a stream (`StreamingAiClient` and the built-in
+  per available CPU runs at a time in a process. A text that waits is due
+  some time after it arrives, longer for a longer text up to a maximum, and
+  what is due first is read first: a short text goes before a longer one that
+  arrived shortly before it, and no text waits for one that arrives later than
+  the maximum after it. The 2 KiB, the delay (now 150 microseconds per byte)
+  and its maximum (now ten seconds) are current values, not promises. A call
+  that waits owns no place, also when its program does not poll it. The wait
+  has no limit of its own: dropping the call, or cancelling a stream (`StreamingAiClient` and the built-in
   providers' `stream_chat`) or an evaluation, ends it. Each call that waits
   holds a second copy of its text, and nothing limits how many wait: that is
   the application's request limit. A reading whose caller is gone stops before
   the next message. A reading that does not finish (it panicked) fails the
-  call with `AiError::Other` and nothing is sent. Without a Tokio runtime, or
-  when no thread can be started, the text is read in place.
+  call with an `AiError`, whose variant can change, and nothing is sent.
+  Without a Tokio runtime the text is read in place. When a thread cannot be
+  started, the call works in place: it reads what is due next, texts of other
+  calls too, until its own was taken and another thread is there for the rest.
+  Where there is only one place (one available CPU), or no other thread, it
+  goes on until no text waits. The queues of the mail attachment scan and of
+  password hashing do the same.
   `AiGuardrails::inspect` and `prepare` are synchronous and read on the thread
   that calls them, whatever the size. The service of
   `make:chat-session` checks a message before it saves it, with these
