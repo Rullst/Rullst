@@ -80,7 +80,8 @@ impl WorkQueue {
     /// that has started runs to its end and keeps its place until then.
     ///
     /// `None` when the work did not finish, because it panicked. When a thread
-    /// cannot be started, the calling thread does its part.
+    /// cannot be started, the calling thread runs what is next until its own
+    /// work was taken and another thread is there for the rest.
     pub async fn run<T: Send + 'static>(
         &'static self,
         weight: usize,
@@ -112,24 +113,33 @@ impl WorkQueue {
         state.threads += 1;
         drop(state);
         let thread = std::thread::Builder::new().name(self.thread_name.to_string());
-        if thread.spawn(|| self.work_off()).is_err() {
+        if thread.spawn(|| self.work_off(None)).is_err() {
             // Late is better than not at all.
-            self.work_off();
+            self.work_off(Some(turn));
         }
         turn
     }
 
-    /// Runs the work that waits, until none does.
-    fn work_off(&self) {
-        while let Some(work) = self.take() {
+    /// Runs the work that waits, as long as [`WorkQueue::take`] gives some.
+    fn work_off(&self, own: Option<Turn>) {
+        while let Some(work) = self.take(own) {
             // The caller of work that panics loses its reply.
-            let _ = catch_unwind(AssertUnwindSafe(work));
+            if let Err(payload) = catch_unwind(AssertUnwindSafe(work)) {
+                // Its `Drop` could panic too and end this thread uncounted.
+                std::mem::forget(payload);
+            }
         }
     }
 
-    /// The next work, or `None` and one thread less.
-    fn take(&self) -> Option<Work> {
+    /// The next work, or `None` and one thread less: when none waits, and for
+    /// a caller that runs work itself (`own` is its turn) as soon as its own
+    /// work was taken and another thread is there for the rest.
+    fn take(&self, own: Option<Turn>) -> Option<Work> {
         let mut state = self.lock();
+        if state.threads > 1 && own.is_some_and(|turn| state.position(turn).is_err()) {
+            state.threads -= 1;
+            return None;
+        }
         let Some((_, work)) = state.waiting.pop_front() else {
             state.threads -= 1;
             return None;

@@ -169,6 +169,55 @@ async fn work_that_panics_gives_nothing_and_frees_its_place() {
     idle(queue).await;
 }
 
+/// Dropping what it panicked with panics as well.
+struct PanicsAgain;
+
+impl Drop for PanicsAgain {
+    fn drop(&mut self) {
+        panic!("fixture");
+    }
+}
+
+#[tokio::test]
+async fn a_panic_whose_payload_panics_frees_its_place_too() {
+    let queue = queue(1);
+    let failed = queue.run(0, |_| std::panic::panic_any(PanicsAgain));
+    assert_eq!(answer(failed).await, None::<()>);
+    assert_eq!(answer(queue.run(0, |_| 1)).await, Some(1));
+    idle(queue).await;
+}
+
+/// The names that a caller ran itself, because no thread could be started for
+/// it, and how many are left. `threads` counts that caller; its own work is
+/// the third of four, or was `taken` already.
+fn ran_by_a_caller(threads: usize, taken: bool) -> (Vec<usize>, usize) {
+    let queue = queue(threads);
+    let (ran, order) = channel();
+    let now = Instant::now();
+    let mut state = queue.lock();
+    state.threads = threads;
+    for index in (0..4).filter(|index| !(taken && *index == 2)) {
+        let ran = ran.clone();
+        let work = Box::new(move || ran.send(index).unwrap());
+        state.waiting.push_back(((now, index as u64), work));
+    }
+    drop(state);
+    queue.work_off(Some((now, 2)));
+    let state = queue.lock();
+    // It no longer counts as a thread.
+    assert_eq!(state.threads, threads - 1);
+    (order.try_iter().collect(), state.waiting.len())
+}
+
+#[test]
+fn a_caller_without_a_thread_leaves_the_rest_to_another_thread() {
+    assert_eq!(ran_by_a_caller(2, false), (vec![0, 1, 2], 1));
+    assert_eq!(ran_by_a_caller(2, true), (vec![], 3));
+    // No other thread is there.
+    assert_eq!(ran_by_a_caller(1, false), (vec![0, 1, 2, 3], 0));
+    assert_eq!(ran_by_a_caller(1, true), (vec![0, 1, 3], 0));
+}
+
 #[tokio::test]
 async fn a_caller_dropped_while_it_waits_leaves_with_its_work() {
     let queue = queue(1);
