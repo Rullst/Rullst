@@ -215,6 +215,10 @@ access log runs inside those layers. A refusal by `rate_limit_middleware` or
 from the access log it passes. A CORS preflight that the CORS layer answers,
 and a static file under `/static/`, are still not written.
 
+A request that no route matches is written too. Until 13.1.0 it was missing
+when the project had a `static/` directory and the application set no
+`.fallback(...)` of its own.
+
 ### Paths in the access log
 
 A request path can carry a secret, such as the token of a booking or sign-in

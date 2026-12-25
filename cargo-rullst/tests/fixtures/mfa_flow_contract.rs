@@ -134,6 +134,19 @@ async fn attempts(account: i32, attempts: i32) {
     execute(&format!("UPDATE mfa_challenges SET attempts = {attempts} WHERE user_id = {account}")).await;
 }
 
+async fn seconds_left(account: i32) -> i64 {
+    let (expires_at,): (i64,) =
+        rullst::db::sqlx::query_as("SELECT expires_at FROM mfa_challenges WHERE user_id = ?")
+            .bind(i64::from(account))
+            .fetch_one(rullst::orm::Orm::pool().unwrap())
+            .await
+            .unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    expires_at - i64::try_from(now.as_secs()).unwrap()
+}
+
 fn code(secret: &str) -> String {
     rullst::security::runtime::generate_totp_code(secret).unwrap()
 }
@@ -290,31 +303,66 @@ async fn generated_mfa_flow_contract() {
     rewind(checked.id).await;
     session(&post(app, "/login/mfa", &[&new_password], &right).await, "/dashboard");
 
-    // Turning it off needs a current code, and five wrong ones use up the
-    // same limit as the sign-in codes.
+    // Turning it off needs a current code. Sessions, here one that passed the
+    // second step and one that never did (as from a sign-in without the
+    // hook), try two codes together; then even the right one is refused.
     let disable = "/account/security/mfa/disable";
-    for _ in 0..5 {
-        let kept = post(app, disable, &[&second], &format!("code={}", wrong(&key))).await;
-        assert_eq!(kept.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let checked = crate::models::user::User::find(user).await.unwrap().unwrap();
+    let no_headers = rullst::server::HeaderMap::new();
+    let issued = crate::middlewares::auth_middleware::start_session(&checked, &no_headers).await;
+    let first_factor_only = pair(&issued.unwrap());
+    for signs_in in [true, false] {
+        for session in [&second, &first_factor_only] {
+            let kept = post(app, disable, &[session], &format!("code={}", wrong(&key))).await;
+            assert_eq!(kept.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        }
+        rewind(user).await;
+        for session in [&first_factor_only, &second] {
+            let locked = post(app, disable, &[session], &format!("code={}", code(&key))).await;
+            assert_eq!(locked.status(), StatusCode::TOO_MANY_REQUESTS);
+        }
+        // The owner signs in at once, with the other three codes and the
+        // full five minutes, although the sessions' row was about to expire.
+        execute("UPDATE mfa_challenges SET expires_at = expires_at - 200").await;
+        let owner = challenged(&login(app).await);
+        assert!(seconds_left(user).await > 200);
+        for _ in 0..2 {
+            let refused = post(app, "/login/mfa", &[&owner], &format!("code={}", wrong(&key))).await;
+            assert_eq!(refused.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        }
+        if signs_in {
+            let passed = post(app, "/login/mfa", &[&owner], &format!("code={}", code(&key))).await;
+            session(&passed, "/dashboard");
+        } else {
+            // All together never more than five.
+            let fifth = post(app, "/login/mfa", &[&owner], &format!("code={}", wrong(&key))).await;
+            assert_eq!(fifth.status(), StatusCode::TOO_MANY_REQUESTS);
+            assert!(text(login(app).await).await.contains("Too many wrong codes"));
+        }
     }
-    rewind(user).await;
-    let locked = post(app, disable, &[&second], &format!("code={}", code(&key))).await;
-    assert_eq!(locked.status(), StatusCode::TOO_MANY_REQUESTS);
-    assert!(text(login(app).await).await.contains("Too many wrong codes"));
-    // Four wrong codes leave one: a valid step-up code gives its own attempt
+    // One wrong code leaves one: a valid step-up code gives its own attempt
     // back and no other, so one more wrong code is counted and then none.
-    attempts(user, 4).await;
+    attempts(user, 1).await;
     assert_eq!(super::verify_step_up(user, &code(&key)).await, Ok(()));
     assert_eq!(super::verify_step_up(user, &wrong(&key)).await, Err(super::MfaError::InvalidCode));
     assert_eq!(super::verify_step_up(user, &wrong(&key)).await, Err(super::MfaError::TooManyAttempts));
+    // Not in a challenge that a later sign-in renewed or started since.
     attempts(user, 0).await;
+    execute("UPDATE mfa_challenges SET expires_at = expires_at + 100").await;
+    rewind(user).await;
+    assert_eq!(super::verify_step_up(user, &code(&key)).await, Ok(()));
+    let (counted,): (i32,) = rullst::db::sqlx::query_as("SELECT attempts FROM mfa_challenges")
+        .fetch_one(rullst::orm::Orm::pool().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(counted, 1);
     rewind(user).await;
     let off = post(app, "/account/security/mfa/disable", &[&second], &format!("code={}", code(&key))).await;
     redirected(&off, "/account/security?done=disabled");
     let direct = session(&login(app).await, "/dashboard");
 
-    // A lost phone: the reset command removes the factor and signs out
-    // every session.
+    // A lost phone: the reset command removes the factor, with the codes
+    // counted against it, and signs out every session.
     rullst::db::sqlx::query(
         "INSERT INTO user_mfa_factors (user_id, secret, confirmed, last_accepted_step) VALUES (?, ?, 1, NULL)",
     )
@@ -323,13 +371,27 @@ async fn generated_mfa_flow_contract() {
     .execute(rullst::orm::Orm::pool().unwrap())
     .await
     .unwrap();
-    challenged(&login(app).await);
+    let used_up = challenged(&login(app).await);
+    attempts(user, 0).await;
+    for _ in 0..5 {
+        post(app, "/login/mfa", &[&used_up], &format!("code={}", wrong(&key))).await;
+    }
+    assert!(text(login(app).await).await.contains("Too many wrong codes"));
     assert_eq!(
         super::admin::reset(EMAIL).await.unwrap(),
         format!("Two-step verification was removed for {EMAIL} and every session was signed out.")
     );
     redirected(&get(app, "/dashboard", &[&direct]).await, "/login");
-    session(&login(app).await, "/dashboard");
+    // Enrolled again, the owner signs in with the new factor at once.
+    let enrolling = session(&login(app).await, "/dashboard");
+    post(app, "/account/security/mfa/setup", &[&enrolling], "").await;
+    let new_key = secret(user).await;
+    let confirmed = post(app, "/account/security/mfa/confirm", &[&enrolling], &format!("code={}", code(&new_key))).await;
+    session(&confirmed, "/account/security?done=enabled");
+    rewind(user).await;
+    let challenge = challenged(&login(app).await);
+    let passed = post(app, "/login/mfa", &[&challenge], &format!("code={}", code(&new_key))).await;
+    session(&passed, "/dashboard");
     assert_eq!(
         super::admin::reset("nobody@example.test").await.unwrap_err(),
         "No account uses nobody@example.test."

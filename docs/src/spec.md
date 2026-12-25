@@ -1821,7 +1821,8 @@ grew) is no longer needed.
 comments (default 15 s, 1 s–5 min), the reconnect delay every stream sends
 first as its `retry:` field (1 s, 100 ms–5 min), a maximum lifetime after
 which the stream ends and the browser reconnects through the route's
-authentication again (30 min, 1 s–24 h), connections shared by every clone
+authentication again (30 min, 1 s–24 h; see below for a client that does not
+read), connections shared by every clone
 (1,024, 1–65,536) and the event payload (64 KiB). A request beyond the limit,
 or after `shutdown()`, opens no channel: it receives a `200` stream with a
 comment naming the reason and a `retry:` of a random 5–10 s (once to twice
@@ -1846,7 +1847,21 @@ hands each one its own copy; to share the encoding, pass the channel name
 (`TenantRealtime::namespaced_channel` gives a tenant's) to `channel` or
 `channel_revalidated` instead. The bytes on the wire are unchanged.
 `shutdown()` ends every stream and refuses new ones, so
-open streams do not hold the server's graceful drain. Responses carry
+open streams do not hold the server's graceful drain. A stream ends itself
+when the server asks it for its next event, which the server does not do
+while the connection's send buffer is full. Since 13.1.0 `Server` therefore
+closes, over HTTP/1.1, a connection that is waiting to write when its
+stream's maximum lifetime ends (`server/limits/stream_end.rs`), so a client
+that stopped reading no longer keeps its stream, its place in the connection
+count and its socket for as long as it stays connected. Such a client, and
+one that reads slower than the stream sends, sees the connection close
+without the stream's last bytes and final chunk. `shutdown()`, revalidation and
+a queue that ran over do not reach a stream while its client is not reading:
+it ends at its lifetime, or earlier with `[server]
+response_write_timeout_seconds` or, in a shutdown, with
+`shutdown_drain_timeout_seconds`. Under another server (`axum::serve`), over
+HTTP/2 and in the development hot-reload server the lifetime ends only a
+stream whose client reads. Responses carry
 `Cache-Control: no-cache` and `X-Accel-Buffering: no`. Delivery is
 process-local and best effort; authentication, authorization of the channel
 and cross-instance fan-out remain application responsibilities.
@@ -2252,8 +2267,14 @@ the same server-authoritative controls.
   `ServerConfig::validate` (error `ConfigError::InvalidServerConfiguration`,
   with the same message) and `ServerConfig::unknown_keys` run both checks on
   the file's values without a `Server`; `cargo rullst doctor` uses them, with
-  `RullstConfig::validate`. With none of them
-  set, `Server` serves with `axum::serve` exactly as before. With any of them
+  `RullstConfig::validate`. Since 13.1.0 start-up and the doctor treat an
+  unknown key of `[database]` and `[security]` the same way
+  (`DatabaseConfig::unknown_keys`, `SecurityConfig::unknown_keys`): a warning
+  that names it, never an error. Other tables, unknown tables and `[app]` are
+  not checked. With none of the five settings
+  set, `Server` serves with `axum::serve`, whose connections it only closes
+  itself when it is still waiting to write at the end of a server-sent event
+  stream (since 13.1.0, see `RealtimeSseConfig`). With any of them
   set it accepts connections with its own loop (`server/limits/connections.rs`),
   which speaks HTTP/1.1 with upgrades only: `axum::serve` also answers a
   client that opens with the HTTP/2 preface (HTTP/2 over cleartext) when the
@@ -2365,8 +2386,10 @@ the same server-authoritative controls.
   See [WebSocket message size](security-layers.md#websocket-message-size).
 * **Access log and default log filter:** `Server` prints one `[HTTP] METHOD
   path -> status (ms)` line per request on stdout, never with the query
-  string. With a `static/` directory, a request that matches no route has a
-  line only when the application sets its own fallback. Since 13.0.0-alpha.6 a background thread writes the lines: a
+  string. Since 13.1.0 a request that matches no route has its line also
+  when there is a `static/` directory and the application sets no fallback of
+  its own; before, the `/static` mount answered it outside the access log
+  (`server/unmatched.rs`). Files under `/static/` have no line. Since 13.0.0-alpha.6 a background thread writes the lines: a
   request queues its line (at most 8192 lines and 2 MiB) and never waits for
   stdout; when the queue is full the line is dropped and the next batch
   reports the count (`[HTTP] access log: N lines dropped because stdout did
@@ -2578,7 +2601,11 @@ the same server-authoritative controls.
   inspected. Field names, every other field, the size, encoding and UTF-8
   checks, the request line, the headers and CSRF are unchanged. Startup fails
   for a route without fields, an invalid or repeated field name, and two
-  entries of the two settings that one request path can match. In
+  entries of the two settings that one request path can match, except two
+  routes of `waf_body_exempt_fields` of which one is literal where the other
+  has a parameter (`/posts/new`, `/posts/{id}`): of the listed routes, the
+  request then has the fields of the literal one alone, as the router picks
+  it. A route with parameters or fields holds no empty segment (`//`). In
   development `apply_security_baseline`
   mounts a report-only WAF instead of none: it applies the same rules,
   passes every request (replaying bodies over the 1 MiB limit in full) and
@@ -2612,8 +2639,12 @@ the same server-authoritative controls.
   name, and so do a number with something glued to it ("sleep (8h)") and an
   amount ("sleep ($5)"), which MySQL and MariaDB can read as column names;
   as the whole argument of `sleep` or `load_file`, a unit of the letters a to
-  f and x alone ("sleep (3d)") is refused whatever stands before the name. Everything else is refused, "sleep (7/10)"
-  and "sleep (5)" included;
+  f and x alone ("sleep (3d)") is refused whatever stands before the name. A
+  `+` is prose where no server parses the call: "sleep (C++ and Rust)", and
+  words in `benchmark` without a comma ("benchmark (CPU + GPU)"). Everything
+  else is refused, "sleep (7/10)" and "sleep (5)" included, except that every
+  rule reads a `+` as a space and decodes percent escapes, also outside a form, where an expression that
+  holds one is therefore judged less exactly;
   `pg_sleep`, `pg_sleep_for` and `pg_sleep_until` before a parenthesis with
   any separators and any argument, also in double quotes (in backticks by
   the rule for `sleep`), and an identifier with Unicode escapes (`u&"…"`)
@@ -2713,7 +2744,8 @@ the same server-authoritative controls.
   hot-reload servers) runs inside the security baseline after the secure
   headers and CORS and before the WAF and CSRF, with the same key
   extractor, health-probe and development-poll exemptions: a request over
-  its budget gets the limiter's `429` without its head or body being
+  its budget gets the limiter's `429` (with `Retry-After` since 13.1.0)
+  without its head or body being
   screened or read, and every request it does not exempt takes a token,
   including those the WAF, CSRF or lifecycle admission then refuse. The key
   extractor therefore runs before the WAF step and CSRF: it no longer sees the request a `MachineRequestVerifier::verify` returned
@@ -5355,7 +5387,15 @@ provider](capital-custom-provider.md)); the
   that was actually created.
 * **Honeypot bans:** `HoneypotLayer` refuses every request for an exact trap
   path. Under `Server` with a `static/` directory it sees unmatched paths only
-  when the application sets its own `.fallback(...)` before the layer. A direct hit bans the socket peer in this process (15 minutes and at
+  when the application sets its own `.fallback(...)` before the layer; since
+  13.1.0, when `static/` exists, `Server` asks its router at start-up for each
+  trap path of the `HoneypotLayer`s in use, without running the application,
+  and logs a warning that names the first one neither a route nor a fallback
+  of the application takes, or that lies under `/static/`
+  (`server/unmatched.rs`); there is no warning when none is missed. It does
+  not know which routes a layer wraps, so it does not notice a fallback or a
+  route added after the layer, and it can name a trap of a layer that guards
+  another router of the process. A direct hit bans the socket peer in this process (15 minutes and at
   most 100,000 bans by default); a load a page initiated, or a navigation the
   person at the browser started, is refused but not banned. Since
   13.1.0-rc.2 (security fix) a ban covers the peer's IPv4 address, also when
@@ -5396,27 +5436,41 @@ provider](capital-custom-provider.md)); the
   holds a random 160-bit id in a `Path=/login/mfa`, five-minute, `HttpOnly`,
   `SameSite=Lax` cookie, and `mfa_challenges` keeps its SHA-256 with the
   account, a same-site target, an attempt counter, the expiry and the account's
-  session epoch. One live challenge per account keeps its attempts and expiry
-  across new sign-ins; five codes are counted atomically before verification, a
-  valid code deletes the challenge before the session is issued, and turning
-  the factor on advances the account's session epoch so every other session
-  ends. Since 13.1.0-rc.2 a new sign-in changes the live challenge with one
-  conditional `UPDATE` that writes neither the attempts nor the expiry, so
-  parallel sign-ins cannot reset the count on any supported SQL server;
+  session epoch. One live challenge per account keeps its attempts across new
+  sign-ins, each of which gives it a new id and renews its expiry without ever
+  moving it back; five codes are counted
+  atomically before verification, a valid code deletes the challenge before the
+  session is issued, and turning the factor on advances the account's session
+  epoch so every other session ends. Since 13.1.0-rc.2 a new sign-in changes
+  the live challenge with one conditional `UPDATE` that never writes the
+  attempts, so parallel sign-ins cannot reset the count on any supported SQL server;
   turning the factor off, and `verify_step_up` for the application's own
   sensitive actions, count their codes against the same five (a valid code
-  gives its own attempt back); and a challenge started before the account's
-  session epoch advanced (a password change or reset, "sign out everywhere")
+  gives its own attempt back, since 13.1.0 only to the challenge that counted
+  it). Since 13.1.0 they are refused, before the code
+  is read, once the account has two attempts (`STEP_UP_ATTEMPTS`), so at least
+  three of the five remain for the sign-in and a session alone cannot use them
+  up. Someone with the first factor can still delay the owner's sign-in, by
+  spending the five codes or by signing in again and so replacing the
+  challenge: the limit of guesses takes precedence. A challenge started before
+  the account's session epoch advanced (a password change or reset, "sign out everywhere")
   issues no session. The epoch is the one of the account row that passed the
   first factor: the generated sign-ins hand it to `second_step_at(id, epoch,
   target)`. `second_step(id, target)` reads the current epoch; it stays for
   the hooks earlier CLIs wrote and for the authentication contract, which has
-  no session epoch and so does not get this last check. A statement that the
+  no session epoch and so does not get this last check, unless the application
+  adds one to `ContractAccount` and to the `Account` of
+  `src/controllers/mfa/account.rs`, which since 13.1.0 compares it: the
+  application commits the new number before it ends the sessions. A statement
+  that the
   database undid to end a deadlock or a serialization conflict (SQLSTATE
   `40001` or `40P01`) runs once more, and no other failure is repeated, so an
   attempt is counted once.
   `admin:mfa-reset <email>`, run by the application binary before
-  `rullst::artisan!`, removes the factor and ends the sessions. The generated
+  `rullst::artisan!`, removes the factor and ends the sessions. Removing the
+  factor, by that command or by turning it off, deletes the account's challenge
+  in the same transaction (since 13.1.0), so a new factor starts with five
+  codes. The generated
   code reaches accounts through the `cargo rullst auth`/SaaS model or the
   application's authentication contract (`src/auth_contract.rs`). Recovery
   codes, secret encryption at rest and durable per-account lockout beyond the
@@ -5514,6 +5568,18 @@ provider](capital-custom-provider.md)); the
   the ceiling before its /64 takes a key in the per-client table, and is
   counted against the /48 only after its /64 admitted it. Each table holds
   at most 16,384 keys and refuses new keys while full.
+* **`Retry-After` (since 13.1.0):** the `429` of a used-up budget says when
+  that window ends, in whole seconds rounded up; at the /48 ceiling it is the
+  later of the /48 window's end and that of the client's own /64, when that
+  is used up too. A client can still be refused then if others use up a
+  shared budget first. The `429` of a full table has no `Retry-After`,
+  because it ends with another client's window. Core's `Server::rate_limit`
+  and `rullst::rate_limit_middleware` compute it from the refused key's
+  bucket and the refill rate: the seconds until it holds a whole token, at
+  least 1, and no header when it never will (no refill, or a capacity below
+  one token). `RateLimiter::check`, `check_and_consume` and `is_rate_limited`
+  still return only a `bool`; `RedisRateLimiter::check` returns `retry_after`
+  for the application's own response.
 * **Ceiling (configurable since 13.1.0-rc.2):** 480 by default, so an
   application that sets nothing keeps the 13.1.0-rc.1 behaviour. `[security]`
   `rate_limit_ipv6_48_per_minute` in `Rullst.toml` (Core's

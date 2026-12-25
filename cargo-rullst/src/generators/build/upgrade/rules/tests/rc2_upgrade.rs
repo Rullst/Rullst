@@ -69,6 +69,7 @@ fn removed_commands_count_only_where_they_run() {
         "- run: echo start && cargo rullst ai status",
         "  - run: echo start; cargo rullst footprint",
         "\t@cargo rullst ai status",
+        "      - \"cargo rullst ai status\"",
         "x=$(cargo rullst ai status --json) | tee out",
     ] {
         assert!(runs_removed_cli_command(runs), "{runs}");
@@ -85,6 +86,20 @@ fn removed_commands_count_only_where_they_run() {
         .map(|(_, _, line)| line)
         .collect();
     assert_eq!(found, [6]);
+
+    // The names of other workflows run nothing; a matrix of commands does.
+    let project = Project::new();
+    project.write(
+        ".github/workflows/publish.yml",
+        "on:\n  workflow_run:\n    workflows: # by name\n      # after both\n      - \"Measure with cargo rullst footprint\"\n\n      - cargo rullst ai\n    types: [completed]\njobs:\n  run:\n    strategy:\n      matrix:\n        cmd:\n          - \"cargo rullst ai status\"\n",
+    );
+    let found: Vec<usize> = project
+        .findings("[package]\nname = \"app\"\n")
+        .into_iter()
+        .filter(|(_, code, _)| *code == "V13-CLI-AI-REMOVED")
+        .map(|(_, _, line)| line)
+        .collect();
+    assert_eq!(found, [14]);
 }
 
 fn pin_lines(project: &Project) -> Vec<usize> {

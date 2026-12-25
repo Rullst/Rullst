@@ -259,10 +259,14 @@ it takes.
 Setting any of them makes `Server` accept connections with its own HTTP/1.1
 loop: a client that opens with the HTTP/2 preface over cleartext, which
 `axum::serve` can answer, is no longer served. Rullst does not terminate TLS,
-so browsers reach it over HTTP/1.1 through a proxy anyway. Values of zero or
+so browsers reach it over HTTP/1.1 through a proxy anyway. A managed platform
+can be set to speak HTTP/2 to the container: Cloud Run with `--use-http2`,
+Azure Container Apps with the ingress `transport` `http2`. With these limits
+leave the first out and set the second to `http`. Values of zero or
 over a day (or 1,048,576 connections) stop start-up with an error naming the
-setting; a `[server]` key Rullst does not know is ignored, with a warning
-naming it at start-up. `cargo rullst doctor` reports both without starting
+setting; a key of `[server]` (since 13.1.0 also of `[security]` and
+`[database]`) that Rullst does not know is ignored, with a warning naming it
+at start-up. `cargo rullst doctor` reports both without starting
 the application.
 
 What the limits do not bound: they close connections that make no progress.
@@ -287,7 +291,8 @@ Two interactions to plan for:
   baseline and covers both: the stalled client gets `408`. Without it nothing
   in `Server` limits how long that read waits.
 - **`cargo rullst doctor`.** It runs the checks `Server` runs on the `[server]`
-  table (a value out of range is a failure, an unknown key a warning) without
+  table (a value out of range is a failure, an unknown key a warning, as in
+  `[security]` and `[database]`) without
   starting the application; see
   [Doctor: config and .env](cli_reference.md#doctor-config-and-env) for the
   full list of `Rullst.toml` checks.
@@ -298,10 +303,12 @@ measure your own traffic):
 ```toml
 [server]
 # Behind a reverse proxy, above the proxy's idle time for its connections to
-# the application (nginx `keepalive_timeout` in an `upstream` block, 60 s by
-# default), so the application never closes a connection the proxy is about
-# to reuse. Without a proxy in front, 10 to 20.
-request_head_timeout_seconds = 75
+# the application, so the application never closes a connection the proxy is
+# about to reuse, which can answer a form with 502: Caddy, which `cargo rullst
+# deploy` sets up, keeps them for 2 minutes by default (`keepalive`), nginx
+# for 60 s (`keepalive_timeout` in an `upstream` block). Without a proxy in
+# front, 10 to 20.
+request_head_timeout_seconds = 150
 # Above the time your largest accepted body takes on the slowest connection
 # you serve: 1 MiB at 256 kbit/s is about 33 s. A proxy that buffers bodies
 # (nginx's default) delivers them at once, so this only bounds what slips past it.
@@ -351,7 +358,8 @@ async fn serve(pages: Router, live: Router) -> Result<(), Box<dyn std::error::Er
         .merge(live)
         // The layers below run on routes and on this fallback. Without it the
         // `/static` files that `Server` adds leave unmatched paths, and so
-        // the trap paths, outside them.
+        // the trap paths, outside them (since 13.1.0 `Server` warns about it
+        // at start-up when there is a `HoneypotLayer`).
         .fallback(|| async { StatusCode::NOT_FOUND })
         // Layer 8: mask private keys, AWS key IDs and database URL passwords.
         .layer(DlpResponseLayer)
@@ -515,7 +523,7 @@ HSTS has no effect until the first HTTPS response reaches the browser.
 | Signatures | Injection structure, not keywords. SQL: a quote followed by `or`/`and` and a comparison or by a comment (`' or '1'='1`, `admin'--`), a `;` followed by a statement (`; drop table`, `; delete from`, `; select *`), `union [all] select`, and probes (`sleep(`, `benchmark(`, `waitfor delay`, `pg_sleep(`, `information_schema`, `@@version`, `xp_cmdshell`, `load_file(`, `into outfile`). Shell: `;`, `\|`, `&&`, a backtick or `$(` followed by a command name (`sh`, `bash`, `cat`, `ls`, `id`, `curl`, `wget`, `nc`, `rm`, `python`…). XSS (`<script`, `javascript:`, `onload=`, `onerror=`, `document.cookie`) and traversal (`../`, `..\`, `/etc/passwd`, `win.ini`). Since 13.1.0 `javascript:` and `sleep(` each pass in [one context](#signatures-narrowed-in-131). With `[app] behavior = "13.1"` also `<svg` followed by a space, `/`, `>` or the end of the text, and `onload`/`onerror`/`onfocus`/`onmouseover` at the start of a word followed by optional spaces and `=` ([rules added in 13.1](#waf-rules-added-in-131)) | More specific phrases: SQL (`union select`, `' or '1'='1`, `sleep(`, `information_schema`…), traversal, SSRF hosts (`169.254.169.254`, `metadata.google.internal`), shell (`cmd.exe`, `/bin/sh`…), JNDI (`${jndi:`…) |
 | Where it looks | Decoded path (traversal only), query, `Referer`, each cookie pair, `User-Agent` against a configurable blocklist (AI and SEO crawlers by default) | Full request target, every header except `Cookie` and `Authorization`, body; JSON keys and strings after decoding |
 | Bodies | `text/*`, JSON, XML, URL-encoded forms; identity encoding only (others get `415`); at most 1 MiB (`413`); invalid UTF-8 gets `400`. Not the body of a [signed webhook that Core authenticated](#webhook-bodies) | Same media types and limits |
-| Decoding | One percent-decoding pass, then lowercase with whitespace runs collapsed, checked with each closed `/* … */` comment in place and again with it replaced by a space. With `[app] behavior = "13.1"` also a second percent-decoding pass, the text with the content of MySQL executable comments (`/*!50000 … */`) in place of the comment, and the text with numeric HTML character references of printable ASCII decoded (`&#106;`, `&#x6a;`, with leading zeros or without the `;`). JSON bodies are checked key by key and string by string, with their escapes decoded; a body `serde_json::Value` cannot parse is checked as raw text and, since 13.1.0, string by string as well | Raw text plus one percent-decoding pass |
+| Decoding | One percent-decoding pass, then lowercase with whitespace runs collapsed, checked with each closed `/* … */` comment in place and again with it replaced by a space. With `[app] behavior = "13.1"` also a second percent-decoding pass, the text with the content of MySQL executable comments (`/*!50000 … */`) in place of the comment, and the text with numeric HTML character references of printable ASCII decoded (`&#106;`, `&#x6a;`, with leading zeros or without the `;`). JSON bodies are checked key by key and string by string, with their escapes decoded; a body `serde_json::Value` cannot parse is checked as raw text and, since 13.1.0, string by string as well. Every rule reads a `+` as a space, as in a form, also in a JSON string, a text or XML body, a multipart field or a cookie, where it is a plus sign: there the rules of 13.1 judge an expression that holds one less exactly | Raw text plus one percent-decoding pass |
 | Telemetry | None | `SecurityStore` interception counters, plus copies of its bans, honeypot route hits and events (`active_bans`, `honeypot_route_hits`, `live_events`) |
 
 The Core WAF is intentionally a fast, low-false-positive first filter rather
@@ -546,7 +554,7 @@ head over 64 KiB can get `503`. `behavior = "13.1"`, which
 | Numeric character references of printable ASCII and of whitespace, `&Tab;` and `&NewLine;`, decoded before matching (whitespace since 13.1.0-rc.2) | `&#106;avascript:…`, `&#60;script>` | Text whose references decode to a signature: `&#39; or &#39;1&#39;=&#39;1` |
 | A second percent-decoding pass (query, `Referer`, cookies, bodies, and the path for traversal) | `%253cscript`, `/files/..%252f..%252fetc%252fpasswd` | A pasted URL whose own encoding holds a signature, such as `?q=%22cats%22%20or%20dogs%20%3D%20love` in a form field |
 | The content of a MySQL (`/*! … */`) or, since 13.1.0-rc.2, MariaDB (`/*M! … */`) executable comment, checked in place of the comment | `1 /*!50000 union*/ /*!50000 select*/ 1` | Text with such a comment that holds a signature |
-| `sleep`, `benchmark` and `load_file` called with whitespace or comments (line comments and nested ones included) before the parenthesis, or named in backticks or double quotes (since 13.1.0-rc.2) | Every argument that is not recognised as prose: a number alone, a computed one, a string, a variable, a nested call or expression. Words alone, a number with its unit ("8h") and an amount ("$5") are refused when the text before the name is a SQL condition or `select`, because they are column names there. As the whole argument of `sleep` or `load_file`, a unit of the letters a to f and x alone ("3d", "10x") is refused whatever stands before the name | SQL samples that make these calls, and prose or code of the same shape: "sleep (5)", "sleep (7/10)", "sleep (n=42)", "benchmark (1000000, sorted)", `load_file ("config.toml")`. Words, a number with its unit, a range that rises, an amount of money and Markdown links pass: "enough sleep (7 to 9 hours)", "sleep (6-8)", "sleep (8h)", "sleep (R$ 50)", "our benchmark (see below)", "benchmark (10,000 requests)", "eat and sleep (well)", "load_file (path)". `sleep` inside a word passes. Whether a bare word is a column is a judgement from the surrounding text, not a guarantee |
+| `sleep`, `benchmark` and `load_file` called with whitespace or comments (line comments and nested ones included) before the parenthesis, or named in backticks or double quotes (since 13.1.0-rc.2) | Every argument that is not recognised as prose: a number alone, a computed one, a string, a variable, a nested call or expression. Words alone, a number with its unit ("8h") and an amount ("$5") are refused when the text before the name is a SQL condition or `select`, because they are column names there. As the whole argument of `sleep` or `load_file`, a unit of the letters a to f and x alone ("3d", "10x") is refused whatever stands before the name | SQL samples that make these calls, and prose or code of the same shape: "sleep (5)", "sleep (7/10)", "sleep (n=42)", in a form "sleep (rest + recovery)", "benchmark (1000000, sorted)", `load_file ("config.toml")`. Words, a number with its unit, a range that rises, an amount of money and Markdown links pass: "enough sleep (7 to 9 hours)", "sleep (6-8)", "sleep (8h)", "sleep (R$ 50)", "our benchmark (see below)", "our benchmark (C++ and Rust)", "benchmark (10,000 requests)", "eat and sleep (well)", "load_file (path)". `sleep` inside a word passes. Whether a bare word is a column is a judgement from the surrounding text, not a guarantee |
 | PostgreSQL's `pg_sleep`, `pg_sleep_for` and `pg_sleep_until` with whitespace, comments or double quotes before the parenthesis, and any identifier with Unicode escapes (`u&"…"`) before one (since 13.1.0-rc.2) | These calls with any argument; in backticks, which PostgreSQL does not read, by the arguments of the row above | SQL samples and text that calls these functions; "`pg_sleep` (a PostgreSQL function)" passes |
 | A line comment or a nested comment between the words of a signature: `union` and `select`, `waitfor` and `delay`, `into` and `outfile` or `dumpfile`, and `;`, a statement's verb and what follows it, `exec` and `shutdown` included (since 13.1.0-rc.2) | What the same words are refused for without the comment. A comment that a server may execute (`/*! … */`, MariaDB's `/*M! … */`) counts both as executed and as skipped | SQL scripts with a comment line between two statements; a line that ends in "union" and a comment, before a line that starts with "select" |
 | `union` directly behind a number, which MySQL and MariaDB end before the word (since 13.1.0-rc.2) | What `union` and `select` are refused for with a space before them | A number written into the word "union" before "select" |
@@ -754,9 +762,15 @@ was sent, without percent-decoding: `/posts/{id}/edit` is `/posts/42/edit`
 and not `/posts/42/edit/`, `/posts//edit` or `/posts/42/x/edit`. Wildcards
 (`{*rest}`, `*`), `:id`, queries, fragments, dot segments, a route without a
 literal segment (`/{id}`), a repeated entry and two entries that one request
-path can match (`/posts/new` and `/posts/{id}`, in either setting) fail
-validation, so the server refuses to start. Each entry is a deliberate risk
-acceptance: for that route or field the handler alone (parameterized SQL,
+path can match fail validation, so the server refuses to start. The one
+exception is a literal route beside a parameter route in
+`waf_body_exempt_fields`: with `/posts/new` and `/posts/{id}` listed, a request
+for `/posts/new` has the fields of `/posts/new` alone, as the router picks that
+route. The choice is among the listed routes: with only `/posts/{id}` listed, a
+separate `/posts/new` route has its fields too, so list every route that
+overlaps a listed one and give it the fields it needs. A route with parameters,
+and every route of `waf_body_exempt_fields`, holds no empty segment (`//`).
+Each entry is a deliberate risk acceptance: for that route or field the handler alone (parameterized SQL,
 output encoding, validation) must make the content safe.
 
 **Not covered by either:** binary bodies, `multipart/form-data` file contents

@@ -9,8 +9,8 @@
 //! every connection to finish its current request and waits for them.
 
 use super::Limits;
+use super::stream_end::{Ending, connection_service};
 use axum::body::Body;
-use axum::extract::connect_info::IntoMakeServiceWithConnectInfo;
 use hyper::body::Incoming;
 use hyper::server::conn::http1;
 use hyper_util::rt::{TokioIo, TokioTimer};
@@ -27,13 +27,11 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use tokio::task::JoinSet;
 use tokio::time::Sleep;
-use tower::{Service as _, ServiceExt};
-
-type MakeService = IntoMakeServiceWithConnectInfo<axum::Router, SocketAddr>;
+use tower::ServiceExt;
 
 pub(super) async fn serve<F>(
     listener: TcpListener,
-    mut make_service: MakeService,
+    app: axum::Router,
     limits: Limits,
     shutdown: F,
 ) -> io::Result<()>
@@ -55,14 +53,8 @@ where
             Some(_) = connections.join_next() => {}
             accepted = accept(&listener, places.as_ref()) => {
                 let (stream, peer, place) = accepted?;
-                let service = match ServiceExt::<SocketAddr>::ready(&mut make_service).await {
-                    Ok(make_service) => make_service.call(peer).await,
-                    Err(never) => match never {},
-                };
-                let service = match service {
-                    Ok(service) => service,
-                    Err(never) => match never {},
-                };
+                let stream = Ending::new(stream);
+                let service = connection_service(app.clone(), peer, stream.end());
                 let service = TowerToHyperService::new(
                     service.map_request(|request: hyper::Request<Incoming>| request.map(Body::new)),
                 );
@@ -172,7 +164,7 @@ async fn accept_error(error: io::Error) {
 /// (the upgraded connection owns the stream). With a write-stall limit, a
 /// write that makes no progress for that long fails, which ends the
 /// connection.
-struct Counted<S = TcpStream> {
+struct Counted<S = Ending> {
     stream: S,
     _place: Option<OwnedSemaphorePermit>,
     write_stall: Option<WriteStall>,

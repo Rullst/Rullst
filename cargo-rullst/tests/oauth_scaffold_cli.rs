@@ -103,9 +103,14 @@ fn generated_sign_in_with_every_provider_runs_end_to_end_offline() {
         include_str!("fixtures/mfa_flow_contract.rs"),
     )
     .unwrap();
+    fs::write(
+        root.join("src/controllers/mfa/race_contract.rs"),
+        include_str!("fixtures/mfa_race_contract.rs"),
+    )
+    .unwrap();
     let path = root.join("src/controllers/mfa.rs");
     let mut source = fs::read_to_string(&path).unwrap();
-    source.push_str("\n#[cfg(test)]\nmod flow_contract;\n");
+    source.push_str("\n#[cfg(test)]\nmod flow_contract;\n#[cfg(test)]\nmod race_contract;\n");
     fs::write(path, source).unwrap();
     // The hot-reload starter compiles controllers in the library and binary
     // test targets; both use the generated library router.
@@ -208,7 +213,7 @@ fn generated_sign_in_with_every_provider_runs_end_to_end_offline() {
             "--lib",
             "--features",
             "oauth-mock",
-            "generated_mfa_",
+            "generated_mfa_flow_contract",
             "-j",
             "1",
             "--",
@@ -225,6 +230,29 @@ fn generated_sign_in_with_every_provider_runs_end_to_end_offline() {
             .contains("test controllers::mfa::flow_contract::generated_mfa_flow_contract ... ")
             && second_step.contains("test result: ok. 1 passed; 0 failed; 0 ignored;"),
         "{second_step}"
+    );
+    // The same handlers under parallel requests, on a SQLite file (the other
+    // servers: `.github/check-auth-starter-sql.py`).
+    let race = success(
+        cargo(&[
+            "test",
+            "--lib",
+            "--features",
+            "oauth-mock",
+            "generated_mfa_race_contract",
+            "-j",
+            "1",
+            "--",
+            "--nocapture",
+        ])
+        .env("DATABASE_URL", "sqlite://mfa_race.db?mode=rwc")
+        .output()
+        .unwrap(),
+    );
+    let race = String::from_utf8_lossy(&race.stdout);
+    assert!(
+        race.contains("test result: ok. 1 passed; 0 failed; 0 ignored;"),
+        "{race}"
     );
     // Without it, mock credentials stop the application at startup.
     let refused = success(

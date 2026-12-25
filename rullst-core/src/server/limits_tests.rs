@@ -233,27 +233,34 @@ async fn bare_health_probes_stay_exempt_from_the_rate_limit_with_a_body_deadline
 }
 
 #[tokio::test]
-async fn the_configuration_file_reports_its_unknown_server_keys() {
+async fn the_configuration_file_reports_its_unknown_keys() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("Rullst.toml");
-    let (config, unknown) =
-        crate::server::database_url::load_config_file_and_unknown_server_keys(&path)
-            .await
-            .unwrap();
+    let (config, unknown) = crate::server::database_url::load_config_file_and_unknown_keys(&path)
+        .await
+        .unwrap();
     assert_eq!(config.server, ServerConfig::default());
     assert!(unknown.is_empty());
 
     std::fs::write(
         &path,
-        "[server]\nmax_connections = 5\nmax_connection = 10\n",
+        "[server]\nmax_connections = 5\nmax_connection = 10\n\
+         [database]\nquery_timeout_secs = 5\n[security]\nwaf_body_exempt_field = {}\n",
     )
     .unwrap();
-    let (config, unknown) =
-        crate::server::database_url::load_config_file_and_unknown_server_keys(&path)
-            .await
-            .unwrap();
+    let (config, unknown) = crate::server::database_url::load_config_file_and_unknown_keys(&path)
+        .await
+        .unwrap();
     assert_eq!(config.server.max_connections, Some(5));
-    assert_eq!(unknown, ["max_connection"]);
+    let named = |table: &'static str, key: &str| (table, key.to_string());
+    assert_eq!(
+        unknown,
+        [
+            named("database", "query_timeout_secs"),
+            named("security", "waf_body_exempt_field"),
+            named("server", "max_connection"),
+        ]
+    );
     #[cfg(feature = "orm")]
     assert_eq!(
         crate::server::database_url::load_config_file(&path)

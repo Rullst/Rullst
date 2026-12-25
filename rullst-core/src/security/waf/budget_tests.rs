@@ -2,7 +2,7 @@
 //! would depend on the machine.
 
 use super::super::Ruleset;
-use super::super::text::inspect;
+use super::super::text::{contains_malicious_pattern, inspect};
 use super::*;
 
 /// The steps that `text` takes.
@@ -110,6 +110,24 @@ fn ordinary_texts_take_a_small_share() {
             assert!(!inspect(&text, Ruleset::V13_1, &budget), "{text:.80}");
             assert!(share < 250, "{share} of 1000: {text:.80}");
         }
+    }
+}
+
+/// A `%` that stands for itself does not make a text be read twice.
+#[test]
+fn a_text_is_decoded_again_only_when_that_changes_it() {
+    let read = |end: &str| steps(&format!("{};{end}", "; delete a".repeat(50)));
+    let once = read("abc");
+    assert!(once > 0);
+    for end in ["%25", "%254", "%254g", "%25g4", "41%25"] {
+        assert_eq!(read(end), once, "{end}");
+    }
+    for end in ["%2541", "%25%2b"] {
+        assert_eq!(read(end), once * 2, "{end}");
+    }
+    for text in ["1 union%2520select 2", "100%25 1%2bunion%2bselect%2b1"] {
+        assert!(contains_malicious_pattern(text, Ruleset::V13_1), "{text}");
+        assert!(!contains_malicious_pattern(text, Ruleset::V13_0), "{text}");
     }
 }
 

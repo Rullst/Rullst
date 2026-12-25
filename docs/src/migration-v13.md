@@ -99,7 +99,7 @@ Three things outside the Rust code change with every upgrade:
 | Signed webhook bodies and the WAF | From 13.1.0: a route registered with `MachineEndpoint::signed_webhook` is authenticated in the WAF step and its verified body is not inspected; a path listed only in `[security] csrf_signed_webhook_paths`, as the 13.0 SaaS starter lists `/billing/webhook`, keeps its body inspected, so a payer-typed `ACME; cat food` refuses the event with `403` in staging and production on every delivery. Register the route as a `signed_webhook` machine endpoint, as the 13.1 SaaS starter does, or list the path in `waf_body_exempt_paths` too. `cargo rullst upgrade` reports each such path of `Rullst.toml` (`V13-SIGNED-WEBHOOK-WAF-BODY`). |
 | Generated provider sign-in starts | From 13.1.0-rc.2, the shared flow that `cargo rullst make:oauth` writes bounds the starting of a sign-in: `start` passes a budget for all clients together and one for each IPv6 /48 before it stores a challenge (`429` beyond them, without using the database), and deletes the challenge the browser's cookie still names. Library defaults are unchanged. `cargo rullst upgrade` reports a flow generated earlier (`V13-OAUTH-START-LIMITS`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
 | Generated credential limit per IPv6 /48 | From 13.1.0-rc.2, the `credential_rate_limit` that `cargo rullst auth` and the SaaS starter write takes an attempt from the client's budget (an IPv4 address or an IPv6 /64, ten a minute) and then from a share for the clients of each IPv6 /48 (`NETWORK_CREDENTIAL_ATTEMPTS_PER_MINUTE`, 120 a minute), and answers `429` beyond either. Library defaults are unchanged. `cargo rullst upgrade` reports a limit generated earlier (`V13-CREDENTIAL-NETWORK-LIMIT`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
-| Generated second sign-in step | From 13.1.0-rc.2 (security fix), the limit of five codes in five minutes that `cargo rullst make:mfa` generates is exact for each account also under parallel requests and covers the form that turns the factor off, and a password change ends a sign-in that waits for its code. Projects that already ran `make:mfa` keep the earlier code. `cargo rullst upgrade` reports it (`V13-MFA-ATTEMPT-LIMIT`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
+| Generated second sign-in step | From 13.1.0-rc.2 (security fix), the limit of five codes in five minutes that `cargo rullst make:mfa` generates is exact for each account also under parallel requests and covers the form that turns the factor off, and a password change ends a sign-in that waits for its code. From 13.1.0, codes sent from sessions use at most two of the five, so they cannot delay the owner's sign-in. Projects that already ran `make:mfa` keep the earlier code. `cargo rullst upgrade` reports it (`V13-MFA-ATTEMPT-LIMIT`, `V13-MFA-STEP-UP-SHARE`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
 | Generated password-reset cooldown | From 13.1.0-rc.2, the password reset that `cargo rullst auth` and the SaaS starter write issues one token for each account in its 60-second cooldown also under parallel requests on MySQL and MariaDB. `cargo rullst upgrade` reports a model generated earlier (`V13-PASSWORD-RESET-COOLDOWN`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
 | Generated age declarations | From 13.1.0-rc.2, the controller that `cargo rullst make:age-gate` writes limits the declarations assessed for each signed-in account (`DECLARATIONS_PER_MINUTE`, `429` beyond it). `cargo rullst upgrade` reports a controller generated earlier (`V13-AGE-GATE-ACCOUNT-LIMIT`); see [Code the 13.0 CLI generated](#code-the-130-cli-generated). |
 | SQLite advisory exception removed | From 13.1.0-rc.2, Rullst requires `sqlx` 0.9.1, which accepts the `libsqlite3-sys` release (0.39 and later) that fixes `RUSTSEC-2026-0459`, and the CI workflow that `cargo rullst new` writes runs `cargo audit` with no ignore. Cargo keeps the `libsqlite3-sys` that `Cargo.lock` names: run `cargo update -p libsqlite3-sys`, then remove `--ignore RUSTSEC-2026-0459` from the workflow an earlier CLI wrote. `cargo rullst upgrade` reports each workflow, `Makefile`, `justfile`, root shell script, `deny.toml` or `.cargo/audit.toml` line that still ignores the advisory (`V13-AUDIT-IGNORE-SQLITE-ADVISORY`), and a `Cargo.lock` entry or manifest requirement below 0.39 (`V13-LIBSQLITE3-SYS-UPDATE`). |
@@ -2325,7 +2325,9 @@ records one you have checked.
      `verify_second_factor` in `disable`, and copy the two calls of
      `account::sign_in_cookie` in `confirm` and `challenge_submit`, with the
      `match` around each, from the new file, and the line
-     `let epoch = Some(challenge.epoch);` above the second. If your `confirm`
+     `let epoch = Some(challenge.epoch);` above the second. Copy the
+     `Ok(false)` arm after `count_attempt` in `challenge_submit` too. If your
+     `confirm`
      has no `headers: HeaderMap` parameter (projects made before
      13.0.0-alpha.6), add it as in the new file. Call `verify_step_up` in
      your own step-up checks too.
@@ -2338,6 +2340,61 @@ records one you have checked.
      row whose password or provider identity was checked. An application that
      uses the authentication contract has no session epoch and keeps
      `second_step`.
+- **Two-step verification made by the CLI of 13.1.0-rc.2 (security, change by
+  hand).** Its step-up checks (the form that turns the factor off, and your
+  own `verify_step_up` calls) could use up the account's five codes from a
+  session, and the owner then waited up to five minutes to sign in
+  (`V13-MFA-STEP-UP-SHARE`). Replace `src/controllers/mfa/challenge.rs` with
+  the one of a project made with the 13.1.0 CLI, which does steps 1 to 3, and
+  do steps 4 and 5; no table changes. By hand:
+  1. In `challenge.rs`, next to `MAX_ATTEMPTS`, add
+     `pub const STEP_UP_ATTEMPTS: i32 = 2;` and
+     `const _: () = assert!(STEP_UP_ATTEMPTS > 0 && STEP_UP_ATTEMPTS < MAX_ATTEMPTS);`,
+     and in `count_step_up` bind `STEP_UP_ATTEMPTS` instead of `MAX_ATTEMPTS`.
+  2. In `replace` renew the expiry without ever moving it back:
+     `SET id_hash = ?, target = ?, session_epoch = ?, expires_at = CASE WHEN expires_at < ? THEN ? ELSE expires_at END WHERE …`,
+     with `.bind(now.saturating_add(CHALLENGE_SECONDS))` twice after
+     `.bind(issue.epoch)`.
+  3. Give a valid step-up code's attempt back only to the challenge that
+     counted it: move `let now = unix_now();` from `count_step_up` to
+     `verify_step_up`, before the call, which becomes
+     `count_step_up(owner, now)` (add the parameter `now: i64`); end the SQL
+     with `attempts = attempts - 1` in
+     `WHERE user_id = ? AND attempts > 0 AND expires_at <= ?`, and add
+     `.bind(now.saturating_add(CHALLENGE_SECONDS))` after its `.bind(owner)`.
+  4. In `src/controllers/mfa/factor.rs` copy `remove_factor` from the new
+     project, so that turning the factor off and `admin:mfa-reset` also clear
+     the codes counted against it, and the message of `TooManyAttempts`.
+  5. In `src/controllers/mfa.rs` copy the `Ok(false)` arm after
+     `count_attempt` in `challenge_submit`: when a newer sign-in replaced the
+     challenge, the page says to sign in again instead of "Too many wrong
+     codes".
+
+  Step-up checks then answer `429` from the third wrong code on instead of
+  the sixth. Projects made by an earlier CLI get this with the item above. An
+  application that uses the authentication contract and wants a password change
+  to end a waiting second step also replaces `sign_in_cookie` in
+  `src/controllers/mfa/account.rs`, because the earlier one ignores the epoch
+  ([how to add one](cli_reference.md#session-epoch-with-the-authentication-contract)):
+
+  ```rust,ignore
+  pub(super) async fn sign_in_cookie(
+      id: i32,
+      epoch: Option<i64>,
+      _headers: &HeaderMap,
+  ) -> Result<Option<String>, MfaError> {
+      let cookie = auth_contract::sign_in_cookie(id)
+          .await
+          .map_err(unavailable)?;
+      if let Some(epoch) = epoch {
+          let account = find(id).await?.ok_or(MfaError::Unavailable)?;
+          if account.epoch != epoch {
+              return Ok(None);
+          }
+      }
+      Ok(Some(cookie))
+  }
+  ```
 - **Password-reset requests of `cargo rullst auth` and the SaaS starter
   (review).** Until 13.1.0-rc.2 parallel requests for one account could send
   several reset emails within the 60-second cooldown on MySQL and MariaDB
@@ -2542,7 +2599,21 @@ These WAF changes apply to every application, whatever `behavior` says:
 - **`RealtimeSse::shutdown`** ends open streams; `Server` drains with no
   deadline unless `shutdown_drain_timeout` is set (below), so without it an
   open stream holds the shutdown until its `max_lifetime` (30 minutes by
-  default). See the shutdown item above.
+  default). See the shutdown item above. Since 13.1.0, over HTTP/1.1,
+  `Server` closes a connection that is still waiting to write when that
+  lifetime ends, because its client stopped reading or reads slower than the
+  stream sends; such a client misses the stream's last bytes. `EventSource`
+  reconnects as after any other end.
+- **Upgraded connections (since 13.1.0).** Without `[server]` limits,
+  `hyper::upgrade::Upgraded` no longer downcasts to `TokioIo<TcpStream>`: the
+  server wraps the socket. Read and write the `Upgraded` value itself. Axum's
+  WebSockets are not affected.
+- **`429` and access-log lines (since 13.1.0).** The `429` of
+  `Server::rate_limit` and `rate_limit_middleware` carries `Retry-After`. A
+  request that no route matches has an access-log line also when there is a
+  `static/` directory and the application sets no `.fallback(...)`, so
+  scanners add `404` lines to such an application's log;
+  `RULLST_ACCESS_LOG` bounds the log as before.
 - **Connection and request limits (new, opt-in, since 13.1.0-rc.2).** A
   `[server]` table in `Rullst.toml` (`request_head_timeout_seconds`,
   `request_body_timeout_seconds`, `response_write_timeout_seconds`,
@@ -2551,8 +2622,8 @@ These WAF changes apply to every application, whatever `behavior` says:
   take to send a request head and a request body (a late body is answered
   `408`), how long it may leave a response unread, how many connections are
   open at once, and how long a shutdown waits for requests in progress.
-  Nothing changes unless you set one; an unknown `[server]` key is named in
-  a start-up warning. Setting any of them makes
+  Nothing changes unless you set one; an unknown key of `[server]`, and since
+  13.1.0 of `[database]` and `[security]`, is named in a start-up warning. Setting any of them makes
   the server speak HTTP/1.1 only (it no longer answers HTTP/2 over cleartext
   with prior knowledge) and the development hot-reload server ignores them.
   An invalid value stops start-up with `ServerError::Configuration`.
@@ -2709,6 +2780,12 @@ Most applications have nothing to change.
   be turned off. If your traffic needs more, replace the middleware with your
   own on `RateLimiter::check`, or with Core's `rullst::rate_limit_middleware`.
   See [shared IPv6 prefixes](crates/security.md#shared-ipv6-prefixes).
+- **`HoneypotLayer` without a fallback (since 13.1.0).** `Server` logs a
+  start-up warning when the project has a `static/` directory and a trap path
+  matches neither a route nor a `.fallback(...)` of the router, because that
+  path then never reaches the layer; the warning names it. Add the fallback before the layer; the layers after it then also run
+  on unmatched paths, so an authentication layer among them answers those
+  paths instead of a `404`.
 - **`UserContext::is_owner_of` (security exception).** A context with an
   empty `user_id` no longer owns a resource whose owner identifier is empty;
   `authorize_owner_or_role` and `authorize_tenant_owner_or_role` then return

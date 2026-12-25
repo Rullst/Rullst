@@ -56,14 +56,17 @@ pub(crate) fn wired_logins(source: &str) -> Result<Vec<String>> {
 
 /// The second step after a provider sign-in of `make:oauth`, which also
 /// clears the provider's challenge cookie.
-const OAUTH_HOOK: [&str; 18] = [
+const OAUTH_HOOK: [&str; 21] = [
     "// Two-step verification (cargo rullst make:mfa): an account with a",
     "// second factor finishes signing in at /login/mfa.",
-    "let next = return_to.as_ref().map_or(DEFAULT_RETURN_PATH, ReturnPath::as_str);",
+    "let next = return_to",
+    "    .as_ref()",
+    "    .map_or(DEFAULT_RETURN_PATH, ReturnPath::as_str);",
     "match crate::controllers::mfa::second_step_at(user.id, user.session_epoch, next).await {",
     "    Ok(Some(mut second_step)) => {",
     "        if let Ok(value) = challenge_cookie(provider_name).and_then(|cookie| {",
-    "            HeaderValue::from_str(&cookie.clear()).map_err(|_| ChallengeError::Invalid(\"cookie\"))",
+    "            HeaderValue::from_str(&cookie.clear())",
+    "                .map_err(|_| ChallengeError::Invalid(\"cookie\"))",
     "        }) {",
     "            second_step.headers_mut().append(header::SET_COOKIE, value);",
     "        }",

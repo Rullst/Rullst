@@ -121,6 +121,11 @@ a client that rotates /64s inside its allocation from filling the
 - **What does not use it up.** A request that its own /64 limit refuses is
   not counted against the /48, so one client sending far past its limit
   spends at most its own 120.
+- **When to come back (since 13.1.0).** The `429` of a used-up budget carries
+  `Retry-After`: the seconds until its window ends, at the /48 ceiling the
+  later of the two windows when the client's own is used up too. When the
+  table is full the `429` has no `Retry-After`, because no window of the
+  refused client says when a place is free.
 - **Setting the ceiling (since 13.1.0).** Set it in `Rullst.toml`:
 
   ```toml

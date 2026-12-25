@@ -224,7 +224,7 @@ try {
     assert.deepEqual(language, { lang: expectedLanguage, current: [expectedLanguage], labels: ["English", "Português"], flags: true, visible: true },
       `Language switcher at ${width}px on ${route}`);
     assert(await evaluate("[...document.images].filter(i => i.loading !== 'lazy').every(i => i.complete && i.naturalWidth > 0)"), "Hero image failed");
-    assert(await evaluate(`document.body.innerText.includes("Rullst 13.1.0-rc.1")`));
+    assert(await evaluate(`document.body.innerText.includes("Rullst 13.1.0-rc.2")`));
     assert.equal(await evaluate("window.__oldSiteScript === true"), false, "A cached old script must not run with new HTML");
     assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.proof-card'), element => {
       const style = getComputedStyle(element);

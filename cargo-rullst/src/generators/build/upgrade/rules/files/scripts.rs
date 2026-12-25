@@ -29,6 +29,25 @@ const CHECKS: [(&Rule, LineCheck); 11] = [
     (&HEALTH_FRAMEWORK_VERSION, reads_probe_version),
 ];
 
+/// The lines of `text`, with the items of a `workflows:` list empty: they name
+/// other workflows (`on: workflow_run:`) and run nothing.
+fn lines_without_workflow_names(text: &str) -> Vec<&str> {
+    let mut names = false;
+    text.lines()
+        .map(|line| {
+            let content = line.trim();
+            if content.is_empty() || content.starts_with('#') {
+                return line;
+            }
+            if names && content.starts_with("- ") {
+                return "";
+            }
+            names = content.split(" #").next().map(str::trim_end) == Some("workflows:");
+            line
+        })
+        .collect()
+}
+
 /// Each rule a script matches, at every matching line that no
 /// `rullst-upgrade: reviewed` marker covers; the rule of every covered line
 /// is added to `reviewed`.
@@ -36,7 +55,7 @@ pub(super) fn script_findings(
     text: &str,
     reviewed: &mut Vec<&'static Rule>,
 ) -> Vec<(&'static Rule, usize)> {
-    let lines: Vec<&str> = text.lines().collect();
+    let lines = lines_without_workflow_names(text);
     CHECKS
         .into_iter()
         .filter(|(_, matches)| line_of(text, matches).is_some())
