@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798084786661,
+  "lastUpdate": 1798175171313,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -29533,6 +29533,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 558,
             "range": "± 7",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "489e7ad00ffd23781df2b64f493c7ea7bafd56c6",
+          "message": "chore(site): build the site with 13.1.0-rc.2 and correct the two-step card (#1157)\n\nmake:mfa writes TOTP codes; it does not write a recovery-code flow.\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T01:45:10-03:00",
+          "tree_id": "21b5ff239057f4daef35e4459d04a0b0bd5f9114",
+          "url": "https://github.com/Rullst/Rullst/commit/489e7ad00ffd23781df2b64f493c7ea7bafd56c6"
+        },
+        "date": 1798175170717,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1142,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 235,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 368,
+            "range": "± 1",
             "unit": "ns/iter"
           }
         ]
