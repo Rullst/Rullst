@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798084439904,
+  "lastUpdate": 1798174873637,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -32605,6 +32605,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 4196,
             "range": "± 28",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "489e7ad00ffd23781df2b64f493c7ea7bafd56c6",
+          "message": "chore(site): build the site with 13.1.0-rc.2 and correct the two-step card (#1157)\n\nmake:mfa writes TOTP codes; it does not write a recovery-code flow.\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T01:45:10-03:00",
+          "tree_id": "21b5ff239057f4daef35e4459d04a0b0bd5f9114",
+          "url": "https://github.com/Rullst/Rullst/commit/489e7ad00ffd23781df2b64f493c7ea7bafd56c6"
+        },
+        "date": 1798174873032,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 721,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 571,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1309,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 1946,
+            "range": "± 7",
             "unit": "ns/iter"
           }
         ]
