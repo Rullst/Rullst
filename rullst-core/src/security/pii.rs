@@ -12,23 +12,17 @@ use axum::{
 };
 
 const MAX_BUFFERED_RESPONSE_BYTES: u64 = 2 * 1024 * 1024;
-/// Longest digit run masked as a single payment card number.
-const MAX_CARD_DIGITS: usize = 19;
-
-pub(super) const fn card_mask_count(digit_count: usize) -> Option<usize> {
-    if digit_count >= 13 && digit_count <= 19 {
-        Some(digit_count - 4)
-    } else {
-        None
-    }
-}
 
 #[path = "pii_byteranges.rs"]
 mod byteranges;
+#[path = "pii_cards.rs"]
+mod cards;
 #[path = "pii_input.rs"]
 mod input;
 #[path = "pii_scan.rs"]
 mod scan;
+pub(super) use cards::card_mask_count;
+use cards::mask_card_numbers;
 pub use input::{MaskedInput, PiiMasking};
 use scan::has_email_domain;
 
@@ -231,68 +225,6 @@ pub async fn pii_masking_middleware(mut req: Request, next: Next) -> Response {
     Response::from_parts(parts, axum::body::Body::from(masked_body))
 }
 
-/// Returns the exclusive end and the digit count of the card-like run that
-/// starts with the ASCII digit at `start`.
-///
-/// A run continues through ASCII digits separated by at most two consecutive
-/// spaces or hyphens. It ends before any other character, after a third
-/// consecutive separator, or at the end of input. Separators consumed after
-/// the last digit belong to the run.
-fn measure_digit_run(chars: &[char], start: usize) -> (usize, usize) {
-    let mut end = start;
-    let mut digits = 0;
-    let mut separators = 0;
-    while separators < 3 {
-        let Some(&c) = chars.get(end) else {
-            break;
-        };
-        if c.is_ascii_digit() {
-            digits += 1;
-            separators = 0;
-        } else if c == ' ' || c == '-' {
-            separators += 1;
-        } else {
-            break;
-        }
-        end += 1;
-    }
-    (end, digits)
-}
-
-/// Masks card-like digit runs in one linear pass.
-///
-/// A run of 13 to 19 digits keeps only its last four digits. A longer run is
-/// treated as ending in a 19-digit card number: its leading digits stay
-/// visible, the next 15 digits are masked and the last four stay visible.
-/// Every run is measured once and the scan resumes after it, so the cost is
-/// linear in the input length.
-#[cfg_attr(mutants, mutants::skip)]
-fn mask_card_numbers(chars: &mut [char]) {
-    let mut start = 0;
-    while let Some(&c) = chars.get(start) {
-        if !c.is_ascii_digit() {
-            start += 1;
-            continue;
-        }
-
-        let (end, count) = measure_digit_run(chars, start);
-        let window = count.min(MAX_CARD_DIGITS);
-        if let Some(mask_count) = card_mask_count(window) {
-            let first_masked = count - window;
-            let mut ordinal = 0;
-            for c in chars.iter_mut().take(end).skip(start) {
-                if c.is_ascii_digit() {
-                    if ordinal >= first_masked && ordinal < first_masked + mask_count {
-                        *c = '*';
-                    }
-                    ordinal += 1;
-                }
-            }
-        }
-        start = end;
-    }
-}
-
 /// Helper function to perform lightweight regex-free PII masking for emails and credit card numbers.
 ///
 /// An e-mail needs a local part of at least two characters and a dotted domain
@@ -300,8 +232,12 @@ fn mask_card_numbers(chars: &mut [char]) {
 /// extension, so `htmx.org@2.0.4` and `logo@2x.png` are left unchanged.
 ///
 /// Card masking treats ASCII digits separated by at most two consecutive
-/// spaces or hyphens as one run. A run of 13 to 19 digits keeps only its last
-/// four digits; a longer run masks only the first 15 of its trailing 19 digits.
+/// spaces or hyphens as one run. A run of 13 or more digits keeps only its last
+/// four, so a card number with another number beside it is masked in full (since
+/// 13.1.0; before, a run kept its digits up to the last 19 visible).
+/// Since 13.1.0 the digits of UUIDs, of hexadecimal tokens and of SVG shapes are
+/// not part of a run. A card number written inside a hexadecimal value of 32 or
+/// more characters, without a separator, is therefore not masked.
 /// The card and email passes each run in time linear in the number of
 /// characters. Text with no `@` and no run of 13 digits is returned after a
 /// single byte scan, without decoding it.

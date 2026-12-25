@@ -790,7 +790,7 @@ masking for LLM calls lives in `rullst-ai`.)
 | | Core `pii_masking_middleware` | `rullst_security::DlpResponseLayer` |
 | :--- | :--- | :--- |
 | Enabled by | `[security] enable_pii_masking = true` (staging/production) | You |
-| Finds | E-mail addresses; 13–19 digit card-like runs (digits with at most two spaces or hyphens between them; no Luhn check) | Complete PEM private-key blocks (PKCS#8, RSA, EC, DSA, OpenSSH, OpenPGP), `AKIA` access-key IDs, passwords in `postgres`, `postgresql`, `mysql`, `redis` and `rediss` URLs |
+| Finds | E-mail addresses; card-like runs of 13 or more digits with at most two spaces or hyphens between them, whether or not they are a valid card number, except the digits of [recognized identifiers](#masked-edit-forms-and-identifiers) (since 13.1.0) | Complete PEM private-key blocks (PKCS#8, RSA, EC, DSA, OpenSSH, OpenPGP), `AKIA` access-key IDs, passwords in `postgres`, `postgresql`, `mysql`, `redis` and `rediss` URLs |
 | Media types | `text/*` except `text/event-stream`, JSON (masked only inside string values), XML, `application/javascript` | `text/*` except `text/event-stream`, JSON, XML, YAML, `application/javascript` and its aliases |
 | Bounds | Fixed-size, identity-encoded bodies up to 2 MiB; streams, unknown sizes, compressed and larger bodies pass unchanged; `HEAD`, `204` and `304` skipped | Same |
 | `206 Partial Content` | A range that would change becomes `502` with `no-store`; a clean range passes | Same |
@@ -866,12 +866,87 @@ and a masked copy of it can still lose the value: an edit may shorten the
 masked text to exactly the copy that was stored.
 
 **Identifiers.** Any 13 or more digits with at most two spaces or hyphens
-between them match, whatever they mean: row IDs of 13 digits or more, and by
-chance some UUIDs, hexadecimal tokens and signed URLs. In random values about
-2 % of UUIDs and about 4 % of 64-character hexadecimal tokens change. A
-masked link, hidden field or token then no longer works. JSON numbers are not
-masked; the same ID in a JSON string is. Check the pages and API responses
-that carry such values before you enable masking.
+between them are masked up to the last four, whatever they mean: a card
+number, a long phone number, a bank account, but also a row ID or a time stamp
+in milliseconds. A masked link or hidden field no longer works. JSON numbers
+are not masked; the same ID in a JSON string is. Check the pages and API
+responses that carry such numbers before you enable masking.
+
+A number written beside another, separated only by a space, belongs to the same
+run. Since 13.1.0 the whole run is masked up to its last four digits, so a card
+number followed by a date or by another card is hidden in full, and so is the
+start of the date; before, only the last 19 digits of the run were considered.
+
+Since 13.1.0 the digits of these values are left alone, and a number next to
+one is masked on its own. "Hexadecimal" means that no other letter or digit
+touches the value:
+
+| Value | Recognized by |
+| :--- | :--- |
+| UUID | 8-4-4-4-12 hexadecimal digits |
+| Hash, signature, session token | At least 32 hexadecimal digits, four of them letters, in which letters and digits alternate at least twice |
+| Hash in a static file name | Exactly 16 hexadecimal digits, one of them a letter, between two dots, before a static-asset extension (`app.<hash>.css`) |
+| Shorter hexadecimal key | At least 16 hexadecimal digits in which letters and digits alternate at least three times, without 13 digits in a row |
+| SVG shape | The numbers of a `points` attribute, or of path data (`M`, the two numbers of a point, and so on) in a `d` attribute or as the whole of a string or element, if none in the run has more than three digits. Decimals are not counted (`153.84615384615384`) |
+
+Before, about 2 % of random UUIDs and 4 % of random 64-character hexadecimal
+tokens changed. Of 100,000 random values each, none of these changes now, and
+0.03 % of the 32-character tokens do.
+
+Still masked, because a rule for them would let card or phone numbers through
+(shares of 100,000 random values):
+
+| Value | Masked |
+| :--- | :--- |
+| Key of 16 hexadecimal digits | 0.5 %; 1.3 % with a time stamp and a hyphen before it |
+| MongoDB ObjectId (24 hexadecimal digits) | 1.2 %; 21 % of lists of 20 hold a masked one |
+| `0x` before 40 or 64 hexadecimal digits | 2.4 % and 4.5 % |
+| Hash in a static file name | 0.06 % (those without a letter) |
+| Time stamp in milliseconds, or ID of 13 or more digits, outside JSON numbers | Always |
+| Percentage or other number with 13 or more decimals outside an SVG shape, as Rust prints an `f64` | Nearly always; print fewer decimals |
+| Pix payment code ("copia e cola") as text | Always: the code cannot be paid |
+
+Test the values of your application with `mask_pii`. A letter that is not
+hexadecimal does not protect a value; hyphens as in a UUID, or an encoding
+without long digit runs, do.
+
+*Pages that must keep such a value.* There is no setting that exempts a path
+or a value. Leave `enable_pii_masking` off and put the middleware on the other
+routes yourself; it then runs in every environment, and handlers still get the
+`PiiMasking` extension:
+
+```rust,ignore
+use rullst::middleware::from_fn;
+use rullst::security::pii_masking_middleware;
+
+// `customers` and `pix_checkout` are two `rullst::Router`s.
+let masked = customers.layer(from_fn(pii_masking_middleware));
+let app = masked.merge_axum(pix_checkout.into_axum()); // not masked
+```
+
+The layer covers only the routes that `customers` holds at that point, nested
+ones included. Add the others, such as Nexus, before it: a route added after
+`.layer` is not masked.
+
+A QR code sent as a PNG image is not text and is never masked.
+
+What the exceptions let through:
+
+- a card number written without any separator inside a hexadecimal value of 32
+  or more characters, or with its first or last group touching the hexadecimal
+  characters of a key of 16 or more, as in a dump of payment terminal data;
+- a number of 13 to 15 digits that makes up 16 characters with hexadecimal
+  letters in a file name such as `scan.<16 characters>.png`, the form of the
+  server's hashed asset names;
+- a number spelled in groups of one to three digits among the coordinates of an
+  SVG shape, or written as the decimals of one (`12.4111111111111111`).
+
+In those places the digits of a hash or a drawing look the same. In every other
+form a card number is masked as before: with spaces or hyphens, next to a word
+or punctuation, in HTML, attributes, URLs and JSON strings. No check digit
+decides, so other long personal numbers stay masked too. The prompt masking of
+`rullst-ai` uses the same function; `DlpResponseLayer` and `redact_secrets` do
+not.
 
 ### Browser and abuse controls
 

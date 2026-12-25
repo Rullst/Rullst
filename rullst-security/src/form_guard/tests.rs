@@ -166,8 +166,8 @@ fn the_token_is_the_documented_hmac() {
     );
 }
 
-/// Core's PII masking rewrites HTML pages. It takes 13 digits in a row for a
-/// card number, which about 5 % of hexadecimal tokens have; letters cannot.
+/// Core's PII masking rewrites HTML pages. It reads a long run of digits as a
+/// card number, which letters cannot form.
 #[test]
 fn filters_leave_every_token_unchanged() {
     let guard = guard();
