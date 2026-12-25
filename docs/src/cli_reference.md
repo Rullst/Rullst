@@ -1154,7 +1154,10 @@ after success. A message this check refuses is returned as an error and not
 persisted; an earlier user or assistant message that the guardrail refuses when
 it is sent again is replaced in the request by a fixed placeholder, and a
 refused `system` row fails the call before anything is saved (since 13.1.0-rc.2; a service generated
-earlier needs [an edit](migration-v13.md#stored-conversations)). Database and
+earlier needs [an edit](migration-v13.md#stored-conversations)). This check
+runs on Tokio's blocking pool without a limit of its own, so put a concurrency
+limit on the route, such as tower's `ConcurrencyLimitLayer`; a rate limit
+bounds how many chats start, not how many run at once. Database and
 provider failures are returned as `StatefulChatError`; they are never silently
 discarded. Multi-process ordering, tenant authorization, retention and deletion
 remain application responsibilities. The command refuses to overwrite an

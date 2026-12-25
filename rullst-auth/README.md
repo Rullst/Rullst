@@ -45,7 +45,8 @@ then `rullst::auth`), plus `auth-passkeys`, `auth-jwt`, `auth-sqlite`, `auth-pas
 
 ## Passwords
 
-Use the asynchronous functions inside HTTP handlers so Argon2 work runs on Tokio's blocking pool:
+Use the asynchronous functions inside HTTP handlers so Argon2 work runs on threads of its own
+instead of an async worker:
 
 ```rust,no_run
 use rullst_auth::{AuthError, hash_password_async, verify_password_async};

@@ -62,6 +62,10 @@ pub enum AiError {
     #[error("Vision input error: {0}")]
     VisionInput(#[from] VisionInputError),
     /// A legacy catch-all error.
+    ///
+    /// A text whose guardrail reading does not finish is an error, never
+    /// allowed, and is not sent. Which variant reports it can change: handle
+    /// unknown variants, as this enum is `#[non_exhaustive]`.
     #[error("Error: {0}")]
     Other(String),
 }

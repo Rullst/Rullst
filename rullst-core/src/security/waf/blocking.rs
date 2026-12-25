@@ -118,6 +118,12 @@ pub(super) async fn off_worker(
 /// released, that is when the first of the screenings running at its
 /// deadline ends (each is bounded by the 1 MiB body it screens), and the
 /// expired requests ahead of it are refused in turn without being screened.
+///
+/// A permit belongs to the first waiting request until its future is polled.
+/// The server polls every request it holds. An application that calls its own
+/// router with many large requests and stops polling them, for example in a
+/// route, can keep every permit; `wait` does not help then, because no permit
+/// arrives, and all clients wait until the application goes on.
 async fn acquire(permits: &Arc<Semaphore>, wait: Duration) -> Result<OwnedSemaphorePermit, Rule> {
     match Arc::clone(permits).try_acquire_owned() {
         Ok(permit) => return Ok(permit),

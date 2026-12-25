@@ -1,6 +1,6 @@
 //! Tenant-aware conversational memory with optimistic cross-process ordering.
 
-use super::{AiClient, AiError, AiGuardrails, Message};
+use super::{AiClient, AiError, Message, guardrails::prepare_text};
 use async_trait::async_trait;
 use rullst_core::security::TenantContext;
 use std::{
@@ -483,7 +483,9 @@ where
             .await
             .map_err(StatefulChatError::Generation)?;
         validate_response(&response).map_err(StatefulChatError::Generation)?;
-        AiGuardrails::prepare(&response).map_err(StatefulChatError::Generation)?;
+        prepare_text(&response)
+            .await
+            .map_err(StatefulChatError::Generation)?;
         let revision = self
             .memory
             .append_exchange(tenant, conversation, history.revision(), &user, &response)

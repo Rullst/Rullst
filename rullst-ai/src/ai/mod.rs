@@ -50,6 +50,7 @@ pub use evaluation::{
     AiEvaluationStrategy, AiEvaluationTurn,
 };
 pub use guardrails::{AiGuardrails, GuardrailReport, PromptThreat};
+use guardrails::{prepare_messages, prepare_text};
 pub use memory::{
     ChatHistory, ChatMemory, ChatMemoryConfig, ChatMemoryEntry, ChatMemoryError, ChatTurn,
     ConversationId, InMemoryChatMemory, StatefulChat, StatefulChatError,
@@ -306,7 +307,7 @@ pub trait AiProvider: Send + Sync {
 
     /// Generates a response for text plus an image when the provider supports vision.
     async fn prompt_with_image(&self, text: &str, _image_bytes: &[u8]) -> Result<String, AiError> {
-        AiGuardrails::prepare(text)?;
+        prepare_text(text).await?;
         Err(AiError::UnsupportedCapability {
             provider: self.provider_name(),
             capability: "vision",
@@ -315,7 +316,7 @@ pub trait AiProvider: Send + Sync {
 
     /// Requests valid JSON without making a JSON Schema conformance claim.
     async fn prompt_json(&self, text: &str) -> Result<String, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         let prompt = format!(
             "Return only one valid JSON value without Markdown or commentary.\n\nInput:\n{text}"
         );
@@ -328,7 +329,7 @@ pub trait AiProvider: Send + Sync {
         text: &str,
         _schema: &StructuredOutputSchema,
     ) -> Result<String, AiError> {
-        AiGuardrails::prepare(text)?;
+        prepare_text(text).await?;
         Err(AiError::UnsupportedCapability {
             provider: self.provider_name(),
             capability: "native JSON Schema structured output",
@@ -367,7 +368,7 @@ impl AiProvider for FallbackProvider {
     }
 
     async fn prompt(&self, text: &str) -> Result<String, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         let mut last_error = None;
         for provider in &self.providers {
             match provider.prompt(&text).await {
@@ -379,7 +380,7 @@ impl AiProvider for FallbackProvider {
     }
 
     async fn chat(&self, messages: &[Message]) -> Result<String, AiError> {
-        let messages = guardrails::prepare_messages(messages)?;
+        let messages = prepare_messages(messages).await?;
         let mut last_error = None;
         for provider in &self.providers {
             match provider.chat(&messages).await {
@@ -393,7 +394,7 @@ impl AiProvider for FallbackProvider {
     /// Tries each provider in order and moves to the next one after any
     /// error, like `chat`, and returns the first reply with its token usage.
     async fn chat_with_usage(&self, messages: &[Message]) -> Result<ChatCompletion, AiError> {
-        let messages = guardrails::prepare_messages(messages)?;
+        let messages = prepare_messages(messages).await?;
         let mut last_error = None;
         for provider in &self.providers {
             match provider.chat_with_usage(&messages).await {
@@ -409,7 +410,7 @@ impl AiProvider for FallbackProvider {
     /// falls back to another embedding model; only providers that report
     /// `UnsupportedCapability` are skipped.
     async fn embed(&self, text: &str) -> Result<Vec<f32>, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         let mut last_error = None;
         for provider in &self.providers {
             match provider.embed(&text).await {
@@ -421,7 +422,7 @@ impl AiProvider for FallbackProvider {
     }
 
     async fn prompt_with_image(&self, text: &str, image_bytes: &[u8]) -> Result<String, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         let mut last_error = None;
         for provider in &self.providers {
             match provider.prompt_with_image(&text, image_bytes).await {
@@ -433,7 +434,7 @@ impl AiProvider for FallbackProvider {
     }
 
     async fn prompt_json(&self, text: &str) -> Result<String, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         let mut last_error = None;
         for provider in &self.providers {
             match provider.prompt_json(&text).await {
@@ -449,7 +450,7 @@ impl AiProvider for FallbackProvider {
         text: &str,
         schema: &StructuredOutputSchema,
     ) -> Result<String, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         let mut last_error = None;
         for provider in &self.providers {
             match provider.structured_output(&text, schema).await {

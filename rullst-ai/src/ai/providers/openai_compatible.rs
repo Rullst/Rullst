@@ -3,9 +3,10 @@
 
 use super::stream_timeouts::StreamTimeouts;
 use super::support::{DEFAULT_REQUEST_TIMEOUT, embedding_values, endpoint, image_mime_type};
+use crate::ai::guardrails::prepare_text;
 use crate::ai::{
-    AiError, AiGuardrails, AiProvider, ChatCompletion, Message, ProviderCapabilities,
-    StructuredOutputSchema, TokenUsage,
+    AiError, AiProvider, ChatCompletion, Message, ProviderCapabilities, StructuredOutputSchema,
+    TokenUsage,
     mock::{self, ProviderMode, reject_mock_credential},
 };
 use async_trait::async_trait;
@@ -343,7 +344,7 @@ impl AiProvider for OpenAiCompatibleProvider {
     }
 
     async fn embed(&self, text: &str) -> Result<Vec<f32>, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         if !self.capabilities.embeddings {
             return Err(self.unsupported("text embeddings"));
         }
@@ -366,7 +367,7 @@ impl AiProvider for OpenAiCompatibleProvider {
     }
 
     async fn prompt_with_image(&self, text: &str, image_bytes: &[u8]) -> Result<String, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         if !self.capabilities.vision {
             return Err(self.unsupported("vision input"));
         }
@@ -402,7 +403,7 @@ impl AiProvider for OpenAiCompatibleProvider {
     }
 
     async fn prompt_json(&self, text: &str) -> Result<String, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         if !self.capabilities.json_mode {
             return Err(self.unsupported("native JSON response mode"));
         }
@@ -436,7 +437,7 @@ impl AiProvider for OpenAiCompatibleProvider {
         text: &str,
         schema: &StructuredOutputSchema,
     ) -> Result<String, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         if !self.json_schema_supported() {
             return Err(self.unsupported(if self.capabilities.json_schema {
                 "JSON Schema output for this DeepSeek model"

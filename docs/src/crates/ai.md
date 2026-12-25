@@ -244,6 +244,17 @@ hold `#![…]` or `vec![…]`. Send a longer context, such as retrieved passages
 of at most 64 KiB each, or remove its images first. `RagPipeline` builds one prompt: when it is over
 64 KiB and a passage holds an image, the query ends with `ContextRejected` (see `RagConfig`).
 
+Since 13.1.0 the async calls (the clients, the built-in providers, the fallback chain,
+`StatefulChat`, `RagPipeline` and `AdaptiveAiEvaluator`) read text over 2 KiB on a thread of its own,
+so a slow text does not hold up the other requests of an async worker. The messages of a request
+count together. At most one text or request per available CPU is read at a time. Of those that wait,
+a short text is read before a longer one that arrived shortly before it, and no text waits for one
+that arrives more than ten seconds after it. These sizes and times are current values and can change.
+The wait has no time limit, and each waiting call holds a copy of its text: limit the size and number of requests, and put a timeout around the call, when many clients can send
+large texts. The verdicts do not change. `AiGuardrails::inspect` and `prepare` are synchronous and read on
+the thread that calls them: in an async handler, run them in `tokio::task::spawn_blocking` for a
+large text.
+
 The invisible controls refused are zero-width spaces, bidirectional embeddings, overrides and
 isolates, word joiners, fillers, Unicode tag characters and the variation selectors supplement. Soft
 hyphens, bidirectional marks, emoji variation selectors and, since 13.1.0, the zero-width joiner and

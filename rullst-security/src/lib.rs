@@ -58,6 +58,7 @@ pub mod dlp;
 pub mod form_guard;
 pub mod headers;
 pub mod honey;
+mod inspection;
 pub mod log_redactor;
 pub mod login_guard;
 mod media_type;

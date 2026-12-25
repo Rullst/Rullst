@@ -1,9 +1,10 @@
 //! Mandatory-guardrail high-level client and chat builder.
 
 use super::{
-    AiError, AiGuardrails, AiProvider, ChatCompletion, EgressFetcher, EgressResolver,
-    LocalImagePolicy, Message, ProviderCapabilities, StructuredOutputSchema,
-    guardrails::prepare_messages, structured::clean_json_markdown,
+    AiError, AiProvider, ChatCompletion, EgressFetcher, EgressResolver, LocalImagePolicy, Message,
+    ProviderCapabilities, StructuredOutputSchema,
+    guardrails::{prepare_messages, prepare_text},
+    structured::clean_json_markdown,
 };
 use std::path::Path;
 use std::sync::Arc;
@@ -52,13 +53,13 @@ impl ChatBuilder {
 
     /// Applies mandatory guardrails and dispatches the conversation.
     pub async fn send(self) -> Result<String, AiError> {
-        let messages = prepare_messages(&self.messages)?;
+        let messages = prepare_messages(&self.messages).await?;
         self.provider.chat(&messages).await
     }
 
     /// Like [`Self::send`], plus the token usage the provider reported (v13).
     pub async fn send_with_usage(self) -> Result<ChatCompletion, AiError> {
-        let messages = prepare_messages(&self.messages)?;
+        let messages = prepare_messages(&self.messages).await?;
         self.provider.chat_with_usage(&messages).await
     }
 }
@@ -95,7 +96,7 @@ impl AiClient {
 
     /// Applies mandatory guardrails and prompts the underlying model.
     pub async fn prompt(&self, text: &str) -> Result<String, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         self.provider.prompt(&text).await
     }
 
@@ -105,7 +106,7 @@ impl AiClient {
         text: &str,
         image_bytes: &[u8],
     ) -> Result<String, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         self.provider.prompt_with_image(&text, image_bytes).await
     }
 
@@ -117,7 +118,7 @@ impl AiClient {
         policy: &LocalImagePolicy,
     ) -> Result<String, AiError> {
         self.ensure_vision_support()?;
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         let image = policy.read(path.as_ref()).await?;
         self.provider.prompt_with_image(&text, &image).await
     }
@@ -133,7 +134,7 @@ impl AiClient {
         R: EgressResolver,
     {
         self.ensure_vision_support()?;
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         let image = super::vision::fetch_image(fetcher, url).await?;
         self.provider.prompt_with_image(&text, &image).await
     }
@@ -156,7 +157,7 @@ impl AiClient {
 
     /// Applies mandatory guardrails before generating an embedding.
     pub async fn embed(&self, text: &str) -> Result<Vec<f32>, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         self.provider.embed(&text).await
     }
 
@@ -165,7 +166,7 @@ impl AiClient {
     where
         T: serde::de::DeserializeOwned,
     {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         let response = self.provider.prompt_json(&text).await?;
         serde_json::from_str(clean_json_markdown(&response)).map_err(AiError::json)
     }
@@ -182,7 +183,7 @@ impl AiClient {
     where
         T: serde::de::DeserializeOwned,
     {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         let response = self.provider.structured_output(&text, schema).await?;
         serde_json::from_str(clean_json_markdown(&response)).map_err(AiError::json)
     }

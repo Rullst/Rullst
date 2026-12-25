@@ -11,6 +11,7 @@
 use super::super::sse::{self, Flow};
 use super::super::support::{endpoint, http_client};
 use super::{AnthropicProvider, reject_incomplete};
+use crate::ai::streaming::unless_cancelled;
 use crate::ai::{
     AiCancellation, AiError, AiProvider, AiStreamSink, Message, StreamLimits, StreamingAiProvider,
     TokenUsage, guardrails::prepare_messages, mock,
@@ -50,7 +51,7 @@ impl StreamingAiProvider for AnthropicProvider {
     where
         S: AiStreamSink,
     {
-        let messages = prepare_messages(messages)?;
+        let messages = unless_cancelled(cancellation, prepare_messages(messages)).await?;
         if cancellation.is_cancelled() {
             return Err(AiError::Cancelled);
         }

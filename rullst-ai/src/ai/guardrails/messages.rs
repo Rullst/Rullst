@@ -1,5 +1,6 @@
 //! The guardrail pass over the messages of one chat request.
 
+use super::off_worker::unread;
 use super::{AiGuardrails, PromptThreat};
 use crate::ai::{AiError, Message};
 use std::collections::BTreeMap;
@@ -8,6 +9,14 @@ use std::collections::BTreeMap;
 /// about the message and passes the guardrail itself, so a later pass of the
 /// same request leaves it alone.
 pub(super) const REPLACED_MESSAGE: &str = "[This earlier message is not available.]";
+
+/// The messages of a request that may be sent, and what was replaced in them.
+#[derive(Debug)]
+pub(super) struct Judged {
+    pub(super) messages: Vec<Message>,
+    /// How many messages each threat code replaced.
+    pub(super) replaced: BTreeMap<&'static str, u64>,
+}
 
 /// Judges and masks every message of a request, each on its own and once.
 ///
@@ -19,7 +28,12 @@ pub(super) const REPLACED_MESSAGE: &str = "[This earlier message is not availabl
 /// The mark stays on the returned messages. A built-in provider repeats this
 /// pass on what the client sends it, where masking can have joined the words
 /// of a trigger phrase in a stored message, and replaces that message too.
-pub(crate) fn prepare_messages(messages: &[Message]) -> Result<Vec<Message>, AiError> {
+///
+/// Stops with an error before the next message once `caller_waits` is false.
+pub(super) fn judge_messages(
+    messages: &[Message],
+    caller_waits: impl Fn() -> bool,
+) -> Result<Judged, AiError> {
     let new_from = messages
         .iter()
         .rposition(|message| message.role == "user")
@@ -32,12 +46,14 @@ pub(crate) fn prepare_messages(messages: &[Message]) -> Result<Vec<Message>, AiE
         .filter(|message| !replaceable(message))
         .chain(new)
     {
+        still_waited_for(&caller_waits)?;
         check_role(message)?;
         message.content = AiGuardrails::prepare(&message.content)?;
     }
 
     let mut replaced = BTreeMap::new();
     for message in history.iter_mut().filter(|message| replaceable(message)) {
+        still_waited_for(&caller_waits)?;
         let report = AiGuardrails::inspect(&message.content);
         message.content = match report.threat {
             Some(threat) => {
@@ -47,6 +63,14 @@ pub(crate) fn prepare_messages(messages: &[Message]) -> Result<Vec<Message>, AiE
             None => report.redacted_text,
         };
     }
+    Ok(Judged {
+        messages: prepared,
+        replaced,
+    })
+}
+
+/// Logs how many stored messages were replaced, by reason and without text.
+pub(super) fn report_replaced(replaced: &BTreeMap<&'static str, u64>) {
     for (reason, replaced) in replaced {
         tracing::info!(
             target: "rullst_ai::guardrail",
@@ -55,7 +79,14 @@ pub(crate) fn prepare_messages(messages: &[Message]) -> Result<Vec<Message>, AiE
             "stored chat messages refused by the AI guardrail were replaced in the request"
         );
     }
-    Ok(prepared)
+}
+
+fn still_waited_for(caller_waits: impl Fn() -> bool) -> Result<(), AiError> {
+    if caller_waits() {
+        Ok(())
+    } else {
+        Err(unread())
+    }
 }
 
 /// Whether a placeholder may stand for this message of the history: a marked

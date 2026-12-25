@@ -2819,6 +2819,18 @@ Most applications have nothing to change.
   are refused as in 13.0.0, and the two joiners are removed before phrase
   matching, so they cannot split a trigger phrase.
   `LlmFirewall::sanitize_unicode` keeps the accepted characters.
+- **Large prompts leave the async worker.** `rullst-ai` reads text over 2 KiB
+  on a thread of its own and `ai_firewall_middleware` inspects a body over
+  64 KiB on Tokio's blocking pool, with the same verdicts. At most one per
+  available CPU is read at a time in each crate (at least two in
+  `rullst-security`), and further calls wait without a time limit: in arrival
+  order in `rullst-security`, while in `rullst-ai` a short text goes before a
+  longer one that arrived up to ten seconds earlier. In a service generated earlier by
+  `make:chat-session`, replace `judge` in `src/ai/chat_service.rs` with the
+  async function under [Stored conversations](#stored-conversations) and
+  `.await` its two calls, so that this check leaves the worker too. A reading
+  that does not finish returns an `AiError`, or `503` from the middleware,
+  instead of a panic in the request's task; the text is not sent.
 - **Response DLP masks more.** A database URL password with an apostrophe
   (raw, `&#x27;` or `&#39;`) and a URL whose scheme is not lower-case are now
   masked. Text in which an unquoted database URL without credentials is
@@ -2974,11 +2986,18 @@ every later turn of that conversation fails with
   use rullst::ai::{AiClient, AiError, AiGuardrails, Message};
 
   /// Judges a text as the client does and, with personal data masked, as a
-  /// built-in provider then does.
-  fn judge(text: &str) -> Result<(), AiError> {
-      let masked = AiGuardrails::prepare(text)?;
-      AiGuardrails::prepare(&masked)?;
-      Ok(())
+  /// built-in provider then does. A long text takes a while to read, so it is
+  /// read away from the async worker.
+  async fn judge(text: &str) -> Result<(), AiError> {
+      let text = text.to_string();
+      let judged = tokio::task::spawn_blocking(move || {
+          let masked = AiGuardrails::prepare(&text)?;
+          AiGuardrails::prepare(&masked).map(drop)
+      });
+      // A text that could not be judged is refused.
+      judged
+          .await
+          .unwrap_or_else(|_| Err(AiError::Other("the text could not be judged".to_string())))
   }
   ```
 
@@ -2987,7 +3006,7 @@ every later turn of that conversation fails with
 
   ```rust,ignore
   // Judged before it is saved: a refused message leaves no row.
-  judge(text)?;
+  judge(text).await?;
   let history = self.session.history().await?;
   let mut builder = self.client.chat();
   for message in history {
@@ -2995,7 +3014,7 @@ every later turn of that conversation fails with
           "system" => {
               // A refused instruction is an error before any row is
               // saved: the model must not answer without it.
-              judge(&message.content)?;
+              judge(&message.content).await?;
               Message::system(message.content)
           }
           "user" => Message::user(message.content),
@@ -3097,7 +3116,16 @@ every later turn of that conversation fails with
   `verify_password_async` run at most one hash per CPU at once, at least four
   (since 13.1.0-rc.2). Further calls wait in order without a time limit, so
   a burst of sign-ins delays the ones behind it: keep a rate limit on the
-  route.
+  route. Since 13.1.0 they run on threads of their own instead of Tokio's
+  blocking pool, so `max_blocking_threads` no longer bounds them, and Tokio
+  does not know that they run. In a test with a paused clock
+  (`start_paused = true`, `tokio::time::pause()`), the whole clock therefore
+  runs ahead, by days if a timer is that far away, while such a call, an AI
+  call with over 2 KiB of text or the scan of a mail attachment of 64 KiB or
+  more is awaited. Every pending timer of the runtime can fire: a timeout
+  around the call, and the sleeps and intervals of other tasks. Call
+  `tokio::time::resume()` before the call (and `pause()` again after it), or
+  use the synchronous `hash_password` and `verify_password`.
 - **Session registry on MySQL and MariaDB.** Concurrent first sign-ins no
   longer fail with `Unavailable`. On every database a sign-in now runs one
   more statement, before its transaction.

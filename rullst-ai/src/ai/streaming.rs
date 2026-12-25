@@ -1,6 +1,7 @@
 //! Bounded static-dispatch streaming and explicit cancellation contracts.
 
-use super::{AiError, AiGuardrails, AiProvider, Message, ProviderCapabilities, TokenUsage};
+use super::guardrails::{prepare_messages, prepare_text};
+use super::{AiError, AiProvider, Message, ProviderCapabilities, TokenUsage};
 use async_trait::async_trait;
 use tokio::sync::watch;
 
@@ -244,7 +245,7 @@ where
     where
         S: AiStreamSink,
     {
-        let text = AiGuardrails::prepare(text)?;
+        let text = unless_cancelled(cancellation, prepare_text(text)).await?;
         self.stream_prepared(&[Message::user(text)], cancellation, sink)
             .await
     }
@@ -259,7 +260,7 @@ where
     where
         S: AiStreamSink,
     {
-        let messages = super::guardrails::prepare_messages(messages)?;
+        let messages = unless_cancelled(cancellation, prepare_messages(messages)).await?;
         self.stream_prepared(&messages, cancellation, sink).await
     }
 
@@ -294,6 +295,19 @@ where
             return Err(AiError::Cancelled);
         }
         Ok(bounded.summary)
+    }
+}
+
+/// Ends the wait for a guardrail reading when `cancellation` is requested. A
+/// verdict that is already there comes first.
+pub(crate) async fn unless_cancelled<T>(
+    cancellation: &AiCancellation,
+    reading: impl Future<Output = Result<T, AiError>>,
+) -> Result<T, AiError> {
+    tokio::select! {
+        biased;
+        verdict = reading => verdict,
+        () = cancellation.cancelled() => Err(AiError::Cancelled),
     }
 }
 
@@ -420,7 +434,7 @@ mod tests {
         where
             S: AiStreamSink,
         {
-            let _ = super::super::guardrails::prepare_messages(messages)?;
+            let _ = super::super::guardrails::prepare_messages(messages).await?;
             for chunk in &self.chunks {
                 if cancellation.is_cancelled() {
                     return Err(AiError::Cancelled);
@@ -493,6 +507,23 @@ mod tests {
             Err(AiError::BlockedByFirewall(_))
         ));
         assert!(!called.load(Ordering::Acquire));
+    }
+
+    #[tokio::test]
+    async fn cancellation_ends_the_wait_for_a_guardrail_reading() {
+        let cancellation = AiCancellation::new();
+        cancellation.cancel();
+        let waiting = std::future::pending::<Result<(), AiError>>();
+        assert!(matches!(
+            unless_cancelled(&cancellation, waiting).await,
+            Err(AiError::Cancelled)
+        ));
+        // A verdict that is already there is kept.
+        let ready = std::future::ready(Ok(1));
+        assert!(matches!(
+            unless_cancelled(&cancellation, ready).await,
+            Ok(1)
+        ));
     }
 
     #[test]

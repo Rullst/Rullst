@@ -157,6 +157,18 @@ its deadline ends. The wait starts once the body has arrived, so a client
 sending its body slowly holds a connection and up to 1 MiB of memory, but no
 slot; the WAF sets no time limit on reading a body.
 
+An application that calls its own router (`app.clone().oneshot(request)`)
+must keep polling those requests. A slot that frees belongs to the next
+request in line until that request is polled, so a route that sends many
+bodies over 64 KiB through `buffer_unordered` or `select!` and meanwhile
+awaits something else can keep every slot. Large requests of all clients then
+wait, without the `503` after five seconds, until the route polls its requests
+again or its client leaves. If the route itself awaits another large request,
+it never goes on by itself. Running each such request in a task of its own
+(`tokio::spawn`) avoids it. The same holds for the places of
+`RaspSecurityLayer` and `ai_firewall_middleware`. Requests that arrive through
+the server are always polled.
+
 The request head costs the same CPU time per byte. Since 13.1.0-rc.2, under
 either `behavior`, a head whose screened parts (path and query,
 `User-Agent`, `Referer` and cookies) add up to more than 64 KiB is screened

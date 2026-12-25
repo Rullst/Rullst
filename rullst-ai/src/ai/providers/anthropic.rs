@@ -2,9 +2,8 @@ use super::stream_timeouts::StreamTimeouts;
 use super::support::{DEFAULT_REQUEST_TIMEOUT, endpoint, image_mime_type, success_response};
 use super::support::{http_client, joined_system_text, read_json};
 use crate::ai::{
-    AiError, AiGuardrails, AiProvider, ChatCompletion, JsonCapability, Message,
-    ProviderCapabilities, TokenUsage,
-    guardrails::prepare_messages,
+    AiError, AiProvider, ChatCompletion, JsonCapability, Message, ProviderCapabilities, TokenUsage,
+    guardrails::{prepare_messages, prepare_text},
     mock::{self, ProviderMode, reject_mock_credential},
 };
 use async_trait::async_trait;
@@ -164,7 +163,7 @@ impl AnthropicProvider {
         messages: &[Message],
         mark_truncated: bool,
     ) -> Result<ChatCompletion, AiError> {
-        let messages = prepare_messages(messages)?;
+        let messages = prepare_messages(messages).await?;
         let accept_truncated = mark_truncated && self.truncated_replies;
         if self.mode.is_mock() {
             let text = mock::chat_response(self.provider_name(), &self.model, &messages);
@@ -281,7 +280,7 @@ impl AiProvider for AnthropicProvider {
     }
 
     async fn prompt_with_image(&self, text: &str, image_bytes: &[u8]) -> Result<String, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         if self.mode.is_mock() {
             return Ok(mock::vision_response(
                 self.provider_name(),
@@ -310,7 +309,7 @@ impl AiProvider for AnthropicProvider {
     }
 
     async fn embed(&self, text: &str) -> Result<Vec<f32>, AiError> {
-        AiGuardrails::prepare(text)?;
+        prepare_text(text).await?;
         Err(AiError::UnsupportedCapability {
             provider: self.provider_name(),
             capability: "native text embeddings",
@@ -318,7 +317,7 @@ impl AiProvider for AnthropicProvider {
     }
 
     async fn prompt_json(&self, text: &str) -> Result<String, AiError> {
-        let text = AiGuardrails::prepare(text)?;
+        let text = prepare_text(text).await?;
         if self.mode.is_mock() {
             return Ok(mock::json_response(
                 self.provider_name(),

@@ -2,12 +2,14 @@
 
 use super::signatures::fold_ascii_byte;
 use super::*;
+use crate::inspection::{INSPECTIONS, MAX_INLINE_BYTES, inspection_places};
 use axum::{
     Router,
     body::Bytes,
     http::HeaderValue,
     routing::{get, post},
 };
+use std::sync::Arc;
 use tower::ServiceExt;
 
 async fn protected_resource() -> impl IntoResponse {

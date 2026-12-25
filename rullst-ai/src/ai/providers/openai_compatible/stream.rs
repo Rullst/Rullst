@@ -11,6 +11,7 @@
 use super::*;
 use crate::ai::providers::sse::{self, Flow, SseFrame};
 use crate::ai::providers::support::reject_incomplete_choice;
+use crate::ai::streaming::unless_cancelled;
 use crate::ai::{
     AiCancellation, AiStreamSink, StreamLimits, StreamingAiProvider, TokenUsage,
     guardrails::prepare_messages,
@@ -28,7 +29,7 @@ impl StreamingAiProvider for OpenAiCompatibleProvider {
     where
         S: AiStreamSink,
     {
-        let messages = prepare_messages(messages)?;
+        let messages = unless_cancelled(cancellation, prepare_messages(messages)).await?;
         if !self.capabilities.streaming {
             return Err(self.unsupported("incremental streaming"));
         }
