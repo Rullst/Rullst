@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798190028979,
+  "lastUpdate": 1798194186664,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -48291,6 +48291,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1383,
             "range": "± 16",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "81341c9b61279b4399f9fb538665f476cdc25b86",
+          "message": "feat(core): log the first cleartext HTTP/2 connection that the limits close (#1165)\n\nAlso say in the documentation that a chat history needs a route exemption\nand that the AI guardrail judges earlier replies.\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T07:19:15-03:00",
+          "tree_id": "e7c741d04360df0358c7973702e59561ad2bb7e6",
+          "url": "https://github.com/Rullst/Rullst/commit/81341c9b61279b4399f9fb538665f476cdc25b86"
+        },
+        "date": 1798194179398,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 705,
+            "range": "± 26",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 996,
+            "range": "± 16",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 263,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1596,
+            "range": "± 32",
             "unit": "ns/iter"
           }
         ]
