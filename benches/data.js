@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798173449641,
+  "lastUpdate": 1798174263883,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -47859,6 +47859,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1226,
             "range": "± 13",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "489e7ad00ffd23781df2b64f493c7ea7bafd56c6",
+          "message": "chore(site): build the site with 13.1.0-rc.2 and correct the two-step card (#1157)\n\nmake:mfa writes TOTP codes; it does not write a recovery-code flow.\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T01:45:10-03:00",
+          "tree_id": "21b5ff239057f4daef35e4459d04a0b0bd5f9114",
+          "url": "https://github.com/Rullst/Rullst/commit/489e7ad00ffd23781df2b64f493c7ea7bafd56c6"
+        },
+        "date": 1798174258516,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 443,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 621,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 178,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 909,
+            "range": "± 10",
             "unit": "ns/iter"
           }
         ]
