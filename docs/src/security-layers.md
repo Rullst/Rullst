@@ -250,7 +250,8 @@ loop: a client that opens with the HTTP/2 preface over cleartext, which
 so browsers reach it over HTTP/1.1 through a proxy anyway. A managed platform
 can be set to speak HTTP/2 to the container: Cloud Run with `--use-http2`,
 Azure Container Apps with the ingress `transport` `http2`. With these limits
-leave the first out and set the second to `http`. Values of zero or
+leave the first out and set the second to `http`. The first connection that
+the server closes for this reason is logged as a warning. Values of zero or
 over a day (or 1,048,576 connections) stop start-up with an error naming the
 setting; a key of `[server]` (since 13.1.0 also of `[security]` and
 `[database]`) that Rullst does not know is ignored, with a warning naming it
@@ -739,7 +740,9 @@ waf_body_exempt_paths = ["/lessons/answers", "/snippets/{id}"]
 
 The WAF then neither reads nor inspects bodies sent to that route, so it
 also stops checking their encoding and size; set a body limit on the route
-(`DefaultBodyLimit`). Its path, query string, cookies, `Referer` and
+(`DefaultBodyLimit`). A chat that sends its earlier messages back needs this
+one: `waf_body_exempt_fields = { "/api/chat" = ["message"] }` covers the
+question and not the same text in a `history` array. Its path, query string, cookies, `Referer` and
 `User-Agent` stay inspected, and CSRF still applies.
 
 In both settings a route is an absolute path of literal segments and, since

@@ -20,6 +20,7 @@ use std::io;
 use std::net::SocketAddr;
 use std::pin::{Pin, pin};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -42,6 +43,7 @@ where
         .max_connections
         .map(|limit| Arc::new(Semaphore::new(limit)));
     let (draining, drain_signal) = watch::channel(false);
+    let http2_reported = Arc::new(AtomicBool::new(false));
     let mut connections = JoinSet::new();
     let mut shutdown = pin!(shutdown);
     loop {
@@ -65,6 +67,7 @@ where
                 });
                 let head_timeout = limits.head_timeout;
                 let mut drain_signal = drain_signal.clone();
+                let http2_reported = Arc::clone(&http2_reported);
                 connections.spawn(async move {
                     let mut builder = http1::Builder::new();
                     if let Some(timeout) = head_timeout {
@@ -85,6 +88,14 @@ where
                         }
                     };
                     if let Err(error) = result {
+                        // Once: any client can send the preface.
+                        if error.is_parse_version_h2()
+                            && !http2_reported.swap(true, Ordering::Relaxed)
+                        {
+                            tracing::warn!(
+                                "closed a connection that opened with HTTP/2 over cleartext: with [server] limits the server speaks HTTP/1.1 only. If the proxy or platform in front of the application sent it, set that to HTTP/1.1. Later ones are not logged"
+                            );
+                        }
                         tracing::trace!("failed to serve connection: {error:#}");
                     }
                 });

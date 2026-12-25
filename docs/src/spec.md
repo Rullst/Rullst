@@ -2304,7 +2304,7 @@ the same server-authoritative controls.
   which speaks HTTP/1.1 with upgrades only: `axum::serve` also answers a
   client that opens with the HTTP/2 preface (HTTP/2 over cleartext) when the
   build enables hyper's HTTP/2 support, and the limited loop closes such a
-  connection without an answer. The development hot-reload server ignores
+  connection without an answer and logs one warning per start. The development hot-reload server ignores
   the five settings.
   - The **head deadline** is hyper's `header_read_timeout`: a connection
     that has not sent a complete request head within the deadline of being

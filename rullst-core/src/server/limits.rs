@@ -226,7 +226,7 @@ impl Server {
     /// HTTP/1.1 only (with upgrades). Without them the server also accepts
     /// HTTP/2 over cleartext from a client that starts with the HTTP/2
     /// preface, when the build enables hyper's HTTP/2 support; with them
-    /// such a connection is refused. With HTTP/1.1 a connection carries one
+    /// such a connection is closed, and the first one is logged. With HTTP/1.1 a connection carries one
     /// request at a time, so this limit also bounds the requests and request
     /// bodies in progress. The development hot-reload server
     /// ([`Self::new_hot`]) ignores the whole group. Added in 13.1.0-rc.2.

@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use super::drain_tests::Captured;
 use super::loopback_tests::{
     GET, PATIENCE, assert_near, read_response, read_until_closed, silent, start, uploads,
 };
@@ -166,12 +167,32 @@ async fn the_limited_loop_speaks_http1_only() {
         },
     )
     .await;
+    let captured = Captured::default();
+    let _logging = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_writer(captured.clone())
+            .with_ansi(false)
+            .finish(),
+    );
+    // Another request that hyper cannot parse is not reported.
     let mut client = running.connect().await;
-    client
-        .write_all(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\x00\x00\x00\x04\x00\x00\x00\x00\x00")
-        .await
-        .unwrap();
-    let (response, _) = read_until_closed(&mut client).await;
-    assert_eq!(response, "", "closed without an HTTP/2 answer");
+    client.write_all(b"not HTTP\r\n\r\n").await.unwrap();
+    read_until_closed(&mut client).await;
+    assert_eq!(captured.text(), "");
+    for _ in 0..2 {
+        let mut client = running.connect().await;
+        client
+            .write_all(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\x00\x00\x00\x04\x00\x00\x00\x00\x00")
+            .await
+            .unwrap();
+        let (response, _) = read_until_closed(&mut client).await;
+        assert_eq!(response, "", "closed without an HTTP/2 answer");
+    }
     running.stop().await;
+    let logged = captured.text();
+    assert_eq!(
+        logged.matches("HTTP/2 over cleartext").count(),
+        1,
+        "{logged}"
+    );
 }
