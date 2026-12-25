@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798207188047,
+  "lastUpdate": 1798213920586,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -48507,6 +48507,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1556,
             "range": "± 13",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "080a56930f2e8dc6276c7b2afd01c2a3ca529255",
+          "message": "chore(release): prepare 13.1.0 (#1169)\n\n* test(cli): accept the privacy requirement a stable CLI writes\n\nA stable CLI writes `rullst-privacy = \"13.1.0\"`, not `=13.1.0`: the\nconsumer test and the packaged-distribution check expected the exact pin\nof a prerelease. Add upgrade cases from 13.1.0-rc.2 to 13.1.0.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* chore(release): prepare 13.1.0\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(release): assemble the 13.1.0 changelog and known limitations\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T12:47:50-03:00",
+          "tree_id": "8badebe3cc3fbdb0881a77a81700dce96420d924",
+          "url": "https://github.com/Rullst/Rullst/commit/080a56930f2e8dc6276c7b2afd01c2a3ca529255"
+        },
+        "date": 1798213913578,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 544,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 727,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 202,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1226,
+            "range": "± 26",
             "unit": "ns/iter"
           }
         ]
