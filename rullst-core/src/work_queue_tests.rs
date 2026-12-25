@@ -10,8 +10,13 @@ use std::time::Duration;
 
 const LONG: Duration = Duration::from_secs(20);
 
+/// Every queue of these tests, so that a leak checker still reaches them.
+static QUEUES: Mutex<Vec<&'static WorkQueue>> = Mutex::new(Vec::new());
+
 fn queue(places: usize) -> &'static WorkQueue {
-    Box::leak(Box::new(WorkQueue::new("work-queue-test", places)))
+    let queue: &'static WorkQueue = Box::leak(Box::new(WorkQueue::new("work-queue-test", places)));
+    QUEUES.lock().unwrap().push(queue);
+    queue
 }
 
 /// Takes one place of `queue` until the sender is dropped.
@@ -185,6 +190,36 @@ async fn a_panic_whose_payload_panics_frees_its_place_too() {
     assert_eq!(answer(failed).await, None::<()>);
     assert_eq!(answer(queue.run(0, |_| 1)).await, Some(1));
     idle(queue).await;
+}
+
+/// Counts its drops; each of the first `left` panics with the next one.
+struct PanicsWithAnother {
+    left: usize,
+    drops: Arc<AtomicUsize>,
+}
+
+impl Drop for PanicsWithAnother {
+    fn drop(&mut self) {
+        self.drops.fetch_add(1, Ordering::SeqCst);
+        if let Some(left) = self.left.checked_sub(1) {
+            let drops = self.drops.clone();
+            std::panic::panic_any(Self { left, drops });
+        }
+    }
+}
+
+#[test]
+fn what_a_work_panicked_with_is_freed_within_a_few_rounds() {
+    for (left, dropped, kept) in [(0, 1, 0), (3, 4, 0), (4, 4, 1)] {
+        let drops = Arc::new(AtomicUsize::new(0));
+        let rest = free(Box::new(PanicsWithAnother {
+            left,
+            drops: drops.clone(),
+        }));
+        assert_eq!(drops.load(Ordering::SeqCst), dropped);
+        assert_eq!(Arc::strong_count(&drops), 1 + kept);
+        assert_eq!(rest.is_some(), kept == 1);
+    }
 }
 
 /// The names that a caller ran itself, because no thread could be started for

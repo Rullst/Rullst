@@ -12,6 +12,7 @@
 //! threads while it waits, and a queue shared by several runtimes must not end
 //! with one of them. Shared by the Rullst crates; not a stable API.
 
+use std::any::Any;
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -125,8 +126,8 @@ impl WorkQueue {
         while let Some(work) = self.take(own) {
             // The caller of work that panics loses its reply.
             if let Err(payload) = catch_unwind(AssertUnwindSafe(work)) {
-                // Its `Drop` could panic too and end this thread uncounted.
-                std::mem::forget(payload);
+                // Never dropped here: that panic would end the thread uncounted.
+                std::mem::forget(free(payload));
             }
         }
     }
@@ -151,6 +152,15 @@ impl WorkQueue {
         // No work runs under the lock, so a panic cannot leave it half changed.
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// Frees what a work panicked with. Its `Drop` could panic too, and so could
+/// what that panic carries: what is left after a few rounds is returned.
+fn free(mut payload: Box<dyn Any + Send>) -> Option<Box<dyn Any + Send>> {
+    for _ in 0..4 {
+        payload = catch_unwind(AssertUnwindSafe(move || drop(payload))).err()?;
+    }
+    Some(payload)
 }
 
 /// Takes the work of a caller that is dropped out of the queue.
