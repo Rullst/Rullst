@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798178230100,
+  "lastUpdate": 1798179618921,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst ORM Benchmark": [
@@ -137297,6 +137297,210 @@ window.BENCHMARK_DATA = {
             "name": "orm_comparison/sqlite/insert_delete/seaorm",
             "value": 252161,
             "range": "± 41363",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9480afd93779b5c5ce5456eea91968b5d1a85a99",
+          "message": "fix(core): name unknown settings, end unread event streams and send Retry-After (#1158)\n\n* feat(core): name unknown keys of [database] and [security] at start-up and in doctor\n\nRead by the same helper as the [server] keys. A warning, never an error.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): end a server-sent event stream at max_lifetime when its client does not read\n\nThe connection knows the end of the stream it sends and closes when a write\nis still waiting then, with and without [server] limits.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* feat(security): send Retry-After with the 429 of the rate limiters\n\nCore: the seconds until the key's bucket holds a token. Security: until the\nwindow that refused the request ends. Left out where no state tells.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): log unmatched paths beside static/ and warn when a honeypot misses them\n\nThe /static mount answers them when the application has no fallback. It now\nwrites their access-log line, and Server names a HoneypotLayer that does not\nsee them. Also adds the 13.1.0 migration notes of the previous commits.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(core): cover the vectored-write answer of a wrapped connection\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): use the plural in the doctor text about several unknown keys\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(core): check that a starting server names unknown Rullst.toml keys\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(core): say which connections close at a stream's max_lifetime\n\nOne still waiting to write, so also a client slower than the stream. Notes\nthat an upgraded connection no longer downcasts to TokioIo<TcpStream>.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): warn only about honeypot trap paths that are missed\n\nHoneypotLayer hands Core its trap paths; Server asks the router for each one\nand names the first that only the /static mount would answer.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): let the router decide which honeypot traps below /static are missed\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): import ServerConfig only where the server exists\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* chore(ci): raise the binary size budget of the API and Blank starters\n\nMeasured 8.82 and 8.80 MB; 13.1 had used up the limits of November.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T03:01:58-03:00",
+          "tree_id": "d2592c50f7fd2329022ac0522a3251ff7eced1f1",
+          "url": "https://github.com/Rullst/Rullst/commit/9480afd93779b5c5ce5456eea91968b5d1a85a99"
+        },
+        "date": 1798179618044,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "cpu/validate_identifier/short",
+            "value": 8,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/qualified",
+            "value": 12,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/invalid",
+            "value": 26,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/to_json/user",
+            "value": 175,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/from_json/user",
+            "value": 176,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/query_builder/build",
+            "value": 164,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/save/insert",
+            "value": 1652572,
+            "range": "± 201165",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/find_by_id",
+            "value": 28295,
+            "range": "± 424",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/where_eq_first",
+            "value": 29614,
+            "range": "± 1306",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/count",
+            "value": 27784,
+            "range": "± 553",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/all_limit_10",
+            "value": 35717,
+            "range": "± 2713",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/1",
+            "value": 27975,
+            "range": "± 689",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/10",
+            "value": 34800,
+            "range": "± 900",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/50",
+            "value": 93924,
+            "range": "± 3553",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/100",
+            "value": 175106,
+            "range": "± 9034",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/rullst",
+            "value": 52223,
+            "range": "± 8000",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/diesel",
+            "value": 2133,
+            "range": "± 27",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/seaorm",
+            "value": 71019,
+            "range": "± 1683",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/rullst",
+            "value": 52665,
+            "range": "± 1773",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/diesel",
+            "value": 2434,
+            "range": "± 65",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/seaorm",
+            "value": 72748,
+            "range": "± 2430",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/rullst",
+            "value": 53015,
+            "range": "± 4293",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/diesel",
+            "value": 1894,
+            "range": "± 41",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/seaorm",
+            "value": 68468,
+            "range": "± 6482",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/rullst",
+            "value": 56026,
+            "range": "± 1563",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/diesel",
+            "value": 4049,
+            "range": "± 50",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/seaorm",
+            "value": 69649,
+            "range": "± 2000",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/rullst",
+            "value": 232305,
+            "range": "± 20450",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/diesel",
+            "value": 74340,
+            "range": "± 11599",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/seaorm",
+            "value": 201598,
+            "range": "± 19076",
             "unit": "ns/iter"
           }
         ]
