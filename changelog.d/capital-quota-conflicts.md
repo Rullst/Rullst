@@ -16,10 +16,9 @@
   release of a claim in the same way. With webhooks arriving at once, MySQL or
   MariaDB could rarely refuse the release that follows a failed handler; the
   provider's retry was then refused as a replay, and the event was lost.
-- MariaDB can answer an UPDATE or DELETE stopped by `KILL QUERY` or
-  `max_statement_time` with zero rows and no error. `SqlQuotaStore::release`
-  then said "already released" (`Ok(false)`) while the units stayed used, and
-  `reserve` could refuse a request that was within the limit. Both now return
+- When MariaDB stopped a statement of `SqlQuotaStore`, `release` could say
+  "already released" (`Ok(false)`) while the units stayed used, and `reserve`
+  could refuse a request that was within the limit. Both now return
   `QuotaError::StorageUnavailable`, and nothing is changed. The release of a
   webhook claim checks the same.
 - A webhook claim that could not be released after a server error
