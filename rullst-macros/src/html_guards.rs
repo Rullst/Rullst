@@ -45,8 +45,10 @@ pub fn is_animated_url_attribute(tag: &str, name: &str) -> bool {
 /// values. The escaped value has just been written to `buffer` from `start`;
 /// it is replaced with `#` when it, or an item of the `;`-separated list that
 /// `values` takes, has a `javascript:` or `vbscript:` scheme. The scheme is
-/// read as in `rullst_url_attr`. A `data:` URL is kept: an `<image>` may be
-/// animated to one, and browsers do not follow one from a link.
+/// read as in `rullst_url_attr`. The list is split after escaping, so the `;`
+/// of a character reference starts an item too. A `data:` URL is kept: an
+/// `<image>` may be animated to one, and a page opened from one has an opaque
+/// origin, so it cannot act on the application's page.
 pub fn animated_url_guard_tokens() -> TokenStream {
     quote! {
         #[inline]
@@ -56,7 +58,7 @@ pub fn animated_url_guard_tokens() -> TokenStream {
                 let url = item
                     .bytes()
                     .skip_while(|byte| *byte <= b' ')
-                    .filter(|byte| !matches!(byte, b'\t' | b'\n' | b'\r'))
+                    .filter(|byte| !::core::matches!(byte, b'\t' | b'\n' | b'\r'))
                     .map(|byte| byte.to_ascii_lowercase());
                 ["javascript:", "vbscript:"]
                     .iter()
