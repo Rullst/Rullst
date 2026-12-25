@@ -180,6 +180,12 @@ fn formatting_equivalence_preserves_semantic_changes() {
     assert!(!equivalent("fn one() {}", "fn two() {}").unwrap());
 }
 
+/// What the generators write for this CLI: exact for a prerelease (`=…-rc.N`),
+/// the plain version for a stable release.
+fn cli_requirement() -> String {
+    crate::generators::project::cargo_toml::version_requirement(env!("CARGO_PKG_VERSION"))
+}
+
 #[test]
 fn compatible_consumers_merge_features_but_cannot_replace_another_source() {
     let root = tempfile::tempdir().unwrap();
@@ -211,7 +217,7 @@ fn compatible_consumers_merge_features_but_cannot_replace_another_source() {
     assert_eq!(manifest.to_string(), combined);
     for change in [
         combined.replace("false", "true"),
-        combined.replace(&format!("={}", env!("CARGO_PKG_VERSION")), "13"),
+        combined.replace(&cli_requirement(), "13"),
         combined.replace("consent-sqlite", "unknown"),
     ] {
         let mut altered = change.parse().unwrap();
@@ -230,10 +236,7 @@ fn a_privacy_pin_from_another_release_names_the_upgrade_and_writes_nothing() {
         .to_string();
     assert!(error.contains("\"=13.0.0\""), "{error}");
     assert!(
-        error.contains(&format!(
-            "\"{}\"",
-            crate::generators::project::cargo_toml::version_requirement(env!("CARGO_PKG_VERSION"))
-        )),
+        error.contains(&format!("\"{}\"", cli_requirement())),
         "{error}"
     );
     assert!(error.contains("cargo rullst upgrade"), "{error}");
@@ -257,10 +260,7 @@ fn registry_consumers_preserve_exact_version_features_and_source() {
         .as_inline_table()
         .unwrap();
     assert!(table.get("path").is_none());
-    assert_eq!(
-        table["version"].as_str().unwrap(),
-        format!("={}", env!("CARGO_PKG_VERSION"))
-    );
+    assert_eq!(table["version"].as_str().unwrap(), cli_requirement());
     assert_eq!(table["features"].as_array().unwrap().len(), 3);
     assert!(
         privacy_dependency(root.path(), &mut manifest, Some(root.path()), &["sqlite"]).is_err()
