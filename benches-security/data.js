@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798187615578,
+  "lastUpdate": 1798188968675,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -33984,6 +33984,60 @@ window.BENCHMARK_DATA = {
           {
             "name": "vault_secret/vault_secret_new_and_drop",
             "value": 11,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3c0805bcc28d30a690c150bf3e8c4f1f3750fb62",
+          "message": "fix(cli,orm): keep project code in migrations and write formatted, portable code (#1162)\n\n* fix(cli): format the Rust code that generators write\n\nFiles a command creates, and edited files that were formatted before it,\npass cargo fmt --check right after the command.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): call Acquire::begin by its path in derived code\n\nA file that imports sqlx::Connection next to derive(Orm) failed with an\nambiguous begin.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): keep stored system messages in the chat session history\n\nhistory() returns the newest 100 rows and the newest 10 system rows older\nthan those, 110 at most.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): do not warn about unset Nexus credentials in development\n\ndoctor reports a note when both keys are unset and the environment is\ndevelopment or test; any other case still warns.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(studio): announce Studio only once its listener is bound\n\nrun_studio prints the address after binding; the starters no longer print\nit before the start.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* feat(cli): name the missing orm feature after model and db commands\n\nmake:model, make:resource, make:migration, generate:models and db:* said\nnothing in a project without the feature their code needs.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs: SRI helper use, vector index queries and bug-report in the issue form\n\nCall the SRI helpers once, order by distance with a limit to use a vector\nindex, and attach the output of cargo rullst bug-report.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* ci: compile affected fuzz targets and run the packaged distribution on its inputs\n\nPull requests compile the fuzz packages that build a changed file, and run\nthe packaged distribution when they change a file that job copies.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): write the CHECK of enum_col last in the column definition\n\nMariaDB refuses NOT NULL, DEFAULT and UNIQUE after a CHECK (error 1064).\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): index the messages that the chat session history reads\n\nWithout an index on (session_id, id) the query for system rows read every\nconversation.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): keep CRLF endings and refuse empty rustfmt output\n\nFiles are compared and formatted with LF. A rustfmt that hung is not started\nagain by the same command.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): skip the orm hint when an own feature enables it\n\nA project feature such as db = [\"rullst/orm\"] may be on.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(spec): Studio prints its address once it listens\n\nThe starters print none themselves.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* ci: cover the inherited manifest and every script the packaged job uses\n\nThe root Cargo.toml selects every fuzz package; the packaged-distribution\nfilter follows the job text, its scripts and their imports.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* ci: select the packaged job for deleted inputs, its action and the env\n\nA copy command the parser does not know is an error.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(cli): give each chat contract its own binary\n\nThe two tests share a target directory.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): compare rustfmt output as LF under a newline_style\n\nnewline_style = \"Windows\" made every existing file look unformatted.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): keep the project code of get_migrations()\n\nSingle entries and pub mod lines are added and removed. A body that is not one\nlist is left alone and the command fails with the lines to add.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): keep a mod.rs that make:migration did not write\n\nIt is replaced only when it is as generated; otherwise the command returns the\nlines to add.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): only append to a migration index the project edited\n\nNothing there is changed or removed, and a migration the file names elsewhere is\nreported. mod.rs is parsed before the first write.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): see a migration declared through a path attribute as named\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T05:34:00-03:00",
+          "tree_id": "a55b792df077b56fc38735354171f1cb9a857696",
+          "url": "https://github.com/Rullst/Rullst/commit/3c0805bcc28d30a690c150bf3e8c4f1f3750fb62"
+        },
+        "date": 1798188967779,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 9892,
+            "range": "± 61",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 544,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 11,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 9,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 14,
             "range": "± 0",
             "unit": "ns/iter"
           }
