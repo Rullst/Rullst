@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798194848029,
+  "lastUpdate": 1798196404295,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -33037,6 +33037,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 4187,
             "range": "± 100",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f42cb830b56c37638c4f53a1e9bdd08eac85a5b5",
+          "message": "fix: read large prompts, hashes and attachments off the async workers (#1166)\n\n* fix(cli): format the Rust code that generators write\n\nFiles a command creates, and edited files that were formatted before it,\npass cargo fmt --check right after the command.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): call Acquire::begin by its path in derived code\n\nA file that imports sqlx::Connection next to derive(Orm) failed with an\nambiguous begin.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): keep stored system messages in the chat session history\n\nhistory() returns the newest 100 rows and the newest 10 system rows older\nthan those, 110 at most.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): do not warn about unset Nexus credentials in development\n\ndoctor reports a note when both keys are unset and the environment is\ndevelopment or test; any other case still warns.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(studio): announce Studio only once its listener is bound\n\nrun_studio prints the address after binding; the starters no longer print\nit before the start.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* feat(cli): name the missing orm feature after model and db commands\n\nmake:model, make:resource, make:migration, generate:models and db:* said\nnothing in a project without the feature their code needs.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs: SRI helper use, vector index queries and bug-report in the issue form\n\nCall the SRI helpers once, order by distance with a limit to use a vector\nindex, and attach the output of cargo rullst bug-report.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* ci: compile affected fuzz targets and run the packaged distribution on its inputs\n\nPull requests compile the fuzz packages that build a changed file, and run\nthe packaged distribution when they change a file that job copies.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): write the CHECK of enum_col last in the column definition\n\nMariaDB refuses NOT NULL, DEFAULT and UNIQUE after a CHECK (error 1064).\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): index the messages that the chat session history reads\n\nWithout an index on (session_id, id) the query for system rows read every\nconversation.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): keep CRLF endings and refuse empty rustfmt output\n\nFiles are compared and formatted with LF. A rustfmt that hung is not started\nagain by the same command.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): skip the orm hint when an own feature enables it\n\nA project feature such as db = [\"rullst/orm\"] may be on.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(spec): Studio prints its address once it listens\n\nThe starters print none themselves.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* ci: cover the inherited manifest and every script the packaged job uses\n\nThe root Cargo.toml selects every fuzz package; the packaged-distribution\nfilter follows the job text, its scripts and their imports.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* ci: select the packaged job for deleted inputs, its action and the env\n\nA copy command the parser does not know is an error.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(cli): give each chat contract its own binary\n\nThe two tests share a target directory.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): compare rustfmt output as LF under a newline_style\n\nnewline_style = \"Windows\" made every existing file look unformatted.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): keep the project code of get_migrations()\n\nSingle entries and pub mod lines are added and removed. A body that is not one\nlist is left alone and the command fails with the lines to add.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(security): inspect large AI request bodies on the blocking pool\n\nai_firewall_middleware parsed and inspected bodies of up to 1 MiB on the\nasync worker (up to 42 ms). Bodies over 64 KiB now go to the places\nRaspSecurityLayer uses; one that is not inspected to its end gets 503.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): read large texts away from the async worker threads\n\nThe async calls of the clients, providers, stateful chat, RAG pipeline and\nevaluator read text over 2 KiB on a thread of its own, one per CPU at a\ntime, with the verdicts of the synchronous guardrail. A reading that does\nnot finish is an error and nothing is sent.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(security): pin where and how many large AI bodies are inspected\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(ai): make the off-worker tests independent of thread timing\n\nA reading can end before its caller first waits: hold every permit, compare\nthread ids, or try again instead of expecting one pending poll.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): keep a mod.rs that make:migration did not write\n\nIt is replaced only when it is as generated; otherwise the command returns the\nlines to add.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): only append to a migration index the project edited\n\nNothing there is changed or removed, and a migration the file names elsewhere is\nreported. mod.rs is parsed before the first write.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): see a migration declared through a path attribute as named\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): queue large texts so that no waiting caller owns a place\n\nA freed semaphore permit belongs to the first waiter even when nothing\npolls it, so a program that held unpolled calls stopped every reading of\nthe process. A queue in Core hands the work to its own threads: shortest\nfirst, every fourth one the oldest. Cancelling a stream now also ends the\nwait of a built-in provider.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(auth,mail): run password hashes and attachment scans from the queue\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): judge generated chat messages away from the async worker\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs: describe the queue for large texts, hashes and scans\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(ai): bound how long shorter texts pass a longer one by time\n\nTaking the oldest text every fourth time counted takes, not cost: next to\nlong slow chats ordinary prompts still waited as in arrival order. Work is\nnow due a delay after it arrives, by its size and at most ten seconds.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): let a caller without a thread leave the rest of the queue to others\n\nWhen no thread can be started, the caller ran every waiting work on its own\nasync worker. It now stops once its own work was taken and another thread is\ncounted. A panic payload whose Drop panics no longer costs a place.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs: state the paused clock, in-process router and chat check limits\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs: name attachments, own-router waits and a concurrency limit\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs: describe the paused clock, in-place reading and unread texts exactly\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T07:45:13-03:00",
+          "tree_id": "c728fc326cad14d89979219de79cc14a583e2a0b",
+          "url": "https://github.com/Rullst/Rullst/commit/f42cb830b56c37638c4f53a1e9bdd08eac85a5b5"
+        },
+        "date": 1798196403249,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 917,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 690,
+            "range": "± 24",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1616,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 2493,
+            "range": "± 16",
             "unit": "ns/iter"
           }
         ]
