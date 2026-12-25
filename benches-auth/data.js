@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798174873637,
+  "lastUpdate": 1798178470857,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -32653,6 +32653,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 1946,
             "range": "± 7",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "86e576a387118bae0631183a45c3e553ab92b87b",
+          "message": "fix(cli): keep a share of the generated MFA codes for the account's sign-in (#1159)\n\n* fix(cli): keep a share of the MFA codes for the account's sign-in\n\nCodes of step-up checks (turning the factor off, verify_step_up) count\nonly while the account tried fewer than two; sign-ins still use all five.\nA new sign-in also writes the expiry of the live challenge, so a row that\na step-up check started does not cut it short. No schema change.\n\ncargo rullst upgrade reports the file of the 13.1.0-rc.2 CLI\n(V13-MFA-STEP-UP-SHARE). The race contract also runs on SQLite.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): let a contract account's session epoch end its second step\n\nThe sign_in_cookie that make:mfa generates for src/auth_contract.rs now\ncompares the account's epoch, as the starter's does. The contract has none\nby default; the CLI reference shows how an application adds its own.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* style(cli): write what make:mfa generates as rustfmt does\n\nThe factor and page files, the mounted routes and the second step of a\nprovider sign-in; a test applies the command to formatted projects.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): never move the expiry of a live MFA challenge back\n\nA sign-in that waited for the row wrote an expiry from the time before the\nwait. The race contract checks it on the four databases.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): compare a contract account epoch after its cookie is made\n\nA password change between the comparison and the session is noticed too.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): report a half-corrected second step of 13.1.0-rc.2\n\nV13-MFA-STEP-UP-SHARE asks for the bound limit and the renewed expiry. SQL\nwrapped over lines is found; doc comments are not statements.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs: name the limits of the generated second sign-in step\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs: keep the copied sign_in_cookie in the migration guide\n\nThe guide is part of the documentation tests; the CLI reference is not.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(mfa): say that the session number advances before the sessions end\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(mfa): tie refunds, resets and messages to the challenge they concern\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* feat(upgrade): report the step-up refund of 13.1.0-rc.2\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(mfa): describe the reset, the refund and the order of the session number\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(mfa): remove a factor with used-up codes on every database\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T02:28:43-03:00",
+          "tree_id": "4005421b52ef59d4ff0b4b56f13f9fbbd4d14c77",
+          "url": "https://github.com/Rullst/Rullst/commit/86e576a387118bae0631183a45c3e553ab92b87b"
+        },
+        "date": 1798178469736,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 978,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 735,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1709,
+            "range": "± 35",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 3812,
+            "range": "± 71",
             "unit": "ns/iter"
           }
         ]
