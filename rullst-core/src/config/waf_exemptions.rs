@@ -29,12 +29,17 @@ fn segments(route: &str) -> impl Iterator<Item = (&str, bool)> {
 
 /// Whether `route` is an absolute path of literal segments and parameters:
 /// with each parameter written as a literal, an exact absolute path. One
-/// segment at least is literal, so no entry covers every path of a depth.
+/// segment at least is literal, so no entry covers every path of a depth. A
+/// route with parameters holds no empty segment before its end: the router lets
+/// a parameter be empty and [`route_matches`] does not, so for `/a//b` the two
+/// could name different routes.
 fn is_route(route: &str) -> bool {
     let literal: Vec<&str> = segments(route)
         .map(|(segment, parameter)| if parameter { "p" } else { segment })
         .collect();
+    let parameters = segments(route).any(|(_, parameter)| parameter);
     is_exact_absolute_path(&literal.join("/"))
+        && !(parameters && route.contains("//"))
         && segments(route).any(|(segment, parameter)| !parameter && !segment.is_empty())
 }
 
@@ -110,8 +115,8 @@ impl SecurityConfig {
 
     /// The fields `waf_body_exempt_fields` lists for the route of the
     /// request path `path`; none when it lists no such route. Of `/posts/new`
-    /// and `/posts/{id}` the request `/posts/new` is the first, as for the
-    /// router: validation leaves only routes that one of them narrows, so the
+    /// and `/posts/{id}` the request `/posts/new` is the first, as for a
+    /// router that holds both: validation leaves only routes that one of them narrows, so the
     /// one with the most literal segments is unique.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn waf_exempt_fields(&self, path: &str) -> &[String] {
@@ -138,7 +143,7 @@ impl SecurityConfig {
             }
         }
         for (route, fields) in &self.waf_body_exempt_fields {
-            if !is_route(route) {
+            if !is_route(route) || route.contains("//") {
                 return invalid(format!(
                     "waf_body_exempt_fields route `{route}` must be an absolute path of literal segments and `{{name}}` parameters, with one literal segment at least"
                 ));

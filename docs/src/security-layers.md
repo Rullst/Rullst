@@ -249,8 +249,8 @@ loop: a client that opens with the HTTP/2 preface over cleartext, which
 `axum::serve` can answer, is no longer served. Rullst does not terminate TLS,
 so browsers reach it over HTTP/1.1 through a proxy anyway. A managed platform
 can be set to speak HTTP/2 to the container: Cloud Run with `--use-http2`,
-Azure Container Apps with the ingress `transport` `http2`. Leave that setting
-at HTTP/1.1 when you use these limits. Values of zero or
+Azure Container Apps with the ingress `transport` `http2`. With these limits
+leave the first out and set the second to `http`. Values of zero or
 over a day (or 1,048,576 connections) stop start-up with an error naming the
 setting; a `[server]` key Rullst does not know is ignored, with a warning
 naming it at start-up. `cargo rullst doctor` reports both without starting
@@ -749,8 +749,12 @@ and not `/posts/42/edit/`, `/posts//edit` or `/posts/42/x/edit`. Wildcards
 literal segment (`/{id}`), a repeated entry and two entries that one request
 path can match fail validation, so the server refuses to start. The one
 exception is a literal route beside a parameter route in
-`waf_body_exempt_fields`: with `/posts/new` and `/posts/{id}` a request for
-`/posts/new` has the fields of `/posts/new` alone, the route the router picks.
+`waf_body_exempt_fields`: with `/posts/new` and `/posts/{id}` listed, a request
+for `/posts/new` has the fields of `/posts/new` alone, as the router picks that
+route. The choice is among the listed routes: with only `/posts/{id}` listed, a
+separate `/posts/new` route has its fields too, so list every route that
+overlaps a listed one and give it the fields it needs. A route with parameters,
+and every route of `waf_body_exempt_fields`, holds no empty segment (`//`).
 Each entry is a deliberate risk acceptance: for that route or field the handler alone (parameterized SQL,
 output encoding, validation) must make the content safe.
 

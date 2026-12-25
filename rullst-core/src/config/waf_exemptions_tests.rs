@@ -377,6 +377,13 @@ fn no_request_path_may_have_two_exemptions() {
     );
     assert_eq!(
         error(&config(
+            &[],
+            &[("/a/{x}/c/d", &["body"]), ("/a/b/{y}/{z}", &["body"])]
+        )),
+        "WAF body exemptions `/a/b/{y}/{z}` and `/a/{x}/c/d` cover the same request paths; keep one of them"
+    );
+    assert_eq!(
+        error(&config(
             &["/a", "/b/{x}"],
             &[("/c", &["f"]), ("/b/7", &["f"])]
         )),
@@ -404,6 +411,9 @@ fn a_route_is_narrower_when_the_router_prefers_it() {
         ("/a/b/{z}", "/a/{x}/{y}", true),
         ("/a/{x}/c", "/a/b/{y}", false),
         ("/a/b/{y}", "/a/{x}/c", false),
+        // More literal segments, and still neither covers the other.
+        ("/a/{x}/c/d", "/a/b/{y}/{z}", false),
+        ("/a/b/{y}/{z}", "/a/{x}/c/d", false),
         ("/a/{id}", "/a/{slug}", false),
         ("/a/b", "/a/b", false),
         ("/a/b/c", "/a/{id}", false),
@@ -440,4 +450,25 @@ fn the_literal_route_has_its_own_fields_beside_the_parameter_route() {
             "{path}"
         );
     }
+}
+
+/// Unlike `/posts/new` and `/posts/{id}`, the wide route sorts first here.
+#[test]
+fn the_narrower_route_wins_in_either_order_of_the_table() {
+    let config = config(&[], &[("/a/{x}/{y}", &["wide"]), ("/a/{z}/b", &["narrow"])]);
+    assert_eq!(config.validate(), Ok(()));
+    assert_eq!(config.waf_exempt_fields("/a/1/b"), ["narrow".to_string()]);
+    assert_eq!(config.waf_exempt_fields("/a/1/c"), ["wide".to_string()]);
+}
+
+#[test]
+fn a_route_with_parameters_or_fields_has_no_empty_segment_inside() {
+    for route in ["/{x}//a", "/a//{x}", "/a//b"] {
+        assert!(error(&config(&[], &[(route, &["body"])])).contains("must be an absolute path"));
+    }
+    for route in ["/{x}//a", "/a//{x}"] {
+        assert!(error(&config(&[route], &[])).contains("must be an absolute path"));
+    }
+    // Accepted by 13.0.0: a literal path is compared byte for byte.
+    assert_eq!(config(&["/a//b", "/a/{x}/"], &[]).validate(), Ok(()));
 }

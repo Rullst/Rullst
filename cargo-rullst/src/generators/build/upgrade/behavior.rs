@@ -78,9 +78,9 @@ fn builds_binary(root: &Path) -> bool {
             .is_ok_and(|manifest| manifest.lines().any(|line| line.trim() == "[[bin]]"))
 }
 
-/// Whether a Rust file of the package at `root` names `Server`, whose start
-/// reads `[app] behavior`. A program that only uses `html!` or a client never
-/// reads the setting.
+/// Whether a Rust file of the package at `root` names `Server` or
+/// `apply_security_baseline`, which read `[app] behavior`. A program that only
+/// uses `html!` or a client never reads the setting.
 fn names_server(root: &Path) -> bool {
     walkdir::WalkDir::new(root)
         .follow_links(false)
@@ -97,12 +97,14 @@ fn names_server(root: &Path) -> bool {
         .any(|entry| std::fs::read_to_string(entry.path()).is_ok_and(|text| has_server(&text)))
 }
 
-/// Whether `text` holds `Server` as a whole word.
+/// Whether `text` holds `Server` as a whole word, or the security layers an
+/// application installs without it.
 fn has_server(text: &str) -> bool {
     let part = |character: char| character.is_alphanumeric() || character == '_';
-    text.match_indices("Server").any(|(index, word)| {
-        !text[..index].ends_with(part) && !text[index + word.len()..].starts_with(part)
-    })
+    text.contains("apply_security_baseline")
+        || text.match_indices("Server").any(|(index, word)| {
+            !text[..index].ends_with(part) && !text[index + word.len()..].starts_with(part)
+        })
 }
 
 /// The workspace root and the directory of every package, sorted.
@@ -120,8 +122,8 @@ fn directories(root: &Path, plans: &[ManifestUpgradePlan]) -> Vec<PathBuf> {
 
 /// Reports opt-in `[app] behavior` changes for a `13.x` target minor when a
 /// `Rullst.toml` of the project selects an earlier behavior, when an
-/// application that names `Server` has none (it runs with the 13.0 defaults;
-/// a library or another program never reads `[app]`), or when one cannot be
+/// application that starts a server has none (it runs with the 13.0 defaults;
+/// a library or another program does not read `[app]`), or when one cannot be
 /// read. A package without its own
 /// `Rullst.toml` counts as 13.0 only when the project has none at all.
 pub(super) fn summary(

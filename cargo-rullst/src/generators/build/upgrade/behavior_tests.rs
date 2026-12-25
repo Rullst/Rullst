@@ -35,6 +35,8 @@ fn behavior_summary_requires_13_1_or_newer_target_and_older_project_config() {
     // static pages.
     std::fs::write(&source, "struct ServerList; // my_Server, Servers\n").unwrap();
     assert_eq!(summary(root.path(), &[], &v13_1_rc), None);
+    std::fs::write(&source, "let app = apply_security_baseline(app);\n").unwrap();
+    assert!(summary(root.path(), &[], &v13_1_rc).is_some());
     std::fs::write(&source, "use rullst::Server;\n").unwrap();
 
     // An application without Rullst.toml runs with the 13.0 defaults:

@@ -6,7 +6,7 @@
 - **Core:** `[security] waf_body_exempt_fields` accepts a literal route beside
   a parameter route that also matches it, such as `/posts/new` and
   `/posts/{id}`. A request for `/posts/new` has the fields of that route alone,
-  the one the router picks.
+  as the router picks it.
 - **CLI:** `cargo rullst upgrade` links the migration guide also when it finds
   nothing to change, does not take a quoted workflow name in a `workflows:`
   list for a command, and gives no `[app] behavior` advice to a program that
