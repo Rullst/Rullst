@@ -133,9 +133,9 @@ fn has_address_candidate(text: &str) -> bool {
 
 /// Static-asset extensions that follow `@` in versioned or density-suffixed
 /// file names (`logo@2x.png`) but are not top-level domains.
-const ASSET_EXTENSIONS: [&str; 22] = [
+const ASSET_EXTENSIONS: [&str; 23] = [
     "avif", "bmp", "cjs", "css", "eot", "gif", "htm", "html", "ico", "jpeg", "jpg", "js", "json",
-    "map", "mjs", "otf", "png", "svg", "ttf", "wasm", "webp", "woff",
+    "map", "mjs", "otf", "png", "svg", "ttf", "wasm", "webp", "woff", "woff2",
 ];
 
 /// Whether the text after `@` ends in an e-mail top-level domain: at least two
@@ -154,6 +154,16 @@ pub(super) fn has_email_domain(domain: &[char]) -> bool {
         .collect();
     let alphabetic = tld.chars().count() >= 2 && tld.chars().all(char::is_alphabetic);
     (alphabetic || tld.starts_with("xn--")) && !ASSET_EXTENSIONS.contains(&tld.as_str())
+}
+
+/// Whether `text`, what follows the last dot of a file name, starts with a
+/// static-asset extension.
+pub(super) fn is_asset_extension(text: &[char]) -> bool {
+    let extension: String = text
+        .iter()
+        .take_while(|c| c.is_ascii_alphanumeric())
+        .collect();
+    ASSET_EXTENSIONS.contains(&extension.as_str())
 }
 
 /// Whether the text holds `\u`, the start of a JSON Unicode escape.

@@ -49,27 +49,27 @@ fn assert_matches_legacy(input: &str) {
 }
 
 #[test]
-fn long_digit_runs_keep_legacy_trailing_window_masking() {
+fn long_digit_runs_keep_only_the_last_four_digits() {
     for (input, expected) in [
         ("1234567890123456789", "***************6789"),
-        ("12345678901234567890", "1***************7890"),
-        ("1234567890123456789012345", "123456***************2345"),
-        ("x12345678901234567890123 y", "x1234***************0123 y"),
+        ("12345678901234567890", "****************7890"),
+        ("1234567890123456789012345", "*********************2345"),
+        ("x12345678901234567890123 y", "x*******************0123 y"),
         (
             "1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1",
-            "1 1 * * * * * * * * * * * * * * * 1 1 1 1",
+            "* * * * * * * * * * * * * * * * * 1 1 1 1",
         ),
         (
             "1-2-3-4-5-6-7-8-9-0-1-2-3-4-5-6-7-8-9-0-1-2",
-            "1-2-3-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-9-0-1-2",
+            "*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-9-0-1-2",
         ),
         (
             "1234  5678 1234 5678 9999 1111",
-            "1234  5*** **** **** **** 1111",
+            "****  **** **** **** **** 1111",
         ),
         (
             "1234   5678123456789999 1111",
-            "1234   5*************** 1111",
+            "1234   **************** 1111",
         ),
     ] {
         assert_eq!(mask_pii(input), expected, "input: {input:?}");
@@ -130,18 +130,13 @@ fn over_long_digit_runs_are_masked_in_linear_time() {
     let digits = "7".repeat(200_000);
     let masked = mask_within_budget(&digits);
     assert_eq!(masked.len(), digits.len());
-    assert_eq!(&masked[..199_981], &digits[..199_981]);
-    assert_eq!(&masked[199_981..], "***************7777");
+    assert_eq!(&masked[..199_996], "*".repeat(199_996));
+    assert_eq!(&masked[199_996..], "7777");
 
     let spaced = "1 ".repeat(100_000);
     let masked = mask_within_budget(&spaced);
     assert_eq!(masked.len(), spaced.len());
-    let tail_start = spaced.len() - 38;
-    assert_eq!(&masked[..tail_start], &spaced[..tail_start]);
-    assert_eq!(
-        &masked[tail_start..],
-        format!("{}1 1 1 1 ", "* ".repeat(15))
-    );
+    assert_eq!(masked, format!("{}1 1 1 1 ", "* ".repeat(99_996)));
 
     assert!(
         started.elapsed() < Duration::from_secs(5),
