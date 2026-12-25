@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798190589314,
+  "lastUpdate": 1798194848029,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -32989,6 +32989,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 2769,
             "range": "± 15",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "81341c9b61279b4399f9fb538665f476cdc25b86",
+          "message": "feat(core): log the first cleartext HTTP/2 connection that the limits close (#1165)\n\nAlso say in the documentation that a chat history needs a route exemption\nand that the AI guardrail judges earlier replies.\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T07:19:15-03:00",
+          "tree_id": "e7c741d04360df0358c7973702e59561ad2bb7e6",
+          "url": "https://github.com/Rullst/Rullst/commit/81341c9b61279b4399f9fb538665f476cdc25b86"
+        },
+        "date": 1798194847251,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 991,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 717,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1730,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 4187,
+            "range": "± 100",
             "unit": "ns/iter"
           }
         ]
