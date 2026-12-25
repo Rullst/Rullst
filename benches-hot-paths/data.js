@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798187540324,
+  "lastUpdate": 1798188701899,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst 13.1 Hot Paths Benchmark": [
@@ -17859,6 +17859,300 @@ window.BENCHMARK_DATA = {
             "name": "security_stack/browser_form/13.1",
             "value": 9571,
             "range": "± 54",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3c0805bcc28d30a690c150bf3e8c4f1f3750fb62",
+          "message": "fix(cli,orm): keep project code in migrations and write formatted, portable code (#1162)\n\n* fix(cli): format the Rust code that generators write\n\nFiles a command creates, and edited files that were formatted before it,\npass cargo fmt --check right after the command.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): call Acquire::begin by its path in derived code\n\nA file that imports sqlx::Connection next to derive(Orm) failed with an\nambiguous begin.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): keep stored system messages in the chat session history\n\nhistory() returns the newest 100 rows and the newest 10 system rows older\nthan those, 110 at most.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): do not warn about unset Nexus credentials in development\n\ndoctor reports a note when both keys are unset and the environment is\ndevelopment or test; any other case still warns.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(studio): announce Studio only once its listener is bound\n\nrun_studio prints the address after binding; the starters no longer print\nit before the start.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* feat(cli): name the missing orm feature after model and db commands\n\nmake:model, make:resource, make:migration, generate:models and db:* said\nnothing in a project without the feature their code needs.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs: SRI helper use, vector index queries and bug-report in the issue form\n\nCall the SRI helpers once, order by distance with a limit to use a vector\nindex, and attach the output of cargo rullst bug-report.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* ci: compile affected fuzz targets and run the packaged distribution on its inputs\n\nPull requests compile the fuzz packages that build a changed file, and run\nthe packaged distribution when they change a file that job copies.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): write the CHECK of enum_col last in the column definition\n\nMariaDB refuses NOT NULL, DEFAULT and UNIQUE after a CHECK (error 1064).\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): index the messages that the chat session history reads\n\nWithout an index on (session_id, id) the query for system rows read every\nconversation.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): keep CRLF endings and refuse empty rustfmt output\n\nFiles are compared and formatted with LF. A rustfmt that hung is not started\nagain by the same command.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): skip the orm hint when an own feature enables it\n\nA project feature such as db = [\"rullst/orm\"] may be on.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(spec): Studio prints its address once it listens\n\nThe starters print none themselves.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* ci: cover the inherited manifest and every script the packaged job uses\n\nThe root Cargo.toml selects every fuzz package; the packaged-distribution\nfilter follows the job text, its scripts and their imports.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* ci: select the packaged job for deleted inputs, its action and the env\n\nA copy command the parser does not know is an error.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(cli): give each chat contract its own binary\n\nThe two tests share a target directory.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): compare rustfmt output as LF under a newline_style\n\nnewline_style = \"Windows\" made every existing file look unformatted.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): keep the project code of get_migrations()\n\nSingle entries and pub mod lines are added and removed. A body that is not one\nlist is left alone and the command fails with the lines to add.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(orm): keep a mod.rs that make:migration did not write\n\nIt is replaced only when it is as generated; otherwise the command returns the\nlines to add.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): only append to a migration index the project edited\n\nNothing there is changed or removed, and a migration the file names elsewhere is\nreported. mod.rs is parsed before the first write.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): see a migration declared through a path attribute as named\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T05:34:00-03:00",
+          "tree_id": "a55b792df077b56fc38735354171f1cb9a857696",
+          "url": "https://github.com/Rullst/Rullst/commit/3c0805bcc28d30a690c150bf3e8c4f1f3750fb62"
+        },
+        "date": 1798188696800,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "reference/fnv_table_1mib",
+            "value": 1400620,
+            "range": "± 8115",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reference/ascii_lowercase_1mib",
+            "value": 48035,
+            "range": "± 351",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/13.0",
+            "value": 3263,
+            "range": "± 50",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/13.1",
+            "value": 3428,
+            "range": "± 40",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body/benign_form_small/no_waf",
+            "value": 1403,
+            "range": "± 16",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_96kib/13.0",
+            "value": 940511,
+            "range": "± 5436",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_96kib/13.1",
+            "value": 1002057,
+            "range": "± 6436",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_96kib/13.0",
+            "value": 2077245,
+            "range": "± 11073",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_96kib/13.1",
+            "value": 6185989,
+            "range": "± 62118",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_1mib/13.0",
+            "value": 10388884,
+            "range": "± 136500",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/benign_json_1mib/13.1",
+            "value": 10957256,
+            "range": "± 135647",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib/13.0",
+            "value": 22076153,
+            "range": "± 74964",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib/13.1",
+            "value": 64670717,
+            "range": "± 721050",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_s/13.0",
+            "value": 22813957,
+            "range": "± 84902",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_s/13.1",
+            "value": 67643782,
+            "range": "± 1083914",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_worst/13.0",
+            "value": 49362471,
+            "range": "± 934625",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_body_large/crafted_text_1mib_worst/13.1",
+            "value": 294438794,
+            "range": "± 4132914",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_concurrent/8x_crafted_text_1mib/13.0",
+            "value": 85345330,
+            "range": "± 515930",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_concurrent/8x_crafted_text_1mib/13.1",
+            "value": 253950231,
+            "range": "± 3881912",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf/generate_csrf_token",
+            "value": 131,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf/mask_csrf_token",
+            "value": 118,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csp_nonce/generate",
+            "value": 51,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csp_nonce/get_or_insert_and_read",
+            "value": 123,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "reference/rng_base64_64b",
+            "value": 91,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/text_mint",
+            "value": 1919,
+            "range": "± 55",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/text_cookie",
+            "value": 1771,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "csrf_middleware/post_verify",
+            "value": 2155,
+            "range": "± 17",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/no_layers",
+            "value": 635,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/13.0",
+            "value": 3668,
+            "range": "± 105",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_mint/13.1",
+            "value": 2834,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/no_layers",
+            "value": 732,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/13.0",
+            "value": 3795,
+            "range": "± 40",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/text_cookie/13.1",
+            "value": 3133,
+            "range": "± 28",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/no_layers",
+            "value": 744,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/13.0",
+            "value": 3973,
+            "range": "± 43",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/html_cookie/13.1",
+            "value": 3284,
+            "range": "± 29",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/no_layers",
+            "value": 862,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/13.0",
+            "value": 4189,
+            "range": "± 64",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/post_verify/13.1",
+            "value": 3404,
+            "range": "± 29",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/no_layers",
+            "value": 1244,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/13.0",
+            "value": 6453,
+            "range": "± 55",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_get/13.1",
+            "value": 5605,
+            "range": "± 55",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/no_layers",
+            "value": 1531,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/13.0",
+            "value": 8655,
+            "range": "± 291",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "security_stack/browser_form/13.1",
+            "value": 8253,
+            "range": "± 99",
             "unit": "ns/iter"
           }
         ]
