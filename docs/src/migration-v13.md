@@ -3021,9 +3021,10 @@ every later turn of that conversation fails with
   blocking pool, so `max_blocking_threads` no longer bounds them, and Tokio
   does not know that they run. In a test with a paused clock
   (`start_paused = true`, `tokio::time::pause()`), a timeout around such a
-  call, or around an AI call with over 2 KiB of text, therefore expires at
-  once: call `tokio::time::resume()` before it (and `pause()` again after it),
-  or use the synchronous `hash_password` and `verify_password`.
+  call, around an AI call with over 2 KiB of text or around the scan of a mail
+  attachment of 64 KiB or more therefore expires at once: call
+  `tokio::time::resume()` before it (and `pause()` again after it), or use the
+  synchronous `hash_password` and `verify_password`.
 - **Session registry on MySQL and MariaDB.** Concurrent first sign-ins no
   longer fail with `Unavailable`. On every database a sign-in now runs one
   more statement, before its transaction.

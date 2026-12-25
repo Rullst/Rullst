@@ -5794,8 +5794,9 @@ provider](capital-custom-provider.md)); the
   the application's request limit. A reading whose caller is gone stops before
   the next message. A reading that does not finish (it panicked) fails the
   call with `AiError::Other` and nothing is sent. Without a Tokio runtime, or
-  when no thread can be started, the text is read in place. `AiGuardrails::inspect` and `prepare` are synchronous and read on the
-  thread that calls them, whatever the size. The service of
+  when no thread can be started, the text is read in place.
+  `AiGuardrails::inspect` and `prepare` are synchronous and read on the thread
+  that calls them, whatever the size. The service of
   `make:chat-session` checks a message before it saves it, with these
   functions on Tokio's blocking pool, without a limit of its own. The text a
   stream delivers is not read by the guardrail.
