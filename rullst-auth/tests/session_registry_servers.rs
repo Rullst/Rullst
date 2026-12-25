@@ -11,6 +11,8 @@ mod cancelled_begin;
 #[path = "session_registry/contract.rs"]
 #[allow(dead_code)]
 mod contract;
+#[path = "session_registry/eviction.rs"]
+mod eviction;
 
 /// A sign-in, a purge or a schema preparation dropped at any point returns
 /// its connection outside a transaction.
@@ -186,6 +188,7 @@ async fn postgres_session_registry_contract() {
     assert_eq!(public_id, issued.reference().as_str());
     assert!(!issued.token().contains(&hash));
     assert_dropping_leaves_no_transaction(&pool, cancelled_begin::Server::Postgres).await;
+    eviction::postgres(&pool).await;
 
     assert_cascading_fk(
         &pool,
@@ -352,6 +355,7 @@ async fn mysql_contract(url: &str) {
     concurrent_first_sign_ins(url).await;
     sign_ins_of_a_full_account(url).await;
     refused_deletions(url).await;
+    eviction::mysql(&pool, url).await;
     assert_dropping_leaves_no_transaction(&pool, cancelled_begin::Server::MySql).await;
 
     assert_cascading_fk(

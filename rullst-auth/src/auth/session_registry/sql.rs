@@ -19,9 +19,8 @@ pub(crate) struct Statements {
     pub(crate) probe: &'static str,
     /// `user_id`, `now`: deletes the account's expired sessions.
     pub(crate) prune_user: &'static str,
-    /// `user_id`: the account's session count.
-    pub(crate) count_user: &'static str,
-    /// `user_id`, `limit`: the account's least recently used sessions.
+    /// `user_id`, `kept`: the account's sessions except the `kept` most
+    /// recently used.
     pub(crate) oldest_user: &'static str,
     /// `token_hash`, `public_id`, `user_id`, `created_at`, `last_seen_at`,
     /// `expires_at`, `browser`, `platform`.
@@ -359,16 +358,11 @@ where
         row: &NewRow,
         per_user: u32,
     ) -> Result<(), sqlx::Error> {
-        let (count,): (i64,) = sqlx::query_as::<DB, (i64,)>(Self::SQL.count_user)
-            .bind(row.user_id)
-            .fetch_one(&mut *connection)
-            .await?;
-        // The sessions beyond `per_user - 1`, least recently used first; none
-        // below the limit (`LIMIT 0`; a negative SQLite limit means none).
-        let excess = (count - i64::from(per_user) + 1).max(0);
+        // One statement: at READ COMMITTED a count and a list read apart can
+        // disagree, and too many sessions would be evicted.
         let oldest: Vec<(String,)> = sqlx::query_as::<DB, (String,)>(Self::SQL.oldest_user)
             .bind(row.user_id)
-            .bind(excess)
+            .bind(i64::from(per_user) - 1)
             .fetch_all(&mut *connection)
             .await?;
         for (token_hash,) in oldest {

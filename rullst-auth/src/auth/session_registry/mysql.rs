@@ -19,6 +19,8 @@ fn number(error: &sqlx::Error) -> Option<u16> {
 }
 
 impl Dialect for MySql {
+    // MySQL has no `OFFSET` without a `LIMIT`; the manual gives this number
+    // for "all the rest".
     const STATEMENTS: Statements = Statements {
         begin: "BEGIN",
         schema: &[
@@ -26,8 +28,7 @@ impl Dialect for MySql {
         ],
         probe: "SELECT COUNT(*) FROM rullst_auth_sessions WHERE 1 = 0",
         prune_user: "DELETE FROM rullst_auth_sessions WHERE user_id = ? AND expires_at < ?",
-        count_user: "SELECT COUNT(*) FROM rullst_auth_sessions WHERE user_id = ?",
-        oldest_user: "SELECT token_hash FROM rullst_auth_sessions WHERE user_id = ? ORDER BY last_seen_at, created_at, token_hash LIMIT ?",
+        oldest_user: "SELECT token_hash FROM rullst_auth_sessions WHERE user_id = ? ORDER BY last_seen_at DESC, created_at DESC, token_hash DESC LIMIT 18446744073709551615 OFFSET ?",
         insert: "INSERT INTO rullst_auth_sessions (token_hash, public_id, user_id, created_at, last_seen_at, expires_at, browser, platform) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         find: "SELECT token_hash, public_id, user_id, created_at, last_seen_at, expires_at, browser, platform FROM rullst_auth_sessions WHERE token_hash = ?",
         touch: "UPDATE rullst_auth_sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at < ?",
