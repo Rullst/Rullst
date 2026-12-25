@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798202341066,
+  "lastUpdate": 1798208307817,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -25752,6 +25752,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/status_as_str",
             "value": 5,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "91430fdd77167cb9ad9bf7136209ad3323a63a58",
+          "message": "feat(macros): check the links SVG animations write in html! (#1168)\n\n* feat(macros): check the links SVG animations write in html!\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(macros): name core's matches in the animation guard and correct its docs\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(macros): cover a template whose only animation value is conditional\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T10:53:37-03:00",
+          "tree_id": "d04cdc9fadecaa4cfe271cf1311dac0668bbbc14",
+          "url": "https://github.com/Rullst/Rullst/commit/91430fdd77167cb9ad9bf7136209ad3323a63a58"
+        },
+        "date": 1798208307093,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 17,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 19,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 6,
             "range": "± 0",
             "unit": "ns/iter"
           }
