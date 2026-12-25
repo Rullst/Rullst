@@ -14,12 +14,17 @@ use std::{
 };
 use support::*;
 
+/// Longer than the default timeout, so that no update taking this long ends
+/// well unless a longer timeout was configured.
+const SLOW_UPDATE: Duration = Duration::from_secs(21);
+
 /// Offline Bunny Stream whose `update` waits `delay` first, or never ends
-/// while `hang` is set.
+/// while `hang` is set and says so through `held`.
 struct Slow {
     inner: BunnyStream,
     delay: Mutex<Duration>,
     hang: AtomicBool,
+    held: tokio::sync::Notify,
 }
 impl VideoProvider for Slow {
     fn binding(&self) -> ProviderBinding {
@@ -36,6 +41,7 @@ impl VideoProvider for Slow {
     }
     async fn update(&self, video: &VideoId, metadata: &Metadata) -> Result<(), MediaError> {
         if self.hang.load(Ordering::SeqCst) {
+            self.held.notify_one();
             std::future::pending::<()>().await;
         }
         let delay = *self.delay.lock().unwrap();
@@ -64,6 +70,7 @@ async fn service(dir: &tempfile::TempDir, clock: TestClock) -> MediaService<Slow
         inner: BunnyStream::new(config("offline")).unwrap(),
         delay: Mutex::new(Duration::ZERO),
         hang: AtomicBool::new(false),
+        held: tokio::sync::Notify::new(),
     };
     let store = SqliteMedia::initialize(
         dir.path().join("video.sqlite"),
@@ -129,7 +136,7 @@ async fn the_configured_timeout_ends_a_slower_update() {
         .create(&auth, &teacher, &scope, &id, metadata())
         .await
         .unwrap();
-    *app.provider().delay.lock().unwrap() = Duration::from_millis(5_600);
+    *app.provider().delay.lock().unwrap() = SLOW_UPDATE;
     let started = Instant::now();
     let error = app
         .update(&auth, &teacher, &scope, &id, created.revision, renamed())
@@ -138,7 +145,8 @@ async fn the_configured_timeout_ends_a_slower_update() {
     let elapsed = started.elapsed();
     assert_eq!(error, MediaError::Uncertain);
     assert!(elapsed >= Duration::from_secs(5), "{elapsed:?}");
-    assert!(elapsed < Duration::from_millis(5_600), "{elapsed:?}");
+    // Far from both: a slow machine passes, the default timeout does not.
+    assert!(elapsed < Duration::from_secs(20), "{elapsed:?}");
     // The intent stays journaled for reconcile; nothing reached the provider.
     let left = app.get(&auth, &teacher, &scope, &id).await.unwrap();
     assert!(left.pending);
@@ -153,7 +161,7 @@ async fn a_longer_timeout_lets_the_same_update_finish() {
     let dir = tempfile::tempdir().unwrap();
     let app = service(&dir, TestClock::new())
         .await
-        .with_operation_timeout(Duration::from_secs(6))
+        .with_operation_timeout(Duration::from_secs(90))
         .unwrap();
     let (auth, teacher, id, scope) = (
         Auth::new(),
@@ -165,13 +173,13 @@ async fn a_longer_timeout_lets_the_same_update_finish() {
         .create(&auth, &teacher, &scope, &id, metadata())
         .await
         .unwrap();
-    *app.provider().delay.lock().unwrap() = Duration::from_millis(5_600);
+    *app.provider().delay.lock().unwrap() = SLOW_UPDATE;
     let started = Instant::now();
     let updated = app
         .update(&auth, &teacher, &scope, &id, created.revision, renamed())
         .await
         .unwrap();
-    assert!(started.elapsed() >= Duration::from_millis(5_600));
+    assert!(started.elapsed() >= SLOW_UPDATE);
     assert!(!updated.pending);
     assert_eq!(updated.metadata.title(), "Renamed lesson");
     app.close().await;
@@ -197,12 +205,12 @@ async fn lease_outlives(timeout: Duration, lease: i64) {
         .await
         .unwrap();
     app.provider().hang.store(true, Ordering::SeqCst);
-    let cancelled = tokio::time::timeout(
-        Duration::from_millis(300),
-        app.update(&auth, &teacher, &scope, &id, created.revision, renamed()),
-    )
-    .await;
-    assert!(cancelled.is_err());
+    tokio::select! {
+        ended = app.update(&auth, &teacher, &scope, &id, created.revision, renamed()) => {
+            panic!("the provider did not hold the update: {ended:?}")
+        }
+        () = app.provider().held.notified() => {}
+    }
     app.provider().hang.store(false, Ordering::SeqCst);
     let left = app.get(&auth, &teacher, &scope, &id).await.unwrap();
     assert!(left.pending);
