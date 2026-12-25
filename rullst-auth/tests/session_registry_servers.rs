@@ -351,6 +351,7 @@ async fn mysql_contract(url: &str) {
     );
     concurrent_first_sign_ins(url).await;
     sign_ins_of_a_full_account(url).await;
+    refused_deletions(url).await;
     assert_dropping_leaves_no_transaction(&pool, cancelled_begin::Server::MySql).await;
 
     assert_cascading_fk(
@@ -505,5 +506,61 @@ async fn sign_ins_of_a_full_account(url: &str) {
             .await
             .unwrap();
     assert_eq!(stored, i64::from(MAX_SESSIONS_PER_USER));
+    pool.close().await;
+}
+
+/// A trigger refuses the first DELETE of the connection as a deadlock does.
+#[cfg(feature = "session-registry-mysql")]
+async fn refused_deletions(url: &str) {
+    use rullst_auth::session_registry::{MySqlSessionRegistry, NewSession};
+    const USER: i32 = 206;
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(url)
+        .await
+        .unwrap();
+    let registry = MySqlSessionRegistry::connect(pool.clone()).await.unwrap();
+    // Whether a DELETE was refused since the last call.
+    let refused = async || {
+        let (refused,): (i64,) = sqlx::query_as("SELECT CAST(@refused IS NOT NULL AS SIGNED)")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        sqlx::raw_sql("SET @refused = NULL")
+            .execute(&pool)
+            .await
+            .unwrap();
+        refused == 1
+    };
+    let sign_in = async |now: u64| {
+        let session = NewSession::new(USER, 0);
+        registry.create_session(&session, contract::KEY, now).await
+    };
+    sign_in(contract::NOW).await.unwrap();
+    sqlx::raw_sql(
+        "CREATE TRIGGER refuse_first BEFORE DELETE ON rullst_auth_sessions FOR EACH ROW \
+         IF @refused IS NULL THEN SET @refused = 1; \
+         SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213; END IF",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // The first session has expired by then: this sign-in deletes it.
+    let later = contract::NOW + 400 * 86_400;
+    let issued = sign_in(later).await.unwrap();
+    assert!(refused().await);
+    sign_in(later).await.unwrap();
+    assert!(!refused().await, "the expired session was still stored");
+    let one = registry.revoke_session(USER, issued.reference()).await;
+    assert_eq!(one, Ok(true));
+    assert!(refused().await);
+    assert_eq!(registry.revoke_all_sessions(USER).await, Ok(1));
+    assert!(refused().await);
+
+    sqlx::raw_sql("DROP TRIGGER refuse_first")
+        .execute(&pool)
+        .await
+        .unwrap();
     pool.close().await;
 }

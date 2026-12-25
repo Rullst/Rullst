@@ -3,7 +3,7 @@
 //! `mysql.rs`.
 
 use super::SessionRegistryError;
-use super::repeat::{Attempts, Refusal};
+use super::repeat::{Refusal, repeat};
 use sqlx::query::Query;
 use sqlx::{ColumnIndex, Database, Decode, Encode, Executor, IntoArguments, Pool, Type};
 use std::marker::PhantomData;
@@ -329,24 +329,31 @@ where
                 .bind(row.created_at)
         };
         Self::execute(pool, prune).await?;
-        let mut attempts = Attempts::new();
-        loop {
-            let mut transaction =
-                super::begin::begin(pool, attempts.before(), Some(Self::SQL.begin))
-                    .await
-                    .map_err(unavailable)?;
-            let error = match Self::insert_on(&mut transaction, &row, per_user).await {
-                Ok(()) => return transaction.commit().await.map_err(unavailable),
-                Err(error) => error,
-            };
-            transaction.rollback().await.map_err(unavailable)?;
-            if !attempts.again(DB::refusal(&error)) {
-                return Err(unavailable(error));
+        repeat(DB::refusal, |before| {
+            Self::insert_once(pool, before, &row, per_user)
+        })
+        .await
+        .map_err(unavailable)
+    }
+
+    /// One attempt of [`insert`](Self::insert)'s transaction.
+    async fn insert_once(
+        pool: &Pool<DB>,
+        before: Option<&'static str>,
+        row: &NewRow,
+        per_user: u32,
+    ) -> Result<(), sqlx::Error> {
+        let mut transaction = super::begin::begin(pool, before, Some(Self::SQL.begin)).await?;
+        match Self::insert_on(&mut transaction, row, per_user).await {
+            Ok(()) => transaction.commit().await,
+            Err(error) => {
+                transaction.rollback().await?;
+                Err(error)
             }
         }
     }
 
-    /// The transaction of [`insert`](Self::insert).
+    /// The statements of [`insert`](Self::insert)'s transaction.
     async fn insert_on(
         connection: &mut <DB as Database>::Connection,
         row: &NewRow,
@@ -390,14 +397,13 @@ where
         pool: &Pool<DB>,
         query: impl Fn() -> Query<'q, DB, <DB as Database>::Arguments>,
     ) -> Result<u64, SessionRegistryError> {
-        let mut attempts = Attempts::new();
-        loop {
-            match query().execute(pool).await {
-                Ok(result) => return Ok(DB::rows_affected(&result)),
-                Err(error) if attempts.again(DB::refusal(&error)) => {}
-                Err(error) => return Err(unavailable(error)),
-            }
-        }
+        repeat(DB::refusal, |_| {
+            let query = query();
+            async move { query.execute(pool).await }
+        })
+        .await
+        .map(|result| DB::rows_affected(&result))
+        .map_err(unavailable)
     }
 
     pub(crate) async fn find(
