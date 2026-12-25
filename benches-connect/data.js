@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798207976290,
+  "lastUpdate": 1798214602196,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -20545,6 +20545,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 565,
             "range": "± 4",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "080a56930f2e8dc6276c7b2afd01c2a3ca529255",
+          "message": "chore(release): prepare 13.1.0 (#1169)\n\n* test(cli): accept the privacy requirement a stable CLI writes\n\nA stable CLI writes `rullst-privacy = \"13.1.0\"`, not `=13.1.0`: the\nconsumer test and the packaged-distribution check expected the exact pin\nof a prerelease. Add upgrade cases from 13.1.0-rc.2 to 13.1.0.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* chore(release): prepare 13.1.0\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(release): assemble the 13.1.0 changelog and known limitations\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T12:47:50-03:00",
+          "tree_id": "8badebe3cc3fbdb0881a77a81700dce96420d924",
+          "url": "https://github.com/Rullst/Rullst/commit/080a56930f2e8dc6276c7b2afd01c2a3ca529255"
+        },
+        "date": 1798214600991,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 385,
+            "range": "± 8",
             "unit": "ns/iter"
           }
         ]
