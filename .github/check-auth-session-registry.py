@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise Auth's login-session registry on owned PostgreSQL and MySQL servers.
+"""Exercise Auth's login-session registry on owned PostgreSQL, MySQL and MariaDB
+servers.
 
-Starts one disposable PostgreSQL and one MySQL container bound to loopback,
+Starts one disposable PostgreSQL, one MySQL and one MariaDB container bound to loopback,
 then runs the `session_registry_servers` contracts of rullst-auth against
 them: sign-in, a copied cookie after sign-out, revoking one, the other and
 every session, expiry and purges, concurrent schema preparation, exact
@@ -20,8 +21,11 @@ import mutation_contract
 # The images of .github/check-connect-sql.py.
 POSTGRES_IMAGE = "postgres@sha256:29342cb52157b098821961d2c14eec3c019071f56a5d559e990cf07cf541ea9b"
 MYSQL_IMAGE = "mysql@sha256:76f0358884cb92d9a086d24e5671c38048d3fef40f2588703d73eb55392d6b69"
+# MariaDB 11.8 LTS: innodb_snapshot_isolation is on by default since 11.6.2.
+MARIADB_IMAGE = "mariadb@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8"
 DATABASE = "rullst_session_registry_contract"
-TESTS = ["postgres_session_registry_contract", "mysql_session_registry_contract"]
+TESTS = ["postgres_session_registry_contract", "mysql_session_registry_contract",
+         "mariadb_session_registry_contract"]
 
 
 def wait_until(command, what):
@@ -56,6 +60,7 @@ def main():
     suffix = uuid.uuid4().hex
     postgres = "rullst-session-registry-postgres-" + suffix
     mysql = "rullst-session-registry-mysql-" + suffix
+    mariadb = "rullst-session-registry-mariadb-" + suffix
     started = []
     try:
         subprocess.run(["docker", "run", "--detach", "--rm", "--name", postgres,
@@ -68,18 +73,27 @@ def main():
                         "--publish", "127.0.0.1::3306", MYSQL_IMAGE],
                        check=True, timeout=300, stdout=subprocess.DEVNULL)
         started.append(mysql)
+        subprocess.run(["docker", "run", "--detach", "--rm", "--name", mariadb,
+                        "--env", "MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=yes", "--env", "MARIADB_DATABASE=" + DATABASE,
+                        "--publish", "127.0.0.1::3306", MARIADB_IMAGE],
+                       check=True, timeout=300, stdout=subprocess.DEVNULL)
+        started.append(mariadb)
         wait_until(["docker", "exec", postgres, "pg_isready", "--host", "127.0.0.1",
                     "--username", "postgres", "--dbname", DATABASE], "PostgreSQL")
         # The image's first start runs a socket-only bootstrap server; TCP
         # answers only once the final server is up with the database created.
         wait_until(["docker", "exec", mysql, "mysqladmin", "ping", "--host", "127.0.0.1",
                     "--user", "root", "--silent"], "MySQL")
+        wait_until(["docker", "exec", mariadb, "mariadb-admin", "ping", "--host", "127.0.0.1",
+                    "--user", "root", "--silent"], "MariaDB")
         env = dict(os.environ)
         env.update({
             "RULLST_SESSION_REGISTRY_POSTGRES_URL":
                 "postgres://postgres@" + loopback(postgres, "5432/tcp") + "/" + DATABASE,
             "RULLST_SESSION_REGISTRY_MYSQL_URL":
                 "mysql://root@" + loopback(mysql, "3306/tcp") + "/" + DATABASE,
+            "RULLST_SESSION_REGISTRY_MARIADB_URL":
+                "mysql://root@" + loopback(mariadb, "3306/tcp") + "/" + DATABASE,
         })
         if args.mutants:
             # Each contract drops its table first; the runner also recreates
