@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798185367713,
+  "lastUpdate": 1798187248384,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst ORM Benchmark": [
@@ -137909,6 +137909,210 @@ window.BENCHMARK_DATA = {
             "name": "orm_comparison/sqlite/insert_delete/seaorm",
             "value": 260148,
             "range": "± 55432",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "18d4a925df3a5a8c861a440d4206e9cbb57c1200",
+          "message": "fix(core): leave identifiers alone and hide long digit runs when masking (#1164)\n\n* fix(core): keep the digits of identifiers when masking card numbers\n\nPII masking read long digit runs inside UUIDs, hexadecimal tokens, signed\nURLs, hashed file names and SVG paths as card numbers. An identifier now ends\na run: it is left unchanged and the digits beside it are masked on their own.\nEvery other run of 13 or more digits is masked as before, with no check digit\ntest, because phone, bank and national numbers rely on it. The Luhn check only\ndecides for hexadecimal keys too short to be recognized by their shape.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): mask a card number with another number beside it in full\n\nA digit run longer than 19 digits kept its digits up to the last 19 visible,\nso a card number followed by a date or by another card stayed partly readable.\nEvery run from 13 digits on now keeps only its last four. The Kani proof of\nthe mask count states the new bound.\n\nReading short hexadecimal keys costs less: the check sums of all card lengths\ncome from one pass, without allocating, and a run inside a key is read once.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(core): cover a digit run that leaves a short key\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): narrow which identifiers the card masking leaves alone\n\nDrop the check digit rule for short hexadecimal keys and all-digit asset\nnames, so numbers with letters beside them stay masked. SVG path data needs\nthe two numbers of its first point and nothing but path data around it; its\ndecimals may have any length. Read quote entities that are escaped more than\nonce, so masking an escaped page equals escaping the masked text.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(security): correct how to keep a page out of the PII masking\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): end the card masking loops whatever a token holds\n\nThe scan of a digit run always moves ahead, and the escapes before an\nattribute are counted instead of taken off one by one. The results are the\nsame. Tests cover the last number of a path and a command behind a run.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(changelog): name the masking page without a relative link\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T05:16:51-03:00",
+          "tree_id": "cb532f38853284f68937779acb44d26549c99387",
+          "url": "https://github.com/Rullst/Rullst/commit/18d4a925df3a5a8c861a440d4206e9cbb57c1200"
+        },
+        "date": 1798187247298,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "cpu/validate_identifier/short",
+            "value": 10,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/qualified",
+            "value": 15,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/validate_identifier/invalid",
+            "value": 34,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/to_json/user",
+            "value": 222,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/from_json/user",
+            "value": 283,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "cpu/query_builder/build",
+            "value": 258,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/save/insert",
+            "value": 1567398,
+            "range": "± 527281",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/find_by_id",
+            "value": 34795,
+            "range": "± 442",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/where_eq_first",
+            "value": 37733,
+            "range": "± 435",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/count",
+            "value": 33531,
+            "range": "± 577",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/all_limit_10",
+            "value": 44440,
+            "range": "± 694",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/1",
+            "value": 35253,
+            "range": "± 580",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/10",
+            "value": 44251,
+            "range": "± 456",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/50",
+            "value": 126660,
+            "range": "± 2404",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "db_roundtrip/query/limit_n/100",
+            "value": 231384,
+            "range": "± 11498",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/rullst",
+            "value": 58136,
+            "range": "± 968",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/diesel",
+            "value": 2705,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/find_by_id/seaorm",
+            "value": 78434,
+            "range": "± 2900",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/rullst",
+            "value": 57755,
+            "range": "± 1084",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/diesel",
+            "value": 2970,
+            "range": "± 5",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/filter_email/seaorm",
+            "value": 78269,
+            "range": "± 1698",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/rullst",
+            "value": 57552,
+            "range": "± 1319",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/diesel",
+            "value": 2245,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/count/seaorm",
+            "value": 71643,
+            "range": "± 2324",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/rullst",
+            "value": 62922,
+            "range": "± 1637",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/diesel",
+            "value": 4849,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/list_10/seaorm",
+            "value": 80087,
+            "range": "± 5365",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/rullst",
+            "value": 269061,
+            "range": "± 79466",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/diesel",
+            "value": 76853,
+            "range": "± 42474",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "orm_comparison/sqlite/insert_delete/seaorm",
+            "value": 225431,
+            "range": "± 30483",
             "unit": "ns/iter"
           }
         ]
