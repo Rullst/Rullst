@@ -19,11 +19,11 @@ pub fn rullst_ai::AiCancellation::new() -> Self
 impl core::clone::Clone for rullst_ai::AiCancellation
 impl core::default::Default for rullst_ai::AiCancellation
 impl core::fmt::Debug for rullst_ai::AiCancellation
+impl core::panic::unwind_safe::RefUnwindSafe for rullst_ai::AiCancellation
+impl core::panic::unwind_safe::UnwindSafe for rullst_ai::AiCancellation
 impl core::marker::Send for rullst_ai::AiCancellation
 impl core::marker::Sync for rullst_ai::AiCancellation
 impl core::marker::Unpin for rullst_ai::AiCancellation
-impl core::panic::unwind_safe::RefUnwindSafe for rullst_ai::AiCancellation
-impl core::panic::unwind_safe::UnwindSafe for rullst_ai::AiCancellation
 pub struct rullst_ai::AiClient
 impl rullst_ai::AiClient
 pub async fn rullst_ai::AiClient::embed(&self, text: &str) -> core::result::Result<alloc::vec::Vec<f32>, rullst_ai::AiError>
