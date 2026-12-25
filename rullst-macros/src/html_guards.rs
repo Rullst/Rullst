@@ -7,6 +7,9 @@
 //!   while keeping valid JSON). htmx evaluates the whole of `hx-vars`, prefix
 //!   or not, so no replacement could keep a dynamic value working: it is an
 //!   attribute for trusted values only and is written as given;
+//! - `to`, `from` and `values` of SVG's `<set>` and `<animate>`, which a
+//!   browser can write into the `href` of a link (`rullst_animated_url_attr`
+//!   replaces a value that holds a script URL with `#` at runtime);
 //! - `srcdoc` attributes, whose value the browser entity-decodes and parses
 //!   as an HTML document (non-`Markup` dynamic values raise a deprecation
 //!   warning at the expression);
@@ -23,6 +26,48 @@ pub fn is_htmx_json_attribute(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let unprefixed = lower.strip_prefix("data-").unwrap_or(&lower);
     matches!(unprefixed, "hx-vals" | "hx-headers" | "hx-request")
+}
+
+/// Whether `name` on `tag` is a value SVG animation writes into another
+/// attribute, which `attributeName` may name as `href`: `to`, `from` or
+/// `values` on `<set>` or `<animate>` (any ASCII case). The attribute it
+/// animates is not looked up, because it may be dynamic too.
+pub fn is_animated_url_attribute(tag: &str, name: &str) -> bool {
+    ["set", "animate"]
+        .iter()
+        .any(|element| tag.eq_ignore_ascii_case(element))
+        && ["to", "from", "values"]
+            .iter()
+            .any(|attribute| name.eq_ignore_ascii_case(attribute))
+}
+
+/// Local helper emitted once into an expansion with dynamic SVG animation
+/// values. The escaped value has just been written to `buffer` from `start`;
+/// it is replaced with `#` when it, or an item of the `;`-separated list that
+/// `values` takes, has a `javascript:` or `vbscript:` scheme. The scheme is
+/// read as in `rullst_url_attr`. A `data:` URL is kept: an `<image>` may be
+/// animated to one, and browsers do not follow one from a link.
+pub fn animated_url_guard_tokens() -> TokenStream {
+    quote! {
+        #[inline]
+        fn rullst_animated_url_attr(buffer: &mut String, start: usize) {
+            let value = buffer.get(start..).unwrap_or_default();
+            let script = value.split(';').any(|item| {
+                let url = item
+                    .bytes()
+                    .skip_while(|byte| *byte <= b' ')
+                    .filter(|byte| !matches!(byte, b'\t' | b'\n' | b'\r'))
+                    .map(|byte| byte.to_ascii_lowercase());
+                ["javascript:", "vbscript:"]
+                    .iter()
+                    .any(|scheme| url.clone().take(scheme.len()).eq(scheme.bytes()))
+            });
+            if script {
+                buffer.truncate(start);
+                buffer.push('#');
+            }
+        }
+    }
 }
 
 /// Whether `name` is the `srcdoc` attribute (any ASCII case).

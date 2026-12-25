@@ -62,7 +62,7 @@ fn is_url_attribute(name: &str) -> bool {
         .any(|attribute| name.eq_ignore_ascii_case(attribute))
 }
 
-pub fn allows_data_urls(tag: &str) -> bool {
+fn allows_data_urls(tag: &str) -> bool {
     DATA_URL_ELEMENTS
         .iter()
         .any(|element| tag.eq_ignore_ascii_case(element))
@@ -310,14 +310,16 @@ impl HtmlAttribute {
 
     /// Appends the statements that write the attribute, and records the
     /// local helpers they call.
-    pub(super) fn write(&self, out: &mut Writer, helpers: &mut Helpers, allow_data_urls: bool) {
+    pub(super) fn write(&self, out: &mut Writer, helpers: &mut Helpers, tag: &str) {
         let name = &self.name;
         let buffer = out.buffer().clone();
         let is_url = is_url_attribute(name);
+        let allow_data_urls = allows_data_urls(tag);
+        let is_animated_url = super::guards::is_animated_url_attribute(tag, name);
         let is_htmx_json = super::guards::is_htmx_json_attribute(name);
         let is_srcdoc = super::guards::is_srcdoc_attribute(name);
-        // The escaped value of a URL or htmx JSON attribute, written from
-        // `start`, goes through its runtime guard.
+        // The escaped value of a URL, SVG animation or htmx JSON attribute,
+        // written from `start`, goes through its runtime guard.
         let start = Ident::new("start", Span::mixed_site());
         let write_value = |write: TokenStream| {
             if is_url {
@@ -325,6 +327,12 @@ impl HtmlAttribute {
                     let #start = #buffer.len();
                     #write
                     rullst_url_attr(&mut #buffer, #start, #allow_data_urls);
+                }
+            } else if is_animated_url {
+                quote! {
+                    let #start = #buffer.len();
+                    #write
+                    rullst_animated_url_attr(&mut #buffer, #start);
                 }
             } else if is_htmx_json {
                 quote! {
@@ -344,6 +352,7 @@ impl HtmlAttribute {
             HtmlAttrValue::Dynamic(expr) => {
                 helpers.option_probe = true;
                 helpers.url_guard |= is_url;
+                helpers.animated_url_guard |= is_animated_url;
                 helpers.htmx_json_guard |= is_htmx_json;
                 helpers.srcdoc_probe |= is_srcdoc;
                 let binding = Ident::new("value", Span::mixed_site());
@@ -376,6 +385,7 @@ impl HtmlAttribute {
             }
             HtmlAttrValue::Optional(expr) => {
                 helpers.url_guard |= is_url;
+                helpers.animated_url_guard |= is_animated_url;
                 helpers.htmx_json_guard |= is_htmx_json;
                 helpers.srcdoc_probe |= is_srcdoc;
                 let prefix = format!(" {name}=\"");

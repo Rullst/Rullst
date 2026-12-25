@@ -77,6 +77,7 @@ impl Writer {
 #[derive(Default)]
 pub(super) struct Helpers {
     pub(super) url_guard: bool,
+    pub(super) animated_url_guard: bool,
     pub(super) htmx_json_guard: bool,
     pub(super) option_probe: bool,
     pub(super) srcdoc_probe: bool,
@@ -88,6 +89,9 @@ impl Helpers {
         let mut tokens = TokenStream::new();
         if self.url_guard {
             tokens.extend(super::attributes::url_guard_tokens());
+        }
+        if self.animated_url_guard {
+            tokens.extend(super::guards::animated_url_guard_tokens());
         }
         if self.htmx_json_guard {
             tokens.extend(super::guards::htmx_json_guard_tokens());
