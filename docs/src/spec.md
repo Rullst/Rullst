@@ -5396,27 +5396,41 @@ provider](capital-custom-provider.md)); the
   holds a random 160-bit id in a `Path=/login/mfa`, five-minute, `HttpOnly`,
   `SameSite=Lax` cookie, and `mfa_challenges` keeps its SHA-256 with the
   account, a same-site target, an attempt counter, the expiry and the account's
-  session epoch. One live challenge per account keeps its attempts and expiry
-  across new sign-ins; five codes are counted atomically before verification, a
-  valid code deletes the challenge before the session is issued, and turning
-  the factor on advances the account's session epoch so every other session
-  ends. Since 13.1.0-rc.2 a new sign-in changes the live challenge with one
-  conditional `UPDATE` that writes neither the attempts nor the expiry, so
-  parallel sign-ins cannot reset the count on any supported SQL server;
+  session epoch. One live challenge per account keeps its attempts across new
+  sign-ins, each of which gives it a new id and renews its expiry without ever
+  moving it back; five codes are counted
+  atomically before verification, a valid code deletes the challenge before the
+  session is issued, and turning the factor on advances the account's session
+  epoch so every other session ends. Since 13.1.0-rc.2 a new sign-in changes
+  the live challenge with one conditional `UPDATE` that never writes the
+  attempts, so parallel sign-ins cannot reset the count on any supported SQL server;
   turning the factor off, and `verify_step_up` for the application's own
   sensitive actions, count their codes against the same five (a valid code
-  gives its own attempt back); and a challenge started before the account's
-  session epoch advanced (a password change or reset, "sign out everywhere")
+  gives its own attempt back, since 13.1.0 only to the challenge that counted
+  it). Since 13.1.0 they are refused, before the code
+  is read, once the account has two attempts (`STEP_UP_ATTEMPTS`), so at least
+  three of the five remain for the sign-in and a session alone cannot use them
+  up. Someone with the first factor can still delay the owner's sign-in, by
+  spending the five codes or by signing in again and so replacing the
+  challenge: the limit of guesses takes precedence. A challenge started before
+  the account's session epoch advanced (a password change or reset, "sign out everywhere")
   issues no session. The epoch is the one of the account row that passed the
   first factor: the generated sign-ins hand it to `second_step_at(id, epoch,
   target)`. `second_step(id, target)` reads the current epoch; it stays for
   the hooks earlier CLIs wrote and for the authentication contract, which has
-  no session epoch and so does not get this last check. A statement that the
+  no session epoch and so does not get this last check, unless the application
+  adds one to `ContractAccount` and to the `Account` of
+  `src/controllers/mfa/account.rs`, which since 13.1.0 compares it: the
+  application commits the new number before it ends the sessions. A statement
+  that the
   database undid to end a deadlock or a serialization conflict (SQLSTATE
   `40001` or `40P01`) runs once more, and no other failure is repeated, so an
   attempt is counted once.
   `admin:mfa-reset <email>`, run by the application binary before
-  `rullst::artisan!`, removes the factor and ends the sessions. The generated
+  `rullst::artisan!`, removes the factor and ends the sessions. Removing the
+  factor, by that command or by turning it off, deletes the account's challenge
+  in the same transaction (since 13.1.0), so a new factor starts with five
+  codes. The generated
   code reaches accounts through the `cargo rullst auth`/SaaS model or the
   application's authentication contract (`src/auth_contract.rs`). Recovery
   codes, secret encryption at rest and durable per-account lockout beyond the

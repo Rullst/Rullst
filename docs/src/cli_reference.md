@@ -1751,7 +1751,7 @@ Routes, all inside the CSRF layer:
 | `GET /account/security` | yes | status, and the setup or "turn off" form |
 | `POST /account/security/mfa/setup` | yes | a new pending factor: its QR code and the key to type by hand |
 | `POST /account/security/mfa/confirm` | yes (and the credential rate limit) | turns it on with a current code, signs out every other session and renews this one |
-| `POST /account/security/mfa/disable` | yes (and the credential rate limit) | turns it off with a current code, counted with the sign-in codes |
+| `POST /account/security/mfa/disable` | yes (and the credential rate limit) | turns it off with a current code, counted with the sign-in codes but limited to two of the five |
 | `GET`, `POST /login/mfa` | no: the challenge cookie names the account (rate limit on the POST) | the second sign-in step |
 
 The secret is generated and kept on the server; a client never submits one.
@@ -1767,27 +1767,43 @@ Codes go through `verify_totp_step_after` and an atomic conditional update of
 
 The second step: `controllers::mfa::second_step_at(account_id, epoch, target)`
 runs right after the password check (and after a provider sign-in), with the
-`session_epoch` of the account row that passed it. For an account
-with a confirmed factor it stores a challenge and answers a redirect to
-`/login/mfa` instead of a session. The browser holds only a random 160-bit id
-in the `rullst_mfa_challenge` cookie (`Path=/login/mfa`, five minutes,
-`HttpOnly`, `SameSite=Lax`, `Secure` in staging and production); the table
-keeps its SHA-256, the account, the same-site path to land on, the attempts,
-the expiry and the account's session epoch. Each account has one live
-challenge: signing in again gives it a new id but keeps its attempts and
-expiry, also when sign-ins arrive in parallel. A challenge accepts five codes (each
-counted atomically before it is checked), and the sixth attempt, or a new
-sign-in after the fifth wrong code, is refused until it expires; a valid code
-deletes it (one use) and only then issues the session. Codes sent to
-`/account/security/mfa/disable` count in the same row, so sign-ins and that
-form share five codes in five minutes for each account; someone who has the
-password or a session can therefore block both for up to five minutes. A
-password change or reset, and "sign out everywhere", after that row was read
-end the second step (not with the authentication contract, which has no session
-epoch: its sign-ins call `second_step(account_id, target)`). When the database
-undoes a statement to end a deadlock or a serialization conflict, it runs once
-more; a code is still counted once. The log line carries only the SQLSTATE.
-Turning the factor on
+`session_epoch` of the account row that passed it. For an account with a
+confirmed factor it stores a challenge and answers a redirect to `/login/mfa`
+instead of a session. The browser holds only a random 160-bit id in the
+`rullst_mfa_challenge` cookie (`Path=/login/mfa`, five minutes, `HttpOnly`,
+`SameSite=Lax`, `Secure` in staging and production); the table keeps its
+SHA-256, the account, the same-site path to land on, the attempts, the expiry
+and the account's session epoch. Each account has one live challenge: signing
+in again gives it a new id and a new expiry but keeps its attempts, also when
+sign-ins arrive in parallel. A challenge accepts five codes (each counted
+atomically before it is checked), and the sixth attempt, or a new sign-in after
+the fifth wrong code, is refused until it expires; a valid code deletes it (one
+use) and only then issues the session. Codes sent to
+`/account/security/mfa/disable`, and those of your own `verify_step_up` checks,
+count in the same row, so sign-ins and sessions together try at most five codes
+in five minutes for each account. Sessions may use only the first two
+(`STEP_UP_ATTEMPTS` in `challenge.rs`): once an account has two wrong codes,
+from a sign-in or a session, those checks answer `429` before they read the
+code. Every new sign-in starts the five minutes again, so these checks can stay
+refused for as long as someone with the password keeps signing in; finishing a
+sign-in clears the count. The five codes hold for each such window, so more can
+fall in five minutes that span the end of one window and the start of the next.
+Someone who has only a session of the account can therefore not use up the
+codes of its owner's sign-in, which keeps at least three; "sign out everywhere"
+from that session makes a sign-in that waits for its code start again, once,
+because it ends that session too. Someone who has the account's password can
+delay that sign-in: that person's wrong codes use up the five, for up to five
+minutes each time, and each of their sign-ins replaces the challenge that is
+waiting for the owner's code (the page then says that the sign-in expired). The
+way out is a new password (the reset by
+e-mail needs no second factor), after which the used-up codes last at most five
+more minutes. A password change or reset, and "sign out everywhere", after that
+row was read end the second step (not with the authentication contract, which
+has no session epoch unless you [add
+one](#session-epoch-with-the-authentication-contract): its sign-ins call
+`second_step(account_id, target)`). When the database undoes a statement to end
+a deadlock or a serialization conflict, it runs once more; a code is still
+counted once. The log line carries only the SQLSTATE. Turning the factor on
 ends the account's other sessions through its session epoch
 (`User::revoke_sessions`, or `end_sessions` of the contract).
 
@@ -1803,13 +1819,14 @@ reset command runs first:
 cargo run -- admin:mfa-reset member@example.com   # or ./my-app admin:mfa-reset ...
 ```
 
-It removes the account's factor, signs out every session and exits (0 done, 1
+It removes the account's factor and the codes counted against it, signs out
+every session and exits (0 done, 1
 failed, 2 wrong usage); no route reaches it. Whatever it could not wire (a
 router or sign-in handler it does not recognize, a custom `main`) is printed
 as a step to do. For a step-up check before a sensitive action of your own,
 call `controllers::mfa::verify_step_up(account_id, code)`, which counts the
-code; `verify_second_factor` stays public and counts nothing. Projects that ran
-`make:mfa` before 13.1.0-rc.2 need the change in
+code and refuses from the third on; `verify_second_factor` stays public and
+counts nothing. Projects that ran `make:mfa` before 13.1.0 need the change in
 [Preparing an application for v13](migration-v13.md#code-the-130-cli-generated).
 
 The command targets the SQLx ORM (Turso-primary projects and projects without
@@ -1852,6 +1869,30 @@ calls and names any that are missing. Every error type only needs
 [Rullst Auth](crates/auth.md#authentication-contract-for-generators) shows a
 complete version over an ORM `User` with a `session_epoch` column and the
 `rullst_session` cookie.
+
+<a id="session-epoch-with-the-authentication-contract"></a>
+
+`ContractAccount` has no session epoch, so a second sign-in step that is
+waiting for its code when the password changes can still finish, for at most
+five minutes and only with a valid code. To end it at once, give the account a
+number that a password change and `end_sessions` advance: add it to
+`ContractAccount` (for example `pub session_epoch: i64`) and, since 13.1.0,
+change `epoch: 0` to `epoch: account.session_epoch` in
+`src/controllers/mfa/account.rs`. Commit the new number first and end the
+sessions after it, in two steps and not in one transaction: a second step that
+finishes between the two would otherwise keep its session. The generated
+`sign_in_cookie` there then issues no session when the number changed. It
+compares the number after it calls the `sign_in_cookie` of your contract, so if
+yours stores a row for each session, a refused second step can leave a row that
+no browser has the cookie of; it ends as your other unused sessions do. In a
+project whose `make:mfa` ran before
+13.1.0 that function ignores the epoch (its parameter is `_epoch`, or missing
+before 13.1.0-rc.2), so those two changes have no effect until you replace it
+with the function in
+[Preparing an application for v13](migration-v13.md#code-the-130-cli-generated),
+after the other steps there. A password that changes between your check of the
+old one and the call of `second_step` is noticed only when your handler calls
+`second_step_at` with the epoch of the row it checked.
 
 What changes with the contract: the generators do not edit the application's
 router, sign-in handler or sign-in page; they print the routes to mount, the

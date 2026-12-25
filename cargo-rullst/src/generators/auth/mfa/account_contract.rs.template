@@ -5,9 +5,13 @@ use super::factor::MfaError;
 use crate::auth_contract::{self, ContractAccount};
 use rullst::server::HeaderMap;
 
-/// An account: its id and the e-mail authenticator apps show. The contract
-/// has no session epoch, so `epoch` is always 0: a second step in progress
-/// outlives `end_sessions` by at most its five minutes.
+/// An account: its id, the e-mail authenticator apps show and its session
+/// epoch. The contract has none, so `epoch` is 0 and a second step in
+/// progress outlives `end_sessions` by at most its five minutes. To end it at
+/// once, add a number that a password change and `end_sessions` advance to
+/// `ContractAccount` and use it in the `From` below. Commit the new number
+/// first and end the sessions after it, not in one transaction, or a second
+/// step between the two keeps its session.
 pub struct Account {
     pub id: i32,
     pub email: String,
@@ -46,17 +50,25 @@ pub(super) async fn find_by_email(email: &str) -> Result<Option<Account>, MfaErr
         .map(Account::from))
 }
 
-/// The cookie of a full session for the account. `None` never happens here:
-/// see [`Account`] about `_epoch`.
+/// The cookie of a full session for the account; `None` when `epoch` is given
+/// and the account's [`Account::epoch`] changed since. It is compared after
+/// the cookie is made, so a change in between is noticed too; if the contract
+/// stores a row for each session, a refused one leaves its row unused.
 pub(super) async fn sign_in_cookie(
     id: i32,
-    _epoch: Option<i64>,
+    epoch: Option<i64>,
     _headers: &HeaderMap,
 ) -> Result<Option<String>, MfaError> {
-    auth_contract::sign_in_cookie(id)
+    let cookie = auth_contract::sign_in_cookie(id)
         .await
-        .map(Some)
-        .map_err(unavailable)
+        .map_err(unavailable)?;
+    if let Some(epoch) = epoch {
+        let account = find(id).await?.ok_or(MfaError::Unavailable)?;
+        if account.epoch != epoch {
+            return Ok(None);
+        }
+    }
+    Ok(Some(cookie))
 }
 
 /// Ends every session of the account.
