@@ -22,8 +22,9 @@ use tracing::Instrument;
 /// plain `BEGIN` for `None`. `before`, when there is one, runs on the
 /// connection first; a connection where it fails is closed. When the `BEGIN`
 /// fails instead, SQLx returns the connection to the pool: an isolation level
-/// that `before` set then applies to the connection's next transaction. A `BEGIN` task that did not finish (a panic, a
-/// runtime shutting down) is reported as [`sqlx::Error::Io`].
+/// that `before` set then applies to the connection's next transaction. A
+/// `BEGIN` task that did not finish (a panic, a runtime shutting down) is
+/// reported as [`sqlx::Error::Io`].
 pub(super) async fn begin<DB: Dialect>(
     pool: &Pool<DB>,
     before: Option<&'static str>,
