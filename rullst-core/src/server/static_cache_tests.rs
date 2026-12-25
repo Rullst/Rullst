@@ -141,7 +141,7 @@ async fn the_working_directory_mount_keeps_the_application_routes_and_its_manife
         assert_ne!(crate::assets::url("site.css"), "/static/site.css");
 
         let app = axum::Router::new().route("/page", axum::routing::get(|| async { "dynamic" }));
-        let app = mount_static_assets(app);
+        let app = mount_static_assets(app, None);
         // The crate directory has no `static/`: the mount replaced the manifest.
         assert_eq!(crate::assets::url("site.css"), "/static/site.css");
         crate::assets::deactivate();
@@ -154,7 +154,6 @@ async fn the_working_directory_mount_keeps_the_application_routes_and_its_manife
     assert_eq!(response.status(), StatusCode::OK);
 }
 
-/// `site.css` as `crate::assets::url` links it while `root` is mounted.
 /// What the documentation of `HoneypotLayer` tells an application to do: with
 /// its own fallback, its layers see the paths that no route matches.
 #[tokio::test]
@@ -183,6 +182,7 @@ async fn layers_behind_an_own_fallback_run_on_unmatched_paths() {
     }
 }
 
+/// `site.css` as `crate::assets::url` links it while `root` is mounted.
 fn hashed_site_css(root: &std::path::Path) -> String {
     static_manifest(root).url("site.css")
 }

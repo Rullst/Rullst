@@ -241,7 +241,9 @@ remains separate.
   drops fully refilled buckets and evicts the least recently used ones beyond
   that cap; a key longer than 128 bytes (for example from a custom extractor
   returning a token header) is stored as its SHA-256 digest, so the map stays
-  bounded in bytes too. State is process-local, not a distributed limit. When attached to
+  bounded in bytes too. Since 13.1.0 its `429` carries `Retry-After`, the
+  seconds until the refused key has a token again (none when it never will).
+  State is process-local, not a distributed limit. When attached to
   `Server`, the limiter and the Traffic Shield let exact `GET`/`HEAD /health`
   and `/ready` probes through, so load shedding or an exhausted bucket cannot
   fail a liveness probe; since 13.1.0-rc.2 only a probe without a body and

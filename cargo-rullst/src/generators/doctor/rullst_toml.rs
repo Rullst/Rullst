@@ -158,6 +158,25 @@ pub(crate) fn single_statement_save_advice(database: &DatabaseConfig) -> Option<
     ))
 }
 
+/// What the warning about a table's unknown `keys` says, or `None` without
+/// any.
+fn unknown_keys_detail(keys: &[String]) -> Option<String> {
+    let shown: Vec<String> = keys
+        .iter()
+        .map(|key| format!("`{}`", crate::ui::home::display_safe(key)))
+        .collect();
+    Some(match shown.as_slice() {
+        [] => return None,
+        [key] => {
+            format!("{key} is not a setting Rullst knows; Server ignores it with a warning")
+        }
+        keys => format!(
+            "{} are not settings Rullst knows; Server ignores them with a warning",
+            keys.join(", ")
+        ),
+    })
+}
+
 /// The checks of one `Rullst.toml`, shown as `shown`.
 fn file_checks(shown: &str, text: ConfigText) -> Vec<Check> {
     let named = |detail: &str| format!("{shown}: {detail}");
@@ -189,7 +208,7 @@ fn file_checks(shown: &str, text: ConfigText) -> Vec<Check> {
         }
         ConfigText::Text(text) => text,
     };
-    let (config, unknown_server_keys) = match startup_check(&text) {
+    let (config, unknown_keys) = match startup_check(&text) {
         StartupCheck::Refused(error) => {
             let message = crate::ui::error_report::sanitize(&error);
             let first = message.lines().next().unwrap_or_default();
@@ -202,28 +221,40 @@ fn file_checks(shown: &str, text: ConfigText) -> Vec<Check> {
         }
         StartupCheck::Accepted {
             config,
-            unknown_server_keys,
-        } => (config, unknown_server_keys),
+            unknown_keys,
+        } => (config, unknown_keys),
     };
     let mut checks = vec![Check::pass(ID, TITLE, named("valid"))];
-    if !unknown_server_keys.is_empty() {
-        let keys: Vec<String> = unknown_server_keys
-            .iter()
-            .map(|key| format!("`{}`", crate::ui::home::display_safe(key)))
-            .collect();
-        checks.push(Check::warn(
+    for (id, title, table, keys) in [
+        (
+            "config.database_keys",
+            "[database] keys",
+            "database",
+            &unknown_keys.database,
+        ),
+        (
+            "config.security_keys",
+            "[security] keys",
+            "security",
+            &unknown_keys.security,
+        ),
+        (
             "config.server_keys",
             "[server] keys",
-            named(&format!(
-                "{} not a setting Rullst knows; Server ignores it with a warning",
-                if keys.len() == 1 {
-                    format!("{} is", keys[0])
-                } else {
-                    format!("{} are", keys.join(", "))
-                }
-            )),
-            "Check the spelling against the [server] keys of the configuration reference",
-        ));
+            "server",
+            &unknown_keys.server,
+        ),
+    ] {
+        if let Some(detail) = unknown_keys_detail(keys) {
+            checks.push(Check::warn(
+                id,
+                title,
+                named(&detail),
+                format!(
+                    "Check the spelling against the [{table}] keys of the configuration reference"
+                ),
+            ));
+        }
     }
     if config.security.waf_max_body_bytes_in_flight.is_some()
         && config.server.request_body_timeout_seconds.is_none()

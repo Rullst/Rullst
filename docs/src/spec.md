@@ -1821,7 +1821,8 @@ grew) is no longer needed.
 comments (default 15 s, 1 s–5 min), the reconnect delay every stream sends
 first as its `retry:` field (1 s, 100 ms–5 min), a maximum lifetime after
 which the stream ends and the browser reconnects through the route's
-authentication again (30 min, 1 s–24 h), connections shared by every clone
+authentication again (30 min, 1 s–24 h; see below for a client that does not
+read), connections shared by every clone
 (1,024, 1–65,536) and the event payload (64 KiB). A request beyond the limit,
 or after `shutdown()`, opens no channel: it receives a `200` stream with a
 comment naming the reason and a `retry:` of a random 5–10 s (once to twice
@@ -1846,7 +1847,21 @@ hands each one its own copy; to share the encoding, pass the channel name
 (`TenantRealtime::namespaced_channel` gives a tenant's) to `channel` or
 `channel_revalidated` instead. The bytes on the wire are unchanged.
 `shutdown()` ends every stream and refuses new ones, so
-open streams do not hold the server's graceful drain. Responses carry
+open streams do not hold the server's graceful drain. A stream ends itself
+when the server asks it for its next event, which the server does not do
+while the connection's send buffer is full. Since 13.1.0 `Server` therefore
+closes, over HTTP/1.1, a connection that is waiting to write when its
+stream's maximum lifetime ends (`server/limits/stream_end.rs`), so a client
+that stopped reading no longer keeps its stream, its place in the connection
+count and its socket for as long as it stays connected. Such a client, and
+one that reads slower than the stream sends, sees the connection close
+without the stream's last bytes and final chunk. `shutdown()`, revalidation and
+a queue that ran over do not reach a stream while its client is not reading:
+it ends at its lifetime, or earlier with `[server]
+response_write_timeout_seconds` or, in a shutdown, with
+`shutdown_drain_timeout_seconds`. Under another server (`axum::serve`), over
+HTTP/2 and in the development hot-reload server the lifetime ends only a
+stream whose client reads. Responses carry
 `Cache-Control: no-cache` and `X-Accel-Buffering: no`. Delivery is
 process-local and best effort; authentication, authorization of the channel
 and cross-instance fan-out remain application responsibilities.
@@ -2252,8 +2267,14 @@ the same server-authoritative controls.
   `ServerConfig::validate` (error `ConfigError::InvalidServerConfiguration`,
   with the same message) and `ServerConfig::unknown_keys` run both checks on
   the file's values without a `Server`; `cargo rullst doctor` uses them, with
-  `RullstConfig::validate`. With none of them
-  set, `Server` serves with `axum::serve` exactly as before. With any of them
+  `RullstConfig::validate`. Since 13.1.0 start-up and the doctor treat an
+  unknown key of `[database]` and `[security]` the same way
+  (`DatabaseConfig::unknown_keys`, `SecurityConfig::unknown_keys`): a warning
+  that names it, never an error. Other tables, unknown tables and `[app]` are
+  not checked. With none of the five settings
+  set, `Server` serves with `axum::serve`, whose connections it only closes
+  itself when it is still waiting to write at the end of a server-sent event
+  stream (since 13.1.0, see `RealtimeSseConfig`). With any of them
   set it accepts connections with its own loop (`server/limits/connections.rs`),
   which speaks HTTP/1.1 with upgrades only: `axum::serve` also answers a
   client that opens with the HTTP/2 preface (HTTP/2 over cleartext) when the
@@ -2365,8 +2386,10 @@ the same server-authoritative controls.
   See [WebSocket message size](security-layers.md#websocket-message-size).
 * **Access log and default log filter:** `Server` prints one `[HTTP] METHOD
   path -> status (ms)` line per request on stdout, never with the query
-  string. With a `static/` directory, a request that matches no route has a
-  line only when the application sets its own fallback. Since 13.0.0-alpha.6 a background thread writes the lines: a
+  string. Since 13.1.0 a request that matches no route has its line also
+  when there is a `static/` directory and the application sets no fallback of
+  its own; before, the `/static` mount answered it outside the access log
+  (`server/unmatched.rs`). Files under `/static/` have no line. Since 13.0.0-alpha.6 a background thread writes the lines: a
   request queues its line (at most 8192 lines and 2 MiB) and never waits for
   stdout; when the queue is full the line is dropped and the next batch
   reports the count (`[HTTP] access log: N lines dropped because stdout did
@@ -2713,7 +2736,8 @@ the same server-authoritative controls.
   hot-reload servers) runs inside the security baseline after the secure
   headers and CORS and before the WAF and CSRF, with the same key
   extractor, health-probe and development-poll exemptions: a request over
-  its budget gets the limiter's `429` without its head or body being
+  its budget gets the limiter's `429` (with `Retry-After` since 13.1.0)
+  without its head or body being
   screened or read, and every request it does not exempt takes a token,
   including those the WAF, CSRF or lifecycle admission then refuse. The key
   extractor therefore runs before the WAF step and CSRF: it no longer sees the request a `MachineRequestVerifier::verify` returned
@@ -5355,7 +5379,15 @@ provider](capital-custom-provider.md)); the
   that was actually created.
 * **Honeypot bans:** `HoneypotLayer` refuses every request for an exact trap
   path. Under `Server` with a `static/` directory it sees unmatched paths only
-  when the application sets its own `.fallback(...)` before the layer. A direct hit bans the socket peer in this process (15 minutes and at
+  when the application sets its own `.fallback(...)` before the layer; since
+  13.1.0, when `static/` exists, `Server` asks its router at start-up for each
+  trap path of the `HoneypotLayer`s in use, without running the application,
+  and logs a warning that names the first one neither a route nor a fallback
+  of the application takes, or that lies under `/static/`
+  (`server/unmatched.rs`); there is no warning when none is missed. It does
+  not know which routes a layer wraps, so it does not notice a fallback or a
+  route added after the layer, and it can name a trap of a layer that guards
+  another router of the process. A direct hit bans the socket peer in this process (15 minutes and at
   most 100,000 bans by default); a load a page initiated, or a navigation the
   person at the browser started, is refused but not banned. Since
   13.1.0-rc.2 (security fix) a ban covers the peer's IPv4 address, also when
@@ -5528,6 +5560,18 @@ provider](capital-custom-provider.md)); the
   the ceiling before its /64 takes a key in the per-client table, and is
   counted against the /48 only after its /64 admitted it. Each table holds
   at most 16,384 keys and refuses new keys while full.
+* **`Retry-After` (since 13.1.0):** the `429` of a used-up budget says when
+  that window ends, in whole seconds rounded up; at the /48 ceiling it is the
+  later of the /48 window's end and that of the client's own /64, when that
+  is used up too. A client can still be refused then if others use up a
+  shared budget first. The `429` of a full table has no `Retry-After`,
+  because it ends with another client's window. Core's `Server::rate_limit`
+  and `rullst::rate_limit_middleware` compute it from the refused key's
+  bucket and the refill rate: the seconds until it holds a whole token, at
+  least 1, and no header when it never will (no refill, or a capacity below
+  one token). `RateLimiter::check`, `check_and_consume` and `is_rate_limited`
+  still return only a `bool`; `RedisRateLimiter::check` returns `retry_after`
+  for the application's own response.
 * **Ceiling (configurable since 13.1.0-rc.2):** 480 by default, so an
   application that sets nothing keeps the 13.1.0-rc.1 behaviour. `[security]`
   `rate_limit_ipv6_48_per_minute` in `Rullst.toml` (Core's

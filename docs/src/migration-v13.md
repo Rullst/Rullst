@@ -2599,7 +2599,21 @@ These WAF changes apply to every application, whatever `behavior` says:
 - **`RealtimeSse::shutdown`** ends open streams; `Server` drains with no
   deadline unless `shutdown_drain_timeout` is set (below), so without it an
   open stream holds the shutdown until its `max_lifetime` (30 minutes by
-  default). See the shutdown item above.
+  default). See the shutdown item above. Since 13.1.0, over HTTP/1.1,
+  `Server` closes a connection that is still waiting to write when that
+  lifetime ends, because its client stopped reading or reads slower than the
+  stream sends; such a client misses the stream's last bytes. `EventSource`
+  reconnects as after any other end.
+- **Upgraded connections (since 13.1.0).** Without `[server]` limits,
+  `hyper::upgrade::Upgraded` no longer downcasts to `TokioIo<TcpStream>`: the
+  server wraps the socket. Read and write the `Upgraded` value itself. Axum's
+  WebSockets are not affected.
+- **`429` and access-log lines (since 13.1.0).** The `429` of
+  `Server::rate_limit` and `rate_limit_middleware` carries `Retry-After`. A
+  request that no route matches has an access-log line also when there is a
+  `static/` directory and the application sets no `.fallback(...)`, so
+  scanners add `404` lines to such an application's log;
+  `RULLST_ACCESS_LOG` bounds the log as before.
 - **Connection and request limits (new, opt-in, since 13.1.0-rc.2).** A
   `[server]` table in `Rullst.toml` (`request_head_timeout_seconds`,
   `request_body_timeout_seconds`, `response_write_timeout_seconds`,
@@ -2608,8 +2622,8 @@ These WAF changes apply to every application, whatever `behavior` says:
   take to send a request head and a request body (a late body is answered
   `408`), how long it may leave a response unread, how many connections are
   open at once, and how long a shutdown waits for requests in progress.
-  Nothing changes unless you set one; an unknown `[server]` key is named in
-  a start-up warning. Setting any of them makes
+  Nothing changes unless you set one; an unknown key of `[server]`, and since
+  13.1.0 of `[database]` and `[security]`, is named in a start-up warning. Setting any of them makes
   the server speak HTTP/1.1 only (it no longer answers HTTP/2 over cleartext
   with prior knowledge) and the development hot-reload server ignores them.
   An invalid value stops start-up with `ServerError::Configuration`.
@@ -2766,6 +2780,12 @@ Most applications have nothing to change.
   be turned off. If your traffic needs more, replace the middleware with your
   own on `RateLimiter::check`, or with Core's `rullst::rate_limit_middleware`.
   See [shared IPv6 prefixes](crates/security.md#shared-ipv6-prefixes).
+- **`HoneypotLayer` without a fallback (since 13.1.0).** `Server` logs a
+  start-up warning when the project has a `static/` directory and a trap path
+  matches neither a route nor a `.fallback(...)` of the router, because that
+  path then never reaches the layer; the warning names it. Add the fallback before the layer; the layers after it then also run
+  on unmatched paths, so an authentication layer among them answers those
+  paths instead of a `404`.
 - **`UserContext::is_owner_of` (security exception).** A context with an
   empty `user_id` no longer owns a resource whose owner identifier is empty;
   `authorize_owner_or_role` and `authorize_tenant_owner_or_role` then return
