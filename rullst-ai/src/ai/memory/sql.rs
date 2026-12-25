@@ -31,7 +31,9 @@ fn pings_idle_connections(backend: SqlChatBackend) -> bool {
 fn apply_liveness(options: AnyPoolOptions, ping_idle: bool) -> AnyPoolOptions {
     let options = options.test_before_acquire(false);
     if ping_idle {
-        options.before_acquire(|connection, metadata| {
+        // A call cancelled on MySQL or MariaDB can leave its connection out of
+        // step with the server; the hook closes it instead of waiting for ever.
+        rullst_orm::__settle_on_release(options).before_acquire(|connection, metadata| {
             Box::pin(async move {
                 Ok(keep_if_healthy(metadata.idle_for, async {
                     Connection::ping(connection).await.is_ok()
@@ -112,6 +114,12 @@ impl SqlChatMemory {
     }
 
     /// Wraps an application-created Any pool with an explicit matching dialect.
+    ///
+    /// Give a MySQL or MariaDB pool the release hook that [`Self::connect`] and `Orm::init*`
+    /// install, or use the pool of `Orm::pool()`: an `after_release` that runs
+    /// `sqlx::Connection::flush` under a time limit and returns its error. Without
+    /// it, a call cancelled at the wrong moment (a request that timed out, for
+    /// example) can leave its connection waiting for ever, and the pool runs out.
     pub fn from_pool(pool: AnyPool, backend: SqlChatBackend, config: ChatMemoryConfig) -> Self {
         Self {
             pool,
@@ -142,6 +150,34 @@ impl SqlChatMemory {
     /// Returns a reference to the dedicated pool for health checks and shutdown.
     pub fn pool(&self) -> &AnyPool {
         &self.pool
+    }
+
+    /// The stored revision of a conversation, `None` without one.
+    async fn stored_revision<'e>(
+        &self,
+        executor: impl sqlx::Executor<'e, Database = Any>,
+        tenant: &TenantContext,
+        conversation: &ConversationId,
+    ) -> Result<Option<i64>, ChatMemoryError> {
+        let revision_sql = match self.backend {
+            SqlChatBackend::Postgres => {
+                "SELECT conversation_revision FROM rullst_ai_chat_sessions WHERE tenant_id = $1 AND conversation_id = $2"
+            }
+            SqlChatBackend::Mysql => mysql::REVISION,
+            SqlChatBackend::Sqlite => {
+                "SELECT conversation_revision FROM rullst_ai_chat_sessions WHERE tenant_id = ? AND conversation_id = ?"
+            }
+        };
+        bind_key(
+            sqlx::query(revision_sql),
+            self.backend,
+            tenant,
+            conversation,
+        )
+        .fetch_optional(executor)
+        .await
+        .and_then(|row| row.map(|row| row.try_get(0)).transpose())
+        .map_err(|_| ChatMemoryError::StorageUnavailable)
     }
 }
 
@@ -191,27 +227,10 @@ impl ChatMemory for SqlChatMemory {
         tenant: &TenantContext,
         conversation: &ConversationId,
     ) -> Result<ChatHistory, ChatMemoryError> {
-        let revision_sql = match self.backend {
-            SqlChatBackend::Postgres => {
-                "SELECT conversation_revision FROM rullst_ai_chat_sessions WHERE tenant_id = $1 AND conversation_id = $2"
-            }
-            SqlChatBackend::Mysql => mysql::REVISION,
-            SqlChatBackend::Sqlite => {
-                "SELECT conversation_revision FROM rullst_ai_chat_sessions WHERE tenant_id = ? AND conversation_id = ?"
-            }
-        };
-        let revision = bind_key(
-            sqlx::query(revision_sql),
-            self.backend,
-            tenant,
-            conversation,
-        )
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|_| ChatMemoryError::StorageUnavailable)?
-        .ok_or(ChatMemoryError::ConversationNotFound)?
-        .try_get::<i64, _>(0)
-        .map_err(|_| ChatMemoryError::StorageUnavailable)?;
+        let revision = self
+            .stored_revision(&self.pool, tenant, conversation)
+            .await?
+            .ok_or(ChatMemoryError::ConversationNotFound)?;
 
         let history_sql = match self.backend {
             SqlChatBackend::Postgres => {
@@ -286,10 +305,17 @@ impl ChatMemory for SqlChatMemory {
         .await
         .map_err(|_| ChatMemoryError::StorageUnavailable)?;
         if updated.rows_affected() != 1 {
+            let stored = self.stored_revision(&mut *tx, tenant, conversation).await?;
             tx.rollback()
                 .await
                 .map_err(|_| ChatMemoryError::StorageUnavailable)?;
-            return Err(ChatMemoryError::RevisionConflict);
+            // MariaDB can answer a statement that `KILL QUERY` or
+            // `max_statement_time` stopped with zero rows and no error.
+            return Err(if stored == Some(expected_revision) {
+                ChatMemoryError::StorageUnavailable
+            } else {
+                ChatMemoryError::RevisionConflict
+            });
         }
 
         let insert_sql = match self.backend {
@@ -353,11 +379,22 @@ impl ChatMemory for SqlChatMemory {
         let deleted = bind_key(sqlx::query(session_sql), self.backend, tenant, conversation)
             .execute(&mut *tx)
             .await
-            .map_err(|_| ChatMemoryError::StorageUnavailable)?;
+            .map_err(|_| ChatMemoryError::StorageUnavailable)?
+            .rows_affected()
+            == 1;
+        let kept = !deleted
+            && self
+                .stored_revision(&mut *tx, tenant, conversation)
+                .await?
+                .is_some();
+        if kept {
+            // The DELETE was stopped, as in `append_exchange`.
+            return Err(ChatMemoryError::StorageUnavailable);
+        }
         tx.commit()
             .await
             .map_err(|_| ChatMemoryError::StorageUnavailable)?;
-        Ok(deleted.rows_affected() == 1)
+        Ok(deleted)
     }
 }
 

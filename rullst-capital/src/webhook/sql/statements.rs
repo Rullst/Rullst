@@ -116,10 +116,10 @@ pub(super) fn delete_claim_sql(backend: SqlWebhookBackend) -> &'static str {
 pub(super) fn contains_claim_sql(backend: SqlWebhookBackend) -> &'static str {
     match backend {
         SqlWebhookBackend::Postgres => {
-            "SELECT expires_at FROM rullst_webhook_replay_claims WHERE provider = $1 AND replay_hash = $2"
+            "SELECT accepted_at FROM rullst_webhook_replay_claims WHERE provider = $1 AND replay_hash = $2"
         }
         _ => {
-            "SELECT expires_at FROM rullst_webhook_replay_claims WHERE provider = ? AND replay_hash = ?"
+            "SELECT accepted_at FROM rullst_webhook_replay_claims WHERE provider = ? AND replay_hash = ?"
         }
     }
 }

@@ -14,8 +14,12 @@ mod stripe_inbox_support;
 
 pub mod caller_transaction;
 mod cancelled_begin;
+pub mod cancelled_calls;
 mod case;
+pub mod contention;
 mod dropped;
+#[cfg(all(feature = "webhook-sql", feature = "axum"))]
+pub mod webhook_contention;
 
 pub fn handle_container_start_error(provider: &str, error: impl std::fmt::Display) {
     if std::env::var_os("RULLST_REQUIRE_TESTCONTAINERS").is_some() {

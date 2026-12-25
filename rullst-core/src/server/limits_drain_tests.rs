@@ -62,7 +62,7 @@ async fn the_drain_deadline_ends_a_slow_handler() {
     state.started.notified().await;
 
     let captured = Captured::default();
-    let _logging = tracing::subscriber::set_default(
+    let _logging = crate::test_logging::capture(
         tracing_subscriber::fmt()
             .with_writer(captured.clone())
             .with_ansi(false)
@@ -138,7 +138,7 @@ impl Captured {
 async fn a_drain_deadline_lets_a_request_that_ends_in_time_finish() {
     // The test runtime has one thread, so the connection tasks log here too.
     let captured = Captured::default();
-    let _logging = tracing::subscriber::set_default(
+    let _logging = crate::test_logging::capture(
         tracing_subscriber::fmt()
             .with_writer(captured.clone())
             .with_ansi(false)

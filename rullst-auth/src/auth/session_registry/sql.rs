@@ -3,6 +3,7 @@
 //! `mysql.rs`.
 
 use super::SessionRegistryError;
+use super::repeat::{Refusal, repeat};
 use sqlx::{ColumnIndex, Database, Decode, Encode, Executor, IntoArguments, Pool, Type};
 use std::marker::PhantomData;
 
@@ -17,9 +18,8 @@ pub(crate) struct Statements {
     pub(crate) probe: &'static str,
     /// `user_id`, `now`: deletes the account's expired sessions.
     pub(crate) prune_user: &'static str,
-    /// `user_id`: the account's session count.
-    pub(crate) count_user: &'static str,
-    /// `user_id`, `limit`: the account's least recently used sessions.
+    /// `user_id`, `kept`: the account's sessions except the `kept` most
+    /// recently used.
     pub(crate) oldest_user: &'static str,
     /// `token_hash`, `public_id`, `user_id`, `created_at`, `last_seen_at`,
     /// `expires_at`, `browser`, `platform`.
@@ -185,6 +185,11 @@ pub(crate) trait Dialect: Database {
     /// [`super::begin`]): only where SQLx's driver needs it.
     const BEGIN_IN_TASK: bool;
 
+    /// Whether a revocation that deleted nothing looks for the sessions
+    /// again: MariaDB can answer a DELETE that `KILL QUERY` or
+    /// `max_statement_time` stopped with zero rows and no error.
+    const CONFIRMS_NONE: bool = false;
+
     /// `table`, `column`: counts the foreign keys from
     /// `rullst_auth_sessions.user_id` to that column with `ON DELETE
     /// CASCADE`, read from the database's catalog.
@@ -193,6 +198,11 @@ pub(crate) trait Dialect: Database {
     fn schema_with_accounts_table(table: &str, column: &str) -> Vec<String>;
 
     fn rows_affected(result: &Self::QueryResult) -> u64;
+
+    /// Whether `error` asks to run the same statements again.
+    fn refusal(_: &sqlx::Error) -> Refusal {
+        Refusal::Other
+    }
 
     /// `error` as the builder of
     /// [`with_accounts_table`](super::SessionRegistry::with_accounts_table)
@@ -213,6 +223,32 @@ pub(crate) fn unavailable(error: sqlx::Error) -> SessionRegistryError {
         "session storage is unavailable"
     );
     SessionRegistryError::Unavailable
+}
+
+/// The answer to a revocation, from what `Ops::delete_on` found.
+fn confirmed(deleted: Option<u64>) -> Result<u64, SessionRegistryError> {
+    deleted.ok_or_else(|| {
+        tracing::warn!(
+            target: "rullst_auth::session_registry",
+            "the database did not delete the revoked sessions"
+        );
+        SessionRegistryError::Unavailable
+    })
+}
+
+/// The query that counts what `statement`, a `DELETE`, left: only for a
+/// database that `confirms_none`, after a `DELETE` of no rows. It is a locking
+/// read, which sees what the `DELETE` would delete now, also inside a caller's
+/// transaction with an older snapshot.
+fn count_of_left(statement: &str, confirms_none: bool, deleted: u64) -> Option<String> {
+    let rows = statement.strip_prefix("DELETE ")?;
+    (confirms_none && deleted == 0).then(|| format!("SELECT COUNT(*) {rows} FOR UPDATE"))
+}
+
+/// What a `DELETE` of no rows did when `left` sessions are stored after it:
+/// zero deleted, or `None` when it should have deleted some.
+fn deleted_none(left: i64) -> Option<u64> {
+    (left == 0).then_some(0)
 }
 
 /// The generic implementation, instantiated by each database's `Backend`.
@@ -240,7 +276,9 @@ where
         accounts: Option<(&str, &str)>,
         failed: fn(sqlx::Error) -> SessionRegistryError,
     ) -> Result<(), SessionRegistryError> {
-        let mut transaction = super::begin::begin(pool, None).await.map_err(unavailable)?;
+        let mut transaction = super::begin::begin(pool, None, None)
+            .await
+            .map_err(unavailable)?;
         for statement in statements {
             let creates_table = statement.starts_with("CREATE TABLE");
             sqlx::query::<DB>(sqlx::AssertSqlSafe(statement))
@@ -288,12 +326,8 @@ where
         connection: &mut <DB as Database>::Connection,
         user_id: i32,
     ) -> Result<u64, SessionRegistryError> {
-        let result = sqlx::query::<DB>(Self::SQL.delete_user)
-            .bind(user_id)
-            .execute(&mut *connection)
-            .await
-            .map_err(unavailable)?;
-        Ok(DB::rows_affected(&result))
+        let deleted = Self::delete_on(connection, Self::SQL.delete_user, user_id, None).await;
+        confirmed(deleted.map_err(unavailable)?)
     }
 
     /// Prunes the account's expired sessions on its own, then evicts its
@@ -306,54 +340,78 @@ where
     /// (new accounts) would each hold it and then wait for the other's
     /// insert: a deadlock. Pruning first changes no result: no row inserted
     /// in between can have expired before `created_at`.
+    ///
+    /// Other concurrent sign-ins and revocations can still be refused as a
+    /// conflict; both steps are repeated then (see [`super::repeat`]).
     pub(crate) async fn insert(
         pool: &Pool<DB>,
         row: NewRow,
         per_user: u32,
     ) -> Result<(), SessionRegistryError> {
-        sqlx::query::<DB>(Self::SQL.prune_user)
-            .bind(row.user_id)
-            .bind(row.created_at)
-            .execute(pool)
-            .await
-            .map_err(unavailable)?;
-        let mut transaction = super::begin::begin(pool, Some(Self::SQL.begin))
-            .await
-            .map_err(unavailable)?;
-        let (count,): (i64,) = sqlx::query_as::<DB, (i64,)>(Self::SQL.count_user)
-            .bind(row.user_id)
-            .fetch_one(&mut *transaction)
-            .await
-            .map_err(unavailable)?;
-        // The sessions beyond `per_user - 1`, least recently used first; none
-        // below the limit (`LIMIT 0`; a negative SQLite limit means none).
-        let excess = (count - i64::from(per_user) + 1).max(0);
+        repeat(DB::refusal, |_| async {
+            sqlx::query::<DB>(Self::SQL.prune_user)
+                .bind(row.user_id)
+                .bind(row.created_at)
+                .execute(pool)
+                .await
+        })
+        .await
+        .map_err(unavailable)?;
+        repeat(DB::refusal, |before| {
+            Self::insert_once(pool, before, &row, per_user)
+        })
+        .await
+        .map_err(unavailable)
+    }
+
+    /// One attempt of [`insert`](Self::insert)'s transaction.
+    async fn insert_once(
+        pool: &Pool<DB>,
+        before: Option<&'static str>,
+        row: &NewRow,
+        per_user: u32,
+    ) -> Result<(), sqlx::Error> {
+        let mut transaction = super::begin::begin(pool, before, Some(Self::SQL.begin)).await?;
+        match Self::insert_on(&mut transaction, row, per_user).await {
+            Ok(()) => transaction.commit().await,
+            Err(error) => {
+                transaction.rollback().await?;
+                Err(error)
+            }
+        }
+    }
+
+    /// The statements of [`insert`](Self::insert)'s transaction.
+    async fn insert_on(
+        connection: &mut <DB as Database>::Connection,
+        row: &NewRow,
+        per_user: u32,
+    ) -> Result<(), sqlx::Error> {
+        // One statement: at READ COMMITTED a count and a list read apart can
+        // disagree, and too many sessions would be evicted.
         let oldest: Vec<(String,)> = sqlx::query_as::<DB, (String,)>(Self::SQL.oldest_user)
             .bind(row.user_id)
-            .bind(excess)
-            .fetch_all(&mut *transaction)
-            .await
-            .map_err(unavailable)?;
+            .bind(i64::from(per_user) - 1)
+            .fetch_all(&mut *connection)
+            .await?;
         for (token_hash,) in oldest {
             sqlx::query::<DB>(Self::SQL.delete_hash)
                 .bind(token_hash)
-                .execute(&mut *transaction)
-                .await
-                .map_err(unavailable)?;
+                .execute(&mut *connection)
+                .await?;
         }
         sqlx::query::<DB>(Self::SQL.insert)
-            .bind(row.token_hash)
-            .bind(row.public_id)
+            .bind(row.token_hash.clone())
+            .bind(row.public_id.clone())
             .bind(row.user_id)
             .bind(row.created_at)
             .bind(row.last_seen_at)
             .bind(row.expires_at)
             .bind(row.browser.to_owned())
             .bind(row.platform.to_owned())
-            .execute(&mut *transaction)
-            .await
-            .map_err(unavailable)?;
-        transaction.commit().await.map_err(unavailable)
+            .execute(connection)
+            .await?;
+        Ok(())
     }
 
     pub(crate) async fn find(
@@ -388,13 +446,49 @@ where
         user_id: i32,
         text: Option<&str>,
     ) -> Result<u64, SessionRegistryError> {
+        // Sessions can be left by a DELETE that did not run, or by a sign-in
+        // between the DELETE and the look after it: delete again before
+        // reporting it.
+        let mut deleted = None;
+        for _ in 0..3 {
+            deleted = repeat(DB::refusal, |_| async {
+                Self::delete_on(&mut *pool.acquire().await?, statement, user_id, text).await
+            })
+            .await
+            .map_err(unavailable)?;
+            if deleted.is_some() {
+                break;
+            }
+        }
+        confirmed(deleted)
+    }
+
+    /// Runs one of the `DELETE` statements of a revocation: how many sessions
+    /// it deleted, or `None` when it deleted none although some are stored
+    /// (see [`Dialect::CONFIRMS_NONE`]).
+    async fn delete_on(
+        connection: &mut <DB as Database>::Connection,
+        statement: &'static str,
+        user_id: i32,
+        text: Option<&str>,
+    ) -> Result<Option<u64>, sqlx::Error> {
         let query = sqlx::query::<DB>(statement).bind(user_id);
         let query = match text {
             Some(text) => query.bind(text.to_owned()),
             None => query,
         };
-        let result = query.execute(pool).await.map_err(unavailable)?;
-        Ok(DB::rows_affected(&result))
+        let deleted = DB::rows_affected(&query.execute(&mut *connection).await?);
+        let Some(left) = count_of_left(statement, DB::CONFIRMS_NONE, deleted) else {
+            return Ok(Some(deleted));
+        };
+        let left = sqlx::AssertSqlSafe(left);
+        let query = sqlx::query_as::<DB, (i64,)>(left).bind(user_id);
+        let query = match text {
+            Some(text) => query.bind(text.to_owned()),
+            None => query,
+        };
+        let (left,) = query.fetch_one(connection).await?;
+        Ok(deleted_none(left))
     }
 
     pub(crate) async fn delete_token(
@@ -449,7 +543,7 @@ where
         now: i64,
         limit: u32,
     ) -> Result<u64, SessionRegistryError> {
-        let mut transaction = super::begin::begin(pool, Some(Self::SQL.begin))
+        let mut transaction = super::begin::begin(pool, None, Some(Self::SQL.begin))
             .await
             .map_err(unavailable)?;
         let expired: Vec<(String,)> = sqlx::query_as::<DB, (String,)>(Self::SQL.expired)
@@ -617,3 +711,26 @@ macro_rules! backend {
     };
 }
 pub(crate) use backend;
+
+#[cfg(test)]
+mod tests {
+    use super::{count_of_left, deleted_none};
+
+    #[test]
+    fn only_a_delete_of_no_rows_is_looked_after() {
+        let delete = "DELETE FROM sessions WHERE user_id = ?";
+        assert_eq!(
+            count_of_left(delete, true, 0).as_deref(),
+            Some("SELECT COUNT(*) FROM sessions WHERE user_id = ? FOR UPDATE")
+        );
+        assert_eq!(count_of_left(delete, true, 1), None);
+        assert_eq!(count_of_left(delete, false, 0), None);
+        assert_eq!(count_of_left("UPDATE sessions", true, 0), None);
+    }
+
+    #[test]
+    fn sessions_left_by_a_delete_of_no_rows_are_not_zero_deleted() {
+        assert_eq!(deleted_none(0), Some(0));
+        assert_eq!(deleted_none(2), None);
+    }
+}

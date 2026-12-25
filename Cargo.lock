@@ -5640,6 +5640,7 @@ dependencies = [
  "regex",
  "reqwest",
  "rullst-core",
+ "rullst-orm",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -5736,6 +5737,8 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tower",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -5795,6 +5798,7 @@ dependencies = [
  "jiff 1.0.0",
  "libc",
  "libloading",
+ "libsqlite3-sys",
  "opentelemetry",
  "opentelemetry-http",
  "opentelemetry-otlp",

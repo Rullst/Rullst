@@ -40,3 +40,24 @@ async fn shared_quota_is_atomic_on_mysql() {
     )
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn calls_at_once_are_exact_on_mysql_8_4() {
+    let container = match Mysql::default().with_tag("8.4").start().await {
+        Ok(container) => container,
+        Err(error) => {
+            quota_sql_live_support::handle_container_start_error("MySQL", error);
+            return;
+        }
+    };
+    let host = container.get_host().await.expect("MySQL host");
+    let port = container
+        .get_host_port_ipv4(3306)
+        .await
+        .expect("MySQL port");
+    let url = format!("mysql://root@{host}:{port}/test");
+    quota_sql_live_support::cancelled_calls::exercise(&url).await;
+    quota_sql_live_support::contention::exercise_quota(&url, SqlQuotaBackend::Mysql).await;
+    #[cfg(all(feature = "webhook-sql", feature = "axum"))]
+    quota_sql_live_support::webhook_contention::exercise(&url).await;
+}

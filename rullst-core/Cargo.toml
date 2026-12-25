@@ -30,8 +30,8 @@ default = []
 # connection enables it; SQLite and the other features need no TLS stack.
 tls = ["dep:rustls"]
 orm = ["dep:rullst-orm", "dep:sqlx"]
-queue-sqlite = ["dep:sqlx", "sqlx/sqlite"]
-drivers-all = ["orm", "tls", "rullst-orm/drivers-all", "sqlx/sqlite"]
+queue-sqlite = ["dep:sqlx", "dep:libsqlite3-sys", "sqlx/sqlite"]
+drivers-all = ["orm", "tls", "dep:libsqlite3-sys", "rullst-orm/drivers-all", "sqlx/sqlite"]
 studio = []
 redis = ["queue-redis", "cache-redis"]
 queue-redis = ["dep:redis"]
@@ -46,7 +46,7 @@ storage-multipart = ["storage-s3", "dep:aes-gcm", "dep:roxmltree", "dep:zeroize"
 telemetry = ["dep:tracing-opentelemetry", "dep:opentelemetry", "dep:opentelemetry-otlp", "dep:opentelemetry_sdk", "dep:opentelemetry-http", "dep:opentelemetry-proto", "dep:prost", "dep:reqwest", "reqwest/blocking", "tls"]
 strict-postgres = ["orm", "tls", "rullst-orm/strict-postgres"]
 strict-mysql = ["orm", "tls", "rullst-orm/strict-mysql"]
-strict-sqlite = ["orm", "rullst-orm/strict-sqlite", "sqlx/sqlite"]
+strict-sqlite = ["orm", "dep:libsqlite3-sys", "rullst-orm/strict-sqlite", "sqlx/sqlite"]
 
 [dependencies]
 serde = { workspace = true }
@@ -84,6 +84,10 @@ hyper-util = { workspace = true, features = ["server", "http1", "service", "toki
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "fs", "io-util", "sync", "net", "signal"] }
 rullst-orm = { workspace = true, optional = true }
 sqlx = { workspace = true, features = ["runtime-tokio"], optional = true }
+# The SQLite library SQLx already links, for the one setting of a restore that
+# SQLx does not offer (`db/backup/unchanged_close.rs`). No upper bound: SQLx's
+# own range decides the version, and only one can be linked.
+libsqlite3-sys = { version = ">=0.30.1", default-features = false, optional = true }
 tower = { workspace = true, features = ["util"] }
 tower-http = { workspace = true, features = ["fs", "trace", "cors"] }
 tower-layer = { workspace = true }

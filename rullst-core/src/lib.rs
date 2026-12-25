@@ -137,6 +137,9 @@ pub mod telemetry;
 #[cfg(not(target_arch = "wasm32"))]
 /// Distributed Tracing Spans Collector.
 pub mod telemetry_spans;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[allow(clippy::expect_used)]
+mod test_logging;
 #[cfg(not(target_arch = "wasm32"))]
 /// Scaffolding tools for robust integration testing.
 pub mod testing;

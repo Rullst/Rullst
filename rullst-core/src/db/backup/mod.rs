@@ -66,6 +66,12 @@ mod settings;
 mod snapshot;
 mod staging;
 mod types;
+#[cfg(any(
+    feature = "strict-sqlite",
+    feature = "drivers-all",
+    feature = "queue-sqlite"
+))]
+mod unchanged_close;
 
 #[cfg(all(
     test,
@@ -106,6 +112,16 @@ mod journal_tests;
 #[cfg(all(test, feature = "storage-s3"))]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod limits_tests;
+#[cfg(all(
+    test,
+    any(
+        feature = "strict-sqlite",
+        feature = "drivers-all",
+        feature = "queue-sqlite"
+    )
+))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod preserved_files_tests;
 #[cfg(all(
     test,
     any(
@@ -364,8 +380,9 @@ impl SqliteBackupManager {
     /// memory) and checksummed there, off the async runtime threads; it is synced, checked, and
     /// renamed over the target. Before the download, the snapshot's size
     /// (from its metadata, or the storage) must be within `max_backup_bytes`
-    /// and the target's filesystem must have room for it, plus the copy of
-    /// the replaced database when one is kept
+    /// and the target's filesystem must have room for it, plus, when a copy
+    /// of the replaced database is kept, the size of that database and its
+    /// `-wal`, `-shm` and `-journal` files
     /// ([`SqliteBackupError::InsufficientSpace`]). A restore whose future is
     /// dropped removes its temporary file and leaves the target as it was,
     /// unless the final rename had already started, which then completes. The replaced database's `-wal`, `-shm` and
@@ -374,7 +391,9 @@ impl SqliteBackupManager {
     /// fails they are put back and the replaced database is left as it was.
     /// When `target_path` did not exist, a database that appears there during
     /// the restore is never replaced: the restore fails with
-    /// [`SqliteBackupError::TargetExists`].
+    /// [`SqliteBackupError::TargetExists`], or, when it had already set aside
+    /// sidecar files left at that path by an earlier database, with
+    /// [`SqliteBackupError::Io`] naming where it kept them.
     /// When `target_path` is a symbolic link, the database it leads to is
     /// replaced and the link stays; the copy below is then beside that
     /// database.

@@ -102,10 +102,19 @@ pub trait ChallengeDatabase: Database + sealed::Sealed {}
 /// Consumption is one atomic statement or transaction on every backend:
 /// `DELETE … RETURNING` on SQLite and PostgreSQL, `SELECT … FOR UPDATE` then
 /// `DELETE` in one transaction on MySQL. When a save finds the store at its
-/// entry limit, it first deletes expired rows. On SQLite the limit is exact;
-/// on PostgreSQL and MySQL concurrent saves can pass it by at most their
-/// number. If no row has expired, the save is refused, or with
-/// [`Self::replace_oldest_when_full`] replaces the oldest challenge.
+/// entry limit, it first deletes expired rows. If none has expired, the save
+/// is refused, or with [`Self::replace_oldest_when_full`] replaces the oldest
+/// challenge.
+///
+/// On SQLite the limit is exact. On PostgreSQL and MySQL, saves that run at
+/// the same time can pass it by at most one less than the number of database
+/// connections they use, counted over every process that shares the table.
+/// With a limit below the square of that number, PostgreSQL can hold more
+/// while they run, and is back within that bound when they have committed. A
+/// store that replaces the oldest returns to the limit with the next save that
+/// runs on its own; one that refuses does so as challenges are consumed or expire. Saves that find
+/// a replacing store above its limit at the same time each delete the surplus
+/// they counted, so they can leave it below the limit.
 ///
 /// MySQL and MariaDB can refuse one of several concurrent transactions; a
 /// save or a consumption is then repeated at most nine times, and after that
@@ -123,6 +132,11 @@ pub struct SqlChallengeStore<DB: ChallengeDatabase> {
 impl<DB: ChallengeDatabase> SqlChallengeStore<DB> {
     /// Prepares the table on `pool` and returns a store holding at most
     /// `max_entries` (1 to 1,000,000) live challenges.
+    ///
+    /// A MySQL or MariaDB pool needs an `after_release` hook that runs
+    /// `sqlx::Connection::flush` under a time limit and returns its error, as a
+    /// pool of `Orm::init*` has. Without it, a call cancelled at the wrong moment
+    /// can leave its connection waiting for ever, and the pool runs out.
     pub async fn open(pool: Pool<DB>, max_entries: u32) -> Result<Self, ChallengeError> {
         if !(1..=MAX_SQL_ENTRIES).contains(&max_entries) {
             return Err(ChallengeError::Invalid("entry limit"));

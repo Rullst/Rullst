@@ -1,15 +1,10 @@
-//! The check an `Orm::init*` pool runs on a connection that returns to it.
+//! The check that an `Orm::init*` pool, and a pool a Rullst crate opens
+//! itself for MySQL or MariaDB, runs on a connection that returns to it.
 
 use std::future::Future;
 use std::time::Duration;
 
-use futures::future::BoxFuture;
-use sqlx::pool::PoolConnectionMetadata;
-
 use super::savepoint;
-use crate::database::RullstDatabase;
-
-type Connection = <RullstDatabase as sqlx::Database>::Connection;
 
 /// How long a returning MySQL/MariaDB connection may take to read the
 /// answers still owed to it before the pool closes it instead.
@@ -19,9 +14,10 @@ const MYSQL_SETTLE_TIMEOUT: Duration = Duration::from_secs(5);
 /// connection and exists only in a build with SQLx's MySQL driver.
 const MYSQL_NAME: &str = "MySQL";
 
-/// Pool `after_release` hook: on MySQL/MariaDB, first reads the answers
-/// still owed to the connection, giving up when they stop arriving for
-/// [`MYSQL_SETTLE_TIMEOUT`]; then [`savepoint::release_outside_transaction`].
+/// Gives a pool the `after_release` hook of an `Orm::init*` pool: on
+/// MySQL/MariaDB, first read the answers still owed to the connection, giving
+/// up when they stop arriving for [`MYSQL_SETTLE_TIMEOUT`]; then
+/// [`savepoint::release_outside_transaction`].
 ///
 /// A statement dropped inside a transaction while the server answers its
 /// first preparation on that connection leaves SQLx's MySQL driver (0.9.1)
@@ -41,15 +37,17 @@ const MYSQL_NAME: &str = "MySQL";
 /// the limit (the out-of-step driver above, a statement still running, a long
 /// rollback) is closed; a statement the application cancelled that is still
 /// running then may be aborted by the server.
-pub(super) fn settle_then_release(
-    connection: &mut Connection,
-    metadata: PoolConnectionMetadata,
-) -> BoxFuture<'_, Result<bool, sqlx::Error>> {
-    Box::pin(async move {
-        if settles_on_release(backend_name(connection)) {
-            settle(sqlx::Connection::flush(connection), MYSQL_SETTLE_TIMEOUT).await?;
-        }
-        savepoint::release_outside_transaction(connection, metadata).await
+// Used by `rullst-capital` and `rullst-ai`.
+pub fn settle_on_release<DB: sqlx::Database>(
+    options: sqlx::pool::PoolOptions<DB>,
+) -> sqlx::pool::PoolOptions<DB> {
+    options.after_release(|connection, _metadata| {
+        Box::pin(async move {
+            if settles_on_release(backend_name::<DB>(connection)) {
+                settle(sqlx::Connection::flush(connection), MYSQL_SETTLE_TIMEOUT).await?;
+            }
+            savepoint::release_outside_transaction::<DB>(connection).await
+        })
     })
 }
 
@@ -86,31 +84,17 @@ async fn settle(
     }
 }
 
-/// The SQLx backend name of `connection`.
+/// The SQLx backend name of `connection`; for a `sqlx::Any` pool, that of the
+/// driver behind it.
 // Needs a live connection; the MySQL, MariaDB, PostgreSQL and SQLite driver
 // contracts (`tests/driver_contract/cancelled_begin.rs`) cover it.
-#[cfg(not(any(
-    feature = "strict-postgres",
-    feature = "strict-mysql",
-    feature = "strict-sqlite"
-)))]
 #[cfg_attr(test, mutants::skip)]
-fn backend_name(connection: &Connection) -> &str {
-    connection.backend_name()
-}
-
-/// The SQLx backend name of `connection`.
-// The `strict-mysql` driver contract covers it. The all-feature build that
-// mutation runs measure is a PostgreSQL build, where any name but "MySQL"
-// behaves the same.
-#[cfg(any(
-    feature = "strict-postgres",
-    feature = "strict-mysql",
-    feature = "strict-sqlite"
-))]
-#[cfg_attr(test, mutants::skip)]
-fn backend_name(_connection: &Connection) -> &'static str {
-    <RullstDatabase as sqlx::Database>::NAME
+fn backend_name<DB: sqlx::Database>(connection: &DB::Connection) -> &str {
+    let connection: &dyn std::any::Any = connection;
+    match connection.downcast_ref::<sqlx::AnyConnection>() {
+        Some(connection) => connection.backend_name(),
+        None => DB::NAME,
+    }
 }
 
 #[cfg(test)]
@@ -157,5 +141,40 @@ mod tests {
             sqlx::Error::Io(error) => assert_eq!(error.kind(), std::io::ErrorKind::TimedOut),
             other => panic!("unexpected error {other}"),
         }
+    }
+
+    /// Whether a pool of one gives the same connection out again.
+    #[cfg(any(feature = "drivers-all", feature = "strict-sqlite", feature = "turso"))]
+    async fn keeps_the_connection(leaves_a_transaction_open: bool) -> bool {
+        use sqlx_core::transaction::TransactionManager as _;
+
+        let pool = super::settle_on_release(sqlx::sqlite::SqlitePoolOptions::new())
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("pool");
+        let mut connection = pool.acquire().await.expect("connection");
+        sqlx::query("CREATE TEMP TABLE same (id INTEGER)")
+            .execute(&mut *connection)
+            .await
+            .expect("mark");
+        if leaves_a_transaction_open {
+            <sqlx::Sqlite as sqlx::Database>::TransactionManager::begin(&mut connection, None)
+                .await
+                .expect("begin");
+        }
+        drop(connection);
+        let mut connection = pool.acquire().await.expect("next connection");
+        sqlx::query("SELECT id FROM same")
+            .execute(&mut *connection)
+            .await
+            .is_ok()
+    }
+
+    #[cfg(any(feature = "drivers-all", feature = "strict-sqlite", feature = "turso"))]
+    #[tokio::test]
+    async fn only_a_connection_with_an_open_transaction_is_closed() {
+        assert!(keeps_the_connection(false).await);
+        assert!(!keeps_the_connection(true).await);
     }
 }

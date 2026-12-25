@@ -5,7 +5,7 @@
 mod quota_sql_live_support;
 
 use quota_sql_live_support::caller_transaction;
-use rullst_capital::SqlQuotaStore;
+use rullst_capital::{BillingSubject, QuotaError, QuotaRequest, QuotaStore as _, SqlQuotaStore};
 
 #[tokio::test]
 async fn caller_transactions_leave_the_sqlite_pool_clean() {
@@ -43,4 +43,94 @@ async fn caller_transactions_leave_the_sqlite_pool_clean() {
     }
 
     std::fs::remove_file(path).expect("remove closed SQLite fixture");
+}
+
+/// MariaDB can answer a stopped DELETE with zero rows and no error; a trigger
+/// does the same here. "Already released" would leave the unit used for good.
+#[tokio::test]
+async fn a_claim_that_the_release_did_not_delete_is_an_error() {
+    let store = SqlQuotaStore::connect("sqlite::memory:")
+        .await
+        .expect("quota store");
+    store.prepare_schema().await.expect("quota schema");
+    let subject = BillingSubject::try_new("workspace", "team").expect("subject");
+    let request = QuotaRequest::try_new(subject.clone(), "seats", "seat-1", 1, 3).expect("request");
+    let grant = store.reserve(&request).await.expect("grant");
+    let run = async |statement: &'static str| {
+        rullst_orm::sqlx::query(statement)
+            .execute(store.pool())
+            .await
+            .expect("trigger");
+    };
+    run("CREATE TRIGGER stopped BEFORE DELETE ON rullst_capital_quota_claims BEGIN SELECT RAISE(IGNORE); END").await;
+    assert_eq!(
+        store.release(&grant).await,
+        Err(QuotaError::StorageUnavailable)
+    );
+    assert_eq!(store.usage(&subject, "seats").await, Ok(1));
+    run("DROP TRIGGER stopped").await;
+    assert_eq!(store.release(&grant).await, Ok(true));
+    assert_eq!(store.release(&grant).await, Ok(false));
+    assert_eq!(store.usage(&subject, "seats").await, Ok(0));
+}
+
+/// The same for the statements of a reservation: a stopped UPDATE of the
+/// counter is not a reached limit.
+#[tokio::test]
+async fn a_counter_that_the_reservation_did_not_change_is_not_a_limit() {
+    let store = SqlQuotaStore::connect("sqlite::memory:")
+        .await
+        .expect("quota store");
+    store.prepare_schema().await.expect("quota schema");
+    let subject = BillingSubject::try_new("workspace", "team").expect("subject");
+    let request = |key: &str, units| {
+        QuotaRequest::try_new(subject.clone(), "seats", key, units, 3).expect("request")
+    };
+    let run = async |statement: &'static str| {
+        rullst_orm::sqlx::query(statement)
+            .execute(store.pool())
+            .await
+            .expect("trigger");
+    };
+    let grant = store.reserve(&request("seat-1", 2)).await.expect("grant");
+
+    run("CREATE TRIGGER stopped BEFORE UPDATE ON rullst_capital_quota_counters BEGIN SELECT RAISE(IGNORE); END").await;
+    assert_eq!(
+        store.reserve(&request("seat-2", 1)).await,
+        Err(QuotaError::StorageUnavailable)
+    );
+    assert_eq!(
+        store.release(&grant).await,
+        Err(QuotaError::StorageUnavailable)
+    );
+    let reached = store.reserve(&request("seat-3", 2)).await;
+    assert_eq!(
+        reached,
+        Err(QuotaError::LimitExceeded {
+            used: 2,
+            requested: 2,
+            limit: 3
+        })
+    );
+    run("DROP TRIGGER stopped").await;
+
+    // A refused reservation whose claim stays must not end as "limit reached":
+    // the caller could commit the claim without its units.
+    run("CREATE TRIGGER stopped BEFORE DELETE ON rullst_capital_quota_claims BEGIN SELECT RAISE(IGNORE); END").await;
+    assert_eq!(
+        store.reserve(&request("seat-3", 2)).await,
+        Err(QuotaError::StorageUnavailable)
+    );
+    run("DROP TRIGGER stopped").await;
+
+    run("CREATE TRIGGER stopped BEFORE UPDATE ON rullst_capital_quota_claims BEGIN SELECT RAISE(IGNORE); END").await;
+    assert_eq!(
+        store.reserve(&request("seat-4", 1)).await,
+        Err(QuotaError::StorageUnavailable)
+    );
+    run("DROP TRIGGER stopped").await;
+
+    assert_eq!(store.usage(&subject, "seats").await, Ok(2));
+    run("UPDATE rullst_capital_quota_counters SET used_units = 1").await;
+    assert_eq!(store.release(&grant).await, Err(QuotaError::CorruptState));
 }

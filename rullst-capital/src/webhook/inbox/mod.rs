@@ -105,6 +105,8 @@ impl std::fmt::Debug for SqlStripeEventInbox {
 
 impl SqlStripeEventInbox {
     /// Wraps a caller-owned pool; dialect must match that pool. No schema is installed.
+    /// A MySQL or MariaDB pool that is not `Orm::pool()` needs the release hook that
+    /// `SqlWebhookReplayStore::from_pool` describes.
     pub fn new(
         pool: RullstPool,
         backend: SqlWebhookBackend,

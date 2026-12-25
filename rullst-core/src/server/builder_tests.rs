@@ -229,7 +229,7 @@ async fn a_past_scheduled_task_failure_is_logged_and_does_not_fail_shutdown() {
     ]);
     environment.set("RULLST_ENV", "test");
     let logs = super::super::scheduler_supervision::tests::CapturedLogs::default();
-    let _subscriber = tracing::subscriber::set_default(logs.subscriber());
+    let _subscriber = crate::test_logging::capture(logs.subscriber());
 
     // Every run exceeds its 5 ms timeout; the server keeps serving meanwhile.
     let scheduler = crate::scheduler::contract_tests::every_second(

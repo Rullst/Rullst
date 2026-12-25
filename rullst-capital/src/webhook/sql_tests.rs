@@ -30,10 +30,18 @@ async fn record_at(
         .begin()
         .await
         .map_err(|_| CapitalError::WebhookReplayStoreUnavailable)?;
+    validate_payload(provider, payload)?;
+    let key = payload_key(provider, payload);
     let result = store
-        .check_and_record_at(&mut transaction, provider, payload, accepted_at)
+        .record_key_at(&mut transaction, provider, &key, accepted_at)
         .await;
-    finish_transaction(transaction, result).await
+    finish(
+        transaction,
+        result,
+        CapitalError::WebhookReplayStoreUnavailable,
+    )
+    .await
+    .map_err(Failure::into_error)
 }
 
 #[test]
@@ -153,6 +161,19 @@ async fn sqlite_expiry_and_configuration_drift_are_explicit() {
     assert_eq!(
         drifted.prepare_schema().await,
         Err(CapitalError::WebhookReplayConfigurationDrift)
+    );
+    // A claim checks the profile too, for a store that never prepared it.
+    assert_eq!(
+        drifted.check_and_record_event_key("stripe", "evt_1").await,
+        Err(CapitalError::WebhookReplayConfigurationDrift)
+    );
+    rullst_orm::sqlx::query("DELETE FROM rullst_webhook_replay_config")
+        .execute(&store.pool)
+        .await
+        .expect("remove the profile");
+    assert_eq!(
+        store.check_and_record_event_key("stripe", "evt_1").await,
+        Err(CapitalError::WebhookReplayCorruptState)
     );
     store.close().await;
 }
@@ -307,6 +328,36 @@ async fn sqlite_store_debug_index_clock_bounds_and_close_are_observable() {
 
     store.close().await;
     assert!(store.pool().is_closed());
+}
+
+/// MariaDB can answer a stopped DELETE with zero rows and no error; a trigger
+/// does the same here.
+#[tokio::test]
+async fn a_claim_that_its_release_did_not_delete_is_an_error() {
+    let store = SqlWebhookReplayStore::connect("sqlite::memory:", 4, Duration::from_secs(60))
+        .await
+        .expect("SQLite replay store");
+    store.prepare_schema().await.expect("replay schema");
+    let (key, accepted_at) = store
+        .record_payload_claim("stripe", b"body")
+        .await
+        .expect("payload claim");
+    rullst_orm::sqlx::query("CREATE TRIGGER stopped BEFORE DELETE ON rullst_webhook_replay_claims BEGIN SELECT RAISE(IGNORE); END")
+        .execute(store.pool())
+        .await
+        .expect("trigger");
+    assert!(matches!(
+        store.release_claim("stripe", &key, accepted_at).await,
+        Err(CapitalError::WebhookReplayStoreUnavailable)
+    ));
+    rullst_orm::sqlx::query("DROP TRIGGER stopped")
+        .execute(store.pool())
+        .await
+        .expect("drop");
+    store
+        .release_claim("stripe", &key, accepted_at)
+        .await
+        .expect("release");
 }
 
 #[tokio::test]

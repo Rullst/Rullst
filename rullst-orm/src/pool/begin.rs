@@ -62,13 +62,33 @@ enum Failure {
 
 /// Acquires a connection from `pool` and opens a transaction on it; with
 /// `in_task`, the `BEGIN` round trip runs in a spawned task that completes
-/// even when this future is dropped.
+/// even when this future is dropped. `statement`, when there is one, runs on
+/// the connection before the `BEGIN`; a connection where it fails is closed.
+/// When the `BEGIN` fails instead, SQLx returns the connection to the pool:
+/// an isolation level that `statement` set then applies to the connection's
+/// next transaction, whoever opens it, and to no later one.
 async fn open<DB: sqlx::Database>(
     pool: &sqlx::Pool<DB>,
     in_task: bool,
-) -> Result<sqlx::Transaction<'static, DB>, Failure> {
-    let connection = pool.acquire().await.map_err(Failure::Database)?;
-    let begin = sqlx::Transaction::begin(connection, None);
+    statement: Option<&'static str>,
+) -> Result<sqlx::Transaction<'static, DB>, Failure>
+where
+    for<'c> &'c mut DB::Connection: sqlx::Executor<'c, Database = DB>,
+{
+    let mut connection = pool.acquire().await.map_err(Failure::Database)?;
+    // Two round trips. Sent as one packet, a `KILL QUERY` that arrives
+    // between the two statements makes MySQL and MariaDB announce a second
+    // answer and never send it, and SQLx waits for it without a limit.
+    let begin = async move {
+        if let Some(statement) = statement {
+            let first = sqlx::raw_sql(sqlx::SqlStr::from_static(statement));
+            if let Err(error) = first.execute(&mut *connection).await {
+                connection.close_on_drop();
+                return Err(error);
+            }
+        }
+        sqlx::Transaction::begin(connection, None).await
+    };
     let runtime = tokio::runtime::Handle::try_current()
         .ok()
         .filter(|_| in_task);
@@ -89,7 +109,7 @@ pub(super) async fn begin(
     pool: &RullstPool,
     in_task: bool,
 ) -> Result<Transaction<'static>, crate::Error> {
-    match open(pool, in_task).await {
+    match open(pool, in_task, None).await {
         Ok(transaction) => Ok(transaction),
         Err(Failure::Database(error)) => Err(error.into()),
         Err(Failure::Task(error)) => Err(crate::Error::Internal(format!(
@@ -108,8 +128,24 @@ pub(super) async fn begin(
 // Used by `rullst-nexus`, `rullst-studio` and `rullst-capital`.
 pub async fn begin_on<DB: sqlx::Database>(
     pool: &sqlx::Pool<DB>,
-) -> Result<sqlx::Transaction<'static, DB>, sqlx::Error> {
-    match open(pool, pool_begins_in_task(pool)).await {
+) -> Result<sqlx::Transaction<'static, DB>, sqlx::Error>
+where
+    for<'c> &'c mut DB::Connection: sqlx::Executor<'c, Database = DB>,
+{
+    begin_on_with(pool, None).await
+}
+
+/// [`begin_on`] after `statement`, when there is one: a single statement for
+/// the next transaction of the connection, such as `SET TRANSACTION`.
+// Used by `rullst-capital`.
+pub async fn begin_on_with<DB: sqlx::Database>(
+    pool: &sqlx::Pool<DB>,
+    statement: Option<&'static str>,
+) -> Result<sqlx::Transaction<'static, DB>, sqlx::Error>
+where
+    for<'c> &'c mut DB::Connection: sqlx::Executor<'c, Database = DB>,
+{
+    match open(pool, pool_begins_in_task(pool), statement).await {
         Ok(transaction) => Ok(transaction),
         Err(Failure::Database(error)) => Err(error),
         Err(Failure::Task(error)) => Err(sqlx::Error::Io(std::io::Error::other(error))),

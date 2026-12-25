@@ -18,6 +18,7 @@
     { "from": "rullst", "to": "rullst-security", "optional": true },
     { "from": "rullst", "to": "rullst-studio", "optional": true },
     { "from": "rullst-ai", "to": "rullst-core", "optional": false },
+    { "from": "rullst-ai", "to": "rullst-orm", "optional": true },
     { "from": "rullst-auth", "to": "rullst-connect", "optional": true },
     { "from": "rullst-auth", "to": "rullst-core", "optional": false },
     { "from": "rullst-capital", "to": "rullst-core", "optional": false },

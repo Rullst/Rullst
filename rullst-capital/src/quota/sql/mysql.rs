@@ -12,6 +12,13 @@ pub(super) const COUNTERS: &str = "CREATE TABLE IF NOT EXISTS rullst_capital_quo
 pub(super) const CLAIMS: &str = "CREATE TABLE IF NOT EXISTS rullst_capital_quota_claims (subject_kind VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, subject_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, feature VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, event_key VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, units BIGINT NOT NULL CHECK (units > 0), limit_at_claim BIGINT NOT NULL CHECK (limit_at_claim > 0), used_after BIGINT NOT NULL CHECK (used_after >= 0), claim_token VARCHAR(32) NOT NULL, PRIMARY KEY (subject_kind, subject_id, feature, event_key)) ENGINE=InnoDB";
 pub(super) const INSERT_CLAIM: &str = "INSERT INTO rullst_capital_quota_claims (subject_kind, subject_id, feature, event_key, units, limit_at_claim, used_after, claim_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE subject_id = VALUES(subject_id)";
 pub(super) const INSERT_COUNTER: &str = "INSERT INTO rullst_capital_quota_counters (subject_kind, subject_id, feature, used_units) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE subject_id = VALUES(subject_id)";
+/// The usage inside a transaction that already locked the counter. A plain
+/// read would return the count at the transaction's snapshot, which a
+/// concurrent reservation may have changed since.
+pub(super) const SELECT_LOCKED_USAGE: &str = "SELECT used_units FROM rullst_capital_quota_counters WHERE subject_kind = ? AND subject_id = ? AND feature = ? FOR UPDATE";
+
+/// The claim a release is about to delete, locked.
+pub(super) const SELECT_LOCKED_CLAIM: &str = "SELECT units, limit_at_claim, used_after, claim_token FROM rullst_capital_quota_claims WHERE subject_kind = ? AND subject_id = ? AND feature = ? AND event_key = ? FOR UPDATE";
 
 /// Counts the quota key columns that compare byte-exactly: a binary string
 /// type, or a binary (`_bin`) or case-sensitive (`_cs`) collation.

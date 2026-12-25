@@ -7,10 +7,20 @@
 //! their number, as on PostgreSQL.
 
 use super::SessionRegistryError;
+use super::repeat::Refusal;
 use super::sql::{Dialect, Statements, backend};
 use sqlx::MySql;
 
+fn number(error: &sqlx::Error) -> Option<u16> {
+    error
+        .as_database_error()
+        .and_then(|database| database.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
+        .map(sqlx::mysql::MySqlDatabaseError::number)
+}
+
 impl Dialect for MySql {
+    // MySQL has no `OFFSET` without a `LIMIT`; the manual gives this number
+    // for "all the rest".
     const STATEMENTS: Statements = Statements {
         begin: "BEGIN",
         schema: &[
@@ -18,8 +28,7 @@ impl Dialect for MySql {
         ],
         probe: "SELECT COUNT(*) FROM rullst_auth_sessions WHERE 1 = 0",
         prune_user: "DELETE FROM rullst_auth_sessions WHERE user_id = ? AND expires_at < ?",
-        count_user: "SELECT COUNT(*) FROM rullst_auth_sessions WHERE user_id = ?",
-        oldest_user: "SELECT token_hash FROM rullst_auth_sessions WHERE user_id = ? ORDER BY last_seen_at, created_at, token_hash LIMIT ?",
+        oldest_user: "SELECT token_hash FROM rullst_auth_sessions WHERE user_id = ? ORDER BY last_seen_at DESC, created_at DESC, token_hash DESC LIMIT 18446744073709551615 OFFSET ?",
         insert: "INSERT INTO rullst_auth_sessions (token_hash, public_id, user_id, created_at, last_seen_at, expires_at, browser, platform) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         find: "SELECT token_hash, public_id, user_id, created_at, last_seen_at, expires_at, browser, platform FROM rullst_auth_sessions WHERE token_hash = ?",
         touch: "UPDATE rullst_auth_sessions SET last_seen_at = ? WHERE token_hash = ? AND last_seen_at < ?",
@@ -35,6 +44,8 @@ impl Dialect for MySql {
     // SQLx's MySQL driver counts a transaction only after its `BEGIN`.
     const BEGIN_IN_TASK: bool = true;
 
+    const CONFIRMS_NONE: bool = true;
+
     // Table names ignore case under `lower_case_table_names`; columns always.
     const ACCOUNTS_KEY: &'static str = "SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS c JOIN information_schema.KEY_COLUMN_USAGE k ON k.CONSTRAINT_SCHEMA = c.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME = c.CONSTRAINT_NAME AND k.TABLE_NAME = c.TABLE_NAME WHERE c.CONSTRAINT_SCHEMA = DATABASE() AND c.TABLE_NAME = 'rullst_auth_sessions' AND c.DELETE_RULE = 'CASCADE' AND k.COLUMN_NAME = 'user_id' AND k.REFERENCED_TABLE_SCHEMA = DATABASE() AND LOWER(k.REFERENCED_TABLE_NAME) = LOWER(?) AND LOWER(k.REFERENCED_COLUMN_NAME) = LOWER(?)";
 
@@ -48,15 +59,22 @@ impl Dialect for MySql {
         result.rows_affected()
     }
 
+    // `ER_LOCK_DEADLOCK`, where InnoDB already rolled the transaction back,
+    // and MariaDB's `ER_CHECKREAD` for a row changed since the transaction's
+    // snapshot. 1665 is `ER_BINLOG_STMT_MODE_AND_ROW_ENGINE`.
+    fn refusal(error: &sqlx::Error) -> Refusal {
+        match number(error) {
+            Some(1213 | 1020) => Refusal::Conflict,
+            Some(1665) => Refusal::Isolation,
+            _ => Refusal::Other,
+        }
+    }
+
     // MySQL's SQLSTATE of these (42000) is shared with syntax errors, so the
     // error number decides: database (1044), table (1142), column (1143) and
     // specific (1227) access denied.
     fn refused(error: sqlx::Error) -> SessionRegistryError {
-        let number = error
-            .as_database_error()
-            .and_then(|database| database.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
-            .map(sqlx::mysql::MySqlDatabaseError::number);
-        if matches!(number, Some(1044 | 1142 | 1143 | 1227)) {
+        if matches!(number(&error), Some(1044 | 1142 | 1143 | 1227)) {
             SessionRegistryError::PermissionDenied
         } else {
             SessionRegistryError::Unavailable

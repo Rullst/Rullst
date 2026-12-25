@@ -4,8 +4,9 @@ use super::{
     BillingSubject, QuotaError, QuotaGrant, QuotaRequest, QuotaStore, random_claim_token,
     tokens_match, validate_replay,
 };
+use crate::sql_conflict::{Failure, finish, repeat_conflicts};
 use async_trait::async_trait;
-use rullst_orm::sqlx::{Any, AnyPool, Executor, Row, Transaction, any::AnyPoolOptions};
+use rullst_orm::sqlx::{self, Any, AnyPool, Executor, Row, Transaction, any::AnyPoolOptions};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -13,11 +14,12 @@ use std::sync::{
 use std::time::Duration;
 
 mod mysql;
+mod release;
 mod statements;
 
 use statements::{
-    decrement_counter_sql, delete_claim_sql, insert_claim_sql, insert_counter_sql, schema_sql,
-    select_claim_sql, select_usage_sql, update_claim_usage_sql, update_counter_sql,
+    insert_claim_sql, insert_counter_sql, schema_sql, select_claim_sql, select_locked_usage_sql,
+    select_usage_sql, update_claim_usage_sql, update_counter_sql,
 };
 
 /// SQL dialect used by [`SqlQuotaStore`].
@@ -33,6 +35,13 @@ pub enum SqlQuotaBackend {
 }
 
 /// Durable shared quota store backed by a dedicated SQLx `AnyPool`.
+///
+/// MySQL and MariaDB can refuse one of several concurrent transactions on a
+/// subject (a deadlock, or on MariaDB since 11.6.2 a row changed since the
+/// transaction's snapshot). [`QuotaStore::reserve`] and
+/// [`QuotaStore::release`] repeat the refused transaction, which changed
+/// nothing, at most nine times, and then fail with
+/// [`QuotaError::StorageUnavailable`]. A commit that fails is never repeated.
 #[derive(Clone)]
 #[non_exhaustive]
 pub struct SqlQuotaStore {
@@ -80,6 +89,12 @@ impl SqlQuotaStore {
     }
 
     /// Wraps an application-created pool with an explicit matching dialect.
+    ///
+    /// Give a MySQL or MariaDB pool the release hook that [`Self::connect`] and `Orm::init*`
+    /// install, or use the pool of `Orm::pool()`: an `after_release` that runs
+    /// `sqlx::Connection::flush` under a time limit and returns its error. Without
+    /// it, a call cancelled at the wrong moment (a request that timed out, for
+    /// example) can leave its connection waiting for ever, and the pool runs out.
     pub fn from_pool(pool: AnyPool, backend: SqlQuotaBackend) -> Self {
         Self {
             pool,
@@ -112,7 +127,14 @@ impl SqlQuotaStore {
     /// Fails with [`QuotaError::StorageUnavailable`] when no connection is
     /// available or the database refuses to begin.
     pub async fn begin(&self) -> Result<Transaction<'static, Any>, QuotaError> {
-        rullst_orm::__begin_on(&self.pool)
+        self.begin_with(None).await
+    }
+
+    async fn begin_with(
+        &self,
+        statement: Option<&'static str>,
+    ) -> Result<Transaction<'static, Any>, QuotaError> {
+        rullst_orm::__begin_on_with(&self.pool, statement)
             .await
             .map_err(|_| QuotaError::StorageUnavailable)
     }
@@ -147,11 +169,59 @@ impl SqlQuotaStore {
     ///
     /// Insert the application resource through this same transaction and only
     /// then commit it. On any error, the caller must roll the transaction back.
+    ///
+    /// The store never repeats a caller's transaction. When MySQL or MariaDB
+    /// refuses it because of a concurrent one (see [`SqlQuotaStore`]), this
+    /// returns [`QuotaError::StorageUnavailable`]: roll back, then run the
+    /// whole transaction again.
     pub async fn reserve_with_transaction(
         &self,
         transaction: &mut Transaction<'_, Any>,
         request: &QuotaRequest,
     ) -> Result<QuotaGrant, QuotaError> {
+        self.reserve_in(transaction, request)
+            .await
+            .map_err(Failure::into_error)
+    }
+
+    /// Releases a grant inside a caller-owned transaction, opened with
+    /// [`Self::begin`].
+    ///
+    /// Returns `Ok(false)` when the grant is already released, including by a
+    /// concurrent release that committed while this one waited. MariaDB since
+    /// 11.6.2 refuses the transaction in that last case, and this returns
+    /// [`QuotaError::StorageUnavailable`]; like
+    /// [`Self::reserve_with_transaction`], it is never repeated here.
+    pub async fn release_with_transaction(
+        &self,
+        transaction: &mut Transaction<'_, Any>,
+        grant: &QuotaGrant,
+    ) -> Result<bool, QuotaError> {
+        self.release_in(transaction, grant)
+            .await
+            .map_err(Failure::into_error)
+    }
+
+    /// Reports a failed statement, and whether the transaction may be repeated.
+    fn during(&self) -> impl FnOnce(sqlx::Error) -> Failure<QuotaError> + use<> {
+        Failure::during(QuotaError::StorageUnavailable)
+    }
+
+    async fn reserve_once(
+        &self,
+        begin_statement: Option<&'static str>,
+        request: &QuotaRequest,
+    ) -> Result<QuotaGrant, Failure<QuotaError>> {
+        let mut transaction = self.begin_with(begin_statement).await?;
+        let result = self.reserve_in(&mut transaction, request).await;
+        finish(transaction, result, QuotaError::StorageUnavailable).await
+    }
+
+    async fn reserve_in(
+        &self,
+        transaction: &mut Transaction<'_, Any>,
+        request: &QuotaRequest,
+    ) -> Result<QuotaGrant, Failure<QuotaError>> {
         self.ensure_case_sensitive_keys(&mut **transaction).await?;
         let claim_token = random_claim_token()?;
         rullst_orm::sqlx::query(insert_claim_sql(self.backend))
@@ -165,7 +235,7 @@ impl SqlQuotaStore {
             .bind(&claim_token)
             .execute(&mut **transaction)
             .await
-            .map_err(|_| QuotaError::StorageUnavailable)?;
+            .map_err(self.during())?;
 
         let row = rullst_orm::sqlx::query(select_claim_sql(self.backend))
             .bind(request.subject.kind())
@@ -174,7 +244,7 @@ impl SqlQuotaStore {
             .bind(request.event_key())
             .fetch_one(&mut **transaction)
             .await
-            .map_err(|_| QuotaError::StorageUnavailable)?;
+            .map_err(self.during())?;
         let stored_units = read_u64(&row, "units")?;
         let stored_limit = read_u64(&row, "limit_at_claim")?;
         let used_after = read_u64(&row, "used_after")?;
@@ -184,7 +254,7 @@ impl SqlQuotaStore {
         if !tokens_match(&stored_token, &claim_token) {
             validate_replay(stored_units, stored_limit, request)?;
             if used_after == 0 {
-                return Err(QuotaError::CorruptState);
+                return Err(QuotaError::CorruptState.into());
             }
             return Ok(QuotaGrant::replay(
                 request.clone(),
@@ -200,41 +270,47 @@ impl SqlQuotaStore {
             .bind(0_i64)
             .execute(&mut **transaction)
             .await
-            .map_err(|_| QuotaError::StorageUnavailable)?;
-        let remaining_before =
-            request
-                .limit()
-                .checked_sub(request.units())
-                .ok_or(QuotaError::LimitExceeded {
-                    used: self
-                        .usage_with_transaction(transaction, request.subject(), request.feature())
-                        .await?,
-                    requested: request.units(),
-                    limit: request.limit(),
-                })?;
-        let updated = rullst_orm::sqlx::query(update_counter_sql(self.backend))
-            .bind(to_i64(request.units())?)
-            .bind(request.subject.kind())
-            .bind(request.subject.id())
-            .bind(request.feature())
-            .bind(to_i64(remaining_before)?)
-            .execute(&mut **transaction)
-            .await
-            .map_err(|_| QuotaError::StorageUnavailable)?;
-        if updated.rows_affected() != 1 {
+            .map_err(self.during())?;
+        let remaining_before = request.limit().checked_sub(request.units());
+        let reserved = match remaining_before {
+            Some(remaining) => {
+                rullst_orm::sqlx::query(update_counter_sql(self.backend))
+                    .bind(to_i64(request.units())?)
+                    .bind(request.subject.kind())
+                    .bind(request.subject.id())
+                    .bind(request.feature())
+                    .bind(to_i64(remaining)?)
+                    .execute(&mut **transaction)
+                    .await
+                    .map_err(self.during())?
+                    .rows_affected()
+                    == 1
+            }
+            None => false,
+        };
+        if !reserved {
             let used = self
-                .usage_with_transaction(transaction, request.subject(), request.feature())
+                .usage_in(transaction, request.subject(), request.feature())
                 .await?;
-            self.delete_claim_with_transaction(transaction, request, &claim_token)
+            // On every database: a caller that commits must not keep a claim
+            // without its units.
+            let deleted = self
+                .delete_claim_in(transaction, request, &claim_token)
                 .await?;
+            // The limit did not refuse the update, or the claim is still there.
+            let fits = remaining_before.is_some_and(|remaining| used <= remaining);
+            if self.holds_its_rows() && (fits || !deleted) {
+                return Err(QuotaError::StorageUnavailable.into());
+            }
             return Err(QuotaError::LimitExceeded {
                 used,
                 requested: request.units(),
                 limit: request.limit(),
-            });
+            }
+            .into());
         }
         let used_after = self
-            .usage_with_transaction(transaction, request.subject(), request.feature())
+            .usage_in(transaction, request.subject(), request.feature())
             .await?;
         let written = rullst_orm::sqlx::query(update_claim_usage_sql(self.backend))
             .bind(to_i64(used_after)?)
@@ -245,64 +321,11 @@ impl SqlQuotaStore {
             .bind(&claim_token)
             .execute(&mut **transaction)
             .await
-            .map_err(|_| QuotaError::StorageUnavailable)?;
+            .map_err(self.during())?;
         if written.rows_affected() != 1 {
-            return Err(QuotaError::CorruptState);
+            return Err(QuotaError::StorageUnavailable.into());
         }
         Ok(QuotaGrant::fresh(request.clone(), used_after, claim_token))
-    }
-
-    /// Releases a grant inside a caller-owned transaction, opened with
-    /// [`Self::begin`].
-    ///
-    /// Returns `Ok(false)` when the grant is already released, including by a
-    /// concurrent release that committed while this one waited.
-    pub async fn release_with_transaction(
-        &self,
-        transaction: &mut Transaction<'_, Any>,
-        grant: &QuotaGrant,
-    ) -> Result<bool, QuotaError> {
-        self.ensure_case_sensitive_keys(&mut **transaction).await?;
-        let request = grant.request();
-        let row = rullst_orm::sqlx::query(select_claim_sql(self.backend))
-            .bind(request.subject.kind())
-            .bind(request.subject.id())
-            .bind(request.feature())
-            .bind(request.event_key())
-            .fetch_optional(&mut **transaction)
-            .await
-            .map_err(|_| QuotaError::StorageUnavailable)?;
-        let Some(row) = row else {
-            return Ok(false);
-        };
-        let token = row
-            .try_get::<String, _>("claim_token")
-            .map_err(|_| QuotaError::CorruptState)?;
-        if !tokens_match(&token, &grant.claim_token) {
-            return Err(QuotaError::GrantMismatch);
-        }
-        let units = read_u64(&row, "units")?;
-        let deleted = self
-            .delete_claim_with_transaction(transaction, request, &token)
-            .await?;
-        if !deleted {
-            // A concurrent release deleted the claim after the read above (it
-            // waited on that transaction's row lock), so it is already released.
-            return Ok(false);
-        }
-        let decremented = rullst_orm::sqlx::query(decrement_counter_sql(self.backend))
-            .bind(to_i64(units)?)
-            .bind(request.subject.kind())
-            .bind(request.subject.id())
-            .bind(request.feature())
-            .bind(to_i64(units)?)
-            .execute(&mut **transaction)
-            .await
-            .map_err(|_| QuotaError::StorageUnavailable)?;
-        if decremented.rows_affected() != 1 {
-            return Err(QuotaError::CorruptState);
-        }
-        Ok(true)
     }
 
     /// Fails closed while a MySQL/MariaDB quota key column folds letter case.
@@ -328,39 +351,34 @@ impl SqlQuotaStore {
         Ok(())
     }
 
-    async fn usage_with_transaction(
+    /// Whether no other transaction can change a row this one is about to
+    /// change. MySQL and MariaDB locked it before, and SQLite has one writer at
+    /// a time. A statement that then reports zero rows did not run: MariaDB can
+    /// answer one that `KILL QUERY` or `max_statement_time` stopped with zero
+    /// rows and no error. On PostgreSQL another transaction can come between.
+    fn holds_its_rows(&self) -> bool {
+        self.backend != SqlQuotaBackend::Postgres
+    }
+
+    /// The count inside a transaction. On MySQL and MariaDB the read locks the
+    /// counter, or finds it locked by this transaction, and is current. On
+    /// PostgreSQL a refused update locks nothing, so the count is the one at
+    /// this read, which can be lower than the count that refused the update.
+    async fn usage_in(
         &self,
         transaction: &mut Transaction<'_, Any>,
         subject: &BillingSubject,
         feature: &str,
-    ) -> Result<u64, QuotaError> {
-        let value = rullst_orm::sqlx::query_scalar::<_, i64>(select_usage_sql(self.backend))
+    ) -> Result<u64, Failure<QuotaError>> {
+        let value = rullst_orm::sqlx::query_scalar::<_, i64>(select_locked_usage_sql(self.backend))
             .bind(subject.kind())
             .bind(subject.id())
             .bind(feature)
             .fetch_optional(&mut **transaction)
             .await
-            .map_err(|_| QuotaError::StorageUnavailable)?
+            .map_err(self.during())?
             .unwrap_or(0);
-        u64::try_from(value).map_err(|_| QuotaError::CorruptState)
-    }
-
-    async fn delete_claim_with_transaction(
-        &self,
-        transaction: &mut Transaction<'_, Any>,
-        request: &QuotaRequest,
-        claim_token: &str,
-    ) -> Result<bool, QuotaError> {
-        let deleted = rullst_orm::sqlx::query(delete_claim_sql(self.backend))
-            .bind(request.subject.kind())
-            .bind(request.subject.id())
-            .bind(request.feature())
-            .bind(request.event_key())
-            .bind(claim_token)
-            .execute(&mut **transaction)
-            .await
-            .map_err(|_| QuotaError::StorageUnavailable)?;
-        Ok(deleted.rows_affected() == 1)
+        u64::try_from(value).map_err(|_| QuotaError::CorruptState.into())
     }
 }
 
@@ -370,47 +388,12 @@ impl QuotaStore for SqlQuotaStore {
         // Checked before the transaction starts, so the first read does not
         // open the MySQL/MariaDB snapshot ahead of the claim insert.
         self.ensure_case_sensitive_keys(&self.pool).await?;
-        let mut transaction = self.begin().await?;
-        match self
-            .reserve_with_transaction(&mut transaction, request)
-            .await
-        {
-            Ok(grant) => {
-                transaction
-                    .commit()
-                    .await
-                    .map_err(|_| QuotaError::StorageUnavailable)?;
-                Ok(grant)
-            }
-            Err(error) => {
-                transaction
-                    .rollback()
-                    .await
-                    .map_err(|_| QuotaError::StorageUnavailable)?;
-                Err(error)
-            }
-        }
+        repeat_conflicts(|begin_statement| self.reserve_once(begin_statement, request)).await
     }
 
     async fn release(&self, grant: &QuotaGrant) -> Result<bool, QuotaError> {
         self.ensure_case_sensitive_keys(&self.pool).await?;
-        let mut transaction = self.begin().await?;
-        match self.release_with_transaction(&mut transaction, grant).await {
-            Ok(released) => {
-                transaction
-                    .commit()
-                    .await
-                    .map_err(|_| QuotaError::StorageUnavailable)?;
-                Ok(released)
-            }
-            Err(error) => {
-                transaction
-                    .rollback()
-                    .await
-                    .map_err(|_| QuotaError::StorageUnavailable)?;
-                Err(error)
-            }
-        }
+        repeat_conflicts(|begin_statement| self.release_once(begin_statement, grant)).await
     }
 
     async fn usage(&self, subject: &BillingSubject, feature: &str) -> Result<u64, QuotaError> {

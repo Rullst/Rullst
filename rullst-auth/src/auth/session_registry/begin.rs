@@ -15,18 +15,35 @@
 //! `BEGIN`, and its SQLite driver rolls back a `BEGIN` nobody acknowledged.
 
 use super::sql::Dialect;
-use sqlx::{Pool, SqlSafeStr, Transaction};
+use sqlx::{Executor, Pool, SqlSafeStr, Transaction};
 use tracing::Instrument;
 
 /// Opens a transaction on `pool` with `statement`, or with the database's
-/// plain `BEGIN` for `None`. A `BEGIN` task that did not finish (a panic, a
-/// runtime shutting down) is reported as [`sqlx::Error::Io`].
+/// plain `BEGIN` for `None`. `before`, when there is one, runs on the
+/// connection first; a connection where it fails is closed. When the `BEGIN`
+/// fails instead, SQLx returns the connection to the pool: an isolation level
+/// that `before` set then applies to the connection's next transaction. A
+/// `BEGIN` task that did not finish (a panic, a runtime shutting down) is
+/// reported as [`sqlx::Error::Io`].
 pub(super) async fn begin<DB: Dialect>(
     pool: &Pool<DB>,
+    before: Option<&'static str>,
     statement: Option<&'static str>,
-) -> Result<Transaction<'static, DB>, sqlx::Error> {
-    let connection = pool.acquire().await?;
-    let begin = Transaction::begin(connection, statement.map(SqlSafeStr::into_sql_str));
+) -> Result<Transaction<'static, DB>, sqlx::Error>
+where
+    for<'c> &'c mut DB::Connection: Executor<'c, Database = DB>,
+{
+    let mut connection = pool.acquire().await?;
+    let begin = async move {
+        if let Some(before) = before {
+            let first = sqlx::raw_sql(before.into_sql_str());
+            if let Err(error) = first.execute(&mut *connection).await {
+                connection.close_on_drop();
+                return Err(error);
+            }
+        }
+        Transaction::begin(connection, statement.map(SqlSafeStr::into_sql_str)).await
+    };
     let runtime = tokio::runtime::Handle::try_current()
         .ok()
         .filter(|_| DB::BEGIN_IN_TASK);

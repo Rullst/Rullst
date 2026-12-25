@@ -29,6 +29,11 @@ fn challenge(created_at: u64, expires_at: u64) -> LoginChallenge {
     .unwrap()
 }
 
+#[allow(dead_code)] // Only the MySQL and MariaDB contracts use it.
+pub fn live_challenge() -> LoginChallenge {
+    challenge(NOW, NOW + 600)
+}
+
 pub async fn exercise<DB: ChallengeDatabase>(pool: sqlx::Pool<DB>) {
     for limit in [0, 1_000_001] {
         assert_eq!(
@@ -113,7 +118,74 @@ pub async fn exercise<DB: ChallengeDatabase>(pool: sqlx::Pool<DB>) {
     assert_eq!(purge.count().await.unwrap(), 0);
 
     concurrent_takes_have_one_winner(purge).await;
-    a_full_store_serves_every_concurrent_save(pool).await;
+    a_full_store_serves_every_concurrent_save(pool.clone()).await;
+    the_next_save_returns_to_the_limit_after_a_burst(pool).await;
+}
+
+/// Saves that start together one row below the limit pass it by less than the
+/// connections they use, and the next save removes the whole surplus.
+async fn the_next_save_returns_to_the_limit_after_a_burst<DB: ChallengeDatabase>(
+    pool: sqlx::Pool<DB>,
+) {
+    // The square of the pool's eight connections: with a smaller limit
+    // PostgreSQL can hold more while saves are running.
+    const LIMIT: u32 = 64;
+    let connections = pool.options().get_max_connections();
+    assert!(LIMIT >= connections * connections);
+    let most = LIMIT + connections - 1;
+    let store = SqlChallengeStore::open(pool.clone(), LIMIT)
+        .await
+        .unwrap()
+        .replace_oldest_when_full();
+    // Its own connection, so that it counts while the burst holds the others.
+    let watch = sqlx::pool::PoolOptions::<DB>::new()
+        .max_connections(1)
+        .connect_with((*pool.connect_options()).clone())
+        .await
+        .unwrap();
+    let watcher = SqlChallengeStore::open(watch.clone(), LIMIT).await.unwrap();
+    for round in 0..20 {
+        while store.count().await.unwrap() < u64::from(LIMIT) {
+            store.save(&challenge(NOW, NOW + 100)).await.unwrap();
+        }
+        let newest = store.save(&challenge(NOW, NOW + 400)).await.unwrap();
+        assert!(store.take(&newest, NOW).await.is_ok());
+
+        let mut saves = tokio::task::JoinSet::new();
+        for _ in 0..connections * 2 {
+            let store = store.clone();
+            saves.spawn(async move { store.save(&challenge(NOW, NOW + 200)).await });
+        }
+        let mut seen = 0;
+        while !saves.is_empty() {
+            seen = seen.max(watcher.count().await.unwrap());
+            while let Some(save) = saves.try_join_next() {
+                save.unwrap().unwrap();
+            }
+        }
+        let left = store.count().await.unwrap();
+        assert!(
+            seen.max(left) <= u64::from(most),
+            "round {round}: {seen}, {left}"
+        );
+        store.save(&challenge(NOW, NOW + 400)).await.unwrap();
+        let limit = u64::from(LIMIT);
+        assert_eq!(
+            store.count().await.unwrap(),
+            limit.min(left + 1),
+            "round {round}"
+        );
+    }
+    watch.close().await;
+
+    // The largest surplus, whether a burst reached it above or not.
+    let wider = SqlChallengeStore::open(pool, most).await.unwrap();
+    while store.count().await.unwrap() < u64::from(most) {
+        wider.save(&challenge(NOW, NOW + 300)).await.unwrap();
+    }
+    store.save(&challenge(NOW, NOW + 400)).await.unwrap();
+    assert_eq!(store.count().await.unwrap(), u64::from(LIMIT));
+    assert_eq!(store.purge_expired(NOW + 600, 100).await, Ok(64));
 }
 
 /// Saves that make room at the same time, while the oldest challenge is
