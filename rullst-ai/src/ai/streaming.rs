@@ -50,6 +50,12 @@ impl AiCancellation {
     }
 }
 
+// The signal is one `bool` that is stored in a single step, so a panic leaves
+// nothing half written. Without these, both would depend on the Tokio features
+// that another dependency enables (its `parking_lot` locks implement neither).
+impl std::panic::UnwindSafe for AiCancellation {}
+impl std::panic::RefUnwindSafe for AiCancellation {}
+
 impl Default for AiCancellation {
     fn default() -> Self {
         Self::new()
@@ -358,6 +364,17 @@ mod tests {
         Arc,
         atomic::{AtomicBool, Ordering},
     };
+
+    #[test]
+    fn a_cancellation_crosses_a_caught_panic_whatever_tokio_features_are_on() {
+        let cancellation = AiCancellation::new();
+        let caught = std::panic::catch_unwind(|| {
+            cancellation.cancel();
+            std::panic::resume_unwind(Box::new(()));
+        });
+        assert!(caught.is_err());
+        assert!(cancellation.is_cancelled());
+    }
 
     #[derive(Debug)]
     struct FixtureProvider {
