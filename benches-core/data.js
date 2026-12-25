@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798179732929,
+  "lastUpdate": 1798181816510,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Core Primitives Benchmark": [
@@ -51301,6 +51301,78 @@ window.BENCHMARK_DATA = {
             "name": "generate_csrf_token_32_chars",
             "value": 101,
             "range": "± 7",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5a148a1982db2fa68d782b5e3b9273628aaf15d0",
+          "message": "fix: fix what applications on 13.1.0-rc.2 found (#1160)\n\n* fix(cli,core): fix what applications on 13.1.0-rc.2 found\n\n- generate:ai-context reads waf_body_exempt_fields as one key\n- waf_body_exempt_fields takes a literal route beside a parameter route\n- upgrade: link the guide without findings, skip quoted workflow names,\n  no behavior advice without a Server\n- docs: head timeout above Caddy keepalive, Nexus columns with code\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core,cli): answer the review of the application findings\n\n- a WAF field exemption with an empty inner segment is refused\n- more tests of the narrower route, in either order of the table\n- only names under `workflows:` are skipped, not every quoted item\n- behavior advice also for apply_security_baseline without Server\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T03:42:02-03:00",
+          "tree_id": "9c3f9675ae31ece208bbbb131d5f54a1c5ea60cb",
+          "url": "https://github.com/Rullst/Rullst/commit/5a148a1982db2fa68d782b5e3b9273628aaf15d0"
+        },
+        "date": 1798181815580,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_escape/clean_input_no_escape",
+            "value": 27,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/malicious_input_full_escape",
+            "value": 186,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/realistic_partial_escape",
+            "value": 57,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/email_field",
+            "value": 298,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/credit_card_field",
+            "value": 211,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/phone_field",
+            "value": 42,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/safe_field_no_pii",
+            "value": 28,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "generate_csrf_token_32_chars",
+            "value": 132,
+            "range": "± 3",
             "unit": "ns/iter"
           }
         ]
