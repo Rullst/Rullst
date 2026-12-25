@@ -1076,12 +1076,14 @@ TABLE ... ADD CONSTRAINT` after it).
   expiry and a browser and platform family from the sign-in's `User-Agent`;
   no IP address, raw header or request history. An account keeps at most 50
   rows, the next sign-in evicting the least recently used (exact on SQLite,
-  briefly exceedable by concurrent sign-ins elsewhere). A sign-in deletes its
+  briefly exceedable by concurrent sign-ins elsewhere). A sign-in or a
+  revocation that MySQL/MariaDB refuses because of a concurrent one is
+  repeated up to ten times; one in the caller's transaction is not. A sign-in deletes its
   account's expired rows and `purge_expired` deletes at most 1,000 expired
   rows per call. Every database call has a five-second deadline and a failure
   never authenticates.
-- Unit and SQLite contracts run in the workspace; the PostgreSQL and MySQL
-  contracts run against owned servers (`.github/check-auth-session-registry.py`),
+- Unit and SQLite contracts run in the workspace; the PostgreSQL, MySQL and
+  MariaDB contracts run against owned servers (`.github/check-auth-session-registry.py`),
   and generated-SaaS contracts cover sign-out of a copied cookie, the device
   page, revoking the others, the epoch, the password flows, an SSE stream
   ending at sign-out and the OAuth `LinkAndResetPassword` revocation.

@@ -78,6 +78,8 @@ mod catalog;
 mod cause;
 mod device;
 mod registry;
+#[cfg_attr(not(feature = "session-registry-mysql"), allow(dead_code))]
+mod repeat;
 mod revalidation;
 pub(crate) mod sql;
 mod token;

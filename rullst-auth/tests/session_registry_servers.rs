@@ -296,11 +296,24 @@ async fn postgres_least_privilege_role(owner: &sqlx::PgPool, url: &str) {
 #[tokio::test]
 #[ignore = "needs RULLST_SESSION_REGISTRY_MYSQL_URL (.github/check-auth-session-registry.py)"]
 async fn mysql_session_registry_contract() {
+    mysql_contract(&std::env::var("RULLST_SESSION_REGISTRY_MYSQL_URL").unwrap()).await;
+}
+
+/// MariaDB 11.8 refuses a row changed since a transaction's snapshot where
+/// MySQL waits or reports a deadlock.
+#[cfg(feature = "session-registry-mysql")]
+#[tokio::test]
+#[ignore = "needs RULLST_SESSION_REGISTRY_MARIADB_URL (.github/check-auth-session-registry.py)"]
+async fn mariadb_session_registry_contract() {
+    mysql_contract(&std::env::var("RULLST_SESSION_REGISTRY_MARIADB_URL").unwrap()).await;
+}
+
+#[cfg(feature = "session-registry-mysql")]
+async fn mysql_contract(url: &str) {
     use rullst_auth::session_registry::{MySqlSessionRegistry, NewSession, SessionRef};
-    let url = std::env::var("RULLST_SESSION_REGISTRY_MYSQL_URL").unwrap();
     let pool = sqlx::mysql::MySqlPoolOptions::new()
         .max_connections(4)
-        .connect(&url)
+        .connect(url)
         .await
         .unwrap();
     sqlx::query("DROP TABLE IF EXISTS rullst_auth_sessions")
@@ -336,7 +349,8 @@ async fn mysql_session_registry_contract() {
         registry.revoke_session(202, issued.reference()).await,
         Ok(true)
     );
-    concurrent_first_sign_ins(&url).await;
+    concurrent_first_sign_ins(url).await;
+    sign_ins_of_a_full_account(url).await;
     assert_dropping_leaves_no_transaction(&pool, cancelled_begin::Server::MySql).await;
 
     assert_cascading_fk(
@@ -347,7 +361,7 @@ async fn mysql_session_registry_contract() {
         302,
     )
     .await;
-    mysql_least_privilege_user(&pool, &url).await;
+    mysql_least_privilege_user(&pool, url).await;
 }
 
 /// A user with only row privileges on the two tables: `assert_cascading_fk`
@@ -443,4 +457,53 @@ async fn concurrent_first_sign_ins(url: &str) {
         }
     }
     assert_eq!(failures, Vec::new(), "concurrent first sign-ins failed");
+}
+
+/// Sign-ins that start together (a double click) on an account that already
+/// has as many sessions as it may keep: each wants to evict the same one.
+#[cfg(feature = "session-registry-mysql")]
+async fn sign_ins_of_a_full_account(url: &str) {
+    use rullst_auth::session_registry::{MAX_SESSIONS_PER_USER, MySqlSessionRegistry, NewSession};
+    const USER: i32 = 204;
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(16)
+        .connect(url)
+        .await
+        .unwrap();
+    let registry = MySqlSessionRegistry::connect(pool.clone()).await.unwrap();
+    let sign_in = || {
+        let registry = registry.clone();
+        async move {
+            registry
+                .create_session(&NewSession::new(USER, 0), contract::KEY, contract::NOW)
+                .await
+                .err()
+        }
+    };
+    for _ in 0..MAX_SESSIONS_PER_USER {
+        assert_eq!(sign_in().await, None);
+    }
+    for at_once in [2, 5, 16] {
+        let mut failures = Vec::new();
+        for _ in 0..50 {
+            let mut sign_ins = tokio::task::JoinSet::new();
+            for _ in 0..at_once {
+                sign_ins.spawn(sign_in());
+            }
+            while let Some(result) = sign_ins.join_next().await {
+                failures.extend(result.unwrap());
+            }
+        }
+        assert_eq!(failures, Vec::new(), "{at_once} sign-ins at once failed");
+    }
+    // Sign-ins at once can pass the limit; the next one alone restores it.
+    assert_eq!(sign_in().await, None);
+    let (stored,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM rullst_auth_sessions WHERE user_id = ?")
+            .bind(USER)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, i64::from(MAX_SESSIONS_PER_USER));
+    pool.close().await;
 }

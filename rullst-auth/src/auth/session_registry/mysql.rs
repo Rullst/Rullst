@@ -7,8 +7,16 @@
 //! their number, as on PostgreSQL.
 
 use super::SessionRegistryError;
+use super::repeat::Refusal;
 use super::sql::{Dialect, Statements, backend};
 use sqlx::MySql;
+
+fn number(error: &sqlx::Error) -> Option<u16> {
+    error
+        .as_database_error()
+        .and_then(|database| database.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
+        .map(sqlx::mysql::MySqlDatabaseError::number)
+}
 
 impl Dialect for MySql {
     const STATEMENTS: Statements = Statements {
@@ -48,15 +56,22 @@ impl Dialect for MySql {
         result.rows_affected()
     }
 
+    // `ER_LOCK_DEADLOCK`, where InnoDB already rolled the transaction back,
+    // and MariaDB's `ER_CHECKREAD` for a row changed since the transaction's
+    // snapshot. 1665 is `ER_BINLOG_STMT_MODE_AND_ROW_ENGINE`.
+    fn refusal(error: &sqlx::Error) -> Refusal {
+        match number(error) {
+            Some(1213 | 1020) => Refusal::Conflict,
+            Some(1665) => Refusal::Isolation,
+            _ => Refusal::Other,
+        }
+    }
+
     // MySQL's SQLSTATE of these (42000) is shared with syntax errors, so the
     // error number decides: database (1044), table (1142), column (1143) and
     // specific (1227) access denied.
     fn refused(error: sqlx::Error) -> SessionRegistryError {
-        let number = error
-            .as_database_error()
-            .and_then(|database| database.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
-            .map(sqlx::mysql::MySqlDatabaseError::number);
-        if matches!(number, Some(1044 | 1142 | 1143 | 1227)) {
+        if matches!(number(&error), Some(1044 | 1142 | 1143 | 1227)) {
             SessionRegistryError::PermissionDenied
         } else {
             SessionRegistryError::Unavailable
