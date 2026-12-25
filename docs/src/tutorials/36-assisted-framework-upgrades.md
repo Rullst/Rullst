@@ -9,7 +9,7 @@ to guess about application data or security policy.
 > moves to v13 with the v13 CLI. The v13 source rules and the rule
 > classification are described in
 > [v12 to v13: source findings](#v12-to-v13-source-findings) and belong to
-> `13.0.0`. Install `cargo-rullst` and complete
+> `13.1.0`. Install `cargo-rullst` and complete
 > the application-specific validation below before any production rollout.
 
 ## What the command can guarantee
@@ -84,7 +84,7 @@ ignore keys they do not know.
 Use an explicit target to make the selected published version visible:
 
 ```bash
-cargo rullst upgrade --to 13.0.0 --dry-run
+cargo rullst upgrade --to 13.1.0 --dry-run
 ```
 
 Other targets must exist in the registry and belong to the installed CLI's
@@ -972,7 +972,7 @@ File recovery does not replace database backups or application acceptance
 tests, and updating the CLI alone never updates a deployed application.
 
 The 12.1.0 update mechanism does not implement v13 migrations. The
-v13 CLI (`13.0.0`) carries its own rule catalog
+v13 CLI (`13.1.0`) carries its own rule catalog
 ([v12 to v13: source findings](#v12-to-v13-source-findings)); `update guided`
 offers a project update only within the installed CLI's major.
 

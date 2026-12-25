@@ -4,12 +4,10 @@ You do not need to understand every Rullst crate before writing your first
 application. Start small, make one thing work, and learn what each layer does
 as your product needs it.
 
-> **This guide targets `13.1.0-rc.2`, the release candidate for 13.1.0**
-> (`13.0.0` is the latest stable release). The v12 line reached end of life on
+> **This guide targets Rullst `13.1.0`.** The v12 line reached end of life on
 > 16 October 2026 and a new 12.x project no longer resolves its dependencies, so
-> install the v13 CLI and pin the framework with the exact version, as
-> [Getting Started](1-getting-started.md) shows: Cargo never selects a
-> prerelease on its own. Upgrading an existing application? Follow the
+> install the v13 CLI and framework as [Getting Started](1-getting-started.md)
+> shows. Upgrading an existing application? Follow the
 > [v13 migration guide](migration-v13.md). This book is built from `main`.
 
 ## Pick your starting line
