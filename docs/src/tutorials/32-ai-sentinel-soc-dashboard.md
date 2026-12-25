@@ -39,6 +39,7 @@ middleware deliberately does not trust arbitrary forwarding headers.
 With `rullst::Server` instead, add `.fallback(|| async { StatusCode::NOT_FOUND })`
 before the layers: `Server` serves `/static` itself, and without a fallback of
 the application, unmatched paths such as `/.env` never reach the honeypot.
+Since 13.1.0 `Server` logs a warning at start-up in that case.
 
 ## 2. Understand each signal
 

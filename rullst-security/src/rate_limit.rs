@@ -131,18 +131,26 @@ impl RateLimiter {
 
     /// Checks if a client IP or key has exceeded the rate limit.
     pub fn check(&self, key: &str) -> bool {
-        self.check_as(key, Charge::Count)
+        self.check_as(key, Charge::Count).is_err()
     }
 
-    /// Whether [`Self::check`] would refuse `key` now, without counting a
-    /// request against it.
-    fn is_exhausted(&self, key: &str) -> bool {
-        self.check_as(key, Charge::Peek)
+    /// How long `key` stays refused because its budget is used up; zero when
+    /// it is not, or when the key is not tracked. Unlike [`Self::check`] it
+    /// counts nothing, tracks no new key and records no block.
+    fn exhausted_for(&self, key: &str) -> Duration {
+        let Some(entry) = self.store.get(key) else {
+            return Duration::ZERO;
+        };
+        let (start, count) = entry.value();
+        if count.load(Ordering::Relaxed) < self.max_requests {
+            return Duration::ZERO;
+        }
+        window_left(*start, self.window, Instant::now())
     }
 
-    fn check_as(&self, key: &str, charge: Charge) -> bool {
+    fn check_as(&self, key: &str, charge: Charge) -> Result<(), Refused> {
         if self.backend == RateLimitBackend::Distributed {
-            return true;
+            return Err(Refused { retry_after: None });
         }
         is_rate_limited_in(
             &self.store,
@@ -154,6 +162,21 @@ impl RateLimiter {
             charge,
         )
     }
+}
+
+/// A refused check.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Refused {
+    /// Time until the key's window ends, when its budget is used up. `None`
+    /// for the other refusals, which no state says the end of: an invalid
+    /// limit or key, and a full table, where a key that is not tracked waits
+    /// for another client's window to end.
+    retry_after: Option<Duration>,
+}
+
+/// Time until a window of `window` that started at `start` ends.
+fn window_left(start: Instant, window: Duration, now: Instant) -> Duration {
+    window.saturating_sub(now.saturating_duration_since(start))
 }
 
 /// Whether an admitted check uses up one request of the window.
@@ -183,6 +206,7 @@ pub fn is_rate_limited(client_ip: &str, max_requests: u64, window_duration: Dura
         StoreKey::ClientAndPolicy,
         Charge::Count,
     )
+    .is_err()
 }
 
 /// How a validated client key maps to a store entry.
@@ -237,18 +261,18 @@ fn is_rate_limited_in(
     window_duration: Duration,
     store_key: StoreKey,
     charge: Charge,
-) -> bool {
+) -> Result<(), Refused> {
     if max_requests == 0
         || window_duration.is_zero()
         || client_ip.is_empty()
         || client_ip.len() > MAX_RATE_LIMIT_KEY_BYTES
     {
-        return record_block();
+        return Err(record_block(None));
     }
     // Serialize capacity checks and insertion across clones. A len check
     // outside this lock can over-admit concurrent new identities.
     let Ok(mut admission) = admission.lock() else {
-        return record_block();
+        return Err(record_block(None));
     };
     let now = Instant::now();
     admission.longest_window = admission.longest_window.max(window_duration);
@@ -266,7 +290,7 @@ fn is_rate_limited_in(
     }
     let entry_key = store_key.entry_key(client_ip, max_requests, window_duration);
     if !store.contains_key(&entry_key) && store.len() >= MAX_RATE_LIMIT_IDENTITIES {
-        return record_block();
+        return Err(record_block(None));
     }
 
     let mut entry = store
@@ -280,17 +304,18 @@ fn is_rate_limited_in(
     }
     let current = count.load(Ordering::Relaxed);
     if current >= max_requests {
-        return record_block();
+        let left = window_left(*start_time, window_duration, now);
+        return Err(record_block(Some(left)));
     }
     if charge == Charge::Count {
         count.store(current + 1, Ordering::Relaxed);
     }
-    false
+    Ok(())
 }
 
-fn record_block() -> bool {
+fn record_block(retry_after: Option<Duration>) -> Refused {
     SecurityStore::global().inc_rate_limit_blocks();
-    true
+    Refused { retry_after }
 }
 
 #[cfg(test)]

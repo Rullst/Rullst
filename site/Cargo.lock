@@ -983,9 +983,9 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "rullst"
-version = "13.1.0-rc.1"
+version = "13.1.0-rc.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ae4946662802d83439687469491e2942e093376dc191cbfc4598949e5986149a"
+checksum = "e96eef8dd161f362b39c876e94827ed7107599e1c665c8568d1aeb382071a403"
 dependencies = [
  "async-trait",
  "axum",
@@ -1011,9 +1011,9 @@ dependencies = [
 
 [[package]]
 name = "rullst-core"
-version = "13.1.0-rc.1"
+version = "13.1.0-rc.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95dce99fd59a9c5eae5b92b58d34b35671159a58d80e679988e4a52591745b17"
+checksum = "4dfd6f37997466ca722181a9d9b218db748937273ec37fc911cba5e690c013d3"
 dependencies = [
  "async-trait",
  "axum",
@@ -1023,7 +1023,10 @@ dependencies = [
  "futures-util",
  "http",
  "http-body",
+ "hyper",
+ "hyper-util",
  "jiff",
+ "libc",
  "libloading",
  "rand 0.10.4",
  "rullst-macros",
@@ -1042,6 +1045,7 @@ dependencies = [
  "tracing",
  "tracing-core",
  "tracing-subscriber",
+ "typeid",
  "uuid",
  "validator",
  "wasm-bindgen-futures",
@@ -1051,9 +1055,9 @@ dependencies = [
 
 [[package]]
 name = "rullst-macros"
-version = "13.1.0-rc.1"
+version = "13.1.0-rc.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50d1bcee5fb3effc01be16a6cfd3a972a21399c29f20deee3afaebedde2fab17"
+checksum = "4b824683bc38f09f930517a36851d60e7e0e53d0c957e07d2a40a6642b7871f1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1544,6 +1548,12 @@ dependencies = [
  "sha1",
  "thiserror",
 ]
+
+[[package]]
+name = "typeid"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc7d623258602320d5c55d1bc22793b57daff0ec7efc270ea7d55ce1d5f5471c"
 
 [[package]]
 name = "typenum"

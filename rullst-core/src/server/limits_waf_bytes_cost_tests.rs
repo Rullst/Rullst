@@ -16,6 +16,7 @@ use super::loopback_tests::start;
 use super::*;
 use crate::config::{BehaviorVersion, Environment, SecurityConfig, ServerConfig};
 use axum::body::Bytes;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Instant;

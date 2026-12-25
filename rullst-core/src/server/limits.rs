@@ -7,13 +7,15 @@ use super::builder::{Server, ServerError};
 use crate::config::{
     MAX_CONNECTIONS, MAX_TIMEOUT, ServerConfig, file_max_connections, file_timeout,
 };
-use std::net::SocketAddr;
 use std::time::Duration;
 
 mod body_deadline;
 mod connections;
+mod stream_end;
 
 pub(crate) use body_deadline::apply_body_deadline;
+pub(crate) use stream_end::StreamEnd;
+use stream_end::{EndingListener, connection_service};
 
 /// The limits a [`Server`] applies; `None` leaves a limit off.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -105,9 +107,10 @@ fn connections_limit(
 }
 
 /// Serves `app` on `listener` until `shutdown` resolves and the accepted
-/// requests are done: with `axum::serve` when no limit is set, exactly as
-/// before these limits existed, and with the limited HTTP/1.1 loop
-/// otherwise. The request-body deadline is a layer of `app`
+/// requests are done: with `axum::serve` when no limit is set, as before
+/// these limits existed, and with the limited HTTP/1.1 loop otherwise. Both
+/// end a response stream at its longest lifetime although its client reads
+/// nothing ([`stream_end`]). The request-body deadline is a layer of `app`
 /// ([`apply_body_deadline`]), not part of this loop.
 pub(crate) async fn serve<F>(
     listener: tokio::net::TcpListener,
@@ -118,11 +121,22 @@ pub(crate) async fn serve<F>(
 where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
-    let make_service = app.into_make_service_with_connect_info::<SocketAddr>();
+    // As `into_make_service_with_connect_info` does: builds the routes once
+    // instead of for each request.
+    let app: axum::Router = app.with_state(());
     if limits.any() {
-        connections::serve(listener, make_service, limits, shutdown).await
+        connections::serve(listener, app, limits, shutdown).await
     } else {
-        axum::serve(listener, make_service)
+        let make_service = tower::service_fn(
+            move |connection: axum::serve::IncomingStream<'_, EndingListener>| {
+                std::future::ready(Ok::<_, std::convert::Infallible>(connection_service(
+                    app.clone(),
+                    *connection.remote_addr(),
+                    connection.io().end(),
+                )))
+            },
+        );
+        axum::serve(EndingListener(listener), make_service)
             .with_graceful_shutdown(shutdown)
             .await
     }

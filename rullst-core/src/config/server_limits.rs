@@ -1,6 +1,7 @@
 //! `[server]`: opt-in connection and request limits of [`crate::Server`].
 
 use super::ConfigError;
+use super::known_keys::unknown_table_keys;
 use serde::Deserialize;
 use std::time::Duration;
 
@@ -55,7 +56,7 @@ pub struct ServerConfig {
 }
 
 /// The keys of `[server]`.
-const KNOWN_KEYS: [&str; 5] = [
+pub(super) const KNOWN_KEYS: [&str; 5] = [
     "request_head_timeout_seconds",
     "request_body_timeout_seconds",
     "max_connections",
@@ -135,17 +136,7 @@ impl ServerConfig {
     /// and `Server` logs a warning naming each at start-up. Text that is not
     /// TOML has none. Added in 13.1.0-rc.2.
     pub fn unknown_keys(content: &str) -> Vec<String> {
-        let Ok(document) = content.parse::<toml::Table>() else {
-            return Vec::new();
-        };
-        match document.get("server").and_then(toml::Value::as_table) {
-            Some(table) => table
-                .keys()
-                .filter(|key| !KNOWN_KEYS.contains(&key.as_str()))
-                .cloned()
-                .collect(),
-            None => Vec::new(),
-        }
+        unknown_table_keys(content, "server", &KNOWN_KEYS)
     }
 }
 

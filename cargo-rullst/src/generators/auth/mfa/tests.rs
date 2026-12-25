@@ -409,10 +409,16 @@ fn generated_sources_are_panic_free_and_csp_strict() {
     let challenge = CHALLENGE_TEMPLATE;
     assert!(challenge.contains("const CHALLENGE_SECONDS: i64 = 300;"));
     assert!(challenge.contains("pub const MAX_ATTEMPTS: i32 = 5;"));
+    // Sessions leave the sign-in at least three of the five.
+    assert!(challenge.contains("pub const STEP_UP_ATTEMPTS: i32 = 2;\nconst _: () = assert!(STEP_UP_ATTEMPTS > 0 && STEP_UP_ATTEMPTS < MAX_ATTEMPTS);\n"));
+    let step_up = challenge.split("async fn count_step_up(").nth(1).unwrap();
+    let step_up = step_up.split("\n}\n").next().unwrap();
+    assert!(step_up.contains(".bind(STEP_UP_ATTEMPTS)"));
+    assert!(!step_up.contains("MAX_ATTEMPTS"));
     assert!(challenge.contains("let digest = sha256_hex(&id);"));
     // The attempts of an account are changed by conditional statements only:
     // nothing reads them to write them back, and only the end of the five
-    // minutes or a valid code deletes the row.
+    // minutes, a valid code or the end of the factor deletes the row.
     let production = challenge.split("#[cfg(test)]").next().unwrap();
     assert!(!production.contains("begin_transaction"));
     assert_eq!(production.matches("DELETE FROM").count(), 2);
@@ -422,8 +428,9 @@ fn generated_sources_are_panic_free_and_csp_strict() {
     ] {
         assert!(production.contains(delete), "{delete}");
     }
+    assert!(factor.contains("dialect(\"DELETE FROM mfa_challenges WHERE user_id = ?\")?"));
     assert!(production.contains(
-        "UPDATE mfa_challenges SET id_hash = ?, target = ?, session_epoch = ? WHERE user_id = ? AND attempts < ? AND expires_at > ?"
+        "UPDATE mfa_challenges SET id_hash = ?, target = ?, session_epoch = ?, expires_at = CASE WHEN expires_at < ? THEN ? ELSE expires_at END WHERE user_id = ? AND attempts < ? AND expires_at > ?"
     ));
     for (exports, hook) in [
         (CONTROLLER_TEMPLATE, SecondStep::ByEpoch),
@@ -439,4 +446,70 @@ fn generated_sources_are_panic_free_and_csp_strict() {
     }
     assert!(CONTROLLER_TEMPLATE.contains("match verify_step_up(user_id, &form.code).await"));
     assert!(CONTROLLER_TEMPLATE.contains("account::end_sessions(user_id)"));
+}
+
+/// Every Rust file below `directory` is what `cargo fmt` would write.
+fn assert_formatted(directory: &Path) {
+    for entry in fs::read_dir(directory).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            assert_formatted(&path);
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            let source = fs::read_to_string(&path).unwrap();
+            let formatted = crate::generators::rustfmt::formatted(&source).unwrap();
+            assert_eq!(source, formatted, "{}", path.display());
+        }
+    }
+}
+
+#[test]
+fn a_formatted_project_stays_formatted() {
+    let format = |source: &str| crate::generators::rustfmt::formatted(source).unwrap();
+    for hot in [false, true] {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = writes::symlinked_project(temporary.path());
+        fs::write(root.join("Cargo.toml"), MANIFEST).unwrap();
+        // As `cargo rullst new` writes the starter, with a provider sign-in.
+        blueprints::apply_formatted(
+            SAAS_BLUEPRINT_ID,
+            &root,
+            "acme",
+            "acme",
+            false,
+            hot,
+            true,
+            "Active Record",
+            "Zero-Bundle HTMX",
+            &mut crate::generators::rustfmt::Batch::new(),
+        )
+        .unwrap();
+        let flow = crate::generators::oauth::render_controller(
+            "google",
+            "rullst::db::sqlx::Sqlite",
+            SecondStep::Absent,
+        );
+        fs::create_dir_all(root.join("src/controllers/oauth")).unwrap();
+        let flow_path = root.join("src/controllers/oauth/mod.rs");
+        fs::write(&flow_path, format(&flow)).unwrap();
+        assert_formatted(&root.join("src"));
+        let planned = plan(&root, TIMESTAMP).unwrap();
+        writes::apply(&planned.edits).unwrap();
+        assert!(read(&root, "src/controllers/oauth/mod.rs").contains("mfa::second_step_at("));
+        assert_formatted(&root.join("src"));
+    }
+    // The other variants of the generated files, and an application with its
+    // own sign-in.
+    for (accounts, registered) in [(Accounts::Starter, false), (Accounts::Contract, false)] {
+        for (path, source) in render_sources(accounts, registered) {
+            assert_eq!(source, format(&source), "{path}");
+        }
+    }
+    let temporary = tempfile::tempdir().unwrap();
+    let root = own_sign_in(temporary.path(), false);
+    fs::write(root.join("src/auth_contract.rs"), format(CONTRACT)).unwrap();
+    writes::apply(&plan(&root, TIMESTAMP).unwrap().edits).unwrap();
+    assert_formatted(&root.join("src/controllers"));
+    assert_formatted(&root.join("src/pages"));
+    let main = read(&root, "src/main.rs");
+    assert_eq!(main, format(&main));
 }

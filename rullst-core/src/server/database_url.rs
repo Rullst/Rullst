@@ -108,14 +108,15 @@ pub(crate) async fn load_dotenv_file(path: &Path) -> Result<HashMap<String, Stri
 /// yields the defaults; parse errors report only a line and column.
 #[cfg(feature = "orm")]
 pub(crate) async fn load_config_file(path: &Path) -> Result<RullstConfig, ServerError> {
-    Ok(load_config_file_and_unknown_server_keys(path).await?.0)
+    Ok(load_config_file_and_unknown_keys(path).await?.0)
 }
 
-/// [`load_config_file`], with the keys of its `[server]` table that the
-/// configuration ignores, which `Server` names in a start-up warning.
-pub(crate) async fn load_config_file_and_unknown_server_keys(
+/// [`load_config_file`], with the keys of its `[database]`, `[security]` and
+/// `[server]` tables that the configuration ignores, each with its table;
+/// `Server` names them in start-up warnings.
+pub(crate) async fn load_config_file_and_unknown_keys(
     path: &Path,
-) -> Result<(RullstConfig, Vec<String>), ServerError> {
+) -> Result<(RullstConfig, Vec<(&'static str, String)>), ServerError> {
     if !path.exists() {
         return Ok((RullstConfig::new(), Vec::new()));
     }
@@ -125,5 +126,5 @@ pub(crate) async fn load_config_file_and_unknown_server_keys(
     })?;
     let config = RullstConfig::from_toml(&content)
         .map_err(|error| ServerError::Configuration(error.to_string()))?;
-    Ok((config, crate::config::ServerConfig::unknown_keys(&content)))
+    Ok((config, crate::config::unknown_keys(&content)))
 }
