@@ -27,11 +27,14 @@ pub(crate) fn leaves_worker(length: usize) -> bool {
 }
 
 /// Runs `inspect` on the blocking pool once a place is free; the others wait
-/// in arrival order. A freed place belongs to the first of them until its
-/// future is polled. The server polls every request it holds (an HTTP/1
-/// connection its one request, an HTTP/2 stream in a task of its own), so only
-/// a program that calls a router itself and does not poll can keep one. `None` when it did not finish (it panicked, or the
+/// in arrival order. `None` when it did not finish (it panicked, or the
 /// runtime is shutting down): the caller refuses the body.
+///
+/// A freed place belongs to the first that waits until its future is polled.
+/// The server polls every request it holds (an HTTP/1 connection its one
+/// request, an HTTP/2 stream in a task of its own). An application that calls
+/// its own router with many large requests and stops polling them, for example
+/// in a route, can keep every place, and all clients wait until it goes on.
 pub(crate) async fn on_pool<T: Send + 'static>(
     inspect: impl FnOnce() -> T + Send + 'static,
 ) -> Option<T> {
