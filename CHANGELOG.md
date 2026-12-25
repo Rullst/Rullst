@@ -9,6 +9,354 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 Publication status is recorded in [the v12 release record](docs/src/v12.md).
 A prepared version section does not establish that its tag or crates exist.
 
+## [13.1.0] - 2026-12-26
+
+13.1.0 is the first stable release of 13.1, a compatible minor release of the
+v13 line. A 13.0 application keeps the 13.0 defaults unless it opts in with
+`[app] behavior = "13.1"`, apart from the fixes that apply to every
+application. It contains everything of the two release candidates, whose
+sections have the details:
+[13.1.0-rc.1](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1310-rc1---2026-12-17) and
+[13.1.0-rc.2](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1310-rc2---2026-12-26).
+This section lists what changed after rc.2.
+
+- **Security:** the ten advisories of 17 December 2026, which affect 13.0.0
+  and earlier, are fixed. Updating from 13.0 is recommended for every
+  application.
+- **New in 13.1, all opt-in:** the read-only SQL assistant at `/studio/sql`,
+  the Nexus outgoing-webhooks panel, `make:chat`, SQLite backups and restores
+  (`db:backup`, `db:restore`), Bunny Storage, a Redis login guard, connection
+  and request limits of `Server`, WAF exemptions for single form fields,
+  `FormGuard` for public forms, and pool size and query timeout in
+  `Rullst.toml`.
+- **`[app] behavior = "13.1"`**, which `cargo rullst new` writes: newer Core
+  WAF rules, the rate limiter before the WAF, strict transactions, and
+  `RULLST_ENV` required in release builds.
+- **Since 13.1.0-rc.2:** fixes of its known limitations and of what
+  applications showed that run it, with a few new warnings and `Retry-After`
+  on `429` answers ([#1155](https://github.com/Rullst/Rullst/issues/1155)).
+  Wrong two-step codes sent from a session no longer keep the owner from
+  signing in; quotas and sign-ins on MySQL and MariaDB no longer fail when
+  many requests arrive at once; a failed SQLite restore keeps the original
+  files; PII masking leaves UUIDs and tokens alone; large prompts, password
+  hashes and attachments no longer hold up other requests; unknown keys in
+  `[database]` and `[security]` are named at start-up; and generated code
+  passes `cargo fmt --check`.
+
+**Upgrading from 13.0.0:** install the CLI with
+`cargo install cargo-rullst --locked --force`, then run
+`cargo rullst upgrade --dry-run` and `cargo rullst upgrade` in the project. The
+[migration guide](https://github.com/Rullst/Rullst/blob/main/docs/src/migration-v13.md#upgrading-a-130-application-to-131)
+lists what a 13.0 application can notice; an application on a candidate reads
+[From a 13.1 release candidate](https://github.com/Rullst/Rullst/blob/main/docs/src/migration-v13.md#from-a-131-release-candidate).
+A project whose `make:mfa` ran with any earlier CLI has to change that
+generated code by hand, which the upgrade reports.
+
+### Known limitations
+
+What Rullst does not do by design, and what depends on external services,
+hardware or upstream releases, is on the
+[Scope and limits](https://github.com/Rullst/Rullst/blob/main/docs/src/scope-and-limits.md)
+page. The limitations listed for 13.0.0 still apply, except these: the SQLite
+advisory `RUSTSEC-2026-0459` and the two messages of `cargo rullst upgrade`
+are fixed, Turso and S3 have opt-in variants that refuse an empty setting in
+production, and `behavior = "13.1"` requires `RULLST_ENV` in a release build.
+The items below are specific to 13.1.
+
+- **Core WAF.** It is a second layer behind bound parameters. It refuses some
+  ordinary text under `behavior = "13.1"`, such as "sleep (7/10)" or an SQL
+  script with a comment between two statements, and accepts SQL that it cannot
+  tell from prose. A `+` in a body that is not a form is read as a space. The
+  slowest crafted 1 MiB body found costs 21 to 44 ms of CPU under the 13.0
+  rules and 144 to 284 ms under the 13.1 rules, measured on 13.1.0-rc.2 on 32
+  hosted runners; limit request rate and body size at the reverse proxy. RASP
+  does not read `waf_body_exempt_fields`.
+- **Requests an application sends to its own router.** A route that starts
+  many requests with bodies over 64 KiB through `buffer_unordered` or
+  `select!`, and awaits something else before it polls them again, can keep
+  every place for screening large bodies. Run each such request in a task of
+  its own.
+- **AI guardrail.** Extensions of some Markdown renderers (attribute lists
+  outside code fences, front matter, template comments, some formulas) are
+  outside its model, and some harmless text is refused, such as an image in a
+  code sample inside a list. Sanitize model replies that are rendered as HTML.
+- **`[security] enable_pii_masking`.** A run of 13 or more digits that is not
+  part of a recognized identifier is masked although it is no card number: a
+  time stamp in milliseconds or a Pix payment code in a page's text, and about
+  1 in 80 MongoDB ObjectIds. Nexus cannot edit a record whose key has 13 or
+  more digits while masking is on. A `textarea` or JSON field in which a person
+  edits masked text keeps the asterisks.
+- **MySQL and MariaDB.** A cancelled transaction can hold its connection for up
+  to five seconds, so with a pool of one connection the next request waits. A
+  transaction ended with raw SQLx or with `AND CHAIN` is not detected. With
+  `binlog_format=STATEMENT` and hundreds of simultaneous saves,
+  `SqlChallengeStore` can still answer `StorageUnavailable`.
+- **SQLite.** While many clients sign in without a pause, more than a thousand
+  times within seconds, a few sign-ins can be refused, as in 13.0.0; bursts of
+  up to 64 at once were all accepted. A backup cancelled under 13.1.0-rc.1 can have left a temporary copy
+  in the backup folder; delete it by hand.
+- **`HoneypotLayer` under `Server`** needs the application's own `.fallback(...)`
+  when the project has a `static/` directory. `Server` now warns at start-up
+  when a trap path does not reach the layer.
+- **Two-step verification.** Someone who knows an account's password can use up
+  its codes and so delay the owner's sign-in, until the password is changed.
+- **Tests with a paused Tokio clock.** The clock runs ahead while a password
+  hash, a prompt over 2 KiB or the scan of an attachment of 64 KiB or more is
+  awaited, so pending timers fire. Call `tokio::time::resume()` first.
+- **Generators.** In a Blank project where an earlier CLI ran `make:mfa`, the
+  generated page test expects `/account/security` and fails with `404` until
+  the application mounts that route; a project generated now has no such
+  failure.
+- **`/studio/sql`.** A name that looks like a number with an exponent (`1e5x`)
+  needs quotes.
+- **External services.** Resend, SendPulse, SMTP, Bunny Stream and Discord
+  sign-in were each run once by hand against the live service in December
+  2026; no automated test uses a live account.
+- **Upgrades on other databases.** The upgrade from 13.0.0 was rehearsed on
+  generated SQLite projects with rc.2; no upgrade was rehearsed on PostgreSQL,
+  MySQL or MariaDB.
+
+### Added
+
+- The `429` of `Server::rate_limit`, `rullst::rate_limit_middleware` and, in
+  `rullst-security`, `rate_limit_middleware` and `peer_rate_limit_middleware`
+  carries `Retry-After`: the whole seconds until the refused client's bucket
+  holds a token again, or until the window that refused it ends. The header is
+  left out when the limiter cannot tell: a limit that never admits, or a
+  full table of clients.
+- `Server` names each key of `[database]` and `[security]` in `Rullst.toml`
+  that Rullst does not know in a start-up warning, as it does for `[server]`,
+  and `cargo rullst doctor` reports them (`config.database_keys`,
+  `config.security_keys`). A misspelt setting such as `query_timeout_secs` was
+  ignored without a word. The application still starts.
+  `DatabaseConfig::unknown_keys` and `SecurityConfig::unknown_keys` list the
+  keys of a `Rullst.toml` text without a server.
+- **Server limits:** a server with one of the `[server]` limits logs a warning
+  when it closes a connection that opened with HTTP/2 over cleartext, which it
+  does not speak. A platform or proxy set to HTTP/2 failed without a message in
+  the application's log. Only the first such connection of a start is logged.
+
+### Changed
+
+- `Server` wraps every accepted connection to end event streams nobody reads,
+  also without `[server]` limits. Code that downcasts
+  `hyper::upgrade::Upgraded` to `TokioIo<TcpStream>` now gets an `Err` at run
+  time; reading and writing the upgraded connection, WebSockets included, work
+  as before. The migration guide has the details.
+- **Core WAF with `behavior = "13.1"`: a text with a `%` that decodes nothing
+  is read once.** The second percent-decoding pass read the same text again,
+  which took twice the time and twice the steps of its budget.
+
+### Fixed
+
+- `SqlQuotaStore` (`rullst-capital`, feature `quota-sql`) repeats a reservation
+  or a release that MySQL or MariaDB refused because of a concurrent one on the
+  same subject (error 1213, a deadlock, or error 1020 of MariaDB since 11.6.2, a
+  row changed since the transaction's snapshot), at most nine times. Each was a
+  `QuotaError::StorageUnavailable` before: with 16 calls at once on one subject
+  of MariaDB 11.8, 596 of 960 reservations failed in a test, and none does now.
+  Nothing was granted or released twice in either case. A transaction the
+  application opened itself is never repeated; `reserve_with_transaction` and
+  `release_with_transaction` say what to do.
+- On MySQL and MariaDB, `QuotaError::LimitExceeded` could report as `used` the
+  count from before concurrent reservations, even `0` for an exhausted limit.
+  It now reports the count that refused the reservation.
+- `SqlWebhookReplayStore` (feature `webhook-sql`) repeats its own claim and the
+  release of a claim in the same way. With webhooks arriving at once, MySQL or
+  MariaDB could rarely refuse the release that follows a failed handler; the
+  provider's retry was then refused as a replay, and the event was lost.
+- When MariaDB stopped a statement of `SqlQuotaStore`, `release` could say
+  "already released" (`Ok(false)`) while the units stayed used, and `reserve`
+  could refuse a request that was within the limit. Both now return
+  `QuotaError::StorageUnavailable`, and nothing is changed. The release of a
+  webhook claim checks the same.
+- A webhook claim that could not be released after a server error
+  (`with_retry_after_server_error`) is logged as an error with `tracing`; the
+  failure was silent before.
+- `SqlQuotaStore::reserve_with_transaction` removes its claim also when one
+  request asks for more units than the whole limit. A caller that committed
+  after that `LimitExceeded`, instead of rolling back, kept the claim without
+  units, and the same event then answered `CorruptState`.
+- `SqlChatMemory` (feature `sql-memory`) on MariaDB: a statement that the
+  server stopped is reported as `ChatMemoryError::StorageUnavailable`, and
+  nothing is changed. `append_exchange` could answer `RevisionConflict` then,
+  and `delete_conversation` that there was nothing to delete.
+- The MySQL/MariaDB login-challenge store of `rullst-connect` answers
+  `StorageUnavailable` instead of `NotFound` in the same case.
+- `cargo fmt --check` passes right after `cargo rullst make:mfa` in a project
+  that passed it before: the generated files, the routes it mounts and the
+  second step it adds to a provider sign-in are written as rustfmt writes them.
+- On MySQL and MariaDB, cancelled calls (a request that timed out, for
+  example) no longer use up the pools that `SqlQuotaStore::connect`,
+  `SqlWebhookReplayStore::connect` (`rullst-capital`) and
+  `SqlChatMemory::connect` (`rullst-ai`) open. SQLx's MySQL driver could wait
+  for ever on such a connection; the pools now close it after 5 seconds
+  without an answer, as a pool of `Orm::init*` does. For a
+  pool of your own, see `from_pool`. `rullst-ai`'s `sql-memory` feature now
+  depends on `rullst-orm`, without a database driver feature.
+- PII masking (`[security] enable_pii_masking`, `mask_pii` and the prompt
+  masking of `rullst-ai`) no longer takes the digits of an identifier for a
+  card number. It changed about 2 % of random UUIDs, 4 % of 64-character
+  hexadecimal tokens, 6 % of URLs signed with both, some hashed static file
+  names and three icons of the UI kit's `alert`, so links, tokens and drawings
+  broke. UUIDs, hexadecimal hashes and tokens of 32 or more characters, the
+  server's hashed file names and the coordinates of SVG shapes are now left
+  unchanged, and a card number next to one is masked on its own. Other runs of
+  13 or more digits are masked as before, whether or not they pass a check
+  digit test: that includes 0.5 % of random 16-character hexadecimal keys,
+  1.2 % of MongoDB ObjectIds, time stamps in milliseconds and Pix payment codes
+  written as text. The rules, what is still masked and how to keep a page out
+  of masking, and the forms in which a card number is not recognized, are in
+  `docs/src/security-layers.md`, "Masked edit forms and identifiers".
+- PII masking hides every digit but the last four of a run of digits longer
+  than 19, such as a card number followed by a date or by another card number.
+  Before, only the last 19 digits of such a run were considered.
+- One large prompt no longer holds up the other requests of an async worker
+  thread while the AI guardrail reads it. The async calls of `rullst-ai`
+  (clients, built-in providers, `StatefulChat`, `RagPipeline`,
+  `AdaptiveAiEvaluator`) read text over 2 KiB, a chat's messages counted
+  together, on a thread of its own, at most one per available CPU at a time.
+  Of those that wait, a short text is read before a longer one that arrived up
+  to ten seconds earlier. The verdicts and the synchronous `AiGuardrails`
+  functions are unchanged.
+- The service that `cargo rullst make:chat-session` generates checks a new
+  message and stored instructions on Tokio's blocking pool, for the same
+  reason. Existing projects can copy the change from the migration guide.
+- `ai_firewall_middleware` of `rullst-security` inspects a body over 64 KiB
+  on Tokio's blocking pool, in the places `RaspSecurityLayer` already used.
+  A body whose inspection does not finish is refused with `503`.
+- `PostgresSessionRegistry` and `MySqlSessionRegistry`: several sign-ins of
+  one account at the same moment could sign out more of its oldest sessions
+  than the limit of 50 asks for, up to six too many in a test on PostgreSQL. The
+  sign-in now reads which sessions to remove in one statement. A sign-in on a
+  full account still signs out the least recently used one.
+- `MySqlSessionRegistry`: a revocation (`sign_out`, `revoke`, `revoke_token`,
+  `revoke_session`, `revoke_other_sessions`, `revoke_all_sessions`) whose
+  DELETE changed no row now looks for the sessions again. If some are still
+  stored it deletes again, up to twice, and then returns
+  `SessionRegistryError::Unavailable`. `revoke_all_sessions_on` looks once and
+  returns the same error. A session that does not exist still answers
+  `Ok(false)` or `Ok(0)`.
+- `MySqlSessionRegistry` repeats a sign-in or a revocation that MySQL or
+  MariaDB refused because of a concurrent one (a deadlock, or "Record has
+  changed since last read"), up to ten times. It answered
+  `SessionRegistryError::Unavailable` before. Since 13.1.0-rc.1, two sign-ins
+  at the same moment on an account that already had 50 sessions met this
+  nearly every time on MariaDB with `innodb_snapshot_isolation=ON`, the
+  default since 11.6.2.
+- A SQLite restore that failed could lose data of the database it was going to
+  replace. When SQLite could not read that database and copying its files
+  failed (a full disk, for example), or the restore failed later, SQLite had
+  already deleted the original `-wal`. The restore now leaves every file as it
+  was, and a copy that fails removes what it wrote. With
+  `--no-previous-backup` that holds only for a database without a valid SQLite
+  header and for an empty file with sidecar files.
+- The free-space check of a SQLite restore counts the `-wal`, `-shm` and
+  `-journal` files of the database it keeps a copy of. A database with a large
+  `-wal` could pass the check and fill the disk during the copy. A restore
+  that just fitted before can now be refused with `InsufficientSpace`;
+  `--no-previous-backup` needs no room for the copy.
+- A SQLite restore to a path without a database no longer moves the `-wal` of
+  a database that an application creates there during the restore, and no
+  longer puts leftover files of an earlier database beside it. If leftovers
+  were already set aside when that database appeared, the error says where
+  they were kept.
+- When an interrupted restore left an empty directory with the database's
+  name, the next restore names it and says to remove it with `rmdir`, instead
+  of a bare file-system error.
+- A server-sent event stream (`RealtimeSse`) whose client stopped reading
+  outlived its `max_lifetime`, and kept its place among `max_connections` and
+  its socket for as long as the client stayed connected, unless `[server]
+  response_write_timeout_seconds` was set. `Server` now closes a connection
+  that is still waiting to write when the stream's lifetime ends: the client
+  stopped reading, or reads slower than the stream sends. It then sees the
+  connection close without the stream's last bytes and final chunk; a client
+  that keeps up gets the same end as before. This applies over HTTP/1.1, not
+  in the development hot-reload server.
+- With a `static/` directory and no `.fallback(...)` of the application's
+  own, a request that no route matched had no access-log line. It has one now;
+  files under `/static/` still have none.
+- In the same case a `HoneypotLayer` never saw the trap paths that no route
+  matched, and nothing said so. `Server` now logs a start-up warning that
+  names one of them and what to change. Which layers run on such paths has not changed.
+- `hash_password_async`, `verify_password_async` and the attachment scan of
+  `LocalAttachmentInspector` fix a defect of 13.1.0-rc.2: a program
+  that held several of these calls without polling them, as `buffer_unordered`
+  and `select!` do, while it awaited one more could stop for good, and with it
+  every later call in the process. A call that waits no longer owns a place.
+  The number that runs at once, the arrival order and the effect of dropping a
+  call are the same. Password hashing now runs on threads of its own instead
+  of Tokio's blocking pool, and an attachment scan that waits holds its copy
+  of the content. Tokio does not see these threads: in a test with a paused
+  clock, the clock runs ahead while a password call, an AI call with over
+  2 KiB of text or the scan of an attachment of 64 KiB or more is awaited, so
+  every pending timer of the runtime can fire: a timeout around the call, and
+  the sleeps and intervals of other tasks. Call `tokio::time::resume()` before
+  such a call. The defect remains for an application that calls its own
+  router with many bodies over 64 KiB and stops polling them.
+- **CLI:** `cargo rullst generate:ai-context` accepts a `Rullst.toml` that
+  sets `[security] waf_body_exempt_fields`. In 13.1.0-rc.2 it failed, because
+  the keys of that table are routes.
+- **Core:** `[security] waf_body_exempt_fields` accepts a literal route beside
+  a parameter route that also matches it, such as `/posts/new` and
+  `/posts/{id}`. A request for `/posts/new` has the fields of that route alone,
+  as the router picks it.
+- **CLI:** `cargo rullst upgrade` links the migration guide also when it finds
+  nothing to change, does not take a quoted workflow name in a `workflows:`
+  list for a command, and gives no `[app] behavior` advice to a program that
+  starts no `Server` and has no `Rullst.toml`.
+- **Docs:** the recommended `[server] request_head_timeout_seconds` behind a
+  proxy is 150. Caddy keeps an idle connection to the application for two
+  minutes, so with the earlier 75 a form sent after a quiet minute could get a
+  502.
+- **`make:chat-session`:** a `system` row that the application stores in a conversation stays in the request after 100 newer rows exist. The generated `ChatSession::history` now returns the newest 100 rows and, before them, those of the newest 10 `system` rows that are older, and the migration creates the index on `(session_id, id)` that both queries use. A service generated earlier is the application's code and does not change; the 13.1 migration guide says what to copy and which index to add first.
+- **`cargo rullst doctor`:** right after `cargo rullst add nexus`, the unset `NEXUS_ADMIN_USERNAME` and `NEXUS_ADMIN_PASSWORD` are a note instead of a warning when the project's environment is set to development or test, where a debug build opens Nexus to loopback without them. They stay a warning in staging and production, when no environment is set and when only one of the two is set.
+- **ORM schema:** `enum_col` followed by `not_null()`, `default(…)` or `unique()` works on MariaDB, which refused the table with a syntax error (1064) because the `CHECK` came before them; the migrations of `make:chat` and `make:chat-session` failed there. The `CHECK` is now the last part of the column definition on every database, with the same constraint. Existing tables and applied migrations need no change.
+- **`cargo rullst`:** the Rust that `auth`, `generate:models` and the `make:*` commands write passes `cargo fmt --check` right after the command. A new file is formatted with the installed `rustfmt`; a file the project already had is formatted only when it was formatted before the command, and keeps its CRLF line endings. Without `rustfmt`, the files are written as before and the command says so.
+- `make:migration` and the other commands that write a migration no longer replace a `get_migrations()` or `pub mod` lines that the project edited in `src/migrations/mod.rs`; code there, such as `all.extend(plugin::migrations())`, was lost without a message and its migrations stopped running. They now append the new migration to a single `vec![...]` and change nothing else; with any other body they write their files and fail with the code to add and the place for it. A file nobody edited is generated again as before.
+- With a syntax error in `src/migrations/mod.rs`, those commands stop before they write anything; before, `make:migration` left a file behind on every run and `auth` stopped halfway.
+- `make:migration` of `rullst_orm::schema::run_artisan_with_args` replaces `src/migrations/mod.rs` only when it is as generated; otherwise it returns an error with the lines to add.
+- **ORM:** `#[derive(Orm)]` compiles in a file that also has `use sqlx::Connection;`. The generated code called `begin()` as a method, which was ambiguous between that trait and `sqlx::Acquire`.
+- **`cargo rullst`:** in a project whose `rullst` dependency does not enable `orm`, such as a `--no-database` starter, `make:model`, `make:resource`, `make:migration`, `generate:models` and the `db:*` commands say which features to add to `Cargo.toml`. The generated code failed to compile without naming the feature.
+- **Studio:** `run_studio` prints `Rullst Studio running on http://…` once it listens there. The starters printed that line themselves before Studio had started, so it also appeared when the port was in use or Studio refused to start; new projects no longer do. In an existing project the line now appears twice: delete the `println!` in `src/main.rs`.
+- **Core WAF with `behavior = "13.1"`: ordinary phrases with a plus sign in
+  parentheses pass in a form.** "Our benchmark (C++ and Rust)" and "the
+  benchmark (CPU + GPU)" were refused in a browser form and in a query string,
+  while the same words with "and", "&", "/" or "-" passed. A `+` is now read as
+  prose where no database could run the call. "sleep (5 + 0)" stays refused,
+  and so does "sleep (rest + recovery)", which reads like a sum of two columns.
+
+### Security
+
+- The second sign-in step that `cargo rullst make:mfa` generates keeps at least
+  three of an account's five codes in five minutes for its sign-in. The form
+  that turns the factor off, and the application's own `verify_step_up`
+  checks, may use the first two only and answer `429` from then on; before,
+  wrong codes sent from a session could use up all five, and the owner had to
+  wait up to five minutes to sign in. The total stays five for each account. A
+  new sign-in now also gets its full five minutes for the code. A valid
+  step-up code gives its attempt back only to the challenge that counted it,
+  removing the factor (from the account page or with `admin:mfa-reset`) also
+  clears the codes counted against it, and a code whose challenge was replaced
+  by a newer sign-in is answered with "sign in again" instead of "too many
+  wrong codes". Someone who knows the account's password can still use up the codes until the password
+  is changed. Projects that already ran `make:mfa` keep their code: `cargo
+  rullst upgrade` reports it (`V13-MFA-STEP-UP-SHARE` for the CLI of
+  13.1.0-rc.2, `V13-MFA-ATTEMPT-LIMIT` for earlier ones), and the migration
+  guide lists what to change by hand.
+- With the authentication contract, the second step that `make:mfa` generates
+  can now end at a password change: its `sign_in_cookie` compares the epoch of
+  the account. The application commits the new epoch before it ends the
+  sessions. The contract still has none by default; the CLI reference shows
+  the two lines that add yours, and the function to copy into a project whose
+  `make:mfa` ran earlier.
+- `html!` checks the addresses an SVG animation can write into a link: a
+  dynamic `to`, `from` or `values` on `<set>` or `<animate>` with a
+  `javascript:` or `vbscript:` scheme renders as `#`, like `href={url}` does.
+  Other animation values are written as before.
+- The internationalization guide says that arguments of an `_html` message are
+  escaped but a URL's scheme is not checked, and shows how to write such links.
+
 ## [13.1.0-rc.2] - 2026-12-26
 
 Second release candidate for 13.1.0, and the complete one: 13.1.0 is planned

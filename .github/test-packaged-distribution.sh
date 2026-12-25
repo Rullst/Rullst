@@ -535,7 +535,8 @@ from pathlib import Path
 manifest = tomllib.loads(Path(sys.argv[1]).read_text())
 dependency = manifest['dependencies']['rullst-privacy']
 assert set(dependency) == {'version', 'default-features', 'features'}, dependency
-assert dependency['version'] == '=' + sys.argv[2]
+version = sys.argv[2]
+assert dependency['version'] == ('=' + version if '-' in version else version), dependency
 assert dependency['default-features'] is False
 assert set(dependency['features']) == {'challenge-tokens', 'sqlite', 'consent-sqlite'}
 PY

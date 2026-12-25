@@ -93,7 +93,7 @@ que mostra também quando cada um é a melhor escolha.
 Com o Rust instalado ([rustup.rs](https://rustup.rs/)):
 
 ```bash
-cargo install cargo-rullst --version =13.1.0-rc.2 --locked
+cargo install cargo-rullst --locked
 cargo rullst new my_app    # choose the Blank, API or SaaS starter
 cd my_app
 cargo rullst dev           # rebuilds and restarts every time you save
@@ -102,10 +102,10 @@ cargo rullst dev           # rebuilds and restarts every time you save
 O `cargo rullst new` pergunta qual modelo usar (Blank, API ou SaaS), e o
 `cargo rullst dev` recompila e reinicia o app sempre que você salva.
 
-A versão vem escrita porque a 13.1 ainda é uma *release candidate* (uma prévia
-da próxima versão), e é ela que traz as correções de segurança de 17 de dezembro
-de 2026. A primeira compilação leva alguns minutos; as seguintes são bem mais
-rápidas. Travou? `cargo rullst doctor` confere sua instalação e o projeto.
+O primeiro comando instala a 13.1.0, que traz as correções de segurança de 17 de
+dezembro de 2026. A primeira compilação leva alguns minutos; as seguintes são
+bem mais rápidas. Travou? `cargo rullst doctor` confere sua instalação e o
+projeto.
 
 Próximos passos: [primeira hora em português](https://rullst.github.io/Rullst/book/pt-BR/index.html)
 · [documentação completa (em inglês)](https://rullst.github.io/Rullst/book/)

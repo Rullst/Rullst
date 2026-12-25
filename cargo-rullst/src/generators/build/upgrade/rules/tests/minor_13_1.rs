@@ -431,7 +431,8 @@ fn mail_driver_settings_that_select_smtp_or_ses_are_reported() {
 #[test]
 fn the_rules_are_introduced_in_13_1_0() {
     let v13 = semver::Version::parse("13.0.0").unwrap();
-    let rc = semver::Version::parse("13.1.0-rc.1").unwrap();
+    let rc1 = semver::Version::parse("13.1.0-rc.1").unwrap();
+    let rc2 = semver::Version::parse("13.1.0-rc.2").unwrap();
     let v13_1 = semver::Version::parse("13.1.0").unwrap();
     for code in [
         WORKER,
@@ -446,7 +447,9 @@ fn the_rules_are_introduced_in_13_1_0() {
         let rule = CATALOG.iter().find(|rule| rule.code == code).unwrap();
         assert_eq!(rule.kind, FindingKind::Review, "{code}");
         assert!(
-            rule.introduced_after(&v13) && rule.introduced_after(&rc),
+            [&v13, &rc1, &rc2]
+                .into_iter()
+                .all(|version| rule.introduced_after(version)),
             "{code}"
         );
         assert!(!rule.introduced_after(&v13_1), "{code}");

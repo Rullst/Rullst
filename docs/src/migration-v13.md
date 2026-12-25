@@ -1,7 +1,9 @@
 # Preparing an application for v13
 
-**The current line is `13.0.0`, the first stable v13 release.** The first
-prerelease, `13.0.0-alpha.1`, was published on October 11, 2026.
+**The current release of the v13 line is `13.1.0`.** The first stable v13
+release, `13.0.0`, was published on December 4, 2026, and the first
+prerelease, `13.0.0-alpha.1`, on October 11, 2026. An application on 13.0
+reads [Upgrading a 13.0 application to 13.1](#upgrading-a-130-application-to-131).
 The 12.x line, on the frozen `v12` branch, reached end of life on 16 October
 2026 with 12.3.0 as its last release; `main` develops v13. All twenty packages
 use the same v13 version and exact internal requirements. `rullst-privacy`,
@@ -10,7 +12,7 @@ inventory and were first published in 13.0.0-alpha.1. Privacy
 has explicit `privacy-*` umbrella features; Supervision, Media and Labs remain
 standalone opt-ins.
 All twenty packages are published together on each synchronized v13 release.
-For `13.0.0`, add `rullst` directly (or use an exact requirement if you want to
+For `13.1.0`, add `rullst` directly (or use an exact requirement if you want to
 pin a specific patch/prerelease, as earlier `=13.0.0-alpha.N` / `=13.0.0-rc.N`
 prereleases required). Since 13.0.0-alpha.3 `rullst` and
 `rullst-orm` have no default features and compile no SQLx driver on their own,
@@ -18,10 +20,10 @@ so a hand-written manifest selects the database profile it uses, as
 `cargo rullst new` does (see the Minimal default features row):
 
 ```toml
-rullst = { version = "13.0.0", default-features = false, features = ["strict-postgres"] }
+rullst = { version = "13.1.0", default-features = false, features = ["strict-postgres"] }
 ```
 
-This inventory covers the `13.0.0` release source. Revisit it as the remaining
+This inventory covers the `13.1.0` release source. Revisit it as the remaining
 [delivery priorities](v13-delivery-plan.md) land. It does not promise that every
 existing application, provider account or deployment works without review.
 
@@ -2087,12 +2089,10 @@ pins. The [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md)
 has every change, with the smaller ones that need no action.
 
 1. **Change the pins.** A requirement written `"13.0.0"` (caret) already
-   admits 13.1.0 once it is published, and `cargo update` moves the lock file
-   to it; replace an exact `"=13.0.0"` with `"=13.1.0"`. A release
-   candidate is used only with an exact requirement such as `"=13.1.0-rc.2"`
-   on every Rullst package. Install the matching CLI
-   (`cargo install cargo-rullst --locked --force`, with `--version 13.1.0-rc.2`
-   for the candidate) and update `RULLST_CLI_VERSION` in CI. Update the pins
+   admits 13.1.0, and `cargo update` moves the lock file
+   to it; replace an exact `"=13.0.0"` with `"=13.1.0"`, on every Rullst
+   package. Install the matching CLI
+   (`cargo install cargo-rullst --locked --force`) and update `RULLST_CLI_VERSION` in CI. Update the pins
    before running `make:*` with the 13.1 CLI: the code it generates uses
    `rullst::extract` and `rullst::middleware`, which 13.0 does not have, and
    `cargo rullst doctor` warns while the `rullst` requirement admits 13.0.
@@ -2118,8 +2118,31 @@ has every change, with the smaller ones that need no action.
    errors (`V13-LOCAL-ACCESS-ERRORS`).
 3. **Build with `-D warnings` and run the tests.** The new `html!` warnings,
    the stricter mail mocks and the errors listed below show up there first.
-4. **Decide about `[app] behavior = "13.1"`** (next section). Nothing in it is
+4. **Decide about `[app] behavior = "13.1"`**
+   ([what it switches](#what-app-behavior--131-switches)). Nothing in it is
    needed to run 13.1.
+
+### From a 13.1 release candidate
+
+An application on `13.1.0-rc.1` or `13.1.0-rc.2` changes its exact pins to
+`"13.1.0"` (or `"=13.1.0"`), installs the `13.1.0` CLI and runs
+`cargo rullst upgrade --dry-run` again: every 13.1 rule applies to it, also
+those it already answered on the candidate
+([why](tutorials/36-assisted-framework-upgrades.md#rules-by-release)). The
+items below marked "since 13.1.0" are the ones that are new since rc.2; from
+rc.1, also read those marked "since 13.1.0-rc.2". Coming from rc.2, look at
+these first:
+
+- a project whose two-step verification was made by the rc.2 CLI changes it by
+  hand ([Code the 13.0 CLI generated](#code-the-130-cli-generated),
+  `V13-MFA-STEP-UP-SHARE`), and one with `make:chat-session` can copy the new
+  `history` ([Stored conversations](#stored-conversations));
+- `[server] request_head_timeout_seconds` behind Caddy: use 150 instead of the
+  75 that rc.2 recommended;
+- delete the `println!` that announces Studio in `src/main.rs`; `run_studio`
+  prints that line itself once it listens;
+- tests with a paused Tokio clock that hash passwords, screen prompts over
+  2 KiB or scan attachments ([`rullst-auth`](#rullst-auth)).
 
 ### What `[app] behavior = "13.1"` switches
 
@@ -3330,14 +3353,14 @@ A v12 CLI cannot learn v13 migration rules just by downloading another binary:
 install the v13 CLI, then start a **new invocation of that v13 CLI** for the
 project migration.
 
-To install the published `13.0.0` CLI from crates.io:
+To install the published `13.1.0` CLI from crates.io:
 
 ```bash
 cargo install cargo-rullst --locked
 rullst --version
 ```
 
-The output must identify `13.0.0`. Reinstall with `--force` to switch versions
+The output must identify `13.1.0`. Reinstall with `--force` to switch versions
 (for example `--version =<prerelease>` when testing a prerelease).
 
 To evaluate unreleased `main` changes instead, build the CLI from the reviewed
@@ -3365,7 +3388,7 @@ even if ignored. Typical ignored secret files and build outputs are excluded.
 Using the selected v13 executable, the structured sequence is:
 
 ```text
-rullst update project prepare --project /path/to/app --to 13.0.0 --json
+rullst update project prepare --project /path/to/app --to 13.1.0 --json
 rullst update project verify --prepared PREPARED_DIRECTORY --dry-run --json
 rullst update project verify --prepared PREPARED_DIRECTORY --allow-project-code --json
 rullst update project review --verified VERIFIED_DIRECTORY --json

@@ -42,6 +42,12 @@ fn only_an_exact_pin_of_the_previous_version_is_rewritten() {
     ] {
         assert_eq!(rewrite(line, "13.0.0", to).as_deref(), expected, "{line}");
     }
+    // From a release candidate to its stable release.
+    let pin = "  RULLST_CLI_VERSION: \"13.1.0-rc.2\"";
+    assert_eq!(
+        rewrite(pin, "13.1.0-rc.2", "13.1.0").as_deref(),
+        Some("  RULLST_CLI_VERSION: \"13.1.0\"")
+    );
 }
 
 fn project(files: &[(&str, &str)]) -> tempfile::TempDir {
