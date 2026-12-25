@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798190838916,
+  "lastUpdate": 1798195100288,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -29821,6 +29821,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 495,
             "range": "± 3",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "81341c9b61279b4399f9fb538665f476cdc25b86",
+          "message": "feat(core): log the first cleartext HTTP/2 connection that the limits close (#1165)\n\nAlso say in the documentation that a chat history needs a route exemption\nand that the AI guardrail judges earlier replies.\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T07:19:15-03:00",
+          "tree_id": "e7c741d04360df0358c7973702e59561ad2bb7e6",
+          "url": "https://github.com/Rullst/Rullst/commit/81341c9b61279b4399f9fb538665f476cdc25b86"
+        },
+        "date": 1798195099506,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1724,
+            "range": "± 43",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 325,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 546,
+            "range": "± 6",
             "unit": "ns/iter"
           }
         ]
