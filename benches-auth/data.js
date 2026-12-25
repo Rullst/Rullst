@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798196404295,
+  "lastUpdate": 1798202006001,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -33085,6 +33085,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 2493,
             "range": "± 16",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "78802bd56e92ff169f566ca5f6c8fe250df7460c",
+          "message": "fix(core): free what a panicking work leaves in the work queue (#1167)\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T09:15:30-03:00",
+          "tree_id": "270012e26f9044b7eeca363130eed92eb9ba6e3a",
+          "url": "https://github.com/Rullst/Rullst/commit/78802bd56e92ff169f566ca5f6c8fe250df7460c"
+        },
+        "date": 1798202005680,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 732,
+            "range": "± 7",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 558,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1284,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 1927,
+            "range": "± 7",
             "unit": "ns/iter"
           }
         ]
