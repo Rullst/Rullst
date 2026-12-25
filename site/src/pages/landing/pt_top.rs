@@ -36,7 +36,7 @@ pub fn page(cx: &Context, proof: Markup, summary: Markup) -> Markup {
             <body data-ui-copied="Comando copiado." data-ui-copied-button="Copiado" data-ui-copy-failed="Área de transferência indisponível. Selecione e copie o comando exibido." data-ui-copy-failed-button="Selecione o texto" data-ui-replay-intro="Repetir introdução" data-ui-stop-intro="Parar introdução" data-ui-say-hello="Dizer olá ↗" data-ui-stop-waving="Parar de acenar">
                 <a class="skip-link" href="#main">"Pular para o conteúdo"</a>" "
                 <div class="ambient-scene" aria-hidden="true"><span></span><span></span><span></span></div>
-                <aside class="release-banner" aria-label="Status de lançamento do Rullst"><span class="status-dot" aria-hidden="true"></span>" "<strong>"Rullst 13.1.0-rc.1"</strong>" "<span>"A candidata a lançamento da 13.1, publicada em 17 de dezembro de 2026, corrige dez alertas de segurança que afetam a 13.0.0 e anteriores, por isso é a versão a instalar. A 13.0.0 (4 de dezembro de 2026) é a última versão estável. A v12 chegou ao fim da vida útil em 16 de outubro de 2026."</span>" "<a href="/Rullst/book/compatibility-policy.html#source-branches">"Status de lançamento ↗"</a></aside>
+                <aside class="release-banner" aria-label="Status de lançamento do Rullst"><span class="status-dot" aria-hidden="true"></span>" "<strong>"Rullst 13.1.0-rc.2"</strong>" "<span>"A segunda candidata a lançamento da 13.1, publicada em 25 de dezembro de 2026, tem as correções dos dez alertas de segurança que afetam a 13.0.0 e anteriores, por isso é a versão a instalar. A 13.0.0 (4 de dezembro de 2026) é a última versão estável. A v12 chegou ao fim da vida útil em 16 de outubro de 2026."</span>" "<a href="/Rullst/book/compatibility-policy.html#source-branches">"Status de lançamento ↗"</a></aside>
                 {nav()}
                 <main id="main">
                     {hero(proof)}
@@ -115,11 +115,11 @@ fn hero(proof: Markup) -> Markup {
                 </div>
             </div>
             <div class="hero-install">
-                <p class="install-label"><span class="status-dot" aria-hidden="true"></span>" INSTALE O RULLST 13.1.0-rc.1"</p>
-                <div class="terminal" aria-label="Comandos de instalação do Rullst 13.1.0-rc.1">
+                <p class="install-label"><span class="status-dot" aria-hidden="true"></span>" INSTALE O RULLST 13.1.0-rc.2"</p>
+                <div class="terminal" aria-label="Comandos de instalação do Rullst 13.1.0-rc.2">
                     <div class="terminal-bar"><span class="terminal-dots" aria-hidden="true"><span></span><span></span><span></span></span>" "<span>"~/sua-proxima-ideia"</span><span class="terminal-mode">"Rust 1.96+"</span></div>
                     <div class="terminal-body">
-                        <p class="terminal-comment">"# Instale a CLI 13.1.0-rc.1, a candidata a lançamento com as correções de segurança mais recentes"</p>
+                        <p class="terminal-comment">"# Instale a CLI 13.1.0-rc.2, a candidata a lançamento com as correções de segurança mais recentes"</p>
                         <div class="command-row"><code><span class="prompt">"$"</span>" "<span id="install-command">"cargo install cargo-rullst --version ="{INSTALL_VERSION}" --locked"</span></code><button class="copy-command" type="button" data-copy-command="install-command" aria-label="Copiar o comando de instalação da CLI">"Copiar"</button></div>
                         <p class="terminal-comment">"# Depois escolha o starter Blank, API ou SaaS"</p>
                         <div class="command-row"><code><span class="prompt">"$"</span>" "<span id="new-command">"cargo rullst new my_app"</span></code><button class="copy-command" type="button" data-copy-command="new-command" aria-label="Copiar o comando de criação do projeto">"Copiar"</button></div>
@@ -138,7 +138,7 @@ fn hero(proof: Markup) -> Markup {
                         <details class="workflow-details upgrade-details">
                             <summary>"Já está na 13.0? Atualize em quatro passos "<span aria-hidden="true">"↗"</span></summary>
                             <p><code><span class="prompt">"$"</span>" cargo rullst upgrade --dry-run"<br /><span class="prompt">"$"</span>" cargo rullst upgrade"<br /><span class="prompt">"$"</span>" cargo test"</code></p>
-                            <p class="terminal-comment terminal-caption">"Com a CLI 13.1.0-rc.1 instalada acima: revise o relatório, deixe-o trocar as versões fixadas, compile com -D warnings e rode seus testes. Depois decida sobre "<code>"[app] behavior = \"13.1\""</code>": as regras mais rígidas do WAF recusam alguns conteúdos que a 13.0 aceitava, então rode a aplicação em desenvolvimento com ele primeiro. "<a href="/Rullst/book/migration-v13.html#upgrading-a-130-application-to-131">"Lista completa (em inglês)"</a></p>
+                            <p class="terminal-comment terminal-caption">"Com a CLI 13.1.0-rc.2 instalada acima: revise o relatório, deixe-o trocar as versões fixadas, compile com -D warnings e rode seus testes. Depois decida sobre "<code>"[app] behavior = \"13.1\""</code>": as regras mais rígidas do WAF recusam alguns conteúdos que a 13.0 aceitava, então rode a aplicação em desenvolvimento com ele primeiro. "<a href="/Rullst/book/migration-v13.html#upgrading-a-130-application-to-131">"Lista completa (em inglês)"</a></p>
                         </details>
                     </div>
                 </div>
@@ -226,7 +226,7 @@ fn security() -> Markup {
                     <ul>
                         <li><b>"Passkeys"</b>" (WebAuthn) no "<code>"rullst-auth"</code>", com um armazenamento opcional e compartilhado de cerimônias no PostgreSQL."</li>
                         <li><b>"Login com OAuth2/OIDC"</b>": "<code>"cargo rullst make:oauth"</code>" para Google, GitHub, Microsoft ou Apple."</li>
-                        <li><b>"Verificação em duas etapas"</b>" com TOTP e códigos de recuperação: "<code>"cargo rullst make:mfa"</code>"."</li>
+                        <li><b>"Verificação em duas etapas"</b>" com códigos TOTP de um aplicativo autenticador: "<code>"cargo rullst make:mfa"</code>"."</li>
                         <li>"Um "<b>"bloqueio de login"</b>" ("<code>"LoginGuard"</code>") e mais camadas no "<code>"rullst-security"</code>": caminhos honeypot, mascaramento de segredos nas respostas, uma proteção de origem para WebSocket e validação de JSON por schema."</li>
                     </ul>" "
                     <a href="/Rullst/book/security-layers.html#recommended-production-composition">"Pilha de produção recomendada (em inglês) "<span aria-hidden="true">"↗"</span></a>
