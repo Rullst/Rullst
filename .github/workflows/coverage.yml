@@ -89,6 +89,12 @@ jobs:
             -p rullst-orm -p rullst-studio -p rullst-nexus -p rullst \
             --features rullst-orm/drivers-all,rullst/orm,rullst/drivers-all,rullst/queue-sqlite
 
+      - name: Reserve host ports for test containers
+        # Docker takes host ports for containers from 32768 on, and outgoing
+        # connections use the same range. Tests that close many connections
+        # can leave ten ports in a row busy; Docker gives up after ten.
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=32768-33767
+
       - name: Run cargo-llvm-cov (outbox and DB matrix contracts)
         # Must run without strict-* features so the cfg gates are satisfied.
         # The outbox test uses SQLite; PostgreSQL/MySQL use testcontainers.

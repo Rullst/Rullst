@@ -348,6 +348,13 @@ jobs:
           RULLST_REQUIRE_SQLITE_INBOX: "1"
         run: cargo test -p rullst-capital --features webhook-sql --test stripe_inbox_sql --locked
 
+      - name: Reserve host ports for test containers
+        # Docker takes host ports for containers from 32768 on, and outgoing
+        # connections use the same range. Tests that close many connections
+        # can leave ten ports in a row busy; Docker gives up after ten.
+        if: runner.os == 'Linux' && matrix.shard == 'workspace'
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=32768-33767
+
       - name: Run provider matrices (SQL, document, edge and search)
         # Docker testcontainers are supported on Linux runners.
         # Run without strict-* features so the relational matrix cfg
@@ -415,6 +422,12 @@ jobs:
 
       - name: Compile ORM feature in isolation
         run: cargo check -p rullst-orm --all-targets --no-default-features --features ${{ matrix.feature }}
+
+      - name: Reserve host ports for test containers
+        # Docker takes host ports for containers from 32768 on, and outgoing
+        # connections use the same range. Tests that close many connections
+        # can leave ten ports in a row busy; Docker gives up after ten.
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=32768-33767
 
       - name: Exercise the selected strict pool and dialect
         env:
