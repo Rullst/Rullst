@@ -40,8 +40,9 @@ const RULES: [(BehaviorVersion, &str); 2] = [
 
 /// The prefix of the crafted bodies in the 13.1.0-rc.1 measurement
 /// (`rullst-core/src/security/waf/scan_cost_tests.rs`, PR #984): it gives
-/// the 13.1 decoding passes something to decode.
-const CRAFTED_PREFIX: &str = "%25 /*x*/ &#65; \u{e9}";
+/// the 13.1 decoding passes something to decode. Its `%25` is `%2541` here,
+/// because a `%` that decodes nothing takes no second pass.
+const CRAFTED_PREFIX: &str = "%2541 /*x*/ &#65; \u{e9}";
 
 /// Decodes to another text twice and holds an executable comment and both
 /// kinds of character reference.

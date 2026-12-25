@@ -64,6 +64,14 @@ fn values_side_by_side_ranges_and_broken_expressions_are_prose() {
         "i'm tired)",
         "d'\u{e1}gua)",
         "_deep_ sleep)",
+        "C++)",
+        "+)",
+        "7 + 1 nap)",
+        "+1 hour)",
+        "C++ and Rust)",
+        "C/C++ or Rust)",
+        "Rust, C++)",
+        "C++ and C#)",
     ] {
         assert_eq!(argument(&text.to_lowercase()), Reading::Prose, "{text:?}");
     }
@@ -142,6 +150,19 @@ fn numbers_expressions_and_literals_are_calls() {
         "5 + 0)",
         "5+ true)",
         "5-x)",
+        "x + 5)",
+        "5 + x + 0)",
+        "+ true)",
+        "id+id)",
+        "+id)",
+        "id #+ )",
+        "#1+ + id)",
+        "id - 8+ + id)",
+        "rest + recovery)",
+        "c++ rust)",
+        "not + id and id)",
+        "x + null)",
+        "x++5)",
         "x-5*2)",
         "x=1)",
         "5 div 2)",
@@ -230,12 +251,20 @@ fn a_benchmark_is_idle_with_small_numbers_only() {
         "1000000, 4 threads)",
         "3, see below)",
         "5+5)",
+        "5 + 5)",
+        "x + 5)",
         "5,)",
         "1.000.000, 2)",
     ] {
         assert_eq!(counted(text), Reading::Prose, "{text:?}");
     }
-    for text in ["fast, slow)", "2023, sorted)", "99999,b)"] {
+    for text in [
+        "fast, slow)",
+        "2023, sorted)",
+        "99999,b)",
+        "cpu + gpu)",
+        "id+id)",
+    ] {
         assert_eq!(counted(text), Reading::Words, "{text:?}");
     }
     for text in [
@@ -248,6 +277,12 @@ fn a_benchmark_is_idle_with_small_numbers_only() {
         "3, md5(1))",
         "5*5, 1)",
         "5-3, 1)",
+        "5 + 3, 1)",
+        "+5, 1)",
+        "x + 1000000, 1)",
+        "id + id, id)",
+        "id, id + id)",
+        "3, id + id)",
         "x, true)",
         "x, 1)",
         "-1, 1)",

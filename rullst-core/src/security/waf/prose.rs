@@ -53,13 +53,16 @@ enum Piece {
     Open,
     /// A keyword between values that is also common English ("or", "in").
     Infix,
-    /// One that stands before a value, or after one ("not", "all", "end").
+    /// One whose place says nothing ("not", "all", "end", "like").
     Common,
     /// A keyword that lets values stand side by side in a valid expression,
     /// or that prose hardly has.
     Rare,
     /// `-`, `/`, `&` or `~`.
     Joiner,
+    /// `+`, which computes a value: with one, words alone are no prose where
+    /// the call is complete.
+    Plus,
     Comma,
     /// What no server parses where it stands.
     Proof,
@@ -68,10 +71,10 @@ enum Piece {
 }
 
 const INFIX: &[&[u8]] = &[
-    b"and", b"as", b"between", b"else", b"from", b"in", b"is", b"like", b"or", b"then", b"when",
+    b"and", b"as", b"between", b"else", b"from", b"in", b"is", b"or", b"then", b"when",
 ];
 
-const COMMON: &[&[u8]] = &[b"all", b"any", b"end", b"not", b"some"];
+const COMMON: &[&[u8]] = &[b"all", b"any", b"end", b"like", b"not", b"some"];
 
 const RARE: &[&[u8]] = &[
     b"binary",
@@ -175,6 +178,8 @@ pub(super) fn read(argument: &[u8], after: Rest, benchmark: bool) -> Reading {
     let mut proof = false;
     let mut side_by_side = false;
     let mut rare = false;
+    let mut plus = false;
+    let mut number_sign = false;
     let mut first = None;
     let mut commas = 0_usize;
     let mut held = Held::default();
@@ -198,7 +203,7 @@ pub(super) fn read(argument: &[u8], after: Rest, benchmark: bool) -> Reading {
         }
         let open = matches!(
             before,
-            None | Some(Piece::Open | Piece::Infix | Piece::Joiner | Piece::Comma)
+            None | Some(Piece::Open | Piece::Infix | Piece::Joiner | Piece::Plus | Piece::Comma)
         );
         match piece {
             Piece::Unknown => return Reading::Call,
@@ -212,7 +217,10 @@ pub(super) fn read(argument: &[u8], after: Rest, benchmark: bool) -> Reading {
                 first = first.or(Some(held));
                 held = Held::default();
             }
-            Piece::Proof => proof = true,
+            Piece::Proof => {
+                proof = true;
+                number_sign |= read == b"#";
+            }
             Piece::Word | Piece::Literal | Piece::Number | Piece::Open => {
                 side_by_side |=
                     matches!(before, Some(Piece::Word | Piece::Literal | Piece::Number));
@@ -221,7 +229,11 @@ pub(super) fn read(argument: &[u8], after: Rest, benchmark: bool) -> Reading {
                     return Reading::Prose;
                 }
             }
-            Piece::Infix => proof |= before.is_none(),
+            // "C++ and Rust"
+            Piece::Infix => proof |= matches!(before, None | Some(Piece::Plus)),
+            // To MySQL a comment that hides the `+` may start at the `#`.
+            Piece::Plus if number_sign => return Reading::Call,
+            Piece::Plus => plus = true,
             Piece::Rare => rare = true,
             Piece::Common | Piece::Joiner => {}
         }
@@ -234,6 +246,8 @@ pub(super) fn read(argument: &[u8], after: Rest, benchmark: bool) -> Reading {
     let words = held.only_words() && first.is_none_or(Held::only_words);
     if proof && !rare {
         Reading::Prose
+    } else if plus && !(benchmark && commas == 0) {
+        Reading::Call
     } else if words {
         if !benchmark && digits_like_a_number(argument) {
             Reading::Call
@@ -288,6 +302,7 @@ fn piece(text: &[u8], before: Option<Piece>) -> (Piece, usize) {
         [b'*', next, ..] if before.is_none() && *next != b'/' => (Piece::Proof, 1),
         [b'.', b'.' | b')', ..] => (Piece::Proof, count(text, |byte| byte == b'.')),
         [b'-' | b'/' | b'&' | b'~', ..] => (Piece::Joiner, 1),
+        [b'+', ..] => (Piece::Plus, 1),
         [b'$', b'0'..=b'9', ..] => word(text),
         [b'$', ..] => (Piece::Unknown, 1),
         [b'0'..=b'9', ..] | [b'.', b'0'..=b'9', ..] => number(text),
