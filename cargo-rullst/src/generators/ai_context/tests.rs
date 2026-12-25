@@ -236,6 +236,24 @@ fn malformed_or_oversized_configuration_never_echoes_its_contents() {
 }
 
 #[test]
+fn exempt_waf_fields_are_one_configuration_key() {
+    for source in [
+        "[security]\nwaf_body_exempt_fields = { \"/posts/{id}\" = [\"body\"] }\n",
+        "[security.waf_body_exempt_fields]\n\"/posts/{id}\" = [\"body\"]\n",
+    ] {
+        assert_eq!(
+            metadata::toml_keys(source.as_bytes()).unwrap(),
+            ["security", "security.waf_body_exempt_fields"]
+        );
+    }
+    // Only that table holds free keys.
+    assert!(matches!(
+        metadata::toml_keys(b"[server]\n\"/posts/{id}\" = 1\n"),
+        Err(ContextError::Configuration)
+    ));
+}
+
+#[test]
 fn source_file_count_and_aggregate_bytes_are_bounded() {
     let root = fixture();
     for n in 0..512 {

@@ -60,6 +60,8 @@ fn removed_commands_count_only_where_they_run() {
         "\t@echo cargo rullst ai status",
         "  - run: printf 'cargo rullst footprint\\n'",
         "    cargo build --release # then cargo rullst footprint",
+        "      - \"Measure with cargo rullst footprint\"",
+        "      - 'Measure with cargo rullst footprint' # the other workflow",
     ] {
         assert!(!runs_removed_cli_command(mention), "{mention}");
     }
@@ -69,6 +71,7 @@ fn removed_commands_count_only_where_they_run() {
         "- run: echo start && cargo rullst ai status",
         "  - run: echo start; cargo rullst footprint",
         "\t@cargo rullst ai status",
+        "      - \"cargo\" rullst ai && cargo rullst ai",
         "x=$(cargo rullst ai status --json) | tee out",
     ] {
         assert!(runs_removed_cli_command(runs), "{runs}");

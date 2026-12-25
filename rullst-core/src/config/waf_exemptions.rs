@@ -69,6 +69,22 @@ fn overlap(first: &str, second: &str) -> bool {
             })
 }
 
+/// Whether the router prefers `first` to `second` for every request path that
+/// is both: each segment is equal or a parameter of `second`, and one is
+/// literal in `first` alone (`/posts/new` beside `/posts/{id}`).
+fn narrower(first: &str, second: &str) -> bool {
+    first.split('/').count() == second.split('/').count()
+        && segments(first)
+            .zip(segments(second))
+            .all(|((a, a_binds), (b, b_binds))| a == b || (b_binds && (a_binds || !a.is_empty())))
+        && literals(first) > literals(second)
+}
+
+/// How many segments of `route` are literal.
+fn literals(route: &str) -> usize {
+    segments(route).filter(|(_, parameter)| !parameter).count()
+}
+
 /// Whether `name` can be listed as an exempt field: 1 to 64 ASCII letters,
 /// digits, `_` or `-`, which a form body and a JSON key spell in one way.
 fn is_field_name(name: &str) -> bool {
@@ -93,12 +109,16 @@ impl SecurityConfig {
     }
 
     /// The fields `waf_body_exempt_fields` lists for the route of the
-    /// request path `path`; none when it lists no such route.
+    /// request path `path`; none when it lists no such route. Of `/posts/new`
+    /// and `/posts/{id}` the request `/posts/new` is the first, as for the
+    /// router: validation leaves only routes that one of them narrows, so the
+    /// one with the most literal segments is unique.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn waf_exempt_fields(&self, path: &str) -> &[String] {
         self.waf_body_exempt_fields
             .iter()
-            .find(|(route, _)| route_matches(route, path))
+            .filter(|(route, _)| route_matches(route, path))
+            .max_by_key(|(route, _)| literals(route))
             .map(|(_, fields)| fields.as_slice())
             .unwrap_or_default()
     }
@@ -107,7 +127,8 @@ impl SecurityConfig {
     /// route that is not an absolute path of literal segments and `{name}`
     /// parameters or has no literal segment, a route without fields, a field
     /// name outside 1 to 64 ASCII letters, digits, `_` and `-`, a repeated
-    /// entry, and two routes that one request path can be.
+    /// entry, and two routes that one request path can be, unless both are in
+    /// `waf_body_exempt_fields` and the router prefers one of them.
     pub(super) fn validate_waf_exemptions(&self) -> Result<(), ConfigError> {
         for route in &self.waf_body_exempt_paths {
             if !is_route(route) {
@@ -140,16 +161,24 @@ impl SecurityConfig {
                 }
             }
         }
-        let routes: Vec<&String> = self
+        let routes: Vec<(&String, bool)> = self
             .waf_body_exempt_paths
             .iter()
-            .chain(self.waf_body_exempt_fields.keys())
+            .map(|route| (route, false))
+            .chain(
+                self.waf_body_exempt_fields
+                    .keys()
+                    .map(|route| (route, true)),
+            )
             .collect();
-        for (index, route) in routes.iter().enumerate() {
-            if let Some(earlier) = routes
-                .iter()
-                .take(index)
-                .find(|earlier| overlap(earlier, route))
+        for (index, (route, fields)) in routes.iter().enumerate() {
+            if let Some((earlier, _)) =
+                routes.iter().take(index).find(|(earlier, earlier_fields)| {
+                    overlap(earlier, route)
+                        && !(*fields
+                            && *earlier_fields
+                            && (narrower(earlier, route) || narrower(route, earlier)))
+                })
             {
                 return invalid(if earlier == route {
                     format!("duplicate WAF body exemption `{route}`")

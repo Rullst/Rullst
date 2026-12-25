@@ -360,12 +360,20 @@ fn no_request_path_may_have_two_exemptions() {
         error(&config(&["/profile"], &[("/profile", &["bio"])])),
         "duplicate WAF body exemption `/profile`"
     );
+    // Neither route narrows the other, so nothing says which one applies.
     assert_eq!(
         error(&config(
             &[],
-            &[("/posts/new", &["body"]), ("/posts/{id}", &["body"])]
+            &[("/posts/{id}", &["body"]), ("/posts/{slug}", &["title"])]
         )),
-        "WAF body exemptions `/posts/new` and `/posts/{id}` cover the same request paths; keep one of them"
+        "WAF body exemptions `/posts/{id}` and `/posts/{slug}` cover the same request paths; keep one of them"
+    );
+    assert_eq!(
+        error(&config(
+            &[],
+            &[("/a/b/{y}", &["body"]), ("/a/{x}/c", &["body"])]
+        )),
+        "WAF body exemptions `/a/b/{y}` and `/a/{x}/c` cover the same request paths; keep one of them"
     );
     assert_eq!(
         error(&config(
@@ -385,4 +393,51 @@ fn no_request_path_may_have_two_exemptions() {
         error(&config(&["/a", "/a"], &[("/b", &["bad name"])])),
         "waf_body_exempt_fields field `bad name` of `/b` must be 1 to 64 ASCII letters, digits, `_` or `-`"
     );
+}
+
+#[test]
+fn a_route_is_narrower_when_the_router_prefers_it() {
+    for (first, second, expected) in [
+        ("/a/b", "/a/{id}", true),
+        ("/a/{id}", "/a/b", false),
+        ("/a/b/{y}", "/a/{x}/{y}", true),
+        ("/a/b/{z}", "/a/{x}/{y}", true),
+        ("/a/{x}/c", "/a/b/{y}", false),
+        ("/a/b/{y}", "/a/{x}/c", false),
+        ("/a/{id}", "/a/{slug}", false),
+        ("/a/b", "/a/b", false),
+        ("/a/b/c", "/a/{id}", false),
+        ("/a/", "/a/{id}", false),
+        ("/z/b", "/a/{id}", false),
+    ] {
+        assert_eq!(narrower(first, second), expected, "{first} {second}");
+    }
+}
+
+#[test]
+fn the_literal_route_has_its_own_fields_beside_the_parameter_route() {
+    let config = config(
+        &[],
+        &[
+            ("/posts/{id}", &["body"]),
+            ("/posts/new", &["prompt"]),
+            ("/a/{b}/{c}", &["wide"]),
+            ("/a/b/{c}", &["narrow"]),
+            ("/a/b/c", &["exact"]),
+        ],
+    );
+    assert_eq!(config.validate(), Ok(()));
+    for (path, field) in [
+        ("/posts/new", "prompt"),
+        ("/posts/7", "body"),
+        ("/a/x/y", "wide"),
+        ("/a/b/y", "narrow"),
+        ("/a/b/c", "exact"),
+    ] {
+        assert_eq!(
+            config.waf_exempt_fields(path),
+            [field.to_string()],
+            "{path}"
+        );
+    }
 }

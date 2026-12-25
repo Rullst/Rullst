@@ -11,6 +11,8 @@ use semver::Version;
 use std::path::{Path, PathBuf};
 
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
+/// As the source rules: a larger file is not read.
+const MAX_SOURCE_BYTES: u64 = 2 * 1024 * 1024;
 const CONFIG: &str = "Rullst.toml";
 /// What `behavior = "13.1"` switches, in the migration guide.
 const GUIDE_URL: &str =
@@ -76,6 +78,33 @@ fn builds_binary(root: &Path) -> bool {
             .is_ok_and(|manifest| manifest.lines().any(|line| line.trim() == "[[bin]]"))
 }
 
+/// Whether a Rust file of the package at `root` names `Server`, whose start
+/// reads `[app] behavior`. A program that only uses `html!` or a client never
+/// reads the setting.
+fn names_server(root: &Path) -> bool {
+    walkdir::WalkDir::new(root)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(super::scan::included_entry)
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            entry.file_type().is_file()
+                && entry.path().extension().is_some_and(|value| value == "rs")
+                && entry
+                    .metadata()
+                    .is_ok_and(|metadata| metadata.len() <= MAX_SOURCE_BYTES)
+        })
+        .any(|entry| std::fs::read_to_string(entry.path()).is_ok_and(|text| has_server(&text)))
+}
+
+/// Whether `text` holds `Server` as a whole word.
+fn has_server(text: &str) -> bool {
+    let part = |character: char| character.is_alphanumeric() || character == '_';
+    text.match_indices("Server").any(|(index, word)| {
+        !text[..index].ends_with(part) && !text[index + word.len()..].starts_with(part)
+    })
+}
+
 /// The workspace root and the directory of every package, sorted.
 fn directories(root: &Path, plans: &[ManifestUpgradePlan]) -> Vec<PathBuf> {
     // A manifest that is not a package is the workspace root's own.
@@ -91,8 +120,9 @@ fn directories(root: &Path, plans: &[ManifestUpgradePlan]) -> Vec<PathBuf> {
 
 /// Reports opt-in `[app] behavior` changes for a `13.x` target minor when a
 /// `Rullst.toml` of the project selects an earlier behavior, when an
-/// application has none (it runs with the 13.0 defaults; a library has no
-/// `[app]` to set), or when one cannot be read. A package without its own
+/// application that names `Server` has none (it runs with the 13.0 defaults;
+/// a library or another program never reads `[app]`), or when one cannot be
+/// read. A package without its own
 /// `Rullst.toml` counts as 13.0 only when the project has none at all.
 pub(super) fn summary(
     root: &Path,
@@ -106,10 +136,11 @@ pub(super) fn summary(
     let mut found = Vec::new();
     let mut unreadable = Vec::new();
     let mut application = false;
-    for directory in directories(root, plans) {
+    let directories = directories(root, plans);
+    for directory in &directories {
         let shown = super::relative_report_path(root, &directory.join(CONFIG));
-        match read_config(&directory) {
-            Config::Missing => application |= builds_binary(&directory),
+        match read_config(directory) {
+            Config::Missing => application |= builds_binary(directory),
             Config::Behavior(behavior) => found.push((shown, behavior)),
             Config::Unreadable(reason) => unreadable.push((shown, reason)),
         }
@@ -119,8 +150,11 @@ pub(super) fn summary(
         .map(|(_, behavior)| *behavior)
         .min()
         .or_else(|| {
-            (found.is_empty() && unreadable.is_empty() && application)
-                .then_some(BehaviorVersion::V13_0)
+            (found.is_empty()
+                && unreadable.is_empty()
+                && application
+                && directories.iter().any(|directory| names_server(directory)))
+            .then_some(BehaviorVersion::V13_0)
         });
     if unreadable.is_empty() && current.is_none_or(|current| current >= latest) {
         return None;
