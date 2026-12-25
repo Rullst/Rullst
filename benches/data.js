@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798177817723,
+  "lastUpdate": 1798179252655,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -47967,6 +47967,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1307,
             "range": "± 25",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9480afd93779b5c5ce5456eea91968b5d1a85a99",
+          "message": "fix(core): name unknown settings, end unread event streams and send Retry-After (#1158)\n\n* feat(core): name unknown keys of [database] and [security] at start-up and in doctor\n\nRead by the same helper as the [server] keys. A warning, never an error.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): end a server-sent event stream at max_lifetime when its client does not read\n\nThe connection knows the end of the stream it sends and closes when a write\nis still waiting then, with and without [server] limits.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* feat(security): send Retry-After with the 429 of the rate limiters\n\nCore: the seconds until the key's bucket holds a token. Security: until the\nwindow that refused the request ends. Left out where no state tells.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): log unmatched paths beside static/ and warn when a honeypot misses them\n\nThe /static mount answers them when the application has no fallback. It now\nwrites their access-log line, and Server names a HoneypotLayer that does not\nsee them. Also adds the 13.1.0 migration notes of the previous commits.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(core): cover the vectored-write answer of a wrapped connection\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(cli): use the plural in the doctor text about several unknown keys\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(core): check that a starting server names unknown Rullst.toml keys\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(core): say which connections close at a stream's max_lifetime\n\nOne still waiting to write, so also a client slower than the stream. Notes\nthat an upgraded connection no longer downcasts to TokioIo<TcpStream>.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): warn only about honeypot trap paths that are missed\n\nHoneypotLayer hands Core its trap paths; Server asks the router for each one\nand names the first that only the /static mount would answer.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): let the router decide which honeypot traps below /static are missed\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): import ServerConfig only where the server exists\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* chore(ci): raise the binary size budget of the API and Blank starters\n\nMeasured 8.82 and 8.80 MB; 13.1 had used up the limits of November.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T03:01:58-03:00",
+          "tree_id": "d2592c50f7fd2329022ac0522a3251ff7eced1f1",
+          "url": "https://github.com/Rullst/Rullst/commit/9480afd93779b5c5ce5456eea91968b5d1a85a99"
+        },
+        "date": 1798179248021,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 418,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 554,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 138,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 842,
+            "range": "± 42",
             "unit": "ns/iter"
           }
         ]
