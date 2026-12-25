@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798185520398,
+  "lastUpdate": 1798187375577,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Core Primitives Benchmark": [
@@ -51445,6 +51445,78 @@ window.BENCHMARK_DATA = {
             "name": "generate_csrf_token_32_chars",
             "value": 102,
             "range": "± 2",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "18d4a925df3a5a8c861a440d4206e9cbb57c1200",
+          "message": "fix(core): leave identifiers alone and hide long digit runs when masking (#1164)\n\n* fix(core): keep the digits of identifiers when masking card numbers\n\nPII masking read long digit runs inside UUIDs, hexadecimal tokens, signed\nURLs, hashed file names and SVG paths as card numbers. An identifier now ends\na run: it is left unchanged and the digits beside it are masked on their own.\nEvery other run of 13 or more digits is masked as before, with no check digit\ntest, because phone, bank and national numbers rely on it. The Luhn check only\ndecides for hexadecimal keys too short to be recognized by their shape.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): mask a card number with another number beside it in full\n\nA digit run longer than 19 digits kept its digits up to the last 19 visible,\nso a card number followed by a date or by another card stayed partly readable.\nEvery run from 13 digits on now keeps only its last four. The Kani proof of\nthe mask count states the new bound.\n\nReading short hexadecimal keys costs less: the check sums of all card lengths\ncome from one pass, without allocating, and a run inside a key is read once.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(core): cover a digit run that leaves a short key\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): narrow which identifiers the card masking leaves alone\n\nDrop the check digit rule for short hexadecimal keys and all-digit asset\nnames, so numbers with letters beside them stay masked. SVG path data needs\nthe two numbers of its first point and nothing but path data around it; its\ndecimals may have any length. Read quote entities that are escaped more than\nonce, so masking an escaped page equals escaping the masked text.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(security): correct how to keep a page out of the PII masking\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): end the card masking loops whatever a token holds\n\nThe scan of a digit run always moves ahead, and the escapes before an\nattribute are counted instead of taken off one by one. The results are the\nsame. Tests cover the last number of a path and a command behind a run.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(changelog): name the masking page without a relative link\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T05:16:51-03:00",
+          "tree_id": "cb532f38853284f68937779acb44d26549c99387",
+          "url": "https://github.com/Rullst/Rullst/commit/18d4a925df3a5a8c861a440d4206e9cbb57c1200"
+        },
+        "date": 1798187374430,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_escape/clean_input_no_escape",
+            "value": 21,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/malicious_input_full_escape",
+            "value": 153,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_escape/realistic_partial_escape",
+            "value": 49,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/email_field",
+            "value": 236,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/credit_card_field",
+            "value": 192,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/phone_field",
+            "value": 33,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "mask_pii/safe_field_no_pii",
+            "value": 23,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "generate_csrf_token_32_chars",
+            "value": 110,
+            "range": "± 1",
             "unit": "ns/iter"
           }
         ]
