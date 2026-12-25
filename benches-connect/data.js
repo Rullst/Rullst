@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798181968993,
+  "lastUpdate": 1798185668940,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -20305,6 +20305,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 482,
             "range": "± 7",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "38aaf315360c10f2822575a6d97f6281d25eedc3",
+          "message": "fix(core): accept phrases with a plus sign and read a lone percent once (#1163)\n\n* perf(core): read a text once when a percent sign decodes nothing\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): accept a plus sign between words that no database can run\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* docs(security): state how the WAF rules read a plus sign\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* fix(core): read one more keyword of the WAF prose rule without conclusions\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* test(core): keep the crafted WAF benchmark bodies on the second decoding pass\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-25T04:39:11-03:00",
+          "tree_id": "8adf73d617b593476e72c3d657c2c24076b58ac0",
+          "url": "https://github.com/Rullst/Rullst/commit/38aaf315360c10f2822575a6d97f6281d25eedc3"
+        },
+        "date": 1798185667379,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 383,
+            "range": "± 4",
             "unit": "ns/iter"
           }
         ]
