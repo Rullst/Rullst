@@ -1,9 +1,11 @@
 # v13 delivery plan and evidence
 
-**13.1.0 prepared on December 26, 2026.** The release-preparation pull request
-sets all twenty packages of the release order to `13.1.0`; the coordinator
-records the tag, the exact-SHA admission and the release run here after
-publication. It is the first stable 13.1 release: `13.1.0-rc.2` with the fixes
+**13.1.0 published on December 26, 2026.** All twenty packages were published
+from tag `v13.1.0` at `080a5693`
+([release run 51931805533](https://github.com/Rullst/Rullst/actions/runs/51931805533))
+after the 23 required workflows passed on that exact commit. The
+`fuzz_message_serde` job, whose hosted runner lost contact, was run again in
+full. It is the first stable 13.1 release: `13.1.0-rc.2` with the fixes
 listed in [#1155](https://github.com/Rullst/Rullst/issues/1155). The
 [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1310---2026-12-26)
 lists every change and the known limitations.
