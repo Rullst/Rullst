@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798214724039,
+  "lastUpdate": 1798284108709,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Security Benchmark": [
@@ -34350,6 +34350,60 @@ window.BENCHMARK_DATA = {
           {
             "name": "rbac_guard/authorize_role",
             "value": 13,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_owner_or_role",
+            "value": 10,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "vault_secret/vault_secret_new_and_drop",
+            "value": 11,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e2221b59c7becb5ce31831dc8e642872dd49bf4b",
+          "message": "chore(release): record 13.1.0 and build the site with it (#1171)\n\n* chore(release): record 13.1.0 publication\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* chore(site): build the site with 13.1.0\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T08:03:37-03:00",
+          "tree_id": "36735c6512346aad2bdb0bfb31e3ac7c752cb2e7",
+          "url": "https://github.com/Rullst/Rullst/commit/e2221b59c7becb5ce31831dc8e642872dd49bf4b"
+        },
+        "date": 1798284107787,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "html_sanitizer/sanitize_html_xss",
+            "value": 8390,
+            "range": "± 266",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_sanitizer/sanitize_text_escape",
+            "value": 483,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "rbac_guard/authorize_role",
+            "value": 12,
             "range": "± 0",
             "unit": "ns/iter"
           },
