@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798214876244,
+  "lastUpdate": 1798284257610,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Capital Benchmark": [
@@ -25836,6 +25836,48 @@ window.BENCHMARK_DATA = {
           {
             "name": "capital_subscription/status_as_str",
             "value": 6,
+            "range": "± 0",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e2221b59c7becb5ce31831dc8e642872dd49bf4b",
+          "message": "chore(release): record 13.1.0 and build the site with it (#1171)\n\n* chore(release): record 13.1.0 publication\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n* chore(site): build the site with 13.1.0\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-26T08:03:37-03:00",
+          "tree_id": "36735c6512346aad2bdb0bfb31e3ac7c752cb2e7",
+          "url": "https://github.com/Rullst/Rullst/commit/e2221b59c7becb5ce31831dc8e642872dd49bf4b"
+        },
+        "date": 1798284256686,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "capital_subscription/parse_status_active",
+            "value": 12,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/parse_status_past_due",
+            "value": 14,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "capital_subscription/status_as_str",
+            "value": 5,
             "range": "± 0",
             "unit": "ns/iter"
           }
