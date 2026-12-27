@@ -32,8 +32,8 @@ const APPLICATIONS: [Application; 5] = [
         name: "Capoeira Vene",
         href: "https://capoeira.vene.win/",
         href_pt: None,
-        en: "Capoeira classes in Fortaleza, Ceará, booked through WhatsApp or the site.",
-        pt: "Aulas de capoeira em Fortaleza, Ceará, marcadas pelo WhatsApp ou pelo site.",
+        en: "Capoeira classes in Santo André, São Paulo, booked through WhatsApp or the site.",
+        pt: "Aulas de capoeira em Santo André, São Paulo, marcadas pelo WhatsApp ou pelo site.",
     },
     Application {
         name: "vene.win",
