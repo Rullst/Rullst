@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798283982773,
+  "lastUpdate": 1798373282651,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Connect Benchmark": [
@@ -20605,6 +20605,36 @@ window.BENCHMARK_DATA = {
             "name": "github_provider_creation",
             "value": 386,
             "range": "± 4",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d4d25d6519948575443142e858c2a4a28df05a2f",
+          "message": "docs(site): update the city of the capoeira classes (#1172)\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-27T08:49:55-03:00",
+          "tree_id": "6a1b76c57ed295e86ffc0d6a4f428d546fa42ec0",
+          "url": "https://github.com/Rullst/Rullst/commit/d4d25d6519948575443142e858c2a4a28df05a2f"
+        },
+        "date": 1798373281688,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "github_provider_creation",
+            "value": 388,
+            "range": "± 5",
             "unit": "ns/iter"
           }
         ]
