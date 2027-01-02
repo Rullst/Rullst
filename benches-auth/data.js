@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798870987265,
+  "lastUpdate": 1798875195821,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -33658,6 +33658,54 @@ window.BENCHMARK_DATA = {
           {
             "name": "make_login_cookie",
             "value": 1977,
+            "range": "± 8",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "165d26e68d85f5777ea403c3479aa7443a7d0f32",
+          "message": "fix(cli): keep a removed price with a full allowlist and complete the 13.1.1 notes (#1191)\n\n* fix(cli): keep a removed price with a full allowlist and complete the 13.1.1 notes\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01EL2eyaannirL4xDnLByP5r\n\n* test(cli): verify a prepared project with an empty Cargo cache\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01EL2eyaannirL4xDnLByP5r\n\n---------\n\nCo-authored-by: Claude <noreply@anthropic.com>",
+          "timestamp": "2027-01-02T07:17:22Z",
+          "tree_id": "139ac67be50b9e205329d1ce84eec4c3689c1bd0",
+          "url": "https://github.com/Rullst/Rullst/commit/165d26e68d85f5777ea403c3479aa7443a7d0f32"
+        },
+        "date": 1798875195183,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 726,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 570,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1305,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 1947,
             "range": "± 8",
             "unit": "ns/iter"
           }
