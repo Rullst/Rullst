@@ -17,7 +17,9 @@ limits of each capability, and [`CHANGELOG.md`](CHANGELOG.md) what shipped.
   passes ([#934](https://github.com/Rullst/Rullst/issues/934#issuecomment-7770203047)), on 25 December 2026.
   Stable **`13.1.0`**, rc.2 with the fixes listed in
   [#1155](https://github.com/Rullst/Rullst/issues/1155), was published on 26 December 2026.
-- **Next:** 13.2, a compatible minor, planned in
+- **Next:** 13.1.1, a patch release with fixes and tool updates, planned in
+  [#1184](https://github.com/Rullst/Rullst/issues/1184); then 13.2, a compatible
+  minor without a date, planned in
   [#1170](https://github.com/Rullst/Rullst/issues/1170). v12 reached end of life on 16 October 2026 (12.3.0).
 - **Rule:** additive work in 13.x minors, breaking changes avoided, no v14 by
   choice ([release rule](#release-rule)).
