@@ -92,6 +92,14 @@ async fn is_accepted_again(app: &Router, event: &str) -> bool {
 /// which the release waiting for that entry has locked. The transaction has
 /// written more, so InnoDB rolls the release back.
 async fn a_deadlocked_release_is_repeated(store: &SqlWebhookReplayStore, pool: &AnyPool) {
+    // `cancelled_calls` leaves thousands of claims, as many as the machine is
+    // fast. `fetch_one` below reads one row, so with more rows than the
+    // connection buffers hold the server never locks the last entry, this
+    // delivery's, and the release has nothing to wait for.
+    sqlx::query("DELETE FROM rullst_webhook_replay_claims")
+        .execute(pool)
+        .await
+        .expect("earlier claims");
     let other: Arc<tokio::sync::Mutex<Option<Transaction<'static, Any>>>> = Arc::default();
     let app = {
         let (other, pool) = (Arc::clone(&other), pool.clone());
