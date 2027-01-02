@@ -42,6 +42,18 @@ pub(super) fn select_claim_to_release_sql(backend: SqlQuotaBackend) -> &'static 
     }
 }
 
+/// The statement that starts a release on SQLite: it takes the write lock and
+/// changes nothing. A transaction that reads first has to turn its read lock
+/// into the write lock, which SQLite refuses at once, without the busy
+/// timeout, while another connection writes. The other databases lock the row
+/// or need no lock.
+pub(super) fn take_write_lock_sql(backend: SqlQuotaBackend) -> Option<&'static str> {
+    match backend {
+        SqlQuotaBackend::Sqlite => Some(SQLITE_TAKE_WRITE_LOCK),
+        _ => None,
+    }
+}
+
 pub(super) fn update_counter_sql(backend: SqlQuotaBackend) -> &'static str {
     match backend {
         SqlQuotaBackend::Postgres => POSTGRES_UPDATE_COUNTER,
@@ -92,6 +104,7 @@ const SQLITE_CLAIMS: &str = "CREATE TABLE IF NOT EXISTS rullst_capital_quota_cla
 
 const POSTGRES_INSERT_CLAIM: &str = "INSERT INTO rullst_capital_quota_claims (subject_kind, subject_id, feature, event_key, units, limit_at_claim, used_after, claim_token) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (subject_kind, subject_id, feature, event_key) DO NOTHING";
 const SQLITE_INSERT_CLAIM: &str = "INSERT INTO rullst_capital_quota_claims (subject_kind, subject_id, feature, event_key, units, limit_at_claim, used_after, claim_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (subject_kind, subject_id, feature, event_key) DO NOTHING";
+const SQLITE_TAKE_WRITE_LOCK: &str = "UPDATE rullst_capital_quota_claims SET units = units WHERE subject_kind = ? AND subject_id = ? AND feature = ? AND event_key = ?";
 const POSTGRES_INSERT_COUNTER: &str = "INSERT INTO rullst_capital_quota_counters (subject_kind, subject_id, feature, used_units) VALUES ($1, $2, $3, $4) ON CONFLICT (subject_kind, subject_id, feature) DO NOTHING";
 const SQLITE_INSERT_COUNTER: &str = "INSERT INTO rullst_capital_quota_counters (subject_kind, subject_id, feature, used_units) VALUES (?, ?, ?, ?) ON CONFLICT (subject_kind, subject_id, feature) DO NOTHING";
 
