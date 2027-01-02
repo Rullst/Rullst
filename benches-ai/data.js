@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798857144299,
+  "lastUpdate": 1798859232849,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -30299,6 +30299,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 391,
             "range": "± 1",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "af067124c5199fdb93ce51b5be55f71c66cfb707",
+          "message": "fix(capital): give quota units back when SQLite releases run at once (#1186)\n\nClaude-Session: https://claude.ai/code/session_01EL2eyaannirL4xDnLByP5r\n\nCo-authored-by: Claude <noreply@anthropic.com>",
+          "timestamp": "2027-01-02T02:46:46Z",
+          "tree_id": "889b296cf1f30861f197f72e922619352b4064ba",
+          "url": "https://github.com/Rullst/Rullst/commit/af067124c5199fdb93ce51b5be55f71c66cfb707"
+        },
+        "date": 1798859231773,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 1512,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 279,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 2,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 519,
+            "range": "± 45",
             "unit": "ns/iter"
           }
         ]
