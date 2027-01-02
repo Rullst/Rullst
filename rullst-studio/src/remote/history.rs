@@ -76,8 +76,9 @@ impl Sample {
             };
         };
         let window = &document.http.window;
-        let error_rate_percent = (window.requests > 0)
-            .then(|| window.status.server_error as f64 * 100.0 / window.requests as f64);
+        // A window without requests divides by zero, which `finite` drops.
+        let error_rate_percent =
+            finite(window.status.server_error as f64 * 100.0 / window.requests as f64);
         let pending = document
             .queues
             .iter()
@@ -94,7 +95,7 @@ impl Sample {
             reachable: true,
             requests_per_second: finite(window.requests_per_second),
             window_requests: Some(window.requests),
-            error_rate_percent: error_rate_percent.and_then(finite),
+            error_rate_percent,
             p95_ms: window.latency_ms.and_then(|latency| finite(latency.p95)),
             p99_ms: window.latency_ms.and_then(|latency| finite(latency.p99)),
             queue_pending: pending.filter(|_| has_queues),

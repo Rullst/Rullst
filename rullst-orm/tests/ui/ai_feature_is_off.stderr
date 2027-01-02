@@ -16,6 +16,7 @@ error[E0599]: no method named `save_with_embedding` found for struct `Article` i
 help: there is a method `save_to_redis` with a similar name, but with different arguments
   --> src/missing_feature.rs
    |
+   |   pub trait EnableTheRedisFeatureOfRullstOrm {
    | /     fn save_to_redis(&self)
    | |     where
    | |         for<'a> FeatureIsOff: RedisIsOn<'a>,

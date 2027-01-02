@@ -47,7 +47,7 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
         with:
-          toolchain: 1.100.1
+          toolchain: 1.101.0
 
       - name: Test signed OTA and the IoT encoders
         run: cargo test -p rullst-iot --all-features -- --nocapture
