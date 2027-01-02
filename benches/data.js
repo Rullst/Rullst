@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798874534102,
+  "lastUpdate": 1798894057555,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -49099,6 +49099,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 897,
             "range": "± 4",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a96b1a544ca9a0ae4ee3b6a2348ec75800fd4aec",
+          "message": "chore(release): prepare 13.1.1 (#1192)\n\nVersions, pins, lock files, changelog and documentation of patch release 13.1.1.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01EL2eyaannirL4xDnLByP5r",
+          "timestamp": "2027-01-02T12:34:05Z",
+          "tree_id": "be1872a9d703366d727727df30facf66cd2ba1bc",
+          "url": "https://github.com/Rullst/Rullst/commit/a96b1a544ca9a0ae4ee3b6a2348ec75800fd4aec"
+        },
+        "date": 1798894050922,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 404,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 576,
+            "range": "± 46",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 0,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 160,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 854,
+            "range": "± 71",
             "unit": "ns/iter"
           }
         ]
