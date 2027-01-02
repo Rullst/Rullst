@@ -60,6 +60,61 @@ assuming expiry alone is sufficient.
 
 ---
 
+## Step 3: Register each write route
+
+The layer above is enough for `GET`. `Server` refuses a `POST`, `PUT`, `PATCH`
+or `DELETE` without a CSRF token before the layer runs, also one with a valid
+JWT: an API client receives `403`. Register the exact method and path as a
+machine endpoint instead of turning CSRF off. Add a verifier to
+`src/middlewares/jwt_middleware.rs`, where it can use the generated checks:
+
+```rust,ignore
+/// Accepts the write routes of `machine_endpoints()` that send a valid JWT.
+pub struct JwtVerifier;
+
+#[rullst::async_trait]
+impl rullst::security::MachineRequestVerifier for JwtVerifier {
+    async fn verify(
+        &self,
+        mut request: Request,
+    ) -> Result<Request, rullst::security::MachineEndpointError> {
+        let unauthorized = || rullst::security::MachineEndpointError::Unauthorized;
+        let config = JwtConfig::from_env().map_err(|_| unauthorized())?;
+        let key = DecodingKey::from_secret(config.secret.as_bytes()).map_err(|_| unauthorized())?;
+        let token = request
+            .headers()
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.strip_prefix("Bearer "))
+            .ok_or_else(unauthorized)?;
+        let claims = decode::<Claims>(token, &key, &config.validation())
+            .map_err(|_| unauthorized())?
+            .claims;
+        request.extensions_mut().insert(claims);
+        Ok(request)
+    }
+}
+```
+
+Then name each write route in `src/main.rs`. The API starter already has a
+`machine_endpoints()` function to add them to:
+
+```rust,ignore
+MachineEndpointPolicy::new(vec![MachineEndpoint::verified_bearer(
+    Method::POST,
+    "/orders",
+    middlewares::jwt_middleware::JwtVerifier,
+)?])
+
+// Server::new(router()).with_machine_endpoints(machine_endpoints()?)
+```
+
+Keep the layer on these routes too: a route left out of the list then still
+requires a valid token. A registered route refuses a request that carries
+cookies, so a browser session cannot use it.
+
+---
+
 ## Choosing deliberately
 
 - An `HttpOnly`, `Secure`, appropriately `SameSite` cookie reduces direct token

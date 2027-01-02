@@ -1458,6 +1458,12 @@ consumer does not establish worldwide legal compliance or verify age.
 ### `cargo rullst make:jwt`
 Injects a pre-configured boilerplate Middleware into your project for strict JWT Authentication (verifying Bearer tokens in the `Authorization` header).
 
+It reads `JWT_SECRET`, `JWT_ISSUER` and `JWT_AUDIENCE` from the process
+environment; a value only in `.env` is not seen. `Server` refuses a `POST`,
+`PUT`, `PATCH` or `DELETE` without a CSRF token, also one with a valid JWT,
+until its exact path is registered with `MachineEndpoint::verified_bearer`.
+[Tutorial 12](tutorials/12-jwt-and-session-auth.md) shows both.
+
 ### `cargo rullst make:cors`
 Generates and configures full CORS (Cross-Origin Resource Sharing) options in your project with recommended security defaults (blocking unused methods, restricting origins).
 
@@ -1625,6 +1631,8 @@ Object names, the image reference and the ingress host use the `[package]`
 name as a lowercase RFC 1123 label: characters other than letters and digits
 become `-` (`my_app` becomes `my-app`), and the label is capped at 55
 characters so suffixed names such as `<name>-service` stay valid.
+The manifests start two replicas without a volume. For a SQLite project the
+command warns: each replica would keep its own database and lose it on restart.
 
 ### `cargo rullst make:scalar`
 Scaffolds a Scalar API Documentation controller at
@@ -1859,7 +1867,10 @@ reset command runs first:
 cargo run -- admin:mfa-reset member@example.com   # or ./my-app admin:mfa-reset ...
 ```
 
-It removes the account's factor and the codes counted against it, signs out
+Turning two-step verification on asks for the signed-in session, not for the
+password again, and a password reset by e-mail does not remove the factor. An
+owner locked out that way also needs this command. It removes the account's
+factor and the codes counted against it, signs out
 every session and exits (0 done, 1
 failed, 2 wrong usage); no route reaches it. Whatever it could not wire (a
 router or sign-in handler it does not recognize, a custom `main`) is printed
@@ -2038,8 +2049,12 @@ verifier and, for OpenID Connect providers, the ID token and its nonce, then:
   `src/controllers/oauth/mod.rs`), because registration does not prove that
   whoever registered the address owns it. `LinkAndResetPassword` links it
   instead, removes the account's password and signs out every device in the
-  same transaction. The policy applies to every provider, including a second
-  provider of an account that signed in with the first.
+  same transaction; since 13.1.1 only when the stored address is exactly the
+  verified one. The policy applies to every provider, including a second
+  provider of an account that signed in with the first. A two-step verification
+  factor stays on the linked account, also one set by whoever registered the
+  address first; `admin:mfa-reset <email>` removes it after you checked who the
+  owner is.
 
 What counts as the subject and as a verified email differs per provider:
 

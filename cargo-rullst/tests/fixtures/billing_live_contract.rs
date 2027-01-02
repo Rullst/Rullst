@@ -59,7 +59,8 @@ impl Gateway for Fake {
         Ok(self.0.checkout_keys.lock().unwrap().contains(request.idempotency_key())
             .then(|| Self::checkout(request, self.0.complete.load(Ordering::SeqCst))))
     }
-    async fn retrieve_subscription(&self, request: &StripeSubscriptionLookup, _: &std::collections::HashSet<String>) -> Result<Subscription> {
+    async fn retrieve_subscription(&self, request: &StripeSubscriptionLookup, prices: &std::collections::HashSet<String>) -> Result<Subscription> {
+        if !prices.contains(request.price_id()) { return Err(UNAVAILABLE); }
         let canceled = self.0.canceled.load(Ordering::SeqCst);
         if self.0.pause_read.swap(false, Ordering::SeqCst) {
             self.0.entered.notify_one(); self.0.resume.notified().await;
@@ -190,6 +191,25 @@ async fn durable_live_billing_contract() {
     assert_eq!(load(100).await.entitlement.unwrap().status, "active");
     process(&fake, notice(&load(100).await, "evt_current_cancel", false)).await.unwrap();
     assert_eq!(load(100).await.entitlement.unwrap().status, "canceled");
+
+    // A price removed from the allowlist still reconciles for its subscriber,
+    // who can then buy a current plan; nobody can buy the removed one.
+    let mut current = self::config();
+    current.allowed_plan_ids.remove("price_other");
+    let subscriber = BillingIdentity { owner_id: 102, email: "subscriber@example.com".into() };
+    fake.0.complete.store(false, Ordering::SeqCst);
+    fake.0.canceled.store(false, Ordering::SeqCst);
+    checkout_with(&config, &subscriber, "price_other", &fake).await.unwrap();
+    fake.0.complete.store(true, Ordering::SeqCst);
+    for (event, canceled, status) in [("evt_removed_paid", false, "active"), ("evt_removed_end", true, "canceled")] {
+        fake.0.canceled.store(canceled, Ordering::SeqCst);
+        let received = notice(&load(102).await, event, false);
+        events::process(&current, &fake, "acct_contract:test", "acct_contract", false, received).await.unwrap();
+        assert_eq!(load(102).await.entitlement.unwrap().status, status);
+    }
+    fake.0.complete.store(false, Ordering::SeqCst);
+    assert_eq!(checkout_with(&current, &subscriber, "price_other", &fake).await, Err(StatusCode::BAD_REQUEST));
+    checkout_with(&current, &subscriber, "price_pro", &fake).await.unwrap();
 
     // An old unknown attempt uses read-only recovery, never a fresh POST.
     let original = load(101).await; let mut old = original.clone();

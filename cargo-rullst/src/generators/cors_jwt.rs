@@ -370,6 +370,16 @@ pub fn create_jwt_middleware() -> Result<(), Box<dyn std::error::Error>> {
     );
     println!("{}", "  2. Read the claims in a handler:".cyan());
     println!("{}", "     pub async fn my_endpoint(rullst::extract::Extension(claims): rullst::extract::Extension<Claims>) -> impl IntoResponse".cyan());
+    println!(
+        "{}",
+        "  3. Set JWT_SECRET, JWT_ISSUER and JWT_AUDIENCE in the process environment (.env is not read)."
+            .cyan()
+    );
+    println!(
+        "{}",
+        "  4. A POST, PUT, PATCH or DELETE also needs MachineEndpoint::verified_bearer, or the server answers 403: https://rullst.github.io/Rullst/book/tutorials/12-jwt-and-session-auth.html"
+            .cyan()
+    );
 
     Ok(())
 }

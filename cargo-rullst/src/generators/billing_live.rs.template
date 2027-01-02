@@ -225,12 +225,25 @@ fn apply_checkout(state: &mut State, snapshot: &gateway::Checkout) -> Result<()>
     attempt.closed = snapshot.status() == "expired";
     Ok(())
 }
+/// Prices accepted when reading an existing subscription: the allowlist plus the
+/// ones this owner already bought, so a retired price still renews and cancels.
+/// A new checkout accepts the allowlist alone.
+fn known_prices(config: &BillingConfig, state: &State) -> std::collections::HashSet<String> {
+    let mut prices = config.allowed_plan_ids.clone();
+    let owned = state.attempt.iter().map(|attempt| &attempt.price)
+        .chain(state.entitlement.iter().map(|entitlement| &entitlement.price));
+    for price in owned {
+        // Stripe reads accept at most 64 prices.
+        if prices.len() < 64 { prices.insert(price.clone()); }
+    }
+    prices
+}
 async fn refresh_subscription(config: &BillingConfig, provider: &impl Gateway, mode: bool, state: &mut State) -> Result<()> {
     let attempt = state.attempt.as_ref().ok_or(CONFLICT)?;
     let Some(id) = &attempt.subscription else { return Ok(()); };
     let lookup = StripeSubscriptionLookup::new(id, state.customer.as_deref().ok_or(CONFLICT)?,
         &state.reference, &attempt.price, mode).map_err(|_| UNAVAILABLE)?;
-    let snapshot = provider.retrieve_subscription(&lookup, &config.allowed_plan_ids).await.map_err(|_| UNAVAILABLE)?;
+    let snapshot = provider.retrieve_subscription(&lookup, &known_prices(config, state)).await.map_err(|_| UNAVAILABLE)?;
     let subscription = snapshot.subscription();
     state.entitlement = Some(Entitlement { subscription: subscription.subscription_id.clone(),
         price: subscription.plan_id.clone(), status: snapshot.provider_status().into(), ends_at: subscription.ends_at });

@@ -439,3 +439,19 @@ fn a_callback_joins_the_signed_paths_and_keeps_every_comment() {
         );
     }
 }
+
+#[test]
+fn only_the_exact_verified_address_is_linked() {
+    let (_temporary, root) = starter(crate::blueprints::SAAS_BLUEPRINT_ID, false, "MySQL");
+    installed(&root);
+    let flow = read(&root, "src/controllers/oauth/mod.rs");
+    let refusal = flow
+        .find("|| normalize_email(&existing.email) != email")
+        .unwrap();
+    assert!(
+        refusal
+            < flow
+                .find("link_existing(provider, subject, existing.id)")
+                .unwrap()
+    );
+}
