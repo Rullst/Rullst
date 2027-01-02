@@ -41,6 +41,8 @@ pub(crate) struct Facts {
     pub moved: Option<crate::blueprints::MovedBlueprint>,
     /// A `make:*` command stopped on the project's older `rullst` pin.
     pub older_pin: Option<crate::generators::pin_check::OlderRullstPin>,
+    /// The project's locked `rullst` version, when this CLI is older.
+    pub newer_project: Option<String>,
 }
 
 impl Facts {
@@ -418,6 +420,18 @@ pub(crate) fn classify(facts: &Facts) -> Friendly {
         Some(command) => format!("`cargo rullst {command}` failed"),
         None => "Command failed".to_string(),
     };
+    // An older CLI does not know the project's newer files and settings.
+    if let Some(version) = &facts.newer_project {
+        return Friendly::new(title, facts)
+            .fix(format!(
+                "This CLI is {} and the project uses Rullst {version}. Install the matching \
+                 CLI: `{}`. If the command still fails, run it again with -v for the \
+                 underlying causes.",
+                env!("CARGO_PKG_VERSION"),
+                crate::generators::pin_check::install_command(version)
+            ))
+            .docs(ERRORS_DOCS);
+    }
     Friendly::new(title, facts)
         .fix("Run it again with -v for the underlying causes; `cargo rullst doctor` checks your setup.")
         .docs(ERRORS_DOCS)

@@ -4,6 +4,7 @@
 use super::context::{DotEnv, ProjectContext, Source, Vars, lookup};
 use super::probe;
 use super::report::Check;
+use crate::generators::pin_check;
 use crate::ui::home::{display_safe, rullst_requirement};
 use rullst_core::config::RullstConfig;
 use std::path::Path;
@@ -134,17 +135,38 @@ pub(crate) fn project_checks(project: &ProjectContext) -> Vec<Check> {
         .as_ref()
         .map(|root| format!(" (root {root})"))
         .unwrap_or_default();
+    let requirement = rullst_requirement(&project.manifest);
     vec![
         Check::pass(
             "project.detected",
             "Rullst project",
             format!("{}{location}", project.name),
         ),
-        version_check(
-            rullst_requirement(&project.manifest).as_deref(),
+        newer_lock_check(
+            requirement.as_deref(),
+            pin_check::locked_for(&project.root),
             env!("CARGO_PKG_VERSION"),
-        ),
+        )
+        .unwrap_or_else(|| version_check(requirement.as_deref(), env!("CARGO_PKG_VERSION"))),
     ]
+}
+
+/// A warning when this CLI is older than the project's locked Rullst version.
+fn newer_lock_check(
+    requirement: Option<&str>,
+    locked: Option<String>,
+    cli_version: &str,
+) -> Option<Check> {
+    let locked = pin_check::newer_lock(requirement, locked, cli_version)?;
+    Some(Check::warn(
+        "project.rullst_version",
+        "Rullst version",
+        format!("project uses rullst {locked} (Cargo.lock), newer than this CLI ({cli_version})"),
+        format!(
+            "Install the matching CLI: {}",
+            pin_check::install_command(&locked)
+        ),
+    ))
 }
 
 fn env_file_check(project: &ProjectContext) -> Check {

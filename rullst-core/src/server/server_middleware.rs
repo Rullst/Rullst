@@ -144,11 +144,16 @@ pub async fn zstd_static_middleware(
     req: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
-    zstd_static_from(std::path::Path::new("."), req, next).await
+    // The inner service may know no `.br` files.
+    zstd_static_from(std::path::Path::new("."), false, req, next).await
 }
 
+/// [`zstd_static_middleware`] for the files of `root/static`. With
+/// `serves_brotli`, the inner service answers with the `.br` file of a request
+/// that accepts one, so it gets the request when that file is the smaller one.
 pub(crate) async fn zstd_static_from(
     root: &std::path::Path,
+    serves_brotli: bool,
     mut req: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
@@ -164,10 +169,15 @@ pub(crate) async fn zstd_static_from(
         return next.run(req).await;
     };
     let compressed = root.join("static").join(format!("{relative}.zst"));
-    let exists = tokio::fs::metadata(&compressed)
-        .await
-        .is_ok_and(|metadata| metadata.is_file());
-    if !exists {
+    let Some(size) = file_size(&compressed).await else {
+        return next.run(req).await;
+    };
+    if serves_brotli
+        && quality(req.headers(), "br") >= quality(req.headers(), "zstd")
+        && file_size(&root.join("static").join(format!("{relative}.br")))
+            .await
+            .is_some_and(|brotli| brotli < size)
+    {
         return next.run(req).await;
     }
     let Ok(uri) = format!("/static/{relative}.zst").parse::<axum::http::Uri>() else {
@@ -189,6 +199,11 @@ pub(crate) async fn zstd_static_from(
         axum::http::header::HeaderValue::from_static(mime_type),
     );
     response
+}
+
+async fn file_size(path: &std::path::Path) -> Option<u64> {
+    let metadata = tokio::fs::metadata(path).await.ok()?;
+    metadata.is_file().then_some(metadata.len())
 }
 
 /// The `Content-Type` restored on a `.zst` variant of `relative`, or `None`
@@ -231,16 +246,22 @@ pub(crate) fn static_asset_path(path: &str) -> Option<&str> {
 
 /// Whether `Accept-Encoding` lists `zstd` with a quality above zero.
 pub(crate) fn accepts_zstd(headers: &axum::http::HeaderMap) -> bool {
+    quality(headers, "zstd").is_some()
+}
+
+/// The quality `Accept-Encoding` gives `coding`; `None` when it is not listed
+/// or refused.
+fn quality(headers: &axum::http::HeaderMap, coding: &str) -> Option<f32> {
     headers
         .get_all(axum::http::header::ACCEPT_ENCODING)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(','))
-        .any(|item| {
+        .find_map(|item| {
             let mut parts = item.split(';');
-            let coding = parts.next().unwrap_or("").trim();
-            if !coding.eq_ignore_ascii_case("zstd") {
-                return false;
+            let listed = parts.next().unwrap_or("").trim();
+            if !listed.eq_ignore_ascii_case(coding) {
+                return None;
             }
             let quality = parts.find_map(|param| {
                 let (name, value) = param.split_once('=')?;
@@ -249,9 +270,8 @@ pub(crate) fn accepts_zstd(headers: &axum::http::HeaderMap) -> bool {
                     .then(|| value.trim().parse::<f32>().ok())
             });
             match quality {
-                None => true,
-                Some(Some(q)) => q > 0.0 && q <= 1.0,
-                Some(None) => false,
+                None => Some(1.0),
+                Some(q) => q.filter(|q| *q > 0.0 && *q <= 1.0),
             }
         })
 }
@@ -362,6 +382,9 @@ mod tests {
         std::fs::write(root.join("static/app.js"), "plain").unwrap();
         std::fs::write(root.join("static/app.js.zst"), "compressed").unwrap();
 
+        // A smaller `.br` the inner service would not serve changes nothing.
+        std::fs::write(root.join("static/app.js.br"), "br").unwrap();
+
         let layer_root = root.clone();
         let router = axum::Router::new()
             .nest_service(
@@ -370,10 +393,10 @@ mod tests {
             )
             .layer(axum::middleware::from_fn(move |req, next| {
                 let root = layer_root.clone();
-                async move { zstd_static_from(&root, req, next).await }
+                async move { zstd_static_from(&root, false, req, next).await }
             }));
 
-        let response = get(&router, "/static/app.js", "zstd").await;
+        let response = get(&router, "/static/app.js", "br, zstd").await;
         assert_eq!(response.status(), 200);
         assert_eq!(response.headers()["content-encoding"], "zstd");
         assert_eq!(
@@ -395,7 +418,7 @@ mod tests {
             .fallback(|| async { axum::http::StatusCode::NOT_FOUND })
             .layer(axum::middleware::from_fn(move |req, next| {
                 let root = failing_root.clone();
-                async move { zstd_static_from(&root, req, next).await }
+                async move { zstd_static_from(&root, false, req, next).await }
             }));
         let response = get(&failing, "/static/app.js", "zstd").await;
         assert_eq!(response.status(), 404);

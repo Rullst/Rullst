@@ -144,6 +144,9 @@ database, a port already in
 use, permission denied, a file that a generator would overwrite, invalid input, network failures, an interrupted
 prompt and a starter that moved to the repository's examples (`new --blueprint
 lms|blog|portfolio|erp`). Anything else gets a generic report naming the failed command.
+Since 13.1.1, when the CLI is older than the `rullst` version in the project's
+`Cargo.lock`, that report names both versions and the command that installs the
+matching CLI, and `cargo rullst doctor` shows a warning.
 Connection-string passwords (up to the host, even when they contain an
 unencoded `@`), `*_KEY`/`*_SECRET`/`*_TOKEN`/`password` values (also under the
 quoted keys of JSON or `Debug` maps), bearer tokens and well-known credential
@@ -1209,7 +1212,10 @@ fallible typed migration registry. The name is lowercased with `-` mapped to
 `_` and otherwise kept intact (`modify_users_email` produces
 `m<timestamp>_modify_users_email`); names with other characters, such as
 `add_index.v2`, are rejected. Regenerating `src/migrations/mod.rs` fails, naming
-the file, when an `m*.rs` file there is not a valid Rust module name. The
+the file, when an `m*.rs` file there is not a valid Rust module name. Since
+13.1.1, a file whose name does not start with `m` and a digit counts as a
+migration only when it has a `MigrationImpl` or a `pub fn migration()`, so a
+helper such as `my_helpers.rs` is left alone. The
 generators that add migrations (`make:migration`, `make:model --migration`,
 `auth`, `make:mfa`, `make:oauth`, ...) generate the `pub mod m...;` lines and
 `get_migrations()` of that file again while both are as they wrote them; the
@@ -1218,7 +1224,9 @@ project's own items there, such as `pub mod seeds;`, are kept.
 Once the project edited those lines or that function, the commands only append.
 A migration that the file names nowhere goes to the end of the list, when
 `get_migrations()` is one `vec![...]` or `Ok(vec![...])`, and to the end of the
-`pub mod` lines. Nothing there is changed or removed: the command prints what is
+`pub mod` lines. Since 13.1.1, one that the file names only in a comment, such as
+a migration whose lines you commented out, stays unregistered, and the command
+says so. Nothing there is changed or removed: the command prints what is
 left to do by hand, such as the lines of a migration whose file is gone, or a
 migration that the file names outside `get_migrations()`. With any other
 `get_migrations()`, for example one that also calls
@@ -1450,6 +1458,12 @@ consumer does not establish worldwide legal compliance or verify age.
 ### `cargo rullst make:jwt`
 Injects a pre-configured boilerplate Middleware into your project for strict JWT Authentication (verifying Bearer tokens in the `Authorization` header).
 
+It reads `JWT_SECRET`, `JWT_ISSUER` and `JWT_AUDIENCE` from the process
+environment; a value only in `.env` is not seen. `Server` refuses a `POST`,
+`PUT`, `PATCH` or `DELETE` without a CSRF token, also one with a valid JWT,
+until its exact path is registered with `MachineEndpoint::verified_bearer`.
+[Tutorial 12](tutorials/12-jwt-and-session-auth.md) shows both.
+
 ### `cargo rullst make:cors`
 Generates and configures full CORS (Cross-Origin Resource Sharing) options in your project with recommended security defaults (blocking unused methods, restricting origins).
 
@@ -1617,6 +1631,8 @@ Object names, the image reference and the ingress host use the `[package]`
 name as a lowercase RFC 1123 label: characters other than letters and digits
 become `-` (`my_app` becomes `my-app`), and the label is capped at 55
 characters so suffixed names such as `<name>-service` stay valid.
+The manifests start two replicas without a volume. For a SQLite project the
+command warns: each replica would keep its own database and lose it on restart.
 
 ### `cargo rullst make:scalar`
 Scaffolds a Scalar API Documentation controller at
@@ -1851,7 +1867,10 @@ reset command runs first:
 cargo run -- admin:mfa-reset member@example.com   # or ./my-app admin:mfa-reset ...
 ```
 
-It removes the account's factor and the codes counted against it, signs out
+Turning two-step verification on asks for the signed-in session, not for the
+password again, and a password reset by e-mail does not remove the factor. An
+owner locked out that way also needs this command. It removes the account's
+factor and the codes counted against it, signs out
 every session and exits (0 done, 1
 failed, 2 wrong usage); no route reaches it. Whatever it could not wire (a
 router or sign-in handler it does not recognize, a custom `main`) is printed
@@ -2030,8 +2049,12 @@ verifier and, for OpenID Connect providers, the ID token and its nonce, then:
   `src/controllers/oauth/mod.rs`), because registration does not prove that
   whoever registered the address owns it. `LinkAndResetPassword` links it
   instead, removes the account's password and signs out every device in the
-  same transaction. The policy applies to every provider, including a second
-  provider of an account that signed in with the first.
+  same transaction; since 13.1.1 only when the stored address is exactly the
+  verified one. The policy applies to every provider, including a second
+  provider of an account that signed in with the first. A two-step verification
+  factor stays on the linked account, also one set by whoever registered the
+  address first; `admin:mfa-reset <email>` removes it after you checked who the
+  owner is.
 
 What counts as the subject and as a verified email differs per provider:
 

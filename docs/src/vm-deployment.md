@@ -381,7 +381,9 @@ rollback-journal mode holds no lock and cannot be seen, so a restore over a
 database in that mode (or over an empty file) also refuses, before anything is
 downloaded, until you stop the application and say so with `--app-stopped`
 (`SqliteRestoreOptions::with_application_stopped`). Stop the application
-first in every case, as above. Unless you pass `--no-previous-backup`, it first
+first in every case, as above, and start it only after the command has ended:
+one that opens the database while the files are being replaced can keep the old
+content, and the command does not notice it. Unless you pass `--no-previous-backup`, it first
 writes a copy of the database it replaces, with every committed transaction
 (those still in `-wal` included), to a new file
 `<database>.pre-restore-<UTC time>-<id>.bak`; earlier copies are never

@@ -234,3 +234,18 @@ fn ensure_accepts_current_pins_locks_and_path_dependencies() {
         Ok(())
     );
 }
+
+#[test]
+fn a_project_newer_than_the_cli_is_found_through_its_lock() {
+    let lock = "version = 4\n\n[[package]]\nname = \"rullst\"\nversion = \"13.1.0\"\n";
+    let app = project(MANIFEST_13_0, Some(lock));
+    let newer = |cli| newer_project(app.path(), cli);
+    assert_eq!(newer("13.1.0-rc.2").as_deref(), Some("13.1.0"));
+    assert_eq!(newer("13.0.9").as_deref(), Some("13.1.0"));
+    assert_eq!(newer("13.1.0"), None);
+    assert_eq!(newer("13.1.1"), None);
+    let unlocked = project(MANIFEST_13_0, None);
+    assert_eq!(newer_project(unlocked.path(), "12.0.0"), None);
+    let empty = tempfile::tempdir().unwrap();
+    assert_eq!(newer_project(empty.path(), "12.0.0"), None);
+}

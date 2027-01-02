@@ -309,6 +309,75 @@ fn a_migration_named_outside_the_list_is_not_listed_again() {
     }
 }
 
+/// Commented-out lines are a decision of the project: registering the migration
+/// again would run it at the next `db:migrate`.
+#[test]
+fn a_migration_commented_out_stays_out() {
+    let list =
+        "pub fn get_migrations() -> Vec<Box<dyn rullst::db::schema::Migration>> {\n    vec![\n";
+    for (existing, line) in [
+        // Both lines, in an edited file.
+        (
+            format!(
+                "pub mod m0_z;\n// pub mod m1_a;\n\n{list}        Box::new(m0_z::MigrationImpl),\n        // Box::new(m1_a::MigrationImpl),\n    ]\n}}\n"
+            ),
+            2,
+        ),
+        // The entry alone.
+        (
+            format!(
+                "pub mod m0_z;\npub mod m1_a;\n\n{list}        Box::new(m0_z::MigrationImpl),\n        /* Box::new(m1_a::MigrationImpl), */\n    ]\n}}\n"
+            ),
+            7,
+        ),
+        // A note in a file that is as generated otherwise.
+        (
+            format!(
+                "// Kept for reference: m1_a\n\npub mod m0_z;\n\n{list}        Box::new(m0_z::MigrationImpl),\n    ]\n}}\n"
+            ),
+            1,
+        ),
+    ] {
+        let names = modules(&["m0_z", "m1_a", "m2_b"]);
+        for existing in [existing.clone(), existing.replace('\n', "\r\n")] {
+            let updated = render(Some(&existing), &names, SQLX).unwrap();
+            for text in ["m1_a", "pub mod m1_a;", "m1_a::MigrationImpl"] {
+                let times = existing.matches(text).count();
+                assert_eq!(updated.matches(text).count(), times, "{updated}");
+            }
+            assert!(updated.contains("pub mod m2_b;"), "{updated}");
+            assert!(
+                updated.contains("Box::new(m2_b::MigrationImpl)"),
+                "{updated}"
+            );
+            let left = steps(&existing, &names, &[], SQLX).unwrap();
+            let expected = format!("Line {line} names `m1_a` in a comment");
+            assert!(left.text.contains(&expected), "{}", left.text);
+            let left = steps(&updated, &names, &modules(&["m2_b"]), SQLX).unwrap();
+            assert!(!left.required, "{}", left.text);
+            assert_eq!(left.text.matches("`m1_a`").count(), 1, "{}", left.text);
+        }
+    }
+    // A longer name, a string and a documentation comment are no such comment.
+    for other in [
+        "// m1_ab",
+        "// am1_a",
+        "const A: &str = \"m1_a\";",
+        "/// m1_a\nfn a() {}",
+    ] {
+        let existing = format!("{other}\npub fn get_migrations() -> L {{\n    vec![]\n}}\n");
+        let updated = render(Some(&existing), &modules(&["m1_a"]), SQLX).unwrap();
+        assert!(
+            updated.contains("Box::new(m1_a::MigrationImpl)"),
+            "{updated}"
+        );
+    }
+    // The migration the command just wrote must run.
+    let existing = "// m1_a\npub fn get_migrations() -> L {\n    vec![]\n}\n";
+    let names = modules(&["m1_a"]);
+    assert!(steps(existing, &names, &names, SQLX).unwrap().required);
+}
+
 /// The file of a migration may be a module with another name.
 #[test]
 fn a_migration_declared_through_a_path_is_not_listed_again() {

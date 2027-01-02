@@ -209,7 +209,10 @@ pub(crate) fn report(error: &(dyn Error + 'static), arguments: &[String]) -> u8 
         super::home::find_project(&current)
             .and_then(|(root, _, _)| super::home::relative_root(&current, &root))
     });
-    let facts = Facts::from_error(error, command_name(arguments), project_root);
+    let mut facts = Facts::from_error(error, command_name(arguments), project_root);
+    facts.newer_project = std::env::current_dir().ok().and_then(|current| {
+        crate::generators::pin_check::newer_project(&current, env!("CARGO_PKG_VERSION"))
+    });
     let friendly = classify(&facts);
     let debug = format!("{error:?}");
     let text = render(

@@ -27,7 +27,8 @@ pub enum AccountError {
     InvalidProfile,
     /// The identity is not linked and the provider did not verify the email.
     UnverifiedEmail,
-    /// The verified email belongs to an account and the policy refuses linking.
+    /// The verified email belongs to an account and the policy refuses linking,
+    /// or the account's address is not exactly the verified one.
     ExistingAccount,
     /// A linked identity points at a missing account.
     MissingAccount,
@@ -66,7 +67,11 @@ pub async fn resolve_account(
         return Err(AccountError::UnverifiedEmail);
     }
     let user_id = match User::find_by_email(&email).await? {
-        Some(_) if policy == ExistingAccountPolicy::Refuse => {
+        // Only the exact address the provider verified is linked.
+        Some(existing)
+            if policy == ExistingAccountPolicy::Refuse
+                || normalize_email(&existing.email) != email =>
+        {
             return Err(AccountError::ExistingAccount);
         }
         Some(existing) => {

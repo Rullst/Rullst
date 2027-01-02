@@ -7,6 +7,7 @@ use std::path::Path;
 use crate::blueprints::k8s::*;
 use crate::generators::output_guard::{reject_existing, reject_symlink, write_new};
 use crate::generators::platform_name::{dns_label, package_name};
+use crate::generators::project::project_database_provider;
 
 /// Scaffolds Kubernetes manifest files into `k8s/` directory.
 pub fn generate_k8s_manifests() -> Result<(), Box<dyn std::error::Error>> {
@@ -54,10 +55,33 @@ pub fn generate_k8s_manifests() -> Result<(), Box<dyn std::error::Error>> {
     println!("      • k8s/hpa.yaml");
     println!("      • k8s/ingress.yaml");
     println!("      • k8s/all-in-one.yaml");
+    if let Some(warning) = local_database_warning(project_database_provider(Path::new("."))) {
+        println!("\n   {}", warning.yellow());
+    }
     println!(
         "\n   💡 Deployment Command: {}",
         "kubectl apply -f k8s/".bold().yellow()
     );
 
     Ok(())
+}
+
+/// The manifests start two replicas without a volume, which a database file
+/// inside the container does not survive.
+fn local_database_warning(provider: Option<&str>) -> Option<&'static str> {
+    (provider == Some("Sqlite")).then_some(
+        "⚠️  This project uses SQLite: each replica would keep its own database and lose it on restart. Before applying, set replicas to 1, remove k8s/hpa.yaml and mount a persistent volume at /app/data (both also in all-in-one.yaml), or move to PostgreSQL or MySQL.",
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::local_database_warning;
+
+    #[test]
+    fn only_a_local_database_gets_the_replica_warning() {
+        assert!(local_database_warning(Some("Sqlite")).is_some());
+        assert!(local_database_warning(Some("Postgres")).is_none());
+        assert!(local_database_warning(None).is_none());
+    }
 }

@@ -332,3 +332,27 @@ fn the_environment_follows_the_start_up_precedence() {
         );
     }
 }
+
+#[test]
+fn a_cli_older_than_the_locked_rullst_is_a_warning() {
+    let check = |requirement, locked: &str, cli| {
+        newer_lock_check(requirement, Some(locked.to_string()), cli)
+    };
+    for cli in ["13.1.0-rc.2", "13.0.3", "12.9.0"] {
+        let check = check(Some("13"), "13.1.0", cli).unwrap();
+        assert_eq!(check.status, Status::Warn);
+        assert_eq!(
+            check.detail,
+            format!("project uses rullst 13.1.0 (Cargo.lock), newer than this CLI ({cli})")
+        );
+        assert_eq!(
+            check.fix.as_deref(),
+            Some("Install the matching CLI: cargo install cargo-rullst --version 13.1.0 --locked")
+        );
+    }
+    assert_eq!(check(Some("13"), "13.1.0", "13.1.0"), None);
+    assert_eq!(check(Some("13"), "13.1.0", "13.1.1"), None);
+    assert_eq!(check(Some("git"), "13.9.0", "13.1.0"), None);
+    assert_eq!(check(Some("path"), "13.9.0", "13.1.0"), None);
+    assert_eq!(newer_lock_check(Some("13"), None, "13.1.0"), None);
+}

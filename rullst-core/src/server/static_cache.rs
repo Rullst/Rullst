@@ -69,7 +69,8 @@ pub(crate) fn mount_static_assets_logged_at(
 }
 
 /// Serves `root/static` under `/static`: Brotli siblings through `ServeDir`,
-/// Zstandard siblings through [`zstd_static_from`], the cache policy of the
+/// Zstandard siblings through [`zstd_static_from`] (the smaller of the two when
+/// the client accepts both equally), the cache policy of the
 /// original request path around both, and outermost the content-hashed names
 /// of `manifest` (see [`hashed::hashed_static_middleware`]).
 ///
@@ -93,7 +94,7 @@ fn mount_static_assets_with(
         .layer(axum::middleware::from_fn(
             move |req: axum::extract::Request, next: axum::middleware::Next| {
                 let root = root.clone();
-                async move { zstd_static_from(&root, req, next).await }
+                async move { zstd_static_from(&root, true, req, next).await }
             },
         ))
         .layer(axum::middleware::from_fn(static_cache_middleware))

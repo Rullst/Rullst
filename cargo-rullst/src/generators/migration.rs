@@ -227,6 +227,15 @@ fn migrations_index() -> std::io::Result<String> {
     }
 }
 
+/// Whether `m….rs` is a migration: `m` and a digit, as the generators name
+/// one, or the item that `get_migrations()` uses. Another name is a helper.
+fn is_migration(stem: &str, path: &Path) -> bool {
+    stem.as_bytes().get(1).is_some_and(u8::is_ascii_digit)
+        || fs::read_to_string(path).is_ok_and(|source| {
+            source.contains("MigrationImpl") || source.contains("pub fn migration(")
+        })
+}
+
 /// The migration files of `migrations_dir` as sorted module names; none when
 /// the directory is missing.
 pub(crate) fn migration_files(
@@ -253,7 +262,7 @@ pub(crate) fn migration_files(
             && let Some(stem) = path.file_stem()
         {
             let stem_str = stem.to_string_lossy().to_string();
-            if stem_str != "mod" && stem_str.starts_with('m') {
+            if stem_str != "mod" && stem_str.starts_with('m') && is_migration(&stem_str, &path) {
                 // A stem such as `m..._add_index.v2` would make mod.rs unparsable.
                 if !is_migration_module_name(&stem_str) {
                     return Err(std::io::Error::new(
