@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798858212218,
+  "lastUpdate": 1798861242876,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Benchmark": [
@@ -48883,6 +48883,60 @@ window.BENCHMARK_DATA = {
             "name": "waf_middleware_overhead",
             "value": 1254,
             "range": "± 14",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9406f4cf4adab8ebff231e1f92b6076bb2749a13",
+          "message": "fix(cli): removed billing prices, parked migrations and other 13.1.1 fixes (#1187)\n\n* fix(cli): keep parked migrations out, name an outdated CLI, skip redirects in the PWA cache\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01EL2eyaannirL4xDnLByP5r\n\n* fix(core): serve the smaller compressed variant of a static file\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01EL2eyaannirL4xDnLByP5r\n\n* fix(cli): reconcile removed billing prices and link only exact addresses\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01EL2eyaannirL4xDnLByP5r\n\n---------\n\nCo-authored-by: Claude <noreply@anthropic.com>",
+          "timestamp": "2027-01-02T03:33:57Z",
+          "tree_id": "a1ed0caae72f287862052eb6d7159f6359411c40",
+          "url": "https://github.com/Rullst/Rullst/commit/9406f4cf4adab8ebff231e1f92b6076bb2749a13"
+        },
+        "date": 1798861235819,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "router_match_simple",
+            "value": 543,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "router_match_nested_params",
+            "value": 719,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_static",
+            "value": 1,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "html_macro_dynamic",
+            "value": 196,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "waf_middleware_overhead",
+            "value": 1237,
+            "range": "± 15",
             "unit": "ns/iter"
           }
         ]
