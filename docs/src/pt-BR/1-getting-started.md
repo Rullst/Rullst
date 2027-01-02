@@ -33,7 +33,7 @@ crates.io retirou (yank) as versões do `zip` de que o Studio dela precisa):
 cargo install cargo-rullst --locked
 ```
 
-Isso instala a CLI `13.1.0` (use `--version =<pré-lançamento>` ao testar um
+Isso instala a CLI `13.1.1` (use `--version =<pré-lançamento>` ao testar um
 pré-lançamento). O [guia de migração para a v13](../migration-v13.md) explica
 o que mudou desde a v12 e
 [o que uma aplicação 13.0 pode notar na 13.1](../migration-v13.md#upgrading-a-130-application-to-131).

@@ -2,7 +2,7 @@
 
 Because With Rullst, We Rule! Rullst is a modular Rust framework suite built on
 Tokio, Axum, Tower, and SQLx for full-stack applications and the product
-workflows around them. Version 13 (`13.1.0`) is the current release line.
+workflows around them. Version 13 (`13.1.1`) is the current release line.
 The v12 line reached end of life on 16 October 2026. Use the capability and
 release documents to distinguish implemented behavior from roadmap work and
 application-specific responsibilities. This book is built from the `main`

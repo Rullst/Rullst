@@ -11,7 +11,7 @@ página no seu navegador.
 [Próximo: geradores da CLI](02-cli-generators.md)
 
 Este tutorial leva quem está começando da instalação do Rust até uma aplicação
-web Rullst rodando. Ele usa o Rullst `13.1.0`. A linha
+web Rullst rodando. Ele usa o Rullst `13.1.1`. A linha
 v12 chegou ao fim da vida útil em 16 de outubro de 2026 (veja o
 [registro da versão](../../v12.md)); aplicações v12 existentes seguem o
 [guia de migração para a v13](../../migration-v13.md).
@@ -131,7 +131,7 @@ cargo install cargo-rullst --locked
 cargo rullst --version
 ```
 
-O segundo comando mostra `rullst 13.1.0`. O [Tutorial 02](02-cli-generators.md)
+O segundo comando mostra `rullst 13.1.1`. O [Tutorial 02](02-cli-generators.md)
 cria um projeto com ela; o `my_first_app` escrito à mão não é necessário lá.
 
 O gerador `new` da CLI usa a própria versão do framework da CLI. Uma CLI
@@ -157,4 +157,4 @@ revise o código-fonte antes de compartilhar um projeto gerado. Veja a
   `ServerError` com `?`.
 - A branch `main`, que muda o tempo todo, é uma fonte de integração, não um
   artefato de release imutável. Para uma aplicação reproduzível, fixe a versão
-  do crates.io (por exemplo, `13.1.0`) e faça commit do `Cargo.lock`.
+  do crates.io (por exemplo, `13.1.1`) e faça commit do `Cargo.lock`.

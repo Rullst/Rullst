@@ -590,8 +590,8 @@ defects to compatible v12.1 maintenance and v13 contracts; it is not fix evidenc
 
 ### v13 source-train and adoption preparation
 
-The v13 release train uses one version, currently `13.1.0`, for every
-publishable package, and exact (`=13.1.0`) internal requirements.
+The v13 release train uses one version, currently `13.1.1`, for every
+publishable package, and exact (`=13.1.1`) internal requirements.
 `rullst-privacy` joins the v13 package inventory with explicit optional facade
 features; it was first published in the 13.0.0-alpha.1 prerelease on
 October 11, 2026.
@@ -988,7 +988,8 @@ user id cascading) signs in. Otherwise only an email the provider verified is
 used: an unknown one creates a password-less account linked to the subject,
 and one that already belongs to an account (including one that signed in with
 another provider) is refused unless the application switches
-`EXISTING_ACCOUNT_POLICY` to `LinkAndResetPassword`, which links it, removes
+`EXISTING_ACCOUNT_POLICY` to `LinkAndResetPassword`, which links it (only when
+the stored address is exactly the verified one), removes
 the password and increments the session epoch in one transaction. Subjects and
 verified emails are: Google, the ID token `sub` and `email_verified`; GitHub
 (OAuth 2.0), the numeric account id and the `primary` address of

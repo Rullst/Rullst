@@ -4,9 +4,9 @@
 
 `main` develops the v13 release line. The v12 line reached end of life on
 16 October 2026: the [`v12` branch](https://github.com/Rullst/Rullst/tree/v12)
-is frozen and no further 12.x release is planned. **`13.1.0`**,
-published on 26 December 2026, is the supported stable release and has every
-published security fix.
+is frozen and no further 12.x release is planned. **`13.1.1`** is the supported
+stable release once it is on crates.io; until then it is `13.1.0`, published on
+26 December 2026. Both have every published security fix.
 
 Rullst adopts Semantic Versioning for each published crate; crates.io remains
 authoritative for whether an exact package version has been published. Source
@@ -18,7 +18,7 @@ documents the end-of-life 12.x line.
 | Version | Supported | Status |
 | :--- | :---: | :--- |
 | **12.x** | :x: | End of life since 16 October 2026; 12.3.0 is the last release. crates.io yanked the `zip` releases its Studio needs, so new 12.x projects no longer resolve dependencies. Move to v13. |
-| **13.x (from 13.0.0)** | :white_check_mark: | `13.1.0` (published on 26 December 2026). The security advisories published on 17 December 2026 are fixed in `13.1.0`, as in both of its release candidates; `13.0.0` (4 December 2026) is not patched for them, so update to 13.1. Patch releases of the newest 13.x minor carry bug and security fixes. The maintainer intends to keep 13.x the active line for 12 months after 13.0.0 and to give it security fixes for 1 to 3 more months after 14.0.0 (the exact end date is announced with 14.0.0); this is an intention, not a guarantee, and any change will be announced in advance. See the [support window](docs/src/compatibility-policy.md#supported-release-window). |
+| **13.x (from 13.0.0)** | :white_check_mark: | `13.1.1` once published (until then, `13.1.0`, published on 26 December 2026). The security advisories published on 17 December 2026 are fixed since `13.1.0`, as in both of its release candidates; `13.0.0` (4 December 2026) is not patched for them, so update to 13.1. Patch releases of the newest 13.x minor carry bug and security fixes. The maintainer intends to keep 13.x the active line for 12 months after 13.0.0 and to give it security fixes for 1 to 3 more months after 14.0.0 (the exact end date is announced with 14.0.0); this is an intention, not a guarantee, and any change will be announced in advance. See the [support window](docs/src/compatibility-policy.md#supported-release-window). |
 | **13.0.0 prereleases** | :x: | `13.0.0-alpha.1` through `13.0.0-rc.2` are superseded by `13.0.0` and are no longer supported. |
 | **13.1.0 prereleases** | :x: | `13.1.0-rc.1` and `13.1.0-rc.2` are superseded by `13.1.0` and are no longer supported. |
 | **12.0.0-rc.1** | :x: | Immutable evaluation prerelease of the end-of-life 12.x line; move to v13. |
@@ -37,7 +37,7 @@ affected versions know to upgrade; it does not mean the problem is still open.
 | 17 December 2026 | 10: 1 high, 2 medium, 7 low (`rullst-core`, `rullst-security`, `rullst-auth`, `rullst-ai`, `rullst-connect`) | `13.0.0` and earlier | `13.1.0` (first in `13.1.0-rc.1`) |
 | 10 October 2026 | 1 high ([GHSA-qp42-2pjm-8x2g](https://github.com/Rullst/Rullst/security/advisories/GHSA-qp42-2pjm-8x2g), `rullst-auth`) | 12.x before `12.1.1` | `12.1.1` |
 
-What to do: install the `13.1.0` CLI (`cargo install cargo-rullst --locked
+What to do: install the `13.1.1` CLI (`cargo install cargo-rullst --locked
 --force`), then run `cargo rullst upgrade` in the project. The `rullst*` entries of a project's `Cargo.lock` show
 the version it uses.
 

@@ -273,7 +273,7 @@ documents, in short:
 | Mail services | Resend, AWS SES, SendPulse, SMTP (AWS SES tested offline only) | SMTP | SMTP | Resend, Amazon SES (no SMTP transport) |
 | Databases | SQLite, PostgreSQL, MySQL/MariaDB | SQLite, PostgreSQL | SQLite, through Toasty (Toasty itself also supports PostgreSQL, MySQL and DynamoDB) | PostgreSQL, MySQL/MariaDB, SQLite |
 | Browser behaviour written in Rust | No: htmx and Alpine.js | No: Tera templates or a React SPA | Yes: `$(...)` expressions become JavaScript | No: Inertia (React, Vue or Svelte) or Jinja |
-| Stable release | 13.1.0; it fixes the ten advisories of 17 December 2026, which 13.0.0 has | 1.x since July 2026 | No: 0.x | No: 0.x, which its documentation calls beta |
+| Stable release | 13.1.1; since 13.1.0 it has the fixes for the ten advisories of 17 December 2026, which 13.0.0 has | 1.x since July 2026 | No: 0.x | No: 0.x, which its documentation calls beta |
 | Community | The smallest of the four; one maintainer | The largest of the four | Growing, in the tokio-rs organization | New, from the Laravel organization |
 
 <sub>Checked on 17 December 2026 against `rullst 13.1.0-rc.1`, `loco-rs 1.4.0`,
@@ -518,12 +518,12 @@ The branch-protection profiles and the exact scope of all
 
 <a id="versions"></a>
 
-## 🚀 Versions: v13 (`13.1.0`)
+## 🚀 Versions: v13 (`13.1.1`)
 
 | Line | Status | Install the CLI |
 | :--- | :--- | :--- |
-| **13.1** | `13.1.0`, stable; this README describes it | `cargo install cargo-rullst --locked` |
-| **13.0** | `13.0.0` (4 December 2026), replaced by 13.1.0, which has the security fixes | Update to 13.1 ([what a 13.0 application can notice](https://rullst.github.io/Rullst/book/migration-v13.html#upgrading-a-130-application-to-131)) |
+| **13.1** | `13.1.1`, stable, which fixes defects of `13.1.0` (26 December 2026); this README describes it | `cargo install cargo-rullst --locked` |
+| **13.0** | `13.0.0` (4 December 2026), replaced by 13.1, which has the security fixes | Update to 13.1 ([what a 13.0 application can notice](https://rullst.github.io/Rullst/book/migration-v13.html#upgrading-a-130-application-to-131)) |
 | **12.x** | End of life since 16 October 2026; the [`v12`](https://github.com/Rullst/Rullst/tree/v12) branch is frozen | Move to v13 with the [adoption guide](https://rullst.github.io/Rullst/book/migration-v13.html) |
 
 13.1 is a compatible minor release: it changes no default of a 13.0
@@ -537,7 +537,7 @@ so name the database profile and capabilities you use
 
 ```toml
 [dependencies]
-rullst = { version = "13.1.0", features = ["strict-postgres"] }
+rullst = { version = "13.1.1", features = ["strict-postgres"] }
 ```
 
 **Upgrading?** Run `cargo rullst upgrade --dry-run`, then `cargo rullst upgrade`:
@@ -577,7 +577,9 @@ each, by CPU model; bar: the category score, all jobs pooled. GitHub-hosted
 4-vCPU runners, the server on the 2 SMT threads of one core, PostgreSQL 18.6
 and wrk on the other 2, loopback, HTTP/1.1, no TLS. Rullst 13.1.0-rc.1,
 [run 50472175216](https://github.com/Rullst/Benchmarks/actions/runs/50472175216),
-19–20 December 2026.
+19–20 December 2026. 13.1.0 and 13.1.1 answer up to about 5% fewer requests per
+second as generated than builds of mid-December, depending on the processor
+([#1190](https://github.com/Rullst/Rullst/issues/1190)).
 
 - Rullst as `cargo rullst new` generates it scored 0.62× Axum in Hello world
   (0.58–0.63 per runner), 1.02× in Database (1.00–1.06, within the tie margin

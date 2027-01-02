@@ -1,5 +1,11 @@
 # v13 delivery plan and evidence
 
+**13.1.1 prepared on January 3, 2027,** a patch release with the fixes and tool
+updates planned in [#1184](https://github.com/Rullst/Rullst/issues/1184). It is
+not published until its tag and release run are recorded here. The
+[changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1311---2027-01-03)
+lists every change and the known limitations.
+
 **13.1.0 published on December 26, 2026.** All twenty packages were published
 from tag `v13.1.0` at `080a5693`
 ([release run 51931805533](https://github.com/Rullst/Rullst/actions/runs/51931805533))

@@ -8,7 +8,7 @@ Start here when your frontend is a separate app, mobile client or integration.
 [complete API learning-path index](../api-reference.md#httprest-a-connected-learning-path).
 
 This quickstart creates one runnable JSON endpoint without a database or an AI
-provider. It targets Rullst `13.1.0`; the v12 line reached
+provider. It targets Rullst `13.1.1`; the v12 line reached
 end of life (see the [release record](../v12.md)). You need Rust 1.96.0 or
 newer, and the latest stable Rust is recommended
 ([Tutorial 01](01-hello-world.md#1-install-rust-and-cargo) shows how to

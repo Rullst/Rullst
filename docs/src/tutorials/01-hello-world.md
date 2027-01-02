@@ -10,7 +10,7 @@ you will be able to point to the handler that produced the page in your browser.
 [Next: CLI generators](02-cli-generators.md)
 
 This tutorial takes a new developer from installing Rust to a running Rullst
-web application. It targets Rullst `13.1.0`. The v12 line
+web application. It targets Rullst `13.1.1`. The v12 line
 reached end of life on 16 October 2026 (see the [release record](../v12.md));
 existing v12 applications follow the [v13 migration guide](../migration-v13.md).
 
@@ -132,7 +132,7 @@ cargo install cargo-rullst --locked
 cargo rullst --version
 ```
 
-The second command prints `rullst 13.1.0`. [Tutorial 02](02-cli-generators.md)
+The second command prints `rullst 13.1.1`. [Tutorial 02](02-cli-generators.md)
 creates a project with it; the hand-written `my_first_app` is not needed there.
 
 The CLI's `new` generator targets the CLI's own framework version. A CLI built
@@ -156,4 +156,4 @@ boundary.
   errors; server startup propagates `ServerError` with `?`.
 - The moving `main` branch is an integration source, not an immutable release
   artifact. For a reproducible application, pin the crates.io version (for
-  example `13.1.0`) and commit `Cargo.lock`.
+  example `13.1.1`) and commit `Cargo.lock`.

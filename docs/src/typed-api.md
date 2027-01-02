@@ -80,7 +80,7 @@ This minimal input uses the explicit `rullst.api.v1` profile:
 
 Add direct `serde` (with `derive`), `serde_json` and `rullst-security`
 dependencies; pin `rullst-security` to the same exact version as `rullst`
-(`rullst-security = "13.1.0"`), because `contract.rs` uses its
+(`rullst-security = "13.1.1"`), because `contract.rs` uses its
 `schema_guard::JsonSchemaPolicy`. Import `contract.rs` as an application
 module and construct `Contract::new()` once during startup; handle configuration
 errors before serving traffic. Each `op_<operationId>` module provides `METHOD`,

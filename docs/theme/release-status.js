@@ -23,7 +23,7 @@
 
     const message = document.createElement("span");
     message.append(
-      "v13 (13.1.0) on ", mainLink,
+      "v13 (13.1.1) on ", mainLink,
       ". The v12 line reached end of life on 16 October 2026 and the ",
       v12Link, " branch is frozen."
     );
