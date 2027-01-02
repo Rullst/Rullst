@@ -9,4 +9,4 @@
 - Those commands also no longer list a helper file such as
   `src/migrations/my_helpers.rs` in `get_migrations()`, which broke the build of
   the project. A file whose name does not start with `m` and a digit counts as a
-  migration only when it has a `MigrationImpl` or a `pub fn migration()`.
+  migration only when it has a public `MigrationImpl` or `fn migration()`.

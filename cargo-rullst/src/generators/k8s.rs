@@ -70,7 +70,7 @@ pub fn generate_k8s_manifests() -> Result<(), Box<dyn std::error::Error>> {
 /// inside the container does not survive.
 fn local_database_warning(provider: Option<&str>) -> Option<&'static str> {
     (provider == Some("Sqlite")).then_some(
-        "⚠️  This project uses SQLite: each replica would keep its own database and lose it on restart. Before applying, set replicas to 1, remove k8s/hpa.yaml and mount a persistent volume at /app/data (both also in all-in-one.yaml), or move to PostgreSQL or MySQL.",
+        "⚠️  This project uses SQLite: each replica would keep its own database and lose it on restart. Before applying, set replicas to 1, remove k8s/hpa.yaml and mount a persistent volume at /app/data (both also in all-in-one.yaml). The image runs as user 10001, so the volume needs `fsGroup: 10001` in the pod's securityContext, and `strategy: type: Recreate` keeps two pods from sharing the file. Or move to PostgreSQL or MySQL.",
     )
 }
 

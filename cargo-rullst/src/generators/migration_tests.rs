@@ -396,3 +396,38 @@ fn a_helper_that_starts_with_m_is_not_a_migration() {
         ["m1_a", "my_table", "my_turso"]
     );
 }
+
+#[test]
+fn only_a_public_item_makes_a_migration() {
+    for source in [
+        "pub(crate) struct MigrationImpl {}",
+        "pub enum MigrationImpl { Only }",
+        "pub type MigrationImpl = Shared;",
+        "pub use super::shared::Users as MigrationImpl;",
+        "table!(MigrationImpl, \"users\");",
+        "pub const fn migration() -> M { M }",
+        // Does not parse.
+        "pub struct MigrationImpl; }",
+        "pub fn migration() -> M { ",
+    ] {
+        assert!(has_migration_item(source), "{source}");
+    }
+    for source in [
+        "// Used by every MigrationImpl.",
+        "use super::m1_a::MigrationImpl;",
+        "pub use super::shared::MigrationImplBase;",
+        "struct MigrationImpl;",
+        "enum MigrationImpl {}",
+        "type MigrationImpl = Shared;",
+        "pub struct Other;",
+        "pub enum Other {}",
+        "pub type Other = Shared;",
+        "fn migration() {}",
+        "pub fn other() {}",
+        "table!(MigrationImpls);",
+        "pub const NAME: &str = \"MigrationImpl\";",
+        "}",
+    ] {
+        assert!(!has_migration_item(source), "{source}");
+    }
+}

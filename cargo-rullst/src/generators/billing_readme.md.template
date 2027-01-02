@@ -61,7 +61,13 @@ only supported notifications.
 Checkout is an authenticated CSRF-protected POST. Keep the price allowlist and
 pricing page in sync. Removing a price stops new checkouts; renewals and
 cancellations of its existing subscribers are still recorded, but
-`/reports/billing` denies a price outside the allowlist. Add the exact
+`/reports/billing` denies a price outside the allowlist. Remove it from
+`BILLING_REPORT_PLAN_IDS` too, or the report answers `503` for everyone. Remove
+a price only when no webhook delivery is pending: a subscriber who has just
+switched to it in the portal is not known to have it yet, and their events answer
+`503` until the price is back in the list. Before adding a price, check that
+Stripe accepts it in the selected mode: a checkout that Stripe refused stays as the
+customer's attempt and blocks their checkouts of other plans. Add the exact
 `https://checkout.stripe.com` origin to the pricing page's CSP `form-action`;
 retain server validation and browser testing.
 Session creation/navigation never grants an entitlement. Signed events trigger

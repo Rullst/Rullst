@@ -416,6 +416,8 @@ fn run_in_child(project: &CachedProject, args: &[&str]) -> (String, String, Stri
         .env("RULLST_EVIDENCE_REPORT", &report)
         .env("RULLST_EVIDENCE_ARGS", args.join("\u{1f}"))
         .env("RULLST_EVIDENCE_RUN", "1")
+        // Empty: with the release in Cargo's cache, a verification could pass.
+        .env("CARGO_HOME", project.xdg.join("cargo"))
         .env_remove("CARGO_NET_OFFLINE")
         .stdin(std::process::Stdio::null())
         .output()

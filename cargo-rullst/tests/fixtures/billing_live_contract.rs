@@ -60,7 +60,7 @@ impl Gateway for Fake {
             .then(|| Self::checkout(request, self.0.complete.load(Ordering::SeqCst))))
     }
     async fn retrieve_subscription(&self, request: &StripeSubscriptionLookup, prices: &std::collections::HashSet<String>) -> Result<Subscription> {
-        if !prices.contains(request.price_id()) { return Err(UNAVAILABLE); }
+        if prices.len() > 64 || !prices.contains(request.price_id()) { return Err(UNAVAILABLE); }
         let canceled = self.0.canceled.load(Ordering::SeqCst);
         if self.0.pause_read.swap(false, Ordering::SeqCst) {
             self.0.entered.notify_one(); self.0.resume.notified().await;
@@ -194,8 +194,11 @@ async fn durable_live_billing_contract() {
 
     // A price removed from the allowlist still reconciles for its subscriber,
     // who can then buy a current plan; nobody can buy the removed one.
+    // The list is full, so the removed price must not be the one left out.
     let mut current = self::config();
     current.allowed_plan_ids.remove("price_other");
+    current.allowed_plan_ids.extend((1..64).map(|number| format!("price_{number}")));
+    assert_eq!(current.allowed_plan_ids.len(), 64);
     let subscriber = BillingIdentity { owner_id: 102, email: "subscriber@example.com".into() };
     fake.0.complete.store(false, Ordering::SeqCst);
     fake.0.canceled.store(false, Ordering::SeqCst);

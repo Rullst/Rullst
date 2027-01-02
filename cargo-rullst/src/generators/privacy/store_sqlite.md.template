@@ -11,7 +11,8 @@ recreates consent state. A failed/cancelled bootstrap may leave a partial file
 for explicit operator inspection. Ordinary `cargo run` still selects the main
 application binary. The generated `Dockerfile` copies only that one, so for a
 container run `privacy-init` against the volume before the first start, or copy
-the binary into the image; until then `/privacy` answers 503. The generated store has a 10,000 subject/tenant/purpose quota;
+the binary into the image; until then `/privacy` answers 503. Run it as the
+image's user (UID 10001): only the user who creates the file can open it. The generated store has a 10,000 subject/tenant/purpose quota;
 plan capacity explicitly before deployment. Expired choices and withdrawals are
 not evicted automatically. This shared-local SQLite profile is not multi-host
 replication and must not use a network filesystem.

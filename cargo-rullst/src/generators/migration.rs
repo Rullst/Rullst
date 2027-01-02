@@ -231,9 +231,35 @@ fn migrations_index() -> std::io::Result<String> {
 /// one, or the item that `get_migrations()` uses. Another name is a helper.
 fn is_migration(stem: &str, path: &Path) -> bool {
     stem.as_bytes().get(1).is_some_and(u8::is_ascii_digit)
-        || fs::read_to_string(path).is_ok_and(|source| {
-            source.contains("MigrationImpl") || source.contains("pub fn migration(")
-        })
+        || fs::read_to_string(path).is_ok_and(|source| has_migration_item(&source))
+}
+
+/// Whether the source has a public `MigrationImpl` or `fn migration`, also one
+/// from a macro. A comment or a private import that names it is not one.
+fn has_migration_item(source: &str) -> bool {
+    use syn::{Item, Visibility};
+
+    // Listed, so the build points at the file that does not parse.
+    let Ok(file) = syn::parse_file(source) else {
+        return source.contains("MigrationImpl") || source.contains("pub fn migration(");
+    };
+    let public = |visibility: &Visibility| !matches!(visibility, Visibility::Inherited);
+    let names_it = |tokens: String| {
+        tokens
+            .split(|character: char| !character.is_alphanumeric() && character != '_')
+            .any(|word| word == "MigrationImpl")
+    };
+    file.items.iter().any(|item| match item {
+        Item::Struct(item) => public(&item.vis) && item.ident == "MigrationImpl",
+        Item::Enum(item) => public(&item.vis) && item.ident == "MigrationImpl",
+        Item::Type(item) => public(&item.vis) && item.ident == "MigrationImpl",
+        Item::Fn(item) => public(&item.vis) && item.sig.ident == "migration",
+        Item::Use(item) => {
+            public(&item.vis) && names_it(quote::ToTokens::to_token_stream(&item.tree).to_string())
+        }
+        Item::Macro(item) => names_it(item.mac.tokens.to_string()),
+        _ => false,
+    })
 }
 
 /// The migration files of `migrations_dir` as sorted module names; none when

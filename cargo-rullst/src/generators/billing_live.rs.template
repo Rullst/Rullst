@@ -229,11 +229,11 @@ fn apply_checkout(state: &mut State, snapshot: &gateway::Checkout) -> Result<()>
 /// ones this owner already bought, so a retired price still renews and cancels.
 /// A new checkout accepts the allowlist alone.
 fn known_prices(config: &BillingConfig, state: &State) -> std::collections::HashSet<String> {
-    let mut prices = config.allowed_plan_ids.clone();
-    let owned = state.attempt.iter().map(|attempt| &attempt.price)
-        .chain(state.entitlement.iter().map(|entitlement| &entitlement.price));
-    for price in owned {
-        // Stripe reads accept at most 64 prices.
+    let mut prices = state.attempt.iter().map(|attempt| attempt.price.clone())
+        .chain(state.entitlement.iter().map(|entitlement| entitlement.price.clone()))
+        .collect::<std::collections::HashSet<_>>();
+    for price in &config.allowed_plan_ids {
+        // Stripe reads accept at most 64 prices; the owner's own come first.
         if prices.len() < 64 { prices.insert(price.clone()); }
     }
     prices
