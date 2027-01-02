@@ -110,8 +110,10 @@ MachineEndpointPolicy::new(vec![MachineEndpoint::verified_bearer(
 ```
 
 Keep the layer on these routes too: a route left out of the list then still
-requires a valid token. A registered route refuses a request that carries
-cookies, so a browser session cannot use it.
+requires a valid token. A registered route answers `401` to a request with a
+`Cookie`, `Origin` or `Sec-Fetch-Site` header. Browsers send the last two on their
+own, so JavaScript in a web page cannot use the route, even with a valid token:
+it is for servers, command-line tools and native apps.
 
 ---
 
