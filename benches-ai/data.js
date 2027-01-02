@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798463792145,
+  "lastUpdate": 1798855362484,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst AI Benchmark": [
@@ -30203,6 +30203,54 @@ window.BENCHMARK_DATA = {
             "name": "ai_pii_masking/mask_pii",
             "value": 576,
             "range": "± 5",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "49699333+dependabot[bot]@users.noreply.github.com",
+            "name": "dependabot[bot]",
+            "username": "dependabot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "030507a1bc63fb02a6e343053ae913423cb9efe8",
+          "message": "chore(deps): bump printpdf from 0.13.1 to 0.14.0 (#1179)\n\nBumps [printpdf](https://github.com/fschutt/printpdf) from 0.13.1 to 0.14.0.\n- [Release notes](https://github.com/fschutt/printpdf/releases)\n- [Changelog](https://github.com/fschutt/printpdf/blob/master/CHANGELOG.md)\n- [Commits](https://github.com/fschutt/printpdf/compare/v0.13.1...v0.14.0)\n\n---\nupdated-dependencies:\n- dependency-name: printpdf\n  dependency-version: 0.14.0\n  dependency-type: direct:production\n  update-type: version-update:semver-minor\n...\n\nSigned-off-by: dependabot[bot] <support@github.com>\nCo-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>",
+          "timestamp": "2027-01-02T01:39:58Z",
+          "tree_id": "b5af9942c7e4f3458a68b8129220205481b9fbbe",
+          "url": "https://github.com/Rullst/Rullst/commit/030507a1bc63fb02a6e343053ae913423cb9efe8"
+        },
+        "date": 1798855361432,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "ai_tool_registry/export_openai_schema",
+            "value": 988,
+            "range": "± 44",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/message_json_serialization",
+            "value": 173,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_message_context/estimate_context_tokens",
+            "value": 0,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "ai_pii_masking/mask_pii",
+            "value": 299,
+            "range": "± 18",
             "unit": "ns/iter"
           }
         ]
