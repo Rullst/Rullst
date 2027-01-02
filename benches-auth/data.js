@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798463431363,
+  "lastUpdate": 1798855082386,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -33371,6 +33371,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 4206,
             "range": "± 35",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "49699333+dependabot[bot]@users.noreply.github.com",
+            "name": "dependabot[bot]",
+            "username": "dependabot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "030507a1bc63fb02a6e343053ae913423cb9efe8",
+          "message": "chore(deps): bump printpdf from 0.13.1 to 0.14.0 (#1179)\n\nBumps [printpdf](https://github.com/fschutt/printpdf) from 0.13.1 to 0.14.0.\n- [Release notes](https://github.com/fschutt/printpdf/releases)\n- [Changelog](https://github.com/fschutt/printpdf/blob/master/CHANGELOG.md)\n- [Commits](https://github.com/fschutt/printpdf/compare/v0.13.1...v0.14.0)\n\n---\nupdated-dependencies:\n- dependency-name: printpdf\n  dependency-version: 0.14.0\n  dependency-type: direct:production\n  update-type: version-update:semver-minor\n...\n\nSigned-off-by: dependabot[bot] <support@github.com>\nCo-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>",
+          "timestamp": "2027-01-02T01:39:58Z",
+          "tree_id": "b5af9942c7e4f3458a68b8129220205481b9fbbe",
+          "url": "https://github.com/Rullst/Rullst/commit/030507a1bc63fb02a6e343053ae913423cb9efe8"
+        },
+        "date": 1798855081361,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 624,
+            "range": "± 10",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 482,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1136,
+            "range": "± 37",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 3107,
+            "range": "± 78",
             "unit": "ns/iter"
           }
         ]
