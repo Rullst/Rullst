@@ -3,7 +3,8 @@
 //! generators wrote them, both are generated again; other items are kept. Once
 //! the project edited them, a new migration is only appended, when
 //! `get_migrations()` is one list and nothing else in the file names the
-//! migration. Everything else is the project's to change: [`steps`] says how.
+//! migration. Everything else is the project's to change: [`steps`] says how. A
+//! migration that the file names only in a comment stays unregistered.
 use crate::generators::format_written::{is_crlf, with_lf};
 use crate::generators::{ProjectOrmBackend, rustfmt::formatted};
 use proc_macro2::{TokenStream, TokenTree};
@@ -13,6 +14,9 @@ use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::visit::Visit;
 use syn::{Expr, Item, ItemFn, ItemMod, Stmt, Token};
+
+#[path = "migration_parked.rs"]
+mod parked;
 
 /// The first line the generators wrote before 13.0.0-alpha.5, which claimed the
 /// whole file.
@@ -60,6 +64,7 @@ pub(crate) fn render(
         ));
     }
     let file = parse(original)?;
+    let modules = &parked::without_commented(original, &file, modules)[..];
     let updated = if functions(&file).is_empty()
         && line_of(file.to_token_stream(), "get_migrations").is_none()
     {
@@ -233,6 +238,18 @@ pub(crate) fn steps(
     let declared = declared(file, modules);
     let (mut entries, mut lines, mut steps) = (Vec::new(), Vec::new(), Vec::new());
     for module in modules {
+        if !added.contains(module)
+            && let Some(line) = parked::commented_line(source, file, module)
+        {
+            steps.push((
+                line,
+                format!(
+                    "Line {line} names `{module}` in a comment and nothing else does, so it stays unregistered and does not run. To run it, add its `pub mod` line and `{}` to the list.",
+                    entry(module, backend)
+                ),
+            ));
+            continue;
+        }
         let listed = functions
             .iter()
             .any(|function| line_of(function.block.to_token_stream(), module).is_some());

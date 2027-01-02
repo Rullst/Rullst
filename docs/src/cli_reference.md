@@ -144,6 +144,9 @@ database, a port already in
 use, permission denied, a file that a generator would overwrite, invalid input, network failures, an interrupted
 prompt and a starter that moved to the repository's examples (`new --blueprint
 lms|blog|portfolio|erp`). Anything else gets a generic report naming the failed command.
+Since 13.1.1, when the CLI is older than the `rullst` version in the project's
+`Cargo.lock`, that report names both versions and the command that installs the
+matching CLI, and `cargo rullst doctor` shows a warning.
 Connection-string passwords (up to the host, even when they contain an
 unencoded `@`), `*_KEY`/`*_SECRET`/`*_TOKEN`/`password` values (also under the
 quoted keys of JSON or `Debug` maps), bearer tokens and well-known credential
@@ -1209,7 +1212,10 @@ fallible typed migration registry. The name is lowercased with `-` mapped to
 `_` and otherwise kept intact (`modify_users_email` produces
 `m<timestamp>_modify_users_email`); names with other characters, such as
 `add_index.v2`, are rejected. Regenerating `src/migrations/mod.rs` fails, naming
-the file, when an `m*.rs` file there is not a valid Rust module name. The
+the file, when an `m*.rs` file there is not a valid Rust module name. Since
+13.1.1, a file whose name does not start with `m` and a digit counts as a
+migration only when it has a `MigrationImpl` or a `pub fn migration()`, so a
+helper such as `my_helpers.rs` is left alone. The
 generators that add migrations (`make:migration`, `make:model --migration`,
 `auth`, `make:mfa`, `make:oauth`, ...) generate the `pub mod m...;` lines and
 `get_migrations()` of that file again while both are as they wrote them; the
@@ -1218,7 +1224,9 @@ project's own items there, such as `pub mod seeds;`, are kept.
 Once the project edited those lines or that function, the commands only append.
 A migration that the file names nowhere goes to the end of the list, when
 `get_migrations()` is one `vec![...]` or `Ok(vec![...])`, and to the end of the
-`pub mod` lines. Nothing there is changed or removed: the command prints what is
+`pub mod` lines. Since 13.1.1, one that the file names only in a comment, such as
+a migration whose lines you commented out, stays unregistered, and the command
+says so. Nothing there is changed or removed: the command prints what is
 left to do by hand, such as the lines of a migration whose file is gone, or a
 migration that the file names outside `get_migrations()`. With any other
 `get_migrations()`, for example one that also calls

@@ -377,3 +377,22 @@ fn a_migration_in_a_directory_of_its_own_is_registered() {
             .is_empty()
     );
 }
+
+/// A helper has no `MigrationImpl`: listing it broke the build of the project.
+#[test]
+fn a_helper_that_starts_with_m_is_not_a_migration() {
+    let directory = tempfile::tempdir().unwrap();
+    for (file, source) in [
+        ("m1_a.rs", ""),
+        ("my-notes.rs", "// Not a module."),
+        ("my_helpers.rs", "pub fn name() -> &'static str { \"a\" }"),
+        ("my_table.rs", "pub struct MigrationImpl;"),
+        ("my_turso.rs", "pub fn migration() -> M { build() }"),
+    ] {
+        std::fs::write(directory.path().join(file), source).unwrap();
+    }
+    assert_eq!(
+        migration_files(directory.path()).unwrap(),
+        ["m1_a", "my_table", "my_turso"]
+    );
+}

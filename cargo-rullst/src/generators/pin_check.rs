@@ -212,13 +212,44 @@ pub(crate) fn locked_rullst(lock: &str) -> Option<String> {
 
 /// The `rullst` version locked for the project at `root`, from the nearest
 /// `Cargo.lock` (a workspace keeps it above the member).
-fn locked_for(root: &Path) -> Option<String> {
+pub(crate) fn locked_for(root: &Path) -> Option<String> {
     root.ancestors().take(LOCK_ANCESTORS).find_map(|directory| {
         let lock = read_small_file(&directory.join("Cargo.lock"), FILE_LIMIT)
             .ok()
             .flatten()?;
         locked_rullst(&lock)
     })
+}
+
+/// The `rullst` version in the `Cargo.lock` of the project around `start`, when
+/// this CLI is older. A path or git dependency is not compared: no published
+/// CLI may match it.
+pub(crate) fn newer_project(start: &Path, cli_version: &str) -> Option<String> {
+    let (root, _, _) = find_project(start)?;
+    let manifest = read_small_file(&root.join("Cargo.toml"), FILE_LIMIT).ok()??;
+    newer_lock(
+        rullst_requirement(&manifest).as_deref(),
+        locked_for(&root),
+        cli_version,
+    )
+}
+
+/// `locked` when it is newer than `cli_version`; see [`newer_project`].
+pub(crate) fn newer_lock(
+    requirement: Option<&str>,
+    locked: Option<String>,
+    cli_version: &str,
+) -> Option<String> {
+    if matches!(requirement, None | Some("path" | "git")) {
+        return None;
+    }
+    let cli = Version::parse(cli_version).ok()?;
+    locked.filter(|version| Version::parse(version).is_ok_and(|locked| locked > cli))
+}
+
+/// The command that installs the CLI of Rullst `version`.
+pub(crate) fn install_command(version: &str) -> String {
+    format!("cargo install cargo-rullst --version {version} --locked")
 }
 
 /// Stops `make:*` command `name` in a project that may build against a

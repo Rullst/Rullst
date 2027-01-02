@@ -10,15 +10,16 @@ const ORIGIN = 'https://app.example';
 const workerSource = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
 const registrationSource = fs.readFileSync(path.join(__dirname, 'pwa.js'), 'utf8');
 
-function response({ status = 200, type = 'basic', headers = {}, body = '' } = {}) {
+function response({ status = 200, type = 'basic', headers = {}, body = '', redirected = false } = {}) {
   const lower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
   return {
     status,
     type,
+    redirected,
     body,
     headers: { get: (name) => lower[name.toLowerCase()] ?? null },
     clone() {
-      return response({ status, type, headers, body });
+      return response({ status, type, headers, body, redirected });
     },
     async text() {
       return body;
@@ -144,6 +145,8 @@ async function installAndActivation() {
     });
     await assert.rejects(refused.extendable('install'), /offline page/, control);
   }
+  const moved = loadWorker({ network: async () => response({ redirected: true, body: 'sign in' }) });
+  await assert.rejects(moved.extendable('install'), /offline page/);
   const unreachable = loadWorker({ network: async () => { throw new TypeError('offline'); } });
   await assert.rejects(unreachable.extendable('install'), /offline page/);
 }
@@ -159,6 +162,8 @@ async function requestRouting() {
     ['/static/opaque.js', response({ type: 'opaque', status: 0 })],
     // A same-origin URL redirected to another origin answers with a CORS response.
     ['/static/redirected.js', response({ type: 'cors' })],
+    // One redirected on the same origin answers with the body of the last page.
+    ['/static/moved.js', response({ redirected: true, body: 'sign in' })],
     ['/fragment', response({ body: 'fragment' })],
   ]);
   const worker = loadWorker({
@@ -191,6 +196,8 @@ async function requestRouting() {
   assert.equal(cache.has(`${ORIGIN}/static/opaque.js`), false);
   assert.equal((await worker.fetchEvent(request('/static/redirected.js'))).type, 'cors');
   assert.equal(cache.has(`${ORIGIN}/static/redirected.js`), false);
+  assert.equal((await worker.fetchEvent(request('/static/moved.js'))).body, 'sign in');
+  assert.equal(cache.has(`${ORIGIN}/static/moved.js`), false);
   pages.set('/static/app.3f9a2c1b.css', response({ body: 'changed' }));
   assert.equal((await worker.fetchEvent(request('/static/app.3f9a2c1b.css'))).body, 'v1');
 

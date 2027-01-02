@@ -431,3 +431,33 @@ fn already_reported_failures_keep_their_status_and_print_nothing_more() {
     assert_eq!(report(error.as_ref(), &[]), 2);
     assert_eq!(AlreadyReported::new(0, "zero becomes failure").code, 1);
 }
+
+#[test]
+fn an_unknown_failure_of_an_older_cli_names_the_matching_one() {
+    let failed = Facts {
+        command: Some("generate:ai-context".to_string()),
+        newer_project: Some("99.0.0".to_string()),
+        ..facts("project context configuration keys or structure are invalid")
+    };
+    let friendly = classify(&failed);
+    assert_eq!(friendly.title, "`cargo rullst generate:ai-context` failed");
+    let fix = friendly.fix.unwrap();
+    assert!(
+        fix.starts_with(&format!(
+            "This CLI is {} and the project uses Rullst 99.0.0.",
+            env!("CARGO_PKG_VERSION")
+        )),
+        "{fix}"
+    );
+    assert!(
+        fix.contains("`cargo install cargo-rullst --version 99.0.0 --locked`"),
+        "{fix}"
+    );
+    // A failure with a known cause keeps its own fix.
+    let known = classify(&Facts {
+        io_kinds: vec![io::ErrorKind::AddrInUse],
+        ..failed
+    });
+    assert_eq!(known.title, "Port already in use");
+    assert!(!known.fix.unwrap().contains("99.0.0"));
+}
