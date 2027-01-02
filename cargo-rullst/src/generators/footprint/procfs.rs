@@ -49,7 +49,7 @@ pub(super) fn sample_rss(pid: u32) -> Option<u64> {
 /// CPU seconds between two tick samples.
 pub(super) fn cpu_seconds(start: u64, end: u64, ticks_per_second: u64) -> Option<f64> {
     let ticks = end.checked_sub(start)?;
-    (ticks_per_second > 0).then(|| ticks as f64 / ticks_per_second as f64)
+    (ticks_per_second > 0).then_some(ticks as f64 / ticks_per_second as f64)
 }
 
 /// The first `model name` of `/proc/cpuinfo`, for the report header.

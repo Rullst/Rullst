@@ -398,7 +398,7 @@ async fn cancelling_one_drain_wait_does_not_release_work_or_strand_another_waite
     let request = lifecycle.try_admit().unwrap();
     bounded_begin_draining(&lifecycle).unwrap();
     let mut abandoned = Box::pin(lifecycle.wait_for_drain(Duration::from_secs(600)));
-    let mut surviving = Box::pin(lifecycle.wait_for_drain(Duration::from_secs(600)));
+    let mut surviving = std::pin::pin!(lifecycle.wait_for_drain(Duration::from_secs(600)));
     let signal = Arc::new(WakeSignal(AtomicBool::new(false)));
     let waker = Waker::from(Arc::clone(&signal));
     let mut context = Context::from_waker(&waker);

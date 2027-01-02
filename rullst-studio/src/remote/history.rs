@@ -77,7 +77,7 @@ impl Sample {
         };
         let window = &document.http.window;
         let error_rate_percent = (window.requests > 0)
-            .then(|| window.status.server_error as f64 * 100.0 / window.requests as f64);
+            .then_some(window.status.server_error as f64 * 100.0 / window.requests as f64);
         let pending = document
             .queues
             .iter()
