@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798861868681,
+  "lastUpdate": 1798864090158,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -33563,6 +33563,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 3697,
             "range": "± 29",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "20dac38905bab5e2ced38c6fdc98e30a67850cde",
+          "message": "fix(capital): wrap wide invoice text before the page edge (#1188)\n\nClaude-Session: https://claude.ai/code/session_01EL2eyaannirL4xDnLByP5r\n\nCo-authored-by: Claude <noreply@anthropic.com>",
+          "timestamp": "2027-01-02T04:11:58Z",
+          "tree_id": "8897d8a1b998ad3f31fe2b707bccdabe9f48917b",
+          "url": "https://github.com/Rullst/Rullst/commit/20dac38905bab5e2ced38c6fdc98e30a67850cde"
+        },
+        "date": 1798864089574,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 718,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 556,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1298,
+            "range": "± 15",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 1969,
+            "range": "± 9",
             "unit": "ns/iter"
           }
         ]
