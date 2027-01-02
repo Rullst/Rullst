@@ -172,7 +172,10 @@ Enable `rullst/capital-mail` or the separate `rullst-capital/invoice-pdf` and
 `rullst-mail/capital-invoice` features. A `PaidInvoice` can be constructed only
 from final `Succeeded` evidence matching the invoice recipient, exact
 minor-unit total and currency. Amounts are integers in the currency's smallest
-unit (`Invoice::new(id, email, date, "BRL").with_item("Plan", 4_990)`), and the
+unit (`Invoice::new(id, email, date, "BRL").with_item("Plan", 4_990)`). The
+exception is Stripe with ISK and UGX: it takes them multiplied by 100 (`500` is
+5 ISK), while `Invoice` prints `500` as 500 ISK. `PaidInvoice` needs the charged
+integer, so do not use it for a Stripe charge in these two currencies. The
 labels follow `with_locale(InvoiceLocale::PtBr)` or `InvoiceLocale::Es`
 ("Recibo": Capital issues no tax invoice) or edited `InvoiceLabels`.
 `PaidInvoiceDelivery::prepare` generates escaped HTML and a bounded PDF

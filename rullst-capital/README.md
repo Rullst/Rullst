@@ -266,7 +266,9 @@ async fn link() -> Result<(), rullst_capital::CapitalError> {
   `payment_check`: the paid transaction with its own order and slug answered
   `paid: true`; with another order's `order_nsu` it answered `paid: false`;
   with a wrong `slug`, `success: false`; and a wrong transaction with the
-  right order and slug answered `paid: false`. Since 13.1.0 the adapter also
+  right order and slug answered `paid: false`. A different `transaction_id()`
+  for an order you already recorded as paid is a second payment, which a link
+  opened twice without an `inchk_` key allows: record it and refund it. Since 13.1.0 the adapter also
   checks locally: once a transaction is confirmed paid for one order,
   confirming it for another order fails with `InvalidCharge`, whatever
   `payment_check` answers. Confirming the same order again (the webhook and

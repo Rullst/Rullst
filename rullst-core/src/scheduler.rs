@@ -110,6 +110,9 @@ pub struct ScheduledTask {
 /// therefore skips already-missed cron instants instead of creating unbounded
 /// overlapping tasks. Handler futures execute in isolated Tokio tasks so their
 /// panics can be converted into [`SchedulerError`] values.
+///
+/// A timeout stops the handler future, not a thread it started with
+/// `spawn_blocking`: such work can still run when the next one starts.
 pub struct Scheduler {
     tasks: Vec<ScheduledTask>,
     task_timeout: Duration,
