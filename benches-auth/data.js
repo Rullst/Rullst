@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798858915221,
+  "lastUpdate": 1798861868681,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -33515,6 +33515,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 2605,
             "range": "± 104",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9406f4cf4adab8ebff231e1f92b6076bb2749a13",
+          "message": "fix(cli): removed billing prices, parked migrations and other 13.1.1 fixes (#1187)\n\n* fix(cli): keep parked migrations out, name an outdated CLI, skip redirects in the PWA cache\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01EL2eyaannirL4xDnLByP5r\n\n* fix(core): serve the smaller compressed variant of a static file\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01EL2eyaannirL4xDnLByP5r\n\n* fix(cli): reconcile removed billing prices and link only exact addresses\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01EL2eyaannirL4xDnLByP5r\n\n---------\n\nCo-authored-by: Claude <noreply@anthropic.com>",
+          "timestamp": "2027-01-02T03:33:57Z",
+          "tree_id": "a1ed0caae72f287862052eb6d7159f6359411c40",
+          "url": "https://github.com/Rullst/Rullst/commit/9406f4cf4adab8ebff231e1f92b6076bb2749a13"
+        },
+        "date": 1798861867477,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 900,
+            "range": "± 6",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 693,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1602,
+            "range": "± 14",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 3697,
+            "range": "± 29",
             "unit": "ns/iter"
           }
         ]
