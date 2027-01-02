@@ -18,6 +18,12 @@ The command writes `deployment.yaml`, `service.yaml`, `configmap.yaml`,
 run when any of those files already exists, so move customized manifests aside
 to regenerate them, and review the diff.
 
+The manifests start two replicas without a volume, which does not suit SQLite:
+each pod would keep its own database and lose it on restart. The command warns
+when the project uses SQLite. Set `replicas` to 1, delete `k8s/hpa.yaml`, mount a
+persistent volume at `/app/data` with `fsGroup: 10001` and use the `Recreate`
+strategy, or use PostgreSQL or MySQL.
+
 Resource names, the image and the ingress host use the `[package]` name as a
 lowercase RFC 1123 label, so a package named `my_app` becomes `my-app`; tag
 your image with the same name. Replace the placeholder

@@ -12,8 +12,8 @@ A prepared version section does not establish that its tag or crates exist.
 ## [13.1.1] - 2027-01-03
 
 13.1.1 is a patch release of 13.1: fixes and tool updates, with no new default
-and no change of the public API. Everything was found by reviewing 13.1.0 and
-its generated code after the release
+and no change of the public API. The fixes come from a review of 13.1.0 and of
+the code its CLI generates
 ([#1184](https://github.com/Rullst/Rullst/issues/1184)).
 
 - **Update soon if you use one of these:** `SqlQuotaStore` on SQLite, where
@@ -22,14 +22,16 @@ its generated code after the release
   allowlist; or `make:oauth` with
   `ExistingAccountPolicy::LinkAndResetPassword`.
 - **Code generated earlier does not change by itself.** The entries of
-  `make:billing`, `make:oauth`, `make:pwa` and `make:k8s` below say what to
-  change by hand, and
+  `make:billing`, `make:oauth` and `make:pwa` below say what to change by
+  hand; `cargo rullst upgrade` does not report them.
   [From 13.1.0 to 13.1.1](https://github.com/Rullst/Rullst/blob/main/docs/src/migration-v13.md#from-1310-to-1311)
-  lists them together.
+  lists them together, with the steps for `make:k8s`. They apply to code from any
+  earlier CLI.
 
 **Upgrading from 13.1.0:** run `cargo update`, or change an exact `"=13.1.0"` on
 every Rullst package, and install the CLI with
-`cargo install cargo-rullst --locked --force`.
+`cargo install cargo-rullst --locked --force`. **From 13.0.0,** also follow
+[Upgrading a 13.0 application to 13.1](https://github.com/Rullst/Rullst/blob/main/docs/src/migration-v13.md#upgrading-a-130-application-to-131).
 
 ### Known limitations
 
@@ -39,9 +41,10 @@ still apply. The review found these too; each was already in 13.1.0 and is
 planned for 13.2 ([#1170](https://github.com/Rullst/Rullst/issues/1170)):
 
 - **`make:billing`.** A checkout that Stripe refused stays open as the
-  customer's attempt and keeps them from buying another plan until it is
-  resolved by hand, and an abandoned checkout does so for up to 24 hours. It
-  prevents a double charge; the generated `BILLING.md` says what to do. The
+  customer's attempt and keeps them from buying another plan, which prevents a
+  double charge. There is no documented recovery yet: check that Stripe accepts a
+  price before you add it, as the generated `BILLING.md` says. An abandoned
+  checkout does the same for up to 24 hours. The
   `subscriptions` table does not tell a test key's subscription from a real one.
 - **`make:mfa`.** Turning two-step verification on does not ask for the password
   again.
@@ -63,6 +66,11 @@ planned for 13.2 ([#1170](https://github.com/Rullst/Rullst/issues/1170)):
 
 ### Changed
 
+- `Cargo.lock` takes `ammonia` 4.2.9, which fixes `RUSTSEC-2026-0756`. Rullst is
+  not affected: it does not set `filter_style_properties`. The requirement stays
+  4.2.7; `cargo update -p ammonia` updates an existing application and keeps
+  `cargo audit` quiet.
+- PDF invoices of `rullst-capital` use `printpdf` 0.14.0.
 - The CI workflow that `cargo rullst new` writes pins `taiki-e/install-action`
   2.91.8 and a newer commit of `trufflesecurity/trufflehog`.
 - The repository's pinned stable Rust toolchain and the Docker images written
@@ -84,7 +92,11 @@ planned for 13.2 ([#1170](https://github.com/Rullst/Rullst/issues/1170)):
   recorded, the row in `subscriptions` stayed `active` and the customer could not
   buy another plan. New checkouts still accept only the allowlist. For code
   generated earlier, keep each price in the list while someone subscribes to it,
-  or copy `known_prices` from a new `src/controllers/billing_live.rs`. The
+  or copy `known_prices` from a new `src/controllers/billing_live.rs` and, in
+  `refresh_subscription`, pass `&known_prices(config, state)` to
+  `retrieve_subscription` instead of `&config.allowed_plan_ids`. If you already
+  removed a price, do one of the two and then resend the failed
+  `customer.subscription.*` events from the Stripe dashboard. The
   generated billing guide says what else to change when a price is removed.
 - **`make:jwt`:** the command, the CLI reference and tutorial 12 now say that a
   `POST`, `PUT`, `PATCH` or `DELETE` route needs
@@ -131,7 +143,8 @@ planned for 13.2 ([#1170](https://github.com/Rullst/Rullst/issues/1170)):
   stayed counted. `QuotaGate`, which releases the grant of an operation that
   failed, was affected too. The release now takes SQLite's write lock with its
   first statement and waits for other writers, as a reservation does. Other
-  databases were not affected.
+  databases were not affected. Units that an earlier failed release left behind
+  stay counted until the application corrects them.
 - **Static files:** when a browser accepts both Brotli and Zstandard, the server
   sends the smaller of the `.br` and `.zst` files that `cargo rullst build`
   wrote. It always sent the `.zst`, which was 13% larger for one measured

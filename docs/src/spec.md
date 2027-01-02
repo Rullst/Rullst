@@ -988,7 +988,8 @@ user id cascading) signs in. Otherwise only an email the provider verified is
 used: an unknown one creates a password-less account linked to the subject,
 and one that already belongs to an account (including one that signed in with
 another provider) is refused unless the application switches
-`EXISTING_ACCOUNT_POLICY` to `LinkAndResetPassword`, which links it, removes
+`EXISTING_ACCOUNT_POLICY` to `LinkAndResetPassword`, which links it (only when
+the stored address is exactly the verified one), removes
 the password and increments the session epoch in one transaction. Subjects and
 verified emails are: Google, the ID token `sub` and `email_verified`; GitHub
 (OAuth 2.0), the numeric account id and the `primary` address of

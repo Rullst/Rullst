@@ -577,7 +577,9 @@ each, by CPU model; bar: the category score, all jobs pooled. GitHub-hosted
 4-vCPU runners, the server on the 2 SMT threads of one core, PostgreSQL 18.6
 and wrk on the other 2, loopback, HTTP/1.1, no TLS. Rullst 13.1.0-rc.1,
 [run 50472175216](https://github.com/Rullst/Benchmarks/actions/runs/50472175216),
-19–20 December 2026.
+19–20 December 2026. 13.1.0 and 13.1.1 answer up to about 5% fewer requests per
+second as generated than builds of mid-December, depending on the processor
+([#1190](https://github.com/Rullst/Rullst/issues/1190)).
 
 - Rullst as `cargo rullst new` generates it scored 0.62× Axum in Hello world
   (0.58–0.63 per runner), 1.02× in Database (1.00–1.06, within the tie margin

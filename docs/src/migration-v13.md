@@ -2115,7 +2115,9 @@ has every change, with the smaller ones that need no action.
    `[app] behavior`: the AI guardrail (`V13-AI-GUARDRAIL-IMAGES`),
    `OpenAiCompatibleProvider` (`V13-AI-TRUNCATED-REPLIES`), the SMTP and SES
    mocks (`V13-MAIL-MOCK-CHECKS`) and the Studio and Nexus local-access
-   errors (`V13-LOCAL-ACCESS-ERRORS`).
+   errors (`V13-LOCAL-ACCESS-ERRORS`). It does not report the four changes to
+   generated code of [From 13.1.0 to 13.1.1](#from-1310-to-1311), which apply to
+   code from any earlier CLI: read them too.
 3. **Build with `-D warnings` and run the tests.** The new `html!` warnings,
    the stricter mail mocks and the errors listed below show up there first.
 4. **Decide about `[app] behavior = "13.1"`**
@@ -2149,14 +2151,19 @@ these first:
 13.1.1 changes no default and no public API. A requirement written `"13.1.0"`
 (caret) already admits it, and `cargo update` moves the lock file to it;
 replace an exact `"=13.1.0"` on every Rullst package, install the `13.1.1` CLI
-and update `RULLST_CLI_VERSION` in CI. `cargo rullst upgrade` does the first and
-the last of these. Four generators had defects, and the code they wrote earlier
-belongs to the application, so an upgrade does not change it:
+and update `RULLST_CLI_VERSION` in CI. `cargo rullst upgrade` changes the pins and
+a `RULLST_CLI_VERSION` that names the earlier version. Four generators had
+defects. The code they wrote, with any earlier CLI, belongs to the application:
+`cargo rullst upgrade` neither changes nor reports it.
 
 - **`make:billing` and the SaaS starter:** before you remove a price from
   `BILLING_ALLOWED_PLAN_IDS`, copy `known_prices` from a new
-  `src/controllers/billing_live.rs`, or keep the price in the list while someone
-  subscribes to it. A cancellation of a removed price was not recorded.
+  `src/controllers/billing_live.rs` and, in `refresh_subscription`, pass
+  `&known_prices(config, state)` to `retrieve_subscription` instead of
+  `&config.allowed_plan_ids`; or keep the price in the list while someone
+  subscribes to it. A cancellation of a removed price was not recorded: if you
+  already removed one, make the change or put the price back, then resend the
+  failed `customer.subscription.*` events from the Stripe dashboard.
 - **`make:oauth` with `ExistingAccountPolicy::LinkAndResetPassword`,** which is
   not the default: in `resolve_account` of `src/controllers/oauth/mod.rs`, return
   `AccountError::ExistingAccount` when
@@ -2164,7 +2171,10 @@ belongs to the application, so an upgrade does not change it:
 - **`make:pwa`:** add `if (response.redirected) return false;` to `storable` in
   `src/pwa/sw.js` and raise the version of the package.
 - **`make:k8s` with SQLite:** the manifests start two replicas without a volume.
-  Use one replica with a volume, or a database server.
+  Set `replicas` to 1, delete `k8s/hpa.yaml`, mount a persistent volume at
+  `/app/data` with `fsGroup: 10001` in the pod's `securityContext`, and use
+  `strategy: type: Recreate`, also in `all-in-one.yaml`; or move to PostgreSQL or
+  MySQL.
 
 ### What `[app] behavior = "13.1"` switches
 
@@ -3329,7 +3339,8 @@ every later turn of that conversation fails with
   and the comments that `make:controller --api` and the API starter generate
   say that a write route outside `machine_endpoints()` needs its own
   authentication.
-- Docker images written by `cargo rullst new --docker` use Rust 1.100.1; the
+- Docker images written by `cargo rullst new --docker` use Rust 1.101.0
+  (1.100.1 in 13.1.0); the
   Rust 1.96 minimum is unchanged.
 - `cargo rullst upgrade` reports, for review, the 13.0 code and settings
   listed in this section that still build: an audit step that ignores
