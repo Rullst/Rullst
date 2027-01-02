@@ -1,6 +1,8 @@
 //! Giving the units of a claim back.
 
-use super::statements::{decrement_counter_sql, delete_claim_sql, select_claim_to_release_sql};
+use super::statements::{
+    decrement_counter_sql, delete_claim_sql, select_claim_to_release_sql, take_write_lock_sql,
+};
 use super::{SqlQuotaStore, read_u64, to_i64};
 use crate::quota::{QuotaError, QuotaGrant, QuotaRequest, tokens_match};
 use crate::sql_conflict::{Failure, finish};
@@ -24,6 +26,16 @@ impl SqlQuotaStore {
     ) -> Result<bool, Failure<QuotaError>> {
         self.ensure_case_sensitive_keys(&mut **transaction).await?;
         let request = grant.request();
+        if let Some(statement) = take_write_lock_sql(self.backend) {
+            rullst_orm::sqlx::query(statement)
+                .bind(request.subject.kind())
+                .bind(request.subject.id())
+                .bind(request.feature())
+                .bind(request.event_key())
+                .execute(&mut **transaction)
+                .await
+                .map_err(self.during())?;
+        }
         let row = rullst_orm::sqlx::query(select_claim_to_release_sql(self.backend))
             .bind(request.subject.kind())
             .bind(request.subject.id())

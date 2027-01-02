@@ -4,13 +4,16 @@
 
 mod quota_sql_live_support;
 
-use quota_sql_live_support::caller_transaction;
-use rullst_capital::{BillingSubject, QuotaError, QuotaRequest, QuotaStore as _, SqlQuotaStore};
+use quota_sql_live_support::{caller_transaction, contention};
+use rullst_capital::{
+    BillingSubject, QuotaError, QuotaRequest, QuotaStore as _, SqlQuotaBackend, SqlQuotaStore,
+};
+use std::path::PathBuf;
 
-#[tokio::test]
-async fn caller_transactions_leave_the_sqlite_pool_clean() {
+/// A database file of its own for `test`, and its URL.
+fn database(test: &str) -> (PathBuf, String) {
     let path = std::env::temp_dir().join(format!(
-        "rullst-caller-transaction-{}-{}.db",
+        "rullst-{test}-{}-{}.db",
         std::process::id(),
         jiff::Timestamp::now().as_nanosecond()
     ));
@@ -20,7 +23,41 @@ async fn caller_transactions_leave_the_sqlite_pool_clean() {
     let url = format!("sqlite:///{portable_path}?mode=rwc");
     #[cfg(not(windows))]
     let url = format!("sqlite://{portable_path}?mode=rwc");
+    (path, url)
+}
 
+/// A release that read before it wrote was refused while another connection
+/// wrote, and its units stayed used.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn simultaneous_releases_all_give_their_units_back_on_sqlite() {
+    let (path, url) = database("quota-releases");
+    let store =
+        SqlQuotaStore::from_pool(contention::wide_pool(&url).await, SqlQuotaBackend::Sqlite);
+    store.prepare_schema().await.expect("quota schema");
+    for round in 0..10 {
+        let subject =
+            BillingSubject::try_new("workspace", format!("team-{round}")).expect("subject");
+        let mut grants = Vec::new();
+        for call in 0..4 {
+            let request =
+                QuotaRequest::try_new(subject.clone(), "seats", format!("seat-{call}"), 1, 4)
+                    .expect("request");
+            grants.push(store.reserve(&request).await.expect("grant"));
+        }
+        let releases = grants.into_iter().map(|grant| {
+            let store = store.clone();
+            async move { store.release(&grant).await }
+        });
+        assert_eq!(contention::at_once(releases).await, vec![Ok(true); 4]);
+        assert_eq!(store.usage(&subject, "seats").await, Ok(0));
+    }
+    store.pool().close().await;
+    std::fs::remove_file(path).expect("remove closed SQLite fixture");
+}
+
+#[tokio::test]
+async fn caller_transactions_leave_the_sqlite_pool_clean() {
+    let (path, url) = database("caller-transaction");
     let quotas = SqlQuotaStore::connect(url.as_str())
         .await
         .expect("SQLite quota store");
