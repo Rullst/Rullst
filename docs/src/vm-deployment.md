@@ -364,6 +364,9 @@ final rename removes its temporary file and leaves the database as it was.
 
 **One prefix per application and environment.** Snapshots, their checksums and
 `index.json` live under `RULLST_BACKUP_PREFIX` (default `backups/sqlite`).
+With local storage the snapshots get the permissions of any new file, also when
+the database itself is private: on a machine with other users, run `chmod 700` on
+the backup directory.
 Give each application and each environment its own prefix, and let one
 process write it: two writers on one prefix prune each other's snapshots, and
 `db:restore --latest` can install the other one's database. The index lists

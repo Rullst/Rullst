@@ -7,7 +7,9 @@ use printpdf::{
 
 const MAX_FONT_BYTES: usize = 8 * 1024 * 1024;
 const MAX_PDF_BYTES: usize = 16 * 1024 * 1024;
-const DESCRIPTION_CHARS_PER_LINE: usize = 64;
+/// A full-width character counts as two columns.
+const DESCRIPTION_COLUMNS: usize = 64;
+const HEADER_COLUMNS: usize = 80;
 const LINES_PER_PAGE: usize = 42;
 
 impl Invoice {
@@ -55,9 +57,15 @@ impl Invoice {
 
     fn render_lines(&self, total_minor: u64) -> Vec<String> {
         let labels = &self.labels;
-        let mut lines = vec![
-            format!("{} {}", labels.title, self.invoice_id),
-            format!("{}: {}", labels.billed_to, self.customer_email),
+        let mut lines = wrap_columns(
+            &format!("{} {}", labels.title, self.invoice_id),
+            HEADER_COLUMNS,
+        );
+        lines.extend(wrap_columns(
+            &format!("{}: {}", labels.billed_to, self.customer_email),
+            HEADER_COLUMNS,
+        ));
+        lines.extend([
             format!(
                 "{}: {}",
                 labels.date,
@@ -65,10 +73,10 @@ impl Invoice {
             ),
             String::new(),
             format!("{} | {}", labels.description, labels.amount),
-        ];
+        ]);
         let currency = self.currency.to_ascii_uppercase();
         for item in &self.items {
-            let chunks = wrap_chars(&item.description, DESCRIPTION_CHARS_PER_LINE);
+            let chunks = wrap_columns(&item.description, DESCRIPTION_COLUMNS);
             for (index, chunk) in chunks.into_iter().enumerate() {
                 if index == 0 {
                     lines.push(format!(
@@ -149,19 +157,40 @@ fn page(lines: &[String], font: &PdfFontHandle) -> PdfPage {
     PdfPage::new(Mm(210.0), Mm(297.0), operations)
 }
 
-fn wrap_chars(value: &str, width: usize) -> Vec<String> {
+fn wrap_columns(value: &str, width: usize) -> Vec<String> {
     let mut result = Vec::new();
     let mut current = String::new();
+    let mut used = 0;
     for character in value.chars() {
-        current.push(character);
-        if current.chars().count() == width {
+        let columns = if is_full_width(character) { 2 } else { 1 };
+        if used + columns > width {
             result.push(std::mem::take(&mut current));
+            used = 0;
         }
+        current.push(character);
+        used += columns;
     }
     if !current.is_empty() {
         result.push(current);
     }
     result
+}
+
+/// Hangul, CJK and full-width forms, which fonts draw about twice as wide.
+fn is_full_width(character: char) -> bool {
+    matches!(
+        character as u32,
+        0x1100..=0x115f
+            | 0x2e80..=0xa4cf
+            | 0xa960..=0xa97f
+            | 0xac00..=0xd7a3
+            | 0xf900..=0xfaff
+            | 0xfe30..=0xfe6f
+            | 0xff00..=0xff60
+            | 0xffe0..=0xffe6
+            | 0x1f300..=0x1faff
+            | 0x20000..=0x3fffd
+    )
 }
 
 fn is_win_ansi(character: char) -> bool {
@@ -405,6 +434,22 @@ mod tests {
             .count();
         assert_eq!(shown, 9);
         assert_eq!(breaks, 8);
+    }
+
+    /// A4 leaves 54 full-width characters beside the margin at this size.
+    #[test]
+    fn full_width_descriptions_and_long_headers_wrap_before_the_page_edge() {
+        let mut long = invoice(&format!("{}a", "日".repeat(33)));
+        long.customer_email = format!("{}@example.com", "c".repeat(100));
+        let lines = long.render_lines(4_990);
+        assert!(lines.contains(&format!("{} | 49.90 BRL", "日".repeat(32))));
+        assert!(lines.contains(&"  日a".to_string()), "{lines:?}");
+        assert!(lines.iter().all(|line| line.chars().count() <= 80));
+        let billed: String = lines.iter().take(3).skip(1).map(String::as_str).collect();
+        assert_eq!(billed, format!("Billed To: {}", long.customer_email));
+        // An odd column is never filled with half a character.
+        let odd = wrap_columns(&format!("a{}", "日".repeat(32)), DESCRIPTION_COLUMNS);
+        assert_eq!(odd, [format!("a{}", "日".repeat(31)), "日".to_string()]);
     }
 
     #[test]
