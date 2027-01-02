@@ -4,7 +4,7 @@ You do not need to understand every Rullst crate before writing your first
 application. Start small, make one thing work, and learn what each layer does
 as your product needs it.
 
-> **This guide targets Rullst `13.1.0`.** The v12 line reached end of life on
+> **This guide targets Rullst `13.1.1`.** The v12 line reached end of life on
 > 16 October 2026 and a new 12.x project no longer resolves its dependencies, so
 > install the v13 CLI and framework as [Getting Started](1-getting-started.md)
 > shows. Upgrading an existing application? Follow the

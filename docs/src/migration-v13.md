@@ -1,6 +1,6 @@
 # Preparing an application for v13
 
-**The current release of the v13 line is `13.1.0`.** The first stable v13
+**The current release of the v13 line is `13.1.1`.** The first stable v13
 release, `13.0.0`, was published on December 4, 2026, and the first
 prerelease, `13.0.0-alpha.1`, on October 11, 2026. An application on 13.0
 reads [Upgrading a 13.0 application to 13.1](#upgrading-a-130-application-to-131).
@@ -12,7 +12,7 @@ inventory and were first published in 13.0.0-alpha.1. Privacy
 has explicit `privacy-*` umbrella features; Supervision, Media and Labs remain
 standalone opt-ins.
 All twenty packages are published together on each synchronized v13 release.
-For `13.1.0`, add `rullst` directly (or use an exact requirement if you want to
+For `13.1.1`, add `rullst` directly (or use an exact requirement if you want to
 pin a specific patch/prerelease, as earlier `=13.0.0-alpha.N` / `=13.0.0-rc.N`
 prereleases required). Since 13.0.0-alpha.3 `rullst` and
 `rullst-orm` have no default features and compile no SQLx driver on their own,
@@ -20,10 +20,10 @@ so a hand-written manifest selects the database profile it uses, as
 `cargo rullst new` does (see the Minimal default features row):
 
 ```toml
-rullst = { version = "13.1.0", default-features = false, features = ["strict-postgres"] }
+rullst = { version = "13.1.1", default-features = false, features = ["strict-postgres"] }
 ```
 
-This inventory covers the `13.1.0` release source. Revisit it as the remaining
+This inventory covers the `13.1.1` release source. Revisit it as the remaining
 [delivery priorities](v13-delivery-plan.md) land. It does not promise that every
 existing application, provider account or deployment works without review.
 
@@ -2089,8 +2089,8 @@ pins. The [changelog](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md)
 has every change, with the smaller ones that need no action.
 
 1. **Change the pins.** A requirement written `"13.0.0"` (caret) already
-   admits 13.1.0, and `cargo update` moves the lock file
-   to it; replace an exact `"=13.0.0"` with `"=13.1.0"`, on every Rullst
+   admits 13.1.1, and `cargo update` moves the lock file
+   to it; replace an exact `"=13.0.0"` with `"=13.1.1"`, on every Rullst
    package. Install the matching CLI
    (`cargo install cargo-rullst --locked --force`) and update `RULLST_CLI_VERSION` in CI. Update the pins
    before running `make:*` with the 13.1 CLI: the code it generates uses
@@ -2125,7 +2125,7 @@ has every change, with the smaller ones that need no action.
 ### From a 13.1 release candidate
 
 An application on `13.1.0-rc.1` or `13.1.0-rc.2` changes its exact pins to
-`"13.1.0"` (or `"=13.1.0"`), installs the `13.1.0` CLI and runs
+`"13.1.1"` (or `"=13.1.1"`), installs the `13.1.1` CLI and runs
 `cargo rullst upgrade --dry-run` again: every 13.1 rule applies to it, also
 those it already answered on the candidate
 ([why](tutorials/36-assisted-framework-upgrades.md#rules-by-release)). The
@@ -2143,6 +2143,28 @@ these first:
   prints that line itself once it listens;
 - tests with a paused Tokio clock that hash passwords, screen prompts over
   2 KiB or scan attachments ([`rullst-auth`](#rullst-auth)).
+
+### From 13.1.0 to 13.1.1
+
+13.1.1 changes no default and no public API. A requirement written `"13.1.0"`
+(caret) already admits it, and `cargo update` moves the lock file to it;
+replace an exact `"=13.1.0"` on every Rullst package, install the `13.1.1` CLI
+and update `RULLST_CLI_VERSION` in CI. `cargo rullst upgrade` does the first and
+the last of these. Four generators had defects, and the code they wrote earlier
+belongs to the application, so an upgrade does not change it:
+
+- **`make:billing` and the SaaS starter:** before you remove a price from
+  `BILLING_ALLOWED_PLAN_IDS`, copy `known_prices` from a new
+  `src/controllers/billing_live.rs`, or keep the price in the list while someone
+  subscribes to it. A cancellation of a removed price was not recorded.
+- **`make:oauth` with `ExistingAccountPolicy::LinkAndResetPassword`,** which is
+  not the default: in `resolve_account` of `src/controllers/oauth/mod.rs`, return
+  `AccountError::ExistingAccount` when
+  `normalize_email(&existing.email) != email`.
+- **`make:pwa`:** add `if (response.redirected) return false;` to `storable` in
+  `src/pwa/sw.js` and raise the version of the package.
+- **`make:k8s` with SQLite:** the manifests start two replicas without a volume.
+  Use one replica with a volume, or a database server.
 
 ### What `[app] behavior = "13.1"` switches
 
@@ -3353,14 +3375,14 @@ A v12 CLI cannot learn v13 migration rules just by downloading another binary:
 install the v13 CLI, then start a **new invocation of that v13 CLI** for the
 project migration.
 
-To install the published `13.1.0` CLI from crates.io:
+To install the published `13.1.1` CLI from crates.io:
 
 ```bash
 cargo install cargo-rullst --locked
 rullst --version
 ```
 
-The output must identify `13.1.0`. Reinstall with `--force` to switch versions
+The output must identify `13.1.1`. Reinstall with `--force` to switch versions
 (for example `--version =<prerelease>` when testing a prerelease).
 
 To evaluate unreleased `main` changes instead, build the CLI from the reviewed
@@ -3388,7 +3410,7 @@ even if ignored. Typical ignored secret files and build outputs are excluded.
 Using the selected v13 executable, the structured sequence is:
 
 ```text
-rullst update project prepare --project /path/to/app --to 13.1.0 --json
+rullst update project prepare --project /path/to/app --to 13.1.1 --json
 rullst update project verify --prepared PREPARED_DIRECTORY --dry-run --json
 rullst update project verify --prepared PREPARED_DIRECTORY --allow-project-code --json
 rullst update project review --verified VERIFIED_DIRECTORY --json

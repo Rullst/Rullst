@@ -6,7 +6,7 @@ operation, secrets, billing and recovery remain deployment responsibilities.
 
 ## 1. Materialize and verify the SaaS starter
 
-Install the `13.1.0` CLI (the v12 line reached end of life on
+Install the `13.1.1` CLI (the v12 line reached end of life on
 16 October 2026), then generate deterministically. Do not substitute the
 moving `main` branch for an immutable release artifact:
 

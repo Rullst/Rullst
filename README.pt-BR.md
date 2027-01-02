@@ -102,7 +102,7 @@ cargo rullst dev           # rebuilds and restarts every time you save
 O `cargo rullst new` pergunta qual modelo usar (Blank, API ou SaaS), e o
 `cargo rullst dev` recompila e reinicia o app sempre que você salva.
 
-O primeiro comando instala a 13.1.0, que traz as correções de segurança de 17 de
+O primeiro comando instala a 13.1.1, que traz as correções de segurança de 17 de
 dezembro de 2026. A primeira compilação leva alguns minutos; as seguintes são
 bem mais rápidas. Travou? `cargo rullst doctor` confere sua instalação e o
 projeto.

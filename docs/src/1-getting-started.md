@@ -34,7 +34,7 @@ its Studio needs):
 cargo install cargo-rullst --locked
 ```
 
-This installs the `13.1.0` CLI (use `--version =<prerelease>` when testing a
+This installs the `13.1.1` CLI (use `--version =<prerelease>` when testing a
 prerelease). The [v13 migration guide](migration-v13.md) explains what changed
 from v12, and
 [what a 13.0 application can notice in 13.1](migration-v13.md#upgrading-a-130-application-to-131).

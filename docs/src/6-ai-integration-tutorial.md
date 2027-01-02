@@ -16,7 +16,7 @@ unsupported streaming, tool, timeout, retry, and cancellation boundaries.
 ```toml
 [dependencies]
 rullst = {
-    version = "13.1.0",
+    version = "13.1.1",
     default-features = false,
     features = ["ai"]
 }
@@ -24,7 +24,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ```
 
-Use `13.1.0` (the v12 line reached end of life on 16 October 2026). Keep the
+Use `13.1.1` (the v12 line reached end of life on 16 October 2026). Keep the
 application's `Cargo.lock` under version control and review future dependency
 updates before deployment.
 
@@ -252,7 +252,7 @@ framework-owned fixed schema rather than generated models:
 
 ```toml
 rullst = {
-    version = "13.1.0",
+    version = "13.1.1",
     default-features = false,
     features = ["ai-sql-memory"]
 }

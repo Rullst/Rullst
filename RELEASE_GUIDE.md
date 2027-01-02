@@ -239,9 +239,9 @@ Version 12.3.0, the last 12.x release, reached end of life on 16 October 2026.
 13.0.0-alpha.6 is the 13.0 feature freeze; 13.0.0-rc.1 then took fixes and
 documentation, and the changes the maintainer approved one by one after the
 freeze ([ROADMAP.md](ROADMAP.md#release-rule)), 13.0.0-rc.2 fixed two defects
-found in rc.1, and 13.0.0 was published on 4 December 2026. `main` now
-prepares 13.1.0, a compatible minor, after its candidates 13.1.0-rc.1 and
-13.1.0-rc.2. A minor changes no default for an existing application unless the application
+found in rc.1, and 13.0.0 was published on 4 December 2026. 13.1.0, a
+compatible minor, was published on 26 December 2026 after its candidates
+13.1.0-rc.1 and 13.1.0-rc.2, and `main` now prepares 13.1.1, a patch release. A minor changes no default for an existing application unless the application
 opts in with `[app] behavior`, apart from documented security exceptions, so
 its first candidate also needs the "Upgrading a 13.0 application to 13.1"
 section of the [migration guide](docs/src/migration-v13.md) for everything a
@@ -335,9 +335,9 @@ git push origin v13.X.Y
 | `rullst` | Check `rullst/Cargo.toml` |
 | `rullst-macros` | Check `rullst-macros/Cargo.toml` |
 | `cargo-rullst` | Check `cargo-rullst/Cargo.toml` |
-| Current `main` line | `13.1.0`, the published stable release, plus what is merged since; only a reviewed tag publishes a release, a branch merge does not |
+| Current `main` line | `13.1.1` release source, prepared on `main`; only a reviewed tag publishes it, a branch merge does not |
 | Former maintenance line | Frozen `v12`; end of life since 16 October 2026 |
 | Legacy source | Immutable `v5.0.0` tag and published archive |
 | Published v13 releases | `13.0.0-alpha.1` (October 11, 2026) through `13.0.0-alpha.6` (November 20), `13.0.0-rc.1` (November 26), `13.0.0-rc.2` (December 1), `13.0.0` (December 4), `13.1.0-rc.1` (December 17), `13.1.0-rc.2` (December 25) and `13.1.0` (December 26); check [crates.io](https://crates.io/crates/rullst/versions) for later versions |
-| Release path | `13.2.0`, a compatible minor; an urgent fix before it goes to a `13.1.x` patch release from the `v13.1.0` tag |
+| Release path | `13.1.1`, a patch release, then `13.2.0`, a compatible minor; an urgent fix before 13.2.0 goes to a later `13.1.x` patch release |
 | Latest published stable | Check [crates.io](https://crates.io/crates/rullst) and the [v12 record](https://github.com/Rullst/Rullst/blob/v12/docs/src/v12.md) |

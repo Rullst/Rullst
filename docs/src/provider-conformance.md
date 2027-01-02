@@ -21,7 +21,7 @@ version as the rest of your Rullst crates:
 
 ```toml
 [dev-dependencies]
-rullst-capital = { version = "13.1.0", features = ["conformance"] }
+rullst-capital = { version = "13.1.1", features = ["conformance"] }
 ```
 
 ## Reading a report

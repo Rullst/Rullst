@@ -9,6 +9,135 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 Publication status is recorded in [the v12 release record](docs/src/v12.md).
 A prepared version section does not establish that its tag or crates exist.
 
+## [13.1.1] - 2027-01-03
+
+13.1.1 is a patch release of 13.1: fixes and tool updates, with no new default
+and no change of the public API. Everything was found by reviewing 13.1.0 and
+its generated code after the release
+([#1184](https://github.com/Rullst/Rullst/issues/1184)).
+
+- **Update soon if you use one of these:** `SqlQuotaStore` on SQLite, where
+  simultaneous releases failed and their units stayed counted;
+  `make:billing` or the SaaS starter, before you remove a price from the
+  allowlist; or `make:oauth` with
+  `ExistingAccountPolicy::LinkAndResetPassword`.
+- **Code generated earlier does not change by itself.** The entries of
+  `make:billing`, `make:oauth`, `make:pwa` and `make:k8s` below say what to
+  change by hand, and
+  [From 13.1.0 to 13.1.1](https://github.com/Rullst/Rullst/blob/main/docs/src/migration-v13.md#from-1310-to-1311)
+  lists them together.
+
+**Upgrading from 13.1.0:** run `cargo update`, or change an exact `"=13.1.0"` on
+every Rullst package, and install the CLI with
+`cargo install cargo-rullst --locked --force`.
+
+### Known limitations
+
+The limitations listed for
+[13.1.0](https://github.com/Rullst/Rullst/blob/main/CHANGELOG.md#1310---2026-12-26)
+still apply. The review found these too; each was already in 13.1.0 and is
+planned for 13.2 ([#1170](https://github.com/Rullst/Rullst/issues/1170)):
+
+- **`make:billing`.** A checkout that Stripe refused stays open as the
+  customer's attempt and keeps them from buying another plan until it is
+  resolved by hand, and an abandoned checkout does so for up to 24 hours. It
+  prevents a double charge; the generated `BILLING.md` says what to do. The
+  `subscriptions` table does not tell a test key's subscription from a real one.
+- **`make:mfa`.** Turning two-step verification on does not ask for the password
+  again.
+- **`make:k8s` and `make:privacy`.** The Kubernetes manifests do not suit SQLite,
+  which the command now warns about, and the container image does not include
+  `privacy-init`; `PRIVACY.md` says how to initialize the store.
+- **Accounts imported with capital letters in the e-mail address.** On SQLite and
+  PostgreSQL, a sign-in through a provider can create a second account for such
+  a person. Store addresses in lower case when you import them.
+- **SQLite.** An application that opens the database at the end of `db:restore`
+  can keep the earlier content: stop it first, as the guide says. A local backup
+  can be readable by other users of the machine; keep the folder private.
+- **`SqlChatMemory` on MySQL and MariaDB** does not repeat an operation that the
+  database stopped with a deadlock.
+- **Invoices** print Stripe amounts in ISK and UGX without dividing them by 100.
+- **Performance.** The generated stack answers fewer requests per second than in
+  mid-December: about 5% on an AMD EPYC 7763, 3% on a 9V74 and almost none on a
+  9V45 ([#1190](https://github.com/Rullst/Rullst/issues/1190)).
+
+### Changed
+
+- The CI workflow that `cargo rullst new` writes pins `taiki-e/install-action`
+  2.91.8 and a newer commit of `trufflesecurity/trufflehog`.
+- The repository's pinned stable Rust toolchain and the Docker images written
+  by `cargo rullst new --docker` (and `cargo rullst add tailwind`) move from
+  Rust 1.100.1 to 1.101.0. The Rust 1.96 MSRV is unchanged.
+
+### Fixed
+
+- **PDF invoices:** a description in Japanese, Chinese or Korean wraps before the
+  edge of the page. A line of 54 or more of these characters ran off it together
+  with the amount of the item. A long invoice ID or e-mail address wraps too.
+- The documentation says that Stripe takes ISK and UGX multiplied by 100, that
+  local database backups need a private directory on a shared machine, that a
+  scheduler timeout does not stop `spawn_blocking` work, and how to recognise a
+  second InfinitePay payment for one order.
+- **`make:billing` and the SaaS starter:** a price removed from
+  `BILLING_ALLOWED_PLAN_IDS` no longer stops its existing subscriptions from
+  being reconciled. The webhook answered `503`, so a cancellation was never
+  recorded, the row in `subscriptions` stayed `active` and the customer could not
+  buy another plan. New checkouts still accept only the allowlist. For code
+  generated earlier, keep each price in the list while someone subscribes to it,
+  or copy `known_prices` from a new `src/controllers/billing_live.rs`. The
+  generated billing guide says what else to change when a price is removed.
+- **`make:jwt`:** the command, the CLI reference and tutorial 12 now say that a
+  `POST`, `PUT`, `PATCH` or `DELETE` route needs
+  `MachineEndpoint::verified_bearer` besides the middleware, with a verifier to
+  copy. Without it the server answers `403` to a request with a valid token. The
+  command also names the variables to set.
+- **`make:k8s`:** the command warns when the project uses SQLite, because the
+  manifests start two replicas without a volume, and says what to change.
+- **`make:privacy`:** `PRIVACY.md` says how to initialize the consent store for
+  the generated container image.
+- `make:migration` and the other commands that write a migration no longer
+  register again a migration whose lines the project commented out in
+  `src/migrations/mod.rs`; the next `cargo rullst db:migrate` would have applied
+  it. They leave it out and name it. A migration file that `mod.rs` names
+  nowhere is still added to the list, which the 13.1.0 entry about edited
+  `mod.rs` files did not say.
+- Those commands also no longer list a helper file such as
+  `src/migrations/my_helpers.rs` in `get_migrations()`, which broke the build of
+  the project. A file whose name does not start with `m` and a digit counts as a
+  migration only when it has a public `MigrationImpl` or `fn migration()`.
+- **`make:oauth`:** with `ExistingAccountPolicy::LinkAndResetPassword`, which is
+  not the default, a provider identity is linked only when the address stored on
+  the account is exactly the one the provider verified. For code generated
+  earlier, make the same change in `resolve_account` of
+  `src/controllers/oauth/mod.rs`: return
+  `AccountError::ExistingAccount` when `normalize_email(&existing.email) != email`.
+- The CLI reference says that turning two-step verification on does not ask for
+  the password again, and that neither a password reset nor linking a provider
+  removes the factor.
+- **`make:pwa`:** the service worker no longer stores the response of a followed
+  redirect under the address that was asked for, for example the sign-in page as
+  the offline page. A service worker generated earlier is the application's file
+  and does not change: add `if (response.redirected) return false;` to
+  `storable` in `src/pwa/sw.js`, and raise the version of the package, which
+  makes browsers discard the pages stored before.
+- **`cargo rullst`:** when a command fails for a reason the CLI does not
+  recognise and the CLI is older than the project's `rullst` version in
+  `Cargo.lock`, "How to fix" names both versions and the command that installs
+  the matching CLI. An older CLI called a valid `Rullst.toml` invalid because of
+  a newer key. `cargo rullst doctor` warns about the same difference; it compared
+  only the requirement in `Cargo.toml`.
+- `SqlQuotaStore::release` on SQLite failed with `StorageUnavailable` for about
+  half of the calls when two or more ran at once, and the units of those grants
+  stayed counted. `QuotaGate`, which releases the grant of an operation that
+  failed, was affected too. The release now takes SQLite's write lock with its
+  first statement and waits for other writers, as a reservation does. Other
+  databases were not affected.
+- **Static files:** when a browser accepts both Brotli and Zstandard, the server
+  sends the smaller of the `.br` and `.zst` files that `cargo rullst build`
+  wrote. It always sent the `.zst`, which was 13% larger for one measured
+  stylesheet of 120 KB and 30% for one of 1 KB. The `q` values of
+  `Accept-Encoding` still decide first.
+
 ## [13.1.0] - 2026-12-26
 
 13.1.0 is the first stable release of 13.1, a compatible minor release of the

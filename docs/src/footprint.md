@@ -377,7 +377,7 @@ credentials and checks the budget:
       - name: Set up Rust with a dependency cache
         uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
       - name: Install the Rullst CLI
-        run: cargo install cargo-rullst --version 13.1.0 --locked
+        run: cargo install cargo-rullst --version 13.1.1 --locked
       - name: Measure and check the budget
         run: cargo rullst footprint --env staging --bench --duration 5s --page-weight --check-budget --json > footprint.json
       - name: Keep the report
