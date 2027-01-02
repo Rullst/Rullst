@@ -256,6 +256,54 @@ async fn hashed_names_keep_brotli_and_zstandard_siblings() {
     }
 }
 
+/// Brotli is often a little smaller than Zstandard, and not always.
+#[tokio::test]
+async fn the_smaller_compressed_sibling_is_served_when_both_are_accepted() {
+    let root = static_root();
+    let write = |name: &str, content: &str| {
+        std::fs::write(root.path().join("static").join(name), content).unwrap();
+    };
+    for (name, brotli, zstandard) in [
+        ("brotli.css", "b", "zz"),
+        ("zstandard.css", "bb", "z"),
+        ("equal.css", "b", "z"),
+    ] {
+        write(name, "uncompressed");
+        write(&format!("{name}.br"), brotli);
+        write(&format!("{name}.zst"), zstandard);
+    }
+    let app = application(root.path());
+    for (name, accepted, encoding, content) in [
+        ("brotli.css", "gzip, deflate, br, zstd", "br", "b"),
+        ("brotli.css", "zstd, br", "br", "b"),
+        ("brotli.css", "zstd;q=0.5, br;q=0.5", "br", "b"),
+        ("zstandard.css", "gzip, deflate, br, zstd", "zstd", "z"),
+        ("equal.css", "br, zstd", "zstd", "z"),
+        // The client prefers the larger one, or accepts only that.
+        ("brotli.css", "zstd, br;q=0.5", "zstd", "zz"),
+        ("brotli.css", "zstd, br;q=0", "zstd", "zz"),
+        ("brotli.css", "zstd", "zstd", "zz"),
+        ("zstandard.css", "br, zstd;q=0", "br", "bb"),
+        ("zstandard.css", "br", "br", "bb"),
+    ] {
+        let (status, headers, body) = body(
+            &app,
+            &format!("/static/{name}"),
+            &[("accept-encoding", accepted)],
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{name} {accepted}");
+        assert_eq!(
+            headers[header::CONTENT_ENCODING],
+            encoding,
+            "{name} {accepted}"
+        );
+        let content_type = headers[header::CONTENT_TYPE].to_str().unwrap();
+        assert!(content_type.starts_with("text/css"), "{content_type}");
+        assert_eq!(body, content.as_bytes(), "{name} {accepted}");
+    }
+}
+
 #[tokio::test]
 async fn an_outdated_hash_redirects_without_caching_and_unknown_ones_stay_404() {
     let root = static_root();

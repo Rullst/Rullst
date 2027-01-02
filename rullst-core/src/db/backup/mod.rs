@@ -360,7 +360,9 @@ impl SqliteBackupManager {
     /// Downloads `object_key`, verifies magic bytes, SHA-256, and `PRAGMA integrity_check`,
     /// and atomically installs it at `target_path`.
     ///
-    /// Stop the application first. An existing database in rollback-journal
+    /// Stop the application first and start it only after this returns: one
+    /// that opens the database while its files are being replaced can keep the
+    /// old content, and nothing reports it. An existing database in rollback-journal
     /// mode, where an idle connection holds no lock, is replaced only with
     /// [`SqliteRestoreOptions::with_application_stopped`]; without it the
     /// restore fails with [`SqliteBackupError::InUseUnknown`] before anything

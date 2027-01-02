@@ -6,17 +6,23 @@ use std::time::{Duration, Instant};
 /// more than a second for each of these records.
 const MAX_RECORD_BUDGET: Duration = Duration::from_millis(250);
 
+/// A busy machine can pause the test for longer than the budget, so a pass
+/// over the budget is measured again; a slow algorithm exceeds it every time.
+const ATTEMPTS: usize = 5;
+
 fn redact_within_budget(record: &str) -> String {
     assert!(record.len() <= MAX_LOG_RECORD_BYTES);
-    let started = Instant::now();
-    let clean = redact_secrets(record);
-    let elapsed = started.elapsed();
-    assert!(
-        elapsed < crate::test_timing::scaled(MAX_RECORD_BUDGET),
-        "{} byte record took {elapsed:?}",
-        record.len()
-    );
-    clean
+    let mut times = Vec::new();
+    while times.len() < ATTEMPTS {
+        let started = Instant::now();
+        let clean = redact_secrets(record);
+        let elapsed = started.elapsed();
+        if elapsed < crate::test_timing::scaled(MAX_RECORD_BUDGET) {
+            return clean;
+        }
+        times.push(elapsed);
+    }
+    panic!("{} byte record took {times:?}", record.len());
 }
 
 #[test]

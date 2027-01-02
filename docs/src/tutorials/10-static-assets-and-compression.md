@@ -65,7 +65,9 @@ The Zstandard middleware serves `name.zst` only when `Accept-Encoding` lists
 `zstd` with a quality above zero (`zstd;q=0` is a refusal) and the path below
 `/static/` has only plain segments. Paths with `.`, `..`, empty segments,
 backslashes or percent-encoding skip the `.zst` lookup and go to `ServeDir`
-uncompressed. `Content-Encoding: zstd` is added only to `2xx` and `304`
+uncompressed. Since 13.1.1, when the client accepts both encodings equally, the
+mount serves the smaller of `name.br` and `name.zst`; earlier versions always
+served the `.zst`. `Content-Encoding: zstd` is added only to `2xx` and `304`
 responses. A hand-made `.zst` is used only for a type the middleware can label
 (the generated types plus `.htm`, `.mjs`, `.cjs`, `.map`, `.webmanifest`,
 `.csv`, `.pdf`, `.ttf` and `.otf`); for any other file the uncompressed asset
