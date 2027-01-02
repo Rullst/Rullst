@@ -105,7 +105,7 @@ jobs:
           cache: false
 
       - name: Install cargo-audit for release evidence
-        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-audit
 
@@ -615,7 +615,7 @@ jobs:
           done
 
       - name: Create GitHub release from verified artifacts
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           body_path: verified-crates/release-evidence/release-notes.md
           prerelease: ${{ contains(github.ref_name, '-') }}
