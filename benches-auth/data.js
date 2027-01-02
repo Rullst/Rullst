@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798856884634,
+  "lastUpdate": 1798858915221,
   "repoUrl": "https://github.com/Rullst/Rullst",
   "entries": {
     "Rullst Auth Benchmark": [
@@ -33467,6 +33467,54 @@ window.BENCHMARK_DATA = {
             "name": "make_login_cookie",
             "value": 1968,
             "range": "± 13",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "37526748+venelouis@users.noreply.github.com",
+            "name": "@venelouis",
+            "username": "venelouis"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "af067124c5199fdb93ce51b5be55f71c66cfb707",
+          "message": "fix(capital): give quota units back when SQLite releases run at once (#1186)\n\nClaude-Session: https://claude.ai/code/session_01EL2eyaannirL4xDnLByP5r\n\nCo-authored-by: Claude <noreply@anthropic.com>",
+          "timestamp": "2027-01-02T02:46:46Z",
+          "tree_id": "889b296cf1f30861f197f72e922619352b4064ba",
+          "url": "https://github.com/Rullst/Rullst/commit/af067124c5199fdb93ce51b5be55f71c66cfb707"
+        },
+        "date": 1798858914127,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "session_crypto/encrypt_session",
+            "value": 925,
+            "range": "± 17",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/decrypt_session",
+            "value": 701,
+            "range": "± 13",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "session_crypto/round_trip_encrypt_decrypt",
+            "value": 1643,
+            "range": "± 11",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "make_login_cookie",
+            "value": 2605,
+            "range": "± 104",
             "unit": "ns/iter"
           }
         ]
